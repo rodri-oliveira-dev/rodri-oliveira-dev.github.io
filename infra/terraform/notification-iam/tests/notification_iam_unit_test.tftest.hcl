@@ -22,7 +22,8 @@ run "least_privilege_oidc_contract" {
 
   assert {
     condition = (
-      one(azuread_application.manual_test_api.identifier_uris) == "api://portfolio-web-push-manual-test-dev" &&
+      one(azuread_application.manual_test_api.identifier_uris) == "api://00000000-0000-0000-0000-000000000002/portfolio-web-push-manual-test-dev" &&
+      one(azuread_application.manual_test_api.api).requested_access_token_version == 2 &&
       one(azuread_application.manual_test_api.app_role).value == "WebPush.ManualTest.Send" &&
       contains(one(azuread_application.manual_test_api.app_role).allowed_member_types, "Application") &&
       azuread_app_role_assignment.campaign_coordinator_manual_test.app_role_id == uuidv5("url", "portfolio-web-push:manual-test:send")
