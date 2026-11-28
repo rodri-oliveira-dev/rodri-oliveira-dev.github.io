@@ -4,8 +4,9 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { STATES, WebPushLifecycle, validConfig } from "../../assets/js/web-push-lifecycle.mjs";
-import { WebPushApiClient, WebPushBrowserGateway, WebPushStorage, base64UrlToUint8Array, detectWebPushCapabilities } from "../../assets/js/web-push-platform.mjs";
+import { WebPushApiClient, WebPushBrowserGateway, WebPushStorage, base64UrlToUint8Array, detectWebPushCapabilities, exactPublicConfiguration } from "../../assets/js/web-push-platform.mjs";
 import { WebPushView } from "../../assets/js/web-push-view.mjs";
+import { createWebPushBootstrap } from "../../assets/js/web-push.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const read = (relativePath) => fs.readFileSync(path.join(ROOT, relativePath), "utf8");
@@ -95,7 +96,7 @@ const createHarness = ({
   return { lifecycle, calls, actions: () => actions, getStored: () => stored, setStored: (value) => { stored = value; } };
 };
 
-test("public PT-BR shell is gated off and EN/ES remain free of Web Push controls", () => {
+test("public PT-BR shell uses the verified remote gate and EN/ES remain free of Web Push controls", () => {
   const pt = read("index.html");
   const en = read("en/index.html");
   const es = read("es/index.html");
@@ -105,7 +106,7 @@ test("public PT-BR shell is gated off and EN/ES remain free of Web Push controls
   assert.doesNotMatch(en, /data-web-push|web-push\.mjs/);
   assert.doesNotMatch(es, /data-web-push|web-push\.mjs/);
   assert.match(config, /enabled: false/);
-  assert.match(config, /apiBaseUrl: null/);
+  assert.match(config, /apiBaseUrl: "https:\/\/func-portpush-dev-1350159615\.azurewebsites\.net\/api\/"/);
   assert.match(config, /vapidPublicKey: null/);
   assert.match(config, /privacyNoticeVersion: "1\.0\.0"/);
   assert.match(config, /privacyNoticeUrl: "https:\/\/rodri-oliveira-dev\.github\.io\/#privacidade-web-push"/);
@@ -382,7 +383,7 @@ test("VAPID conversion validates bounded base64url input", () => {
   assert.equal(validConfig(CONFIG), true);
 });
 
-test("frontend implementation contains no logging or public endpoint/key literals", () => {
+test("frontend implementation contains no logging, subscription route, or VAPID key literals", () => {
   const sources = [
     "assets/js/web-push-config.mjs", "assets/js/web-push-lifecycle.mjs",
     "assets/js/web-push-platform.mjs", "assets/js/web-push-view.mjs", "assets/js/web-push.mjs",
@@ -391,16 +392,116 @@ test("frontend implementation contains no logging or public endpoint/key literal
   assert.doesNotMatch(read("assets/js/web-push-config.mjs"), /api\/subscriptions|[A-Za-z0-9_-]{80,}/);
 });
 
+test("public configuration accepts only the exact fail-closed contract", async () => {
+  assert.equal(exactPublicConfiguration({ enabled: false }), true);
+  assert.equal(exactPublicConfiguration({ enabled: false, vapidPublicKey: CONFIG.vapidPublicKey }), false);
+  assert.equal(exactPublicConfiguration({ enabled: true, vapidPublicKey: CONFIG.vapidPublicKey }), true);
+  assert.equal(exactPublicConfiguration({ enabled: true, vapidPublicKey: "invalid" }), false);
+
+  const requests = [];
+  const client = new WebPushApiClient({
+    baseUrl: CONFIG.apiBaseUrl,
+    fetchLike: async (url, options) => {
+      requests.push({ url, options });
+      return { status: 200, json: async () => ({ enabled: true, vapidPublicKey: CONFIG.vapidPublicKey }) };
+    },
+  });
+  const result = await client.getPublicConfiguration();
+  assert.deepEqual(result, { enabled: true, vapidPublicKey: CONFIG.vapidPublicKey });
+  assert.equal(requests[0].url, "https://api.fixture.invalid/api/web-push/config");
+  assert.equal(requests[0].options.method, "GET");
+  assert.equal(requests[0].options.credentials, "omit");
+});
+
+test("bootstrap applies the verified remote gate once and reuses the lifecycle", async () => {
+  const remoteApi = { getPublicConfiguration: async () => ({ enabled: true, vapidPublicKey: CONFIG.vapidPublicKey }) };
+  const initializeCalls = [];
+  let dependencies;
+  const bootstrap = createWebPushBootstrap({
+    root: {},
+    baseConfig: { ...CONFIG, enabled: false, vapidPublicKey: null },
+    createApi: (baseUrl) => {
+      assert.equal(baseUrl, CONFIG.apiBaseUrl);
+      return remoteApi;
+    },
+    createBrowser: () => "browser",
+    createStorage: () => "storage",
+    createView: (config) => ({ config }),
+    createLifecycle: (value) => {
+      dependencies = value;
+      return { initialize: async () => initializeCalls.push("initialize") };
+    },
+  });
+
+  await bootstrap();
+  await bootstrap();
+
+  assert.equal(dependencies.config.enabled, true);
+  assert.equal(dependencies.config.vapidPublicKey, CONFIG.vapidPublicKey);
+  assert.equal(dependencies.api, remoteApi);
+  assert.deepEqual(initializeCalls, ["initialize", "initialize"]);
+});
+
+test("bootstrap fails closed when public configuration cannot be verified", async () => {
+  let dependencies;
+  const bootstrap = createWebPushBootstrap({
+    root: {},
+    baseConfig: { ...CONFIG, enabled: false, vapidPublicKey: null },
+    createApi: () => { throw new Error("configuration unavailable"); },
+    createBrowser: () => ({}),
+    createStorage: () => ({}),
+    createView: () => ({}),
+    createLifecycle: (value) => {
+      dependencies = value;
+      return { initialize: async () => {} };
+    },
+  });
+
+  await bootstrap();
+
+  assert.equal(dependencies.config.enabled, false);
+  await assert.rejects(dependencies.api.register(), /disabled/);
+  await assert.rejects(dependencies.api.revoke(), /disabled/);
+});
+
+test("concurrent bootstrap calls share one pending lifecycle creation", async () => {
+  let releaseConfiguration;
+  let lifecycleCreations = 0;
+  const configuration = new Promise((resolve) => { releaseConfiguration = resolve; });
+  const bootstrap = createWebPushBootstrap({
+    root: {},
+    baseConfig: { ...CONFIG, enabled: false, vapidPublicKey: null },
+    createApi: () => ({ getPublicConfiguration: () => configuration }),
+    createBrowser: () => ({}),
+    createStorage: () => ({}),
+    createView: () => ({}),
+    createLifecycle: () => {
+      lifecycleCreations += 1;
+      return { initialize: async () => {} };
+    },
+  });
+
+  const first = bootstrap();
+  const second = bootstrap();
+  releaseConfiguration({ enabled: true, vapidPublicKey: CONFIG.vapidPublicKey });
+  await Promise.all([first, second]);
+
+  assert.equal(lifecycleCreations, 1);
+});
+
 const createViewFixture = () => {
   const selectors = [
     "status", "description", "consent", "consent-input", "consent-text", "privacy", "activate",
-    "cancel", "retry", "export", "recovery", "recovery-id", "recovery-capability", "recover", "expiration",
+    "cancel", "copy-id", "copy-fallback", "copy-value", "copy-note", "copy-feedback",
+    "retry", "export", "recovery", "recovery-id", "recovery-capability", "recover", "expiration",
   ];
   const elements = new Map(selectors.map((name) => [`[data-web-push-${name}]`, {
     hidden: false, disabled: false, checked: false, value: "", textContent: "", href: "", dataset: {},
     listeners: new Map(),
     addEventListener(type, listener) { this.listeners.set(type, listener); },
     dispatch(type) { this.listeners.get(type)?.(); },
+    focus() { this.focused = true; },
+    select() { this.selected = true; },
   }]));
   const root = {
     dataset: {}, attributes: new Map(),
@@ -460,6 +561,31 @@ test("view exports the one-time recovery bundle without logging or navigation", 
   assert.equal(fixture.download.clicked, 1);
   assert.equal(fixture.urls.created.length, 1);
   assert.deepEqual(fixture.urls.revoked, ["blob:synthetic"]);
+});
+
+test("view copies only a valid active subscription identifier and announces success", async () => {
+  const fixture = createViewFixture();
+  const copied = [];
+  const view = new WebPushView(fixture.root, {
+    documentLike: fixture.documentLike, urlLike: fixture.urlLike,
+    navigatorLike: { clipboard: { writeText: async (value) => copied.push(value) } }, config: CONFIG,
+  });
+  view.render({ name: STATES.ACTIVE }, { subscriptionId: ACTIVE_RECORD.subscriptionId });
+  assert.equal(fixture.elements.get("[data-web-push-copy-id]").hidden, false);
+  assert.equal(await view.copySubscriptionId(ACTIVE_RECORD.subscriptionId), true);
+  assert.deepEqual(copied, [ACTIVE_RECORD.subscriptionId]);
+  assert.equal(fixture.elements.get("[data-web-push-copy-feedback]").textContent, "Identificador copiado.");
+});
+
+test("view provides a keyboard-accessible manual copy fallback without exposing capabilities", async () => {
+  const fixture = createViewFixture();
+  const view = new WebPushView(fixture.root, { documentLike: fixture.documentLike, urlLike: fixture.urlLike, navigatorLike: {}, config: CONFIG });
+  assert.equal(await view.copySubscriptionId(ACTIVE_RECORD.subscriptionId), false);
+  const value = fixture.elements.get("[data-web-push-copy-value]");
+  assert.equal(value.value, ACTIVE_RECORD.subscriptionId);
+  assert.equal(value.focused, true);
+  assert.equal(value.selected, true);
+  assert.equal(value.value.includes("capability"), false);
 });
 
 test("browser gateway delegates only explicit browser operations", async () => {

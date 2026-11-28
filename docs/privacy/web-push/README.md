@@ -66,3 +66,8 @@ Consulta realizada em 26/11/2026. A legislação e os termos dos fornecedores de
 - [Direitos dos titulares, ANPD](https://www.gov.br/anpd/pt-br/assuntos/titular-de-dados/direito-dos-titulares)
 
 Estes documentos são artefatos de arquitetura e governança, não parecer jurídico nem declaração de conformidade.
+> **Direção vigente em 28/11/2026:** o responsável autorizou preparar a abertura pública e retirou o piloto individual como etapa obrigatória. #155, #156 e #167 continuam bloqueantes; a autorização não comprova conformidade nem autoriza Apply, deploy ou envio. A atualização da ADR 0022 prevalece sobre referências históricas ao piloto neste diretório.
+
+# Diagnóstico manual
+
+O [runbook de teste manual](manual-test-runbook.md) e a [ADR 0023](../../adr/0023-isolar-teste-manual-web-push.md) descrevem a designação de um único dispositivo do operador, a segregação do fluxo editorial e os limites de finalidade, retenção, custos e autorização. O mecanismo permanece desabilitado por padrão e não autoriza Apply, IAM, deploy ou envio real.

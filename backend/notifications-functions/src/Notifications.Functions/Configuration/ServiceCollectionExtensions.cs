@@ -1,5 +1,6 @@
 using Azure.Identity;
 using Azure.Security.KeyVault.Secrets;
+using Azure.Storage.Queues;
 using Lib.Net.Http.WebPush;
 using Microsoft.Azure.Cosmos;
 using Microsoft.Extensions.Configuration;
@@ -41,6 +42,11 @@ public static class ServiceCollectionExtensions
             .Bind(configuration.GetSection(PublicApiOptions.SectionName))
             .ValidateDataAnnotations()
             .ValidateOnStart();
+        services
+            .AddOptions<ManualTestOptions>()
+            .Bind(configuration.GetSection(ManualTestOptions.SectionName))
+            .ValidateDataAnnotations()
+            .ValidateOnStart();
 
         services.AddSingleton<IHealthStatusService, HealthStatusService>();
         services.AddSingleton(TimeProvider.System);
@@ -79,6 +85,7 @@ public static class ServiceCollectionExtensions
         });
         services.AddSingleton<ISecretValueReader, KeyVaultSecretValueReader>();
         services.AddSingleton<IVapidKeyProvider, KeyVaultVapidKeyProvider>();
+        services.AddSingleton<IPublicWebPushConfigurationProvider, PublicWebPushConfigurationProvider>();
         services.AddSingleton(static serviceProvider =>
         {
             var options = serviceProvider.GetRequiredService<Microsoft.Extensions.Options.IOptions<WebPushOptions>>().Value;
@@ -111,6 +118,18 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IPublicationCampaignCoordinator, PublicationCampaignCoordinator>();
         services.AddSingleton<ICampaignReconciliationService, CampaignReconciliationService>();
         services.AddSingleton<ICampaignProcessor, CampaignProcessor>();
+        services.AddSingleton(static serviceProvider =>
+        {
+            var options = serviceProvider.GetRequiredService<Microsoft.Extensions.Options.IOptions<ManualTestOptions>>().Value;
+            return new QueueClient(options.CampaignQueueUri, new DefaultAzureCredential(), new QueueClientOptions
+            {
+                MessageEncoding = QueueMessageEncoding.Base64,
+            });
+        });
+        services.AddSingleton<IAdministrativeIdentityValidator, EasyAuthAdministrativeIdentityValidator>();
+        services.AddSingleton<IManualPushTestRepository, CosmosManualPushTestRepository>();
+        services.AddSingleton<IManualPushTestService, ManualPushTestService>();
+        services.AddSingleton<IManualPushTestProcessor, ManualPushTestProcessor>();
 
         return services;
     }

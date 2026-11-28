@@ -144,8 +144,13 @@ run "default_cost_and_security_baseline" {
   }
 
   assert {
-    condition     = local.function_app_settings["AzureWebJobs.ProcessWebPushCampaign.Disabled"] == "true"
+    condition     = local.function_app_settings["AzureWebJobs.ProcessWebPushCampaign.Disabled"] == "true" && local.function_app_settings["Notifications__PublicLaunchEnabled"] == "false"
     error_message = "O primeiro deploy deve manter o processamento de campanhas desabilitado até o gate de ativação da issue #150."
+  }
+
+  assert {
+    condition     = local.function_app_settings["Notifications__ManualTestEnabled"] == "false" && length(azapi_resource.function_auth_settings) == 0
+    error_message = "O endpoint administrativo e o Easy Auth devem permanecer ausentes/desabilitados por padrão."
   }
 
   assert {
@@ -176,6 +181,51 @@ run "default_cost_and_security_baseline" {
   assert {
     condition     = length(azapi_resource.function_app[0].response_export_values) == 1 && contains(azapi_resource.function_app[0].response_export_values, "properties.defaultHostName")
     error_message = "A Function deve exportar somente o hostname público."
+  }
+}
+
+run "public_launch_enables_only_the_existing_flow" {
+  command = plan
+
+  variables {
+    enable_public_web_push = true
+  }
+
+  assert {
+    condition = (
+      local.function_app_settings["Notifications__PublicLaunchEnabled"] == "true" &&
+      local.function_app_settings["AzureWebJobs.ProcessWebPushCampaign.Disabled"] == "false" &&
+      local.function_app_settings["AzureWebJobs.register-subscription.Disabled"] == "false" &&
+      local.function_app_settings["AzureWebJobs.revoke-subscription.Disabled"] == "false"
+    )
+    error_message = "A abertura pública deve habilitar configuração, inscrição, cancelamento e processamento no fluxo existente."
+  }
+}
+
+run "manual_test_requires_explicit_identity_configuration" {
+  command = plan
+
+  variables {
+    enable_manual_web_push_test  = true
+    manual_test_api_audience     = "22222222-2222-2222-2222-222222222222"
+    manual_test_api_client_id    = "22222222-2222-2222-2222-222222222222"
+    manual_test_api_issuer       = "https://login.microsoftonline.com/00000000-0000-0000-0000-000000000000/v2.0"
+    manual_test_caller_object_id = "33333333-3333-3333-3333-333333333333"
+  }
+
+  assert {
+    condition     = local.function_app_settings["Notifications__ManualTestEnabled"] == "true" && length(azapi_resource.function_auth_settings) == 1
+    error_message = "O teste manual deve exigir ativação e configuração Entra explícitas."
+  }
+
+  assert {
+    condition     = local.function_app_settings["AzureWebJobs.ProcessWebPushCampaign.Disabled"] == "false" && local.function_app_settings["Notifications__PublicLaunchEnabled"] == "false"
+    error_message = "O consumidor compartilhado deve processar testes manuais sem habilitar campanhas editoriais."
+  }
+
+  assert {
+    condition     = azapi_resource.function_auth_settings[0].body.properties.identityProviders.azureActiveDirectory.validation.allowedAudiences[0] == "22222222-2222-2222-2222-222222222222"
+    error_message = "Easy Auth deve restringir a audience administrativa exata."
   }
 }
 

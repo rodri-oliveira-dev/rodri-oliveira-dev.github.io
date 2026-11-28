@@ -4,7 +4,7 @@
 const PREFIX = "rodrigo-portfolio-pwa-";
 // Explicit deploy revision: bump for every SW policy/shell change. Keeping
 // active and installing worker caches separate avoids cross-version mixing.
-const CACHE_VERSION = "2026-11-27.7";
+const CACHE_VERSION = "2026-11-28.8";
 const PRECACHE = PREFIX + "shell-" + CACHE_VERSION;
 const RUNTIME = PREFIX + "runtime-" + CACHE_VERSION;
 const MAX_RUNTIME_ENTRIES = 64;
@@ -14,6 +14,7 @@ const MAX_PUSH_PAYLOAD_BYTES = 4096;
 const MAX_PUSH_LIFETIME_MS = 24 * 60 * 60 * 1000;
 const PUSH_CLOCK_SKEW_MS = 5 * 60 * 1000;
 const PUSH_PAYLOAD_FIELDS = ["body", "expiresAtUtc", "lang", "title", "url", "version"];
+const TEST_PUSH_PAYLOAD_FIELDS = ["body", "expiresAtUtc", "kind", "lang", "title", "url", "version"];
 const APP_SHELL = [
   "/", "/en/", "/es/",
   "/offline.html", "/en/offline.html", "/es/offline.html",
@@ -85,7 +86,9 @@ const parsePushPayload = (rawPayload) => {
   try {
     const payload = JSON.parse(rawPayload);
     if (!payload || Array.isArray(payload) || typeof payload !== "object" ||
-        JSON.stringify(Object.keys(payload).sort((left, right) => left.localeCompare(right))) !== JSON.stringify(PUSH_PAYLOAD_FIELDS) ||
+        ![JSON.stringify(PUSH_PAYLOAD_FIELDS), JSON.stringify(TEST_PUSH_PAYLOAD_FIELDS)].includes(
+          JSON.stringify(Object.keys(payload).sort((left, right) => left.localeCompare(right)))) ||
+        ("kind" in payload && payload.kind !== "manual-test") ||
         payload.version !== PUSH_PAYLOAD_VERSION || payload.lang !== "pt-BR") return null;
 
     const title = boundedText(payload.title, 80);
@@ -107,7 +110,7 @@ const parsePushPayload = (rawPayload) => {
     const remainingLifetime = expiresAt - Date.now();
     if (!calendarMatches || remainingLifetime <= 0 ||
         remainingLifetime > MAX_PUSH_LIFETIME_MS + PUSH_CLOCK_SKEW_MS) return null;
-    return { title, body, url };
+    return { title, body, url, kind: payload.kind || "editorial" };
   } catch {
     return null;
   }
@@ -130,7 +133,7 @@ const showPushNotification = async (event) => {
       icon: "/assets/brand/android-icon-192x192.png",
       badge: "/assets/brand/android-icon-192x192.png",
       lang: "pt-BR",
-      tag: "new-article-pt-br"
+      tag: payload.kind === "manual-test" ? "manual-test-pt-br" : "new-article-pt-br"
     });
   } catch {
     // Notification display is best effort; never retry or expose payload data.

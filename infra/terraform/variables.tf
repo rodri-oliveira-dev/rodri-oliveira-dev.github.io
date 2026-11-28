@@ -77,6 +77,48 @@ variable "log_analytics_retention_days" {
   }
 }
 
+variable "enable_public_web_push" {
+  description = "Enable the public PT-BR subscription API, public VAPID configuration, and campaign processor only after the release gates are satisfied."
+  type        = bool
+  default     = false
+  nullable    = false
+}
+
+variable "enable_manual_web_push_test" {
+  description = "Enable the protected single-recipient manual diagnostic endpoint; remains independent and false by default."
+  type        = bool
+  default     = false
+  nullable    = false
+}
+
+variable "manual_test_api_audience" {
+  description = "Expected Entra audience for the protected manual-test API, produced by the notification-iam root."
+  type        = string
+  default     = "disabled"
+  nullable    = false
+}
+
+variable "manual_test_api_client_id" {
+  description = "Client ID of the Entra API application used by Easy Auth; no secret is accepted."
+  type        = string
+  default     = "disabled"
+  nullable    = false
+}
+
+variable "manual_test_api_issuer" {
+  description = "Exact tenant-specific Entra v2 issuer expected by Easy Auth and the application."
+  type        = string
+  default     = "disabled"
+  nullable    = false
+}
+
+variable "manual_test_caller_object_id" {
+  description = "Exact object ID of the federated GitHub Actions service principal authorized to invoke manual tests."
+  type        = string
+  default     = "disabled"
+  nullable    = false
+}
+
 variable "subscription_recovery_epoch" {
   description = "Non-secret marker stored with subscriptions; rotate it after a restore before any reactivation."
   type        = string

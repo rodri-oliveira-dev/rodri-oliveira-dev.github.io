@@ -27,7 +27,9 @@ Consultar `.github/AUTOMATION.md` e `.github/workflows/`. Os gates principais in
 - Executar `actionlint` para YAML de workflow e `zizmor` para análise de segurança, conforme suas versões/configurações em CI.
 - Rodar testes unitários dos scripts modificados e `git diff --check`.
 - Avaliar nomes de checks que branch protection exige e conferir jobs no PR.
-- Confirmar comportamento de `deploy-pages.yml`: geração de PDF em PR, publicação somente por `workflow_dispatch` na `main`, após os gates do SHA.
+- Confirmar comportamento de `deploy-pages.yml`: geração de PDF em PR, publicação somente por `workflow_dispatch` na `main`, após os gates do SHA. Preservar a equivalência de build, Pages, tags e releases com `deploy-site.yml`; este último é manual, compartilha a concorrência de produção, exige baseline de release completa e falha fechada para mudanças protegidas, sem credenciais Azure.
 - Em `indexnow.yml`, manter notificações alinhadas às URLs realmente públicas; IndexNow não substitui sitemap nem SEO.
 
 Documentar na descrição do PR os gatilhos afetados, checks executados e eventuais restrições de teste local.
+
+O workflow `Web Push - Manual Test` é exclusivamente `workflow_dispatch` na `main`, usa o Environment `web-push-notifications-dev`, OIDC e o Secret `WEB_PUSH_TEST_SUBSCRIPTION_ID`. Preservar a confirmação exata, os três kill switches, a ausência de shell interpolation dos inputs e a proibição de Terraform, deploy, tags, releases ou fallback para inscritos editoriais.

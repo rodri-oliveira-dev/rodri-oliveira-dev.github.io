@@ -10,6 +10,33 @@ locals {
   queue_sender_role_id     = "c6a89b2d-59bc-44d0-9896-0f6e12d7b80a"
 }
 
+resource "azuread_application" "manual_test_api" {
+  display_name            = "app-portfolio-push-manual-test-api-dev"
+  identifier_uris         = ["api://${var.tenant_id}/portfolio-web-push-manual-test-dev"]
+  prevent_duplicate_names = true
+  sign_in_audience        = "AzureADMyOrg"
+
+  api {
+    requested_access_token_version = 2
+  }
+
+  app_role {
+    allowed_member_types = ["Application"]
+    description          = "Accept and inspect one protected manual Web Push test."
+    display_name         = "Send manual Web Push test"
+    enabled              = true
+    id                   = uuidv5("url", "portfolio-web-push:manual-test:send")
+    value                = "WebPush.ManualTest.Send"
+  }
+
+  lifecycle { prevent_destroy = true }
+}
+
+resource "azuread_service_principal" "manual_test_api" {
+  client_id = azuread_application.manual_test_api.client_id
+  lifecycle { prevent_destroy = true }
+}
+
 resource "azuread_application" "campaign_coordinator" {
   display_name            = "app-portfolio-push-campaign-coordinator-dev"
   prevent_duplicate_names = true
@@ -25,6 +52,12 @@ resource "azuread_service_principal" "campaign_coordinator" {
   lifecycle {
     prevent_destroy = true
   }
+}
+
+resource "azuread_app_role_assignment" "campaign_coordinator_manual_test" {
+  app_role_id         = uuidv5("url", "portfolio-web-push:manual-test:send")
+  principal_object_id = azuread_service_principal.campaign_coordinator.object_id
+  resource_object_id  = azuread_service_principal.manual_test_api.object_id
 }
 
 resource "azuread_application_federated_identity_credential" "campaign_coordinator" {

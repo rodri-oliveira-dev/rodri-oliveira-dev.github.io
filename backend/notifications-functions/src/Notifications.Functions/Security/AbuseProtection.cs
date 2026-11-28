@@ -84,7 +84,12 @@ internal sealed class CosmosAbuseProtection(IRateLimitCounterStore store) : IAbu
 
     public async Task<bool> TryAcquireAsync(string operation, string discriminator, DateTimeOffset now, CancellationToken cancellationToken)
     {
-        var limit = operation == "register" ? 4 : 8;
+        var limit = operation switch
+        {
+            "register" => 4,
+            "manual-test" => 2,
+            _ => 8,
+        };
         var window = now.ToUnixTimeSeconds() / WindowSeconds;
         var digest = SHA256.HashData(Encoding.UTF8.GetBytes($"{operation}:{discriminator}"));
         var shard = digest[0] % ShardCount;

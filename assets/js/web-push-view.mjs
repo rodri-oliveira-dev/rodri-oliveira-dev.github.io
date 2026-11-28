@@ -20,10 +20,11 @@ const CONTENT = Object.freeze({
 const BUSY_STATES = new Set(["checking", "activating", "canceling-remote", "canceling-local"]);
 
 export class WebPushView {
-  constructor(root, { documentLike = document, urlLike = URL, config = {} } = {}) {
+  constructor(root, { documentLike = document, urlLike = URL, navigatorLike = globalThis.navigator, config = {} } = {}) {
     this.root = root;
     this.document = documentLike;
     this.url = urlLike;
+    this.navigator = navigatorLike;
     this.status = root.querySelector("[data-web-push-status]");
     this.description = root.querySelector("[data-web-push-description]");
     this.consent = root.querySelector("[data-web-push-consent]");
@@ -32,6 +33,11 @@ export class WebPushView {
     this.privacyLink = root.querySelector("[data-web-push-privacy]");
     this.activateButton = root.querySelector("[data-web-push-activate]");
     this.cancelButton = root.querySelector("[data-web-push-cancel]");
+    this.copyIdButton = root.querySelector("[data-web-push-copy-id]");
+    this.copyFallback = root.querySelector("[data-web-push-copy-fallback]");
+    this.copyValue = root.querySelector("[data-web-push-copy-value]");
+    this.copyNote = root.querySelector("[data-web-push-copy-note]");
+    this.copyFeedback = root.querySelector("[data-web-push-copy-feedback]");
     this.retryButton = root.querySelector("[data-web-push-retry]");
     this.exportButton = root.querySelector("[data-web-push-export]");
     this.recovery = root.querySelector("[data-web-push-recovery]");
@@ -48,6 +54,7 @@ export class WebPushView {
   bind(actions) {
     this.activateButton?.addEventListener("click", () => actions.activate(this.consentInput.checked === true));
     this.cancelButton?.addEventListener("click", () => actions.cancel());
+    this.copyIdButton?.addEventListener("click", () => actions.copySubscriptionId());
     this.retryButton?.addEventListener("click", () => actions.retry());
     this.exportButton?.addEventListener("click", () => actions.exportRecovery());
     this.recoveryButton?.addEventListener("click", () => {
@@ -64,7 +71,7 @@ export class WebPushView {
     });
   }
 
-  render(state, { recoveryAvailable = false } = {}) {
+  render(state, { recoveryAvailable = false, subscriptionId = null } = {}) {
     const [status, defaultDescription] = CONTENT[state.name] || CONTENT.error;
     const description = state.name === "recovery-required" && state.detail === "retry-recovery"
       ? "Não foi possível confirmar a revogação. Por segurança, informe novamente o identificador e a credencial de recuperação."
@@ -81,6 +88,14 @@ export class WebPushView {
     if (!inactive) this.consentInput.checked = false;
     this.activateButton.disabled = !inactive || !this.consentInput.checked;
     this.cancelButton.hidden = !cancelable;
+    const canCopy = state.name === "active" && /^sub_[A-Za-z0-9_-]{43}$/.test(subscriptionId || "");
+    if (this.copyIdButton) this.copyIdButton.hidden = !canCopy;
+    if (this.copyNote) this.copyNote.hidden = !canCopy;
+    if (!canCopy) {
+      if (this.copyFallback) this.copyFallback.hidden = true;
+      if (this.copyValue) this.copyValue.value = "";
+      if (this.copyFeedback) this.copyFeedback.textContent = "";
+    }
     this.retryButton.hidden = !["cancel-pending-remote", "cancel-pending-local", "error"].includes(state.name);
     this.exportButton.hidden = !recoveryAvailable;
     this.recovery.hidden = !["inactive", "recovery-required"].includes(state.name);
@@ -90,6 +105,24 @@ export class WebPushView {
     if (state.name === "active" && state.detail?.expiresAtUtc) {
       expiration.hidden = false;
       expiration.textContent = `Validade: ${new Intl.DateTimeFormat("pt-BR", { dateStyle: "long" }).format(new Date(state.detail.expiresAtUtc))}.`;
+    }
+  }
+
+  async copySubscriptionId(subscriptionId) {
+    if (!/^sub_[A-Za-z0-9_-]{43}$/.test(subscriptionId || "")) return false;
+    try {
+      if (!this.navigator?.clipboard?.writeText) throw new Error("clipboard-unavailable");
+      await this.navigator.clipboard.writeText(subscriptionId);
+      this.copyFallback.hidden = true;
+      this.copyFeedback.textContent = "Identificador copiado.";
+      return true;
+    } catch {
+      this.copyValue.value = subscriptionId;
+      this.copyFallback.hidden = false;
+      this.copyValue.focus();
+      this.copyValue.select();
+      this.copyFeedback.textContent = "A cópia automática não está disponível. Copie o identificador exibido manualmente.";
+      return false;
     }
   }
 

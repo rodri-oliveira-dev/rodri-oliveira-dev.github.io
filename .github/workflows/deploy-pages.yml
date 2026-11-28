@@ -41,13 +41,23 @@ on:
         required: false
         type: string
       web_push_mode:
-        description: Web Push post-release mode; keep dry-run until later privacy and pilot gates
+        description: Web Push post-release mode; public activation requires enqueue after all gates
         required: true
         default: dry-run
         type: choice
         options: [dry-run, enqueue]
       web_push_confirmation:
         description: Type ENQUEUE only after explicit authorization; ignored by dry-run
+        required: false
+        default: ''
+        type: string
+      enable_public_web_push:
+        description: Enable public PT-BR subscriptions and campaign processing after all public-launch gates
+        required: true
+        default: false
+        type: boolean
+      public_web_push_confirmation:
+        description: Type ENABLE-PUBLIC-WEB-PUSH when enabling the public flow
         required: false
         default: ''
         type: string
@@ -127,9 +137,41 @@ jobs:
           BACKEND_ROLLBACK_RUN_ID: ${{ inputs.backend_rollback_run_id }}
         run: python3 .github/scripts/site-release.py plan
 
+  public_web_push_authorization:
+    name: Authorize public Web Push activation
+    if: github.event_name == 'workflow_dispatch' && inputs.enable_public_web_push
+    needs: preflight
+    runs-on: ${{ vars.RUNNER_OS || 'ubuntu-26.04' }}
+    timeout-minutes: 5
+    environment: web-push-notifications-dev
+    permissions:
+      contents: read
+      issues: read
+    outputs:
+      authorized: ${{ steps.gate.outputs.authorized }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+          ref: ${{ needs.preflight.outputs.sha }}
+      - name: Validate protected switches and public Web Push authorization
+        id: gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WEB_PUSH_PUBLIC_LAUNCH_CONFIRMATION: ${{ inputs.public_web_push_confirmation }}
+          WEB_PUSH_MODE: ${{ inputs.web_push_mode }}
+          WEB_PUSH_CONFIRMATION: ${{ inputs.web_push_confirmation }}
+          BOOTSTRAP_FOUNDATION_ONLY: ${{ inputs.bootstrap_foundation_only }}
+          WEB_PUSH_REAL_PROCESSING_ENABLED: ${{ vars.WEB_PUSH_REAL_PROCESSING_ENABLED }}
+          WEB_PUSH_SENDER_ENABLED: ${{ vars.WEB_PUSH_SENDER_ENABLED }}
+        run: |
+          python3 .github/scripts/web-push-release.py public-launch-gate --repo "$GITHUB_REPOSITORY"
+          echo 'authorized=true' >>"$GITHUB_OUTPUT"
+
   terraform_apply:
     name: Plan and apply workload infrastructure
-    needs: preflight
+    if: always() && needs.preflight.result == 'success' && (needs.public_web_push_authorization.result == 'success' || needs.public_web_push_authorization.result == 'skipped')
+    needs: [preflight, public_web_push_authorization]
     runs-on: ${{ vars.RUNNER_OS || 'ubuntu-26.04' }}
     timeout-minutes: 30
     environment: terraform-dev
@@ -153,6 +195,7 @@ jobs:
       TF_VAR_subscription_id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
       TF_VAR_tenant_id: ${{ vars.AZURE_TENANT_ID }}
       TF_VAR_create_function_app: ${{ !inputs.bootstrap_foundation_only }}
+      TF_VAR_enable_public_web_push: ${{ inputs.enable_public_web_push }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -185,6 +228,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RELEASE_SHA: ${{ needs.preflight.outputs.sha }}
           WORKLOAD_MODE: ${{ inputs.bootstrap_foundation_only && 'foundation' || 'full' }}
+          ENABLE_PUBLIC_WEB_PUSH: ${{ inputs.enable_public_web_push }}
+          PUBLIC_WEB_PUSH_AUTHORIZED: ${{ needs.public_web_push_authorization.outputs.authorized }}
         run: |
           set -euo pipefail
           plan_file="$RUNNER_TEMP/workload.tfplan"; plan_json="$RUNNER_TEMP/workload.json"; plan_log="$RUNNER_TEMP/workload-plan.log"; apply_log="$RUNNER_TEMP/workload-apply.log"; manifest_output="$RUNNER_TEMP/manifest-output"
@@ -200,6 +245,10 @@ jobs:
           fi
           test "$(git rev-parse HEAD)" = "$RELEASE_SHA"
           test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$RELEASE_SHA"
+          if [ "$ENABLE_PUBLIC_WEB_PUSH" = true ]; then
+            test "$PUBLIC_WEB_PUSH_AUTHORIZED" = true
+            python3 ../../.github/scripts/web-push-release.py issues-gate --repo "$GITHUB_REPOSITORY"
+          fi
           if terraform apply -json -auto-approve -input=false -lock-timeout=5m -no-color "$plan_file" >"$apply_log" 2>&1; then
             :
           else
