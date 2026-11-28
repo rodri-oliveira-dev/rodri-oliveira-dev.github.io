@@ -12,8 +12,13 @@ locals {
 
 resource "azuread_application" "manual_test_api" {
   display_name            = "app-portfolio-push-manual-test-api-dev"
-  identifier_uris         = ["api://portfolio-web-push-manual-test-dev"]
+  identifier_uris         = ["api://${var.tenant_id}/portfolio-web-push-manual-test-dev"]
   prevent_duplicate_names = true
+  sign_in_audience        = "AzureADMyOrg"
+
+  api {
+    requested_access_token_version = 2
+  }
 
   app_role {
     allowed_member_types = ["Application"]

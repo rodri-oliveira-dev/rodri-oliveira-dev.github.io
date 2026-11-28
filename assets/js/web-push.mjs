@@ -17,25 +17,31 @@ export const createWebPushBootstrap = ({
     revoke: async () => { throw new Error("Web Push is disabled"); },
   });
   let lifecycle;
+  let starting;
 
   return async () => {
     if (!lifecycle) {
-      let config = baseConfig;
-      let api = disabledApi;
-      try {
-        api = createApi(baseConfig.apiBaseUrl);
-        const remote = await api.getPublicConfiguration();
-        config = Object.freeze({ ...baseConfig, ...remote });
-      } catch {
-        api = disabledApi;
-      }
-      lifecycle = createLifecycle({
-        config,
-        browser: createBrowser(),
-        api: config.enabled ? api : disabledApi,
-        storage: createStorage(),
-        view: createView(config),
+      starting ??= (async () => {
+        let config = baseConfig;
+        let api = disabledApi;
+        try {
+          api = createApi(baseConfig.apiBaseUrl);
+          const remote = await api.getPublicConfiguration();
+          config = Object.freeze({ ...baseConfig, ...remote });
+        } catch {
+          api = disabledApi;
+        }
+        lifecycle = createLifecycle({
+          config,
+          browser: createBrowser(),
+          api: config.enabled ? api : disabledApi,
+          storage: createStorage(),
+          view: createView(config),
+        });
+      })().finally(() => {
+        if (!lifecycle) starting = undefined;
       });
+      await starting;
     }
     await lifecycle.initialize();
   };

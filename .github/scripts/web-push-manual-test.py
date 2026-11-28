@@ -42,11 +42,17 @@ def validate() -> None:
     endpoint = urllib.parse.urlparse(required("WEB_PUSH_MANUAL_TEST_API_URL"))
     if endpoint.scheme != "https" or not endpoint.hostname or not endpoint.hostname.endswith(".azurewebsites.net") or endpoint.path not in ("", "/"):
         raise ValueError("The administrative API URL is invalid.")
+    audience = required("WEB_PUSH_MANUAL_TEST_AUDIENCE")
+    if not re.fullmatch(r"[0-9a-fA-F-]{36}", audience):
+        raise ValueError("The administrative token audience is invalid.")
+    resource = required("WEB_PUSH_MANUAL_TEST_RESOURCE")
+    if not re.fullmatch(r"api://[0-9a-fA-F-]{36}/portfolio-web-push-manual-test-dev", resource):
+        raise ValueError("The administrative token resource is invalid.")
 
 
 def token() -> str:
     completed = subprocess.run(
-        ["az", "account", "get-access-token", "--resource", required("WEB_PUSH_MANUAL_TEST_AUDIENCE"), "--output", "json"],
+        ["az", "account", "get-access-token", "--resource", required("WEB_PUSH_MANUAL_TEST_RESOURCE"), "--output", "json"],
         check=True, capture_output=True, text=True,
     )
     return json.loads(completed.stdout)["accessToken"]
@@ -81,12 +87,39 @@ def send() -> None:
     })
     correlation_id = response.get("correlationId", "")
     if status != 202 or not correlation_id.startswith("corr_"):
-        append_summary(["## Web Push - Manual Test", "- Autenticação/autorizacção: concluída ou rejeitada pelo endpoint", "- Aceitação: falha sanitizada", f"- HTTP: `{status}`"])
-        raise RuntimeError(f"Administrative endpoint rejected the request (HTTP {status}).")
+        uncertain = 500 <= status <= 599
+        append_summary([
+            "## Web Push - Manual Test",
+            "- Autenticação/autorização: concluída; resultado sanitizado pelo endpoint",
+            f"- Aceitação: {'resultado incerto; não repetir sem verificar o dispositivo' if uncertain else 'rejeitada'}",
+            f"- HTTP: `{status}`",
+            "- Entrega visual no dispositivo: **não comprovada pela automação**",
+        ])
+        category = "uncertain" if uncertain else "rejected"
+        raise RuntimeError(f"Administrative request {category} (HTTP {status}).")
+
     final_status = response.get("status", "Accepted")
+    append_summary([
+        "## Web Push - Manual Test",
+        f"- Correlação: `{correlation_id}`",
+        "- Autenticação/autorização: aprovada",
+        "- Contrato e destinatário: validados pelo backend",
+        "- Aceitação: solicitação aceita",
+    ])
     for delay in (2, 3, 5, 8, 13, 21):
         time.sleep(delay)
-        poll_status, snapshot = request_json("GET", f"{base}/api/web-push/test/{urllib.parse.quote(correlation_id)}", bearer)
+        try:
+            poll_status, snapshot = request_json("GET", f"{base}/api/web-push/test/{urllib.parse.quote(correlation_id)}", bearer)
+        except (TimeoutError, urllib.error.URLError):
+            duration = round(time.monotonic() - started, 1)
+            append_summary([
+                "### Observação do processamento",
+                "- Estado observado: **resultado incerto; polling indisponível**",
+                f"- Duração: `{duration}s`",
+                "- Não repita o POST; use a correlação acima e verifique o dispositivo.",
+                "- Entrega visual no dispositivo: **não comprovada pela automação**",
+            ])
+            raise RuntimeError("Manual test was accepted, but status observation failed.") from None
         if poll_status == 200:
             final_status = snapshot.get("status", final_status)
             if final_status in {"ProviderAccepted", "PermanentFailure", "OutcomeUnknown"}:
@@ -97,8 +130,7 @@ def send() -> None:
         "ProviderAccepted": "notificação aceita pelo provedor", "PermanentFailure": "falha permanente", "OutcomeUnknown": "resultado incerto",
     }
     append_summary([
-        "## Web Push - Manual Test", f"- Correlação: `{correlation_id}`", "- Autenticação/autorizacção: aprovada",
-        "- Contrato e destinatário: validados pelo backend", f"- Estado observado: **{labels.get(final_status, 'estado desconhecido')}**",
+        "### Observação do processamento", f"- Estado observado: **{labels.get(final_status, 'estado desconhecido')}**",
         f"- Duração: `{duration}s`", "- Entrega visual no dispositivo: **não comprovada pela automação**",
     ])
     if final_status in {"PermanentFailure", "OutcomeUnknown"}:

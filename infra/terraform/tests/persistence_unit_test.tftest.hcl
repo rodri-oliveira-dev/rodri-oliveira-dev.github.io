@@ -207,7 +207,7 @@ run "manual_test_requires_explicit_identity_configuration" {
 
   variables {
     enable_manual_web_push_test  = true
-    manual_test_api_audience     = "api://portfolio-web-push-manual-test-dev"
+    manual_test_api_audience     = "22222222-2222-2222-2222-222222222222"
     manual_test_api_client_id    = "22222222-2222-2222-2222-222222222222"
     manual_test_api_issuer       = "https://login.microsoftonline.com/00000000-0000-0000-0000-000000000000/v2.0"
     manual_test_caller_object_id = "33333333-3333-3333-3333-333333333333"
@@ -219,7 +219,12 @@ run "manual_test_requires_explicit_identity_configuration" {
   }
 
   assert {
-    condition     = azapi_resource.function_auth_settings[0].body.properties.identityProviders.azureActiveDirectory.validation.allowedAudiences[0] == "api://portfolio-web-push-manual-test-dev"
+    condition     = local.function_app_settings["AzureWebJobs.ProcessWebPushCampaign.Disabled"] == "false" && local.function_app_settings["Notifications__PublicLaunchEnabled"] == "false"
+    error_message = "O consumidor compartilhado deve processar testes manuais sem habilitar campanhas editoriais."
+  }
+
+  assert {
+    condition     = azapi_resource.function_auth_settings[0].body.properties.identityProviders.azureActiveDirectory.validation.allowedAudiences[0] == "22222222-2222-2222-2222-222222222222"
     error_message = "Easy Auth deve restringir a audience administrativa exata."
   }
 }

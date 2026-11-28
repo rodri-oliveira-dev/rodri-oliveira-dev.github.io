@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Notifications.Functions.Configuration;
+using Notifications.Functions.Security;
 using Notifications.Functions.Subscriptions;
 using System.Text.Json;
 
@@ -36,6 +37,16 @@ public sealed class PublicWebPushConfigurationFunctionTests
     }
 
     [Fact]
+    public async Task Get_RejectsExcessConcurrencyWithoutConsultingTheProvider()
+    {
+        var provider = new CountingProvider();
+        var result = await CreateFunction(provider, new FixedConcurrencyLimiter(false)).GetAsync(CreateRequest("GET"));
+
+        Assert.Equal(429, Assert.IsType<StatusCodeResult>(result).StatusCode);
+        Assert.Equal(0, provider.Calls);
+    }
+
+    [Fact]
     public async Task Cors_RejectsOtherOriginsAndPreflightIsNarrow()
     {
         var function = CreateFunction(new FixedProvider(new(false)));
@@ -59,9 +70,12 @@ public sealed class PublicWebPushConfigurationFunctionTests
         Assert.Equal("{\"enabled\":false}", json);
     }
 
-    private static PublicWebPushConfigurationFunction CreateFunction(IPublicWebPushConfigurationProvider provider) => new(
+    private static PublicWebPushConfigurationFunction CreateFunction(
+        IPublicWebPushConfigurationProvider provider,
+        IApiConcurrencyLimiter? concurrency = null) => new(
         provider,
         Options.Create(new PublicApiOptions()),
+        concurrency ?? new FixedConcurrencyLimiter(true),
         new NoopLogger());
 
     private static HttpRequest CreateRequest(string method, string? origin = null)
@@ -81,6 +95,22 @@ public sealed class PublicWebPushConfigurationFunctionTests
     {
         public Task<PublicWebPushConfiguration> GetAsync(CancellationToken cancellationToken) =>
             throw new InvalidOperationException("private diagnostic detail");
+    }
+
+    private sealed class CountingProvider : IPublicWebPushConfigurationProvider
+    {
+        public int Calls { get; private set; }
+        public Task<PublicWebPushConfiguration> GetAsync(CancellationToken cancellationToken)
+        {
+            Calls++;
+            return Task.FromResult(new PublicWebPushConfiguration(false));
+        }
+    }
+
+    private sealed class FixedConcurrencyLimiter(bool allowed) : IApiConcurrencyLimiter
+    {
+        public Task<bool> TryEnterAsync(CancellationToken cancellationToken) => Task.FromResult(allowed);
+        public void Exit() { }
     }
 
     private sealed class NoopLogger : ILogger<PublicWebPushConfigurationFunction>

@@ -5,6 +5,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Notifications.Functions.Configuration;
 using Notifications.Functions.Push;
+using Notifications.Functions.Security;
 using System.Text.Json.Serialization;
 
 namespace Notifications.Functions.Subscriptions;
@@ -39,6 +40,7 @@ internal sealed class PublicWebPushConfigurationProvider(
 public sealed class PublicWebPushConfigurationFunction(
     IPublicWebPushConfigurationProvider configuration,
     IOptions<PublicApiOptions> options,
+    IApiConcurrencyLimiter concurrency,
     ILogger<PublicWebPushConfigurationFunction> logger)
 {
     private readonly PublicApiOptions _options = options.Value;
@@ -60,14 +62,26 @@ public sealed class PublicWebPushConfigurationFunction(
             return new NoContentResult();
         }
 
+        if (!await concurrency.TryEnterAsync(request.HttpContext.RequestAborted))
+        {
+            request.HttpContext.Response.Headers.RetryAfter = "1";
+            return new StatusCodeResult(StatusCodes.Status429TooManyRequests);
+        }
+
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(request.HttpContext.RequestAborted);
+        timeout.CancelAfter(TimeSpan.FromSeconds(_options.RequestTimeoutSeconds));
         try
         {
-            return new OkObjectResult(await configuration.GetAsync(request.HttpContext.RequestAborted));
+            return new OkObjectResult(await configuration.GetAsync(timeout.Token));
         }
         catch (Exception)
         {
             logger.LogError("Falha sanitizada ao obter a configuração pública de Web Push.");
             return new StatusCodeResult(StatusCodes.Status503ServiceUnavailable);
+        }
+        finally
+        {
+            concurrency.Exit();
         }
     }
 

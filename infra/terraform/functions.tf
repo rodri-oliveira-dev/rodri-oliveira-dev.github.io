@@ -71,7 +71,7 @@ locals {
     CampaignQueue__queueServiceUri                      = azurerm_storage_account.functions.primary_queue_endpoint
     CampaignQueue__credential                           = "managedidentity"
     CampaignQueue__clientId                             = azurerm_user_assigned_identity.functions_runtime.client_id
-    "AzureWebJobs.ProcessWebPushCampaign.Disabled"      = tostring(!var.enable_public_web_push)
+    "AzureWebJobs.ProcessWebPushCampaign.Disabled"      = tostring(!(var.enable_public_web_push || var.enable_manual_web_push_test))
     "AzureWebJobs.register-subscription.Disabled"       = tostring(!var.enable_public_web_push)
     "AzureWebJobs.revoke-subscription.Disabled"         = tostring(!var.enable_public_web_push)
     Notifications__CosmosEndpoint                       = "https://${local.cosmos_account_name}.documents.azure.com:443/"

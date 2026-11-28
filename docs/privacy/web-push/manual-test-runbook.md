@@ -6,7 +6,7 @@ Este procedimento diagnostica um único dispositivo designado sem publicar artig
 
 1. Obter aprovação humana do plano IaC e dos gates #155, #156 e #167. Em janela autorizada separada, aplicar e implantar a configuração que modela Easy Auth, a aplicação de API e o app role. Este runbook não autoriza Apply, IAM ou deploy.
 2. No Environment `web-push-notifications-dev`, exigir reviewers e impedir bypass administrativo. Manter branch permitida `main`.
-3. Configurar as variáveis não secretas `AZURE_WEB_PUSH_MANUAL_TEST_CLIENT_ID`, `WEB_PUSH_MANUAL_TEST_API_URL` e `WEB_PUSH_MANUAL_TEST_AUDIENCE` com os outputs aprovados. Preservar `AZURE_TENANT_ID` e `AZURE_SUBSCRIPTION_ID` existentes.
+3. Configurar as variáveis não secretas `AZURE_WEB_PUSH_MANUAL_TEST_CLIENT_ID`, `WEB_PUSH_MANUAL_TEST_API_URL`, `WEB_PUSH_MANUAL_TEST_RESOURCE` e `WEB_PUSH_MANUAL_TEST_AUDIENCE` com os outputs aprovados. `RESOURCE` é o Application ID URI usado para solicitar o token; `AUDIENCE` é o client ID que Easy Auth e o backend validam no token v2. Preservar `AZURE_TENANT_ID`; o login deste fluxo não seleciona subscription nem exige acesso ARM.
 4. Manter `WEB_PUSH_MANUAL_TEST_ENABLED=false` até que backend, Easy Auth, identidade federada e app role estejam efetivamente implantados. Os switches `WEB_PUSH_REAL_PROCESSING_ENABLED` e `WEB_PUSH_SENDER_ENABLED` continuam obrigatórios.
 5. Não duplicar o destinatário em App Settings, Terraform State ou Cosmos. O único local administrativo é o Secret `WEB_PUSH_TEST_SUBSCRIPTION_ID` do Environment.
 
@@ -38,6 +38,8 @@ Este procedimento diagnostica um único dispositivo designado sem publicar artig
 - `400`: conferir limites, allowlist, confirmação e ID protegido. O backend não revela qual validação do destinatário falhou.
 - `PermanentFailure`: a inscrição pode estar cancelada, expirada, recriada, em recovery epoch diferente ou rejeitada pelo provedor.
 - `OutcomeUnknown`: não repetir automaticamente; verifique o dispositivo e inicie uma nova execução apenas como nova decisão operacional.
-- Para interrupção emergencial, defina primeiro `WEB_PUSH_MANUAL_TEST_ENABLED=false`; se o risco envolver o sender, desabilite também `WEB_PUSH_SENDER_ENABLED`. Revogar o app role/federação exige mudança IAM autorizada.
+- Para interromper novas execuções pela Action, defina `WEB_PUSH_MANUAL_TEST_ENABLED=false` no Environment; se o risco envolver qualquer envio, desabilite também `WEB_PUSH_SENDER_ENABLED` no GitHub.
+- Para interromper o processamento já aceito, uma mudança operacional autorizada deve definir `Notifications__ManualTestEnabled=false` na Function. Esse controle do backend é distinto dos switches do GitHub e exige o procedimento aprovado de configuração/deploy; este runbook não autoriza realizá-lo diretamente.
+- Uma mensagem que já chegou ao provedor Web Push não pode ser retirada. Depois do corte, trate campanhas em `TransportStarted` como resultado incerto e verifique o dispositivo antes de qualquer nova execução. Revogar o app role/federação exige mudança IAM autorizada.
 
 Campanhas administrativas expiram do Cosmos em 24 horas; o payload expira em uma hora. O consumo marginal usa somente Functions, Cosmos, Queue, Key Vault e observabilidade existentes, sem polling contínuo.

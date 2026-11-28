@@ -6,7 +6,7 @@ Proposed
 
 ### Atualização de 28/11/2026 — fluxo público preparado
 
-A abertura pública foi autorizada como decisão de produto, mantendo PT-BR como única finalidade e audiência editorial. A configuração pública deve ser obtida do backend apenas depois da ativação protegida; a chave VAPID privada nunca chega ao cliente. O frontend permanece fail-closed, não solicita permissão no carregamento e somente chama a API e `PushManager.subscribe()` após a manifestação afirmativa. A dispensa do piloto não dispensa testes reais em navegadores compatíveis nem os gates #155, #156 e #167, e não altera o status `Proposed`.
+A abertura pública foi autorizada como decisão de produto, mantendo PT-BR como única finalidade e audiência editorial. Durante a inicialização, o frontend consulta somente a configuração pública mínima para descobrir se a ativação protegida ocorreu; antes disso, permanece fail-closed e não exibe controles ativos. A chave VAPID privada nunca chega ao cliente. A permissão do navegador e `PushManager.subscribe()` continuam restritos à manifestação afirmativa. A dispensa do piloto não dispensa testes reais em navegadores compatíveis nem os gates #155, #156 e #167, e não altera o status `Proposed`.
 
 ## Context
 

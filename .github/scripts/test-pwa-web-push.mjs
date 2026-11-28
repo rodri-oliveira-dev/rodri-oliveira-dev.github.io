@@ -464,6 +464,31 @@ test("bootstrap fails closed when public configuration cannot be verified", asyn
   await assert.rejects(dependencies.api.revoke(), /disabled/);
 });
 
+test("concurrent bootstrap calls share one pending lifecycle creation", async () => {
+  let releaseConfiguration;
+  let lifecycleCreations = 0;
+  const configuration = new Promise((resolve) => { releaseConfiguration = resolve; });
+  const bootstrap = createWebPushBootstrap({
+    root: {},
+    baseConfig: { ...CONFIG, enabled: false, vapidPublicKey: null },
+    createApi: () => ({ getPublicConfiguration: () => configuration }),
+    createBrowser: () => ({}),
+    createStorage: () => ({}),
+    createView: () => ({}),
+    createLifecycle: () => {
+      lifecycleCreations += 1;
+      return { initialize: async () => {} };
+    },
+  });
+
+  const first = bootstrap();
+  const second = bootstrap();
+  releaseConfiguration({ enabled: true, vapidPublicKey: CONFIG.vapidPublicKey });
+  await Promise.all([first, second]);
+
+  assert.equal(lifecycleCreations, 1);
+});
+
 const createViewFixture = () => {
   const selectors = [
     "status", "description", "consent", "consent-input", "consent-text", "privacy", "activate",

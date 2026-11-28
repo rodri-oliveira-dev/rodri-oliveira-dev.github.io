@@ -131,8 +131,8 @@ PUBLIC_LAUNCH_ISSUES = (155, 156, 167)
 def require_closed_public_launch_issues(repo: str) -> None:
     for number in PUBLIC_LAUNCH_ISSUES:
         issue = api(repo, f"issues/{number}")
-        if issue.get("state") != "closed":
-            raise RuntimeError(f"Web Push público bloqueado enquanto a issue #{number} estiver aberta")
+        if issue.get("state") != "closed" or issue.get("state_reason") != "completed":
+            raise RuntimeError(f"Web Push público bloqueado enquanto a issue #{number} não estiver concluída")
 
 
 def public_launch_gate(
@@ -141,6 +141,8 @@ def public_launch_gate(
     mode: str,
     enqueue_confirmation: str,
     bootstrap_only: str = "false",
+    processing_enabled: str = "false",
+    sender_enabled: str = "false",
 ) -> None:
     if confirmation != "ENABLE-PUBLIC-WEB-PUSH":
         raise RuntimeError("Abertura pública exige a confirmação exata ENABLE-PUBLIC-WEB-PUSH")
@@ -148,6 +150,8 @@ def public_launch_gate(
         raise RuntimeError("Abertura pública exige processamento real em modo enqueue com confirmação ENQUEUE")
     if bootstrap_only != "false":
         raise RuntimeError("Abertura pública não pode usar o modo de bootstrap da fundação")
+    if processing_enabled != "true" or sender_enabled != "true":
+        raise RuntimeError("Abertura pública bloqueada por kill switches fail-closed")
     require_closed_public_launch_issues(repo)
 
 
@@ -180,6 +184,8 @@ def main() -> None:
     gate_parser.add_argument("--repo", required=True)
     launch_parser = subparsers.add_parser("public-launch-gate")
     launch_parser.add_argument("--repo", required=True)
+    issues_parser = subparsers.add_parser("issues-gate")
+    issues_parser.add_argument("--repo", required=True)
     resolve_parser = subparsers.add_parser("resolve")
     resolve_parser.add_argument("--repo", required=True)
     args = parser.parse_args()
@@ -200,7 +206,13 @@ def main() -> None:
             os.environ.get("WEB_PUSH_MODE", "dry-run"),
             os.environ.get("WEB_PUSH_CONFIRMATION", ""),
             os.environ.get("BOOTSTRAP_FOUNDATION_ONLY", "false"),
+            os.environ.get("WEB_PUSH_REAL_PROCESSING_ENABLED", "false"),
+            os.environ.get("WEB_PUSH_SENDER_ENABLED", "false"),
         )
+        return
+
+    if args.command == "issues-gate":
+        require_closed_public_launch_issues(args.repo)
         return
 
     if args.command == "resolve":

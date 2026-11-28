@@ -1,5 +1,6 @@
 import importlib.util
 import os
+import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -24,6 +25,10 @@ class ManualWebPushWorkflowTests(unittest.TestCase):
             "TARGET_URL": "https://rodri-oliveira-dev.github.io/",
             "WEB_PUSH_TEST_SUBSCRIPTION_ID": "sub_" + "A" * 43,
             "WEB_PUSH_MANUAL_TEST_API_URL": "https://function.azurewebsites.net",
+            "WEB_PUSH_MANUAL_TEST_AUDIENCE": "22222222-2222-2222-2222-222222222222",
+            "WEB_PUSH_MANUAL_TEST_RESOURCE": "api://00000000-0000-0000-0000-000000000000/portfolio-web-push-manual-test-dev",
+            "GITHUB_RUN_ID": "12345678",
+            "GITHUB_RUN_ATTEMPT": "1",
         }
 
     def test_validates_the_protected_contract(self):
@@ -46,6 +51,34 @@ class ManualWebPushWorkflowTests(unittest.TestCase):
         with patch.dict(os.environ, self.environment() | {"TARGET_URL": "https://example.com/"}, clear=True):
             with self.assertRaises(ValueError):
                 MODULE.validate()
+
+    def test_server_error_is_reported_as_uncertain_instead_of_rejected(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            summary = Path(temporary) / "summary.md"
+            values = self.environment() | {"GITHUB_STEP_SUMMARY": str(summary)}
+            with patch.dict(os.environ, values, clear=True), \
+                    patch.object(MODULE, "token", return_value="token"), \
+                    patch.object(MODULE, "request_json", return_value=(503, {})):
+                with self.assertRaisesRegex(RuntimeError, "uncertain"):
+                    MODULE.send()
+            text = summary.read_text(encoding="utf-8")
+            self.assertIn("resultado incerto", text)
+            self.assertNotIn("Aceitação: rejeitada", text)
+
+    def test_accepted_correlation_is_written_before_polling_failure(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            summary = Path(temporary) / "summary.md"
+            values = self.environment() | {"GITHUB_STEP_SUMMARY": str(summary)}
+            responses = [(202, {"correlationId": "corr_" + "A" * 24, "status": "Accepted"})]
+            with patch.dict(os.environ, values, clear=True), \
+                    patch.object(MODULE, "token", return_value="token"), \
+                    patch.object(MODULE, "request_json", side_effect=responses + [TimeoutError()]), \
+                    patch.object(MODULE.time, "sleep"):
+                with self.assertRaisesRegex(RuntimeError, "observation failed"):
+                    MODULE.send()
+            text = summary.read_text(encoding="utf-8")
+            self.assertIn("corr_" + "A" * 24, text)
+            self.assertIn("polling indisponível", text)
 
 
 if __name__ == "__main__":

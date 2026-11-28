@@ -64,7 +64,7 @@ internal interface IManualPushTestRepository
     Task<(bool Created, StoredManualPushTest Stored)> CreateOrGetAsync(ManualPushTestDocument document, CancellationToken cancellationToken);
     Task<StoredManualPushTest?> GetAsync(string id, CancellationToken cancellationToken);
     Task<StoredManualPushTest?> FindByCorrelationAsync(string correlationId, CancellationToken cancellationToken);
-    Task<bool> TrySetStatusAsync(StoredManualPushTest stored, ManualPushTestStatus status, DateTimeOffset now, CancellationToken cancellationToken);
+    Task<StoredManualPushTest?> TrySetStatusAsync(StoredManualPushTest stored, ManualPushTestStatus status, DateTimeOffset now, CancellationToken cancellationToken);
 }
 
 internal sealed class CosmosManualPushTestRepository(Container container) : IManualPushTestRepository
@@ -99,21 +99,24 @@ internal sealed class CosmosManualPushTestRepository(Container container) : IMan
         var query = new QueryDefinition("SELECT TOP 1 * FROM c WHERE c.type = 'manual-push-test' AND c.correlationId = @correlationId")
             .WithParameter("@correlationId", correlationId);
         using var iterator = container.GetItemQueryIterator<ManualPushTestDocument>(query, requestOptions: new QueryRequestOptions { MaxItemCount = 1 });
-        if (!iterator.HasMoreResults) return null;
-        var page = await iterator.ReadNextAsync(cancellationToken);
-        var document = page.Resource.FirstOrDefault();
-        return document is null ? null : new(document, document.ETag ?? string.Empty);
+        while (iterator.HasMoreResults)
+        {
+            var page = await iterator.ReadNextAsync(cancellationToken);
+            var document = page.Resource.FirstOrDefault();
+            if (document is not null) return new(document, document.ETag ?? string.Empty);
+        }
+        return null;
     }
 
-    public async Task<bool> TrySetStatusAsync(StoredManualPushTest stored, ManualPushTestStatus status, DateTimeOffset now, CancellationToken cancellationToken)
+    public async Task<StoredManualPushTest?> TrySetStatusAsync(StoredManualPushTest stored, ManualPushTestStatus status, DateTimeOffset now, CancellationToken cancellationToken)
     {
         try
         {
-            await container.ReplaceItemAsync(stored.Document.WithStatus(status, now), stored.Document.Id,
+            var response = await container.ReplaceItemAsync(stored.Document.WithStatus(status, now), stored.Document.Id,
                 new PartitionKey(stored.Document.PartitionKey), new ItemRequestOptions { IfMatchEtag = stored.ETag }, cancellationToken);
-            return true;
+            return new(response.Resource, response.ETag);
         }
-        catch (CosmosException exception) when (exception.StatusCode is HttpStatusCode.PreconditionFailed or HttpStatusCode.NotFound) { return false; }
+        catch (CosmosException exception) when (exception.StatusCode is HttpStatusCode.PreconditionFailed or HttpStatusCode.NotFound) { return null; }
     }
 }
 
@@ -192,6 +195,10 @@ internal sealed class ManualPushTestService(
             TimeToLiveSeconds = _options.ManualTestRetentionSeconds,
         };
         var stored = await repository.CreateOrGetAsync(document, cancellationToken);
+        if (!stored.Created && stored.Stored.Document.Status is not ManualPushTestStatus.Accepted)
+        {
+            return (true, stored.Stored.Document.CorrelationId);
+        }
         await queue.SendMessageAsync(id, timeToLive: TimeSpan.FromSeconds(Math.Min(_options.ManualTestRetentionSeconds, 86400)), cancellationToken: cancellationToken);
         await repository.TrySetStatusAsync(stored.Stored, ManualPushTestStatus.Enqueued, now, cancellationToken);
         return (true, stored.Stored.Document.CorrelationId);
@@ -295,16 +302,14 @@ internal sealed class ManualPushTestProcessor(
         if (stored.Document.ExpiresAtUtc <= now) { await repository.TrySetStatusAsync(stored, ManualPushTestStatus.PermanentFailure, now, cancellationToken); return true; }
         var subscription = await subscriptions.GetEligibleAsync(stored.Document.SubscriptionId, stored.Document.Generation, cancellationToken);
         if (subscription is null) { await repository.TrySetStatusAsync(stored, ManualPushTestStatus.PermanentFailure, now, cancellationToken); return true; }
-        if (!await repository.TrySetStatusAsync(stored, ManualPushTestStatus.Processing, now, cancellationToken)) return true;
-        var processing = await repository.GetAsync(id, cancellationToken);
+        var processing = await repository.TrySetStatusAsync(stored, ManualPushTestStatus.Processing, now, cancellationToken);
         if (processing is null) return true;
         subscription = await subscriptions.GetEligibleAsync(processing.Document.SubscriptionId, processing.Document.Generation, cancellationToken);
         if (subscription is null) { await repository.TrySetStatusAsync(processing, ManualPushTestStatus.PermanentFailure, timeProvider.GetUtcNow(), cancellationToken); return true; }
-        if (!await repository.TrySetStatusAsync(processing, ManualPushTestStatus.TransportStarted, timeProvider.GetUtcNow(), cancellationToken)) return true;
-        var sending = await repository.GetAsync(id, cancellationToken);
+        var sending = await repository.TrySetStatusAsync(processing, ManualPushTestStatus.TransportStarted, timeProvider.GetUtcNow(), cancellationToken);
         if (sending is null) return true;
         var expiration = sending.Document.ExpiresAtUtc < now.AddHours(24) ? sending.Document.ExpiresAtUtc : now.AddHours(24);
-        var payload = JsonSerializer.Serialize(new { version = 1, sending.Document.Title, sending.Document.Body, sending.Document.Url, lang = "pt-BR", expiresAtUtc = expiration.UtcDateTime, kind = "manual-test" });
+        var payload = JsonSerializer.Serialize(new { version = 1, title = sending.Document.Title, body = sending.Document.Body, url = sending.Document.Url, lang = "pt-BR", expiresAtUtc = expiration.UtcDateTime, kind = "manual-test" });
         var result = await transport.SendAsync(subscription, payload, CampaignProcessor.CreateTopic(id), await vapidKeys.GetAsync(cancellationToken), cancellationToken);
         var status = result switch
         {

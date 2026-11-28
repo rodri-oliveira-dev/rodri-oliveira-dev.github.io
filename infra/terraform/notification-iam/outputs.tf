@@ -10,6 +10,11 @@ output "queue_sender_client_id" {
 
 output "manual_test_api_audience" {
   description = "Audience protegida para WEB_PUSH_MANUAL_TEST_AUDIENCE e para Easy Auth."
+  value       = azuread_application.manual_test_api.client_id
+}
+
+output "manual_test_api_resource" {
+  description = "Application ID URI a configurar como WEB_PUSH_MANUAL_TEST_RESOURCE para solicitar o token v2."
   value       = one(azuread_application.manual_test_api.identifier_uris)
 }
 
