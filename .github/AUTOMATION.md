@@ -63,6 +63,7 @@ Para manutenção, edite as três traduções no mesmo PR e execute `python3 .gi
 | Sync Hashnode articles | [`sync-hashnode-articles.yml`](workflows/sync-hashnode-articles.yml) | Diário e manual | Sincronizar os artigos em espanhol a partir do Hashnode |
 | Notify IndexNow | [`indexnow.yml`](workflows/indexnow.yml) | Chamado por Release and Deploy após sucesso | Notificar mecanismos compatíveis com IndexNow sobre URLs publicadas |
 | Reconcile Web Push notifications | [`reconcile-web-push.yml`](workflows/reconcile-web-push.yml) | Manual; dry-run padrão | Recuperar campanhas da última publicação efetiva sem repetir Terraform, backend ou Pages |
+| Web Push - Manual Test | [`web-push-manual-test.yml`](workflows/web-push-manual-test.yml) | Manual, somente `main`, Environment protegido | Diagnosticar um único dispositivo designado sem release, deploy ou Terraform |
 | Optimize Open Graph image | [`optimize-og-image.yml`](workflows/optimize-og-image.yml) | Push específico em `main` e manual | Gerar e validar o WebP e propor a atualização via Pull Request |
 
 ## Currículo HTML e PDF

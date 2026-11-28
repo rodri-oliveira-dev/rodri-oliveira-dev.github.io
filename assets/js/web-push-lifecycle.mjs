@@ -150,6 +150,7 @@ export class WebPushLifecycle {
       retry: () => this.retry(),
       recover: (bundle) => this.recoverAndCancel(bundle),
       exportRecovery: () => this.exportRecovery(),
+      copySubscriptionId: () => this.copySubscriptionId(),
     });
     this.#render();
   }
@@ -162,7 +163,10 @@ export class WebPushLifecycle {
   }
 
   #render() {
-    this.view.render(this.#state, { recoveryAvailable: Boolean(this.#recoveryBundle) });
+    this.view.render(this.#state, {
+      recoveryAvailable: Boolean(this.#recoveryBundle),
+      subscriptionId: this.#state.name === STATES.ACTIVE ? this.#state.detail?.subscriptionId || null : null,
+    });
   }
 
   async initialize() {
@@ -340,6 +344,11 @@ export class WebPushLifecycle {
     this.view.downloadRecovery(this.#recoveryBundle);
     this.#recoveryBundle = null;
     this.#render();
+  }
+
+  copySubscriptionId() {
+    if (this.#state.name !== STATES.ACTIVE || !validStoredRecord(this.#state.detail)) return false;
+    return this.view.copySubscriptionId(this.#state.detail.subscriptionId);
   }
 
   async #cleanupLocalSubscription(record) {

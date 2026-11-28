@@ -31,3 +31,5 @@ Consultar `.github/AUTOMATION.md` e `.github/workflows/`. Os gates principais in
 - Em `indexnow.yml`, manter notificações alinhadas às URLs realmente públicas; IndexNow não substitui sitemap nem SEO.
 
 Documentar na descrição do PR os gatilhos afetados, checks executados e eventuais restrições de teste local.
+
+O workflow `Web Push - Manual Test` é exclusivamente `workflow_dispatch` na `main`, usa o Environment `web-push-notifications-dev`, OIDC e o Secret `WEB_PUSH_TEST_SUBSCRIPTION_ID`. Preservar a confirmação exata, os três kill switches, a ausência de shell interpolation dos inputs e a proibição de Terraform, deploy, tags, releases ou fallback para inscritos editoriais.

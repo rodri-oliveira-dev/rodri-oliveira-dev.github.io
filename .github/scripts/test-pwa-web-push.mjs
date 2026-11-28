@@ -467,13 +467,16 @@ test("bootstrap fails closed when public configuration cannot be verified", asyn
 const createViewFixture = () => {
   const selectors = [
     "status", "description", "consent", "consent-input", "consent-text", "privacy", "activate",
-    "cancel", "retry", "export", "recovery", "recovery-id", "recovery-capability", "recover", "expiration",
+    "cancel", "copy-id", "copy-fallback", "copy-value", "copy-note", "copy-feedback",
+    "retry", "export", "recovery", "recovery-id", "recovery-capability", "recover", "expiration",
   ];
   const elements = new Map(selectors.map((name) => [`[data-web-push-${name}]`, {
     hidden: false, disabled: false, checked: false, value: "", textContent: "", href: "", dataset: {},
     listeners: new Map(),
     addEventListener(type, listener) { this.listeners.set(type, listener); },
     dispatch(type) { this.listeners.get(type)?.(); },
+    focus() { this.focused = true; },
+    select() { this.selected = true; },
   }]));
   const root = {
     dataset: {}, attributes: new Map(),
@@ -533,6 +536,31 @@ test("view exports the one-time recovery bundle without logging or navigation", 
   assert.equal(fixture.download.clicked, 1);
   assert.equal(fixture.urls.created.length, 1);
   assert.deepEqual(fixture.urls.revoked, ["blob:synthetic"]);
+});
+
+test("view copies only a valid active subscription identifier and announces success", async () => {
+  const fixture = createViewFixture();
+  const copied = [];
+  const view = new WebPushView(fixture.root, {
+    documentLike: fixture.documentLike, urlLike: fixture.urlLike,
+    navigatorLike: { clipboard: { writeText: async (value) => copied.push(value) } }, config: CONFIG,
+  });
+  view.render({ name: STATES.ACTIVE }, { subscriptionId: ACTIVE_RECORD.subscriptionId });
+  assert.equal(fixture.elements.get("[data-web-push-copy-id]").hidden, false);
+  assert.equal(await view.copySubscriptionId(ACTIVE_RECORD.subscriptionId), true);
+  assert.deepEqual(copied, [ACTIVE_RECORD.subscriptionId]);
+  assert.equal(fixture.elements.get("[data-web-push-copy-feedback]").textContent, "Identificador copiado.");
+});
+
+test("view provides a keyboard-accessible manual copy fallback without exposing capabilities", async () => {
+  const fixture = createViewFixture();
+  const view = new WebPushView(fixture.root, { documentLike: fixture.documentLike, urlLike: fixture.urlLike, navigatorLike: {}, config: CONFIG });
+  assert.equal(await view.copySubscriptionId(ACTIVE_RECORD.subscriptionId), false);
+  const value = fixture.elements.get("[data-web-push-copy-value]");
+  assert.equal(value.value, ACTIVE_RECORD.subscriptionId);
+  assert.equal(value.focused, true);
+  assert.equal(value.selected, true);
+  assert.equal(value.value.includes("capability"), false);
 });
 
 test("browser gateway delegates only explicit browser operations", async () => {

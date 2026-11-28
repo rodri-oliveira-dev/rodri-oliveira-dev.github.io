@@ -67,3 +67,44 @@ public sealed class PublicApiOptions : IValidatableObject
         }
     }
 }
+
+public sealed class ManualTestOptions : IValidatableObject
+{
+    public const string SectionName = "Notifications";
+
+    public bool ManualTestEnabled { get; init; }
+
+    [Required]
+    public Uri? CampaignQueueUri { get; init; } = new("https://disabled.queue.core.windows.net/web-push-campaigns");
+
+    [Required]
+    public string AdministrativeAudience { get; init; } = "disabled";
+
+    [Required]
+    public string AdministrativeIssuer { get; init; } = "disabled";
+
+    [Required]
+    public string AdministrativeCallerObjectId { get; init; } = "disabled";
+
+    [Range(60, 86400)]
+    public int ManualTestTimeToLiveSeconds { get; init; } = 3600;
+
+    [Range(300, 604800)]
+    public int ManualTestRetentionSeconds { get; init; } = 86400;
+
+    public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
+    {
+        if (CampaignQueueUri is null || !CampaignQueueUri.IsAbsoluteUri || CampaignQueueUri.Scheme != Uri.UriSchemeHttps ||
+            !CampaignQueueUri.Host.EndsWith(".queue.core.windows.net", StringComparison.OrdinalIgnoreCase) ||
+            !string.Equals(CampaignQueueUri.AbsolutePath, "/web-push-campaigns", StringComparison.Ordinal))
+        {
+            yield return new ValidationResult("CampaignQueueUri deve apontar para a fila privada esperada.", [nameof(CampaignQueueUri)]);
+        }
+
+        if (ManualTestEnabled &&
+            (AdministrativeAudience == "disabled" || AdministrativeIssuer == "disabled" || AdministrativeCallerObjectId == "disabled"))
+        {
+            yield return new ValidationResult("A identidade administrativa deve estar configurada quando o teste manual estiver habilitado.");
+        }
+    }
+}

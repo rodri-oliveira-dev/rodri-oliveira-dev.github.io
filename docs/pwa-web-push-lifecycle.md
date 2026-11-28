@@ -17,6 +17,8 @@ A minuta de consentimento `1.0.0` existe somente em `.github/scripts/fixtures/we
 
 O registro local contém somente `subscriptionId`, expiração, estado de revogação e, até o `202` remoto, a capacidade de cancelamento. Endpoint, chaves da `PushSubscription` e capacidade de recuperação não são persistidos. A capacidade de recuperação é disponibilizada uma vez para exportação explícita em arquivo local e depois removida da memória da página.
 
+Quando a inscrição está ativa, a home PT-BR também permite copiar somente o `subscriptionId` opaco para designação operacional descrita na ADR 0023. A Clipboard API é progressiva e possui fallback de seleção manual. O identificador não é credencial, não autoriza envio/cancelamento e a interface nunca mostra endpoint, chaves ou capacidades.
+
 ## Invariantes do ciclo
 
 1. Inicialização e bfcache nunca solicitam permissão, criam inscrição ou renovam consentimento.

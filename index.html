@@ -492,9 +492,16 @@
           <div class="web-push-actions">
             <button type="button" data-web-push-activate hidden disabled>Ativar notificações</button>
             <button type="button" data-web-push-cancel hidden>Cancelar notificações</button>
+            <button type="button" data-web-push-copy-id hidden>Copiar identificador da inscrição</button>
             <button type="button" data-web-push-retry hidden>Tentar novamente</button>
             <button type="button" data-web-push-export hidden>Salvar credencial de recuperação</button>
           </div>
+          <div class="web-push-copy-fallback" data-web-push-copy-fallback hidden>
+            <label>Identificador da inscrição<input type="text" readonly spellcheck="false" data-web-push-copy-value></label>
+            <p>Selecione o valor e use o comando de cópia do navegador.</p>
+          </div>
+          <p class="web-push-copy-note" data-web-push-copy-note hidden>Este identificador opaco não é uma senha e, isoladamente, não autoriza notificações administrativas. Não compartilhe endpoints, chaves ou credenciais.</p>
+          <output class="web-push-copy-feedback" data-web-push-copy-feedback aria-live="polite"></output>
           <fieldset class="web-push-recovery" data-web-push-recovery hidden>
             <legend>Recuperar e cancelar inscrição</legend>
             <label>Identificador da inscrição<input type="text" inputmode="text" autocomplete="off" spellcheck="false" data-web-push-recovery-id></label>

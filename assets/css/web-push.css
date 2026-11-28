@@ -43,6 +43,21 @@
   margin-top: 20px;
 }
 
+.web-push-copy-fallback {
+  margin-top: 1rem;
+}
+
+.web-push-copy-fallback input {
+  width: 100%;
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+}
+
+.web-push-copy-note,
+.web-push-copy-feedback {
+  display: block;
+  margin-top: .75rem;
+}
+
 .web-push-actions button,
 .web-push-recovery button {
   min-height: 44px;

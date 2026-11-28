@@ -1,0 +1,112 @@
+#!/usr/bin/env python3
+"""Fail-closed client for the protected manual Web Push diagnostic endpoint."""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+
+
+def required(name: str) -> str:
+    value = os.environ.get(name, "")
+    if not value:
+        raise ValueError(f"Missing required configuration: {name}")
+    return value
+
+
+def validate() -> None:
+    if required("GITHUB_REF") != "refs/heads/main":
+        raise ValueError("Manual Web Push tests are restricted to main.")
+    if required("CONFIRMATION") != "SEND-TEST-PUSH":
+        raise ValueError("Confirmation must be exactly SEND-TEST-PUSH.")
+    for switch in ("WEB_PUSH_REAL_PROCESSING_ENABLED", "WEB_PUSH_SENDER_ENABLED", "WEB_PUSH_MANUAL_TEST_ENABLED"):
+        if required(switch).lower() != "true":
+            raise ValueError(f"Protected switch {switch} is not enabled.")
+    title, body, target = required("TITLE"), required("BODY"), required("TARGET_URL")
+    if not 1 <= len(title) <= 80 or not 1 <= len(body) <= 160:
+        raise ValueError("Title or body exceeds the contract limit.")
+    parsed = urllib.parse.urlparse(target)
+    allowed_path = parsed.path == "/" or re.fullmatch(r"/case-studies/[a-z0-9]+(?:-[a-z0-9]+)*/", parsed.path)
+    if len(target) > 512 or parsed.scheme != "https" or parsed.hostname != "rodri-oliveira-dev.github.io" or parsed.port or parsed.query or parsed.fragment or not allowed_path:
+        raise ValueError("URL is outside the published-site allowlist.")
+    subscription_id = required("WEB_PUSH_TEST_SUBSCRIPTION_ID")
+    if len(subscription_id) != 47 or not subscription_id.startswith("sub_") or not all(c.isalnum() or c in "-_" for c in subscription_id[4:]):
+        raise ValueError("The protected test subscription ID is invalid.")
+    endpoint = urllib.parse.urlparse(required("WEB_PUSH_MANUAL_TEST_API_URL"))
+    if endpoint.scheme != "https" or not endpoint.hostname or not endpoint.hostname.endswith(".azurewebsites.net") or endpoint.path not in ("", "/"):
+        raise ValueError("The administrative API URL is invalid.")
+
+
+def token() -> str:
+    completed = subprocess.run(
+        ["az", "account", "get-access-token", "--resource", required("WEB_PUSH_MANUAL_TEST_AUDIENCE"), "--output", "json"],
+        check=True, capture_output=True, text=True,
+    )
+    return json.loads(completed.stdout)["accessToken"]
+
+
+def request_json(method: str, url: str, bearer: str, payload: dict[str, str] | None = None) -> tuple[int, dict]:
+    data = None if payload is None else json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    headers = {"Authorization": f"Bearer {bearer}", "Accept": "application/json"}
+    if data is not None:
+        headers["Content-Type"] = "application/json"
+        headers["X-Idempotency-Key"] = f"gh-{required('GITHUB_RUN_ID')}-{required('GITHUB_RUN_ATTEMPT')}"
+    try:
+        with urllib.request.urlopen(urllib.request.Request(url, data=data, headers=headers, method=method), timeout=15) as response:
+            return response.status, json.load(response)
+    except urllib.error.HTTPError as error:
+        return error.code, {}
+
+
+def append_summary(lines: list[str]) -> None:
+    with open(required("GITHUB_STEP_SUMMARY"), "a", encoding="utf-8") as summary:
+        summary.write("\n".join(lines) + "\n")
+
+
+def send() -> None:
+    validate()
+    started = time.monotonic()
+    bearer = token()
+    base = required("WEB_PUSH_MANUAL_TEST_API_URL").rstrip("/")
+    status, response = request_json("POST", f"{base}/api/web-push/test", bearer, {
+        "title": required("TITLE"), "body": required("BODY"), "url": required("TARGET_URL"),
+        "subscriptionId": required("WEB_PUSH_TEST_SUBSCRIPTION_ID"),
+    })
+    correlation_id = response.get("correlationId", "")
+    if status != 202 or not correlation_id.startswith("corr_"):
+        append_summary(["## Web Push - Manual Test", "- Autenticação/autorizacção: concluída ou rejeitada pelo endpoint", "- Aceitação: falha sanitizada", f"- HTTP: `{status}`"])
+        raise RuntimeError(f"Administrative endpoint rejected the request (HTTP {status}).")
+    final_status = response.get("status", "Accepted")
+    for delay in (2, 3, 5, 8, 13, 21):
+        time.sleep(delay)
+        poll_status, snapshot = request_json("GET", f"{base}/api/web-push/test/{urllib.parse.quote(correlation_id)}", bearer)
+        if poll_status == 200:
+            final_status = snapshot.get("status", final_status)
+            if final_status in {"ProviderAccepted", "PermanentFailure", "OutcomeUnknown"}:
+                break
+    duration = round(time.monotonic() - started, 1)
+    labels = {
+        "Accepted": "solicitação aceita", "Enqueued": "mensagem enfileirada", "Processing": "processamento iniciado", "TransportStarted": "processamento iniciado",
+        "ProviderAccepted": "notificação aceita pelo provedor", "PermanentFailure": "falha permanente", "OutcomeUnknown": "resultado incerto",
+    }
+    append_summary([
+        "## Web Push - Manual Test", f"- Correlação: `{correlation_id}`", "- Autenticação/autorizacção: aprovada",
+        "- Contrato e destinatário: validados pelo backend", f"- Estado observado: **{labels.get(final_status, 'estado desconhecido')}**",
+        f"- Duração: `{duration}s`", "- Entrega visual no dispositivo: **não comprovada pela automação**",
+    ])
+    if final_status in {"PermanentFailure", "OutcomeUnknown"}:
+        raise RuntimeError(f"Manual test ended as {final_status}.")
+
+
+if __name__ == "__main__":
+    try:
+        {"validate": validate, "send": send}[sys.argv[1]]()
+    except (KeyError, IndexError):
+        raise SystemExit("Usage: web-push-manual-test.py validate|send")

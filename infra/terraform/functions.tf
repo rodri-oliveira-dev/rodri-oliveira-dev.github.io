@@ -89,6 +89,13 @@ locals {
     Notifications__AllowedOrigin                        = "https://rodri-oliveira-dev.github.io"
     Notifications__MaximumRequestBodyBytes              = "8192"
     Notifications__MaximumConcurrentRequestsPerInstance = "8"
+    Notifications__CampaignQueueUri                     = "${azurerm_storage_account.functions.primary_queue_endpoint}${azurerm_storage_queue.campaigns.name}"
+    Notifications__ManualTestEnabled                    = tostring(var.enable_manual_web_push_test)
+    Notifications__ManualTestTimeToLiveSeconds          = "3600"
+    Notifications__ManualTestRetentionSeconds           = "86400"
+    Notifications__AdministrativeAudience               = var.manual_test_api_audience
+    Notifications__AdministrativeIssuer                 = var.manual_test_api_issuer
+    Notifications__AdministrativeCallerObjectId         = var.manual_test_caller_object_id
     AZURE_CLIENT_ID                                     = azurerm_user_assigned_identity.functions_runtime.client_id
   }
 
@@ -177,6 +184,47 @@ resource "azapi_update_resource" "function_tls_config" {
     properties = {
       minTlsVersion    = "1.2"
       scmMinTlsVersion = "1.2"
+    }
+  }
+}
+
+# Easy Auth validates Entra tokens when supplied but keeps the explicitly public
+# subscription/configuration routes anonymous. The administrative function still
+# requires the validated principal, exact audience, caller object and app role.
+resource "azapi_resource" "function_auth_settings" {
+  count = var.create_function_app && var.manual_test_api_client_id != "disabled" ? 1 : 0
+
+  type      = "Microsoft.Web/sites/config@2024-11-01"
+  parent_id = azapi_resource.function_app[0].id
+  name      = "authsettingsV2"
+
+  body = {
+    properties = {
+      platform = {
+        enabled        = true
+        runtimeVersion = "~1"
+      }
+      globalValidation = {
+        requireAuthentication       = false
+        unauthenticatedClientAction = "AllowAnonymous"
+      }
+      identityProviders = {
+        azureActiveDirectory = {
+          enabled = true
+          registration = {
+            clientId     = var.manual_test_api_client_id
+            openIdIssuer = var.manual_test_api_issuer
+          }
+          validation = {
+            allowedAudiences = [var.manual_test_api_audience]
+          }
+        }
+      }
+      login = {
+        tokenStore = {
+          enabled = false
+        }
+      }
     }
   }
 }

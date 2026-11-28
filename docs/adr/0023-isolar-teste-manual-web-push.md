@@ -1,0 +1,29 @@
+# Isolar o teste manual de Web Push do fluxo editorial
+
+## Status
+
+Proposed
+
+## Context
+
+O diagnóstico de entrega real não deve depender da publicação de artigos, de uma release ou de uma execução Terraform. O fluxo editorial trabalha com toda a audiência elegível e tem finalidade limitada a novos artigos em português. Um teste administrativo precisa ter exatamente um dispositivo, rastreabilidade própria e nenhuma possibilidade de fallback para inscritos públicos.
+
+O identificador opaco `sub_...` já é devolvido ao navegador e armazenado localmente. Ele é pseudonimizado, não é uma credencial e não concede capacidade de envio ou cancelamento. Criar outra inscrição duplicaria consentimento, endpoint e material criptográfico sem melhorar o isolamento.
+
+## Decision
+
+Reutilizar a inscrição existente exclusivamente quando o operador designar, em Secret de um Environment protegido, o identificador de um dispositivo sob seu controle. A interface PT-BR permite copiar somente o identificador da inscrição local ativa; nunca expõe endpoint, chaves, capacidades ou dados de terceiros. A designação administrativa não altera a elegibilidade editorial e o identificador isolado não autoriza envios.
+
+O endpoint `POST /api/web-push/test` exige token Entra validado pelo Easy Auth, audience e issuer específicos, object ID exato do chamador federado e app role `WebPush.ManualTest.Send`. A Action usa OIDC e Environment protegido. `WEB_PUSH_MANUAL_TEST_ENABLED`, `WEB_PUSH_REAL_PROCESSING_ENABLED` e `WEB_PUSH_SENDER_ENABLED` precisam estar habilitados; o novo switch permanece `false` por padrão.
+
+Cada solicitação cria no container Cosmos existente uma campanha `manual-push-test` com TTL de 24 horas, vinculada ao ID e à geração validados. O payload vence em uma hora e nunca excede 24 horas. A fila existente recebe somente o ID determinístico da campanha. O sender relê a inscrição imediatamente antes do transporte; cancelamento, expiração, recovery epoch ou nova geração encerram o teste. Não há consulta da audiência nem fallback editorial.
+
+Uma reexecução da mesma tentativa do workflow usa a mesma chave idempotente; uma nova execução recebe nova identidade. O rate limit durável existente limita a aceitação administrativa, e a concorrência do workflow é serial. A tag `manual-test-pt-br` do Service Worker impede substituição de uma notificação editorial.
+
+O status administrativo distingue aceitação, enqueue, processamento, aceitação pelo provedor, falha permanente e resultado incerto. Aceitação pelo provedor não comprova exibição visual.
+
+## Consequences
+
+Nenhum serviço Azure, capacidade provisionada, Always Ready ou retenção adicional é criado. O custo marginal é uma execução curta de Functions, poucas operações Cosmos/fila, uma leitura de chaves no Key Vault e telemetria sanitizada.
+
+A primeira ativação depende de Apply e deploy humanos posteriores, criação/aprovação das identidades modeladas, configuração do Environment e gates #155, #156 e #167. Esta ADR não aprova essas operações. O mecanismo é restrito ao dispositivo do operador; ampliar testes para dispositivos de visitantes exigiria nova decisão e base de finalidade/consentimento.

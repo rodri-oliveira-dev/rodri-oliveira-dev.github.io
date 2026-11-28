@@ -22,6 +22,13 @@
     "Notifications__RequestTimeoutSeconds": "15",
     "Notifications__AllowedOrigin": "https://rodri-oliveira-dev.github.io",
     "Notifications__MaximumRequestBodyBytes": "8192",
-    "Notifications__MaximumConcurrentRequestsPerInstance": "8"
+    "Notifications__MaximumConcurrentRequestsPerInstance": "8",
+    "Notifications__ManualTestEnabled": "false",
+    "Notifications__CampaignQueueUri": "https://disabled.queue.core.windows.net/web-push-campaigns",
+    "Notifications__ManualTestTimeToLiveSeconds": "3600",
+    "Notifications__ManualTestRetentionSeconds": "86400",
+    "Notifications__AdministrativeAudience": "disabled",
+    "Notifications__AdministrativeIssuer": "disabled",
+    "Notifications__AdministrativeCallerObjectId": "disabled"
   }
 }

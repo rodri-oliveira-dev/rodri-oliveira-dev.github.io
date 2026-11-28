@@ -9,6 +9,8 @@ public interface ISubscriptionRepository
 {
     Task<SubscriptionPage> ListActivePageAsync(string locale, string? continuationToken, CancellationToken cancellationToken = default);
     Task<SubscriptionRecord?> GetEligibleAsync(string id, string generation, CancellationToken cancellationToken = default);
+    Task<SubscriptionRecord?> GetCurrentEligibleAsync(string id, CancellationToken cancellationToken = default) =>
+        Task.FromResult<SubscriptionRecord?>(null);
     Task<RegistrationResult> RegisterAsync(WebPushSubscriptionInput subscription, CancellationToken cancellationToken = default);
     Task RevokeAsync(string id, string capability, CancellationToken cancellationToken = default);
     Task<SubscriptionMutationResult> InvalidateGenerationAsync(string id, string generation, string expectedETag, CancellationToken cancellationToken = default);
@@ -130,6 +132,21 @@ internal sealed class CosmosSubscriptionRepository : ISubscriptionRepository
             stored.Document.RevokedAtUtc is null && stored.Document.ExpiresAtUtc > now &&
             string.Equals(stored.Document.RecoveryEpoch, _recoveryEpoch, StringComparison.Ordinal) &&
             string.Equals(stored.Document.Generation, generation, StringComparison.Ordinal)
+                ? Map(stored)
+                : null;
+    }
+
+    public async Task<SubscriptionRecord?> GetCurrentEligibleAsync(string id, CancellationToken cancellationToken = default)
+    {
+        if (!WebPushSubscriptionValidator.IsValidSubscriptionId(id)) return null;
+        var stored = await _store.ReadAsync(id, id, cancellationToken);
+        var now = _timeProvider.GetUtcNow();
+        return stored is not null && string.Equals(stored.Document.Status, "active", StringComparison.Ordinal) &&
+            stored.Document.RevokedAtUtc is null && stored.Document.ExpiresAtUtc > now &&
+            string.Equals(stored.Document.RecoveryEpoch, _recoveryEpoch, StringComparison.Ordinal) &&
+            string.Equals(stored.Document.Locale, WebPushSubscriptionValidator.SupportedLocale, StringComparison.Ordinal) &&
+            string.Equals(stored.Document.PurposeId, WebPushSubscriptionValidator.SupportedPurposeId, StringComparison.Ordinal) &&
+            string.Equals(stored.Document.ConsentVersion, WebPushSubscriptionValidator.SupportedConsentVersion, StringComparison.Ordinal)
                 ? Map(stored)
                 : null;
     }

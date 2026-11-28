@@ -6,11 +6,15 @@ namespace Notifications.Functions.Push;
 public sealed class CampaignQueueFunction
 {
     private readonly ICampaignProcessor _processor;
+    private readonly IManualPushTestProcessor _manualTests;
 
-    public CampaignQueueFunction(ICampaignProcessor processor)
+    public CampaignQueueFunction(ICampaignProcessor processor, IManualPushTestProcessor manualTests)
     {
         _processor = processor;
+        _manualTests = manualTests;
     }
+
+    public CampaignQueueFunction(ICampaignProcessor processor) : this(processor, new NoopManualPushTestProcessor()) { }
 
     [Function("ProcessWebPushCampaign")]
     [QueueOutput("web-push-campaigns", Connection = "CampaignQueue")]
@@ -19,6 +23,7 @@ public sealed class CampaignQueueFunction
         CancellationToken cancellationToken)
     {
         var workItem = ParseWorkItem(message);
+        if (await _manualTests.TryProcessAsync(workItem.CampaignId, cancellationToken)) return null;
         var result = await _processor.ProcessAsync(workItem, cancellationToken);
         return result.ContinuationToken is null
             ? null
@@ -35,4 +40,9 @@ public sealed class CampaignQueueFunction
 
         return new CampaignWorkItem(message);
     }
+}
+
+internal sealed class NoopManualPushTestProcessor : IManualPushTestProcessor
+{
+    public Task<bool> TryProcessAsync(string id, CancellationToken cancellationToken) => Task.FromResult(false);
 }

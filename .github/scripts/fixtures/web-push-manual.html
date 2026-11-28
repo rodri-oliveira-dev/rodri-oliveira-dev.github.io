@@ -44,9 +44,13 @@
           <div class="web-push-actions">
             <button type="button" data-web-push-activate hidden disabled>Ativar notificações</button>
             <button type="button" data-web-push-cancel hidden>Cancelar notificações</button>
+            <button type="button" data-web-push-copy-id hidden>Copiar identificador da inscrição</button>
             <button type="button" data-web-push-retry hidden>Tentar novamente</button>
             <button type="button" data-web-push-export hidden>Salvar credencial de recuperação</button>
           </div>
+          <div data-web-push-copy-fallback hidden><label>Identificador da inscrição<input type="text" readonly data-web-push-copy-value></label><p>Copie manualmente.</p></div>
+          <p data-web-push-copy-note hidden>Este identificador não é uma senha.</p>
+          <output data-web-push-copy-feedback aria-live="polite"></output>
           <fieldset class="web-push-recovery" data-web-push-recovery hidden>
             <legend>Recuperar e cancelar inscrição</legend>
             <label>Identificador da inscrição<input type="text" inputmode="text" autocomplete="off" spellcheck="false" data-web-push-recovery-id></label>
