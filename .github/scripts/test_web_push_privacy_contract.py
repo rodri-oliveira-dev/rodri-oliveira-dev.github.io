@@ -59,9 +59,10 @@ class WebPushPrivacyContractTests(unittest.TestCase):
         checklist = self.read("docs/privacy/web-push/public-launch-checklist.md")
 
         for text in (workflow, gate, checklist):
-            self.assertIn("VALIDATIONS-CONFIRMED", text)
-        self.assertIn("WEB_PUSH_OPERATIONAL_VALIDATION_CONFIRMATION", workflow)
+            self.assertIn("PRE-LAUNCH-VALIDATIONS-CONFIRMED", text)
+        self.assertIn("WEB_PUSH_PRELAUNCH_VALIDATION_CONFIRMATION", workflow)
         self.assertIn("#155, #156 e #167", checklist)
+        self.assertIn("Janela 2", checklist)
 
 
 if __name__ == "__main__":

@@ -138,7 +138,7 @@ def require_closed_public_launch_issues(repo: str) -> None:
 def public_launch_gate(
     repo: str,
     confirmation: str,
-    operational_validation_confirmation: str,
+    prelaunch_validation_confirmation: str,
     mode: str,
     enqueue_confirmation: str,
     bootstrap_only: str = "false",
@@ -147,8 +147,11 @@ def public_launch_gate(
 ) -> None:
     if confirmation != "ENABLE-PUBLIC-WEB-PUSH":
         raise RuntimeError("Abertura pública exige a confirmação exata ENABLE-PUBLIC-WEB-PUSH")
-    if operational_validation_confirmation != "VALIDATIONS-CONFIRMED":
-        raise RuntimeError("Abertura pública exige a confirmação exata VALIDATIONS-CONFIRMED após a checklist operacional")
+    if prelaunch_validation_confirmation != "PRE-LAUNCH-VALIDATIONS-CONFIRMED":
+        raise RuntimeError(
+            "Abertura pública exige a confirmação exata PRE-LAUNCH-VALIDATIONS-CONFIRMED "
+            "somente após os controles comprováveis antes da abertura"
+        )
     if mode != "enqueue" or enqueue_confirmation != "ENQUEUE":
         raise RuntimeError("Abertura pública exige processamento real em modo enqueue com confirmação ENQUEUE")
     if bootstrap_only != "false":
@@ -206,7 +209,7 @@ def main() -> None:
         public_launch_gate(
             args.repo,
             os.environ.get("WEB_PUSH_PUBLIC_LAUNCH_CONFIRMATION", ""),
-            os.environ.get("WEB_PUSH_OPERATIONAL_VALIDATION_CONFIRMATION", ""),
+            os.environ.get("WEB_PUSH_PRELAUNCH_VALIDATION_CONFIRMATION", ""),
             os.environ.get("WEB_PUSH_MODE", "dry-run"),
             os.environ.get("WEB_PUSH_CONFIRMATION", ""),
             os.environ.get("BOOTSTRAP_FOUNDATION_ONLY", "false"),

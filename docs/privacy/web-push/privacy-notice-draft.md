@@ -1,8 +1,8 @@
 # Aviso de privacidade do Web Push — versão aprovada pelo controlador
 
-**Atualização aprovada pelo responsável em 27/11/2026, efetiva após merge do PR desta revisão:** a [ADR 0022](../../adr/0022-consolidar-privacidade-web-push-antes-do-piloto.md) distingue testes isolados, piloto individual e abertura pública. A revisão jurídica formal integral fica antes da abertura pública; para o piloto, permanece obrigatória avaliação documentada das obrigações aplicáveis ao fluxo efetivamente usado, inclusive transferências, aviso, segurança e retenção. Nenhum requisito legal é dispensado e nenhuma ativação é autorizada por este documento.
+**Decisão humana de 29/11/2026:** a abertura pública PT-BR foi autorizada de forma condicionada em duas janelas, sem piloto individual independente. Controles de segurança, privacidade, infraestrutura, FinOps e obrigações aplicáveis precedem a release; evidências que dependem de uso real são produzidas imediatamente depois. Nenhum requisito legal é dispensado e esta autorização não constitui parecer jurídico ou declaração de conformidade.
 
-A versão `1.1.0` reconcilia o aviso público, o frontend, o backend e o contrato de consentimento. O controlador a aprovou em 29/11/2026 para a abertura pública condicionada. Seu uso real continua bloqueado até o merge, o encerramento de #155/#156/#167, a checklist operacional protegida e a release manual autorizada. A decisão não constitui parecer jurídico ou declaração de conformidade.
+A versão `1.1.0` reconcilia o aviso público, o frontend, o backend e o contrato de consentimento. O controlador a aprovou em 29/11/2026 para a abertura pública condicionada. Seu uso real continua bloqueado até o merge, a janela pré-abertura, os Environments protegidos e a release manual autorizada. A decisão não constitui parecer jurídico ou declaração de conformidade.
 
 > **APROVADO PELO CONTROLADOR — USO REAL CONDICIONADO À VALIDAÇÃO OPERACIONAL**
 >

@@ -34,7 +34,7 @@ Este parecer prepara a decisão humana sobre a [issue #155](https://github.com/r
 
 O controlador aprovou o aviso e o consentimento `1.1.0`, confirmou que o Manual Test permanece restrito ao próprio dispositivo e autorizou a abertura pública condicionada. Mudança material futura exige `1.2.0` ou versão posterior. A decisão aceita prosseguir com as lacunas jurídicas claramente registradas, sem convertê-las em evidência contratual ou declaração de conformidade.
 
-O merge pode encerrar #155, #156 e #167 como gates de decisão. A operação continua bloqueada pela [checklist de abertura pública](public-launch-checklist.md), pela confirmação exata `VALIDATIONS-CONFIRMED`, pelos Environments protegidos e pelas demais confirmações fail-closed. Apply, IAM, deploy, switches e envio não são efeitos do fechamento.
+O merge pode encerrar #155, #156 e #167 como gates de decisão. A operação continua bloqueada pela [checklist de abertura pública](public-launch-checklist.md), pela confirmação pré-abertura vigente `PRE-LAUNCH-VALIDATIONS-CONFIRMED`, pelos Environments protegidos e pelas demais confirmações fail-closed. A confirmação anterior `VALIDATIONS-CONFIRMED` foi substituída porque não distinguia evidências físicas posteriores. Apply, IAM, deploy, switches e envio não são efeitos do fechamento.
 
 ## Evidências operacionais exigidas na release
 
@@ -55,4 +55,4 @@ O merge pode encerrar #155, #156 e #167 como gates de decisão. A operação con
 
 ## Estado recomendado
 
-**#155, #156 e #167: aptas a encerramento no merge, com GO operacional condicionado.** A orquestração não permite ativação somente pelo fechamento: exige issues concluídas, checklist atestada, confirmações exatas, switches e aprovações protegidas. Ainda não há evidência nova de Azure, retenção, dispositivos ou custos nesta entrega; esses resultados devem ser produzidos e revisados antes de informar `VALIDATIONS-CONFIRMED`.
+**#155, #156 e #167: aptas a encerramento no merge, com GO operacional condicionado.** A orquestração não permite ativação somente pelo fechamento: exige issues concluídas, checklist atestada, confirmações exatas, switches e aprovações protegidas. O registro original antecede a release técnica `46298358048`; a decisão posterior separa a evidência restante entre janela 1 e janela 2 e exige `PRE-LAUNCH-VALIDATIONS-CONFIRMED` somente para a primeira.

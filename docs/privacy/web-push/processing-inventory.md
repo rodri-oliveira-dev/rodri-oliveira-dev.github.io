@@ -1,6 +1,6 @@
 # Inventário de tratamento e transferências
 
-**Atualização aprovada pelo responsável em 27/11/2026, efetiva após merge do PR desta revisão:** a [ADR 0022](../../adr/0022-consolidar-privacidade-web-push-antes-do-piloto.md) distingue testes isolados, piloto individual e abertura pública. A revisão jurídica formal integral fica antes da abertura pública; para o piloto, permanece obrigatória avaliação documentada das obrigações aplicáveis ao fluxo efetivamente usado, inclusive transferências, aviso, segurança e retenção. Nenhum requisito legal é dispensado e nenhuma ativação é autorizada por este documento.
+**Decisão humana de 29/11/2026:** a [ADR 0022](../../adr/0022-consolidar-privacidade-web-push-antes-do-piloto.md) substitui o piloto independente por uma abertura pública em duas janelas. O inventário e as obrigações aplicáveis devem ser revistos antes da ativação; fornecedores, logs e custos efetivamente observados são reconciliados imediatamente após o primeiro uso. Nenhum requisito legal é dispensado e nenhuma ativação é executada por este documento.
 
 As lacunas jurídicas deste inventário devem ser avaliadas antes de qualquer tratamento real; a revisão para a abertura pública permanece bloqueante em #167. Não se presume válido qualquer mecanismo de transferência.
 

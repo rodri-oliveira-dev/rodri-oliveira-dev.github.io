@@ -4,9 +4,11 @@
 
 Accepted
 
-### Atualização de 29/11/2026 — atestação operacional do Web Push público
+### Atualização de 29/11/2026 — duas janelas e atestação pré-abertura
 
-O fechamento de #155/#156/#167 deixa de representar, isoladamente, evidência operacional. A primeira abertura pública exige também `VALIDATIONS-CONFIRMED` no Environment protegido, após a checklist versionada, além das confirmações de ativação/enqueue, kill switches e aprovações existentes. Isso remove a dependência circular entre encerrar gates de decisão e validar o ambiente sem criar workflow, serviço ou custo adicional.
+O fechamento de #155/#156/#167 deixa de representar, isoladamente, evidência operacional. A primeira abertura pública exige `PRE-LAUNCH-VALIDATIONS-CONFIRMED` no Environment protegido somente para os controles comprováveis antes da ativação, além das confirmações de ativação/enqueue, kill switches e aprovações existentes. Instalação, consentimento/inscrição real, cancelamento, recuperação, recadastro, entrega visual, offline, multiaba, compatibilidade física, logs e custos do uso real formam uma segunda janela imediatamente posterior e não são afirmados por esse input.
+
+A mesma release pode receber `enable_public_web_push=true` e `enable_manual_web_push_test=true`, preservando as confirmações independentes. A Action administrativa continua inutilizável sem o Secret do dispositivo do controlador, os três switches, OIDC/app role e aprovação por execução. Pushes e merges da `main` continuam executando somente CI. A baseline editorial sem estado anterior registra o catálogo já publicado e não cria campanhas históricas.
 
 ### Primeira ativação pública do Web Push (refinamento aprovado em 28/11/2026)
 

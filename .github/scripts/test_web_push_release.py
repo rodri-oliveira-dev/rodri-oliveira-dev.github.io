@@ -97,26 +97,27 @@ class WebPushReleaseTests(unittest.TestCase):
 
     def test_public_launch_gate_requires_exact_confirmations_enqueue_and_closed_issues(self):
         with patch.object(release, "api", side_effect=fixture_api()):
-            release.public_launch_gate("owner/repo", "ENABLE-PUBLIC-WEB-PUSH", "VALIDATIONS-CONFIRMED", "enqueue", "ENQUEUE", "false", "true", "true")
+            release.public_launch_gate("owner/repo", "ENABLE-PUBLIC-WEB-PUSH", "PRE-LAUNCH-VALIDATIONS-CONFIRMED", "enqueue", "ENQUEUE", "false", "true", "true")
         for values in (
-            ("wrong", "VALIDATIONS-CONFIRMED", "enqueue", "ENQUEUE"),
+            ("wrong", "PRE-LAUNCH-VALIDATIONS-CONFIRMED", "enqueue", "ENQUEUE"),
             ("ENABLE-PUBLIC-WEB-PUSH", "wrong", "enqueue", "ENQUEUE"),
-            ("ENABLE-PUBLIC-WEB-PUSH", "VALIDATIONS-CONFIRMED", "dry-run", "ENQUEUE"),
-            ("ENABLE-PUBLIC-WEB-PUSH", "VALIDATIONS-CONFIRMED", "enqueue", "wrong"),
+            ("ENABLE-PUBLIC-WEB-PUSH", "VALIDATIONS-CONFIRMED", "enqueue", "ENQUEUE"),
+            ("ENABLE-PUBLIC-WEB-PUSH", "PRE-LAUNCH-VALIDATIONS-CONFIRMED", "dry-run", "ENQUEUE"),
+            ("ENABLE-PUBLIC-WEB-PUSH", "PRE-LAUNCH-VALIDATIONS-CONFIRMED", "enqueue", "wrong"),
         ):
             with self.subTest(values=values), self.assertRaises(RuntimeError):
                 release.public_launch_gate("owner/repo", *values, "false", "true", "true")
         with self.assertRaisesRegex(RuntimeError, "bootstrap"):
-            release.public_launch_gate("owner/repo", "ENABLE-PUBLIC-WEB-PUSH", "VALIDATIONS-CONFIRMED", "enqueue", "ENQUEUE", "true", "true", "true")
+            release.public_launch_gate("owner/repo", "ENABLE-PUBLIC-WEB-PUSH", "PRE-LAUNCH-VALIDATIONS-CONFIRMED", "enqueue", "ENQUEUE", "true", "true", "true")
         for switches in (("false", "true"), ("true", "false")):
             with self.subTest(switches=switches), self.assertRaisesRegex(RuntimeError, "kill switches"):
-                release.public_launch_gate("owner/repo", "ENABLE-PUBLIC-WEB-PUSH", "VALIDATIONS-CONFIRMED", "enqueue", "ENQUEUE", "false", *switches)
+                release.public_launch_gate("owner/repo", "ENABLE-PUBLIC-WEB-PUSH", "PRE-LAUNCH-VALIDATIONS-CONFIRMED", "enqueue", "ENQUEUE", "false", *switches)
         with patch.object(release, "api", return_value={"state": "open"}):
             with self.assertRaisesRegex(RuntimeError, "#155"):
-                release.public_launch_gate("owner/repo", "ENABLE-PUBLIC-WEB-PUSH", "VALIDATIONS-CONFIRMED", "enqueue", "ENQUEUE", "false", "true", "true")
+                release.public_launch_gate("owner/repo", "ENABLE-PUBLIC-WEB-PUSH", "PRE-LAUNCH-VALIDATIONS-CONFIRMED", "enqueue", "ENQUEUE", "false", "true", "true")
         with patch.object(release, "api", return_value={"state": "closed", "state_reason": "not_planned"}):
             with self.assertRaisesRegex(RuntimeError, "#155"):
-                release.public_launch_gate("owner/repo", "ENABLE-PUBLIC-WEB-PUSH", "VALIDATIONS-CONFIRMED", "enqueue", "ENQUEUE", "false", "true", "true")
+                release.public_launch_gate("owner/repo", "ENABLE-PUBLIC-WEB-PUSH", "PRE-LAUNCH-VALIDATIONS-CONFIRMED", "enqueue", "ENQUEUE", "false", "true", "true")
 
 
 if __name__ == "__main__":

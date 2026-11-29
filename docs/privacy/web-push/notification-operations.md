@@ -6,6 +6,8 @@
 
 O caminho real permanece bloqueado enquanto #155 ou #156 estiver aberta, a confirmação não for `ENQUEUE`, ou os switches `WEB_PUSH_REAL_PROCESSING_ENABLED` e `WEB_PUSH_SENDER_ENABLED` não forem ambos `true`. Não alterar Environment, credenciais, RBAC ou kill switches como parte de uma reexecução de recuperação.
 
+Na primeira abertura, o gate coordenador exige também `PRE-LAUNCH-VALIDATIONS-CONFIRMED`; esse valor cobre apenas a janela anterior à ativação. A reconciliação sem baseline registra todos os artigos já publicados e retorna `Seeded`, sem criar ou enfileirar campanhas. Somente publicações PT-BR novas em uma revisão posterior podem tornar-se elegíveis.
+
 ## Contratos e garantias
 
 | Fronteira | Contrato |

@@ -6,10 +6,10 @@ O procedimento somente pode usar dispositivo e inscrição pertencentes ao próp
 
 ## Preparação única
 
-1. Obter aprovação humana do plano IaC e dos gates #155, #156 e #167. Em janela autorizada separada, aplicar e implantar a configuração que modela Easy Auth, a aplicação de API e o app role. Este runbook não autoriza Apply, IAM ou deploy.
+1. Confirmar a release pública autorizada e a janela pré-abertura. Easy Auth e app role já foram implantados e validados pela release técnica `46298358048`; a próxima release pode habilitar simultaneamente o endpoint e as inscrições. Este runbook não autoriza Apply, IAM ou deploy.
 2. No Environment `web-push-notifications-dev`, exigir reviewers e impedir bypass administrativo. Manter branch permitida `main`.
 3. Configurar as variáveis não secretas `AZURE_WEB_PUSH_MANUAL_TEST_CLIENT_ID`, `WEB_PUSH_MANUAL_TEST_API_URL`, `WEB_PUSH_MANUAL_TEST_RESOURCE` e `WEB_PUSH_MANUAL_TEST_AUDIENCE` com os outputs aprovados. `RESOURCE` é o Application ID URI usado para solicitar o token; `AUDIENCE` é o client ID que Easy Auth e o backend validam no token v2. Preservar `AZURE_TENANT_ID`; o login deste fluxo não seleciona subscription nem exige acesso ARM.
-4. Manter `WEB_PUSH_MANUAL_TEST_ENABLED=false` até que backend, Easy Auth, identidade federada e app role estejam efetivamente implantados. Os switches `WEB_PUSH_REAL_PROCESSING_ENABLED` e `WEB_PUSH_SENDER_ENABLED` continuam obrigatórios.
+4. Manter `WEB_PUSH_MANUAL_TEST_ENABLED=false` até a abertura autorizada e até existir uma inscrição ativa do próprio controlador. Os switches `WEB_PUSH_REAL_PROCESSING_ENABLED` e `WEB_PUSH_SENDER_ENABLED` continuam obrigatórios.
 5. Não duplicar o destinatário em App Settings, Terraform State ou Cosmos. O único local administrativo é o Secret `WEB_PUSH_TEST_SUBSCRIPTION_ID` do Environment.
 
 ## Cadastrar um iPhone

@@ -53,7 +53,7 @@ Sucesso, registro ausente, capacidade incorreta, registro já removido e identif
 
 Cada requisição já validada tenta criar o contador da janela ou, quando ele já existe, faz um patch atômico no container Cosmos antes da operação principal. Dezesseis shards determinísticos evitam um documento global quente; cada shard aceita quatro registros ou oito revogações por minuto. O limite é global aproximado, não uma promessa exata por pessoa ou IP. Falha do contador bloqueia a operação.
 
-O controle não persiste IP e não cria serviço Azure. Ataques distribuídos ainda podem consumir RU em tentativas negadas e distribuir chaves entre shards. Escala máxima de duas instâncias, concorrência local, limites de corpo, timeout, validação anterior à persistência, point reads e kill switches formam as demais camadas. Custo real, quotas e retenção de 30 dias precisam ser comprovados novamente no ambiente antes do piloto.
+O controle não persiste IP e não cria serviço Azure. Ataques distribuídos ainda podem consumir RU em tentativas negadas e distribuir chaves entre shards. Escala máxima de duas instâncias, concorrência local, limites de corpo, timeout, validação anterior à persistência, point reads e kill switches formam as demais camadas. Custo real, quotas e retenção de 30 dias precisam ser comprovados na janela pré-abertura e observados novamente após o primeiro uso real.
 
 ## Consistência e corridas
 

@@ -4,6 +4,10 @@
 
 Proposed
 
+### Atualização de 29/11/2026 — cobertura real após a abertura
+
+A abertura em duas janelas permite que instalação PWA, permissão, inscrição, cancelamento, recuperação, recadastro, offline, multiaba e entrega sejam comprovados imediatamente após a ativação. Não há piloto individual separado, e nenhuma plataforma deve ser declarada testada sem evidência física. Falha relevante aciona os critérios objetivos de desativação da checklist pública.
+
 ### Atualização de 28/11/2026 — fluxo público preparado
 
 A abertura pública foi autorizada como decisão de produto, mantendo PT-BR como única finalidade e audiência editorial. Durante a inicialização, o frontend consulta somente a configuração pública mínima para descobrir se a ativação protegida ocorreu; antes disso, permanece fail-closed e não exibe controles ativos. A chave VAPID privada nunca chega ao cliente. A permissão do navegador e `PushManager.subscribe()` continuam restritos à manifestação afirmativa. A dispensa do piloto não dispensa testes reais em navegadores compatíveis nem os gates #155, #156 e #167, e não altera o status `Proposed`.

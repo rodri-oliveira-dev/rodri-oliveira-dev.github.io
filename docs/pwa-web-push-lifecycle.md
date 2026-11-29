@@ -46,5 +46,5 @@ Não existe atomicidade entre navegador e backend. A interface diferencia pendê
 | #159 | Recuperação independente | Importação de ID + capacidade de recuperação no corpo, inclusive sem estado local; limpeza imediata dos campos, exportação local explícita e rota manual sem usar endpoint como autenticação. |
 | #158/#159 | Sem segredos, endpoints ou telemetria | Configuração pública nula, ausência de logs, IndexedDB minimizado e testes do transporte/artefatos públicos. |
 
-Os testes não demonstram integração real com provedores, dispositivos ou backend publicado. Essa evidência pertence à #166, depois dos gates obrigatórios.
+Os testes não demonstram integração real com provedores ou dispositivos. Pela decisão humana de 29/11/2026, essa evidência pertence à janela imediatamente posterior à abertura pública e deve registrar somente os dispositivos efetivamente testados; #166 permanece encerrada como histórico, não como piloto obrigatório.
 
