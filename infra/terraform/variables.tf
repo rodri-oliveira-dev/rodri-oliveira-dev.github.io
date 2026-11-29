@@ -89,6 +89,30 @@ variable "enable_manual_web_push_test" {
   type        = bool
   default     = false
   nullable    = false
+
+  validation {
+    condition = (
+      alltrue([
+        var.manual_test_api_audience == "disabled",
+        var.manual_test_api_client_id == "disabled",
+        var.manual_test_api_issuer == "disabled",
+        var.manual_test_caller_object_id == "disabled",
+        ]) || alltrue([
+        !contains(["", "disabled"], trimspace(var.manual_test_api_audience)),
+        !contains(["", "disabled"], trimspace(var.manual_test_api_client_id)),
+        !contains(["", "disabled"], trimspace(var.manual_test_api_issuer)),
+        !contains(["", "disabled"], trimspace(var.manual_test_caller_object_id)),
+      ])
+      ) && (
+      !var.enable_manual_web_push_test || alltrue([
+        !contains(["", "disabled"], trimspace(var.manual_test_api_audience)),
+        !contains(["", "disabled"], trimspace(var.manual_test_api_client_id)),
+        !contains(["", "disabled"], trimspace(var.manual_test_api_issuer)),
+        !contains(["", "disabled"], trimspace(var.manual_test_caller_object_id)),
+      ])
+    )
+    error_message = "Manual Web Push identity metadata must be either fully disabled or fully configured; activation requires all four values."
+  }
 }
 
 variable "manual_test_api_audience" {

@@ -229,6 +229,46 @@ run "manual_test_requires_explicit_identity_configuration" {
   }
 }
 
+run "manual_test_identity_can_be_prepared_while_disabled" {
+  command = plan
+
+  variables {
+    manual_test_api_audience     = "22222222-2222-2222-2222-222222222222"
+    manual_test_api_client_id    = "22222222-2222-2222-2222-222222222222"
+    manual_test_api_issuer       = "https://login.microsoftonline.com/00000000-0000-0000-0000-000000000000/v2.0"
+    manual_test_caller_object_id = "33333333-3333-3333-3333-333333333333"
+  }
+
+  assert {
+    condition     = local.function_app_settings["Notifications__ManualTestEnabled"] == "false" && local.function_app_settings["AzureWebJobs.ProcessWebPushCampaign.Disabled"] == "true" && length(azapi_resource.function_auth_settings) == 1
+    error_message = "Easy Auth pode ser preparado sem ativar o endpoint ou o consumidor do teste manual."
+  }
+}
+
+run "manual_test_rejects_partial_identity_configuration" {
+  command = plan
+
+  variables {
+    manual_test_api_client_id = "22222222-2222-2222-2222-222222222222"
+  }
+
+  expect_failures = [
+    var.enable_manual_web_push_test,
+  ]
+}
+
+run "manual_test_rejects_activation_without_identity_configuration" {
+  command = plan
+
+  variables {
+    enable_manual_web_push_test = true
+  }
+
+  expect_failures = [
+    var.enable_manual_web_push_test,
+  ]
+}
+
 run "foundation_before_runtime_iam" {
   command = plan
 

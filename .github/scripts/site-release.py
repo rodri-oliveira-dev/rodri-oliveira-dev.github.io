@@ -68,11 +68,24 @@ def check_runs(repo, sha):
         print(f"Validated {workflow}: {latest['html_url']}")
 
 
+def validate_manual_web_push_activation(foundation_only):
+    enabled = os.environ.get("ENABLE_MANUAL_WEB_PUSH_TEST") == "true"
+    confirmation = os.environ.get("MANUAL_WEB_PUSH_TEST_CONFIRMATION", "")
+    if enabled:
+        if foundation_only:
+            raise RuntimeError("Foundation bootstrap cannot enable the manual Web Push test")
+        if confirmation != "ENABLE-MANUAL-WEB-PUSH-TEST":
+            raise RuntimeError("Manual Web Push activation requires the exact confirmation ENABLE-MANUAL-WEB-PUSH-TEST")
+    elif confirmation:
+        raise RuntimeError("Manual Web Push confirmation is only valid when activation is enabled")
+
+
 def plan(repo, sha):
     require_main(repo, sha)
     if os.environ.get("TERRAFORM_CONFIRMATION") != "APPLY":
         raise RuntimeError("Release requires the exact Terraform confirmation APPLY")
     foundation_only = os.environ.get("BOOTSTRAP_FOUNDATION_ONLY") == "true"
+    validate_manual_web_push_activation(foundation_only)
     rollback_run = os.environ.get("BACKEND_ROLLBACK_RUN_ID", "")
     first_deploy = os.environ.get("ALLOW_FIRST_BACKEND_DEPLOY") == "true"
     if foundation_only:
