@@ -91,6 +91,7 @@ FOUNDATION_WORKLOAD = {
 }
 FUNCTION_WORKLOAD = {
     "azapi_resource.function_app[0]": "azapi_resource",
+    "azapi_resource.function_auth_settings[0]": "azapi_resource",
     'azapi_update_resource.function_publishing_policy["ftp"]': "azapi_update_resource",
     'azapi_update_resource.function_publishing_policy["scm"]': "azapi_update_resource",
     "azapi_update_resource.function_tls_config[0]": "azapi_update_resource",

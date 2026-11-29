@@ -189,6 +189,10 @@ class TerraformReleasePlanTests(unittest.TestCase):
         module.validate_workload_plan(function, True, False)
         with self.assertRaises(ValueError):
             module.validate_workload_plan(function, False, False)
+        easy_auth = self.workload_plan("azapi_resource.function_auth_settings[0]", "azapi_resource")
+        module.validate_workload_plan(easy_auth, True, False)
+        with self.assertRaises(ValueError):
+            module.validate_workload_plan(easy_auth, False, False)
 
     def test_workload_scope_rejects_unexpected_resources_and_actions(self):
         mutations = (
