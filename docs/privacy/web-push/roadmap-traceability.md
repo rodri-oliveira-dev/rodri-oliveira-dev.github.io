@@ -89,7 +89,7 @@ Deduplicação at-least-once, autorização mínima de enqueue, budget/alertas, 
 
 - pós-release usa deployment Pages + GitHub Release do mesmo SHA e nunca `HEAD` isoladamente;
 - reconciliação manual reutiliza esse registro e não reexecuta Terraform, backend ou Pages;
-- dry-run é o padrão sem autenticação Azure; o caminho real exige #155/#156/#167 concluídas, janela 1 atestada por `PRE-LAUNCH-VALIDATIONS-CONFIRMED`, confirmações de abertura/enqueue e dois switches;
+- dry-run é o padrão sem autenticação Azure; o caminho real exige #155/#156/#167 concluídas, confirmação `ENQUEUE` e dois switches; a janela 1 é atestada por `PRE-LAUNCH-VALIDATIONS-CONFIRMED` somente na autorização anterior ao Apply;
 - identidade coordenadora e sender da fila são separadas; o sender recebe somente permissão de adicionar mensagem na fila exata;
 - campanhas usam claim/ETag, lease, três tentativas, backoff limitado e no máximo 25 itens por rodada;
 - mensagens duplicadas permanecem possíveis entre enqueue e confirmação; a deduplicação persistente do sender limita efeitos, sem promessa de exactly-once;

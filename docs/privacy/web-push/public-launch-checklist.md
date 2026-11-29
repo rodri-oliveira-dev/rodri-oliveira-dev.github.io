@@ -34,7 +34,7 @@ Na UI do workflow **Release and Deploy**, selecionar `main` e informar:
 - `allow_first_backend_deploy`: `false`;
 - `backend_rollback_run_id`: `46298358048`, se ainda válido.
 
-Os dois recursos podem ser habilitados na mesma release, mas permanecem independentes: a Action administrativa ainda exige destinatário próprio no Secret, três switches, confirmação por execução, OIDC/app role e aprovação do Environment. Aprovar os Environments somente depois de conferir o plano e o SHA. Não usar bootstrap na abertura pública.
+Os dois recursos podem ser habilitados na mesma release, mas permanecem independentes: a Action administrativa ainda exige destinatário próprio no Secret, três switches, confirmação por execução, OIDC/app role e aprovação do Environment. Conferir o SHA e as entradas da release antes de aprovar os Environments. O plano é gerado depois dessa aprovação e aplicado pelo mesmo job, sob os controles automáticos fail-closed da ADR 0012. Não usar bootstrap na abertura pública.
 
 ## Janela 2 — imediatamente após a abertura
 
@@ -57,13 +57,14 @@ Desabilitar novas inscrições e envios se ocorrer qualquer um destes eventos:
 
 - exposição ou registro de endpoint, chave, capacidade, token ou outro dado sensível;
 - bypass de consentimento, Easy Auth, audience/issuer/app role, allowlist de origem ou aprovação do Environment;
-- envio a destinatário diferente do Secret protegido ou criação de campanha para artigo histórico, EN/ES, inexistente ou já deduplicado;
+- no teste manual, envio a destinatário diferente da inscrição do controlador designada pelo Secret protegido;
+- no fluxo editorial, criação de campanha para artigo histórico, EN/ES, inexistente ou já deduplicado;
 - cancelamento, expiração, recuperação ou `recoveryEpoch` que não torne a inscrição imediatamente inelegível;
 - repetição não controlada, concorrência que gere envio indevido ou resultado incerto repetido automaticamente;
 - logs/retention fora do contrato, poison queue com payload sensível, alerta/cap/budget inoperante ou custo incompatível com a expectativa;
 - falha relevante e reproduzível de inscrição, cancelamento, recuperação, recebimento ou rollback sem mitigação segura.
 
-Para risco restrito ao diagnóstico, definir `WEB_PUSH_MANUAL_TEST_ENABLED=false`. Para risco de envio, definir também `WEB_PUSH_SENDER_ENABLED=false`; para suspender todo processamento real, definir `WEB_PUSH_REAL_PROCESSING_ENABLED=false` e desabilitar o processamento na Function pelo procedimento autorizado. Uma notificação já aceita pelo provedor não pode ser recolhida. Mudanças de configuração, IAM ou nova release exigem suas autorizações próprias.
+Para risco restrito ao diagnóstico, definir `WEB_PUSH_MANUAL_TEST_ENABLED=false`. Para risco de envio, definir também `WEB_PUSH_SENDER_ENABLED=false`; para suspender todo processamento real, definir `WEB_PUSH_REAL_PROCESSING_ENABLED=false` e desabilitar o processamento na Function pelo procedimento autorizado. Para qualquer critério acima, definir também `AzureWebJobs.register-subscription.Disabled=true` pelo procedimento autorizado, bloqueando novas inscrições. Uma notificação já aceita pelo provedor não pode ser recolhida. Mudanças de configuração, IAM ou nova release exigem suas autorizações próprias.
 
 ## Bloqueios
 
