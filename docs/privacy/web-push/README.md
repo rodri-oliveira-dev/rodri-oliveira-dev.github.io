@@ -1,10 +1,10 @@
 # Governança de privacidade do Web Push
 
-**Atualização aprovada pelo responsável em 27/11/2026, efetiva após merge do PR desta revisão:** a [ADR 0022](../../adr/0022-consolidar-privacidade-web-push-antes-do-piloto.md) distingue testes isolados, piloto individual e abertura pública. A revisão jurídica formal integral fica antes da abertura pública; para o piloto, permanece obrigatória avaliação documentada das obrigações aplicáveis ao fluxo efetivamente usado, inclusive transferências, aviso, segurança e retenção. Nenhum requisito legal é dispensado e nenhuma ativação é autorizada por este documento.
+**Decisão humana de 29/11/2026:** a [ADR 0022](../../adr/0022-consolidar-privacidade-web-push-antes-do-piloto.md) autoriza a abertura pública PT-BR em duas janelas: controles pré-abertura e validação física imediatamente posterior. O piloto individual deixa de ser etapa independente. Nenhum requisito legal é dispensado, a decisão não declara conformidade e este documento não executa Apply, deploy, alteração de switches ou envio.
 
-## Sequenciamento aprovado em 27/11/2026
+## Sequenciamento vigente
 
-A [ADR 0022](../../adr/0022-consolidar-privacidade-web-push-antes-do-piloto.md) reorganiza a ordem de execução: #157–#165 precedem #155 e #156, que continuam obrigatórias antes de #166 (piloto real) e #167 (produção). A minuta e o consentimento versionado podem ser usados em testes isolados com mocks, sem permissões, inscrição, enqueue ou entrega reais. Não há dispensa de requisitos legais, mudança de política de retenção, aprovação jurídica ou autorização de lançamento. As evidências históricas de #151–#154 permanecem válidas no escopo em que foram produzidas.
+#155, #156 e #167 estão concluídas como gates de decisão. #166 foi encerrada como `Not planned` e permanece histórica. A abertura exige a janela 1 da checklist e a confirmação `PRE-LAUNCH-VALIDATIONS-CONFIRMED`; a janela 2 começa imediatamente após a release para produzir evidências que não existem antes da ativação. As evidências históricas de #151–#165 permanecem válidas no escopo em que foram produzidas.
 
 Este diretório registra o gate documental da issue [#151](https://github.com/rodri-oliveira-dev/rodri-oliveira-dev.github.io/issues/151). Ele complementa a [ADR 0006](../../adr/0006-proteger-dados-de-inscricoes-web-push.md), sem alterar seu status `Proposed`. A [ADR 0009](../../adr/0009-adotar-azure-para-web-push-por-custo.md) permanece a referência da plataforma Azure e a [ADR 0012](../../adr/0012-controlar-publicacao-por-release-manual.md), da publicação coordenada.
 
@@ -37,7 +37,7 @@ O aceite permite implementar e testar os controles nas issues seguintes. Ele nã
 | [`backup-recovery-runbook.md`](backup-recovery-runbook.md) | Recuperação fail-closed, invalidação de inscrições restauradas e novo opt-in. |
 | [`operational-retention-validation.md`](operational-retention-validation.md) | Comandos somente leitura e critérios para comprovar retenção por workspace, tabela e categoria. |
 | [`closure-evidence.md`](closure-evidence.md) | Matriz para encerramento humano de #151–#154 e comentários individuais preparados. |
-| [`pilot-readiness-review.md`](pilot-readiness-review.md) | Parecer consolidado das issues #155/#156, separando controles testados, validações operacionais, jurídico, bloqueios e melhorias opcionais. |
+| [`pilot-readiness-review.md`](pilot-readiness-review.md) | Registro histórico da revisão que antecedeu a dispensa do piloto independente; suas lacunas foram redistribuídas entre as duas janelas. |
 
 ## Classificação usada
 
@@ -54,7 +54,7 @@ O aceite permite implementar e testar os controles nas issues seguintes. Ele nã
 3. Implementação e teste de consentimento, expiração absoluta, capacidades, revogação, antiabuso, sanitização e deduplicação.
 4. Adequação verificável da retenção de logs a 30 dias, incluindo exceções de tabela e logs gerenciados.
 5. Definição humana/jurídica da retenção de provas de consentimento, pedidos de titulares e registros de incidentes, quando ultrapassar a necessidade operacional aprovada.
-6. Budget e alertas no escopo apropriado, identidade mínima de enqueue e deduplicação persistente antes do piloto.
+6. Budget e alertas no escopo apropriado, identidade mínima de enqueue e deduplicação persistente antes da abertura.
 
 ## Referências oficiais consultadas
 
@@ -66,7 +66,7 @@ Consulta realizada em 26/11/2026. A legislação e os termos dos fornecedores de
 - [Direitos dos titulares, ANPD](https://www.gov.br/anpd/pt-br/assuntos/titular-de-dados/direito-dos-titulares)
 
 Estes documentos são artefatos de arquitetura e governança, não parecer jurídico nem declaração de conformidade.
-> **Direção vigente em 28/11/2026:** o responsável autorizou preparar a abertura pública e retirou o piloto individual como etapa obrigatória. #155, #156 e #167 continuam bloqueantes; a autorização não comprova conformidade nem autoriza Apply, deploy ou envio. A atualização da ADR 0022 prevalece sobre referências históricas ao piloto neste diretório.
+> **Direção vigente em 29/11/2026:** o responsável autorizou a abertura pública em duas janelas e retirou o piloto individual como etapa obrigatória. A confirmação pré-abertura não afirma testes físicos; a checklist define a validação imediata posterior e os critérios de desativação.
 
 # Diagnóstico manual
 

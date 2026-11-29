@@ -4,9 +4,17 @@
 
 Accepted
 
-### Atualização de 29/11/2026 — aprovação condicionada da abertura pública
+### Atualização de 29/11/2026 — abertura pública em duas janelas
 
-O controlador aprovou o aviso e o consentimento `1.1.0` e autorizou a continuidade para abertura pública, condicionada às validações operacionais. Para eliminar a dependência circular entre o fechamento dos gates e a evidência obtida na release, #155/#156/#167 podem ser encerradas pelo merge que contém esta decisão, mas isso não habilita o recurso. A release protegida exige adicionalmente a confirmação exata `VALIDATIONS-CONFIRMED`, depois da checklist de retenção, logs, segurança, recuperação, navegadores, acessibilidade, custo e incidentes.
+O controlador aprovou expressamente a abertura pública do Web Push para visitantes da versão PT-BR em uma única release, habilitando simultaneamente inscrições públicas e o endpoint administrativo protegido. A abertura ocorre em duas janelas: controles comprováveis antes da ativação e validações físicas imediatamente posteriores. O piloto individual deixa de existir como etapa independente; o primeiro uso real será feito pelo próprio controlador como usuário comum, sem cadastro especial, ambiente novo ou mecanismo exclusivo de inscrição.
+
+A janela pré-abertura abrange segurança/autorização, infraestrutura/IAM, Easy Auth, acesso VAPID pelo runtime, aviso e consentimento, retenção e sanitização, antiabuso/deduplicação/limites, testes automatizados, FinOps, kill switches/rollback e obrigações jurídicas aplicáveis. A confirmação protegida passa a ser `PRE-LAUNCH-VALIDATIONS-CONFIRMED` e não representa evidência de instalação, inscrição, cancelamento, recuperação, recadastro, entrega visual, offline, multiaba ou compatibilidade física.
+
+A janela pós-abertura começa imediatamente após a release e produz essas evidências reais no iPhone e nos demais dispositivos efetivamente disponíveis. Limitações de cobertura devem permanecer explícitas. Falha relevante de segurança, privacidade, destinatário, consentimento, revogação, deduplicação, retenção, custo, entrega ou rollback aciona os kill switches e o procedimento de desativação descrito na checklist. Esta decisão é autorização condicionada de produto; não é parecer jurídico, comprovação antecipada de testes nem autorização, por si só, para Apply, deploy, IAM, alteração de secrets ou envio.
+
+### Atualização anterior de 29/11/2026 — aprovação condicionada da abertura pública
+
+O controlador aprovou o aviso e o consentimento `1.1.0` e autorizou a continuidade para abertura pública, condicionada às validações operacionais. Para eliminar a dependência circular entre o fechamento dos gates e a evidência obtida na release, #155/#156/#167 podem ser encerradas pelo merge que contém esta decisão, mas isso não habilita o recurso. O texto registrava `VALIDATIONS-CONFIRMED`; a decisão posterior nesta ADR o substitui por `PRE-LAUNCH-VALIDATIONS-CONFIRMED` e limita seu alcance à janela 1.
 
 A confirmação é uma atestação operacional revisável, não prova automática nem parecer jurídico. Permanecem cumulativos os Environments protegidos, `ENABLE-PUBLIC-WEB-PUSH`, `ENQUEUE`, os kill switches, OIDC/RBAC mínimo, plano sem exclusões/substituições inesperadas e a sequência coordenada. Nenhum Apply, IAM, deploy, switch ou envio é autorizado por esta atualização isoladamente.
 

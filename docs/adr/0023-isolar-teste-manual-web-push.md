@@ -30,4 +30,6 @@ O status administrativo distingue aceitação, enqueue, processamento, aceitaç�
 
 Nenhum serviço Azure, capacidade provisionada, Always Ready ou retenção adicional é criado. O custo marginal é uma execução curta de Functions, poucas operações Cosmos/fila, uma leitura de chaves no Key Vault e telemetria sanitizada.
 
+Na abertura aprovada em 29/11/2026, o endpoint pode ser habilitado na mesma release das inscrições públicas. Isso não cria destinatário nem autoriza envio: `WEB_PUSH_TEST_SUBSCRIPTION_ID` somente pode ser configurado depois da inscrição real do controlador na janela pós-abertura, e a Action continua bloqueada sem o Secret, os três switches, `SEND-TEST-PUSH`, OIDC/app role e aprovação do Environment. Não existe piloto separado nem mecanismo especial de inscrição.
+
 A primeira ativação depende de Apply e deploy humanos posteriores, criação/aprovação das identidades modeladas, configuração do Environment e gates #155, #156 e #167. Esta ADR não aprova essas operações. O mecanismo é restrito ao dispositivo do operador; ampliar testes para dispositivos de visitantes exigiria nova decisão e base de finalidade/consentimento.

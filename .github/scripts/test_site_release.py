@@ -103,6 +103,9 @@ class ReleaseWorkflowTests(unittest.TestCase):
         self.assertIn("name: Validate manual test Easy Auth configuration", workflow)
         self.assertIn("if: ${{ !inputs.bootstrap_foundation_only }}", workflow)
         self.assertIn("Manual test Easy Auth configuration is incomplete in terraform-dev.", workflow)
+        self.assertIn("TF_VAR_enable_public_web_push: ${{ inputs.enable_public_web_push }}", workflow)
+        self.assertNotIn("inputs.enable_public_web_push && !inputs.enable_manual_web_push_test", workflow)
+        self.assertNotIn("inputs.enable_manual_web_push_test && !inputs.enable_public_web_push", workflow)
 
     def test_manual_web_push_activation_requires_exact_confirmation(self):
         with patch.dict(release.os.environ, {

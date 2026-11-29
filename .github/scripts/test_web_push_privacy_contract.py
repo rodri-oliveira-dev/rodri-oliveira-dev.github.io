@@ -57,11 +57,16 @@ class WebPushPrivacyContractTests(unittest.TestCase):
         workflow = self.read(".github/workflows/deploy-pages.yml")
         gate = self.read(".github/scripts/web-push-release.py")
         checklist = self.read("docs/privacy/web-push/public-launch-checklist.md")
+        skill = self.read(".github/skills/portfolio-ci-automation/SKILL.md")
 
-        for text in (workflow, gate, checklist):
-            self.assertIn("VALIDATIONS-CONFIRMED", text)
-        self.assertIn("WEB_PUSH_OPERATIONAL_VALIDATION_CONFIRMATION", workflow)
+        for text in (workflow, gate, checklist, skill):
+            self.assertIn("PRE-LAUNCH-VALIDATIONS-CONFIRMED", text)
+        self.assertIn("WEB_PUSH_PRELAUNCH_VALIDATION_CONFIRMATION", workflow)
         self.assertIn("#155, #156 e #167", checklist)
+        self.assertIn("Janela 2", checklist)
+        self.assertIn("AzureWebJobs.register-subscription.Disabled=true", checklist)
+        self.assertIn("no teste manual", checklist)
+        self.assertIn("no fluxo editorial", checklist)
 
 
 if __name__ == "__main__":

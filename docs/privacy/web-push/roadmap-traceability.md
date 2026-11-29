@@ -1,10 +1,10 @@
 # Rastreabilidade do gate LGPD
 
-**Atualização aprovada pelo responsável em 27/11/2026, efetiva após merge do PR desta revisão:** a [ADR 0022](../../adr/0022-consolidar-privacidade-web-push-antes-do-piloto.md) distingue testes isolados, piloto individual e abertura pública. A revisão jurídica formal integral fica antes da abertura pública; para o piloto, permanece obrigatória avaliação documentada das obrigações aplicáveis ao fluxo efetivamente usado, inclusive transferências, aviso, segurança e retenção. Nenhum requisito legal é dispensado e nenhuma ativação é autorizada por este documento.
+**Decisão humana de 29/11/2026:** a [ADR 0022](../../adr/0022-consolidar-privacidade-web-push-antes-do-piloto.md) autoriza a abertura pública PT-BR em duas janelas. O piloto individual deixa de ser uma etapa independente; os controles comprováveis antes da ativação ficam na janela 1 e as evidências físicas dependentes de uso real, na janela 2 imediatamente posterior. Nenhum requisito legal é dispensado e nenhuma ativação é executada por este documento.
 
-## Sequenciamento aprovado em 27/11/2026
+## Sequenciamento vigente
 
-A [ADR 0022](../../adr/0022-consolidar-privacidade-web-push-antes-do-piloto.md) reorganiza a ordem de execução: #157–#165 precedem #155 e #156, que continuam obrigatórias antes de #166 (piloto real) e #167 (produção). A minuta e o consentimento versionado podem ser usados em testes isolados com mocks, sem permissões, inscrição, enqueue ou entrega reais. Não há dispensa de requisitos legais, mudança de política de retenção, aprovação jurídica ou autorização de lançamento. As evidências históricas de #151–#154 permanecem válidas no escopo em que foram produzidas.
+#151–#165, #155/#156/#167 e a release técnica `46298358048` permanecem evidências concluídas no escopo registrado. #166 está encerrada como `Not planned` e não deve ser reaberta somente para reproduzir um piloto. O roadmap #136 continua aberto até a conclusão da janela 2 e o registro das limitações de cobertura.
 
 ## Divergências da arquitetura atual
 
@@ -89,13 +89,13 @@ Deduplicação at-least-once, autorização mínima de enqueue, budget/alertas, 
 
 - pós-release usa deployment Pages + GitHub Release do mesmo SHA e nunca `HEAD` isoladamente;
 - reconciliação manual reutiliza esse registro e não reexecuta Terraform, backend ou Pages;
-- dry-run é o padrão sem autenticação Azure; o caminho real exige #155/#156/#167 concluídas, checklist atestada por `VALIDATIONS-CONFIRMED`, confirmações de abertura/enqueue e dois switches;
+- dry-run é o padrão sem autenticação Azure; o caminho real exige #155/#156/#167 concluídas, confirmação `ENQUEUE` e dois switches; a janela 1 é atestada por `PRE-LAUNCH-VALIDATIONS-CONFIRMED` somente na autorização anterior ao Apply;
 - identidade coordenadora e sender da fila são separadas; o sender recebe somente permissão de adicionar mensagem na fila exata;
 - campanhas usam claim/ETag, lease, três tentativas, backoff limitado e no máximo 25 itens por rodada;
 - mensagens duplicadas permanecem possíveis entre enqueue e confirmação; a deduplicação persistente do sender limita efeitos, sem promessa de exactly-once;
 - resumos e logs usam contagens e classes estáveis, sem identificadores de assinantes, endpoints ou capacidades.
 
-Permissões/credenciais reais, propagação RBAC, ingestão e retenção efetivas, RU, transações/fila, custo, alertas, restauração e piloto continuam sem comprovação operacional. Validar em #156 e #167; não inferir execução a partir do Terraform versionado.
+A release `46298358048` comprovou Terraform, diagnostics, backend, Pages, tag, release, smoke tests e Easy Auth, com Web Push real ainda desabilitado. Continuam pendentes para a janela 1 as verificações atuais de VAPID/runtime, retenção/logs, FinOps, kill switches/rollback e obrigações aplicáveis; para a janela 2, inscrição, cancelamento, recuperação, recadastro, entrega visual, offline/multiaba quando aplicáveis, dispositivos disponíveis, logs e custos reais. Não inferir cobertura física a partir de testes automatizados.
 
 ## Evidência de implementação das issues #152–#154
 
@@ -122,6 +122,6 @@ Permissões/credenciais reais, propagação RBAC, ingestão e retenção efetiva
 | --- | --- |
 | Decisões humanas aprovadas | Finalidade PT-BR; contrato `1.1.0`; abertura pública condicionada; 365 dias sem renovação implícita; logs por 30 dias; capacidades; ausência de cadastro/publicidade/perfil; canal existente; riscos de fornecedores e transferências registrados sem declaração de conformidade. |
 | Evidências técnicas disponíveis | Contratos e testes locais; hashes de capacidades; criação condicional; expiração absoluta; invalidação fail-closed; recovery epoch; kill switches; IaC de retenção/categorias; runbooks e comandos somente leitura. |
-| Validações operacionais pendentes | Restore/reconciliação real; retenção por tabela e resposta ARM; categorias efetivas; custos/ingestão; budget/alertas; fluxo frontend; piloto controlado. |
+| Validações operacionais pendentes | Janela 1: VAPID/runtime, retenção/categorias/logs, FinOps, kill switches/rollback e obrigações aplicáveis. Janela 2: iPhone/PWA, inscrição, cancelamento, recuperação, recadastro, entrega visual, offline/multiaba quando aplicáveis, dispositivos disponíveis, logs e custos reais. |
 | Riscos jurídicos registrados | Papéis, contratos, subprocessadores, países/mecanismos de transferência e prazos adicionais não foram comprovados. A autorização do controlador não equivale a parecer ou conformidade jurídica. |
-> **Sequência vigente em 28/11/2026:** #166 deixa de ser etapa obrigatória; os controles pertinentes migram para #156/#167. A abertura pública somente pode ocorrer depois do fechamento efetivo de #155, #156 e #167 e de uma release completa protegida.
+> **Sequência vigente em 29/11/2026:** #166 permanece histórica e encerrada. A release protegida exige a janela 1; o encerramento definitivo do roadmap #136 exige a janela 2, limitações de cobertura, primeira entrega visual e ausência de critério de desativação não mitigado.

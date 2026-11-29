@@ -4,6 +4,10 @@
 
 Proposed
 
+### Atualização de 29/11/2026 — validação física pós-abertura
+
+A decisão humana registrada na ADR 0022 substitui as referências normativas a um piloto individual obrigatório: os controles pré-abertura são comprovados antes da release, e os fluxos que dependem de uso real são validados imediatamente depois pelo controlador. Referências abaixo ao piloto permanecem como histórico da decisão anterior, não como gate ativo. Consentimento, minimização, retenção, revogação, recuperação, direitos, segurança e obrigações jurídicas continuam aplicáveis.
+
 ### Atualização de 28/11/2026 — autorização de produto para o fluxo público
 
 O responsável autorizou preparar a abertura pública sem piloto individual obrigatório. Isso substitui apenas a ordem de lançamento: consentimento explícito e versionado, aviso definitivo, validade absoluta de 365 dias, revogação, recuperação, minimização, antiabuso, retenção, direitos, resposta a incidentes e avaliação de fornecedores e transferências permanecem requisitos do gate público. As issues #155, #156 e #167 devem estar fechadas com motivo `completed`; encerramentos como `not_planned`, `duplicate` ou sem motivo não constituem evidência de conclusão. Esta autorização não é parecer jurídico, não declara conformidade e não altera o status `Proposed`.
