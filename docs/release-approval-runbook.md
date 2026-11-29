@@ -36,17 +36,28 @@ $Repository = 'rodri-oliveira-dev/rodri-oliveira-dev.github.io'
 $ApiVersion = 'X-GitHub-Api-Version: 2022-11-28'
 
 $Workflow = gh api "repos/$Repository/contents/.github/workflows/deploy-pages.yml?ref=main" -H $ApiVersion -H 'Accept: application/vnd.github.raw+json'
+if ($LASTEXITCODE -ne 0) { throw 'Não foi possível ler o workflow da main.' }
 if ($Workflow -notmatch '(?m)^  release_approval:$' -or $Workflow -notmatch '(?m)^    environment: release-dev$') {
     throw 'O gate central ainda não está disponível na main.'
 }
 
-$ReleaseEnvironment = gh api "repos/$Repository/environments/release-dev" -H $ApiVersion | ConvertFrom-Json
+$ReleaseEnvironmentJson = gh api "repos/$Repository/environments/release-dev" -H $ApiVersion
+if ($LASTEXITCODE -ne 0) { throw 'Não foi possível validar release-dev.' }
+$ReleaseEnvironment = $ReleaseEnvironmentJson | ConvertFrom-Json
 $Reviewer = $ReleaseEnvironment.protection_rules | Where-Object type -eq 'required_reviewers'
 if ($Reviewer.reviewers.reviewer.login -notcontains 'rodri-oliveira-dev' -or $Reviewer.prevent_self_review) {
     throw 'release-dev não possui o reviewer operacional esperado.'
 }
-$Policies = gh api "repos/$Repository/environments/release-dev/deployment-branch-policies" -H $ApiVersion | ConvertFrom-Json
-if ($Policies.branch_policies.name -notcontains 'main') { throw 'release-dev não está restrito à main.' }
+$BranchPolicy = $ReleaseEnvironment.deployment_branch_policy
+if ($BranchPolicy.protected_branches -or -not $BranchPolicy.custom_branch_policies) {
+    throw 'release-dev não usa exclusivamente custom branch policies.'
+}
+$PoliciesJson = gh api "repos/$Repository/environments/release-dev/deployment-branch-policies" -H $ApiVersion
+if ($LASTEXITCODE -ne 0) { throw 'Não foi possível validar as branch policies de release-dev.' }
+$Policies = $PoliciesJson | ConvertFrom-Json
+if ($Policies.total_count -ne 1 -or $Policies.branch_policies.Count -ne 1 -or $Policies.branch_policies[0].name -ne 'main' -or $Policies.branch_policies[0].type -ne 'branch') {
+    throw 'release-dev deve permitir exclusivamente a branch main.'
+}
 
 $PoliciesByEnvironment = @{
     'terraform-dev' = @{ protected_branches = $true; custom_branch_policies = $false }
@@ -62,6 +73,7 @@ foreach ($Name in $PoliciesByEnvironment.Keys) {
         deployment_branch_policy = $PoliciesByEnvironment[$Name]
     } | ConvertTo-Json -Depth 5 -Compress
     $Body | gh api --method PUT "repos/$Repository/environments/$Name" -H $ApiVersion --input - --silent
+    if ($LASTEXITCODE -ne 0) { throw "Falha ao remover o reviewer redundante de $Name." }
 }
 ```
 
@@ -72,7 +84,18 @@ Depois, repetir o inventário sanitizado e confirmar: `release-dev` conserva um 
 Se a validação do gate central falhar na `main`, não executar release. Restaurar os reviewers antigos antes de alterar ou remover `release-dev`, usando o mesmo mapa de policies e este corpo em cada Environment:
 
 ```powershell
+$ErrorActionPreference = 'Stop'
+$Repository = 'rodri-oliveira-dev/rodri-oliveira-dev.github.io'
+$ApiVersion = 'X-GitHub-Api-Version: 2022-11-28'
+$PoliciesByEnvironment = @{
+    'terraform-dev' = @{ protected_branches = $true; custom_branch_policies = $false }
+    'diagnostics-dev' = @{ protected_branches = $false; custom_branch_policies = $true }
+    'functions-dev' = @{ protected_branches = $false; custom_branch_policies = $true }
+    'web-push-notifications-dev' = @{ protected_branches = $false; custom_branch_policies = $true }
+}
+
 $Owner = gh api user --jq '.id'
+if ($LASTEXITCODE -ne 0 -or -not $Owner) { throw 'Não foi possível resolver o reviewer proprietário.' }
 foreach ($Name in $PoliciesByEnvironment.Keys) {
     $Body = @{
         wait_timer = 0
@@ -81,10 +104,21 @@ foreach ($Name in $PoliciesByEnvironment.Keys) {
         deployment_branch_policy = $PoliciesByEnvironment[$Name]
     } | ConvertTo-Json -Depth 5 -Compress
     $Body | gh api --method PUT "repos/$Repository/environments/$Name" -H $ApiVersion --input - --silent
+    if ($LASTEXITCODE -ne 0) { throw "Falha ao restaurar o reviewer de $Name." }
+}
+
+foreach ($Name in $PoliciesByEnvironment.Keys) {
+    $EnvironmentJson = gh api "repos/$Repository/environments/$Name" -H $ApiVersion
+    if ($LASTEXITCODE -ne 0) { throw "Falha ao verificar o reviewer restaurado de $Name." }
+    $Environment = $EnvironmentJson | ConvertFrom-Json
+    $RequiredReviewers = $Environment.protection_rules | Where-Object type -eq 'required_reviewers'
+    if ($RequiredReviewers.reviewers.reviewer.id -notcontains [int64]$Owner) {
+        throw "O reviewer não foi restaurado em $Name; não altere release-dev."
+    }
 }
 ```
 
-O rollback não altera subjects OIDC, service principals, RBAC, State, recursos Azure, branch protection, variables ou secrets.
+Somente depois de todos os quatro reviewers serem confirmados pode-se avaliar uma alteração separada em `release-dev`. O bloco acima não altera `release-dev`. O rollback não altera subjects OIDC, service principals, RBAC, State, recursos Azure, branch protection, variables ou secrets.
 
 ## Recuperação da release `01302cd1a3bd98c1567043748dbd95f99a4bc9f7`
 

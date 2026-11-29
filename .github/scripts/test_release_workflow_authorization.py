@@ -72,8 +72,9 @@ class ReleaseWorkflowAuthorizationTests(unittest.TestCase):
     def test_recovery_loads_authorization_verifier_from_workflow_revision(self):
         gate = jobs(read("web-push-post-release.yml"))["real_processing_gate"]
         self.assertIn("ref: ${{ github.sha }}", gate)
+        self.assertIn("path: .authorization-source", gate)
         self.assertNotIn("ref: ${{ inputs.revision }}", gate)
-        self.assertIn('verify --revision "$REVISION"', gate)
+        self.assertIn('.authorization-source/.github/scripts/release-authorization.py verify --revision "$REVISION"', gate)
 
     def test_independent_mutating_workflows_have_one_gate(self):
         cases = {

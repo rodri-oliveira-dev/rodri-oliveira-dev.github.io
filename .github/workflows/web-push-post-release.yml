@@ -77,6 +77,7 @@ jobs:
           # The verifier belongs to the immutable workflow revision. The
           # publication SHA can legitimately predate this script during recovery.
           ref: ${{ github.sha }}
+          path: .authorization-source
       - name: Fail closed until privacy gates and switches are explicit
         env:
           GH_TOKEN: ${{ github.token }}
@@ -85,8 +86,8 @@ jobs:
           WEB_PUSH_SENDER_ENABLED: ${{ vars.WEB_PUSH_SENDER_ENABLED || 'false' }}
           REVISION: ${{ inputs.revision }}
         run: |
-          python3 .github/scripts/release-authorization.py verify --revision "$REVISION"
-          python3 .github/scripts/web-push-release.py gate --repo "$GITHUB_REPOSITORY"
+          python3 .authorization-source/.github/scripts/release-authorization.py verify --revision "$REVISION"
+          python3 .authorization-source/.github/scripts/web-push-release.py gate --repo "$GITHUB_REPOSITORY"
 
   prepare:
     name: Reconcile campaigns and claim bounded work
