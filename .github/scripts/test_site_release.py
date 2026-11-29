@@ -68,6 +68,46 @@ class ReleaseWorkflowTests(unittest.TestCase):
         self.assertIn("WORKLOAD_MODE: ${{ inputs.bootstrap_foundation_only && 'foundation' || 'full' }}", workflow)
         self.assertIn('args=(--workload-mode "$WORKLOAD_MODE")', workflow)
 
+    def test_manual_web_push_is_independent_and_fail_closed(self):
+        workflow = (WORKFLOWS / "deploy-pages.yml").read_text(encoding="utf-8")
+        self.assertRegex(
+            workflow,
+            r"(?ms)^      enable_manual_web_push_test:\n.*?^        default: false$",
+        )
+        self.assertIn("TF_VAR_enable_manual_web_push_test: ${{ inputs.enable_manual_web_push_test }}", workflow)
+        for name in (
+            "MANUAL_TEST_API_AUDIENCE",
+            "MANUAL_TEST_API_CLIENT_ID",
+            "MANUAL_TEST_API_ISSUER",
+            "MANUAL_TEST_CALLER_OBJECT_ID",
+        ):
+            terraform_name = name.lower()
+            self.assertIn(f"TF_VAR_{terraform_name}: ${{{{ vars.{name} || 'disabled' }}}}", workflow)
+        self.assertIn("name: Validate manual test Easy Auth configuration", workflow)
+        self.assertIn("if: ${{ !inputs.bootstrap_foundation_only }}", workflow)
+        self.assertIn("Manual test Easy Auth configuration is incomplete in terraform-dev.", workflow)
+
+    def test_manual_web_push_activation_requires_exact_confirmation(self):
+        with patch.dict(release.os.environ, {
+            "ENABLE_MANUAL_WEB_PUSH_TEST": "true",
+            "MANUAL_WEB_PUSH_TEST_CONFIRMATION": "",
+        }, clear=True):
+            with self.assertRaisesRegex(RuntimeError, "exact confirmation"):
+                release.validate_manual_web_push_activation(False)
+        with patch.dict(release.os.environ, {
+            "ENABLE_MANUAL_WEB_PUSH_TEST": "true",
+            "MANUAL_WEB_PUSH_TEST_CONFIRMATION": "ENABLE-MANUAL-WEB-PUSH-TEST",
+        }, clear=True):
+            release.validate_manual_web_push_activation(False)
+
+    def test_manual_web_push_activation_is_rejected_during_bootstrap(self):
+        with patch.dict(release.os.environ, {
+            "ENABLE_MANUAL_WEB_PUSH_TEST": "true",
+            "MANUAL_WEB_PUSH_TEST_CONFIRMATION": "ENABLE-MANUAL-WEB-PUSH-TEST",
+        }, clear=True):
+            with self.assertRaisesRegex(RuntimeError, "Foundation bootstrap"):
+                release.validate_manual_web_push_activation(True)
+
     def test_diagnostics_plan_and_apply_are_mutually_exclusive(self):
         workflow = (WORKFLOWS / "terraform-diagnostics-reusable.yml").read_text(encoding="utf-8")
         script = Path(__file__).with_name("run-diagnostics-terraform.sh").read_text(encoding="utf-8")

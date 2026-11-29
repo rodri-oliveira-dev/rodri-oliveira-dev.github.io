@@ -56,6 +56,16 @@ on:
         required: true
         default: false
         type: boolean
+      enable_manual_web_push_test:
+        description: Enable the protected single-device diagnostic independently of the public flow
+        required: true
+        default: false
+        type: boolean
+      manual_web_push_test_confirmation:
+        description: Type ENABLE-MANUAL-WEB-PUSH-TEST when enabling the diagnostic endpoint
+        required: false
+        default: ''
+        type: string
       public_web_push_confirmation:
         description: Type ENABLE-PUBLIC-WEB-PUSH when enabling the public flow
         required: false
@@ -140,6 +150,8 @@ jobs:
           TERRAFORM_CONFIRMATION: ${{ inputs.terraform_confirmation }}
           ALLOW_FIRST_BACKEND_DEPLOY: ${{ inputs.allow_first_backend_deploy }}
           BACKEND_ROLLBACK_RUN_ID: ${{ inputs.backend_rollback_run_id }}
+          ENABLE_MANUAL_WEB_PUSH_TEST: ${{ inputs.enable_manual_web_push_test }}
+          MANUAL_WEB_PUSH_TEST_CONFIRMATION: ${{ inputs.manual_web_push_test_confirmation }}
         run: python3 .github/scripts/site-release.py plan
 
   public_web_push_authorization:
@@ -201,7 +213,12 @@ jobs:
       TF_VAR_subscription_id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
       TF_VAR_tenant_id: ${{ vars.AZURE_TENANT_ID }}
       TF_VAR_create_function_app: ${{ !inputs.bootstrap_foundation_only }}
+      TF_VAR_enable_manual_web_push_test: ${{ inputs.enable_manual_web_push_test }}
       TF_VAR_enable_public_web_push: ${{ inputs.enable_public_web_push }}
+      TF_VAR_manual_test_api_audience: ${{ vars.MANUAL_TEST_API_AUDIENCE || 'disabled' }}
+      TF_VAR_manual_test_api_client_id: ${{ vars.MANUAL_TEST_API_CLIENT_ID || 'disabled' }}
+      TF_VAR_manual_test_api_issuer: ${{ vars.MANUAL_TEST_API_ISSUER || 'disabled' }}
+      TF_VAR_manual_test_caller_object_id: ${{ vars.MANUAL_TEST_CALLER_OBJECT_ID || 'disabled' }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -211,6 +228,17 @@ jobs:
         with:
           terraform_version: ${{ env.TERRAFORM_VERSION }}
           terraform_wrapper: false
+      - name: Validate manual test Easy Auth configuration
+        if: ${{ !inputs.bootstrap_foundation_only }}
+        run: |
+          set -euo pipefail
+          for name in TF_VAR_manual_test_api_audience TF_VAR_manual_test_api_client_id TF_VAR_manual_test_api_issuer TF_VAR_manual_test_caller_object_id; do
+            value="${!name}"
+            if [ -z "$value" ] || [ "$value" = disabled ]; then
+              echo "Manual test Easy Auth configuration is incomplete in terraform-dev." >&2
+              exit 1
+            fi
+          done
       - uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
         with:
           client-id: ${{ vars.AZURE_CLIENT_ID }}
