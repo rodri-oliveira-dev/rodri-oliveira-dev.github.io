@@ -31,6 +31,26 @@ class RuntimeIamTests(unittest.TestCase):
 
 
 class ReleaseWorkflowTests(unittest.TestCase):
+    def test_optional_public_web_push_skip_does_not_skip_full_release(self):
+        workflow = (WORKFLOWS / "deploy-pages.yml").read_text(encoding="utf-8")
+        required_conditions = (
+            "if: always() && !inputs.bootstrap_foundation_only && needs.preflight.result == 'success' && needs.terraform_apply.result == 'success'",
+            "if: always() && needs.preflight.result == 'success' && needs.terraform_apply.result == 'success' && needs.backend_package.result == 'success' && needs.diagnostics_apply.result == 'success'",
+            "if: always() && github.event_name == 'workflow_dispatch' && needs.preflight.result == 'success' && needs.build.result == 'success'",
+            "if: always() && needs.pages_deploy.result == 'success'",
+            "if: always() && needs.preflight.result == 'success' && needs.pages_smoke.result == 'success'",
+            "if: always() && needs.preflight.result == 'success' && needs.tag.result == 'success'",
+            "if: always() && needs.release.result == 'success'",
+            "if: always() && needs.preflight.result == 'success' && needs.release.result == 'success'",
+        )
+        for condition in required_conditions:
+            self.assertIn(condition, workflow)
+        self.assertEqual(workflow.count(required_conditions[0]), 2)
+        self.assertIn("name: Verify complete release", workflow)
+        self.assertIn("needs: [indexnow, web_push]", workflow)
+        self.assertIn('test "$INDEXNOW_RESULT" = success', workflow)
+        self.assertIn('test "$WEB_PUSH_RESULT" = success', workflow)
+
     def test_release_uses_one_protected_workload_job(self):
         workflow = (WORKFLOWS / "deploy-pages.yml").read_text(encoding="utf-8")
         self.assertEqual(workflow.count("environment: terraform-dev"), 1)
