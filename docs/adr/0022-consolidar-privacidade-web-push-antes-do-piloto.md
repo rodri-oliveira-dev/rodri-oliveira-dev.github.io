@@ -4,6 +4,20 @@
 
 Accepted
 
+### Atualização de 29/11/2026 — aprovação condicionada da abertura pública
+
+O controlador aprovou o aviso e o consentimento `1.1.0` e autorizou a continuidade para abertura pública, condicionada às validações operacionais. Para eliminar a dependência circular entre o fechamento dos gates e a evidência obtida na release, #155/#156/#167 podem ser encerradas pelo merge que contém esta decisão, mas isso não habilita o recurso. A release protegida exige adicionalmente a confirmação exata `VALIDATIONS-CONFIRMED`, depois da checklist de retenção, logs, segurança, recuperação, navegadores, acessibilidade, custo e incidentes.
+
+A confirmação é uma atestação operacional revisável, não prova automática nem parecer jurídico. Permanecem cumulativos os Environments protegidos, `ENABLE-PUBLIC-WEB-PUSH`, `ENQUEUE`, os kill switches, OIDC/RBAC mínimo, plano sem exclusões/substituições inesperadas e a sequência coordenada. Nenhum Apply, IAM, deploy, switch ou envio é autorizado por esta atualização isoladamente.
+
+### Atualização de 29/11/2026 — reconciliação do aviso e do teste manual
+
+A proposta definitiva para aprovação humana passa à versão `1.1.0`. Como nenhuma inscrição real foi coletada, frontend, backend, contrato e testes rejeitam `1.0.0` e ficam alinhados antes da primeira habilitação. O arquivo histórico `1.0.0` é preservado; mudanças materiais futuras exigem nova versão, sem reinterpretação silenciosa de evidências.
+
+O consentimento público continua restrito a novos artigos PT-BR. O Web Push Manual Test não integra nem amplia esse consentimento: é uma operação administrativa separada, somente para uma inscrição do próprio controlador, designada em Secret de Environment protegido e autorizada por execução. A separação de finalidade, a identidade OIDC, o app role, os kill switches e a ausência de enumeração/fallback editorial são requisitos cumulativos. Nenhum visitante autoriza testes em seu dispositivo ao aceitar notificações editoriais.
+
+Esta atualização foi a base submetida à aprovação posteriormente registrada acima. Papéis, termos efetivamente aplicáveis, subprocessadores, países, transferências, retenções gerenciadas e conservação adicional permanecem riscos documentados e sujeitos à revisão jurídica. Nenhum Apply, deploy, alteração de IAM/RBAC/State, switch, inscrição ou envio é autorizado.
+
 ### Atualização de 28/11/2026 — piloto individual deixa de ser etapa obrigatória
 
 O responsável autorizou expressamente a habilitação pública real das notificações como decisão de produto. Esta atualização substitui a sequência de lançamento descrita abaixo somente no ponto em que exigia #166 e evidências de piloto individual antes de #167. A issue #166 passa a ser histórica e pode ser encerrada como não planejada; seus controles técnicos, operacionais, de segurança e privacidade pertinentes são transferidos para #156 e #167.

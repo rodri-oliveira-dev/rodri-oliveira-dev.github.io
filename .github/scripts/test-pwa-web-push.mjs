@@ -108,10 +108,10 @@ test("public PT-BR shell uses the verified remote gate and EN/ES remain free of 
   assert.match(config, /enabled: false/);
   assert.match(config, /apiBaseUrl: "https:\/\/func-portpush-dev-1350159615\.azurewebsites\.net\/api\/"/);
   assert.match(config, /vapidPublicKey: null/);
-  assert.match(config, /privacyNoticeVersion: "1\.0\.0"/);
+  assert.match(config, /privacyNoticeVersion: "1\.1\.0"/);
   assert.match(config, /privacyNoticeUrl: "https:\/\/rodri-oliveira-dev\.github\.io\/#privacidade-web-push"/);
   assert.match(pt, /id="privacidade-web-push"/);
-  assert.match(pt, /candidata à revisão jurídica/);
+  assert.match(pt, /aprovada pelo controlador em 29\/11\/2026/);
   assert.doesNotMatch(en, /privacidade-web-push/);
   assert.doesNotMatch(es, /privacidade-web-push/);
   assert.doesNotMatch(pt, new RegExp(consentFixture.consentText.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
@@ -177,7 +177,7 @@ test("activation requires affirmative consent and requests permission only from 
   assert.equal(harness.calls.permission, 1);
   assert.equal(harness.calls.subscribe, 1);
   assert.equal(harness.calls.register, 1);
-  assert.equal(harness.calls.registrationPayload.consentVersion, "1.0.0");
+  assert.equal(harness.calls.registrationPayload.consentVersion, "1.1.0");
   assert.equal(harness.calls.registrationPayload.purposeId, "new-articles-pt-br");
   assert.equal(harness.getStored().cancellationCapability, "B".repeat(43));
   assert.equal("endpoint" in harness.getStored(), false);

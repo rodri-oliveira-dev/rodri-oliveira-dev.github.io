@@ -30,6 +30,8 @@ public sealed class WebPushSubscriptionValidatorTests
     public void ValidateAndNormalize_RejectsMissingStaleOrAlteredConsent()
     {
         Assert.Throws<ArgumentException>(() => WebPushSubscriptionValidator.ValidateAndNormalize(CreateValid() with { ConsentGranted = false }));
+        Assert.Throws<ArgumentException>(() => WebPushSubscriptionValidator.ValidateAndNormalize(CreateValid() with { ConsentVersion = "1.0.0" }));
+        Assert.Throws<ArgumentException>(() => WebPushSubscriptionValidator.ValidateAndNormalize(CreateValid() with { PrivacyNoticeVersion = "1.0.0" }));
         Assert.Throws<ArgumentException>(() => WebPushSubscriptionValidator.ValidateAndNormalize(CreateValid() with { ConsentVersion = "0.9.0" }));
         Assert.Throws<ArgumentException>(() => WebPushSubscriptionValidator.ValidateAndNormalize(CreateValid() with { PurposeId = "marketing" }));
         Assert.Throws<ArgumentException>(() => WebPushSubscriptionValidator.ValidateAndNormalize(CreateValid() with { Locale = "en" }));

@@ -4,6 +4,10 @@
 
 Accepted
 
+### Atualização de 29/11/2026 — atestação operacional do Web Push público
+
+O fechamento de #155/#156/#167 deixa de representar, isoladamente, evidência operacional. A primeira abertura pública exige também `VALIDATIONS-CONFIRMED` no Environment protegido, após a checklist versionada, além das confirmações de ativação/enqueue, kill switches e aprovações existentes. Isso remove a dependência circular entre encerrar gates de decisão e validar o ambiente sem criar workflow, serviço ou custo adicional.
+
 ### Primeira ativação pública do Web Push (refinamento aprovado em 28/11/2026)
 
 Preservar os dois workflows. A primeira publicação que altera Terraform, backend e frontend deve usar `Release and Deploy` e manter a ordem efetiva Terraform → Diagnostic Settings → Backend → Frontend → Tag → Release → Pós-release. `Release and Deploy (Site Only)` continua permitido apenas para publicações posteriores comprovadamente restritas ao site; seus classificadores devem bloquear IaC, backend e contratos protegidos de Web Push.

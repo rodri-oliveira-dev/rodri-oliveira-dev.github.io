@@ -32,7 +32,7 @@ Para iniciar o host local, copie `src/Notifications.Functions/local.settings.exa
 
 ## Registro, consentimento e persistência (#152)
 
-O contrato aceita exclusivamente provedores Web Push na allowlist, HTTPS/443/DNS, chave P-256 válida, `auth` de 16 bytes, idioma `pt-BR`, finalidade `new-articles-pt-br`, consentimento afirmativo `1.0.0`, aviso `1.0.0` e método `explicit-button`. O servidor fixa o instante UTC e a expiração absoluta em 365 dias; dados operacionais nunca prorrogam esse prazo.
+O contrato aceita exclusivamente provedores Web Push na allowlist, HTTPS/443/DNS, chave P-256 válida, `auth` de 16 bytes, idioma `pt-BR`, finalidade `new-articles-pt-br`, consentimento afirmativo `1.1.0`, aviso `1.1.0` e método `explicit-button`. O servidor fixa o instante UTC e a expiração absoluta em 365 dias; dados operacionais nunca prorrogam esse prazo.
 
 O identificador público opaco é `sub_` mais SHA-256 Base64URL do endpoint normalizado e também funciona como partition key, permitindo point reads de revogação. Ele é pseudonimizado, não anônimo. A criação condicional é a barreira de unicidade: um conflito nunca troca chaves, capacidades, evidência ou validade, mesmo sob concorrência.
 
@@ -129,4 +129,4 @@ Os resumos do GitHub Actions registram artigos por idioma, elegíveis, criados, 
 > **Ativação pública preparada em 28/11/2026:** `Notifications__PublicLaunchEnabled` e os três settings `AzureWebJobs.*.Disabled` são derivados de um único input Terraform, desativado por padrão. Quando habilitado após #155/#156/#167, `GET /api/web-push/config` valida o par VAPID via Managed Identity e retorna somente a chave pública. Nenhuma chave privada ou connection string é exposta.
 # Teste manual protegido
 
-O diagnóstico operacional usa `POST /api/web-push/test` e `GET /api/web-push/test/{correlationId}` com Easy Auth/Entra, app role e OIDC do Environment protegido. `Notifications__ManualTestEnabled` permanece `false` por padrão. A campanha fica no container Cosmos existente por 24 horas, referencia exatamente uma inscrição e sua geração, e a fila transporta somente o ID. Consulte [`manual-test-runbook.md`](../../docs/privacy/web-push/manual-test-runbook.md); nenhum endpoint administrativo aceita Function Key ou CORS como autenticação.
+O diagnóstico operacional usa `POST /api/web-push/test` e `GET /api/web-push/test/{correlationId}` com Easy Auth/Entra, app role e OIDC do Environment protegido. `Notifications__ManualTestEnabled` permanece `false` por padrão. A campanha recebe TTL de 24 horas no container Cosmos existente — a exclusão física é assíncrona —, referencia exatamente uma inscrição e sua geração, e a fila transporta somente o ID. Consulte [`manual-test-runbook.md`](../../docs/privacy/web-push/manual-test-runbook.md); nenhum endpoint administrativo aceita Function Key ou CORS como autenticação.

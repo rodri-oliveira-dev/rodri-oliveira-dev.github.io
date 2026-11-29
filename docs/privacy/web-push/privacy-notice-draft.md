@@ -1,24 +1,30 @@
-# Aviso de privacidade do Web Push — versão candidata
+# Aviso de privacidade do Web Push — versão aprovada pelo controlador
 
 **Atualização aprovada pelo responsável em 27/11/2026, efetiva após merge do PR desta revisão:** a [ADR 0022](../../adr/0022-consolidar-privacidade-web-push-antes-do-piloto.md) distingue testes isolados, piloto individual e abertura pública. A revisão jurídica formal integral fica antes da abertura pública; para o piloto, permanece obrigatória avaliação documentada das obrigações aplicáveis ao fluxo efetivamente usado, inclusive transferências, aviso, segurança e retenção. Nenhum requisito legal é dispensado e nenhuma ativação é autorizada por este documento.
 
-A versão candidata pode aparecer em release manual autorizada apenas como informação de recurso indisponível, sem controles acionáveis ou coleta. O texto aplicável ao piloto ainda requer aprovação documentada e os ajustes de controlador, manifestação afirmativa e retenção/exclusão previstos na ADR 0022; esta revisão documental não altera o HTML nem o texto versionado.
+A versão `1.1.0` reconcilia o aviso público, o frontend, o backend e o contrato de consentimento. O controlador a aprovou em 29/11/2026 para a abertura pública condicionada. Seu uso real continua bloqueado até o merge, o encerramento de #155/#156/#167, a checklist operacional protegida e a release manual autorizada. A decisão não constitui parecer jurídico ou declaração de conformidade.
 
-> **VERSÃO CANDIDATA PARA REVISÃO JURÍDICA — AVISO DEFINITIVO AINDA NÃO AUTORIZADO**
+> **APROVADO PELO CONTROLADOR — USO REAL CONDICIONADO À VALIDAÇÃO OPERACIONAL**
 >
-> Versão documental: `1.0.0` · elaborada em 26/11/2026 e consolidada em 27/11/2026 · publicação definitiva condicionada à revisão jurídica e à release manual; seção candidata somente em release autorizada com recurso desativado.
+> Versão documental: `1.1.0` · aprovada em 29/11/2026 · lacunas jurídicas são riscos registrados; evidências operacionais e release manual continuam bloqueantes.
 
-A versão pública candidata está integrada à seção `#privacidade-web-push` da homepage PT-BR. O recurso, a API pública e os envios permanecem desativados. Se a revisão jurídica exigir mudança material, a versão e o contrato do backend devem ser atualizados antes de qualquer inscrição; uma versão já usada como evidência de consentimento não pode ter seu significado alterado silenciosamente.
+A proposta pública está integrada à seção `#privacidade-web-push` da homepage PT-BR. O recurso, a API pública e os envios permanecem desativados. A versão `1.0.0` nunca foi usada em inscrição real e permanece preservada como histórico; a mudança material para `1.1.0` é explícita. Se a revisão humana ou jurídica exigir nova mudança material, outra versão deve ser criada antes de qualquer inscrição.
 
 ## Quem controla os dados
 
-Rodrigo de Oliveira, responsável pelo portfólio `rodri-oliveira-dev.github.io`, é o controlador proposto para o tratamento descrito nesta minuta. O canal público existente para assuntos de privacidade é `rodrigodotnet@outlook.com`, já exibido na seção de contato do portfólio.
+Rodrigo de Oliveira, responsável pelo portfólio `rodri-oliveira-dev.github.io`, é o controlador dos dados tratados diretamente pelo projeto. O canal público existente para assuntos de privacidade é `rodrigodotnet@outlook.com`, já exibido na seção de contato do portfólio.
 
-O enquadramento do controlador e dos demais agentes ainda depende de revisão jurídica. O envio de e-mail envolve o provedor de e-mail escolhido pelo remetente e o serviço Outlook/Microsoft usado pelo destinatário.
+Os papéis dos fornecedores e os tratamentos próprios que realizam ainda dependem de revisão jurídica e contratual. O envio de e-mail envolve o provedor escolhido pelo remetente e o serviço Outlook/Microsoft usado pelo destinatário.
 
 ## Para que os dados serão usados
 
-Usaremos a inscrição exclusivamente para enviar uma notificação quando um novo artigo em português for efetivamente publicado no portfólio. Não haverá conta, publicidade, segmentação, venda de dados, perfil comportamental ou notificação sobre conteúdo em inglês ou espanhol.
+Usaremos a inscrição do titular exclusivamente para enviar uma notificação quando um novo artigo em português for efetivamente publicado no portfólio. Não haverá conta, publicidade, segmentação, venda de dados, perfil comportamental ou notificação sobre conteúdo em inglês ou espanhol.
+
+### Teste manual restrito ao controlador
+
+O Web Push Manual Test é uma operação administrativa separada. Somente uma inscrição pertencente ao próprio controlador pode ser designada por seu identificador opaco em Secret de um Environment protegido. Cada execução ainda exige aprovação administrativa, identidade OIDC, app role e três kill switches. A designação não altera a finalidade editorial da inscrição, não escolhe ou enumera outros titulares e não autoriza testes nos dispositivos de visitantes. O consentimento editorial `1.1.0` não será interpretado como autorização para esse teste.
+
+A campanha de diagnóstico e seu status recebem TTL de 24 horas; depois disso deixam de ter utilidade operacional e a exclusão física ocorre de forma assíncrona. Uma cópia anterior ainda pode permanecer no backup periódico declarado por até oito horas. O payload expira em uma hora. O aceite pelo provedor não comprova exibição no dispositivo. Endpoint, chaves e capacidades não entram no workflow, nos inputs ou nos logs.
 
 ## Quais dados serão tratados
 
@@ -34,29 +40,29 @@ Não solicitaremos nome, e-mail, telefone ou localização para a inscrição. P
 
 ## Base legal proposta
 
-A base legal proposta para a inscrição e o envio é o consentimento do titular, nos termos dos arts. 7º, I, e 8º da LGPD. A permissão nativa do navegador é um controle técnico adicional e não substitui o consentimento informado apresentado pelo portfólio. A adequação dessa base e de bases eventualmente aplicáveis a segurança, atendimento de direitos e obrigações legais depende de revisão jurídica.
+A base legal proposta para a inscrição e o envio editorial é o consentimento do titular, nos termos dos arts. 7º, I, e 8º da LGPD. A permissão nativa do navegador é um controle técnico adicional e não substitui o consentimento informado apresentado pelo portfólio. O teste manual depende de autorização administrativa do próprio controlador sobre seu dispositivo, não do consentimento dos demais titulares. A adequação dessas bases e de bases eventualmente aplicáveis a segurança, atendimento de direitos e obrigações legais depende de revisão jurídica.
 
 ## Fornecedores e compartilhamentos
 
 - GitHub Pages hospeda o site estático e pode manter registros técnicos das visitas;
 - Microsoft Azure hospeda Functions, Cosmos DB, Storage, Key Vault e Log Analytics;
 - o navegador escolhe o serviço de entrega, que pode ser Google/Firebase Cloud Messaging, Mozilla Push, Apple Web Push/APNs ou Microsoft WNS;
-- GitHub Actions participa da publicação e, futuramente, do enqueue privado apenas com ID de campanha, sem dados de inscritos;
+- GitHub Actions participa da publicação, do enqueue editorial privado apenas com ID de campanha e do teste manual apenas com o identificador opaco do dispositivo do controlador em Secret protegido;
 - Microsoft Outlook recebe pedidos encaminhados ao canal de contato.
 
-Os papéis contratuais, subprocessadores e compartilhamentos de cada fornecedor ainda serão validados. O [inventário interno](processing-inventory.md) registra as evidências e lacunas atuais.
+Os papéis contratuais, termos efetivamente aplicáveis à conta, subprocessadores e compartilhamentos de cada fornecedor ainda serão validados. Documentação pública não comprova, sozinha, a incorporação de um DPA ou mecanismo de transferência ao contrato deste projeto. O [inventário interno](processing-inventory.md) registra as evidências e lacunas atuais.
 
 ## Transferências internacionais
 
-Cosmos DB, Function, Storage, Key Vault e Log Analytics foram declarados em `brazilsouth`, mas isso não garante que todo tratamento permaneça no Brasil. GitHub, plano de controle e suporte da Azure, fornecedores, subprocessadores e serviços Web Push podem tratar dados no exterior. A identificação de países, papéis e mecanismo jurídico conforme os arts. 33 a 36 da LGPD e a Resolução CD/ANPD nº 19/2024 é bloqueio de produção.
+Cosmos DB, Function, Storage, Key Vault e Log Analytics foram declarados em `brazilsouth`, mas isso não garante que todo tratamento permaneça no Brasil. Brazil South é pareada de forma assimétrica com South Central US; essa informação não prova que cada serviço usado replica dados para a região pareada. GitHub, plano de controle e suporte da Azure, fornecedores, subprocessadores e serviços Web Push podem tratar dados no exterior. A identificação de países, papéis e mecanismo jurídico conforme os arts. 33 a 36 da LGPD e a Resolução CD/ANPD nº 19/2024 é bloqueio de produção.
 
 O consentimento para receber artigos não será tratado como autorização genérica para qualquer transferência internacional.
 
 ## Retenção e exclusão
 
-A inscrição expira 365 dias depois do consentimento. Atualizações operacionais não prorrogam esse prazo; renovar exige novo consentimento explícito. Inscrições revogadas ou expiradas deixam de ser elegíveis para novos envios. Respostas `404` ou `410` do serviço de entrega acionam remoção segura.
+A inscrição expira 365 dias depois do consentimento. Atualizações operacionais não prorrogam esse prazo; renovar exige novo consentimento explícito. Inscrições revogadas ou expiradas deixam imediatamente de ser elegíveis para novos envios iniciados pelo projeto. Respostas `404` ou `410` do serviço de entrega acionam remoção segura.
 
-Logs operacionais sob controle do projeto terão retenção de 30 dias. Exclusão da base ativa não significa remoção instantânea de backups, logs gerenciados ou filas do fornecedor. A configuração atual do Cosmos DB usa backups periódicos a cada quatro horas, retidos por oito horas. Prazos de prova de consentimento, pedidos de titulares, incidentes e eventual conservação legal serão informados após decisão jurídica, sem uso incompatível com a finalidade original.
+Logs operacionais sob controle do projeto têm retenção declarada de 30 dias, ainda sujeita à comprovação por workspace, tabela e categoria na #156. Exclusão da base ativa não significa remoção instantânea de backups, logs gerenciados ou filas do fornecedor. A configuração declarada do Cosmos DB usa backups periódicos a cada quatro horas, retidos por oito horas. Prazos de prova de consentimento, pedidos de titulares, incidentes e eventual conservação legal dependem de decisão jurídica, devem ser limitados ao necessário e não autorizam novos envios.
 
 ## Cancelamento e direitos
 
@@ -66,5 +72,6 @@ Pelo canal `rodrigodotnet@outlook.com`, o titular poderá pedir confirmação, a
 
 A perda do dispositivo e das duas credenciais não elimina direitos, mas pode impedir a identificação segura de um registro específico sem evidência adicional. O caso será tratado manualmente, sem exigir cadastro; se não houver prova proporcional suficiente, o controlador explicará a limitação e a expiração automática continuará aplicável.
 
-O titular também pode peticionar perante a ANPD. Esta versão candidata deve ser confirmada ou ajustada pela revisão jurídica antes da publicação efetiva e da coleta de qualquer inscrição.
-> **Situação em 28/11/2026:** a abertura pública foi autorizada como decisão de produto, mas este aviso continua candidato até a conclusão documentada de #155 e da revisão de obrigações em #167. Nenhuma coleta pode ser ativada com texto materialmente divergente do consentimento versionado.
+O titular também pode peticionar perante a ANPD. Nenhuma coleta pode ser ativada com texto materialmente divergente do consentimento versionado.
+
+> **Situação em 29/11/2026:** o controlador aprovou este aviso e aceitou a abertura pública condicionada. A checklist operacional, os Environments protegidos e as confirmações exatas permanecem obrigatórios; as lacunas contratuais e de transferência registradas não são apresentadas como conformidade jurídica.

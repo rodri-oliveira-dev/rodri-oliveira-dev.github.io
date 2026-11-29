@@ -27,7 +27,7 @@ A [ADR 0022](../../adr/0022-consolidar-privacidade-web-push-antes-do-piloto.md) 
 
 ### #152 — registro e consentimento
 
-- aceitar exclusivamente versão `1.0.0` e finalidade `new-articles-pt-br`;
+- aceitar exclusivamente a versão vigente `1.1.0` e a finalidade `new-articles-pt-br`;
 - atribuir UTC no servidor, `expiresAtUtc` absoluto, `consentId` e geração;
 - preservar evidência imutável e histórico de texto sem IP/fingerprint;
 - gerar capacidade de dispositivo e recuperação independentes, armazenando somente hashes;
@@ -53,7 +53,7 @@ A [ADR 0022](../../adr/0022-consolidar-privacidade-web-push-antes-do-piloto.md) 
 
 ### #157–#161 — navegador e UX
 
-- #158 exibe texto `1.0.0` e aviso antes da permissão nativa; sem consentimento ou resubscribe automático;
+- #158 exibe o texto versionado e o aviso antes da permissão nativa; a reconciliação da #155 atualiza ambos para `1.1.0`, sem consentimento ou resubscribe automático;
 - #159 guarda capacidade com menor exposição, oferece exportação segura da recuperação e trata perda/rota manual;
 - testes cobrem revogação parcial, armazenamento limpo, dispositivo perdido e renovação após 365 dias;
 - #160/#161 não registram screenshots, endpoints ou credenciais.
@@ -71,8 +71,8 @@ A [ADR 0022](../../adr/0022-consolidar-privacidade-web-push-antes-do-piloto.md) 
 
 | Requisito aprovado | ADR/doc | Implementação | Gate |
 | --- | --- | --- | --- |
-| Finalidade PT-BR, sem perfil/cadastro | ADR 0006; consent `1.0.0` | #152, #158, #162 | #156/#167 |
-| Consentimento demonstrável e versionado | consent `1.0.0` | #152/#158 | #156 |
+| Finalidade PT-BR, sem perfil/cadastro | ADR 0006; consent `1.1.0` | #152, #155, #158, #162 | #156/#167 |
+| Consentimento demonstrável e versionado | consent `1.1.0` | #152/#155/#158 | #156 |
 | 365 dias e renovação explícita | retenção | #152/#153/#159 | #156 |
 | Cancelamento + recuperação | retenção | #152/#153/#159 | #156/#161 |
 | Logs 30 dias e sanitização | inventário | #154/#165 | #156/#167 |
@@ -89,7 +89,7 @@ Deduplicação at-least-once, autorização mínima de enqueue, budget/alertas, 
 
 - pós-release usa deployment Pages + GitHub Release do mesmo SHA e nunca `HEAD` isoladamente;
 - reconciliação manual reutiliza esse registro e não reexecuta Terraform, backend ou Pages;
-- dry-run é o padrão sem autenticação Azure; o caminho real exige #155/#156 fechadas, confirmação e dois switches;
+- dry-run é o padrão sem autenticação Azure; o caminho real exige #155/#156/#167 concluídas, checklist atestada por `VALIDATIONS-CONFIRMED`, confirmações de abertura/enqueue e dois switches;
 - identidade coordenadora e sender da fila são separadas; o sender recebe somente permissão de adicionar mensagem na fila exata;
 - campanhas usam claim/ETag, lease, três tentativas, backoff limitado e no máximo 25 itens por rodada;
 - mensagens duplicadas permanecem possíveis entre enqueue e confirmação; a deduplicação persistente do sender limita efeitos, sem promessa de exactly-once;
@@ -101,7 +101,7 @@ Permissões/credenciais reais, propagação RBAC, ingestão e retenção efetiva
 
 | Critério | Implementação/teste | Estado e limite |
 | --- | --- | --- |
-| Consentimento `1.0.0`, finalidade PT-BR e evidência | `WebPushSubscriptionValidator`, `SubscriptionDocument` e testes de validação/repositório | Implementado; aviso ainda é minuta e não autoriza produção. |
+| Consentimento `1.1.0`, finalidade PT-BR e evidência | `WebPushSubscriptionValidator`, `SubscriptionDocument` e testes de validação/repositório | Reconciliado e aprovado pelo controlador; uso real continua condicionado à checklist e à release protegida. |
 | 365 dias, TTL derivado e inelegibilidade | `CosmosSubscriptionRepository`, query ativa e releitura antes do transporte | Implementado sem usar TTL como autorização. |
 | Idempotência e takeover | create condicional, resposta duplicada sem segredos e testes de alteração concorrente | Implementado; renovação autenticada ficará para fluxo futuro e exige novo consentimento. |
 | Capacidades e recuperação | duas capacidades CSPRNG de 256 bits, hashes por domínio e comparação constante | Implementado; frontend e atendimento manual permanecem nas issues posteriores. |
@@ -113,14 +113,15 @@ Permissões/credenciais reais, propagação RBAC, ingestão e retenção efetiva
 | Kill switch | três app settings `Disabled=true` e asserção Terraform | Preservado; nenhuma inscrição pública, deploy ou envio foi habilitado. |
 | Detecção editorial e seed | leitor dos três catálogos, identidade origem+idioma+URL, baseline histórica e testes de reorder/edição/reaparecimento | Implementado; a evidência autenticada do deployment e o enqueue pertencem à #164. |
 | Campanha e deduplicação | creates condicionais, ETags, cutoff de audiência e estado por inscrição/geração em partição de campanha | Implementado em store controlado; RU, throttling e reconciliação operacional permanecem na #165. |
+| Teste manual | ID opaco em Secret protegido, OIDC/app role, três kill switches, campanha de 24 h e vínculo a uma geração | Restrito à inscrição do controlador e a autorização administrativa separada; não amplia o consentimento editorial nem permite fallback para visitantes. |
 | Resultado incerto | transição durável `Claimed` → `Sending`; timeout/falha pós-transporte termina em `OutcomeUnknown` sem reenvio automático | Implementado como at-most-once sob incerteza; não garante entrega nem exactly-once do provedor. |
 
 ## Separação entre decisão, evidência e bloqueio
 
 | Categoria | Estado verificável |
 | --- | --- |
-| Decisões humanas aprovadas para implementação | Finalidade PT-BR; consentimento `1.0.0`; 365 dias sem renovação implícita; logs por 30 dias; capacidades; ausência de cadastro/publicidade/perfil; canal existente; mapeamento de transferências; revisão jurídica pré-produção. |
+| Decisões humanas aprovadas | Finalidade PT-BR; contrato `1.1.0`; abertura pública condicionada; 365 dias sem renovação implícita; logs por 30 dias; capacidades; ausência de cadastro/publicidade/perfil; canal existente; riscos de fornecedores e transferências registrados sem declaração de conformidade. |
 | Evidências técnicas disponíveis | Contratos e testes locais; hashes de capacidades; criação condicional; expiração absoluta; invalidação fail-closed; recovery epoch; kill switches; IaC de retenção/categorias; runbooks e comandos somente leitura. |
 | Validações operacionais pendentes | Restore/reconciliação real; retenção por tabela e resposta ARM; categorias efetivas; custos/ingestão; budget/alertas; fluxo frontend; piloto controlado. |
-| Bloqueios jurídicos | Aviso, base legal, papéis, contratos, subprocessadores, países/mecanismos de transferência e prazos adicionais ainda não foram validados. Nenhum piloto ou produção é autorizado por estes documentos. |
+| Riscos jurídicos registrados | Papéis, contratos, subprocessadores, países/mecanismos de transferência e prazos adicionais não foram comprovados. A autorização do controlador não equivale a parecer ou conformidade jurídica. |
 > **Sequência vigente em 28/11/2026:** #166 deixa de ser etapa obrigatória; os controles pertinentes migram para #156/#167. A abertura pública somente pode ocorrer depois do fechamento efetivo de #155, #156 e #167 e de uma release completa protegida.

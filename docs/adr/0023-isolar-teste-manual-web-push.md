@@ -10,9 +10,13 @@ O diagnóstico de entrega real não deve depender da publicação de artigos, de
 
 O identificador opaco `sub_...` já é devolvido ao navegador e armazenado localmente. Ele é pseudonimizado, não é uma credencial e não concede capacidade de envio ou cancelamento. Criar outra inscrição duplicaria consentimento, endpoint e material criptográfico sem melhorar o isolamento.
 
+O consentimento editorial de visitantes não abrange mensagens administrativas. A finalidade de diagnóstico somente é pertinente ao dispositivo do próprio controlador, sob sua autorização operacional separada; reutilizar o registro técnico não autoriza selecionar outro titular.
+
 ## Decision
 
 Reutilizar a inscrição existente exclusivamente quando o operador designar, em Secret de um Environment protegido, o identificador de um dispositivo sob seu controle. A interface PT-BR permite copiar somente o identificador da inscrição local ativa; nunca expõe endpoint, chaves, capacidades ou dados de terceiros. A designação administrativa não altera a elegibilidade editorial e o identificador isolado não autoriza envios.
+
+Cada execução exige decisão afirmativa do controlador no workflow e aprovação do Environment. A versão pública `1.1.0` informa esse limite, mas o consentimento dos visitantes permanece exclusivamente editorial. É proibido designar inscrição de terceiro, usar o teste para conteúdo editorial, ampliar audiência ou tratar a aceitação editorial como autorização de diagnóstico.
 
 O endpoint `POST /api/web-push/test` exige token Entra v2 validado pelo Easy Auth, client ID da API como audience, issuer v2 específico, object ID exato do chamador federado e app role `WebPush.ManualTest.Send`. A Action usa OIDC e Environment protegido, solicita o token pelo Application ID URI compatível com o tenant e não requer acesso ARM. `WEB_PUSH_MANUAL_TEST_ENABLED`, `WEB_PUSH_REAL_PROCESSING_ENABLED` e `WEB_PUSH_SENDER_ENABLED` precisam estar habilitados; o novo switch permanece `false` por padrão.
 
