@@ -41,6 +41,17 @@ class ManualWebPushWorkflowTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 MODULE.validate()
 
+    def test_public_preflight_needs_no_environment_secret_or_switch(self):
+        values = {
+            "GITHUB_REF": "refs/heads/main",
+            "CONFIRMATION": "SEND-TEST-PUSH",
+            "TITLE": "Teste",
+            "BODY": "Validando.",
+            "TARGET_URL": "https://rodri-oliveira-dev.github.io/",
+        }
+        with patch.dict(os.environ, values, clear=True):
+            MODULE.validate_public_inputs()
+
     def test_rejects_missing_recipient_and_disabled_switch(self):
         values = self.environment() | {"WEB_PUSH_TEST_SUBSCRIPTION_ID": "", "WEB_PUSH_MANUAL_TEST_ENABLED": "false"}
         with patch.dict(os.environ, values, clear=True):

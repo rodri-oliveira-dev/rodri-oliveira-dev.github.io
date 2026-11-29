@@ -7,7 +7,7 @@ O procedimento somente pode usar dispositivo e inscrição pertencentes ao próp
 ## Preparação única
 
 1. Confirmar a release pública autorizada e a janela pré-abertura. Easy Auth e app role já foram implantados e validados pela release técnica `46298358048`; a próxima release pode habilitar simultaneamente o endpoint e as inscrições. Este runbook não autoriza Apply, IAM ou deploy.
-2. No Environment `web-push-notifications-dev`, exigir reviewers e impedir bypass administrativo. Manter branch permitida `main`.
+2. No Environment `release-dev`, exigir o reviewer operacional e manter branch permitida `main`. O Environment `web-push-notifications-dev` continua isolando o Secret, os switches e a identidade OIDC, sem repetir o gate humano.
 3. Configurar as variáveis não secretas `AZURE_WEB_PUSH_MANUAL_TEST_CLIENT_ID`, `WEB_PUSH_MANUAL_TEST_API_URL`, `WEB_PUSH_MANUAL_TEST_RESOURCE` e `WEB_PUSH_MANUAL_TEST_AUDIENCE` com os outputs aprovados. `RESOURCE` é o Application ID URI usado para solicitar o token; `AUDIENCE` é o client ID que Easy Auth e o backend validam no token v2. Preservar `AZURE_TENANT_ID`; o login deste fluxo não seleciona subscription nem exige acesso ARM.
 4. Manter `WEB_PUSH_MANUAL_TEST_ENABLED=false` até a abertura autorizada e até existir uma inscrição ativa do próprio controlador. Os switches `WEB_PUSH_REAL_PROCESSING_ENABLED` e `WEB_PUSH_SENDER_ENABLED` continuam obrigatórios.
 5. Não duplicar o destinatário em App Settings, Terraform State ou Cosmos. O único local administrativo é o Secret `WEB_PUSH_TEST_SUBSCRIPTION_ID` do Environment.
@@ -25,7 +25,7 @@ O procedimento somente pode usar dispositivo e inscrição pertencentes ao próp
 1. Depois de um deploy autorizado e dos gates operacionais, habilite explicitamente os três switches protegidos. O switch independente permite desabilitar apenas testes manuais.
 2. Em **Actions → Web Push - Manual Test → Run workflow**, selecione `main`.
 3. Informe título (até 80 caracteres), mensagem (até 160), URL HTTPS do próprio portfólio e confirmação exata `SEND-TEST-PUSH`.
-4. Aprove o Environment. A Action autentica por OIDC, envia uma solicitação e consulta o status por no máximo 52 segundos de espera acumulada.
+4. Aprove o job único no Environment `release-dev`. A Action valida a evidência desse deployment, autentica por OIDC, envia uma solicitação e consulta o status por no máximo 52 segundos de espera acumulada.
 5. Leia o Job Summary. `Accepted`, `Enqueued` e `Processing` são estados intermediários; `ProviderAccepted` não prova exibição. Confirme visualmente no dispositivo e registre a evidência fora de logs que contenham dados pessoais.
 
 ## Troca, cancelamento e recuperação

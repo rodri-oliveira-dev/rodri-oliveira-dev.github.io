@@ -4,6 +4,16 @@
 
 Accepted
 
+### Atualização de 29/11/2026 — autorização humana centralizada
+
+Decisão aprovada explicitamente pelo proprietário e operador do portfólio em 29/11/2026: cada execução normal de `Release and Deploy` passa a exigir exatamente uma aprovação humana, depois do preflight e antes da primeira operação mutável. O Environment exclusivo `release-dev` possui Required Reviewer, aceita a aprovação do próprio proprietário, restringe deployments à `main` e não contém identidade, variável, secret ou permissão OIDC da Azure. O job `release_approval` registra SHA, run, tentativa, evento, referência e escopo sanitizado; rejeição, cancelamento ou falha impedem todos os dependentes.
+
+Os Environments `terraform-dev`, `diagnostics-dev`, `functions-dev`, `web-push-notifications-dev` e `github-pages` continuam separados e responsáveis pelas identidades, variáveis, secrets, subjects OIDC e restrições de branch. Depois que o novo gate estiver versionado na `main`, Required Reviewers redundantes devem ser removidos dos quatro primeiros, sem alterar seus demais atributos. Workflows independentes mutáveis recebem seu próprio job no mesmo `release-dev`; workflows reutilizáveis de Diagnostics e Web Push verificam pela API de Deployments um gate bem-sucedido do GitHub Actions para o mesmo run e SHA da execução, em vez de confiar em input booleano. Dry-runs, planos e probes somente leitura não adquirem autorização humana desnecessária.
+
+A centralização é proporcional a um portfólio pessoal sem equipe operacional segregada: reduz esperas repetidas sem unir identidades ou ampliar RBAC. Permanecem como controles compensatórios a revisão imutável, branch protection, concorrência exclusiva, confirmações exatas, allowlists, bloqueio destrutivo, kill switches, privacidade, idempotência, smoke tests e aplicação do arquivo de plano efêmero validado no mesmo job. Os planos de workload e Diagnostics continuam sendo produzidos depois da aprovação porque antecipá-los exigiria expor credenciais de State antes do gate ou transportar um plano sensível entre jobs; essa mudança seria desproporcional. O resumo prévio informa essa limitação e os riscos, e deletes/replacements permanecem bloqueados sem autorização explícita.
+
+Alternativas rejeitadas: manter uma aprovação por identidade, pelo atrito sem segregação humana real; concentrar credenciais no `release-dev`, por violar privilégio mínimo e subjects imutáveis; e simular aprovação por API/PAT, por eliminar o controle humano. Rollback operacional restaura temporariamente os Required Reviewers originais antes de desabilitar o gate central, sem alterar IAM ou State. A decisão não cria serviço Azure, recurso Terraform ou custo fixo novo; permanecem apenas minutos de Actions e o consumo variável já existente quando uma release é efetivamente autorizada.
+
 ### Atualização de 29/11/2026 — duas janelas e atestação pré-abertura
 
 O fechamento de #155/#156/#167 deixa de representar, isoladamente, evidência operacional. A primeira abertura pública exige `PRE-LAUNCH-VALIDATIONS-CONFIRMED` no Environment protegido somente para os controles comprováveis antes da ativação, além das confirmações de ativação/enqueue, kill switches e aprovações existentes. Instalação, consentimento/inscrição real, cancelamento, recuperação, recadastro, entrega visual, offline, multiaba, compatibilidade física, logs e custos do uso real formam uma segunda janela imediatamente posterior e não são afirmados por esse input.
@@ -25,6 +35,8 @@ Com o backend Web Push em Azure Functions e a infraestrutura Terraform (ADR 0009
 ## Decision
 
 Adotar Continuous Delivery. PRs e pushes na main mantêm CI e quality gates automáticos, sem efeitos de implantação. O workflow orquestrador completo, Release and Deploy, iniciado por workflow_dispatch na main, define o incremento SemVer e fixa o SHA da revisão. O acionamento manual não substitui aprovação de Environments nem autorização de custos. Excepcionalmente, no primeiro provisionamento, o mesmo workflow oferece um modo de fundação sem criação da Function, publicação ou tag, para permitir a atribuição separada de IAM e configuração de VAPID antes da release completa. O modo normal preserva a ordem de jobs; a segunda execução usa a revisão então aprovada e revalida o plano.
+
+Entre o preflight e o Terraform, um único job `release_approval` no Environment `release-dev` concentra a autorização humana da execução e da revisão. Os jobs posteriores mantêm seus Environments de identidade, mas dependem direta ou transitivamente desse gate e não repetem Required Reviewers. O manifesto do plano Terraform continua fail-closed e o arquivo efêmero validado é aplicado no mesmo job.
 
 A ordem de dependência dos jobs será:
 

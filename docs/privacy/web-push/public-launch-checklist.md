@@ -7,7 +7,7 @@ Esta é a validação operacional proporcional para a expectativa inferior a 100
 Somente depois de concluir todos os itens bloqueantes desta janela pode ser informada a confirmação exata `PRE-LAUNCH-VALIDATIONS-CONFIRMED`. Ela não afirma que testes físicos dependentes da ativação já ocorreram.
 
 1. Confirmar na `main`, para o SHA candidato, os gates Site validation, SEO validation, Accessibility, Lighthouse CI, GitHub Actions security, ADR Guard, Terraform validation e Release and Deploy CI.
-2. Confirmar proteção da `main`, aprovação humana dos Environments, OIDC segregado, Managed Identity/RBAC mínimo, allowlist Terraform, ausência de exclusões/substituições não autorizadas e as quatro variáveis Entra já configuradas em `terraform-dev`.
+2. Confirmar proteção da `main`, aprovação humana única no `release-dev`, Environments de identidade segregados, OIDC segregado, Managed Identity/RBAC mínimo, allowlist Terraform, ausência de exclusões/substituições não autorizadas e as quatro variáveis Entra já configuradas em `terraform-dev`.
 3. Confirmar Easy Auth implantado e o endpoint administrativo rejeitando acesso não autenticado. Validar audience, issuer, caller object ID e app role sem registrar tokens ou identificadores desnecessários.
 4. Confirmar o par VAPID válido e acessível pelo runtime por evidência segura, sem revelar chave privada, State ou conteúdo do Key Vault.
 5. Confirmar aviso e consentimento `1.1.0`, finalidade exclusiva `new-articles-pt-br`, ação afirmativa, validade de 365 dias, cancelamento, recuperação, direitos e canal de contato.
@@ -34,7 +34,7 @@ Na UI do workflow **Release and Deploy**, selecionar `main` e informar:
 - `allow_first_backend_deploy`: `false`;
 - `backend_rollback_run_id`: `46298358048`, se ainda válido.
 
-Os dois recursos podem ser habilitados na mesma release, mas permanecem independentes: a Action administrativa ainda exige destinatário próprio no Secret, três switches, confirmação por execução, OIDC/app role e aprovação do Environment. Conferir o SHA e as entradas da release antes de aprovar os Environments. O plano é gerado depois dessa aprovação e aplicado pelo mesmo job, sob os controles automáticos fail-closed da ADR 0012. Não usar bootstrap na abertura pública.
+Os dois recursos podem ser habilitados na mesma release, mas permanecem independentes: a Action administrativa ainda exige destinatário próprio no Secret, três switches, confirmação por execução, OIDC/app role e aprovação no `release-dev`. Conferir o SHA, o resumo sanitizado e as entradas da release antes da aprovação única. O plano é gerado depois dessa aprovação e aplicado pelo mesmo job, sob os controles automáticos fail-closed da ADR 0012. Não usar bootstrap na abertura pública.
 
 ## Janela 2 — imediatamente após a abertura
 
