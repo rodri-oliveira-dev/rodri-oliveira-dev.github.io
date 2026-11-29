@@ -32,6 +32,11 @@ class RuntimeIamTests(unittest.TestCase):
 
 
 class ReleaseWorkflowTests(unittest.TestCase):
+    def test_terraform_plan_diagnostics_are_labeled_as_plan(self):
+        workflow = (WORKFLOWS / "terraform-validation.yml").read_text(encoding="utf-8")
+        self.assertEqual(workflow.count("terraform-plan-diagnostics.py"), 2)
+        self.assertEqual(workflow.count("--phase plan"), 2)
+
     def test_easy_auth_updates_the_existing_child_with_the_site_lock(self):
         configuration = (Path(__file__).parents[2] / "infra/terraform/functions.tf").read_text(encoding="utf-8")
         self.assertIn('resource "azapi_update_resource" "function_auth_settings"', configuration)

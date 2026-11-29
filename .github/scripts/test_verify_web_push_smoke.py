@@ -16,7 +16,9 @@ class WebPushSmokeTests(unittest.TestCase):
     def run_main(self, enabled, responses):
         arguments = ["verify-web-push-smoke.py", "--base-url", "https://function.azurewebsites.net",
                      "--public-enabled", str(enabled).lower()]
-        with patch.object(sys, "argv", arguments), patch.object(MODULE, "request", side_effect=responses) as mocked:
+        with (patch.object(sys, "argv", arguments),
+              patch.object(MODULE, "request", side_effect=responses) as mocked,
+              patch.object(MODULE.time, "sleep")):
             MODULE.main()
         return mocked
 
@@ -49,6 +51,23 @@ class WebPushSmokeTests(unittest.TestCase):
                 (200, json.dumps({"status": "healthy"}).encode()),
                 (200, json.dumps({"enabled": False}).encode()),
                 (200, b""),
+            ])
+
+    def test_health_retries_when_json_is_not_an_object(self):
+        mocked = self.run_main(False, [
+            (200, b"[]"),
+            (200, json.dumps({"status": "healthy"}).encode()),
+            (200, json.dumps({"enabled": False}).encode()),
+            (401, b""),
+            (404, b""),
+        ])
+        self.assertEqual(mocked.call_count, 5)
+
+    def test_configuration_rejects_json_that_is_not_an_object(self):
+        with self.assertRaisesRegex(SystemExit, "configuration smoke check failed"):
+            self.run_main(False, [
+                (200, json.dumps({"status": "healthy"}).encode()),
+                (200, b"null"),
             ])
 
 

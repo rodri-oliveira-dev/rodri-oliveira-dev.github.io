@@ -39,7 +39,7 @@ def main() -> None:
         try:
             status, body = request(base + "/api/health")
             health = json.loads(body)
-            if status == 200 and health.get("status") == "healthy":
+            if status == 200 and isinstance(health, dict) and health.get("status") == "healthy":
                 break
         except (OSError, ValueError, json.JSONDecodeError):
             pass
@@ -50,6 +50,8 @@ def main() -> None:
     try:
         status, body = request(base + "/api/web-push/config")
         configuration = json.loads(body)
+        if not isinstance(configuration, dict):
+            raise ValueError("unexpected configuration response type")
     except (OSError, ValueError, json.JSONDecodeError):
         raise SystemExit("Public Web Push configuration smoke check failed; response withheld.") from None
     key = configuration.get("vapidPublicKey")
