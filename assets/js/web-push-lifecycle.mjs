@@ -109,9 +109,8 @@ const validHttpsUrl = (value) => {
 const validConfig = (config) => config?.enabled === true &&
   config.locale === "pt-BR" &&
   config.purposeId === "new-articles-pt-br" &&
-  config.consentVersion === "1.0.0" &&
-  typeof config.privacyNoticeVersion === "string" &&
-  config.privacyNoticeVersion.length > 0 &&
+  config.consentVersion === "1.1.0" &&
+  config.privacyNoticeVersion === "1.1.0" &&
   typeof config.consentText === "string" &&
   config.consentText.length > 0 &&
   validHttpsUrl(config.privacyNoticeUrl) &&

@@ -2,6 +2,8 @@
 
 Este procedimento diagnostica um único dispositivo designado sem publicar artigo, executar Terraform, fazer deploy, criar tag ou release. Ele não comprova exibição visual: `ProviderAccepted` significa apenas aceitação pelo provedor Web Push.
 
+O procedimento somente pode usar dispositivo e inscrição pertencentes ao próprio controlador. O consentimento editorial de um visitante não autoriza diagnóstico; é proibido copiar, consultar ou designar o ID de terceiro. A confirmação `SEND-TEST-PUSH` e a aprovação do Environment registram uma autorização administrativa separada para aquela execução.
+
 ## Preparação única
 
 1. Obter aprovação humana do plano IaC e dos gates #155, #156 e #167. Em janela autorizada separada, aplicar e implantar a configuração que modela Easy Auth, a aplicação de API e o app role. Este runbook não autoriza Apply, IAM ou deploy.
@@ -13,7 +15,7 @@ Este procedimento diagnostica um único dispositivo designado sem publicar artig
 ## Cadastrar um iPhone
 
 1. No Safari, abra `https://rodri-oliveira-dev.github.io/`, use **Compartilhar → Adicionar à Tela de Início** e abra o portfólio pelo novo ícone.
-2. Em **Notificações em português**, leia o aviso, marque o consentimento e toque em **Ativar notificações**. Aceite a permissão do iOS. Android e desktop compatíveis seguem o mesmo controle; instalação não é sempre obrigatória fora do iOS.
+2. Em um dispositivo do próprio controlador, na seção **Notificações em português**, leia o aviso, marque o consentimento editorial e toque em **Ativar notificações**. Aceite a permissão do iOS. Android e desktop compatíveis seguem o mesmo controle; instalação não é sempre obrigatória fora do iOS. A futura execução de diagnóstico exige autorização administrativa adicional no workflow.
 3. Quando o estado for **Notificações ativadas**, toque em **Copiar identificador da inscrição**. Se a Clipboard API falhar, selecione o campo exibido e copie manualmente.
 4. Confirme que o valor começa com `sub_`. Ele não é senha e não deve ser acompanhado por endpoint, chaves ou credenciais.
 5. Em **Settings → Environments → web-push-notifications-dev**, crie/atualize o Secret `WEB_PUSH_TEST_SUBSCRIPTION_ID`. Não coloque o valor em Variable, issue, log ou comentário.

@@ -13,7 +13,7 @@ Este diretório registra o gate documental da issue [#151](https://github.com/ro
 O responsável pelo projeto aprovou expressamente em 26/11/2026:
 
 - finalidade exclusiva de avisar sobre novos artigos em português;
-- consentimento explícito, livre, informado e versionado, inicialmente em `1.0.0`;
+- consentimento explícito, livre, informado e versionado, reconciliado em `1.1.0` antes de qualquer uso real;
 - validade de 365 dias desde o consentimento e renovação somente por nova manifestação explícita;
 - retenção de logs operacionais por 30 dias;
 - cancelamento por capacidade criptográfica e credencial de recuperação;
@@ -28,8 +28,8 @@ O aceite permite implementar e testar os controles nas issues seguintes. Ele nã
 
 | Documento | Responsabilidade |
 | --- | --- |
-| [`privacy-notice-draft.md`](privacy-notice-draft.md) | Fonte da versão candidata `1.0.0`, integrada à homepage PT-BR e ainda condicionada à revisão jurídica e à release manual. |
-| [`consent/1.0.0.md`](consent/1.0.0.md) | Texto aprovado, finalidade e contrato de evidência do consentimento. |
+| [`privacy-notice-draft.md`](privacy-notice-draft.md) | Proposta definitiva `1.1.0`, integrada à homepage PT-BR e ainda condicionada à aprovação humana, à revisão jurídica das lacunas e à release manual. |
+| [`consent/1.1.0.md`](consent/1.1.0.md) | Texto proposto, finalidade editorial e contrato de evidência reconciliados; `1.0.0` permanece histórico e nunca foi usado em tratamento real. |
 | [`processing-inventory.md`](processing-inventory.md) | Inventário de operações, fornecedores, localização e transferências. |
 | [`retention-rights-incidents.md`](retention-rights-incidents.md) | Retenção, exclusão, capacidades, concorrência, direitos e incidentes. |
 | [`roadmap-traceability.md`](roadmap-traceability.md) | Divergências atuais e requisitos para #152–#167. |
@@ -71,3 +71,5 @@ Estes documentos são artefatos de arquitetura e governança, não parecer jurí
 # Diagnóstico manual
 
 O [runbook de teste manual](manual-test-runbook.md) e a [ADR 0023](../../adr/0023-isolar-teste-manual-web-push.md) descrevem a designação de um único dispositivo do operador, a segregação do fluxo editorial e os limites de finalidade, retenção, custos e autorização. O mecanismo permanece desabilitado por padrão e não autoriza Apply, IAM, deploy ou envio real.
+
+O teste manual não decorre do consentimento editorial: somente o controlador pode designar a própria inscrição e autorizar separadamente cada execução no Environment protegido. Visitantes não integram essa audiência e o backend não possui fallback para inscritos editoriais.
