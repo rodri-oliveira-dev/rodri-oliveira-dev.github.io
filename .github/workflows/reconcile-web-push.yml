@@ -45,10 +45,32 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 .github/scripts/web-push-release.py resolve --repo "$GITHUB_REPOSITORY"
+      - name: Publish sanitized authorization preview
+        env:
+          AUTHORIZATION_SCOPE: recovery of the latest effective Web Push publication
+          AUTHORIZATION_OPERATIONS: ${{ inputs.mode == 'enqueue' && 'reconcile idempotent campaigns;enqueue bounded campaign IDs;persist enqueue outcomes' || 'validate publication evidence only;no Azure authentication or writes' }}
+          AUTHORIZATION_RISKS: ${{ inputs.mode == 'enqueue' && 'duplicate campaigns prevented by durable idempotency;kill switches and privacy gates remain fail-closed;no infrastructure or site redeploy' || 'dry-run is side-effect free and requires no human approval' }}
+        run: python3 .github/scripts/release-authorization.py summarize --revision "${{ steps.publication.outputs.sha }}"
+
+  release_approval:
+    name: Authorize Web Push recovery
+    needs: resolve
+    if: inputs.mode == 'enqueue'
+    runs-on: ${{ vars.RUNNER_OS || 'ubuntu-26.04' }}
+    timeout-minutes: 5
+    environment: release-dev
+    permissions: {}
+    steps:
+      - name: Record approved execution context
+        env:
+          REVISION: ${{ needs.resolve.outputs.sha }}
+        run: |
+          printf '## Autorização da recuperação Web Push\n\n- SHA publicado: %s\n- Run: %s\n- Attempt: %s\n' "$REVISION" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" >>"$GITHUB_STEP_SUMMARY"
 
   reconcile:
     name: Reconcile without redeploying
-    needs: resolve
+    needs: [resolve, release_approval]
+    if: ${{ !cancelled() && needs.resolve.result == 'success' && (inputs.mode == 'dry-run' || needs.release_approval.result == 'success') }}
     permissions:
       contents: read
       deployments: read

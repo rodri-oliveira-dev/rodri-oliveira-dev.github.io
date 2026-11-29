@@ -28,6 +28,7 @@ jobs:
     permissions:
       contents: read
       actions: read
+      deployments: read
     env:
       GH_TOKEN: ${{ github.token }}
       DIAGNOSTICS_SHA: ${{ inputs.revision }}
@@ -49,6 +50,16 @@ jobs:
           esac
           result="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/terraform-validation.yml/runs?branch=main&head_sha=$DIAGNOSTICS_SHA&event=push&per_page=100" --jq '[.workflow_runs[] | select(.event == "push")] | max_by(.id) | .conclusion')"
           test "$result" = success || { echo 'Terraform CI for the exact main revision must succeed.' >&2; exit 1; }
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        if: inputs.operation == 'apply'
+        with:
+          persist-credentials: false
+          ref: ${{ inputs.revision }}
+      - name: Verify centralized authorization for Apply
+        if: inputs.operation == 'apply'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/scripts/release-authorization.py verify --revision "$DIAGNOSTICS_SHA"
 
   plan:
     name: Plan diagnostic settings

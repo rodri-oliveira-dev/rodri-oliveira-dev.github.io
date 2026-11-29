@@ -153,6 +153,13 @@ jobs:
           ENABLE_MANUAL_WEB_PUSH_TEST: ${{ inputs.enable_manual_web_push_test }}
           MANUAL_WEB_PUSH_TEST_CONFIRMATION: ${{ inputs.manual_web_push_test_confirmation }}
         run: python3 .github/scripts/site-release.py plan
+      - name: Publish sanitized authorization preview
+        if: steps.plan.outcome == 'success'
+        env:
+          AUTHORIZATION_SCOPE: ${{ inputs.bootstrap_foundation_only && 'foundation bootstrap only' || 'complete portfolio release' }}
+          AUTHORIZATION_OPERATIONS: ${{ inputs.bootstrap_foundation_only && 'Terraform workload foundation plan/apply;no backend, Pages, tag, release or Web Push' || 'Terraform workload and diagnostics plan/apply;backend package and deploy;Pages deploy;tag and GitHub Release;IndexNow;Web Push reconciliation' }}
+          AUTHORIZATION_RISKS: ${{ inputs.allow_destructive_terraform_changes && 'destructive Terraform changes explicitly enabled and still constrained by manifest;plans remain ephemeral and are applied exactly in their protected jobs;all later mutations are bound to this SHA and run' || 'Terraform deletes and replacements blocked;plans remain ephemeral and are applied exactly in their protected jobs;all later mutations are bound to this SHA and run' }}
+        run: python3 .github/scripts/release-authorization.py summarize --revision "${{ steps.plan.outputs.sha }}"
 
   public_web_push_authorization:
     name: Authorize public Web Push activation
@@ -186,15 +193,33 @@ jobs:
           python3 .github/scripts/web-push-release.py public-launch-gate --repo "$GITHUB_REPOSITORY"
           echo 'authorized=true' >>"$GITHUB_OUTPUT"
 
-  terraform_apply:
-    name: Plan and apply workload infrastructure
+  release_approval:
+    name: Authorize release
     if: ${{ !cancelled() && needs.preflight.result == 'success' && (needs.public_web_push_authorization.result == 'success' || needs.public_web_push_authorization.result == 'skipped') }}
     needs: [preflight, public_web_push_authorization]
+    runs-on: ${{ vars.RUNNER_OS || 'ubuntu-26.04' }}
+    timeout-minutes: 5
+    environment: release-dev
+    permissions: {}
+    steps:
+      - name: Record approved execution context
+        env:
+          RELEASE_SHA: ${{ needs.preflight.outputs.sha }}
+        run: |
+          set -euo pipefail
+          [[ "$RELEASE_SHA" =~ ^[0-9a-f]{40}$ ]]
+          printf '## Autorização da release\n\n- SHA: %s\n- Run: %s\n- Attempt: %s\n- Event: %s\n- Ref: %s\n' "$RELEASE_SHA" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$GITHUB_EVENT_NAME" "$GITHUB_REF" >>"$GITHUB_STEP_SUMMARY"
+
+  terraform_apply:
+    name: Plan and apply workload infrastructure
+    if: ${{ !cancelled() && needs.preflight.result == 'success' && needs.release_approval.result == 'success' && (needs.public_web_push_authorization.result == 'success' || needs.public_web_push_authorization.result == 'skipped') }}
+    needs: [preflight, public_web_push_authorization, release_approval]
     runs-on: ${{ vars.RUNNER_OS || 'ubuntu-26.04' }}
     timeout-minutes: 30
     environment: terraform-dev
     permissions:
       contents: read
+      deployments: read
       id-token: write
     outputs:
       function_app_name: ${{ steps.coordinates.outputs.function_app_name }}
@@ -239,6 +264,11 @@ jobs:
               exit 1
             fi
           done
+      - name: Verify centralized release authorization
+        working-directory: ${{ github.workspace }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/scripts/release-authorization.py verify --revision "${{ needs.preflight.outputs.sha }}"
       - uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
         with:
           client-id: ${{ vars.AZURE_CLIENT_ID }}
@@ -339,6 +369,7 @@ jobs:
     permissions:
       actions: read
       contents: read
+      deployments: read
       id-token: write
     with:
       revision: ${{ needs.preflight.outputs.sha }}

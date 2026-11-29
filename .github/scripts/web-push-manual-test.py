@@ -21,14 +21,11 @@ def required(name: str) -> str:
     return value
 
 
-def validate() -> None:
+def validate_public_inputs() -> None:
     if required("GITHUB_REF") != "refs/heads/main":
         raise ValueError("Manual Web Push tests are restricted to main.")
     if required("CONFIRMATION") != "SEND-TEST-PUSH":
         raise ValueError("Confirmation must be exactly SEND-TEST-PUSH.")
-    for switch in ("WEB_PUSH_REAL_PROCESSING_ENABLED", "WEB_PUSH_SENDER_ENABLED", "WEB_PUSH_MANUAL_TEST_ENABLED"):
-        if required(switch).lower() != "true":
-            raise ValueError(f"Protected switch {switch} is not enabled.")
     title, body, target = required("TITLE"), required("BODY"), required("TARGET_URL")
     if not 1 <= len(title) <= 80 or not 1 <= len(body) <= 160:
         raise ValueError("Title or body exceeds the contract limit.")
@@ -36,6 +33,13 @@ def validate() -> None:
     allowed_path = parsed.path == "/" or re.fullmatch(r"/case-studies/[a-z0-9]+(?:-[a-z0-9]+)*/", parsed.path)
     if len(target) > 512 or parsed.scheme != "https" or parsed.hostname != "rodri-oliveira-dev.github.io" or parsed.port or parsed.query or parsed.fragment or not allowed_path:
         raise ValueError("URL is outside the published-site allowlist.")
+
+
+def validate() -> None:
+    validate_public_inputs()
+    for switch in ("WEB_PUSH_REAL_PROCESSING_ENABLED", "WEB_PUSH_SENDER_ENABLED", "WEB_PUSH_MANUAL_TEST_ENABLED"):
+        if required(switch).lower() != "true":
+            raise ValueError(f"Protected switch {switch} is not enabled.")
     subscription_id = required("WEB_PUSH_TEST_SUBSCRIPTION_ID")
     if len(subscription_id) != 47 or not subscription_id.startswith("sub_") or not all(c.isalnum() or c in "-_" for c in subscription_id[4:]):
         raise ValueError("The protected test subscription ID is invalid.")
@@ -139,6 +143,6 @@ def send() -> None:
 
 if __name__ == "__main__":
     try:
-        {"validate": validate, "send": send}[sys.argv[1]]()
+        {"preflight": validate_public_inputs, "validate": validate, "send": send}[sys.argv[1]]()
     except (KeyError, IndexError):
-        raise SystemExit("Usage: web-push-manual-test.py validate|send")
+        raise SystemExit("Usage: web-push-manual-test.py preflight|validate|send")

@@ -47,7 +47,8 @@ class ReleaseWorkflowTests(unittest.TestCase):
     def test_optional_public_web_push_skip_does_not_skip_full_release(self):
         workflow = (WORKFLOWS / "deploy-pages.yml").read_text(encoding="utf-8")
         expected = {
-            "terraform_apply": "${{ !cancelled() && needs.preflight.result == 'success' && (needs.public_web_push_authorization.result == 'success' || needs.public_web_push_authorization.result == 'skipped') }}",
+            "release_approval": "${{ !cancelled() && needs.preflight.result == 'success' && (needs.public_web_push_authorization.result == 'success' || needs.public_web_push_authorization.result == 'skipped') }}",
+            "terraform_apply": "${{ !cancelled() && needs.preflight.result == 'success' && needs.release_approval.result == 'success' && (needs.public_web_push_authorization.result == 'success' || needs.public_web_push_authorization.result == 'skipped') }}",
             "diagnostics_apply": "${{ !cancelled() && !inputs.bootstrap_foundation_only && needs.preflight.result == 'success' && needs.terraform_apply.result == 'success' }}",
             "backend_package": "${{ !cancelled() && !inputs.bootstrap_foundation_only && needs.preflight.result == 'success' && needs.terraform_apply.result == 'success' }}",
             "backend_deploy": "${{ !cancelled() && needs.preflight.result == 'success' && needs.terraform_apply.result == 'success' && needs.backend_package.result == 'success' && needs.diagnostics_apply.result == 'success' }}",
@@ -69,6 +70,9 @@ class ReleaseWorkflowTests(unittest.TestCase):
 
     def test_release_uses_one_protected_workload_job(self):
         workflow = (WORKFLOWS / "deploy-pages.yml").read_text(encoding="utf-8")
+        self.assertEqual(workflow.count("environment: release-dev"), 1)
+        self.assertIn("needs: [preflight, public_web_push_authorization, release_approval]", workflow)
+        self.assertIn("release-authorization.py verify", workflow)
         self.assertEqual(workflow.count("environment: terraform-dev"), 1)
         self.assertNotIn("\n  terraform_plan:", workflow)
         self.assertNotIn("\n  diagnostics_gate:", workflow)
@@ -344,6 +348,8 @@ class SiteOnlyReleaseTests(unittest.TestCase):
         self.assertNotIn("environment: functions-dev", workflow)
         self.assertNotIn("terraform apply", workflow)
         self.assertEqual(workflow.count("id-token: write"), 1)
+        self.assertEqual(workflow.count("environment: release-dev"), 1)
+        self.assertIn("needs: [preflight, release_approval]", workflow)
         self.assertIn("site-only-release.py recheck", workflow)
         self.assertIn("needs: [preflight, pages_smoke]", workflow)
         self.assertIn("--mode dry-run", workflow)

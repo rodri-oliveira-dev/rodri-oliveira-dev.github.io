@@ -31,14 +31,54 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  preflight:
+    name: Validate manual test request
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - name: Validate public inputs
+        env:
+          TITLE: ${{ inputs.title }}
+          BODY: ${{ inputs.body }}
+          TARGET_URL: ${{ inputs.url }}
+          CONFIRMATION: ${{ inputs.confirmation }}
+        run: python3 .github/scripts/web-push-manual-test.py preflight
+      - name: Publish sanitized authorization preview
+        env:
+          AUTHORIZATION_SCOPE: one protected manual Web Push diagnostic
+          AUTHORIZATION_OPERATIONS: authenticate the dedicated caller;request one notification for the controller-owned subscription;observe the bounded result
+          AUTHORIZATION_RISKS: exact confirmation, recipient secret, three kill switches, Easy Auth app role and idempotency key remain mandatory;visual delivery is not claimed by automation
+        run: python3 .github/scripts/release-authorization.py summarize --revision "$GITHUB_SHA"
+
+  release_approval:
+    name: Authorize manual Web Push test
+    needs: preflight
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: release-dev
+    permissions: {}
+    steps:
+      - name: Record approved execution context
+        run: |
+          printf '## Autorização do teste manual\n\n- SHA: %s\n- Run: %s\n- Attempt: %s\n' "$GITHUB_SHA" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" >>"$GITHUB_STEP_SUMMARY"
+
   send:
     name: Send to protected test device
-    if: github.ref == 'refs/heads/main'
+    needs: [preflight, release_approval]
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && needs.preflight.result == 'success' && needs.release_approval.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     environment: web-push-notifications-dev
     permissions:
       contents: read
+      deployments: read
       id-token: write
     env:
       WEB_PUSH_REAL_PROCESSING_ENABLED: ${{ vars.WEB_PUSH_REAL_PROCESSING_ENABLED || 'false' }}
@@ -61,6 +101,11 @@ jobs:
           CONFIRMATION: ${{ inputs.confirmation }}
           WEB_PUSH_TEST_SUBSCRIPTION_ID: ${{ secrets.WEB_PUSH_TEST_SUBSCRIPTION_ID }}
         run: python3 .github/scripts/web-push-manual-test.py validate
+
+      - name: Verify centralized release authorization
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/scripts/release-authorization.py verify --revision "$GITHUB_SHA"
 
       - name: Authenticate with Azure using OIDC
         uses: azure/login@8c334a195cbb38e46038007b304988d888bf676a
