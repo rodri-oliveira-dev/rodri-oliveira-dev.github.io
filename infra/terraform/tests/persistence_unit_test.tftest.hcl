@@ -149,7 +149,7 @@ run "default_cost_and_security_baseline" {
   }
 
   assert {
-    condition     = local.function_app_settings["Notifications__ManualTestEnabled"] == "false" && length(azapi_resource.function_auth_settings) == 0
+    condition     = local.function_app_settings["Notifications__ManualTestEnabled"] == "false" && length(azapi_update_resource.function_auth_settings) == 0
     error_message = "O endpoint administrativo e o Easy Auth devem permanecer ausentes/desabilitados por padrão."
   }
 
@@ -214,7 +214,7 @@ run "manual_test_requires_explicit_identity_configuration" {
   }
 
   assert {
-    condition     = local.function_app_settings["Notifications__ManualTestEnabled"] == "true" && length(azapi_resource.function_auth_settings) == 1
+    condition     = local.function_app_settings["Notifications__ManualTestEnabled"] == "true" && length(azapi_update_resource.function_auth_settings) == 1
     error_message = "O teste manual deve exigir ativação e configuração Entra explícitas."
   }
 
@@ -224,9 +224,10 @@ run "manual_test_requires_explicit_identity_configuration" {
   }
 
   assert {
-    condition     = azapi_resource.function_auth_settings[0].body.properties.identityProviders.azureActiveDirectory.validation.allowedAudiences[0] == "22222222-2222-2222-2222-222222222222"
+    condition     = azapi_update_resource.function_auth_settings[0].body.properties.identityProviders.azureActiveDirectory.validation.allowedAudiences[0] == "22222222-2222-2222-2222-222222222222"
     error_message = "Easy Auth deve restringir a audience administrativa exata."
   }
+
 }
 
 run "manual_test_identity_can_be_prepared_while_disabled" {
@@ -240,7 +241,7 @@ run "manual_test_identity_can_be_prepared_while_disabled" {
   }
 
   assert {
-    condition     = local.function_app_settings["Notifications__ManualTestEnabled"] == "false" && local.function_app_settings["AzureWebJobs.ProcessWebPushCampaign.Disabled"] == "true" && length(azapi_resource.function_auth_settings) == 1
+    condition     = local.function_app_settings["Notifications__ManualTestEnabled"] == "false" && local.function_app_settings["AzureWebJobs.ProcessWebPushCampaign.Disabled"] == "true" && length(azapi_update_resource.function_auth_settings) == 1
     error_message = "Easy Auth pode ser preparado sem ativar o endpoint ou o consumidor do teste manual."
   }
 }

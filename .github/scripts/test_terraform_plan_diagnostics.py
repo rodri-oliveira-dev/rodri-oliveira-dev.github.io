@@ -86,7 +86,7 @@ class DiagnosticsTests(unittest.TestCase):
             ], capture_output=True, text=True)
             self.assertEqual(result.returncode, 0)
             output = summary.read_text(encoding="utf-8")
-            self.assertIn("Terraform exit code: 7.", output)
+            self.assertIn("Terraform apply exit code: 7.", output)
             self.assertIn("Microsoft.Insights/diagnosticSettings/write", output)
             self.assertIn("Terraform address: " + address, output)
             self.assertNotIn("CANARY_SECRET", output + result.stdout + result.stderr)
@@ -121,6 +121,45 @@ class DiagnosticsTests(unittest.TestCase):
                                     {"Microsoft.Web/sites/read"})
         self.assertEqual(items[0]["codes"], ["AuthorizationFailed"])
         self.assertEqual(items[0]["actions"], ["Microsoft.Web/sites/read"])
+
+    def test_easy_auth_existing_resource_is_classified_without_arm_error(self):
+        old = "azapi_resource.function_auth_settings[0]"
+        items = diagnostics.analyze([event(
+            "Resource already exists; import required for " + old, address=None
+        )], set())
+        self.assertEqual(items[0]["category"], "resource-exists")
+        self.assertEqual(items[0]["address"], old)
+        self.assertEqual(items[0]["http"], [])
+
+    def test_provider_schema_concurrency_and_throttling_categories(self):
+        cases = {
+            "schema validation failed for body": "schema",
+            "HTTP 400 Code: UnsupportedApiVersion": "provider-compatibility",
+            "HTTP 409 Code: AnotherOperationInProgress": "concurrency",
+            "HTTP 429 Code: TooManyRequests": "throttling",
+        }
+        for message, expected in cases.items():
+            with self.subTest(message=message):
+                self.assertEqual(diagnostics.analyze([event(message)], set())[0]["category"], expected)
+
+    def test_apply_progress_reports_only_allowlisted_addresses(self):
+        completed = "azapi_resource.function_app[0]"
+        failed = "azapi_update_resource.function_auth_settings[0]"
+        rows = [
+            json.dumps({"type": "apply_complete", "hook": {"resource": {"addr": completed}}}),
+            json.dumps({"type": "apply_errored", "hook": {"resource": {"addr": failed}}}),
+            json.dumps({"type": "apply_complete", "hook": {"resource": {"addr": "secret.unknown"}}}),
+        ]
+        progress = diagnostics.operation_progress(rows)
+        self.assertEqual(progress, {"completed": [completed], "failed": [failed]})
+        output = diagnostics.render([], 1, "apply", progress)
+        self.assertIn(completed, output)
+        self.assertIn(failed, output)
+        self.assertNotIn("secret.unknown", output)
+
+    def test_plan_phase_is_explicit(self):
+        output = diagnostics.render([], 1, "plan", {"completed": [], "failed": []})
+        self.assertIn("Terraform plan exit code: 1.", output)
 
 
 if __name__ == "__main__":
