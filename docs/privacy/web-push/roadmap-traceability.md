@@ -89,7 +89,7 @@ Deduplicação at-least-once, autorização mínima de enqueue, budget/alertas, 
 
 - pós-release usa deployment Pages + GitHub Release do mesmo SHA e nunca `HEAD` isoladamente;
 - reconciliação manual reutiliza esse registro e não reexecuta Terraform, backend ou Pages;
-- dry-run é o padrão sem autenticação Azure; o caminho real exige #155/#156 fechadas, confirmação e dois switches;
+- dry-run é o padrão sem autenticação Azure; o caminho real exige #155/#156/#167 concluídas, checklist atestada por `VALIDATIONS-CONFIRMED`, confirmações de abertura/enqueue e dois switches;
 - identidade coordenadora e sender da fila são separadas; o sender recebe somente permissão de adicionar mensagem na fila exata;
 - campanhas usam claim/ETag, lease, três tentativas, backoff limitado e no máximo 25 itens por rodada;
 - mensagens duplicadas permanecem possíveis entre enqueue e confirmação; a deduplicação persistente do sender limita efeitos, sem promessa de exactly-once;
@@ -101,7 +101,7 @@ Permissões/credenciais reais, propagação RBAC, ingestão e retenção efetiva
 
 | Critério | Implementação/teste | Estado e limite |
 | --- | --- | --- |
-| Consentimento `1.1.0`, finalidade PT-BR e evidência | `WebPushSubscriptionValidator`, `SubscriptionDocument` e testes de validação/repositório | Reconciliado antes de qualquer uso real; proposta definitiva ainda exige aprovação humana e não autoriza produção. |
+| Consentimento `1.1.0`, finalidade PT-BR e evidência | `WebPushSubscriptionValidator`, `SubscriptionDocument` e testes de validação/repositório | Reconciliado e aprovado pelo controlador; uso real continua condicionado à checklist e à release protegida. |
 | 365 dias, TTL derivado e inelegibilidade | `CosmosSubscriptionRepository`, query ativa e releitura antes do transporte | Implementado sem usar TTL como autorização. |
 | Idempotência e takeover | create condicional, resposta duplicada sem segredos e testes de alteração concorrente | Implementado; renovação autenticada ficará para fluxo futuro e exige novo consentimento. |
 | Capacidades e recuperação | duas capacidades CSPRNG de 256 bits, hashes por domínio e comparação constante | Implementado; frontend e atendimento manual permanecem nas issues posteriores. |
@@ -120,8 +120,8 @@ Permissões/credenciais reais, propagação RBAC, ingestão e retenção efetiva
 
 | Categoria | Estado verificável |
 | --- | --- |
-| Decisões humanas aprovadas para implementação | Finalidade PT-BR; contrato reconciliado em `1.1.0` e ainda sujeito à aprovação humana da #155; 365 dias sem renovação implícita; logs por 30 dias; capacidades; ausência de cadastro/publicidade/perfil; canal existente; mapeamento de transferências; revisão jurídica pré-produção. |
+| Decisões humanas aprovadas | Finalidade PT-BR; contrato `1.1.0`; abertura pública condicionada; 365 dias sem renovação implícita; logs por 30 dias; capacidades; ausência de cadastro/publicidade/perfil; canal existente; riscos de fornecedores e transferências registrados sem declaração de conformidade. |
 | Evidências técnicas disponíveis | Contratos e testes locais; hashes de capacidades; criação condicional; expiração absoluta; invalidação fail-closed; recovery epoch; kill switches; IaC de retenção/categorias; runbooks e comandos somente leitura. |
 | Validações operacionais pendentes | Restore/reconciliação real; retenção por tabela e resposta ARM; categorias efetivas; custos/ingestão; budget/alertas; fluxo frontend; piloto controlado. |
-| Bloqueios jurídicos | Aviso, base legal, papéis, contratos, subprocessadores, países/mecanismos de transferência e prazos adicionais ainda não foram validados. Nenhum piloto ou produção é autorizado por estes documentos. |
+| Riscos jurídicos registrados | Papéis, contratos, subprocessadores, países/mecanismos de transferência e prazos adicionais não foram comprovados. A autorização do controlador não equivale a parecer ou conformidade jurídica. |
 > **Sequência vigente em 28/11/2026:** #166 deixa de ser etapa obrigatória; os controles pertinentes migram para #156/#167. A abertura pública somente pode ocorrer depois do fechamento efetivo de #155, #156 e #167 e de uma release completa protegida.

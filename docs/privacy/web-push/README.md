@@ -72,4 +72,6 @@ Estes documentos são artefatos de arquitetura e governança, não parecer jurí
 
 O [runbook de teste manual](manual-test-runbook.md) e a [ADR 0023](../../adr/0023-isolar-teste-manual-web-push.md) descrevem a designação de um único dispositivo do operador, a segregação do fluxo editorial e os limites de finalidade, retenção, custos e autorização. O mecanismo permanece desabilitado por padrão e não autoriza Apply, IAM, deploy ou envio real.
 
+A [checklist de abertura pública](public-launch-checklist.md) concentra as validações e os valores exatos da primeira release, sem duplicar os runbooks detalhados.
+
 O teste manual não decorre do consentimento editorial: somente o controlador pode designar a própria inscrição e autorizar separadamente cada execução no Environment protegido. Visitantes não integram essa audiência e o backend não possui fallback para inscritos editoriais.

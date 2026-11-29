@@ -1,12 +1,12 @@
-# Aviso de privacidade do Web Push — proposta definitiva para aprovação humana
+# Aviso de privacidade do Web Push — versão aprovada pelo controlador
 
 **Atualização aprovada pelo responsável em 27/11/2026, efetiva após merge do PR desta revisão:** a [ADR 0022](../../adr/0022-consolidar-privacidade-web-push-antes-do-piloto.md) distingue testes isolados, piloto individual e abertura pública. A revisão jurídica formal integral fica antes da abertura pública; para o piloto, permanece obrigatória avaliação documentada das obrigações aplicáveis ao fluxo efetivamente usado, inclusive transferências, aviso, segurança e retenção. Nenhum requisito legal é dispensado e nenhuma ativação é autorizada por este documento.
 
-A versão `1.1.0` reconcilia a proposta pública, o frontend, o backend e o contrato de consentimento. Ela pode permanecer publicada apenas como informação de recurso indisponível enquanto os controles de inscrição e envio estiverem desativados. Seu uso em tratamento real depende da aprovação humana da #155, das evidências operacionais da #156, da revisão das obrigações pendentes e do go/no-go da #167.
+A versão `1.1.0` reconcilia o aviso público, o frontend, o backend e o contrato de consentimento. O controlador a aprovou em 29/11/2026 para a abertura pública condicionada. Seu uso real continua bloqueado até o merge, o encerramento de #155/#156/#167, a checklist operacional protegida e a release manual autorizada. A decisão não constitui parecer jurídico ou declaração de conformidade.
 
-> **PROPOSTA DEFINITIVA PARA APROVAÇÃO HUMANA — USO REAL AINDA NÃO AUTORIZADO**
+> **APROVADO PELO CONTROLADOR — USO REAL CONDICIONADO À VALIDAÇÃO OPERACIONAL**
 >
-> Versão documental: `1.1.0` · preparada em 29/11/2026 · revisão jurídica das lacunas identificadas, evidências operacionais e release manual continuam bloqueantes.
+> Versão documental: `1.1.0` · aprovada em 29/11/2026 · lacunas jurídicas são riscos registrados; evidências operacionais e release manual continuam bloqueantes.
 
 A proposta pública está integrada à seção `#privacidade-web-push` da homepage PT-BR. O recurso, a API pública e os envios permanecem desativados. A versão `1.0.0` nunca foi usada em inscrição real e permanece preservada como histórico; a mudança material para `1.1.0` é explícita. Se a revisão humana ou jurídica exigir nova mudança material, outra versão deve ser criada antes de qualquer inscrição.
 
@@ -72,5 +72,6 @@ Pelo canal `rodrigodotnet@outlook.com`, o titular poderá pedir confirmação, a
 
 A perda do dispositivo e das duas credenciais não elimina direitos, mas pode impedir a identificação segura de um registro específico sem evidência adicional. O caso será tratado manualmente, sem exigir cadastro; se não houver prova proporcional suficiente, o controlador explicará a limitação e a expiração automática continuará aplicável.
 
-O titular também pode peticionar perante a ANPD. Esta proposta deve ser aprovada ou ajustada pela revisão humana e jurídica antes da coleta de qualquer inscrição.
-> **Situação em 28/11/2026:** a abertura pública foi autorizada como decisão de produto, mas este aviso continua candidato até a conclusão documentada de #155 e da revisão de obrigações em #167. Nenhuma coleta pode ser ativada com texto materialmente divergente do consentimento versionado.
+O titular também pode peticionar perante a ANPD. Nenhuma coleta pode ser ativada com texto materialmente divergente do consentimento versionado.
+
+> **Situação em 29/11/2026:** o controlador aprovou este aviso e aceitou a abertura pública condicionada. A checklist operacional, os Environments protegidos e as confirmações exatas permanecem obrigatórios; as lacunas contratuais e de transferência registradas não são apresentadas como conformidade jurídica.

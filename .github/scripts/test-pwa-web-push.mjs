@@ -111,7 +111,7 @@ test("public PT-BR shell uses the verified remote gate and EN/ES remain free of 
   assert.match(config, /privacyNoticeVersion: "1\.1\.0"/);
   assert.match(config, /privacyNoticeUrl: "https:\/\/rodri-oliveira-dev\.github\.io\/#privacidade-web-push"/);
   assert.match(pt, /id="privacidade-web-push"/);
-  assert.match(pt, /proposta definitiva para aprovação humana/);
+  assert.match(pt, /aprovada pelo controlador em 29\/11\/2026/);
   assert.doesNotMatch(en, /privacidade-web-push/);
   assert.doesNotMatch(es, /privacidade-web-push/);
   assert.doesNotMatch(pt, new RegExp(consentFixture.consentText.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));

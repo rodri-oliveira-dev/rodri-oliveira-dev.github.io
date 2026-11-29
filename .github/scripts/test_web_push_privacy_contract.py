@@ -53,6 +53,16 @@ class WebPushPrivacyContractTests(unittest.TestCase):
         self.assertTrue(legacy.is_file())
         self.assertIn("nunca usado em inscrição real", current)
 
+    def test_public_launch_requires_versioned_operational_attestation(self):
+        workflow = self.read(".github/workflows/deploy-pages.yml")
+        gate = self.read(".github/scripts/web-push-release.py")
+        checklist = self.read("docs/privacy/web-push/public-launch-checklist.md")
+
+        for text in (workflow, gate, checklist):
+            self.assertIn("VALIDATIONS-CONFIRMED", text)
+        self.assertIn("WEB_PUSH_OPERATIONAL_VALIDATION_CONFIRMATION", workflow)
+        self.assertIn("#155, #156 e #167", checklist)
+
 
 if __name__ == "__main__":
     unittest.main()

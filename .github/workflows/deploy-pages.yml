@@ -61,6 +61,11 @@ on:
         required: false
         default: ''
         type: string
+      operational_validation_confirmation:
+        description: Type VALIDATIONS-CONFIRMED after completing the public-launch checklist
+        required: false
+        default: ''
+        type: string
 
 permissions:
   contents: read
@@ -159,6 +164,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           WEB_PUSH_PUBLIC_LAUNCH_CONFIRMATION: ${{ inputs.public_web_push_confirmation }}
+          WEB_PUSH_OPERATIONAL_VALIDATION_CONFIRMATION: ${{ inputs.operational_validation_confirmation }}
           WEB_PUSH_MODE: ${{ inputs.web_push_mode }}
           WEB_PUSH_CONFIRMATION: ${{ inputs.web_push_confirmation }}
           BOOTSTRAP_FOUNDATION_ONLY: ${{ inputs.bootstrap_foundation_only }}

@@ -30,15 +30,13 @@ Este parecer prepara a decisão humana sobre a [issue #155](https://github.com/r
 | Microsoft WNS | A [visão geral oficial](https://learn.microsoft.com/windows/apps/develop/notifications/push-notifications/wns-overview) descreve canal, armazenamento temporário e recomenda não incluir dados sensíveis. | Não foi comprovado que o DPA Azure cobre WNS, nem países, retenção completa, papel ou mecanismo aplicável. |
 | Microsoft Outlook | O endereço já é público e funciona como canal proposto. | Termos da conta, retenção dos atendimentos, acesso e mecanismo de transferência ainda precisam de decisão e validação. |
 
-## Decisões humanas necessárias para #155
+## Decisão humana registrada em 29/11/2026
 
-1. Aprovar, ajustar ou rejeitar o aviso e o consentimento `1.1.0` como texto definitivo. Mudança material exige `1.2.0` ou versão posterior antes da primeira inscrição.
-2. Confirmar que o Manual Test pode usar somente dispositivo do controlador sob autorização administrativa separada; nunca dispositivo de visitante.
-3. Definir prazo mínimo e acesso para prova de consentimento, pedidos de titulares e registros de incidentes após o término da inscrição.
-4. Obter revisão jurídica qualificada das lacunas materiais de base legal, papéis, termos aplicáveis, subprocessadores, países e mecanismo de transferência. A autorização de produto não substitui essa revisão.
-5. Decidir o fechamento da #155 somente após revisar o PR e suas evidências. O fechamento não autoriza operação; #156 e #167 continuam bloqueantes.
+O controlador aprovou o aviso e o consentimento `1.1.0`, confirmou que o Manual Test permanece restrito ao próprio dispositivo e autorizou a abertura pública condicionada. Mudança material futura exige `1.2.0` ou versão posterior. A decisão aceita prosseguir com as lacunas jurídicas claramente registradas, sem convertê-las em evidência contratual ou declaração de conformidade.
 
-## Evidências reutilizáveis por #156
+O merge pode encerrar #155, #156 e #167 como gates de decisão. A operação continua bloqueada pela [checklist de abertura pública](public-launch-checklist.md), pela confirmação exata `VALIDATIONS-CONFIRMED`, pelos Environments protegidos e pelas demais confirmações fail-closed. Apply, IAM, deploy, switches e envio não são efeitos do fechamento.
+
+## Evidências operacionais exigidas na release
 
 - usar a versão exata `1.1.0` nas consultas e provas de criação/revogação;
 - comprovar retenção interativa e total por workspace, tabela e categoria, inclusive exceções gerenciadas;
@@ -47,7 +45,7 @@ Este parecer prepara a decisão humana sobre a [issue #155](https://github.com/r
 - executar a matriz física e multiaba transferida da #166;
 - confirmar novamente OIDC, app role, RBAC mínimo, Environment e três kill switches sem habilitar operação pública como efeito da validação.
 
-## Evidências reutilizáveis por #167
+## Evidências de decisão e risco
 
 - anexar a decisão humana sobre `1.1.0` e a revisão jurídica, com escopo e ressalvas;
 - anexar os resultados operacionais da #156 sem dados pessoais ou secrets;
@@ -57,6 +55,4 @@ Este parecer prepara a decisão humana sobre a [issue #155](https://github.com/r
 
 ## Estado recomendado
 
-**#155: pronta tecnicamente para revisão humana, ainda não aprovada.** A proposta resolve as divergências versionadas e separa o Manual Test do consentimento editorial. A aprovação jurídica, a decisão humana sobre o texto e os gates operacionais permanecem externos a esta entrega.
-
-**#156 e #167: NO-GO.** Não há evidência operacional nova de Azure, retenção, restore, dispositivos ou custos, nem validação contratual/jurídica suficiente para abertura pública.
+**#155, #156 e #167: aptas a encerramento no merge, com GO operacional condicionado.** A orquestração não permite ativação somente pelo fechamento: exige issues concluídas, checklist atestada, confirmações exatas, switches e aprovações protegidas. Ainda não há evidência nova de Azure, retenção, dispositivos ou custos nesta entrega; esses resultados devem ser produzidos e revisados antes de informar `VALIDATIONS-CONFIRMED`.
