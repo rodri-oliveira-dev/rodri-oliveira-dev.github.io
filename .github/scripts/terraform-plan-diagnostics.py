@@ -22,7 +22,9 @@ CODES = {
     "InvalidResourceType", "NameAlreadyExists", "StorageAccountAlreadyTaken",
     "VaultAlreadyExists", "BadRequest", "InternalServerError",
     "ServiceUnavailable", "GatewayTimeout", "LeaseAlreadyPresent",
-    "LeaseIdMissing", "ResourceAlreadyExists",
+    "LeaseIdMissing", "ResourceAlreadyExists", "AnotherOperationInProgress",
+    "OperationInProgress", "OperationPreempted", "SchemaValidationFailed",
+    "InvalidApiVersionParameter", "UnsupportedApiVersion", "MethodNotAllowed",
 }
 EXTRA_ACTIONS = {
     "Microsoft.Insights/diagnosticSettings/write",
@@ -46,6 +48,10 @@ ADDRESSES = {
     'azapi_update_resource.function_publishing_policy["scm"]',
     "azapi_update_resource.function_tls_config",
     "azapi_update_resource.function_tls_config[0]",
+    "azapi_resource.function_auth_settings",
+    "azapi_resource.function_auth_settings[0]",
+    "azapi_update_resource.function_auth_settings",
+    "azapi_update_resource.function_auth_settings[0]",
     "azurerm_storage_account.functions", "azurerm_storage_container.function_releases",
     "azurerm_storage_queue.campaigns", "azurerm_storage_queue.campaigns_poison",
     "azurerm_service_plan.functions", "azurerm_user_assigned_identity.functions_runtime",
@@ -73,6 +79,7 @@ ACTION = re.compile(
 
 
 def category(codes: set[str], statuses: set[str], message: str) -> str:
+    lowered = message.lower()
     if codes & {"RequestDisallowedByPolicy"}:
         return "policy"
     if codes & {"AuthorizationFailed", "LinkedAuthorizationFailed", "Forbidden",
@@ -80,8 +87,20 @@ def category(codes: set[str], statuses: set[str], message: str) -> str:
         return "authorization"
     if codes & {"AuthenticationFailed", "InvalidAuthenticationToken", "Unauthorized"} or "401" in statuses:
         return "authentication"
-    if "error acquiring the state lock" in message.lower() or codes & {"LeaseAlreadyPresent", "LeaseIdMissing"}:
+    if "error acquiring the state lock" in lowered or codes & {"LeaseAlreadyPresent", "LeaseIdMissing"}:
         return "state-lock"
+    if codes & {"ResourceAlreadyExists", "NameAlreadyExists", "StorageAccountAlreadyTaken", "VaultAlreadyExists"} or "resource already exists" in lowered or "already exists - to be managed via terraform" in lowered:
+        return "resource-exists"
+    if codes & {"SchemaValidationFailed"} or "schema validation" in lowered or "invalid configuration for api version" in lowered:
+        return "schema"
+    if (codes & {"InvalidApiVersionParameter", "UnsupportedApiVersion", "MethodNotAllowed"}
+            or ("api version" in lowered and "not supported" in lowered)
+            or "incompatible api version" in lowered):
+        return "provider-compatibility"
+    if (codes & {"AnotherOperationInProgress", "OperationInProgress", "OperationPreempted"}
+            or ("another operation" in lowered and "in progress" in lowered)
+            or "operation is in progress" in lowered):
+        return "concurrency"
     if codes & {"MissingSubscriptionRegistration", "NoRegisteredProviderFound", "SubscriptionNotRegistered"}:
         return "provider-registration"
     if codes & {"QuotaExceeded", "InsufficientQuota", "SkuNotAvailable", "OperationNotAllowed"}:
@@ -90,7 +109,7 @@ def category(codes: set[str], statuses: set[str], message: str) -> str:
         return "throttling"
     if "404" in statuses or codes & {"ResourceNotFound", "ResourceGroupNotFound", "ParentResourceNotFound"}:
         return "not-found"
-    if "409" in statuses or codes & {"Conflict", "ResourceAlreadyExists", "NameAlreadyExists", "StorageAccountAlreadyTaken", "VaultAlreadyExists"}:
+    if "409" in statuses or codes & {"Conflict"}:
         return "conflict"
     if any(s.startswith("5") for s in statuses):
         return "service-error"
@@ -124,12 +143,15 @@ def analyze(lines, actions: set[str]) -> list[dict]:
                 codes.add(code_map[c.lower()])
         operations = {action_map[a.lower()] for a in ACTION.findall(message) if a.lower() in action_map}
         address = d.get("address")
+        if not isinstance(address, str) or address not in ADDRESSES:
+            address = next((candidate for candidate in sorted(ADDRESSES, key=len, reverse=True)
+                            if candidate in message), "unknown")
         item = {
             "category": category(codes, statuses, message),
             "http": sorted(statuses),
             "codes": sorted(codes),
             "actions": sorted(operations),
-            "address": address if isinstance(address, str) and address in ADDRESSES else "unknown",
+            "address": address,
         }
         if item not in results:
             results.append(item)
@@ -138,8 +160,33 @@ def analyze(lines, actions: set[str]) -> list[dict]:
     return results
 
 
-def render(items: list[dict], exit_code: int) -> str:
-    lines = ["### Terraform failure diagnostics", "", f"Terraform exit code: {exit_code}."]
+def operation_progress(lines) -> dict[str, list[str]]:
+    """Extract only allowlisted resource addresses from Terraform JSON hooks."""
+    progress = {"completed": [], "failed": []}
+    for line in lines:
+        if len(line) > MAX_LINE:
+            continue
+        try:
+            event = json.loads(line)
+        except (ValueError, RecursionError):
+            continue
+        if not isinstance(event, dict) or event.get("type") not in {"apply_complete", "apply_errored"}:
+            continue
+        hook = event.get("hook")
+        resource = hook.get("resource") if isinstance(hook, dict) else None
+        address = resource.get("addr") if isinstance(resource, dict) else None
+        if address not in ADDRESSES:
+            continue
+        target = "completed" if event["type"] == "apply_complete" else "failed"
+        if address not in progress[target]:
+            progress[target].append(address)
+    for values in progress.values():
+        values.sort()
+    return progress
+
+
+def render(items: list[dict], exit_code: int, phase: str = "apply", progress: dict | None = None) -> str:
+    lines = ["### Terraform failure diagnostics", "", f"Terraform {phase} exit code: {exit_code}."]
     if not items:
         lines.append("No recognized structured error diagnostic; raw output withheld.")
     for item in items:
@@ -149,6 +196,12 @@ def render(items: list[dict], exit_code: int) -> str:
             + "; ARM action: " + (", ".join(item["actions"]) or "unknown")
             + "; Terraform address: " + item["address"]
         )
+    if progress:
+        completed = progress.get("completed", [])
+        failed = progress.get("failed", [])
+        lines.extend(["", "Sanitized operation progress:"])
+        lines.append("- Completed before failure: " + (", ".join(completed) or "none recognized"))
+        lines.append("- Reported failed: " + (", ".join(failed) or "none recognized"))
     lines.append("Classification is best-effort; unknown fields are withheld. No raw diagnostics, plans or State published.")
     return "\n".join(lines) + "\n"
 
@@ -158,12 +211,14 @@ def main() -> None:
     parser.add_argument("log", type=Path)
     parser.add_argument("--exit-code", type=int, required=True, choices=range(1, 256))
     parser.add_argument("--summary", type=Path, required=True)
+    parser.add_argument("--phase", choices=("plan", "apply"), default="apply")
     args = parser.parse_args()
     matrix = json.loads((ROOT / "infra/terraform/rbac/provisioner-candidate.json").read_text(encoding="utf-8"))
     # Intersect repository-derived operations with a strict ARM token grammar.
     actions = {a for a in matrix["actions"] if re.fullmatch(r"Microsoft\.[A-Za-z]+(?:/[A-Za-z0-9]+)+", a)}
     with args.log.open(encoding="utf-8", errors="replace") as handle:
-        result = render(analyze(handle, actions), args.exit_code)
+        lines = list(handle)
+    result = render(analyze(lines, actions), args.exit_code, args.phase, operation_progress(lines))
     with args.summary.open("a", encoding="utf-8") as handle:
         handle.write(result)
     print(result, end="")

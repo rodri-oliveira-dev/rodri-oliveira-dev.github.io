@@ -32,6 +32,13 @@ class RuntimeIamTests(unittest.TestCase):
 
 
 class ReleaseWorkflowTests(unittest.TestCase):
+    def test_easy_auth_updates_the_existing_child_with_the_site_lock(self):
+        configuration = (Path(__file__).parents[2] / "infra/terraform/functions.tf").read_text(encoding="utf-8")
+        self.assertIn('resource "azapi_update_resource" "function_auth_settings"', configuration)
+        self.assertIn('resource_id = "${azapi_resource.function_app[0].id}/config/authsettingsV2"', configuration)
+        self.assertIn('locks       = [azapi_resource.function_app[0].id]', configuration)
+        self.assertNotIn('resource "azapi_resource" "function_auth_settings"', configuration)
+
     def test_optional_public_web_push_skip_does_not_skip_full_release(self):
         workflow = (WORKFLOWS / "deploy-pages.yml").read_text(encoding="utf-8")
         expected = {
@@ -62,11 +69,16 @@ class ReleaseWorkflowTests(unittest.TestCase):
         self.assertNotIn("\n  diagnostics_gate:", workflow)
         self.assertIn("name: Plan and apply workload infrastructure", workflow)
         self.assertIn("needs: [preflight, terraform_apply, backend_package, diagnostics_apply]", workflow)
-        self.assertEqual(workflow.count("terraform plan -input=false"), 1)
+        self.assertEqual(workflow.count("terraform plan -json -input=false"), 1)
         self.assertEqual(workflow.count('terraform apply -json'), 1)
         self.assertIn('terraform apply -json -auto-approve -input=false -lock-timeout=5m -no-color "$plan_file"', workflow)
         self.assertIn("WORKLOAD_MODE: ${{ inputs.bootstrap_foundation_only && 'foundation' || 'full' }}", workflow)
         self.assertIn('args=(--workload-mode "$WORKLOAD_MODE")', workflow)
+        self.assertIn("grep -Fxq 'azapi_resource.function_auth_settings[0]' \"$state_addresses\"", workflow)
+        self.assertIn('--phase plan --exit-code "$plan_status"', workflow)
+        self.assertIn('--phase apply --exit-code "$apply_status"', workflow)
+        self.assertIn("verify-easy-auth.py --resource-id", workflow)
+        self.assertIn("verify-web-push-smoke.py --base-url", workflow)
 
     def test_manual_web_push_is_independent_and_fail_closed(self):
         workflow = (WORKFLOWS / "deploy-pages.yml").read_text(encoding="utf-8")

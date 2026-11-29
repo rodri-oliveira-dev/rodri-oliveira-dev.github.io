@@ -188,15 +188,17 @@ resource "azapi_update_resource" "function_tls_config" {
   }
 }
 
-# Easy Auth validates Entra tokens when supplied but keeps the explicitly public
-# subscription/configuration routes anonymous. The administrative function still
-# requires the validated principal, exact audience, caller object and app role.
-resource "azapi_resource" "function_auth_settings" {
+# The Microsoft.Web RP materializes authsettingsV2 with the site even while Easy
+# Auth is disabled. Manage that existing child without importing it or owning its
+# lifecycle. Easy Auth validates Entra tokens when supplied but keeps the public
+# routes anonymous; the administrative function still validates the exact
+# audience, issuer, caller object and app role from the authenticated principal.
+resource "azapi_update_resource" "function_auth_settings" {
   count = var.create_function_app && var.manual_test_api_client_id != "disabled" ? 1 : 0
 
-  type      = "Microsoft.Web/sites/config@2024-11-01"
-  parent_id = azapi_resource.function_app[0].id
-  name      = "authsettingsV2"
+  type        = "Microsoft.Web/sites/config@2024-11-01"
+  resource_id = "${azapi_resource.function_app[0].id}/config/authsettingsV2"
+  locks       = [azapi_resource.function_app[0].id]
 
   body = {
     properties = {

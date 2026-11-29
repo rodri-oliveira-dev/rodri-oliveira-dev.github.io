@@ -91,11 +91,12 @@ FOUNDATION_WORKLOAD = {
 }
 FUNCTION_WORKLOAD = {
     "azapi_resource.function_app[0]": "azapi_resource",
-    "azapi_resource.function_auth_settings[0]": "azapi_resource",
+    "azapi_update_resource.function_auth_settings[0]": "azapi_update_resource",
     'azapi_update_resource.function_publishing_policy["ftp"]': "azapi_update_resource",
     'azapi_update_resource.function_publishing_policy["scm"]': "azapi_update_resource",
     "azapi_update_resource.function_tls_config[0]": "azapi_update_resource",
 }
+LEGACY_EASY_AUTH_ADDRESS = "azapi_resource.function_auth_settings[0]"
 WORKLOAD_OUTPUTS = {
     "cosmos_account_endpoint",
     "cosmos_subscriptions_container_id",
@@ -128,6 +129,8 @@ def validate_workload_plan(plan: dict, create_function_app: bool, allow_destruct
         change = resource["change"]
         actions = tuple(change.get("actions", []))
         mode = resource.get("mode")
+        if address == LEGACY_EASY_AUTH_ADDRESS:
+            raise ValueError("Legacy Easy Auth State address requires authorized reconciliation")
         allowed_actions = {("no-op",), ("read",)} if mode == "data" else SAFE_MANAGED_ACTIONS.copy()
         if allow_destructive and mode == "managed":
             allowed_actions |= DESTRUCTIVE_MANAGED_ACTIONS

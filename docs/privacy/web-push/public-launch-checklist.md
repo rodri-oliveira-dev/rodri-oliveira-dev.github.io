@@ -29,3 +29,14 @@ Usar `allow_first_backend_deploy=true` apenas se não existir pacote anterior; c
 ## Bloqueios
 
 Não prosseguir com retenção/categoria incompatível, logs sensíveis, plano com exclusão/substituição inesperada, identidade ou VAPID inválidos, alerta/cap ausente, gate obrigatório sem sucesso, aviso diferente de `1.1.0`, falha de cancelamento ou ausência de rollback seguro. Corrigir e repetir a validação; não contornar o workflow.
+
+## Decisão de sequenciamento pendente
+
+Existe uma dependência circular que o workflow não deve resolver silenciosamente: inscrição real no iPhone exige `enable_public_web_push=true`, mas a etapa 4 desta checklist pede validar inscrição, cancelamento e recuperação em dispositivo físico antes dessa ativação. O teste manual também depende de uma inscrição já criada. Issues fechadas e testes com mocks não removem essa lacuna.
+
+Antes da primeira abertura, o controlador precisa aprovar explicitamente uma destas políticas em mudança separada:
+
+1. ativação pública em duas janelas, considerando `VALIDATIONS-CONFIRMED` somente para controles verificáveis antes da abertura, seguida imediatamente por cadastro/cancelamento/recadastro do dispositivo do controlador e possibilidade de desligamento por nova release se a validação falhar; ou
+2. um modo declarativo de cadastro exclusivo do controlador, com autorização e UX próprias, que não abra inscrições públicas nem processamento editorial.
+
+Até essa decisão, a release técnica pode implantar Easy Auth e manter `enable_public_web_push=false`, `enable_manual_web_push_test=false`, `web_push_mode=dry-run` e todos os switches reais desligados. Não informar `VALIDATIONS-CONFIRMED` como se os testes físicos já tivessem ocorrido.
