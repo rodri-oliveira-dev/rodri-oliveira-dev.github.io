@@ -74,7 +74,9 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           persist-credentials: false
-          ref: ${{ inputs.revision }}
+          # The verifier belongs to the immutable workflow revision. The
+          # publication SHA can legitimately predate this script during recovery.
+          ref: ${{ github.sha }}
       - name: Fail closed until privacy gates and switches are explicit
         env:
           GH_TOKEN: ${{ github.token }}

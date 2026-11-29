@@ -65,7 +65,7 @@ jobs:
         env:
           REVISION: ${{ needs.resolve.outputs.sha }}
         run: |
-          printf '## Autorização da recuperação Web Push\n\n- SHA publicado: `%s`\n- Run: `%s`\n- Attempt: `%s`\n' "$REVISION" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" >>"$GITHUB_STEP_SUMMARY"
+          printf '## Autorização da recuperação Web Push\n\n- SHA publicado: %s\n- Run: %s\n- Attempt: %s\n' "$REVISION" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" >>"$GITHUB_STEP_SUMMARY"
 
   reconcile:
     name: Reconcile without redeploying
