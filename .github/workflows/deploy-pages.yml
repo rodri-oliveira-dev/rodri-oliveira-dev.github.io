@@ -176,7 +176,7 @@ jobs:
 
   terraform_apply:
     name: Plan and apply workload infrastructure
-    if: always() && needs.preflight.result == 'success' && (needs.public_web_push_authorization.result == 'success' || needs.public_web_push_authorization.result == 'skipped')
+    if: ${{ !cancelled() && needs.preflight.result == 'success' && (needs.public_web_push_authorization.result == 'success' || needs.public_web_push_authorization.result == 'skipped') }}
     needs: [preflight, public_web_push_authorization]
     runs-on: ${{ vars.RUNNER_OS || 'ubuntu-26.04' }}
     timeout-minutes: 30
@@ -279,7 +279,7 @@ jobs:
   diagnostics_apply:
     name: Reconcile diagnostic settings
     needs: [preflight, terraform_apply]
-    if: always() && !inputs.bootstrap_foundation_only && needs.preflight.result == 'success' && needs.terraform_apply.result == 'success'
+    if: ${{ !cancelled() && !inputs.bootstrap_foundation_only && needs.preflight.result == 'success' && needs.terraform_apply.result == 'success' }}
     uses: ./.github/workflows/terraform-diagnostics-reusable.yml
     permissions:
       actions: read
@@ -294,7 +294,7 @@ jobs:
   backend_package:
     name: Package notifications backend
     needs: [preflight, terraform_apply]
-    if: always() && !inputs.bootstrap_foundation_only && needs.preflight.result == 'success' && needs.terraform_apply.result == 'success'
+    if: ${{ !cancelled() && !inputs.bootstrap_foundation_only && needs.preflight.result == 'success' && needs.terraform_apply.result == 'success' }}
     runs-on: ${{ vars.RUNNER_OS || 'ubuntu-26.04' }}
     timeout-minutes: 15
     steps:
@@ -325,7 +325,7 @@ jobs:
   backend_deploy:
     name: Deploy and verify notifications backend
     needs: [preflight, terraform_apply, backend_package, diagnostics_apply]
-    if: always() && needs.preflight.result == 'success' && needs.terraform_apply.result == 'success' && needs.backend_package.result == 'success' && needs.diagnostics_apply.result == 'success'
+    if: ${{ !cancelled() && needs.preflight.result == 'success' && needs.terraform_apply.result == 'success' && needs.backend_package.result == 'success' && needs.diagnostics_apply.result == 'success' }}
     runs-on: ${{ vars.RUNNER_OS || 'ubuntu-26.04' }}
     timeout-minutes: 20
     environment: functions-dev
@@ -462,7 +462,7 @@ jobs:
   pages_deploy:
     name: Deploy GitHub Pages
     needs: [preflight, build]
-    if: always() && github.event_name == 'workflow_dispatch' && needs.preflight.result == 'success' && needs.build.result == 'success'
+    if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' && needs.preflight.result == 'success' && needs.build.result == 'success' }}
     runs-on: ${{ vars.RUNNER_OS || 'ubuntu-26.04' }}
     timeout-minutes: 10
     permissions:
@@ -486,7 +486,7 @@ jobs:
   pages_smoke:
     name: Verify published Pages site
     needs: pages_deploy
-    if: always() && needs.pages_deploy.result == 'success'
+    if: ${{ !cancelled() && needs.pages_deploy.result == 'success' }}
     runs-on: ${{ vars.RUNNER_OS || 'ubuntu-26.04' }}
     timeout-minutes: 10
     steps:
@@ -503,7 +503,7 @@ jobs:
   tag:
     name: Create immutable release tag
     needs: [preflight, pages_smoke]
-    if: always() && needs.preflight.result == 'success' && needs.pages_smoke.result == 'success'
+    if: ${{ !cancelled() && needs.preflight.result == 'success' && needs.pages_smoke.result == 'success' }}
     runs-on: ${{ vars.RUNNER_OS || 'ubuntu-26.04' }}
     timeout-minutes: 5
     permissions:
@@ -523,7 +523,7 @@ jobs:
   release:
     name: Create GitHub Release
     needs: [preflight, tag]
-    if: always() && needs.preflight.result == 'success' && needs.tag.result == 'success'
+    if: ${{ !cancelled() && needs.preflight.result == 'success' && needs.tag.result == 'success' }}
     runs-on: ${{ vars.RUNNER_OS || 'ubuntu-26.04' }}
     timeout-minutes: 5
     permissions:
@@ -543,7 +543,7 @@ jobs:
   indexnow:
     name: Notify search engines
     needs: release
-    if: always() && needs.release.result == 'success'
+    if: ${{ !cancelled() && needs.release.result == 'success' }}
     permissions:
       contents: read
     uses: ./.github/workflows/indexnow.yml
@@ -551,7 +551,7 @@ jobs:
   web_push:
     name: Reconcile Web Push after release
     needs: [preflight, release]
-    if: always() && needs.preflight.result == 'success' && needs.release.result == 'success'
+    if: ${{ !cancelled() && needs.preflight.result == 'success' && needs.release.result == 'success' }}
     permissions:
       contents: read
       deployments: read
