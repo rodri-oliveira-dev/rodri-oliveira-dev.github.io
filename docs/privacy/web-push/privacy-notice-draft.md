@@ -24,7 +24,7 @@ Usaremos a inscrição do titular exclusivamente para enviar uma notificação q
 
 O Web Push Manual Test é uma operação administrativa separada. Somente uma inscrição pertencente ao próprio controlador pode ser designada por seu identificador opaco em Secret de um Environment protegido. Cada execução ainda exige aprovação administrativa, identidade OIDC, app role e três kill switches. A designação não altera a finalidade editorial da inscrição, não escolhe ou enumera outros titulares e não autoriza testes nos dispositivos de visitantes. O consentimento editorial `1.1.0` não será interpretado como autorização para esse teste.
 
-A campanha de diagnóstico e seu status expiram em até 24 horas; o payload expira em uma hora. O aceite pelo provedor não comprova exibição no dispositivo. Endpoint, chaves e capacidades não entram no workflow, nos inputs ou nos logs.
+A campanha de diagnóstico e seu status recebem TTL de 24 horas; depois disso deixam de ter utilidade operacional e a exclusão física ocorre de forma assíncrona. Uma cópia anterior ainda pode permanecer no backup periódico declarado por até oito horas. O payload expira em uma hora. O aceite pelo provedor não comprova exibição no dispositivo. Endpoint, chaves e capacidades não entram no workflow, nos inputs ou nos logs.
 
 ## Quais dados serão tratados
 
