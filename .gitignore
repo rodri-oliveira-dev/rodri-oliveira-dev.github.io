@@ -5,6 +5,8 @@ Desktop.ini
 
 # Editors
 .idea/
+.sonarlint/*
+!.sonarlint/connectedMode.json
 *.swp
 *.swo
 *~
