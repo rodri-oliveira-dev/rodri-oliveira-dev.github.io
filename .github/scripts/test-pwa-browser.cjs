@@ -112,7 +112,7 @@ const restartServer = async () => {
       await page.locator("[data-web-push-recover]").click();
       await page.waitForFunction(() => document.querySelector("[data-web-push]")?.dataset.state === "inactive");
 
-      await page.goto(origin + "/", { waitUntil: "load" });
+      await page.goto(origin + "/notificacoes/", { waitUntil: "load" });
       assert.equal(await page.locator("[data-web-push]").getAttribute("data-state"), "disabled");
       assert.equal(await page.locator("[data-web-push-activate]:visible").count(), 0);
       assert.deepEqual(await page.evaluate(() => window.__webPushNativeCalls), {
@@ -121,7 +121,7 @@ const restartServer = async () => {
       await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller), null, { timeout: 20000 });
       // One study page is deliberately absent from APP_SHELL: it must be
       // populated by the runtime cache rather than the install precache.
-      for (const route of ["/", "/en/", "/es/", "/case-studies/adr-guard/"]) {
+      for (const route of ["/", "/en/", "/es/", "/notificacoes/", "/case-studies/adr-guard/"]) {
         await page.goto(origin + route, { waitUntil: "domcontentloaded" });
         assert.notEqual(await page.locator("h1").count(), 0, "Online page must render " + route);
       }
@@ -129,7 +129,7 @@ const restartServer = async () => {
       await stopServer();
       // One study page is deliberately absent from APP_SHELL: it must be
       // populated by the runtime cache rather than the install precache.
-      for (const route of ["/", "/en/", "/es/", "/case-studies/adr-guard/"]) {
+      for (const route of ["/", "/en/", "/es/", "/notificacoes/", "/case-studies/adr-guard/"]) {
         await page.goto(origin + route, { waitUntil: "domcontentloaded" });
         assert.equal(await page.locator("[data-pwa-offline]").count(), 0, "Visited page must be cached: " + route);
         const expectedTitle = route.includes("/case-studies/adr-guard/") ? "ADR Guard" : "Rodrigo";
