@@ -31,6 +31,7 @@ module.exports = {
   urls: [
     ...pageUrls,
     ...servicePageUrls,
+    `${localOrigin}/notificacoes/`,
     `${localOrigin}/privacidade-web-push/`,
     ...[
       ['curriculo/index.html', `${localOrigin}/curriculo/`],

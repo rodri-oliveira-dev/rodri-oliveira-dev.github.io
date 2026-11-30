@@ -3,16 +3,25 @@ const SITE_LANGUAGE_LABELS = Object.freeze({
     openNavigation: "Abrir navegação",
     closeNavigation: "Fechar navegação",
     primaryNavigation: "Navegação principal",
+    notifications: "Notificações",
+    notificationsLabel: "Gerenciar notificações de novos artigos em português",
+    notificationsFooter: "Gerenciar notificações",
   }),
   en: Object.freeze({
     openNavigation: "Open navigation",
     closeNavigation: "Close navigation",
     primaryNavigation: "Primary navigation",
+    notifications: "Notifications (Portuguese)",
+    notificationsLabel: "Manage notifications for new articles in Portuguese",
+    notificationsFooter: "Notifications for articles in Portuguese",
   }),
   "es-419": Object.freeze({
     openNavigation: "Abrir navegación",
     closeNavigation: "Cerrar navegación",
     primaryNavigation: "Navegación principal",
+    notifications: "Notificaciones (portugués)",
+    notificationsLabel: "Gestionar notificaciones de nuevos artículos en portugués",
+    notificationsFooter: "Notificaciones de artículos en portugués",
   }),
 });
 
@@ -56,6 +65,36 @@ if (typeof document !== "undefined" && typeof window !== "undefined") (() => {
 
   const language = resolveSiteLanguage(document.documentElement.lang);
   const labels = SITE_LANGUAGE_LABELS[language];
+
+  if (!desktopNav.querySelector('a[href="/notificacoes/"]')) {
+    const notificationLink = document.createElement("a");
+    notificationLink.className = "nav-notifications";
+    notificationLink.href = "/notificacoes/";
+    notificationLink.setAttribute("aria-label", labels.notificationsLabel);
+    if (language !== "pt-BR") notificationLink.hreflang = "pt-BR";
+
+    const icon = document.createElement("svg");
+    icon.setAttribute("viewBox", "0 0 24 24");
+    icon.setAttribute("aria-hidden", "true");
+    icon.setAttribute("focusable", "false");
+    const path = document.createElement("path");
+    path.setAttribute("d", "M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4");
+    icon.appendChild(path);
+
+    const text = document.createElement("span");
+    text.textContent = labels.notifications;
+    notificationLink.append(icon, text);
+    desktopNav.appendChild(notificationLink);
+  }
+
+  const footer = document.querySelector(".site-footer .footer-inner");
+  if (footer && !footer.querySelector('a[href="/notificacoes/"]')) {
+    const footerLink = document.createElement("a");
+    footerLink.href = "/notificacoes/";
+    footerLink.textContent = labels.notificationsFooter;
+    if (language !== "pt-BR") footerLink.hreflang = "pt-BR";
+    footer.appendChild(footerLink);
+  }
 
   const toggle = document.createElement("button");
   toggle.type = "button";

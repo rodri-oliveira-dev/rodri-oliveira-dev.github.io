@@ -119,6 +119,39 @@ button, a { -webkit-tap-highlight-color: transparent; }
 
 .nav a:hover, .nav a:focus-visible { color: var(--text); }
 
+.nav .nav-notifications {
+  width: 44px;
+  height: 44px;
+  display: inline-flex;
+  flex: 0 0 44px;
+  align-items: center;
+  justify-content: center;
+  margin-block: -12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+  color: var(--text);
+  background: rgba(255,255,255,.025);
+}
+
+.nav-notifications svg {
+  width: 21px;
+  height: 21px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.8;
+}
+
+.nav .nav-notifications > span {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 .language-switcher {
   display: inline-flex;
   flex: 0 0 auto;
@@ -508,6 +541,21 @@ h1 {
   margin: 9px 0 0;
   font-size: 22px;
   letter-spacing: -.02em;
+}
+
+.notification-article-callout {
+  margin: 24px 0 0;
+  padding-top: 20px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.notification-article-callout a {
+  color: var(--text);
+  font-weight: 700;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
 }
 
 .about-section {
@@ -2183,7 +2231,7 @@ h1 {
     gap: 12px;
   }
 
-  /* Keep seven navigation items readable without horizontal overflow. */
+  /* Keep primary navigation and its icon action readable without overflow. */
   .nav {
     gap: 10px;
   }

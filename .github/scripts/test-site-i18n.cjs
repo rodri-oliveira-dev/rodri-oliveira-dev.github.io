@@ -163,6 +163,9 @@ assert.deepEqual(SITE_LANGUAGE_LABELS["es-419"], {
   openNavigation: "Abrir navegación",
   closeNavigation: "Cerrar navegación",
   primaryNavigation: "Navegación principal",
+  notifications: "Notificaciones (portugués)",
+  notificationsLabel: "Gestionar notificaciones de nuevos artículos en portugués",
+  notificationsFooter: "Notificaciones de artículos en portugués",
 });
 for (const language of variants.map((variant) => variant.key)) {
   for (const label of Object.values(SITE_LANGUAGE_LABELS[language])) {
@@ -198,8 +201,10 @@ for (const [index, variant] of variants.entries()) {
   const freelancer = home.match(/<section class="freelance-projects"[\s\S]*?<\/section>/)?.[0] ?? "";
   assert.ok(nav.includes(`href="${route}">${label}</a>`),
     `${variant.key} services link missing from desktop/mobile source nav`);
-  assert.equal((nav.match(/<a /g) ?? []).length, 7,
-    `${variant.key} expected seven primary navigation items`);
+  assert.equal((nav.match(/<a /g) ?? []).length, 8,
+    `${variant.key} expected seven section links and one notification action`);
+  assert.match(nav, /class="nav-notifications" href="\/notificacoes\/"/,
+    `${variant.key} notification action missing from desktop/mobile source nav`);
   assert.ok(freelancer.includes(`class="freelance-services-link"><a href="${route}"`),
     `${variant.key} freelancer section must link to services`);
   assert.equal((freelancer.match(/<li>/g) ?? []).length, 3,
@@ -305,7 +310,8 @@ const serviceUrls = [
 ];
 const resumeUrls = [`${SITE_URL}/curriculo/`, `${SITE_URL}/en/resume/`, `${SITE_URL}/es/curriculo/`];
 const privacyUrl = `${SITE_URL}/privacidade-web-push/`;
-expectedPages.push(...serviceUrls, ...resumeUrls, privacyUrl);
+const notificationsUrl = `${SITE_URL}/notificacoes/`;
+expectedPages.push(...serviceUrls, ...resumeUrls, notificationsUrl, privacyUrl);
 for (const [file, language, route] of [
   ["curriculo/index.html", "pt-BR", "/curriculo/"],
   ["en/resume/index.html", "en", "/en/resume/"],
@@ -322,9 +328,10 @@ assert.equal(sitemapEntries.length, expectedPages.length, "Sitemap URL count");
 assert.deepEqual(new Set(sitemapEntries.map((entry) => entry.loc)), new Set(expectedPages), "Sitemap URL correspondence and uniqueness");
 for (const entry of sitemapEntries) {
   assert.match(entry.lastmod ?? "", /^\d{4}-\d{2}-\d{2}$/, `${entry.loc} sitemap lastmod`);
-  if (entry.loc === privacyUrl) {
-    assert.deepEqual(entry.alternates, {}, "PT-BR-only privacy page has no fabricated translations");
-    assert.ok(read("privacidade-web-push/index.html").includes(`rel="canonical" href="${privacyUrl}"`));
+  if ([privacyUrl, notificationsUrl].includes(entry.loc)) {
+    assert.deepEqual(entry.alternates, {}, "PT-BR-only Web Push pages have no fabricated translations");
+    const file = entry.loc === privacyUrl ? "privacidade-web-push/index.html" : "notificacoes/index.html";
+    assert.ok(read(file).includes(`rel="canonical" href="${entry.loc}"`));
     continue;
   }
   const slug = entry.loc.includes("/case-studies/") ? entry.loc.split("/case-studies/")[1].replace(/\/$/, "") : "";

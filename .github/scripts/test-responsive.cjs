@@ -30,7 +30,7 @@ const urls = roots.flatMap((root) => {
     .map((entry) => entry.name)
     .sort();
   return [`${prefix}/`, ...slugs.map((slug) => `${prefix}/case-studies/${slug}/`)];
-}).concat(servicePaths, resumePaths);
+}).concat(servicePaths, resumePaths, ["/notificacoes/"]);
 
 const launchBrowser = () => puppeteer.launch({
   headless: true,
@@ -234,8 +234,12 @@ const assertMobileLinkNavigation = async (page, url, profileName) => {
       }
       if (!result) throw new Error(`Failed to load ${url} at ${width}px after 3 attempts`, { cause: loadError });
       assert.equal(result.horizontalScroll, 0, `${url} scrolls horizontally at ${width}px (${result.documentWidth}px document): ${result.overflowElements.join(", ")}`);
-      assert.ok(result.switcherVisible, `${url} hides the language switcher at ${width}px`);
-      assert.ok(result.switcherInsideViewport, `${url} clips the language switcher at ${width}px`);
+      if (url === "/notificacoes/") {
+        assert.equal(result.switcherVisible, false, `${url} must not fabricate untranslated routes`);
+      } else {
+        assert.ok(result.switcherVisible, `${url} hides the language switcher at ${width}px`);
+        assert.ok(result.switcherInsideViewport, `${url} clips the language switcher at ${width}px`);
+      }
       assert.deepEqual(result.uncontainedOverflowElements, [], `${url} has uncontained overflow at ${width}px`);
       assert.deepEqual(result.brokenImages, [], `${url} has broken images at ${width}px`);
       if (width <= 640 && roots.map((root) => root ? `/${root}/` : "/").includes(url)) {
@@ -324,6 +328,34 @@ const assertMobileLinkNavigation = async (page, url, profileName) => {
           await page.$eval(".mobile-nav-toggle", (toggle) => toggle.getAttribute("aria-expanded")),
           "true",
           "Privacy notice opens its mobile menu from the keyboard",
+        );
+      } finally {
+        await browser.close();
+      }
+    });
+
+    await results.run("/notificacoes/ | mobile navigation without language switcher", async () => {
+      const browser = await launchBrowser();
+      try {
+        const page = await browser.newPage();
+        await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 1 });
+        await page.goto(`${ORIGIN}/notificacoes/`, { waitUntil: "load" });
+        assert.equal(await page.$(".language-switcher"), null,
+          "Notifications page intentionally has no language switcher");
+        assert.deepEqual(
+          await page.$$eval(".mobile-nav-panel a", (links) => links.map((link) => link.textContent.trim())),
+          ["Artigos", "Contato", "Notificações"],
+          "Notifications page exposes its header links in the mobile menu",
+        );
+        await page.focus(".mobile-nav-toggle");
+        await page.keyboard.press("Enter");
+        await page.waitForFunction(() =>
+          document.activeElement === document.querySelector(".mobile-nav-panel a"),
+        );
+        assert.equal(
+          await page.$eval(".mobile-nav-toggle", (toggle) => toggle.getAttribute("aria-expanded")),
+          "true",
+          "Notifications page opens its mobile menu from the keyboard",
         );
       } finally {
         await browser.close();

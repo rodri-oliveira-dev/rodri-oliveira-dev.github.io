@@ -31,6 +31,7 @@ export class WebPushView {
     this.consentInput = root.querySelector("[data-web-push-consent-input]");
     this.consentText = root.querySelector("[data-web-push-consent-text]");
     this.privacyLink = root.querySelector("[data-web-push-privacy]");
+    this.installHelp = root.querySelector("[data-web-push-install-help]");
     this.activateButton = root.querySelector("[data-web-push-activate]");
     this.cancelButton = root.querySelector("[data-web-push-cancel]");
     this.copyIdButton = root.querySelector("[data-web-push-copy-id]");
@@ -44,6 +45,7 @@ export class WebPushView {
     this.recoveryId = root.querySelector("[data-web-push-recovery-id]");
     this.recoveryCapability = root.querySelector("[data-web-push-recovery-capability]");
     this.recoveryButton = root.querySelector("[data-web-push-recover]");
+    this.availability = config.availability;
     if (config.enabled === true && typeof config.consentText === "string" && typeof config.privacyNoticeUrl === "string") {
       this.consentText.textContent = config.consentText;
       this.privacyLink.href = config.privacyNoticeUrl;
@@ -72,10 +74,16 @@ export class WebPushView {
   }
 
   render(state, { recoveryAvailable = false, subscriptionId = null } = {}) {
-    const [status, defaultDescription] = CONTENT[state.name] || CONTENT.error;
+    let [status, defaultDescription] = CONTENT[state.name] || CONTENT.error;
+    if (state.name === "disabled" && this.availability === "unreachable") {
+      status = "Serviço temporariamente indisponível";
+      defaultDescription = "Não foi possível confirmar a disponibilidade agora. Nenhuma permissão será solicitada; tente novamente mais tarde.";
+    }
     const description = state.name === "recovery-required" && state.detail === "retry-recovery"
       ? "Não foi possível confirmar a revogação. Por segurança, informe novamente o identificador e a credencial de recuperação."
-      : defaultDescription;
+      : state.name === "error" && state.detail === "activation-uncertain"
+        ? "Houve uma falha de comunicação durante a ativação. Nenhuma nova tentativa será feita automaticamente."
+        : defaultDescription;
     this.status.textContent = status;
     this.description.textContent = description;
     this.root.dataset.state = state.name;
@@ -88,6 +96,7 @@ export class WebPushView {
     if (!inactive) this.consentInput.checked = false;
     this.activateButton.disabled = !inactive || !this.consentInput.checked;
     this.cancelButton.hidden = !cancelable;
+    if (this.installHelp) this.installHelp.hidden = state.name !== "install-required";
     const canCopy = state.name === "active" && /^sub_[A-Za-z0-9_-]{43}$/.test(subscriptionId || "");
     if (this.copyIdButton) this.copyIdButton.hidden = !canCopy;
     if (this.copyNote) this.copyNote.hidden = !canCopy;

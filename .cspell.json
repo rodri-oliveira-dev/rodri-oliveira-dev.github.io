@@ -95,6 +95,14 @@
       ]
     },
     {
+      "filename": "notificacoes/**/*.html",
+      "language": "pt_BR,en-US",
+      "dictionaries": [
+        "pt-br",
+        "site-terms"
+      ]
+    },
+    {
       "filename": "en/services/**/*.html",
       "language": "en-US",
       "dictionaries": [

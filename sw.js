@@ -4,7 +4,7 @@
 const PREFIX = "rodrigo-portfolio-pwa-";
 // Explicit deploy revision: bump for every SW policy/shell change. Keeping
 // active and installing worker caches separate avoids cross-version mixing.
-const CACHE_VERSION = "2026-11-30.2";
+const CACHE_VERSION = "2026-11-30.3";
 const PRECACHE = PREFIX + "shell-" + CACHE_VERSION;
 const RUNTIME = PREFIX + "runtime-" + CACHE_VERSION;
 const MAX_RUNTIME_ENTRIES = 64;
@@ -17,6 +17,7 @@ const PUSH_PAYLOAD_FIELDS = ["body", "expiresAtUtc", "lang", "title", "url", "ve
 const TEST_PUSH_PAYLOAD_FIELDS = ["body", "expiresAtUtc", "kind", "lang", "title", "url", "version"];
 const APP_SHELL = [
   "/", "/en/", "/es/",
+  "/notificacoes/",
   "/privacidade-web-push/",
   "/offline.html", "/en/offline.html", "/es/offline.html",
   "/assets/css/offline.css",
