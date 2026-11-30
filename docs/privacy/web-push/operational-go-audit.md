@@ -39,3 +39,17 @@ Publicar somente após conferir provas reais e remover os campos entre colchetes
 > GO operacional para a janela 1. PRE-LAUNCH-VALIDATIONS-CONFIRMED. Revisei as evidências abaixo, os limites registrados e o estado atual antes de manter a abertura pública. Esta confirmação não atesta os testes físicos da janela 2 nem constitui declaração genérica de conformidade jurídica. Evidências: https://github.com/rodri-oliveira-dev/rodri-oliveira-dev.github.io/issues/155#issuecomment-7254005737 ; [URL do novo comentário #156] ; [URL do novo comentário de evidência #167].
 
 Se a decisão da #155 tiver mudado, o proprietário deve publicar nova evidência nessa issue e substituir a primeira URL no GO e no JSON. O GO só deve ser publicado depois dos três comentários de evidência. Em seguida, preencher `operational-go.json` com `authorized: true`, `issue: 167`, `go_comment_id` e `evidence` com as três URLs, executar o script com `GITHUB_REPOSITORY` definido e revisar o PR antes de qualquer release.
+
+Depois de salvar cada texto revisado em um arquivo local, o proprietário pode publicar os comentários nesta ordem:
+
+```powershell
+gh issue comment 156 --repo rodri-oliveira-dev/rodri-oliveira-dev.github.io --body-file .\156-evidencia.md
+gh issue comment 167 --repo rodri-oliveira-dev/rodri-oliveira-dev.github.io --body-file .\167-evidencia.md
+gh issue comment 167 --repo rodri-oliveira-dev/rodri-oliveira-dev.github.io --body-file .\167-go.md
+```
+
+O terceiro arquivo deve conter as URLs exatas retornadas pelos dois primeiros comandos. Antes de publicar o GO, conferir que os comentários de evidência permanecem não editados e que o estado do Environment foi revisado. Para conferir o bypass administrativo sem modificá-lo:
+
+```powershell
+gh api repos/rodri-oliveira-dev/rodri-oliveira-dev.github.io/environments/release-dev --jq .can_admins_bypass
+```
