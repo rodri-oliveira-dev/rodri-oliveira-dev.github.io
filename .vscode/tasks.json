@@ -49,7 +49,7 @@
       "label": "Teste: PWA",
       "type": "process",
       "command": "node",
-      "args": ["--test", ".github/scripts/test-pwa.cjs"],
+      "args": ["--test", ".github/scripts/test-pwa.cjs", ".github/scripts/test-pwa-web-push.mjs"],
       "problemMatcher": []
     },
     {
