@@ -24,6 +24,7 @@ class ReleaseAuthorizationTests(unittest.TestCase):
             "GITHUB_RUN_ID": self.run_id,
             "GITHUB_RUN_ATTEMPT": "1",
             "GITHUB_SHA": self.revision,
+            "GITHUB_WORKFLOW": "Release and Deploy",
             "GITHUB_STEP_SUMMARY": summary,
         }
 
@@ -46,10 +47,23 @@ class ReleaseAuthorizationTests(unittest.TestCase):
             "log_url": f"https://github.com/{self.repository}/actions/runs/{run_id}/job/99",
         }]
 
+    def workflow_run(self):
+        return {"head_sha": self.revision, "event": "workflow_dispatch",
+                "head_branch": "main", "repository": {"full_name": self.repository},
+                "run_attempt": 1}
+
+    def jobs(self, attempt=1):
+        return {"total_count": 1, "jobs": [{"id": 99, "name": "Authorize release",
+                "conclusion": "success", "run_attempt": attempt}]}
+
+    def approvals(self):
+        return [{"state": "approved", "user": {"type": "User", "login": "operator"},
+                 "environments": [{"name": "release-dev"}]}]
+
     def test_verify_accepts_exact_run_revision_and_environment(self):
         with tempfile.TemporaryDirectory() as directory, patch.dict(
             os.environ, self.environment(str(Path(directory) / "summary")), clear=True
-        ), patch.object(authorization, "api", side_effect=[[self.deployment()], self.success_status()]):
+        ), patch.object(authorization, "api", side_effect=[self.workflow_run(), self.jobs(), self.approvals(), [self.deployment()], self.success_status()]):
             self.assertEqual(authorization.verify(self.revision), 7)
 
     def test_verify_rejects_different_run_or_revision(self):
@@ -60,7 +74,7 @@ class ReleaseAuthorizationTests(unittest.TestCase):
         for deployments, statuses in cases:
             with self.subTest(deployments=deployments, statuses=statuses), tempfile.TemporaryDirectory() as directory, patch.dict(
                 os.environ, self.environment(str(Path(directory) / "summary")), clear=True
-            ), patch.object(authorization, "api", side_effect=[deployments, statuses]):
+            ), patch.object(authorization, "api", side_effect=[self.workflow_run(), self.jobs(), self.approvals(), deployments, statuses]):
                 with self.assertRaisesRegex(RuntimeError, "missing or ambiguous"):
                     authorization.verify(self.revision)
 
@@ -68,16 +82,33 @@ class ReleaseAuthorizationTests(unittest.TestCase):
         target = "c" * 40
         with tempfile.TemporaryDirectory() as directory, patch.dict(
             os.environ, self.environment(str(Path(directory) / "summary")), clear=True
-        ), patch.object(authorization, "api", side_effect=[[self.deployment()], self.success_status()]):
+        ), patch.object(authorization, "api", side_effect=[self.workflow_run(), self.jobs(), self.approvals(), [self.deployment()], self.success_status()]):
             self.assertEqual(authorization.verify(target), 7)
 
     def test_verify_rejects_multiple_matching_approvals(self):
         with tempfile.TemporaryDirectory() as directory, patch.dict(
             os.environ, self.environment(str(Path(directory) / "summary")), clear=True
         ), patch.object(authorization, "api", side_effect=[
-            [self.deployment(7), self.deployment(8)], self.success_status(), self.success_status()
+            self.workflow_run(), self.jobs(), self.approvals(), [self.deployment(7), self.deployment(8)], self.success_status(), self.success_status()
         ]):
             with self.assertRaisesRegex(RuntimeError, "missing or ambiguous"):
+                authorization.verify(self.revision)
+
+    def test_verify_rejects_replay_from_previous_attempt(self):
+        with tempfile.TemporaryDirectory() as directory, patch.dict(
+            os.environ, {**self.environment(str(Path(directory) / "summary")), "GITHUB_RUN_ATTEMPT": "2"}, clear=True
+        ), patch.object(authorization, "api", side_effect=[
+            {**self.workflow_run(), "run_attempt": 2}, self.jobs(attempt=1), self.approvals(),
+            [self.deployment()], self.success_status()
+        ]):
+            with self.assertRaisesRegex(RuntimeError, "missing or ambiguous"):
+                authorization.verify(self.revision)
+
+    def test_verify_rejects_missing_human_review_even_if_job_succeeded(self):
+        with tempfile.TemporaryDirectory() as directory, patch.dict(
+            os.environ, self.environment(str(Path(directory) / "summary")), clear=True
+        ), patch.object(authorization, "api", side_effect=[self.workflow_run(), self.jobs(), []]):
+            with self.assertRaisesRegex(RuntimeError, "No human approval"):
                 authorization.verify(self.revision)
 
     def test_summary_is_sanitized_and_bound_to_context(self):

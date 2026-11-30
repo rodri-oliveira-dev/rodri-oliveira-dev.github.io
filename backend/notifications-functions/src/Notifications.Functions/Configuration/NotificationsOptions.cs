@@ -1,4 +1,6 @@
 using System.ComponentModel.DataAnnotations;
+using System.Text.Json;
+using System.Text.RegularExpressions;
 
 namespace Notifications.Functions.Configuration;
 
@@ -41,12 +43,17 @@ public sealed class CosmosOptions : IValidatableObject
     }
 }
 
-public sealed class PublicApiOptions : IValidatableObject
+public sealed partial class PublicApiOptions : IValidatableObject
 {
     public const string SectionName = "Notifications";
 
     [Required]
-    public string AllowedOrigin { get; init; } = "https://rodri-oliveira-dev.github.io";
+    public string AllowedOriginsJson { get; init; } = string.Empty;
+
+    public IReadOnlyList<string> GetAllowedOrigins() => ParseOrigins(AllowedOriginsJson);
+
+    [GeneratedRegex(@"^https://(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}\z", RegexOptions.CultureInvariant)]
+    private static partial Regex ExactOrigin();
 
     [Range(1024, 32768)]
     public int MaximumRequestBodyBytes { get; init; } = 8192;
@@ -59,11 +66,41 @@ public sealed class PublicApiOptions : IValidatableObject
 
     public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
     {
-        if (!Uri.TryCreate(AllowedOrigin, UriKind.Absolute, out var origin) ||
-            origin.Scheme != Uri.UriSchemeHttps || origin.AbsolutePath != "/" ||
-            !string.IsNullOrEmpty(origin.Query) || !string.IsNullOrEmpty(origin.Fragment))
+        var valid = true;
+        try
         {
-            yield return new ValidationResult("AllowedOrigin deve ser uma origem HTTPS exata.", [nameof(AllowedOrigin)]);
+            _ = ParseOrigins(AllowedOriginsJson);
+        }
+        catch (ArgumentException)
+        {
+            valid = false;
+        }
+        if (!valid)
+        {
+            yield return new ValidationResult("AllowedOriginsJson deve conter origens HTTPS exatas.", [nameof(AllowedOriginsJson)]);
+        }
+    }
+
+    private static string[] ParseOrigins(string json)
+    {
+        if (string.IsNullOrEmpty(json))
+        {
+            throw new ArgumentException("Allowed origins are required.", nameof(json));
+        }
+        try
+        {
+            var origins = JsonSerializer.Deserialize<string[]>(json);
+            if (origins is null || origins.Length == 0 || origins.Any(origin =>
+                origin is null || !ExactOrigin().IsMatch(origin)) ||
+                origins.Distinct(StringComparer.Ordinal).Count() != origins.Length)
+            {
+                throw new ArgumentException("Invalid allowed origins.", nameof(json));
+            }
+            return origins;
+        }
+        catch (JsonException exception)
+        {
+            throw new ArgumentException("Invalid allowed origins JSON.", nameof(json), exception);
         }
     }
 }

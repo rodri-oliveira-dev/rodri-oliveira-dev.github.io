@@ -69,7 +69,7 @@ const restartServer = async () => {
         const url = new URL(request.url());
         transportRequests.push({ method: request.method(), pathname: url.pathname, body: request.postData() });
         const headers = {
-          "access-control-allow-origin": "*",
+          "access-control-allow-origin": origin,
           "access-control-allow-headers": "content-type",
           "access-control-allow-methods": "GET,POST,DELETE,OPTIONS",
           "content-type": "application/json",

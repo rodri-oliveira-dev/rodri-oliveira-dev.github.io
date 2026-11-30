@@ -12,10 +12,14 @@ on:
         required: false
         default: dry-run
         type: string
-      confirmation:
-        description: Exact ENQUEUE confirmation required only for real processing
-        required: false
-        default: ''
+      public_enabled:
+        required: true
+        type: string
+      real_enabled:
+        required: true
+        type: string
+      sender_enabled:
+        required: true
         type: string
 
 permissions:
@@ -54,7 +58,7 @@ jobs:
           cat "$RUNNER_TEMP/web-push-summary.md" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: web-push-evidence-${{ inputs.revision }}
+          name: web-push-evidence-${{ inputs.revision }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/publication-evidence.json
           if-no-files-found: error
           retention-days: 1
@@ -67,6 +71,7 @@ jobs:
     timeout-minutes: 5
     environment: web-push-notifications-dev
     permissions:
+      actions: read
       contents: read
       deployments: read
       issues: read
@@ -81,13 +86,20 @@ jobs:
       - name: Fail closed until privacy gates and switches are explicit
         env:
           GH_TOKEN: ${{ github.token }}
-          WEB_PUSH_CONFIRMATION: ${{ inputs.confirmation }}
-          WEB_PUSH_REAL_PROCESSING_ENABLED: ${{ vars.WEB_PUSH_REAL_PROCESSING_ENABLED || 'false' }}
-          WEB_PUSH_SENDER_ENABLED: ${{ vars.WEB_PUSH_SENDER_ENABLED || 'false' }}
+          WEB_PUSH_REAL_PROCESSING_ENABLED: ${{ vars.WEB_PUSH_REAL_PROCESSING_ENABLED }}
+          WEB_PUSH_SENDER_ENABLED: ${{ vars.WEB_PUSH_SENDER_ENABLED }}
+          WEB_PUSH_PUBLIC_ENABLED: ${{ vars.WEB_PUSH_PUBLIC_ENABLED }}
+          EXPECTED_PUBLIC_ENABLED: ${{ inputs.public_enabled }}
+          EXPECTED_REAL_ENABLED: ${{ inputs.real_enabled }}
+          EXPECTED_SENDER_ENABLED: ${{ inputs.sender_enabled }}
           REVISION: ${{ inputs.revision }}
         run: |
+          test "$WEB_PUSH_PUBLIC_ENABLED" = "$EXPECTED_PUBLIC_ENABLED"
+          test "$WEB_PUSH_REAL_PROCESSING_ENABLED" = "$EXPECTED_REAL_ENABLED"
+          test "$WEB_PUSH_SENDER_ENABLED" = "$EXPECTED_SENDER_ENABLED"
           python3 .authorization-source/.github/scripts/release-authorization.py verify --revision "$REVISION"
           python3 .authorization-source/.github/scripts/web-push-release.py gate --repo "$GITHUB_REPOSITORY"
+          python3 .authorization-source/.github/scripts/web-push-authorization.py
 
   prepare:
     name: Reconcile campaigns and claim bounded work
@@ -97,8 +109,10 @@ jobs:
     timeout-minutes: 10
     environment: web-push-notifications-dev
     permissions:
+      actions: read
       contents: read
       deployments: read
+      issues: read
       id-token: write
     env:
       Notifications__CosmosEndpoint: ${{ vars.WEB_PUSH_COSMOS_ENDPOINT }}
@@ -109,18 +123,35 @@ jobs:
         with:
           persist-credentials: false
           ref: ${{ inputs.revision }}
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+          path: .authorization-source
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: ${{ env.DOTNET_VERSION }}
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: web-push-evidence-${{ inputs.revision }}
+          name: web-push-evidence-${{ inputs.revision }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/evidence
       - name: Revalidate publication immediately before campaign writes
         env:
           GH_TOKEN: ${{ github.token }}
           REVISION: ${{ inputs.revision }}
+          WEB_PUSH_REAL_PROCESSING_ENABLED: ${{ vars.WEB_PUSH_REAL_PROCESSING_ENABLED }}
+          WEB_PUSH_SENDER_ENABLED: ${{ vars.WEB_PUSH_SENDER_ENABLED }}
+          WEB_PUSH_PUBLIC_ENABLED: ${{ vars.WEB_PUSH_PUBLIC_ENABLED }}
+          EXPECTED_PUBLIC_ENABLED: ${{ inputs.public_enabled }}
+          EXPECTED_REAL_ENABLED: ${{ inputs.real_enabled }}
+          EXPECTED_SENDER_ENABLED: ${{ inputs.sender_enabled }}
         run: |
+          test "$WEB_PUSH_PUBLIC_ENABLED" = "$EXPECTED_PUBLIC_ENABLED"
+          test "$WEB_PUSH_REAL_PROCESSING_ENABLED" = "$EXPECTED_REAL_ENABLED"
+          test "$WEB_PUSH_SENDER_ENABLED" = "$EXPECTED_SENDER_ENABLED"
+          python3 .authorization-source/.github/scripts/release-authorization.py verify --revision "$REVISION"
+          python3 .authorization-source/.github/scripts/web-push-release.py gate --repo "$GITHUB_REPOSITORY"
+          python3 .authorization-source/.github/scripts/web-push-authorization.py
           python3 .github/scripts/web-push-release.py evidence \
             --repo "$GITHUB_REPOSITORY" \
             --expected-sha "$REVISION" \
@@ -155,7 +186,7 @@ jobs:
           PY
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: web-push-enqueue-plan-${{ inputs.revision }}
+          name: web-push-enqueue-plan-${{ inputs.revision }}-${{ github.run_attempt }}
           path: |
             ${{ runner.temp }}/enqueue-manifest.json
             ${{ runner.temp }}/prepare-summary.json
@@ -169,26 +200,45 @@ jobs:
     timeout-minutes: 5
     environment: web-push-notifications-dev
     permissions:
+      actions: read
       contents: read
       deployments: read
+      issues: read
       id-token: write
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           persist-credentials: false
           ref: ${{ inputs.revision }}
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+          path: .authorization-source
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: ${{ env.DOTNET_VERSION }}
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: web-push-enqueue-plan-${{ inputs.revision }}
+          name: web-push-enqueue-plan-${{ inputs.revision }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/plan
       - name: Revalidate publication immediately before enqueue
         env:
           GH_TOKEN: ${{ github.token }}
           REVISION: ${{ inputs.revision }}
+          WEB_PUSH_REAL_PROCESSING_ENABLED: ${{ vars.WEB_PUSH_REAL_PROCESSING_ENABLED }}
+          WEB_PUSH_SENDER_ENABLED: ${{ vars.WEB_PUSH_SENDER_ENABLED }}
+          WEB_PUSH_PUBLIC_ENABLED: ${{ vars.WEB_PUSH_PUBLIC_ENABLED }}
+          EXPECTED_PUBLIC_ENABLED: ${{ inputs.public_enabled }}
+          EXPECTED_REAL_ENABLED: ${{ inputs.real_enabled }}
+          EXPECTED_SENDER_ENABLED: ${{ inputs.sender_enabled }}
         run: |
+          test "$WEB_PUSH_PUBLIC_ENABLED" = "$EXPECTED_PUBLIC_ENABLED"
+          test "$WEB_PUSH_REAL_PROCESSING_ENABLED" = "$EXPECTED_REAL_ENABLED"
+          test "$WEB_PUSH_SENDER_ENABLED" = "$EXPECTED_SENDER_ENABLED"
+          python3 .authorization-source/.github/scripts/release-authorization.py verify --revision "$REVISION"
+          python3 .authorization-source/.github/scripts/web-push-release.py gate --repo "$GITHUB_REPOSITORY"
+          python3 .authorization-source/.github/scripts/web-push-authorization.py
           python3 .github/scripts/web-push-release.py evidence \
             --repo "$GITHUB_REPOSITORY" \
             --expected-sha "$REVISION" \
@@ -211,7 +261,7 @@ jobs:
             "$WEB_PUSH_QUEUE_URI"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: web-push-enqueue-results-${{ inputs.revision }}
+          name: web-push-enqueue-results-${{ inputs.revision }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/enqueue-results.json
           if-no-files-found: error
           retention-days: 1
@@ -223,7 +273,10 @@ jobs:
     timeout-minutes: 5
     environment: web-push-notifications-dev
     permissions:
+      actions: read
       contents: read
+      deployments: read
+      issues: read
       id-token: write
     env:
       Notifications__CosmosEndpoint: ${{ vars.WEB_PUSH_COSMOS_ENDPOINT }}
@@ -234,13 +287,39 @@ jobs:
         with:
           persist-credentials: false
           ref: ${{ inputs.revision }}
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+          path: .authorization-source
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: ${{ env.DOTNET_VERSION }}
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: web-push-enqueue-results-${{ inputs.revision }}
+          name: web-push-enqueue-results-${{ inputs.revision }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/results
+      - name: Revalidate release approval and processing gates before completion
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REVISION: ${{ inputs.revision }}
+          WEB_PUSH_REAL_PROCESSING_ENABLED: ${{ vars.WEB_PUSH_REAL_PROCESSING_ENABLED }}
+          WEB_PUSH_SENDER_ENABLED: ${{ vars.WEB_PUSH_SENDER_ENABLED }}
+          WEB_PUSH_PUBLIC_ENABLED: ${{ vars.WEB_PUSH_PUBLIC_ENABLED }}
+          EXPECTED_PUBLIC_ENABLED: ${{ inputs.public_enabled }}
+          EXPECTED_REAL_ENABLED: ${{ inputs.real_enabled }}
+          EXPECTED_SENDER_ENABLED: ${{ inputs.sender_enabled }}
+        run: |
+          test "$WEB_PUSH_PUBLIC_ENABLED" = "$EXPECTED_PUBLIC_ENABLED"
+          test "$WEB_PUSH_REAL_PROCESSING_ENABLED" = "$EXPECTED_REAL_ENABLED"
+          test "$WEB_PUSH_SENDER_ENABLED" = "$EXPECTED_SENDER_ENABLED"
+          python3 .authorization-source/.github/scripts/release-authorization.py verify --revision "$REVISION"
+          python3 .authorization-source/.github/scripts/web-push-release.py gate --repo "$GITHUB_REPOSITORY"
+          python3 .authorization-source/.github/scripts/web-push-authorization.py
+          python3 .authorization-source/.github/scripts/web-push-release.py evidence \
+            --repo "$GITHUB_REPOSITORY" --expected-sha "$REVISION" --mode enqueue \
+            --root "$GITHUB_WORKSPACE" --output "$RUNNER_TEMP/complete-evidence.json" \
+            --summary "$RUNNER_TEMP/complete-evidence.md"
       - uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
         with:
           client-id: ${{ vars.AZURE_WEB_PUSH_COORDINATOR_CLIENT_ID }}

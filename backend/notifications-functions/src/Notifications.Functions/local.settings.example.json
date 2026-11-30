@@ -20,7 +20,7 @@
     "Notifications__VapidPrivateKeySecretName": "vapid-private-key",
     "Notifications__PushTimeToLiveSeconds": "86400",
     "Notifications__RequestTimeoutSeconds": "15",
-    "Notifications__AllowedOrigin": "https://rodri-oliveira-dev.github.io",
+    "Notifications__AllowedOriginsJson": "[\"https://rodri-oliveira-dev.github.io\"]",
     "Notifications__MaximumRequestBodyBytes": "8192",
     "Notifications__MaximumConcurrentRequestsPerInstance": "8",
     "Notifications__ManualTestEnabled": "false",

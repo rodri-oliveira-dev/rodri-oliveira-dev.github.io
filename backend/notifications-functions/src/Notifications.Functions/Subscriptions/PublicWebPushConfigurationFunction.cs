@@ -47,19 +47,12 @@ public sealed class PublicWebPushConfigurationFunction(
 
     [Function("get-web-push-configuration")]
     public async Task<IActionResult> GetAsync(
-        [HttpTrigger(AuthorizationLevel.Anonymous, "get", "options", Route = "web-push/config")] HttpRequest request)
+        [HttpTrigger(AuthorizationLevel.Anonymous, "get", Route = "web-push/config")] HttpRequest request)
     {
         ApplySafeHeaders(request);
         if (!ApplyCors(request))
         {
             return new StatusCodeResult(StatusCodes.Status403Forbidden);
-        }
-
-        if (HttpMethods.IsOptions(request.Method))
-        {
-            request.HttpContext.Response.Headers.AccessControlAllowMethods = "GET, OPTIONS";
-            request.HttpContext.Response.Headers.AccessControlMaxAge = "600";
-            return new NoContentResult();
         }
 
         if (!await concurrency.TryEnterAsync(request.HttpContext.RequestAborted))
@@ -89,9 +82,7 @@ public sealed class PublicWebPushConfigurationFunction(
     {
         var origin = request.Headers.Origin.ToString();
         if (string.IsNullOrEmpty(origin)) return true;
-        if (!string.Equals(origin, _options.AllowedOrigin, StringComparison.Ordinal)) return false;
-        request.HttpContext.Response.Headers.AccessControlAllowOrigin = origin;
-        request.HttpContext.Response.Headers.Append("Vary", "Origin");
+        if (!_options.GetAllowedOrigins().Contains(origin, StringComparer.Ordinal)) return false;
         return true;
     }
 
