@@ -73,11 +73,12 @@ if (typeof document !== "undefined" && typeof window !== "undefined") (() => {
     notificationLink.setAttribute("aria-label", labels.notificationsLabel);
     if (language !== "pt-BR") notificationLink.hreflang = "pt-BR";
 
-    const icon = document.createElement("svg");
+    const svgNamespace = "http://www.w3.org/2000/svg";
+    const icon = document.createElementNS(svgNamespace, "svg");
     icon.setAttribute("viewBox", "0 0 24 24");
     icon.setAttribute("aria-hidden", "true");
     icon.setAttribute("focusable", "false");
-    const path = document.createElement("path");
+    const path = document.createElementNS(svgNamespace, "path");
     path.setAttribute("d", "M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4");
     icon.appendChild(path);
 
