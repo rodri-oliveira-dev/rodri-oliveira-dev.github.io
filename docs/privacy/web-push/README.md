@@ -28,7 +28,7 @@ O aceite permite implementar e testar os controles nas issues seguintes. Ele nã
 
 | Documento | Responsabilidade |
 | --- | --- |
-| [`privacy-notice-draft.md`](privacy-notice-draft.md) | Proposta definitiva `1.1.0`, integrada à homepage PT-BR e ainda condicionada à aprovação humana, à revisão jurídica das lacunas e à release manual. |
+| [`privacy-notice-draft.md`](privacy-notice-draft.md) | Aviso `1.1.0` aprovado pelo controlador e publicado em página PT-BR própria; o uso real permanece condicionado à revisão das lacunas registradas, à checklist operacional e à release manual autorizada. |
 | [`consent/1.1.0.md`](consent/1.1.0.md) | Texto proposto, finalidade editorial e contrato de evidência reconciliados; `1.0.0` permanece histórico e nunca foi usado em tratamento real. |
 | [`processing-inventory.md`](processing-inventory.md) | Inventário de operações, fornecedores, localização e transferências. |
 | [`retention-rights-incidents.md`](retention-rights-incidents.md) | Retenção, exclusão, capacidades, concorrência, direitos e incidentes. |

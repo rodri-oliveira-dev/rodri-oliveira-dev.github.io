@@ -384,13 +384,13 @@ A política é:
 - GitHub Actions e NuGet: atualizações minor e patch agrupadas por ecossistema; major em PRs individuais;
 - NuGet: grupo separado para security updates, quando habilitados no repositório;
 - Terraform: agrupamento por nome de provider entre os cinco roots, quando as restrições de versão forem compatíveis, sem misturar providers distintos;
-- limite configurado de 2 PRs de version updates por entrada de atualização (não é um limite global); security updates têm limite próprio;
+- limite configurado de 2 PRs de version updates por entrada de atualização (não é um limite global); security updates usam o limite separado e fixo de 10 PRs do GitHub;
 - cooldown de 7 dias para version updates, sem atrasar security updates;
 - commits com prefixo `ci` para actions e `build` para NuGet e Terraform.
 
 Os PRs continuam sujeitos aos checks existentes, revisão humana e fluxo manual de release. A configuração não autoriza apply, deploy ou alteração de state; mudanças de provider devem preservar os lockfiles e os checksums multiplataforma exigidos pela CI.
 
-A cobertura Terraform precisa ser confirmada no primeiro ciclo: o CLI fixado no repositório (1.17.2) excede a faixa documentada do Dependabot (até 1.15.x na data da revisão). Não reduzir a versão do CLI nem relaxar os gates para acomodar o bot. A descoberta dos três projetos NuGet via solução SLNX também deve ser confirmada no primeiro ciclo.
+A cobertura Terraform precisa ser confirmada no primeiro ciclo: o CLI fixado no repositório (1.17.2) excede a faixa documentada do Dependabot (até 1.15.x na data da revisão). Não reduzir a versão do CLI nem relaxar os gates para acomodar o bot. A descoberta dos três projetos `.csproj` no diretório configurado e a compatibilidade com a solução SLNX também devem ser confirmadas no primeiro ciclo.
 
 Versões de ferramentas instaladas diretamente nos workflows (por exemplo, Playwright, Lighthouse CI e SDKs/CLIs) não passam a ser monitoradas apenas com esta configuração. A adoção de manifestos e lockfiles dedicados à CI requer mudança separada e validação de instalação reproduzível. O frontend permanece sem dependências NPM.
 
