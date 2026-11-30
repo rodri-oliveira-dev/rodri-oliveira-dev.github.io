@@ -146,7 +146,6 @@ jobs:
       deployments: read
       pages: write
       id-token: write
-      actions: read
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
