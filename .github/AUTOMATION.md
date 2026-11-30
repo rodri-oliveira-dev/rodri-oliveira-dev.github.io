@@ -376,18 +376,25 @@ O workflow não faz mais push direto para a `main`. O checkout usa credenciais n
 
 ## Dependabot
 
-O [`dependabot.yml`](dependabot.yml) mantém as GitHub Actions atualizadas sem abandonar o pinning por SHA.
+O [`dependabot.yml`](dependabot.yml) mantém as GitHub Actions, os pacotes NuGet do backend de notificações e os providers dos cinco roots Terraform atualizados, preservando o pinning por SHA das actions.
 
-A política atual é:
+A política é:
 
 - verificação semanal às segundas-feiras, 09:00 em `America/Sao_Paulo`;
-- atualizações minor e patch agrupadas;
-- atualizações major em PRs separados;
-- limite de 5 Pull Requests abertos;
-- cooldown de 7 dias para version updates;
-- commits com prefixo `ci`.
+- GitHub Actions e NuGet: atualizações minor e patch agrupadas por ecossistema; major em PRs individuais;
+- NuGet: grupo separado para security updates, quando habilitados no repositório;
+- Terraform: agrupamento por nome de provider entre os cinco roots, quando as restrições de versão forem compatíveis, sem misturar providers distintos;
+- limite configurado de 2 PRs de version updates por entrada de atualização (não é um limite global); security updates têm limite próprio;
+- cooldown de 7 dias para version updates, sem atrasar security updates;
+- commits com prefixo `ci` para actions e `build` para NuGet e Terraform.
 
-O cooldown reduz a exposição imediata a releases recém-publicadas. Atualizações de segurança continuam sendo tratadas pelo mecanismo próprio de security updates do Dependabot.
+Os PRs continuam sujeitos aos checks existentes, revisão humana e fluxo manual de release. A configuração não autoriza apply, deploy ou alteração de state; mudanças de provider devem preservar os lockfiles e os checksums multiplataforma exigidos pela CI.
+
+A cobertura Terraform precisa ser confirmada no primeiro ciclo: o CLI fixado no repositório (1.17.2) excede a faixa documentada do Dependabot (até 1.15.x na data da revisão). Não reduzir a versão do CLI nem relaxar os gates para acomodar o bot. A descoberta dos três projetos NuGet via solução SLNX também deve ser confirmada no primeiro ciclo.
+
+Versões de ferramentas instaladas diretamente nos workflows (por exemplo, Playwright, Lighthouse CI e SDKs/CLIs) não passam a ser monitoradas apenas com esta configuração. A adoção de manifestos e lockfiles dedicados à CI requer mudança separada e validação de instalação reproduzível. O frontend permanece sem dependências NPM.
+
+Referência: [opções do Dependabot](https://docs.github.com/en/code-security/reference/supply-chain-security/dependabot-options-reference) e [ecossistemas compatíveis](https://docs.github.com/en/code-security/reference/supply-chain-security/supported-ecosystems-and-repositories).
 
 ## Relatórios em Pull Requests
 
@@ -417,7 +424,7 @@ Os workflows seguem algumas regras comuns:
 
 Além dos workflows, a automação depende destes arquivos:
 
-- [`dependabot.yml`](dependabot.yml) — atualização das GitHub Actions;
+- [`dependabot.yml`](dependabot.yml) — atualização agrupada de GitHub Actions, NuGet e Terraform;
 - [`../zizmor.yml`](../zizmor.yml) — política do scanner de segurança;
 - [`../lighthouserc.cjs`](../lighthouserc.cjs) — URLs, número de runs e budgets do Lighthouse;
 - [`../.pa11yci.cjs`](../.pa11yci.cjs) — configuração de acessibilidade e descoberta das páginas;
