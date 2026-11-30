@@ -39,7 +39,7 @@ if (typeof document !== "undefined" && typeof window !== "undefined") (() => {
   const desktopNav = document.querySelector(".nav");
   const languageSwitcher = document.querySelector(".language-switcher");
 
-  if (!siteHeader || !headerInner || !desktopNav || !languageSwitcher) return;
+  if (!siteHeader || !headerInner || !desktopNav) return;
 
   // Keep native anchor and focus scrolling aligned with a header that can wrap
   // under text enlargement or user-defined spacing. CSS retains its fallback.
@@ -85,7 +85,7 @@ if (typeof document !== "undefined" && typeof window !== "undefined") (() => {
   });
 
   headerInner.insertBefore(toggle, headerInner.firstChild);
-  headerInner.insertBefore(mobileNav, languageSwitcher);
+  headerInner.insertBefore(mobileNav, languageSwitcher || null);
   document.documentElement.classList.add("mobile-nav-ready");
 
   const firstMenuLink = mobileNav.querySelector("a");

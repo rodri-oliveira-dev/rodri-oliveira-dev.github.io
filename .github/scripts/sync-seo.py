@@ -21,6 +21,7 @@ PT_INDEX = ROOT / "index.html"
 EN_INDEX = ROOT / "en/index.html"
 ES_INDEX = ROOT / "es/index.html"
 SITEMAP_PATH = ROOT / "sitemap.xml"
+PRIVACY_PAGE = ROOT / "privacidade-web-push/index.html"
 RESUME_PAGES = {
     "pt-BR": ROOT / "curriculo/index.html",
     "en": ROOT / "en/resume/index.html",
@@ -1025,13 +1026,23 @@ def write_sitemap(
         existing_resume_variants(), today, existing_lastmods
     )
 
+    privacy_block = ""
+    if PRIVACY_PAGE.is_file():
+        privacy_url = f"{SITE_URL}privacidade-web-push/"
+        privacy_lastmod = page_lastmod(privacy_url, PRIVACY_PAGE, today, existing_lastmods)
+        privacy_block = f"""
+  <url>
+    <loc>{privacy_url}</loc>
+    <lastmod>{privacy_lastmod}</lastmod>
+  </url>"""
+
     sitemap = f'''<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"
         xmlns:xhtml="http://www.w3.org/1999/xhtml">
 {home_blocks}
 {resume_block}
 {services_block}
-{case_blocks}
+{case_blocks}{privacy_block}
 </urlset>
 '''
     SITEMAP_PATH.write_text(sitemap, encoding="utf-8")

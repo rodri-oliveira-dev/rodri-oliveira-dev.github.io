@@ -484,10 +484,10 @@
         <div class="web-push-content">
           <output class="web-push-status" data-web-push-status aria-live="polite">Notificações indisponíveis</output>
           <p data-web-push-description>A ativação e o cancelamento ainda não estão disponíveis.</p>
-          <p class="web-push-privacy-link"><a href="#privacidade-web-push">Leia o aviso de privacidade das notificações.</a></p>
+          <p class="web-push-privacy-link" id="privacidade-web-push"><a href="/privacidade-web-push/">Leia o aviso de privacidade das notificações.</a></p>
           <p data-web-push-expiration hidden></p>
           <div data-web-push-consent hidden>
-            <label class="web-push-consent"><input type="checkbox" data-web-push-consent-input> <span><span data-web-push-consent-text></span> <a href="#contact" data-web-push-privacy hidden>Consulte o aviso de privacidade.</a></span></label>
+            <label class="web-push-consent"><input type="checkbox" data-web-push-consent-input> <span><span data-web-push-consent-text></span> <a href="/privacidade-web-push/" data-web-push-privacy hidden>Consulte o aviso de privacidade.</a></span></label>
           </div>
           <div class="web-push-actions">
             <button type="button" data-web-push-activate hidden disabled>Ativar notificações</button>
@@ -509,40 +509,6 @@
             <button type="button" data-web-push-recover>Recuperar e cancelar</button>
           </fieldset>
           <p class="web-push-contact">Se você não tiver mais acesso às credenciais, use o <a href="#contact">canal de contato</a>. Não envie credenciais por e-mail.</p>
-        </div>
-      </div>
-    </section>
-
-    <section class="section web-push-privacy-section" id="privacidade-web-push" aria-labelledby="web-push-privacy-title">
-      <div class="container web-push-privacy-card">
-        <header class="web-push-privacy-heading">
-          <p class="eyebrow">Privacidade</p>
-          <h2 id="web-push-privacy-title">Aviso de privacidade das notificações</h2>
-          <p>Versão 1.1.0 · aprovada pelo controlador em 29/11/2026</p>
-        </header>
-        <div class="web-push-privacy-content">
-          <p class="web-push-privacy-status"><strong>As notificações ainda estão desativadas.</strong> Este aviso regerá as inscrições somente depois das validações protegidas de privacidade, segurança e operação. Enquanto a inscrição estiver indisponível, o portfólio não coletará dados de Web Push.</p>
-
-          <h3>Controlador e alcance</h3>
-          <p>Rodrigo de Oliveira, responsável por este portfólio, é o controlador dos dados tratados diretamente pelo projeto. Este aviso cobre apenas as notificações Web Push do portfólio; os fornecedores também podem realizar tratamentos próprios, que precisam ser avaliados conforme seus termos aplicáveis.</p>
-
-          <h3>Finalidade e consentimento</h3>
-          <p>A inscrição será usada exclusivamente para avisar quando um novo artigo em português for publicado, com base no seu consentimento. Não haverá conta, publicidade, venda de dados, segmentação ou perfil comportamental. Antes de o navegador solicitar permissão, você deverá marcar um controle desmarcado por padrão; a permissão do navegador não substitui esse consentimento. A inscrição valerá por até 365 dias e não será renovada automaticamente.</p>
-
-          <h3>Teste manual restrito</h3>
-          <p>Uma inscrição somente poderá receber uma mensagem administrativa de diagnóstico se pertencer ao próprio controlador e seu identificador opaco for designado por ele em ambiente protegido. Essa autorização administrativa separada não muda a finalidade editorial, não inclui visitantes, não permite escolher outro inscrito e não cria consentimento para testes nos dispositivos dos demais titulares.</p>
-
-          <h3>Dados tratados</h3>
-          <p>Serão tratados o endpoint e as chaves de entrega criados pelo navegador, idioma <code>pt-BR</code>, finalidade, versão e instante do consentimento, data de expiração, estado da inscrição e metadados mínimos para segurança, deduplicação, cancelamento e exclusão. Não serão solicitados nome, e-mail, telefone ou localização para a inscrição. Logs do projeto serão sanitizados para não registrar endpoint, chaves ou credenciais.</p>
-
-          <h3>Fornecedores e transferências</h3>
-          <p>O site usa GitHub Pages. O serviço de notificações foi projetado com Microsoft Azure em Brazil South e o navegador poderá usar serviços Web Push da Google, Mozilla, Apple ou Microsoft. GitHub, Microsoft, provedores e subprocessadores podem tratar dados fora do Brasil, inclusive em planos de controle, suporte e entrega. Brazil South é pareada com South Central US, mas isso não demonstra que cada serviço replica dados para essa região. Papéis, países, termos aplicáveis e mecanismos jurídicos ainda dependem de validação jurídica.</p>
-
-          <h3>Retenção, cancelamento e recuperação</h3>
-          <p>A inscrição deixará imediatamente de ser elegível para novos envios iniciados pelo projeto ao expirar ou após cancelamento. Você poderá cancelar pelo site com a credencial mantida no dispositivo ou com uma credencial de recuperação entregue uma única vez. Se ambas forem perdidas, o atendimento continuará pelo canal de contato, com verificação proporcional e sem cadastro obrigatório. A exclusão física pode ocorrer depois: o registro ativo usa expiração técnica, os backups periódicos declarados do Cosmos DB são feitos a cada quatro horas e retidos por oito horas, e logs sob controle do projeto têm retenção prevista de 30 dias. Retenções de provedores e eventual conservação limitada de prova de consentimento ou atendimento ainda exigem validação; esses dados não poderão ser usados para novos envios.</p>
-
-          <h3>Seus direitos e contato</h3>
-          <p>Você poderá solicitar confirmação, acesso, correção quando aplicável, informações sobre compartilhamentos, revogação, bloqueio ou eliminação e exercer outros direitos previstos na LGPD. Escreva para <a href="mailto:rodrigodotnet@outlook.com">rodrigodotnet@outlook.com</a>. Não envie endpoint, chaves ou credenciais por e-mail. Uma notificação já entregue ou aceita pelo provedor pode continuar em trânsito mesmo após o cancelamento.</p>
         </div>
       </div>
     </section>
@@ -602,6 +568,7 @@
   <footer class="site-footer">
     <div class="container footer-inner">
       <span>© <span id="year"></span> Rodrigo de Oliveira</span>
+      <a href="/privacidade-web-push/">Privacidade das notificações</a>
       <span>Arquiteto de Software · São Paulo, Brasil</span>
     </div>
   </footer>

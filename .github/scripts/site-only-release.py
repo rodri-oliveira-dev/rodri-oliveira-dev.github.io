@@ -30,7 +30,7 @@ FULL_JOBS = {
 }
 PUBLIC_PREFIXES = (
     ".well-known/", "assets/", "case-studies/", "curriculo/", "en/", "es/",
-    "newsletter/", "pt-br/", "servicos/", "docs/",
+    "newsletter/", "pt-br/", "servicos/", "privacidade-web-push/", "docs/",
 )
 SITE_FILES = {
     ".nojekyll", "1e7dfc65bd806e29edef5985f15cdb79.txt", "BingSiteAuth.xml",

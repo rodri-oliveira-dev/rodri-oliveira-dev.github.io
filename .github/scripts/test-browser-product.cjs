@@ -18,6 +18,92 @@ function element() {
     classList: { add() {} },
   };
 }
+function siteNavigation({ withLanguageSwitcher }) {
+  const created = [];
+  const makeElement = (tagName = "div") => {
+    const node = element();
+    node.tagName = tagName.toUpperCase();
+    node.appendChild = (child) => { node.children.push(child); return child; };
+    node.getAttribute = (key) => node.attrs[key] ?? null;
+    node.querySelector = (selector) => selector === "a"
+      ? node.children.find((child) => child.tagName === "A") ?? null
+      : null;
+    node.classList = {
+      add() {}, toggle() {}, contains(name) { return node.className?.split(" ").includes(name) ?? false; },
+    };
+    node.contains = (target) => target === node || node.children.includes(target);
+    node.focus = () => {};
+    return node;
+  };
+  const links = ["Notificações", "Contato"].map((label) => {
+    const link = makeElement("a");
+    link.textContent = label;
+    link.cloneNode = () => {
+      const clone = makeElement("a");
+      clone.textContent = label;
+      return clone;
+    };
+    return link;
+  });
+  const siteHeader = makeElement("header");
+  const headerInner = makeElement("div");
+  const brand = makeElement("a");
+  const desktopNav = makeElement("nav");
+  desktopNav.attrs["aria-label"] = "Navegação principal";
+  desktopNav.querySelectorAll = (selector) => selector === "a" ? links : [];
+  const languageSwitcher = withLanguageSwitcher ? makeElement("div") : null;
+  headerInner.children.push(brand, desktopNav);
+  if (languageSwitcher) headerInner.children.push(languageSwitcher);
+  Object.defineProperty(headerInner, "firstChild", { get: () => headerInner.children[0] ?? null });
+  headerInner.insertBefore = (child, reference) => {
+    const index = reference ? headerInner.children.indexOf(reference) : -1;
+    if (index < 0) headerInner.children.push(child);
+    else headerInner.children.splice(index, 0, child);
+    return child;
+  };
+  siteHeader.contains = (target) => headerInner.children.includes(target);
+  const document = {
+    activeElement: null,
+    documentElement: { lang: "pt-BR", classList: { add() {} } },
+    getElementById() { return null; },
+    createElement(tagName) { const node = makeElement(tagName); created.push(node); return node; },
+    querySelector(selector) {
+      return {
+        ".site-header": siteHeader,
+        ".header-inner": headerInner,
+        ".nav": desktopNav,
+        ".language-switcher": languageSwitcher,
+      }[selector] ?? null;
+    },
+    addEventListener() {},
+  };
+  const media = { matches: false, addEventListener() {} };
+  const window = {
+    matchMedia: () => media,
+    clearTimeout() {},
+    setTimeout() { return 1; },
+    requestAnimationFrame() {},
+    addEventListener() {},
+  };
+  execute("site.js", { document, window });
+  return { created, headerInner, languageSwitcher };
+}
+test("mobile navigation initializes with and without a language switcher", () => {
+  for (const withLanguageSwitcher of [true, false]) {
+    const app = siteNavigation({ withLanguageSwitcher });
+    const toggle = app.created.find((node) => node.className === "mobile-nav-toggle");
+    const panel = app.created.find((node) => node.className === "mobile-nav-panel");
+    assert.ok(toggle);
+    assert.ok(panel);
+    assert.equal(panel.children.length, 2);
+    if (withLanguageSwitcher) {
+      assert.equal(app.headerInner.children.indexOf(panel) + 1,
+        app.headerInner.children.indexOf(app.languageSwitcher));
+    } else {
+      assert.equal(app.headerInner.children.at(-1), panel);
+    }
+  }
+});
 function contrast({ lang = "en", stored = null, matches = false, placement = "language", blocked = false, noMedia = false } = {}) {
   const root = { lang, dataset: {} };
   const header = element(), language = element(), offline = element(), footer = element(), body = element();

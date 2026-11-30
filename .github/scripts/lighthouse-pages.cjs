@@ -22,6 +22,7 @@ function discoverLighthousePages(root = process.cwd()) {
     "servicos/index.html",
     "en/services/index.html",
     "es/servicios/index.html",
+    "privacidade-web-push/index.html",
   ];
   const pages = fixed.filter((file) => fs.existsSync(path.join(root, file)));
 

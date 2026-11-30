@@ -95,6 +95,8 @@ jobs:
             if (!fs.existsSync(`${route}index.html`)) throw new Error(`Missing service page: ${route}`);
             expected.add(`${origin}/${route}`);
           }
+          if (!fs.existsSync("privacidade-web-push/index.html")) throw new Error("Missing privacy notice");
+          expected.add(`${origin}/privacidade-web-push/`);
           for (const root of languageRoots.map((language) => path.join(language, "case-studies"))) {
             if (!fs.existsSync(root)) continue;
             for (const entry of fs.readdirSync(root, { withFileTypes: true })) {
@@ -118,7 +120,7 @@ jobs:
           python3 - <<'PY'
           from pathlib import Path
 
-          pages = [Path("index.html"), Path("en/index.html"), Path("es/index.html"), Path("curriculo/index.html"), Path("en/resume/index.html"), Path("es/curriculo/index.html"), Path("servicos/index.html"), Path("en/services/index.html"), Path("es/servicios/index.html")]
+          pages = [Path("index.html"), Path("en/index.html"), Path("es/index.html"), Path("curriculo/index.html"), Path("en/resume/index.html"), Path("es/curriculo/index.html"), Path("servicos/index.html"), Path("en/services/index.html"), Path("es/servicios/index.html"), Path("privacidade-web-push/index.html")]
           for root in (Path("case-studies"), Path("en/case-studies"), Path("es/case-studies")):
               pages.extend(sorted(root.glob("*/index.html")))
           for path in pages:

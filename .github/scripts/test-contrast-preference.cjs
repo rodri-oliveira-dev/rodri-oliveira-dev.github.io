@@ -26,8 +26,14 @@ const results = require("./accessibility-results.cjs").createResults("Contrast p
         assert.ok(await page.$eval(selector, el => el.getAttribute("aria-label")));
         assert.equal(await page.$eval(selector, el => {
           const lang = document.querySelector(".site-header .language-switcher, .topbar .language-nav");
-          return lang ? lang.nextElementSibling === el : !!el.closest("main[data-pwa-offline], footer");
-        }), true, "Switch follows language selector or appears in offline fallback");
+          if (lang) return lang.nextElementSibling === el;
+          const header = el.closest(".site-header, .topbar");
+          if (header) {
+            const host = header.querySelector(".header-inner, .topbar-actions") || header;
+            return el.parentElement === host;
+          }
+          return !!el.closest("main[data-pwa-offline], footer");
+        }), true, "Switch follows language selector or uses the configured page fallback");
         for (const width of [320, 360, 390, 768, 1024, 1440]) {
           await page.setViewport({ width, height: 844 });
           const rect = await page.$eval(selector, el => {

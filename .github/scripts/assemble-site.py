@@ -22,6 +22,7 @@ PUBLIC_PATHS = (
     "newsletter",
     "offline.html",
     "pt-br",
+    "privacidade-web-push",
     "robots.txt",
     "servicos",
     "site.webmanifest",

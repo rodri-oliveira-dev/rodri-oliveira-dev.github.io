@@ -302,6 +302,34 @@ const assertMobileLinkNavigation = async (page, url, profileName) => {
   }
 
   if (!keyboardOnly) {
+    await results.run("/privacidade-web-push/ | mobile navigation without language switcher", async () => {
+      const browser = await launchBrowser();
+      try {
+        const page = await browser.newPage();
+        await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 1 });
+        await page.goto(`${ORIGIN}/privacidade-web-push/`, { waitUntil: "load" });
+        assert.equal(await page.$(".language-switcher"), null,
+          "Privacy notice intentionally has no language switcher");
+        assert.deepEqual(
+          await page.$$eval(".mobile-nav-panel a", (links) => links.map((link) => link.textContent.trim())),
+          ["Notificações", "Contato"],
+          "Privacy notice exposes its header links in the mobile menu",
+        );
+        await page.focus(".mobile-nav-toggle");
+        await page.keyboard.press("Enter");
+        await page.waitForFunction(() =>
+          document.activeElement === document.querySelector(".mobile-nav-panel a"),
+        );
+        assert.equal(
+          await page.$eval(".mobile-nav-toggle", (toggle) => toggle.getAttribute("aria-expanded")),
+          "true",
+          "Privacy notice opens its mobile menu from the keyboard",
+        );
+      } finally {
+        await browser.close();
+      }
+    });
+
     for (const profile of mobileProfiles) {
       for (const root of roots) {
         const url = root ? `/${root}/` : "/";

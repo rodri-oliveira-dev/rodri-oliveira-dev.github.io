@@ -85,11 +85,11 @@ As três versões são URLs canônicas indexáveis (`/curriculo/`, `/en/resume/`
 
 O fluxo normal de `Release and Deploy` publica no preflight um resumo sanitizado e aguarda exatamente um job `release_approval` no Environment `release-dev` antes do Terraform. Esse Environment não possui credenciais Azure; os Environments `terraform-dev`, `diagnostics-dev`, `functions-dev`, `web-push-notifications-dev` e `github-pages` continuam segregando identidades, variables, secrets e branch policies sem repetir a aprovação humana na release coordenada.
 
-Diagnostics Apply, site-only, reconciliação Web Push em modo `enqueue` e teste manual são entradas mutáveis independentes e possuem seu próprio gate único. Workflows reutilizáveis verificam pela API de Deployments o `release-dev` bem-sucedido do mesmo run e SHA da execução; rejeição, cancelamento, falha ou chamada direta sem essa evidência bloqueiam a mutação. Planos, dry-runs e probes somente leitura não exigem aprovação. Baseline, migração coordenada, rollback e recuperação pós-release estão no [runbook de autorização](../docs/release-approval-runbook.md).
+Diagnostics Apply, site-only, reconciliação Web Push em modo `enqueue` e teste manual são entradas mutáveis independentes e possuem seu próprio gate único. Workflows reutilizáveis verificam pela API de Deployments o `release-dev` bem-sucedido do mesmo run e SHA da execução; rejeição, cancelamento, falha ou chamada direta sem essa evidência bloqueiam a mutação. Planos, dry-runs e probes somente leitura não exigem aprovação. Baseline, migração coordenada, rollback e recuperação pós-release devem permanecer em registro operacional restrito.
 
 **Publicação somente do site:** em **Actions → Release and Deploy (Site Only) → Run workflow**, selecionar `main` e o incremento SemVer. O workflow completo permanece inalterado. O preflight exige a última release completa bem-sucedida com evidência dos jobs e smoke do backend, ancestralidade e diferenças permitidas entre a revisão implantada e a main, além de todos os quality gates existentes. Alterações em backend, IaC, contratos Web Push protegidos (incluindo `sw.js`) ou caminhos não classificados exigem a release completa. Não há Apply nem credenciais Azure; Web Push somente em dry-run. Ambos compartilham a fila `production-release` e o Environment `github-pages`. Em caso de bloqueio, não contornar o gate: usar Release and Deploy. Se a main avançar antes do deploy, iniciar nova execução; tag/release exigem evidência de publicação não superada.
 
-O workflow `Release and Deploy` implementa a sequência coordenada definida na ADR 0012: preflight e gates automáticos → aprovação humana única em `release-dev` → plano/apply do workload Terraform → plano/apply de diagnostics → pacote, deploy e health check da Function → build do site/PDFs → deploy e smoke do Pages → tag → GitHub Release → IndexNow e reconciliação Web Push. A validação anterior ao gate exige `ENABLE-PUBLIC-WEB-PUSH`, `PRE-LAUNCH-VALIDATIONS-CONFIRMED`, `ENQUEUE`, os dois kill switches e revalida #155, #156 e #167; o job de Apply consulta novamente o estado `completed` das issues imediatamente antes da mutação. A confirmação pré-abertura cobre somente a janela 1 da [checklist de abertura pública](../docs/privacy/web-push/public-launch-checklist.md); testes físicos e observação do uso real pertencem à janela 2 imediatamente posterior. A mesma release pode habilitar o fluxo público e o endpoint administrativo, mas a Action manual continua bloqueada sem destinatário próprio, três switches e gate próprio. Push e Pull Request executam somente build, testes e validações, sem credenciais Azure nem publicação.
+O workflow `Release and Deploy` implementa a sequência coordenada definida na ADR 0012: preflight e gates automáticos → aprovação humana única em `release-dev` → plano/apply do workload Terraform → plano/apply de diagnostics → pacote, deploy e health check da Function → build do site/PDFs → deploy e smoke do Pages → tag → GitHub Release → IndexNow e reconciliação Web Push. A validação anterior ao gate exige as confirmações e os kill switches versionados e revalida os gates de privacidade antes da mutação. Testes físicos e observação do uso real pertencem à janela posterior à release e são registrados fora da documentação pública. Push e Pull Request executam somente build, testes e validações, sem credenciais Azure nem publicação.
 
 O pós-release Web Push reutilizável recebe o SHA fixado pelo preflight e o valida contra o último deployment bem-sucedido do Pages e uma GitHub Release publicada para a mesma tag. O default `dry-run` não solicita OIDC nem escreve na Azure. `enqueue` exige #155/#156/#167 fechadas, confirmação `ENQUEUE`, switches explícitos, evidência do gate `release-dev` no mesmo run e o Environment de identidade `web-push-notifications-dev`. A identidade coordenadora fica restrita ao container Cosmos; a identidade de enqueue recebe somente `Storage Queue Data Message Sender` na fila `web-push-campaigns`. Falha desse estágio ocorre depois da publicação e não remove Pages, tag ou Release.
 
@@ -376,18 +376,25 @@ O workflow não faz mais push direto para a `main`. O checkout usa credenciais n
 
 ## Dependabot
 
-O [`dependabot.yml`](dependabot.yml) mantém as GitHub Actions atualizadas sem abandonar o pinning por SHA.
+O [`dependabot.yml`](dependabot.yml) mantém as GitHub Actions, os pacotes NuGet do backend de notificações e os providers dos cinco roots Terraform atualizados, preservando o pinning por SHA das actions.
 
-A política atual é:
+A política é:
 
 - verificação semanal às segundas-feiras, 09:00 em `America/Sao_Paulo`;
-- atualizações minor e patch agrupadas;
-- atualizações major em PRs separados;
-- limite de 5 Pull Requests abertos;
-- cooldown de 7 dias para version updates;
-- commits com prefixo `ci`.
+- GitHub Actions e NuGet: atualizações minor e patch agrupadas por ecossistema; major em PRs individuais;
+- NuGet: grupo separado para security updates, quando habilitados no repositório;
+- Terraform: agrupamento por nome de provider entre os cinco roots, quando as restrições de versão forem compatíveis, sem misturar providers distintos;
+- limite configurado de 2 PRs de version updates por entrada de atualização (não é um limite global); security updates usam o limite separado e fixo de 10 PRs do GitHub;
+- cooldown de 7 dias para version updates, sem atrasar security updates;
+- commits com prefixo `ci` para actions e `build` para NuGet e Terraform.
 
-O cooldown reduz a exposição imediata a releases recém-publicadas. Atualizações de segurança continuam sendo tratadas pelo mecanismo próprio de security updates do Dependabot.
+Os PRs continuam sujeitos aos checks existentes, revisão humana e fluxo manual de release. A configuração não autoriza apply, deploy ou alteração de state; mudanças de provider devem preservar os lockfiles e os checksums multiplataforma exigidos pela CI.
+
+A cobertura Terraform precisa ser confirmada no primeiro ciclo: o CLI fixado no repositório (1.17.2) excede a faixa documentada do Dependabot (até 1.15.x na data da revisão). Não reduzir a versão do CLI nem relaxar os gates para acomodar o bot. A descoberta dos três projetos `.csproj` no diretório configurado e a compatibilidade com a solução SLNX também devem ser confirmadas no primeiro ciclo.
+
+Versões de ferramentas instaladas diretamente nos workflows (por exemplo, Playwright, Lighthouse CI e SDKs/CLIs) não passam a ser monitoradas apenas com esta configuração. A adoção de manifestos e lockfiles dedicados à CI requer mudança separada e validação de instalação reproduzível. O frontend permanece sem dependências NPM.
+
+Referência: [opções do Dependabot](https://docs.github.com/en/code-security/reference/supply-chain-security/dependabot-options-reference) e [ecossistemas compatíveis](https://docs.github.com/en/code-security/reference/supply-chain-security/supported-ecosystems-and-repositories).
 
 ## Relatórios em Pull Requests
 
@@ -417,7 +424,7 @@ Os workflows seguem algumas regras comuns:
 
 Além dos workflows, a automação depende destes arquivos:
 
-- [`dependabot.yml`](dependabot.yml) — atualização das GitHub Actions;
+- [`dependabot.yml`](dependabot.yml) — atualização agrupada de GitHub Actions, NuGet e Terraform;
 - [`../zizmor.yml`](../zizmor.yml) — política do scanner de segurança;
 - [`../lighthouserc.cjs`](../lighthouserc.cjs) — URLs, número de runs e budgets do Lighthouse;
 - [`../.pa11yci.cjs`](../.pa11yci.cjs) — configuração de acessibilidade e descoberta das páginas;
