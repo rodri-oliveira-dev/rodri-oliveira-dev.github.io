@@ -133,16 +133,9 @@ html {
   }
 
   .mobile-nav-panel .nav-notifications span {
-    display: inline-flex;
-    flex-wrap: wrap;
-    gap: .35em;
-    align-items: baseline;
-  }
-
-  .mobile-nav-panel .nav-notifications small {
-    color: var(--muted);
-    font-size: .8em;
-    font-weight: 600;
+    min-width: 0;
+    flex: 1 1 auto;
+    overflow-wrap: anywhere;
   }
 
   .mobile-nav-panel a:hover,

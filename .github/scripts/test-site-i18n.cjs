@@ -13,6 +13,7 @@ const variants = [
     htmlLang: "pt-BR",
     hreflang: "pt-BR",
     label: "Idioma",
+    notificationLabel: "Notificações",
     seoRole: "Arquiteto de Software Sênior",
   },
   {
@@ -21,6 +22,7 @@ const variants = [
     htmlLang: "en",
     hreflang: "en",
     label: "Language",
+    notificationLabel: "Notifications (Portuguese)",
     seoRole: "Senior Software Architect",
   },
   {
@@ -29,6 +31,7 @@ const variants = [
     htmlLang: "es-419",
     hreflang: "es",
     label: "Idioma",
+    notificationLabel: "Notificaciones (portugués)",
     seoRole: "Arquitecto de Software Senior",
   },
 ];
@@ -205,6 +208,8 @@ for (const [index, variant] of variants.entries()) {
     `${variant.key} expected seven section links and one notification action`);
   assert.match(nav, /class="nav-notifications" href="\/notificacoes\/"/,
     `${variant.key} notification action missing from desktop/mobile source nav`);
+  assert.ok(nav.includes(`<span>${variant.notificationLabel}</span>`),
+    `${variant.key} notification label must remain a single reflowable text node`);
   assert.ok(freelancer.includes(`class="freelance-services-link"><a href="${route}"`),
     `${variant.key} freelancer section must link to services`);
   assert.equal((freelancer.match(/<li>/g) ?? []).length, 3,
