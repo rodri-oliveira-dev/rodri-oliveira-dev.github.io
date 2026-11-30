@@ -304,7 +304,8 @@ const serviceUrls = [
   `${SITE_URL}/es/servicios/`,
 ];
 const resumeUrls = [`${SITE_URL}/curriculo/`, `${SITE_URL}/en/resume/`, `${SITE_URL}/es/curriculo/`];
-expectedPages.push(...serviceUrls, ...resumeUrls);
+const privacyUrl = `${SITE_URL}/privacidade-web-push/`;
+expectedPages.push(...serviceUrls, ...resumeUrls, privacyUrl);
 for (const [file, language, route] of [
   ["curriculo/index.html", "pt-BR", "/curriculo/"],
   ["en/resume/index.html", "en", "/en/resume/"],
@@ -321,6 +322,11 @@ assert.equal(sitemapEntries.length, expectedPages.length, "Sitemap URL count");
 assert.deepEqual(new Set(sitemapEntries.map((entry) => entry.loc)), new Set(expectedPages), "Sitemap URL correspondence and uniqueness");
 for (const entry of sitemapEntries) {
   assert.match(entry.lastmod ?? "", /^\d{4}-\d{2}-\d{2}$/, `${entry.loc} sitemap lastmod`);
+  if (entry.loc === privacyUrl) {
+    assert.deepEqual(entry.alternates, {}, "PT-BR-only privacy page has no fabricated translations");
+    assert.ok(read("privacidade-web-push/index.html").includes(`rel="canonical" href="${privacyUrl}"`));
+    continue;
+  }
   const slug = entry.loc.includes("/case-studies/") ? entry.loc.split("/case-studies/")[1].replace(/\/$/, "") : "";
   const isResume = resumeUrls.includes(entry.loc);
   const isServices = serviceUrls.includes(entry.loc);

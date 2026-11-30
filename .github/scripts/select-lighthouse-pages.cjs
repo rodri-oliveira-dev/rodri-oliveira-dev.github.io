@@ -87,7 +87,7 @@ function dependencyMap(pages, readFile) {
 }
 
 function isPotentialSiteInput(file) {
-  return /^(?:assets|case-studies|curriculo|en|es|pt-br|servicos)(?:\/|$)/.test(file)
+  return /^(?:assets|case-studies|curriculo|en|es|pt-br|servicos|privacidade-web-push)(?:\/|$)/.test(file)
     || ["index.html", "favicon.svg", "site.webmanifest", "robots.txt", "sitemap.xml", ".nojekyll", "CNAME"].includes(file);
 }
 

@@ -198,6 +198,7 @@ jobs:
               "https://rodri-oliveira-dev.github.io/servicos/",
               "https://rodri-oliveira-dev.github.io/en/services/",
               "https://rodri-oliveira-dev.github.io/es/servicios/",
+              "https://rodri-oliveira-dev.github.io/privacidade-web-push/",
           }
           case_pages = sorted(Path("case-studies").glob("*/index.html"))
           english_pages = sorted(Path("en/case-studies").glob("*/index.html"))
@@ -223,7 +224,9 @@ jobs:
               if not (entry.findtext("sm:lastmod", namespaces=namespace) or "").strip():
                   raise SystemExit("Sitemap URL without lastmod")
               loc = (entry.findtext("sm:loc", namespaces=namespace) or "").strip()
-              if loc in {item[1] for item in resume_pages.values()}:
+              if loc == "https://rodri-oliveira-dev.github.io/privacidade-web-push/":
+                  expected_sitemap_alternates = {}
+              elif loc in {item[1] for item in resume_pages.values()}:
                   expected_sitemap_alternates = expected_resume_alternates
               elif loc in {
                   "https://rodri-oliveira-dev.github.io/servicos/",
