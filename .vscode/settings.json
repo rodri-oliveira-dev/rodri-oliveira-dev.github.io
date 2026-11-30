@@ -1,0 +1,95 @@
+{
+  "files.encoding": "utf8",
+  "files.eol": "\n",
+  "files.trimTrailingWhitespace": true,
+  "files.insertFinalNewline": true,
+  "files.associations": {
+    "*.webmanifest": "json",
+    "*.cjs": "javascript",
+    "*.mjs": "javascript",
+    "*.tftest.hcl": "terraform"
+  },
+  "files.exclude": {
+    "**/node_modules": true,
+    "**/__pycache__": true,
+    "**/.terraform": true,
+    "**/bin": true,
+    "**/obj": true,
+    "**/TestResults": true,
+    "**/coverage": true
+  },
+  "search.exclude": {
+    "**/node_modules": true,
+    "**/__pycache__": true,
+    "**/.terraform": true,
+    "**/bin": true,
+    "**/obj": true,
+    "**/TestResults": true,
+    "**/coverage": true,
+    "**/*.tfplan": true,
+    "**/*.tfstate*": true
+  },
+  "files.watcherExclude": {
+    "**/.git/objects/**": true,
+    "**/.terraform/**": true,
+    "**/bin/**": true,
+    "**/obj/**": true,
+    "**/TestResults/**": true,
+    "**/node_modules/**": true
+  },
+  "editor.detectIndentation": true,
+  "editor.insertSpaces": true,
+  "editor.formatOnSave": false,
+  "editor.rulers": [100],
+  "editor.renderWhitespace": "boundary",
+  "editor.codeActionsOnSave": {
+    "source.fixAll": "never"
+  },
+  "[html]": { "editor.tabSize": 2 },
+  "[css]": { "editor.tabSize": 2 },
+  "[javascript]": { "editor.tabSize": 2 },
+  "[json]": { "editor.tabSize": 2 },
+  "[jsonc]": { "editor.tabSize": 2 },
+  "[yaml]": {
+    "editor.defaultFormatter": "redhat.vscode-yaml",
+    "editor.tabSize": 2
+  },
+  "[python]": { "editor.tabSize": 4 },
+  "[markdown]": {
+    "editor.wordWrap": "on",
+    "editor.rulers": []
+  },
+  "[csharp]": {
+    "editor.defaultFormatter": "ms-dotnettools.csharp",
+    "editor.tabSize": 4
+  },
+  "[terraform]": {
+    "editor.defaultFormatter": "hashicorp.terraform",
+    "editor.formatOnSave": true,
+    "editor.tabSize": 2
+  },
+  "cSpell.enabled": true,
+  "cSpell.language": "en,pt_BR,es",
+  "cSpell.enableFiletypes": [
+    "csharp",
+    "css",
+    "html",
+    "javascript",
+    "json",
+    "markdown",
+    "python",
+    "terraform",
+    "yaml"
+  ],
+  "dotnet.defaultSolution": "backend/notifications-functions/Notifications.Functions.slnx",
+  "python.testing.unittestEnabled": true,
+  "python.testing.pytestEnabled": false,
+  "python.testing.unittestArgs": [
+    "-v",
+    "-s",
+    ".github/scripts",
+    "-p",
+    "test_*.py"
+  ],
+  "terraform.languageServer.enable": true
+}

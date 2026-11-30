@@ -1,0 +1,174 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Site: servir em localhost:8080",
+      "type": "process",
+      "command": "python3",
+      "args": ["-m", "http.server", "8080", "--bind", "127.0.0.1"],
+      "windows": {
+        "command": "py",
+        "args": ["-3", "-m", "http.server", "8080", "--bind", "127.0.0.1"]
+      },
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated"
+      },
+      "problemMatcher": [],
+      "detail": "Execute esta tarefa antes de abrir a configuração de depuração; encerre com Ctrl+C."
+    },
+    {
+      "label": "Teste: idiomas e navegação",
+      "type": "process",
+      "command": "node",
+      "args": [".github/scripts/test-site-i18n.cjs"],
+      "problemMatcher": []
+    },
+    {
+      "label": "Teste: serviços",
+      "type": "process",
+      "command": "node",
+      "args": [".github/scripts/test-services.cjs"],
+      "problemMatcher": []
+    },
+    {
+      "label": "Teste: WebMCP",
+      "type": "process",
+      "command": "node",
+      "args": ["--test", ".github/scripts/test-webmcp.mjs"],
+      "problemMatcher": []
+    },
+    {
+      "label": "Teste: contratos WebMCP de serviços",
+      "type": "process",
+      "command": "node",
+      "args": ["--test", ".github/scripts/test-webmcp-services.mjs"],
+      "problemMatcher": []
+    },
+    {
+      "label": "Teste: PWA",
+      "type": "process",
+      "command": "node",
+      "args": ["--test", ".github/scripts/test-pwa.cjs", ".github/scripts/test-pwa-web-push.mjs"],
+      "problemMatcher": []
+    },
+    {
+      "label": "Teste: contraste",
+      "type": "process",
+      "command": "node",
+      "args": [".github/scripts/check-contrast.mjs"],
+      "problemMatcher": []
+    },
+    {
+      "label": "Teste: SEO",
+      "type": "process",
+      "command": "python3",
+      "args": ["-m", "unittest", "discover", "-s", ".github/scripts", "-p", "test_sync_seo.py"],
+      "windows": {
+        "command": "py",
+        "args": ["-3", "-m", "unittest", "discover", "-s", ".github/scripts", "-p", "test_sync_seo.py"]
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "Teste: scripts Python",
+      "type": "process",
+      "command": "python3",
+      "args": ["-m", "unittest", "discover", "-s", ".github/scripts", "-p", "test_*.py"],
+      "windows": {
+        "command": "py",
+        "args": ["-3", "-m", "unittest", "discover", "-s", ".github/scripts", "-p", "test_*.py"]
+      },
+      "problemMatcher": [],
+      "detail": "Executa a suíte Python de automação, release, SEO, infraestrutura e Web Push."
+    },
+    {
+      "label": ".NET: restaurar",
+      "type": "process",
+      "command": "dotnet",
+      "args": ["restore", "backend/notifications-functions/Notifications.Functions.slnx", "--locked-mode"],
+      "problemMatcher": "$msCompile",
+      "detail": "Restaura os pacotes NuGet preservando os lockfiles versionados."
+    },
+    {
+      "label": ".NET: compilar",
+      "type": "process",
+      "command": "dotnet",
+      "args": ["build", "backend/notifications-functions/Notifications.Functions.slnx", "--no-restore", "--configuration", "Release"],
+      "dependsOn": [".NET: restaurar"],
+      "dependsOrder": "sequence",
+      "problemMatcher": "$msCompile"
+    },
+    {
+      "label": ".NET: testar",
+      "type": "process",
+      "command": "dotnet",
+      "args": ["test", "backend/notifications-functions/Notifications.Functions.slnx", "--no-build", "--configuration", "Release"],
+      "dependsOn": [".NET: compilar"],
+      "dependsOrder": "sequence",
+      "problemMatcher": "$msCompile",
+      "group": "test"
+    },
+    {
+      "label": "Terraform: verificar formatação",
+      "type": "process",
+      "command": "terraform",
+      "args": ["fmt", "-check", "-recursive", "infra/terraform"],
+      "problemMatcher": [],
+      "group": "test",
+      "detail": "Validação somente leitura equivalente ao gate de formatação da infraestrutura."
+    },
+    {
+      "label": "Git: verificar diff",
+      "type": "process",
+      "command": "git",
+      "args": ["diff", "--check"],
+      "problemMatcher": []
+    },
+    {
+      "label": "SEO: sincronizar artefatos (modifica arquivos)",
+      "type": "process",
+      "command": "python3",
+      "args": [".github/scripts/sync-seo.py"],
+      "windows": {
+        "command": "py",
+        "args": ["-3", ".github/scripts/sync-seo.py"]
+      },
+      "problemMatcher": [],
+      "detail": "Use após alterações do site e antes do commit. Revise git diff -- sitemap.xml e os demais arquivos alterados."
+    },
+    {
+      "label": "Validar: conjunto local rápido",
+      "dependsOn": [
+        "Teste: idiomas e navegação",
+        "Teste: serviços",
+        "Teste: WebMCP",
+        "Teste: contratos WebMCP de serviços",
+        "Teste: PWA",
+        "Teste: contraste",
+        "Teste: SEO",
+        "Git: verificar diff"
+      ],
+      "dependsOrder": "sequence",
+      "problemMatcher": [],
+      "group": "test",
+      "detail": "Validações sem sincronização automática nem alteração intencional dos arquivos do site."
+    },
+    {
+      "label": "Validar: repositório completo",
+      "dependsOn": [
+        "Validar: conjunto local rápido",
+        "Teste: scripts Python",
+        ".NET: testar",
+        "Terraform: verificar formatação"
+      ],
+      "dependsOrder": "sequence",
+      "problemMatcher": [],
+      "group": {
+        "kind": "test",
+        "isDefault": true
+      },
+      "detail": "Executa as validações locais do site, scripts, backend .NET e formatação Terraform; não faz deploy nem altera infraestrutura."
+    }
+  ]
+}

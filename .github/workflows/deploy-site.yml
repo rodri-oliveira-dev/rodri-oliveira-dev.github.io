@@ -111,6 +111,7 @@ jobs:
   pages_deploy:
     name: Deploy GitHub Pages
     needs: [preflight, build]
+    if: ${{ !cancelled() && needs.preflight.result == 'success' && needs.build.result == 'success' }}
     runs-on: ${{ vars.RUNNER_OS || 'ubuntu-26.04' }}
     timeout-minutes: 10
     permissions:
@@ -139,23 +140,24 @@ jobs:
 
   pages_smoke:
     name: Verify published Pages site
-    needs: pages_deploy
+    needs: [preflight, pages_deploy]
+    if: ${{ !cancelled() && needs.preflight.result == 'success' && needs.pages_deploy.result == 'success' }}
     runs-on: ${{ vars.RUNNER_OS || 'ubuntu-26.04' }}
     timeout-minutes: 10
     steps:
-      - name: Check public pages and generated PDFs
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+          ref: ${{ needs.preflight.outputs.sha }}
+      - name: Check public pages, generated PDFs and discovery contracts
         env:
           PAGE_URL: ${{ needs.pages_deploy.outputs.page_url }}
-        run: |
-          set -euo pipefail
-          base="${PAGE_URL%/}"
-          for path in / /curriculo/ /en/resume/ /es/curriculo/ /curriculo/rodrigo-de-oliveira.pdf /en/resume/rodrigo-de-oliveira.pdf /es/curriculo/rodrigo-de-oliveira.pdf /.well-known/ard.json /.well-known/ai-catalog.json; do
-            curl --fail --silent --show-error --retry 8 --retry-delay 5 --retry-all-errors --max-time 20 --output /dev/null "$base$path"
-          done
+        run: python3 .github/scripts/site-only-smoke.py --base-url "$PAGE_URL"
 
   tag:
     name: Create immutable release tag
     needs: [preflight, pages_smoke]
+    if: ${{ !cancelled() && needs.preflight.result == 'success' && needs.pages_smoke.result == 'success' }}
     runs-on: ${{ vars.RUNNER_OS || 'ubuntu-26.04' }}
     timeout-minutes: 5
     permissions:
@@ -176,6 +178,7 @@ jobs:
   release:
     name: Create GitHub Release
     needs: [preflight, tag]
+    if: ${{ !cancelled() && needs.preflight.result == 'success' && needs.tag.result == 'success' }}
     runs-on: ${{ vars.RUNNER_OS || 'ubuntu-26.04' }}
     timeout-minutes: 5
     permissions:
@@ -196,6 +199,7 @@ jobs:
   indexnow:
     name: Notify search engines
     needs: release
+    if: ${{ !cancelled() && needs.release.result == 'success' }}
     permissions:
       contents: read
     uses: ./.github/workflows/indexnow.yml
@@ -203,6 +207,7 @@ jobs:
   web_push_dry_run:
     name: Verify publication evidence (Web Push dry-run only)
     needs: [preflight, release]
+    if: ${{ !cancelled() && needs.preflight.result == 'success' && needs.release.result == 'success' }}
     runs-on: ${{ vars.RUNNER_OS || 'ubuntu-26.04' }}
     timeout-minutes: 5
     permissions:
@@ -220,3 +225,29 @@ jobs:
         run: |
           python3 .github/scripts/web-push-release.py evidence --repo "$GITHUB_REPOSITORY" --expected-sha "$REVISION" --mode dry-run --output "$RUNNER_TEMP/publication-evidence.json" --summary "$RUNNER_TEMP/web-push-summary.md"
           cat "$RUNNER_TEMP/web-push-summary.md" >> "$GITHUB_STEP_SUMMARY"
+
+  release_result:
+    name: Verify complete site-only release
+    needs: [preflight, release_approval, build, pages_deploy, pages_smoke, tag, release, indexnow, web_push_dry_run]
+    if: ${{ always() }}
+    runs-on: ${{ vars.RUNNER_OS || 'ubuntu-26.04' }}
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    env:
+      PREFLIGHT_RESULT: ${{ needs.preflight.result }}
+      APPROVAL_RESULT: ${{ needs.release_approval.result }}
+      BUILD_RESULT: ${{ needs.build.result }}
+      PAGES_DEPLOY_RESULT: ${{ needs.pages_deploy.result }}
+      PAGES_SMOKE_RESULT: ${{ needs.pages_smoke.result }}
+      TAG_RESULT: ${{ needs.tag.result }}
+      RELEASE_RESULT: ${{ needs.release.result }}
+      INDEXNOW_RESULT: ${{ needs.indexnow.result }}
+      WEB_PUSH_DRY_RUN_RESULT: ${{ needs.web_push_dry_run.result }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+      - name: Reject incomplete site-only release
+        run: python3 .github/scripts/site-only-release.py result

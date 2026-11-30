@@ -1,0 +1,25 @@
+<Project>
+  <PropertyGroup>
+    <IsNotificationsRepositoryProject Condition="'$(MSBuildProjectName)' == 'Notifications.Functions' or
+      '$(MSBuildProjectName)' == 'Notifications.Orchestration' or
+      '$(MSBuildProjectName)' == 'Notifications.Functions.Tests'">true</IsNotificationsRepositoryProject>
+  </PropertyGroup>
+
+  <Target Name="ValidateNotificationsRepositoryConfiguration"
+          BeforeTargets="CollectPackageReferences"
+          Condition="'$(IsNotificationsRepositoryProject)' == 'true'">
+    <ItemGroup>
+      <PackageReferenceWithInlineVersion
+        Include="@(PackageReference)"
+        Condition="'%(PackageReference.Version)' != '' and
+          '%(PackageReference.DefiningProjectFullPath)' == '$(MSBuildProjectFullPath)'" />
+    </ItemGroup>
+
+    <Error Condition="'$(TargetFramework)' != '' and '$(TargetFramework)' != 'net10.0'"
+           Text="$(MSBuildProjectName) deve usar net10.0; encontrado: $(TargetFramework)." />
+    <Error Condition="'$(ManagePackageVersionsCentrally)' != 'true'"
+           Text="$(MSBuildProjectName) deve usar o Directory.Packages.props central." />
+    <Error Condition="'@(PackageReferenceWithInlineVersion)' != ''"
+           Text="Remova versões inline de PackageReference em $(MSBuildProjectName): @(PackageReferenceWithInlineVersion, ', '). Centralize-as em Directory.Packages.props." />
+  </Target>
+</Project>

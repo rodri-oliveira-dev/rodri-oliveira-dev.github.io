@@ -1,0 +1,16 @@
+{
+  "recommendations": [
+    "streetsidesoftware.code-spell-checker",
+    "streetsidesoftware.code-spell-checker-portuguese",
+    "streetsidesoftware.code-spell-checker-spanish",
+    "redhat.vscode-yaml",
+    "ms-python.python",
+    "DavidAnson.vscode-markdownlint",
+    "GitHub.vscode-github-actions",
+    "ms-dotnettools.csdevkit",
+    "ms-azuretools.vscode-azurefunctions",
+    "hashicorp.terraform",
+    "SonarSource.sonarlint-vscode",
+    "timonwong.shellcheck"
+  ]
+}
