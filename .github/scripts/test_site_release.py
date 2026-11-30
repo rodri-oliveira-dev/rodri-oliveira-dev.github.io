@@ -278,13 +278,65 @@ class SiteOnlyReleaseTests(unittest.TestCase):
     def test_path_allowlist_blocks_unknown_and_backend_changes(self):
         for path in ("index.html", "assets/contact/contact.vcf", ".well-known/ai-catalog.json",
                      ".github/scripts/generate-vcards.cjs", ".github/workflows/deploy-site.yml",
-                     "docs/adr/0012.md"):
+                     ".github/workflows/pwa.yml", ".github/scripts/test-pwa-browser.cjs",
+                     "notificacoes/index.html", "assets/css/web-push.css", "docs/adr/0012.md"):
             self.assertTrue(site_only.allowed_path(path), path)
         for path in ("backend/notifications-functions/Program.cs", "infra/terraform/main.tf",
                      ".github/workflows/deploy-pages.yml", ".github/scripts/function-release.py",
                      ".github/scripts/verify-runtime-iam.py", "global.json",
-                     "assets/js/web-push-platform.mjs", "sw.js"):
+                     "assets/js/web-push-platform.mjs", "assets/js/web-push-new-module.mjs",
+                     "docs/contracts/web-push/new-contract.json", "sw.js", "unknown.txt"):
             self.assertFalse(site_only.allowed_path(path), path)
+
+    def test_site_workflow_preserves_common_build_and_action_versions(self):
+        full = (WORKFLOWS / "deploy-pages.yml").read_text(encoding="utf-8")
+        site = (WORKFLOWS / "deploy-site.yml").read_text(encoding="utf-8")
+        common_actions = (
+            "actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09",
+            "actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1",
+            "actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d",
+            "actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9",
+            "actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346",
+        )
+        build_contract = (
+            "node-version: 24",
+            "playwright@1.65.0",
+            "node .github/scripts/generate-resume-pdf.mjs",
+            "python3 .github/scripts/test_resume_pdf_order.py",
+            'python3 .github/scripts/assemble-site.py . "$RUNNER_TEMP/pages-site"',
+            "include-hidden-files: true",
+        )
+        for marker in common_actions + build_contract:
+            self.assertIn(marker, full)
+            self.assertIn(marker, site)
+
+    def test_site_publication_order_and_consolidated_result_are_fail_closed(self):
+        workflow = (WORKFLOWS / "deploy-site.yml").read_text(encoding="utf-8")
+        jobs = ("preflight", "release_approval", "build", "pages_deploy", "pages_smoke",
+                "tag", "release", "indexnow", "web_push_dry_run", "release_result")
+        positions = [workflow.index(f"\n  {job}:\n") for job in jobs]
+        self.assertEqual(positions, sorted(positions))
+        blocks = dict(re.findall(r"(?ms)^  ([a-z_]+):\n(.*?)(?=^  [a-z_]+:\n|\Z)", workflow))
+        result = blocks["release_result"]
+        self.assertIn("if: ${{ always() }}", result)
+        self.assertIn("indexnow", result)
+        self.assertIn("web_push_dry_run", result)
+        self.assertIn("site-only-release.py result", result)
+        for required in ("PREFLIGHT_RESULT", "APPROVAL_RESULT", "BUILD_RESULT",
+                         "PAGES_DEPLOY_RESULT", "PAGES_SMOKE_RESULT", "TAG_RESULT",
+                         "RELEASE_RESULT", "INDEXNOW_RESULT", "WEB_PUSH_DRY_RUN_RESULT"):
+            self.assertIn(required, result)
+
+    def test_site_smoke_covers_published_contracts_without_mutating_web_push(self):
+        workflow = (WORKFLOWS / "deploy-site.yml").read_text(encoding="utf-8")
+        smoke = Path(__file__).with_name("site-only-smoke.py").read_text(encoding="utf-8")
+        self.assertIn("site-only-smoke.py --base-url", workflow)
+        for path in ("/notificacoes/", "/privacidade-web-push/", "/site.webmanifest",
+                     "/sw.js", "/.well-known/ard.json", "/.well-known/ai-catalog.json",
+                     "/.well-known/poppy.json", "/.well-known/agent-skills/index.json"):
+            self.assertIn(path, smoke)
+        self.assertNotIn('method="POST"', smoke)
+        self.assertNotIn("subscriptions", smoke)
 
     def test_successful_full_release_requires_backend_and_smoke_evidence(self):
         run, jobs = self.full_evidence()
@@ -328,6 +380,18 @@ class SiteOnlyReleaseTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "baseline changed"):
                 site_only.recheck("owner/repo", "b" * 40)
 
+    def test_consolidated_result_rejects_failures_skips_and_cancellations(self):
+        successful = {name: "success" for name in site_only.REQUIRED_RESULT_ENV}
+        with patch.dict(site_only.os.environ, successful, clear=False):
+            site_only.validate_result("owner/repo", "a" * 40)
+        for conclusion in ("failure", "skipped", "cancelled"):
+            results = {**successful, "INDEXNOW_RESULT": conclusion}
+            with self.subTest(conclusion=conclusion), patch.dict(
+                site_only.os.environ, results, clear=False
+            ):
+                with self.assertRaisesRegex(RuntimeError, "INDEXNOW_RESULT"):
+                    site_only.validate_result("owner/repo", "a" * 40)
+
     def test_metadata_rejects_superseded_pages_revision(self):
         with patch.dict(site_only.os.environ, {"GITHUB_REF": "refs/heads/main"}), patch.object(
             site_only.release, "command", return_value="a" * 40
@@ -354,6 +418,8 @@ class SiteOnlyReleaseTests(unittest.TestCase):
         self.assertIn("needs: [preflight, pages_smoke]", workflow)
         self.assertIn("--mode dry-run", workflow)
         self.assertNotIn("ENQUEUE", workflow)
+        self.assertNotIn("AZURE_", workflow)
+        self.assertNotIn("ARM_", workflow)
 
 
 if __name__ == "__main__":

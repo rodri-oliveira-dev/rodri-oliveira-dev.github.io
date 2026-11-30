@@ -30,7 +30,7 @@ FULL_JOBS = {
 }
 PUBLIC_PREFIXES = (
     ".well-known/", "assets/", "case-studies/", "curriculo/", "en/", "es/",
-    "newsletter/", "pt-br/", "servicos/", "privacidade-web-push/", "docs/",
+    "newsletter/", "notificacoes/", "pt-br/", "servicos/", "privacidade-web-push/", "docs/",
 )
 SITE_FILES = {
     ".nojekyll", "1e7dfc65bd806e29edef5985f15cdb79.txt", "BingSiteAuth.xml",
@@ -39,12 +39,29 @@ SITE_FILES = {
     "README.es.md", "ACCESSIBILITY.md",
     ".github/agent-readiness.json", ".github/AUTOMATION.md",
     ".github/workflows/deploy-site.yml",
-    ".github/scripts/site-only-release.py", ".github/scripts/test_site_release.py",
+    ".github/workflows/accessibility.yml", ".github/workflows/lighthouse.yml",
+    ".github/workflows/pwa.yml", ".github/workflows/seo-validation.yml",
+    ".github/workflows/site-validation.yml",
+    ".github/scripts/site-only-release.py", ".github/scripts/site-only-smoke.py",
+    ".github/scripts/test_site_only_smoke.py", ".github/scripts/test_site_release.py",
     ".github/scripts/generate-vcards.cjs", ".github/scripts/test-site-i18n.cjs",
     ".github/scripts/sync-agent-readiness.py", ".github/scripts/test_agent_readiness.py",
     ".github/scripts/test_assemble_site.py", ".github/scripts/assemble-site.py",
     ".github/scripts/generate-resume-pdf.mjs", ".github/scripts/test_resume_pdf_order.py",
     ".github/scripts/sync-seo.py", ".github/scripts/test_sync_seo.py",
+    ".github/scripts/test-pwa.cjs", ".github/scripts/test-pwa-browser.cjs",
+    ".github/scripts/test-pwa-web-push.mjs", ".github/scripts/test-browser-product.cjs",
+    ".github/scripts/test-accessibility-adaptations.cjs",
+    ".github/scripts/test-contrast-preference.cjs", ".github/scripts/test-responsive.cjs",
+    ".github/scripts/test-select-accessibility-impact.cjs",
+    ".github/scripts/test-select-lighthouse-pages.mjs", ".github/scripts/test-services.cjs",
+    ".github/scripts/test-webmcp.mjs", ".github/scripts/test-webmcp-services.mjs",
+    ".github/scripts/check-contrast.mjs", ".github/scripts/product-coverage.sh",
+    ".github/scripts/select-accessibility-impact.cjs",
+    ".github/scripts/select-lighthouse-pages.cjs", ".github/scripts/serve-test-site.py",
+    ".github/scripts/prepare-web-push-manual-fixture.py",
+    ".github/scripts/fixtures/web-push-manual.html",
+    ".github/scripts/fixtures/web-push-manual.mjs",
     ".github/scripts/render-newsletter.py", ".github/scripts/generate-newsletter-feed.py",
     ".github/scripts/sync-devto-articles.py", ".github/scripts/sync-hashnode-articles.py",
     ".github/scripts/test_sync_devto_articles.py", ".github/scripts/test_sync_hashnode_articles.py",
@@ -52,6 +69,11 @@ SITE_FILES = {
 # Changes in these browser-side integration contracts also require a full release.
 PROTECTED_PREFIXES = ("assets/js/web-push", "docs/contracts/web-push")
 PROTECTED_FILES = {"sw.js"}
+REQUIRED_RESULT_ENV = (
+    "PREFLIGHT_RESULT", "APPROVAL_RESULT", "BUILD_RESULT", "PAGES_DEPLOY_RESULT",
+    "PAGES_SMOKE_RESULT", "TAG_RESULT", "RELEASE_RESULT", "INDEXNOW_RESULT",
+    "WEB_PUSH_DRY_RUN_RESULT",
+)
 
 
 def allowed_path(path):
@@ -156,7 +178,15 @@ def publish(repo, sha):
     release.publish_release(repo, sha)
 
 
+def validate_result(_repo, _sha):
+    incomplete = [name for name in REQUIRED_RESULT_ENV if os.environ.get(name) != "success"]
+    if incomplete:
+        raise RuntimeError("Incomplete site-only release jobs: " + ", ".join(incomplete))
+    print("Complete site-only release verified")
+
+
 if __name__ == "__main__":
-    {"plan": plan, "recheck": recheck, "tag": tag, "release": publish}[sys.argv[1]](
+    {"plan": plan, "recheck": recheck, "tag": tag, "release": publish,
+     "result": validate_result}[sys.argv[1]](
         os.environ["GITHUB_REPOSITORY"], os.environ["GITHUB_SHA"]
     )
