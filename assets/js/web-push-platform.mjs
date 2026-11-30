@@ -78,8 +78,13 @@ export class WebPushBrowserGateway {
   }
 }
 
-const parseJsonSafely = async (response) => {
-  try { return await response.json(); } catch { return null; }
+const parseJsonSafely = async (response, { propagateTransportFailure = false } = {}) => {
+  try {
+    return await response.json();
+  } catch (error) {
+    if (propagateTransportFailure && !(error instanceof SyntaxError)) throw error;
+    return null;
+  }
 };
 
 const exactRegistrationResponse = (data) => data &&
@@ -150,16 +155,26 @@ export class WebPushApiClient {
           referrerPolicy: "no-referrer",
           signal: controller.signal,
         });
+      } catch (error) {
+        throw new WebPushApiError(
+          controller.signal.aborted || error?.name === "AbortError"
+            ? "configuration-timeout"
+            : "configuration-network",
+          { transient: true },
+        );
+      }
+      if (response.status !== 200) {
+        const transient = response.status === 408 || response.status === 429 || response.status >= 500;
+        throw new WebPushApiError(transient ? "configuration-temporary" : "configuration-rejected", { transient });
+      }
+      let data;
+      try {
+        data = await parseJsonSafely(response, { propagateTransportFailure: true });
       } catch {
         throw new WebPushApiError(
           controller.signal.aborted ? "configuration-timeout" : "configuration-network",
           { transient: true },
         );
-      }
-      const data = response.status === 200 ? await parseJsonSafely(response) : null;
-      if (response.status !== 200) {
-        const transient = response.status === 408 || response.status === 429 || response.status >= 500;
-        throw new WebPushApiError(transient ? "configuration-temporary" : "configuration-rejected", { transient });
       }
       if (!exactPublicConfiguration(data)) {
         throw new WebPushApiError("configuration-invalid");

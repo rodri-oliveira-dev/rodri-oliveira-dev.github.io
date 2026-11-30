@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { STATES, WebPushLifecycle, validConfig } from "../../assets/js/web-push-lifecycle.mjs";
 import { WebPushApiClient, WebPushApiError, WebPushBrowserGateway, WebPushStorage, base64UrlToUint8Array, detectWebPushCapabilities, exactPublicConfiguration } from "../../assets/js/web-push-platform.mjs";
 import { WebPushView } from "../../assets/js/web-push-view.mjs";
-import { createWebPushBootstrap } from "../../assets/js/web-push.mjs";
+import { createWebPushBootstrap } from "../../assets/js/web-push-bootstrap.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const read = (relativePath) => fs.readFileSync(path.join(ROOT, relativePath), "utf8");
@@ -393,7 +393,7 @@ test("VAPID conversion validates bounded base64url input", () => {
 
 test("frontend implementation contains no logging, subscription route, or VAPID key literals", () => {
   const sources = [
-    "assets/js/web-push-config.mjs", "assets/js/web-push-lifecycle.mjs",
+    "assets/js/web-push-bootstrap.mjs", "assets/js/web-push-config.mjs", "assets/js/web-push-lifecycle.mjs",
     "assets/js/web-push-platform.mjs", "assets/js/web-push-view.mjs", "assets/js/web-push.mjs",
   ].map(read).join("\n");
   assert.doesNotMatch(sources, /console\.|sendBeacon|analytics|telemetry/i);
@@ -450,6 +450,31 @@ test("API client preserves the browser receiver for injected native dependencies
     ["fetch", "https://api.fixture.invalid/api/web-push/config"],
     ["clearTimeout", 17],
   ]);
+});
+
+test("configuration body timeout remains transient while malformed JSON fails closed", async () => {
+  let abortTimeout;
+  let rejectBody;
+  const body = new Promise((resolve, reject) => { rejectBody = reject; });
+  const timedOut = new WebPushApiClient({
+    baseUrl: CONFIG.apiBaseUrl,
+    fetchLike: async () => ({ status: 200, json: () => body }),
+    setTimeoutLike: (callback) => { abortTimeout = callback; return 31; },
+    clearTimeoutLike: () => {},
+  });
+  const configuration = timedOut.getPublicConfiguration();
+  await new Promise((resolve) => setImmediate(resolve));
+  abortTimeout();
+  rejectBody(new DOMException("aborted", "AbortError"));
+  await assert.rejects(configuration, (error) =>
+    error instanceof WebPushApiError && error.code === "configuration-timeout" && error.transient === true);
+
+  const malformed = new WebPushApiClient({
+    baseUrl: CONFIG.apiBaseUrl,
+    fetchLike: async () => ({ status: 200, json: async () => { throw new SyntaxError("malformed"); } }),
+  });
+  await assert.rejects(malformed.getPublicConfiguration(), (error) =>
+    error instanceof WebPushApiError && error.code === "configuration-invalid" && error.transient === false);
 });
 
 test("bootstrap applies the verified remote gate once and reuses the lifecycle", async () => {

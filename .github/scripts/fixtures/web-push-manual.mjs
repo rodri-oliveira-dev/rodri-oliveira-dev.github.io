@@ -1,6 +1,6 @@
 import { WebPushLifecycle } from "/assets/js/web-push-lifecycle.mjs";
 import { WebPushView } from "/assets/js/web-push-view.mjs";
-import { createWebPushBootstrap } from "/assets/js/web-push.mjs";
+import { createWebPushBootstrap } from "/assets/js/web-push-bootstrap.mjs";
 
 const scenarioSelect = document.querySelector("#fixture-scenario");
 const scenario = new URL(location.href).searchParams.get("scenario") || "inactive";

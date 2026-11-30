@@ -172,6 +172,13 @@ const restartServer = async () => {
       await page.locator("[data-web-push-cancel]").click();
       await page.waitForFunction(() => document.querySelector("[data-web-push]")?.dataset.state === "cancel-pending-remote");
 
+      await openScenario("recovery-required");
+      await page.waitForFunction(() => document.querySelector("[data-web-push]")?.dataset.state === "recovery-required");
+      await page.locator("[data-web-push-recovery-id]").fill("sub_" + "R".repeat(43));
+      await page.locator("[data-web-push-recovery-capability]").fill("S".repeat(43));
+      await page.locator("[data-web-push-recover]").click();
+      await page.waitForFunction(() => document.querySelector("[data-web-push]")?.dataset.state === "inactive");
+
       await openScenario("configuration-recovery");
       await page.waitForFunction(() => document.querySelector("[data-web-push]")?.dataset.state === "inactive");
       assert.equal(configurationAttempts, 2, "one bounded retry must recover a transient configuration failure");
