@@ -1,6 +1,6 @@
 import { WEB_PUSH_CONFIG } from "./web-push-config.mjs";
 import { WebPushLifecycle } from "./web-push-lifecycle.mjs";
-import { WebPushApiClient, WebPushBrowserGateway, WebPushStorage } from "./web-push-platform.mjs";
+import { WebPushApiClient, WebPushApiError, WebPushBrowserGateway, WebPushStorage } from "./web-push-platform.mjs";
 import { WebPushView } from "./web-push-view.mjs";
 
 export const createWebPushBootstrap = ({
@@ -11,6 +11,8 @@ export const createWebPushBootstrap = ({
   createStorage = () => new WebPushStorage(),
   createView = (config) => new WebPushView(root, { config }),
   createLifecycle = (dependencies) => new WebPushLifecycle(dependencies),
+  wait = (delay) => new Promise((resolve) => globalThis.setTimeout(resolve, delay)),
+  configurationRetryDelays = [750],
 }) => {
   const disabledApi = Object.freeze({
     register: async () => { throw new Error("Web Push is disabled"); },
@@ -18,37 +20,71 @@ export const createWebPushBootstrap = ({
   });
   let lifecycle;
   let starting;
+  let view;
 
-  return async () => {
-    if (!lifecycle) {
+  const readPublicConfiguration = async (api) => {
+    for (let attempt = 0; ; attempt += 1) {
+      try {
+        return await api.getPublicConfiguration();
+      } catch (error) {
+        const delay = configurationRetryDelays[attempt];
+        if (!(error instanceof WebPushApiError) || !error.transient || delay === undefined) throw error;
+        await wait(delay);
+      }
+    }
+  };
+
+  const safeDiagnostics = new Set([
+    "configuration-invalid",
+    "configuration-network",
+    "configuration-rejected",
+    "configuration-temporary",
+    "configuration-timeout",
+  ]);
+  const safeDiagnostic = (error) => error instanceof WebPushApiError && safeDiagnostics.has(error.code)
+    ? error.code
+    : "configuration-unavailable";
+
+  const bootstrap = async () => {
+    if (!lifecycle || lifecycle.config?.availability === "unreachable") {
       starting ??= (async () => {
-        let config = Object.freeze({ ...baseConfig, availability: "unreachable" });
+        let config;
         let api = disabledApi;
         try {
           api = createApi(baseConfig.apiBaseUrl);
-          const remote = await api.getPublicConfiguration();
+          const remote = await readPublicConfiguration(api);
           config = Object.freeze({
             ...baseConfig,
             ...remote,
             availability: remote.enabled ? "available" : "disabled",
+            availabilityDiagnostic: remote.enabled ? "available" : "remote-disabled",
           });
-        } catch {
+        } catch (error) {
+          config = Object.freeze({
+            ...baseConfig,
+            availability: "unreachable",
+            availabilityDiagnostic: safeDiagnostic(error),
+          });
           api = disabledApi;
         }
+        view ??= createView(config);
+        view.configure?.(config);
         lifecycle = createLifecycle({
           config,
           browser: createBrowser(),
           api: config.enabled ? api : disabledApi,
           storage: createStorage(),
-          view: createView(config),
+          view,
+          retryAvailability: bootstrap,
         });
       })().finally(() => {
-        if (!lifecycle) starting = undefined;
+        starting = undefined;
       });
       await starting;
     }
     await lifecycle.initialize();
   };
+  return bootstrap;
 };
 
 const root = globalThis.document?.querySelector("[data-web-push]");

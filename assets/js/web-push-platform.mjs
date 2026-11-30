@@ -98,36 +98,71 @@ const exactPublicConfiguration = (data) => {
     /^[A-Za-z0-9_-]{87}$/.test(data.vapidPublicKey);
 };
 
+export class WebPushApiError extends Error {
+  constructor(code, { transient = false } = {}) {
+    super("Web Push request failed");
+    this.name = "WebPushApiError";
+    this.code = code;
+    this.transient = transient;
+  }
+}
+
+const globalInvocation = (dependency, label) => {
+  if (typeof dependency !== "function") throw new TypeError(`Invalid ${label} dependency`);
+  return (...args) => Reflect.apply(dependency, globalThis, args);
+};
+
 export class WebPushApiClient {
-  constructor({ baseUrl, fetchLike = fetch, timeoutMs = 8000, AbortControllerLike = AbortController, setTimeoutLike = setTimeout, clearTimeoutLike = clearTimeout }) {
+  constructor({
+    baseUrl,
+    fetchLike = globalThis.fetch,
+    timeoutMs = 8000,
+    AbortControllerLike = globalThis.AbortController,
+    setTimeoutLike = globalThis.setTimeout,
+    clearTimeoutLike = globalThis.clearTimeout,
+  }) {
     const parsed = new URL(baseUrl);
     if (parsed.protocol !== "https:" || parsed.username || parsed.password || parsed.search || parsed.hash) {
       throw new Error("Invalid Web Push API configuration");
     }
     this.endpoint = new URL("subscriptions", parsed.href.endsWith("/") ? parsed : parsed.href + "/").href;
     this.configurationEndpoint = new URL("web-push/config", parsed.href.endsWith("/") ? parsed : parsed.href + "/").href;
-    this.fetch = fetchLike;
+    // Browser-native functions require Window/WorkerGlobalScope as their receiver.
+    // Wrapping them also keeps dependency injection available to unit tests.
+    this.fetch = globalInvocation(fetchLike, "fetch");
     this.timeoutMs = timeoutMs;
     this.AbortController = AbortControllerLike;
-    this.setTimeout = setTimeoutLike;
-    this.clearTimeout = clearTimeoutLike;
+    this.setTimeout = globalInvocation(setTimeoutLike, "setTimeout");
+    this.clearTimeout = globalInvocation(clearTimeoutLike, "clearTimeout");
   }
 
   async getPublicConfiguration() {
     const controller = new this.AbortController();
     const timeout = this.setTimeout(() => controller.abort(), this.timeoutMs);
     try {
-      const response = await this.fetch(this.configurationEndpoint, {
-        method: "GET",
-        credentials: "omit",
-        cache: "no-store",
-        redirect: "error",
-        referrerPolicy: "no-referrer",
-        signal: controller.signal,
-      });
+      let response;
+      try {
+        response = await this.fetch(this.configurationEndpoint, {
+          method: "GET",
+          credentials: "omit",
+          cache: "no-store",
+          redirect: "error",
+          referrerPolicy: "no-referrer",
+          signal: controller.signal,
+        });
+      } catch {
+        throw new WebPushApiError(
+          controller.signal.aborted ? "configuration-timeout" : "configuration-network",
+          { transient: true },
+        );
+      }
       const data = response.status === 200 ? await parseJsonSafely(response) : null;
-      if (response.status !== 200 || !exactPublicConfiguration(data)) {
-        throw new Error("Invalid Web Push public configuration");
+      if (response.status !== 200) {
+        const transient = response.status === 408 || response.status === 429 || response.status >= 500;
+        throw new WebPushApiError(transient ? "configuration-temporary" : "configuration-rejected", { transient });
+      }
+      if (!exactPublicConfiguration(data)) {
+        throw new WebPushApiError("configuration-invalid");
       }
       return Object.freeze(data);
     } finally {

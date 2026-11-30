@@ -4,7 +4,7 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { STATES, WebPushLifecycle, validConfig } from "../../assets/js/web-push-lifecycle.mjs";
-import { WebPushApiClient, WebPushBrowserGateway, WebPushStorage, base64UrlToUint8Array, detectWebPushCapabilities, exactPublicConfiguration } from "../../assets/js/web-push-platform.mjs";
+import { WebPushApiClient, WebPushApiError, WebPushBrowserGateway, WebPushStorage, base64UrlToUint8Array, detectWebPushCapabilities, exactPublicConfiguration } from "../../assets/js/web-push-platform.mjs";
 import { WebPushView } from "../../assets/js/web-push-view.mjs";
 import { createWebPushBootstrap } from "../../assets/js/web-push.mjs";
 
@@ -421,6 +421,37 @@ test("public configuration accepts only the exact fail-closed contract", async (
   assert.equal(requests[0].options.credentials, "omit");
 });
 
+test("API client preserves the browser receiver for injected native dependencies", async () => {
+  const calls = [];
+  const fetchLike = function (url) {
+    assert.equal(this, globalThis);
+    calls.push(["fetch", url]);
+    return Promise.resolve({ status: 200, json: async () => ({ enabled: false }) });
+  };
+  const setTimeoutLike = function () {
+    assert.equal(this, globalThis);
+    calls.push(["setTimeout"]);
+    return 17;
+  };
+  const clearTimeoutLike = function (timer) {
+    assert.equal(this, globalThis);
+    calls.push(["clearTimeout", timer]);
+  };
+  const client = new WebPushApiClient({
+    baseUrl: CONFIG.apiBaseUrl,
+    fetchLike,
+    setTimeoutLike,
+    clearTimeoutLike,
+  });
+
+  assert.deepEqual(await client.getPublicConfiguration(), { enabled: false });
+  assert.deepEqual(calls, [
+    ["setTimeout"],
+    ["fetch", "https://api.fixture.invalid/api/web-push/config"],
+    ["clearTimeout", 17],
+  ]);
+});
+
 test("bootstrap applies the verified remote gate once and reuses the lifecycle", async () => {
   const remoteApi = { getPublicConfiguration: async () => ({ enabled: true, vapidPublicKey: CONFIG.vapidPublicKey }) };
   const initializeCalls = [];
@@ -471,6 +502,71 @@ test("bootstrap fails closed when public configuration cannot be verified", asyn
   assert.equal(dependencies.config.availability, "unreachable");
   await assert.rejects(dependencies.api.register(), /disabled/);
   await assert.rejects(dependencies.api.revoke(), /disabled/);
+});
+
+test("bootstrap performs one bounded retry for transient configuration failures", async () => {
+  let attempts = 0;
+  const waits = [];
+  let dependencies;
+  const bootstrap = createWebPushBootstrap({
+    root: {},
+    baseConfig: { ...CONFIG, enabled: false, vapidPublicKey: null },
+    createApi: () => ({
+      getPublicConfiguration: async () => {
+        attempts += 1;
+        if (attempts === 1) throw new WebPushApiError("configuration-temporary", { transient: true });
+        return { enabled: true, vapidPublicKey: CONFIG.vapidPublicKey };
+      },
+    }),
+    createBrowser: () => ({}),
+    createStorage: () => ({}),
+    createView: () => ({}),
+    createLifecycle: (value) => {
+      dependencies = value;
+      return { config: value.config, initialize: async () => {} };
+    },
+    wait: async (delay) => waits.push(delay),
+    configurationRetryDelays: [25],
+  });
+
+  await bootstrap();
+
+  assert.equal(attempts, 2);
+  assert.deepEqual(waits, [25]);
+  assert.equal(dependencies.config.availability, "available");
+});
+
+test("failed availability remains fail-closed and supports a controlled manual retry", async () => {
+  let unavailable = true;
+  let latestDependencies;
+  const configurations = [];
+  const view = { bind() {}, render() {}, configure: (config) => configurations.push(config) };
+  const bootstrap = createWebPushBootstrap({
+    root: {},
+    baseConfig: { ...CONFIG, enabled: false, vapidPublicKey: null },
+    createApi: () => ({
+      getPublicConfiguration: async () => {
+        if (unavailable) throw new WebPushApiError("configuration-network", { transient: true });
+        return { enabled: true, vapidPublicKey: CONFIG.vapidPublicKey };
+      },
+    }),
+    createBrowser: () => ({}),
+    createStorage: () => ({}),
+    createView: () => view,
+    createLifecycle: (value) => {
+      latestDependencies = value;
+      return { config: value.config, initialize: async () => {} };
+    },
+    configurationRetryDelays: [],
+  });
+
+  await bootstrap();
+  assert.equal(latestDependencies.config.availability, "unreachable");
+  assert.equal(latestDependencies.config.availabilityDiagnostic, "configuration-network");
+  unavailable = false;
+  await latestDependencies.retryAvailability();
+  assert.equal(latestDependencies.config.availability, "available");
+  assert.deepEqual(configurations.map((config) => config.availability), ["unreachable", "available"]);
 });
 
 test("concurrent bootstrap calls share one pending lifecycle creation", async () => {
@@ -578,6 +674,7 @@ test("view explains a failed availability check without exposing activation cont
   view.render({ name: STATES.DISABLED });
   assert.match(fixture.elements.get("[data-web-push-status]").textContent, /temporariamente indisponível/);
   assert.equal(fixture.elements.get("[data-web-push-activate]").hidden, true);
+  assert.equal(fixture.elements.get("[data-web-push-retry]").hidden, false);
 });
 
 test("view exports the one-time recovery bundle without logging or navigation", () => {

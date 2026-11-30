@@ -45,7 +45,14 @@ export class WebPushView {
     this.recoveryId = root.querySelector("[data-web-push-recovery-id]");
     this.recoveryCapability = root.querySelector("[data-web-push-recovery-capability]");
     this.recoveryButton = root.querySelector("[data-web-push-recover]");
+    this.bound = false;
+    this.actions = null;
+    this.configure(config);
+  }
+
+  configure(config = {}) {
     this.availability = config.availability;
+    this.root.dataset.availability = config.availabilityDiagnostic || config.availability || "unknown";
     if (config.enabled === true && typeof config.consentText === "string" && typeof config.privacyNoticeUrl === "string") {
       this.consentText.textContent = config.consentText;
       this.privacyLink.href = config.privacyNoticeUrl;
@@ -54,11 +61,14 @@ export class WebPushView {
   }
 
   bind(actions) {
-    this.activateButton?.addEventListener("click", () => actions.activate(this.consentInput.checked === true));
-    this.cancelButton?.addEventListener("click", () => actions.cancel());
-    this.copyIdButton?.addEventListener("click", () => actions.copySubscriptionId());
-    this.retryButton?.addEventListener("click", () => actions.retry());
-    this.exportButton?.addEventListener("click", () => actions.exportRecovery());
+    this.actions = actions;
+    if (this.bound) return;
+    this.bound = true;
+    this.activateButton?.addEventListener("click", () => this.actions.activate(this.consentInput.checked === true));
+    this.cancelButton?.addEventListener("click", () => this.actions.cancel());
+    this.copyIdButton?.addEventListener("click", () => this.actions.copySubscriptionId());
+    this.retryButton?.addEventListener("click", () => this.actions.retry());
+    this.exportButton?.addEventListener("click", () => this.actions.exportRecovery());
     this.recoveryButton?.addEventListener("click", () => {
       const bundle = {
         subscriptionId: this.recoveryId.value.trim(),
@@ -66,7 +76,7 @@ export class WebPushView {
       };
       this.recoveryId.value = "";
       this.recoveryCapability.value = "";
-      actions.recover(bundle);
+      this.actions.recover(bundle);
     });
     this.consentInput?.addEventListener("change", () => {
       this.activateButton.disabled = !this.consentInput.checked;
@@ -105,7 +115,8 @@ export class WebPushView {
       if (this.copyValue) this.copyValue.value = "";
       if (this.copyFeedback) this.copyFeedback.textContent = "";
     }
-    this.retryButton.hidden = !["cancel-pending-remote", "cancel-pending-local", "error"].includes(state.name);
+    this.retryButton.hidden = !(state.name === "disabled" && this.availability === "unreachable") &&
+      !["cancel-pending-remote", "cancel-pending-local", "error"].includes(state.name);
     this.exportButton.hidden = !recoveryAvailable;
     this.recovery.hidden = !["inactive", "recovery-required"].includes(state.name);
     const expiration = this.root.querySelector("[data-web-push-expiration]");

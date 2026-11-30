@@ -59,6 +59,63 @@ const restartServer = async () => {
     const context = await browser.newContext({ serviceWorkers: "allow" });
     try {
       const page = await context.newPage();
+      const pageErrors = [];
+      let activeScenario = "inactive";
+      let configurationAttempts = 0;
+      const transportRequests = [];
+      page.on("pageerror", (error) => pageErrors.push(error.message));
+      await page.route("https://api.fixture.invalid/**", async (route) => {
+        const request = route.request();
+        const url = new URL(request.url());
+        transportRequests.push({ method: request.method(), pathname: url.pathname, body: request.postData() });
+        const headers = {
+          "access-control-allow-origin": "*",
+          "access-control-allow-headers": "content-type",
+          "access-control-allow-methods": "GET,POST,DELETE,OPTIONS",
+          "content-type": "application/json",
+        };
+        if (request.method() === "OPTIONS") {
+          await route.fulfill({ status: 204, headers, body: "" });
+          return;
+        }
+        if (url.pathname === "/web-push/config") {
+          configurationAttempts += 1;
+          const temporaryFailure = activeScenario === "configuration-recovery" && configurationAttempts === 1;
+          await route.fulfill({
+            status: temporaryFailure ? 503 : 200,
+            headers,
+            body: JSON.stringify(temporaryFailure
+              ? { error: "temporary" }
+              : { enabled: true, vapidPublicKey: "B".repeat(87) }),
+          });
+          return;
+        }
+        if (url.pathname === "/subscriptions" && request.method() === "POST") {
+          await route.fulfill({
+            status: activeScenario === "activation-error" ? 503 : 201,
+            headers,
+            body: JSON.stringify({
+              subscriptionId: "sub_" + "A".repeat(43),
+              cancellationCapability: "B".repeat(43),
+              recoveryCapability: "C".repeat(43),
+              expiresAtUtc: "2099-11-27T12:00:00Z",
+            }),
+          });
+          return;
+        }
+        if (url.pathname === "/subscriptions" && request.method() === "DELETE") {
+          await route.fulfill({ status: activeScenario === "backend-unavailable" ? 503 : 202, headers, body: "{}" });
+          return;
+        }
+        await route.abort();
+      });
+      await page.route("https://func-portpush-dev-1350159615.azurewebsites.net/**", async (route) => {
+        await route.fulfill({
+          status: 200,
+          headers: { "access-control-allow-origin": "*", "content-type": "application/json" },
+          body: JSON.stringify({ enabled: false }),
+        });
+      });
       await page.addInitScript(() => {
         window.__webPushNativeCalls = { permission: 0, subscribe: 0, unsubscribe: 0 };
         if (typeof Notification !== "undefined") {
@@ -85,7 +142,13 @@ const restartServer = async () => {
         }
       });
       const fixture = origin + "/.github/scripts/fixtures/web-push-manual.html";
-      await page.goto(fixture + "?scenario=inactive", { waitUntil: "load" });
+      const openScenario = async (scenario) => {
+        activeScenario = scenario;
+        configurationAttempts = 0;
+        await page.goto(fixture + "?scenario=" + encodeURIComponent(scenario), { waitUntil: "load" });
+        await page.waitForFunction(() => window.__webPushFixtureReady === true);
+      };
+      await openScenario("inactive");
       await page.waitForFunction(() => document.querySelector("[data-web-push]")?.dataset.state === "inactive");
       assert.equal(await page.locator("[data-web-push]").getAttribute("data-state"), "inactive");
       await page.locator("[data-web-push-consent-input]").check();
@@ -94,23 +157,25 @@ const restartServer = async () => {
       assert.deepEqual(await page.evaluate(() => window.__webPushNativeCalls), {
         permission: 0, subscribe: 0, unsubscribe: 0
       }, "manual fixture must not invoke native Web Push capabilities");
+      assert.ok(transportRequests.some((request) => request.method === "POST" && request.pathname === "/subscriptions"),
+        "activation must use the real browser transport against the controlled endpoint");
 
-      await page.goto(fixture + "?scenario=active", { waitUntil: "load" });
+      await openScenario("active");
       await page.waitForFunction(() => document.querySelector("[data-web-push]")?.dataset.state === "active");
       await page.locator("[data-web-push-cancel]").click();
       await page.waitForFunction(() => document.querySelector("[data-web-push]")?.dataset.state === "inactive");
+      assert.ok(transportRequests.some((request) => request.method === "DELETE" && request.pathname === "/subscriptions"),
+        "cancellation must use the real browser transport against the controlled endpoint");
 
-      await page.goto(fixture + "?scenario=backend-unavailable", { waitUntil: "load" });
+      await openScenario("backend-unavailable");
       await page.waitForFunction(() => document.querySelector("[data-web-push]")?.dataset.state === "active");
       await page.locator("[data-web-push-cancel]").click();
       await page.waitForFunction(() => document.querySelector("[data-web-push]")?.dataset.state === "cancel-pending-remote");
 
-      await page.goto(fixture + "?scenario=recovery-required", { waitUntil: "load" });
-      await page.waitForFunction(() => document.querySelector("[data-web-push]")?.dataset.state === "recovery-required");
-      await page.locator("[data-web-push-recovery-id]").fill("sub_" + "R".repeat(43));
-      await page.locator("[data-web-push-recovery-capability]").fill("S".repeat(43));
-      await page.locator("[data-web-push-recover]").click();
+      await openScenario("configuration-recovery");
       await page.waitForFunction(() => document.querySelector("[data-web-push]")?.dataset.state === "inactive");
+      assert.equal(configurationAttempts, 2, "one bounded retry must recover a transient configuration failure");
+      assert.equal(pageErrors.some((message) => /Illegal invocation/i.test(message)), false);
 
       await page.goto(origin + "/notificacoes/", { waitUntil: "load" });
       assert.equal(await page.locator("[data-web-push]").getAttribute("data-state"), "disabled");
@@ -118,6 +183,11 @@ const restartServer = async () => {
       assert.deepEqual(await page.evaluate(() => window.__webPushNativeCalls), {
         permission: 0, subscribe: 0, unsubscribe: 0
       }, "public gate must not invoke native Web Push capabilities");
+      assert.deepEqual(pageErrors, [], "browser scenarios must not raise uncaught errors");
+      if (process.env.PWA_WEB_PUSH_ONLY === "1") {
+        console.log("PWA Web Push browser scenarios passed: " + name);
+        return;
+      }
       await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller), null, { timeout: 20000 });
       // One study page is deliberately absent from APP_SHELL: it must be
       // populated by the runtime cache rather than the install precache.

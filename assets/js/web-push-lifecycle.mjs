@@ -134,19 +134,32 @@ export class WebPushLifecycle {
   #operation = null;
   #recoveryBundle = null;
 
-  constructor({ config, browser, api, storage, view, wait = (delay) => new Promise((resolve) => setTimeout(resolve, delay)), retryDelays = DEFAULT_RETRY_DELAYS_MS, now = () => Date.now() }) {
+  constructor({
+    config,
+    browser,
+    api,
+    storage,
+    view,
+    retryAvailability = null,
+    wait = (delay) => new Promise((resolve) => globalThis.setTimeout(resolve, delay)),
+    retryDelays = DEFAULT_RETRY_DELAYS_MS,
+    now = () => Date.now(),
+  }) {
     this.config = config;
     this.browser = browser;
     this.api = api;
     this.storage = storage;
     this.view = view;
+    this.retryAvailability = retryAvailability;
     this.wait = wait;
     this.retryDelays = retryDelays;
     this.now = now;
     this.view.bind({
       activate: (consentGranted) => this.activate(consentGranted),
       cancel: () => this.cancel(),
-      retry: () => this.retry(),
+      retry: () => this.config.availability === "unreachable" && this.retryAvailability
+        ? this.retryAvailability()
+        : this.retry(),
       recover: (bundle) => this.recoverAndCancel(bundle),
       exportRecovery: () => this.exportRecovery(),
       copySubscriptionId: () => this.copySubscriptionId(),
