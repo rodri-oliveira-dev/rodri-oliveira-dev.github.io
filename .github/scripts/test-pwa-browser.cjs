@@ -184,6 +184,8 @@ const restartServer = async () => {
         permission: 0, subscribe: 0, unsubscribe: 0
       }, "public gate must not invoke native Web Push capabilities");
       assert.deepEqual(pageErrors, [], "browser scenarios must not raise uncaught errors");
+      await page.unroute("https://api.fixture.invalid/**");
+      await page.unroute("https://func-portpush-dev-1350159615.azurewebsites.net/**");
       if (process.env.PWA_WEB_PUSH_ONLY === "1") {
         console.log("PWA Web Push browser scenarios passed: " + name);
         return;
