@@ -398,6 +398,10 @@ jobs:
           test "$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["sha256"])' "$RUNNER_TEMP/rollback-package/manifest.json")" = "$ROLLBACK_DIGEST"
           python3 .github/scripts/function-release.py lineage "$RELEASE_SHA" "$rollback_sha"
           python3 .github/scripts/backend-rollback.py verify
+      - name: Verify approval before backend deployment
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/scripts/release-authorization.py verify --revision "${{ needs.preflight.outputs.sha }}"
       - uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
         with:
           client-id: ${{ vars.AZURE_FUNCTIONS_CLIENT_ID }}
@@ -505,7 +509,9 @@ jobs:
     runs-on: ${{ vars.RUNNER_OS || 'ubuntu-26.04' }}
     timeout-minutes: 10
     permissions:
+      actions: read
       contents: read
+      deployments: read
       pages: write
       id-token: write
     environment:
@@ -514,6 +520,14 @@ jobs:
     outputs:
       page_url: ${{ steps.deployment.outputs.page_url }}
     steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+          ref: ${{ needs.preflight.outputs.sha }}
+      - name: Verify approval before Pages deployment
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/scripts/release-authorization.py verify --revision "${{ needs.preflight.outputs.sha }}"
       - name: Ensure selected commit is still the main head
         env:
           GH_TOKEN: ${{ github.token }}
@@ -545,6 +559,7 @@ jobs:
     runs-on: ${{ vars.RUNNER_OS || 'ubuntu-26.04' }}
     timeout-minutes: 5
     permissions:
+      actions: read
       contents: write
       deployments: read
     steps:
@@ -557,7 +572,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ needs.preflight.outputs.tag }}
-        run: python3 .github/scripts/site-only-release.py tag
+        run: |
+          set -euo pipefail
+          python3 .github/scripts/release-authorization.py verify --revision "${{ needs.preflight.outputs.sha }}"
+          python3 .github/scripts/site-only-release.py tag
 
   release:
     name: Create GitHub Release
@@ -566,6 +584,7 @@ jobs:
     runs-on: ${{ vars.RUNNER_OS || 'ubuntu-26.04' }}
     timeout-minutes: 5
     permissions:
+      actions: read
       contents: write
       deployments: read
     steps:
@@ -578,7 +597,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ needs.preflight.outputs.tag }}
-        run: python3 .github/scripts/site-only-release.py release
+        run: |
+          set -euo pipefail
+          python3 .github/scripts/release-authorization.py verify --revision "${{ needs.preflight.outputs.sha }}"
+          python3 .github/scripts/site-only-release.py release
 
   indexnow:
     name: Notify search engines

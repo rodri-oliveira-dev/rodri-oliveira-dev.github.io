@@ -141,7 +141,9 @@ jobs:
     runs-on: ${{ vars.RUNNER_OS || 'ubuntu-26.04' }}
     timeout-minutes: 10
     permissions:
+      actions: read
       contents: read
+      deployments: read
       pages: write
       id-token: write
       actions: read
@@ -161,6 +163,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           BASELINE_RUN_ID: ${{ needs.preflight.outputs.baseline_run_id }}
         run: python3 .github/scripts/site-only-release.py recheck
+      - name: Verify approval before Pages deployment
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/scripts/release-authorization.py verify --revision "${{ needs.preflight.outputs.sha }}"
       - id: deployment
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
 
@@ -187,6 +193,7 @@ jobs:
     runs-on: ${{ vars.RUNNER_OS || 'ubuntu-26.04' }}
     timeout-minutes: 5
     permissions:
+      actions: read
       contents: write
       deployments: read
     steps:
@@ -199,7 +206,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ needs.preflight.outputs.tag }}
-        run: python3 .github/scripts/site-only-release.py tag
+        run: |
+          set -euo pipefail
+          python3 .github/scripts/release-authorization.py verify --revision "${{ needs.preflight.outputs.sha }}"
+          python3 .github/scripts/site-only-release.py tag
 
   release:
     name: Create GitHub Release
@@ -208,6 +218,7 @@ jobs:
     runs-on: ${{ vars.RUNNER_OS || 'ubuntu-26.04' }}
     timeout-minutes: 5
     permissions:
+      actions: read
       contents: write
       deployments: read
     steps:
@@ -220,7 +231,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ needs.preflight.outputs.tag }}
-        run: python3 .github/scripts/site-only-release.py release
+        run: |
+          set -euo pipefail
+          python3 .github/scripts/release-authorization.py verify --revision "${{ needs.preflight.outputs.sha }}"
+          python3 .github/scripts/site-only-release.py release
 
   indexnow:
     name: Notify search engines
