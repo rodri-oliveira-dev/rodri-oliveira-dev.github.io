@@ -4,6 +4,10 @@
 
 Accepted
 
+### Proposta posterior de harmonização
+
+A [ADR 0025](0025-harmonizar-releases-e-autorizacao-operacional.md), ainda `Proposed`, registra a substituição dos inputs transitórios por estado operacional e evidências persistentes, seleção automática do rollback e Web Push no Site Only. A decisão aceita aqui sobre um único gate humano em `release-dev`, plano efêmero no job protegido, segregação de identidades e bloqueio de publicação automática permanece vigente. Esta referência não aceita automaticamente a nova decisão.
+
 ### Atualização de 29/11/2026 — autorização humana centralizada
 
 Decisão aprovada explicitamente pelo proprietário e operador do portfólio em 29/11/2026: cada execução normal de `Release and Deploy` passa a exigir exatamente uma aprovação humana, depois do preflight e antes da primeira operação mutável. O Environment exclusivo `release-dev` possui Required Reviewer, aceita a aprovação do próprio proprietário, restringe deployments à `main` e não contém identidade, variável, secret ou permissão OIDC da Azure. O job `release_approval` registra SHA, run, tentativa, evento, referência e escopo sanitizado; rejeição, cancelamento ou falha impedem todos os dependentes.

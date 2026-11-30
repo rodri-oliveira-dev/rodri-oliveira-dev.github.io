@@ -4,6 +4,10 @@
 
 Accepted
 
+### Proposta posterior de evidência persistente
+
+A [ADR 0025](0025-harmonizar-releases-e-autorizacao-operacional.md) propõe registrar o GO operacional e as evidências das issues #155/#156/#167 de forma persistente e verificável, em vez de depender somente de confirmações no despacho da release. A autorização condicionada de produto descrita abaixo não passa a comprovar os controles pré-abertura e não autoriza envio por si só.
+
 ### Atualização de 29/11/2026 — abertura pública em duas janelas
 
 O controlador aprovou expressamente a abertura pública do Web Push para visitantes da versão PT-BR em uma única release, habilitando simultaneamente inscrições públicas e o endpoint administrativo protegido. A abertura ocorre em duas janelas: controles comprováveis antes da ativação e validações físicas imediatamente posteriores. O piloto individual deixa de existir como etapa independente; o primeiro uso real será feito pelo próprio controlador como usuário comum, sem cadastro especial, ambiente novo ou mecanismo exclusivo de inscrição.
