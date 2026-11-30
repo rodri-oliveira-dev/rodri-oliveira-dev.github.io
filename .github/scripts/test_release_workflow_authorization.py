@@ -35,10 +35,10 @@ class ReleaseWorkflowAuthorizationTests(unittest.TestCase):
         workflow = read("deploy-pages.yml")
         blocks = jobs(workflow)
         self.assertEqual(workflow.count("environment: release-dev"), 1)
-        self.assertIn("needs: [preflight, public_web_push_authorization]", blocks["release_approval"])
+        self.assertIn("needs: preflight", blocks["release_approval"])
         self.assertIn("permissions: {}", blocks["release_approval"])
         self.assertNotIn("id-token: write", blocks["release_approval"])
-        self.assertIn("needs: [preflight, public_web_push_authorization, release_approval]", blocks["terraform_apply"])
+        self.assertIn("needs: [preflight, release_approval]", blocks["terraform_apply"])
         self.assertIn("needs.release_approval.result == 'success'", blocks["terraform_apply"])
         self.assertIn("release-authorization.py verify", blocks["terraform_apply"])
 

@@ -79,13 +79,13 @@ class WebPushReleaseTests(unittest.TestCase):
 
     def test_real_gate_requires_closed_issues_and_both_switches(self):
         with patch.object(release, "api", side_effect=fixture_api()):
-            release.real_processing_gate("owner/repo", "ENQUEUE", "true", "true")
-        for values in (("dry-run", "true", "true"), ("ENQUEUE", "false", "true"), ("ENQUEUE", "true", "false")):
+            release.real_processing_gate("owner/repo", "true", "true", "true")
+        for values in (("false", "true", "true"), ("true", "false", "true"), ("true", "true", "false")):
             with self.subTest(values=values), self.assertRaises(RuntimeError):
                 release.real_processing_gate("owner/repo", *values)
         with patch.object(release, "api", return_value={"state": "open"}):
             with self.assertRaisesRegex(RuntimeError, "#155"):
-                release.real_processing_gate("owner/repo", "ENQUEUE", "true", "true")
+                release.real_processing_gate("owner/repo", "true", "true", "true")
 
     def test_dry_run_summary_declares_no_azure_effects(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -95,29 +95,10 @@ class WebPushReleaseTests(unittest.TestCase):
             self.assertIn("nenhum", text)
             self.assertNotIn("endpoint", text.lower())
 
-    def test_public_launch_gate_requires_exact_confirmations_enqueue_and_closed_issues(self):
-        with patch.object(release, "api", side_effect=fixture_api()):
-            release.public_launch_gate("owner/repo", "ENABLE-PUBLIC-WEB-PUSH", "PRE-LAUNCH-VALIDATIONS-CONFIRMED", "enqueue", "ENQUEUE", "false", "true", "true")
-        for values in (
-            ("wrong", "PRE-LAUNCH-VALIDATIONS-CONFIRMED", "enqueue", "ENQUEUE"),
-            ("ENABLE-PUBLIC-WEB-PUSH", "wrong", "enqueue", "ENQUEUE"),
-            ("ENABLE-PUBLIC-WEB-PUSH", "VALIDATIONS-CONFIRMED", "enqueue", "ENQUEUE"),
-            ("ENABLE-PUBLIC-WEB-PUSH", "PRE-LAUNCH-VALIDATIONS-CONFIRMED", "dry-run", "ENQUEUE"),
-            ("ENABLE-PUBLIC-WEB-PUSH", "PRE-LAUNCH-VALIDATIONS-CONFIRMED", "enqueue", "wrong"),
-        ):
-            with self.subTest(values=values), self.assertRaises(RuntimeError):
-                release.public_launch_gate("owner/repo", *values, "false", "true", "true")
-        with self.assertRaisesRegex(RuntimeError, "bootstrap"):
-            release.public_launch_gate("owner/repo", "ENABLE-PUBLIC-WEB-PUSH", "PRE-LAUNCH-VALIDATIONS-CONFIRMED", "enqueue", "ENQUEUE", "true", "true", "true")
-        for switches in (("false", "true"), ("true", "false")):
-            with self.subTest(switches=switches), self.assertRaisesRegex(RuntimeError, "kill switches"):
-                release.public_launch_gate("owner/repo", "ENABLE-PUBLIC-WEB-PUSH", "PRE-LAUNCH-VALIDATIONS-CONFIRMED", "enqueue", "ENQUEUE", "false", *switches)
-        with patch.object(release, "api", return_value={"state": "open"}):
-            with self.assertRaisesRegex(RuntimeError, "#155"):
-                release.public_launch_gate("owner/repo", "ENABLE-PUBLIC-WEB-PUSH", "PRE-LAUNCH-VALIDATIONS-CONFIRMED", "enqueue", "ENQUEUE", "false", "true", "true")
+    def test_issues_must_be_completed_even_when_switches_are_on(self):
         with patch.object(release, "api", return_value={"state": "closed", "state_reason": "not_planned"}):
             with self.assertRaisesRegex(RuntimeError, "#155"):
-                release.public_launch_gate("owner/repo", "ENABLE-PUBLIC-WEB-PUSH", "PRE-LAUNCH-VALIDATIONS-CONFIRMED", "enqueue", "ENQUEUE", "false", "true", "true")
+                release.real_processing_gate("owner/repo", "true", "true", "true")
 
 
 if __name__ == "__main__":

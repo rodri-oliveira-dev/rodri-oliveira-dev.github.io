@@ -9,11 +9,6 @@ on:
         default: dry-run
         type: choice
         options: [dry-run, enqueue]
-      confirmation:
-        description: Type ENQUEUE only after explicit authorization; ignored by dry-run
-        required: false
-        default: ''
-        type: string
 
 permissions:
   contents: read
@@ -72,6 +67,7 @@ jobs:
     needs: [resolve, release_approval]
     if: ${{ !cancelled() && needs.resolve.result == 'success' && (inputs.mode == 'dry-run' || needs.release_approval.result == 'success') }}
     permissions:
+      actions: read
       contents: read
       deployments: read
       id-token: write
@@ -80,4 +76,6 @@ jobs:
     with:
       revision: ${{ needs.resolve.outputs.sha }}
       mode: ${{ inputs.mode }}
-      confirmation: ${{ inputs.confirmation }}
+      public_enabled: ${{ vars.WEB_PUSH_PUBLIC_ENABLED }}
+      real_enabled: ${{ vars.WEB_PUSH_REAL_PROCESSING_ENABLED }}
+      sender_enabled: ${{ vars.WEB_PUSH_SENDER_ENABLED }}

@@ -6,76 +6,18 @@ on:
     branches: [main]
   workflow_dispatch:
     inputs:
-      bootstrap_foundation_only:
-        description: First bootstrap only; create dependencies without Function App or release
-        required: true
-        default: false
-        type: boolean
       bump:
         description: Semantic version increment
-        required: true
+        required: false
         type: choice
         default: patch
         options: [patch, minor, major]
-      terraform_confirmation:
-        description: Type APPLY after reviewing the protected workload plan
-        required: true
-        type: string
-      diagnostics_confirmation:
-        description: Type APPLY-DIAGNOSTICS for a full release; leave empty for foundation bootstrap
-        required: false
-        type: string
-        default: ''
-      allow_destructive_terraform_changes:
-        description: Explicitly approve Terraform deletes or replacements
-        required: true
-        default: false
-        type: boolean
-      allow_first_backend_deploy:
-        description: Confirm that no rollback package exists for the first deploy
-        required: true
-        default: false
-        type: boolean
-      backend_rollback_run_id:
-        description: Previous successful run ID used only if backend smoke fails
-        required: false
-        type: string
       web_push_mode:
-        description: Web Push post-release mode; public activation requires enqueue after all gates
-        required: true
-        default: dry-run
+        description: Web Push post-release mode; enqueue requires persistent authorization
+        required: false
+        default: enqueue
         type: choice
         options: [dry-run, enqueue]
-      web_push_confirmation:
-        description: Type ENQUEUE only after explicit authorization; ignored by dry-run
-        required: false
-        default: ''
-        type: string
-      enable_public_web_push:
-        description: Enable public PT-BR subscriptions and campaign processing after all public-launch gates
-        required: true
-        default: false
-        type: boolean
-      enable_manual_web_push_test:
-        description: Enable the protected single-device diagnostic independently of the public flow
-        required: true
-        default: false
-        type: boolean
-      manual_web_push_test_confirmation:
-        description: Type ENABLE-MANUAL-WEB-PUSH-TEST when enabling the diagnostic endpoint
-        required: false
-        default: ''
-        type: string
-      public_web_push_confirmation:
-        description: Type ENABLE-PUBLIC-WEB-PUSH when enabling the public flow
-        required: false
-        default: ''
-        type: string
-      prelaunch_validation_confirmation:
-        description: Type PRE-LAUNCH-VALIDATIONS-CONFIRMED after completing only the pre-opening controls
-        required: false
-        default: ''
-        type: string
 
 permissions:
   contents: read
@@ -119,84 +61,66 @@ jobs:
     permissions:
       actions: read
       contents: read
+      deployments: read
+      issues: read
       pages: read
     outputs:
       sha: ${{ steps.plan.outputs.sha }}
       tag: ${{ steps.plan.outputs.tag }}
+      rollback_run_id: ${{ steps.rollback.outputs.rollback_run_id }}
+      rollback_sha: ${{ steps.rollback.outputs.rollback_sha }}
+      rollback_digest: ${{ steps.rollback.outputs.rollback_digest }}
+      public_enabled: ${{ steps.config.outputs.web_push_public_enabled }}
+      real_enabled: ${{ steps.config.outputs.web_push_real_processing_enabled }}
+      sender_enabled: ${{ steps.config.outputs.web_push_sender_enabled }}
+      manual_test_enabled: ${{ steps.config.outputs.manual_web_push_test_enabled }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           fetch-depth: 0
           persist-credentials: false
           ref: ${{ github.sha }}
-      - name: Validate diagnostic Apply intent
+      - name: Resolve explicit operational policy
+        id: config
         env:
-          BOOTSTRAP_ONLY: ${{ inputs.bootstrap_foundation_only }}
-          DIAGNOSTICS_CONFIRMATION: ${{ inputs.diagnostics_confirmation }}
-        run: |
-          set -euo pipefail
-          if [ "$BOOTSTRAP_ONLY" = true ]; then
-            test -z "$DIAGNOSTICS_CONFIRMATION"
-          else
-            test "$DIAGNOSTICS_CONFIRMATION" = APPLY-DIAGNOSTICS || { echo 'Full release requires APPLY-DIAGNOSTICS.' >&2; exit 1; }
-          fi
+          WEB_PUSH_PUBLIC_ENABLED: ${{ vars.WEB_PUSH_PUBLIC_ENABLED }}
+          WEB_PUSH_REAL_PROCESSING_ENABLED: ${{ vars.WEB_PUSH_REAL_PROCESSING_ENABLED }}
+          WEB_PUSH_SENDER_ENABLED: ${{ vars.WEB_PUSH_SENDER_ENABLED }}
+          MANUAL_WEB_PUSH_TEST_ENABLED: ${{ vars.MANUAL_WEB_PUSH_TEST_ENABLED }}
+          WEB_PUSH_MODE: ${{ inputs.web_push_mode }}
+        run: python3 .github/scripts/release-config.py
+      - name: Verify persistent public GO before release approval
+        if: steps.config.outputs.web_push_public_enabled == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/scripts/web-push-authorization.py
       - name: Check source, gates, release inputs and version
         id: plan
         env:
           GH_TOKEN: ${{ github.token }}
           BUMP: ${{ inputs.bump }}
-          BOOTSTRAP_FOUNDATION_ONLY: ${{ inputs.bootstrap_foundation_only }}
-          ALLOW_DESTRUCTIVE: ${{ inputs.allow_destructive_terraform_changes }}
-          TERRAFORM_CONFIRMATION: ${{ inputs.terraform_confirmation }}
-          ALLOW_FIRST_BACKEND_DEPLOY: ${{ inputs.allow_first_backend_deploy }}
-          BACKEND_ROLLBACK_RUN_ID: ${{ inputs.backend_rollback_run_id }}
-          ENABLE_MANUAL_WEB_PUSH_TEST: ${{ inputs.enable_manual_web_push_test }}
-          MANUAL_WEB_PUSH_TEST_CONFIRMATION: ${{ inputs.manual_web_push_test_confirmation }}
         run: python3 .github/scripts/site-release.py plan
+      - name: Resolve verified backend rollback before infrastructure changes
+        id: rollback
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/scripts/backend-rollback.py resolve
       - name: Publish sanitized authorization preview
         if: steps.plan.outcome == 'success'
         env:
-          AUTHORIZATION_SCOPE: ${{ inputs.bootstrap_foundation_only && 'foundation bootstrap only' || 'complete portfolio release' }}
-          AUTHORIZATION_OPERATIONS: ${{ inputs.bootstrap_foundation_only && 'Terraform workload foundation plan/apply;no backend, Pages, tag, release or Web Push' || 'Terraform workload and diagnostics plan/apply;backend package and deploy;Pages deploy;tag and GitHub Release;IndexNow;Web Push reconciliation' }}
-          AUTHORIZATION_RISKS: ${{ inputs.allow_destructive_terraform_changes && 'destructive Terraform changes explicitly enabled and still constrained by manifest;plans remain ephemeral and are applied exactly in their protected jobs;all later mutations are bound to this SHA and run' || 'Terraform deletes and replacements blocked;plans remain ephemeral and are applied exactly in their protected jobs;all later mutations are bound to this SHA and run' }}
-        run: python3 .github/scripts/release-authorization.py summarize --revision "${{ steps.plan.outputs.sha }}"
-
-  public_web_push_authorization:
-    name: Authorize public Web Push activation
-    if: github.event_name == 'workflow_dispatch' && inputs.enable_public_web_push
-    needs: preflight
-    runs-on: ${{ vars.RUNNER_OS || 'ubuntu-26.04' }}
-    timeout-minutes: 5
-    environment: web-push-notifications-dev
-    permissions:
-      contents: read
-      issues: read
-    outputs:
-      authorized: ${{ steps.gate.outputs.authorized }}
-    steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
-        with:
-          persist-credentials: false
-          ref: ${{ needs.preflight.outputs.sha }}
-      - name: Validate protected switches and public Web Push authorization
-        id: gate
-        env:
-          GH_TOKEN: ${{ github.token }}
-          WEB_PUSH_PUBLIC_LAUNCH_CONFIRMATION: ${{ inputs.public_web_push_confirmation }}
-          WEB_PUSH_PRELAUNCH_VALIDATION_CONFIRMATION: ${{ inputs.prelaunch_validation_confirmation }}
+          AUTHORIZATION_SCOPE: complete portfolio release
+          AUTHORIZATION_OPERATIONS: Terraform workload and diagnostics plan/apply;backend package and deploy;Pages deploy;tag and GitHub Release;IndexNow;Web Push reconciliation
+          AUTHORIZATION_RISKS: Terraform deletes and replacements blocked;plans remain ephemeral and are applied exactly in their protected jobs;backend rollback only restores the package;all mutations are bound to this SHA and run
           WEB_PUSH_MODE: ${{ inputs.web_push_mode }}
-          WEB_PUSH_CONFIRMATION: ${{ inputs.web_push_confirmation }}
-          BOOTSTRAP_FOUNDATION_ONLY: ${{ inputs.bootstrap_foundation_only }}
-          WEB_PUSH_REAL_PROCESSING_ENABLED: ${{ vars.WEB_PUSH_REAL_PROCESSING_ENABLED }}
-          WEB_PUSH_SENDER_ENABLED: ${{ vars.WEB_PUSH_SENDER_ENABLED }}
-        run: |
-          python3 .github/scripts/web-push-release.py public-launch-gate --repo "$GITHUB_REPOSITORY"
-          echo 'authorized=true' >>"$GITHUB_OUTPUT"
+          WEB_PUSH_PUBLIC_ENABLED: ${{ steps.config.outputs.web_push_public_enabled }}
+          ROLLBACK_RUN_ID: ${{ steps.rollback.outputs.rollback_run_id }}
+          ROLLBACK_SHA: ${{ steps.rollback.outputs.rollback_sha }}
+        run: python3 .github/scripts/release-authorization.py summarize --revision "${{ steps.plan.outputs.sha }}"
 
   release_approval:
     name: Authorize release
-    if: ${{ !cancelled() && needs.preflight.result == 'success' && (needs.public_web_push_authorization.result == 'success' || needs.public_web_push_authorization.result == 'skipped') }}
-    needs: [preflight, public_web_push_authorization]
+    if: ${{ !cancelled() && needs.preflight.result == 'success' }}
+    needs: preflight
     runs-on: ${{ vars.RUNNER_OS || 'ubuntu-26.04' }}
     timeout-minutes: 5
     environment: release-dev
@@ -212,14 +136,16 @@ jobs:
 
   terraform_apply:
     name: Plan and apply workload infrastructure
-    if: ${{ !cancelled() && needs.preflight.result == 'success' && needs.release_approval.result == 'success' && (needs.public_web_push_authorization.result == 'success' || needs.public_web_push_authorization.result == 'skipped') }}
-    needs: [preflight, public_web_push_authorization, release_approval]
+    if: ${{ !cancelled() && needs.preflight.result == 'success' && needs.release_approval.result == 'success' }}
+    needs: [preflight, release_approval]
     runs-on: ${{ vars.RUNNER_OS || 'ubuntu-26.04' }}
     timeout-minutes: 30
     environment: terraform-dev
     permissions:
+      actions: read
       contents: read
       deployments: read
+      issues: read
       id-token: write
     outputs:
       function_app_name: ${{ steps.coordinates.outputs.function_app_name }}
@@ -241,9 +167,14 @@ jobs:
       TF_VAR_tenant_id: ${{ vars.AZURE_TENANT_ID }}
       TF_VAR_site_public_origin: ${{ vars.SITE_PUBLIC_ORIGIN }}
       TF_VAR_site_additional_origins: ${{ vars.SITE_ADDITIONAL_ORIGINS }}
-      TF_VAR_create_function_app: ${{ !inputs.bootstrap_foundation_only }}
-      TF_VAR_enable_manual_web_push_test: ${{ inputs.enable_manual_web_push_test }}
-      TF_VAR_enable_public_web_push: ${{ inputs.enable_public_web_push }}
+      TF_VAR_create_function_app: 'true'
+      TF_VAR_enable_manual_web_push_test: ${{ needs.preflight.outputs.manual_test_enabled }}
+      TF_VAR_enable_public_web_push: ${{ needs.preflight.outputs.public_enabled }}
+      WEB_PUSH_PUBLIC_ENABLED: ${{ vars.WEB_PUSH_PUBLIC_ENABLED }}
+      WEB_PUSH_REAL_PROCESSING_ENABLED: ${{ vars.WEB_PUSH_REAL_PROCESSING_ENABLED }}
+      WEB_PUSH_SENDER_ENABLED: ${{ vars.WEB_PUSH_SENDER_ENABLED }}
+      MANUAL_WEB_PUSH_TEST_ENABLED: ${{ vars.MANUAL_WEB_PUSH_TEST_ENABLED }}
+      WEB_PUSH_MODE: ${{ inputs.web_push_mode }}
       TF_VAR_manual_test_api_audience: ${{ vars.MANUAL_TEST_API_AUDIENCE || 'disabled' }}
       TF_VAR_manual_test_api_client_id: ${{ vars.MANUAL_TEST_API_CLIENT_ID || 'disabled' }}
       TF_VAR_manual_test_api_issuer: ${{ vars.MANUAL_TEST_API_ISSUER || 'disabled' }}
@@ -258,7 +189,6 @@ jobs:
           terraform_version: ${{ env.TERRAFORM_VERSION }}
           terraform_wrapper: false
       - name: Validate manual test Easy Auth configuration
-        if: ${{ !inputs.bootstrap_foundation_only }}
         run: |
           set -euo pipefail
           for name in TF_VAR_manual_test_api_audience TF_VAR_manual_test_api_client_id TF_VAR_manual_test_api_issuer TF_VAR_manual_test_caller_object_id; do
@@ -273,6 +203,17 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 .github/scripts/release-authorization.py verify --revision "${{ needs.preflight.outputs.sha }}"
+      - name: Revalidate operational configuration and public GO
+        working-directory: ${{ github.workspace }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 .github/scripts/release-config.py verify
+          test "$WEB_PUSH_PUBLIC_ENABLED" = "${{ needs.preflight.outputs.public_enabled }}"
+          test "$WEB_PUSH_REAL_PROCESSING_ENABLED" = "${{ needs.preflight.outputs.real_enabled }}"
+          test "$WEB_PUSH_SENDER_ENABLED" = "${{ needs.preflight.outputs.sender_enabled }}"
+          test "$MANUAL_WEB_PUSH_TEST_ENABLED" = "${{ needs.preflight.outputs.manual_test_enabled }}"
+          if [ "$WEB_PUSH_PUBLIC_ENABLED" = true ]; then python3 .github/scripts/web-push-authorization.py; fi
       - uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
         with:
           client-id: ${{ vars.AZURE_CLIENT_ID }}
@@ -285,19 +226,14 @@ jobs:
           RELEASE_SHA: ${{ needs.preflight.outputs.sha }}
         run: test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$RELEASE_SHA"
       - name: Verify runtime IAM before creating Function App
-        if: ${{ !inputs.bootstrap_foundation_only }}
         run: python3 ../../.github/scripts/verify-runtime-iam.py
       - name: Verify foundation diagnostic settings before Function
-        if: ${{ !inputs.bootstrap_foundation_only }}
         run: python3 ../../.github/scripts/verify-diagnostics.py
       - name: Plan, validate and apply workload infrastructure
         env:
-          ALLOW_DESTRUCTIVE: ${{ inputs.allow_destructive_terraform_changes }}
           GH_TOKEN: ${{ github.token }}
           RELEASE_SHA: ${{ needs.preflight.outputs.sha }}
-          WORKLOAD_MODE: ${{ inputs.bootstrap_foundation_only && 'foundation' || 'full' }}
-          ENABLE_PUBLIC_WEB_PUSH: ${{ inputs.enable_public_web_push }}
-          PUBLIC_WEB_PUSH_AUTHORIZED: ${{ needs.public_web_push_authorization.outputs.authorized }}
+          WORKLOAD_MODE: full
         run: |
           set -euo pipefail
           plan_file="$RUNNER_TEMP/workload.tfplan"; plan_json="$RUNNER_TEMP/workload.json"; plan_log="$RUNNER_TEMP/workload-plan.log"; apply_log="$RUNNER_TEMP/workload-apply.log"; state_addresses="$RUNNER_TEMP/workload-state-addresses"; manifest_output="$RUNNER_TEMP/manifest-output"
@@ -323,7 +259,7 @@ jobs:
             exit "$plan_status"
           fi
           terraform show -json "$plan_file" >"$plan_json"
-          args=(--workload-mode "$WORKLOAD_MODE"); if [ "$ALLOW_DESTRUCTIVE" = true ]; then args+=(--allow-destructive); fi
+          args=(--workload-mode "$WORKLOAD_MODE")
           GITHUB_OUTPUT="$manifest_output" python3 ../../.github/scripts/terraform-release-plan.py "$plan_json" "${args[@]}"
           if [ "$(sed -n 's/^has_changes=//p' "$manifest_output")" = false ]; then
             echo 'No workload changes; no Apply executed.' >>"$GITHUB_STEP_SUMMARY"
@@ -331,10 +267,10 @@ jobs:
           fi
           test "$(git rev-parse HEAD)" = "$RELEASE_SHA"
           test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$RELEASE_SHA"
-          if [ "$ENABLE_PUBLIC_WEB_PUSH" = true ]; then
-            test "$PUBLIC_WEB_PUSH_AUTHORIZED" = true
-            python3 ../../.github/scripts/web-push-release.py issues-gate --repo "$GITHUB_REPOSITORY"
-          fi
+          cd "$GITHUB_WORKSPACE"
+          python3 .github/scripts/release-config.py verify
+          if [ "$WEB_PUSH_PUBLIC_ENABLED" = true ]; then python3 .github/scripts/web-push-authorization.py; fi
+          cd infra/terraform
           if terraform apply -json -auto-approve -input=false -lock-timeout=5m -no-color "$plan_file" >"$apply_log" 2>&1; then
             :
           else
@@ -347,7 +283,6 @@ jobs:
           fi
           echo 'Applied the validated ephemeral workload plan from this protected job; no plan, log, or State artifact was retained.' >>"$GITHUB_STEP_SUMMARY"
       - name: Verify deployed Easy Auth contract
-        if: ${{ !inputs.bootstrap_foundation_only }}
         env:
           EXPECTED_EASY_AUTH_AUDIENCE: ${{ vars.MANUAL_TEST_API_AUDIENCE }}
           EXPECTED_EASY_AUTH_CLIENT_ID: ${{ vars.MANUAL_TEST_API_CLIENT_ID }}
@@ -356,18 +291,13 @@ jobs:
           function_id="$(terraform output -raw resource_group_id)/providers/Microsoft.Web/sites/$(terraform output -raw function_app_name)"
           python3 ../../.github/scripts/verify-easy-auth.py --resource-id "$function_id"
       - name: Verify persisted native CORS contract
-        if: ${{ !inputs.bootstrap_foundation_only }}
         env:
           SITE_PUBLIC_ORIGIN: ${{ vars.SITE_PUBLIC_ORIGIN }}
           SITE_ADDITIONAL_ORIGINS: ${{ vars.SITE_ADDITIONAL_ORIGINS }}
         run: |
           function_id="$(terraform output -raw resource_group_id)/providers/Microsoft.Web/sites/$(terraform output -raw function_app_name)"
           python3 ../../.github/scripts/verify-function-cors.py --resource-id "$function_id"
-      - name: Record foundation-only completion
-        if: inputs.bootstrap_foundation_only
-        run: echo "Foundation resources ready for separate diagnostics, runtime IAM and VAPID configuration; no Function App, site publication, tag or release." >>"$GITHUB_STEP_SUMMARY"
       - name: Export non-secret deployment coordinates
-        if: ${{ !inputs.bootstrap_foundation_only }}
         id: coordinates
         run: |
           echo "function_app_name=$(terraform output -raw function_app_name)" >>"$GITHUB_OUTPUT"
@@ -378,7 +308,7 @@ jobs:
   diagnostics_apply:
     name: Reconcile diagnostic settings
     needs: [preflight, terraform_apply]
-    if: ${{ !cancelled() && !inputs.bootstrap_foundation_only && needs.preflight.result == 'success' && needs.terraform_apply.result == 'success' }}
+    if: ${{ !cancelled() && needs.preflight.result == 'success' && needs.terraform_apply.result == 'success' }}
     uses: ./.github/workflows/terraform-diagnostics-reusable.yml
     permissions:
       actions: read
@@ -389,12 +319,13 @@ jobs:
       revision: ${{ needs.preflight.outputs.sha }}
       include_function: true
       operation: apply
-      confirmation: ${{ inputs.diagnostics_confirmation }}
+      confirmation: ''
+      authorization_context: release
 
   backend_package:
     name: Package notifications backend
     needs: [preflight, terraform_apply]
-    if: ${{ !cancelled() && !inputs.bootstrap_foundation_only && needs.preflight.result == 'success' && needs.terraform_apply.result == 'success' }}
+    if: ${{ !cancelled() && needs.preflight.result == 'success' && needs.terraform_apply.result == 'success' }}
     runs-on: ${{ vars.RUNNER_OS || 'ubuntu-26.04' }}
     timeout-minutes: 15
     steps:
@@ -432,6 +363,7 @@ jobs:
     permissions:
       actions: read
       contents: read
+      deployments: read
       id-token: write
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
@@ -444,25 +376,28 @@ jobs:
           name: notifications-function-${{ needs.preflight.outputs.sha }}
           path: ${{ runner.temp }}/current-package
       - name: Download rollback candidate
-        if: inputs.backend_rollback_run_id != ''
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           github-token: ${{ github.token }}
           repository: ${{ github.repository }}
-          run-id: ${{ inputs.backend_rollback_run_id }}
+          run-id: ${{ needs.preflight.outputs.rollback_run_id }}
           pattern: notifications-function-*
           path: ${{ runner.temp }}/rollback-package
           merge-multiple: true
       - name: Verify package lineage
         env:
           RELEASE_SHA: ${{ needs.preflight.outputs.sha }}
-          ROLLBACK_RUN_ID: ${{ inputs.backend_rollback_run_id }}
+          ROLLBACK_RUN_ID: ${{ needs.preflight.outputs.rollback_run_id }}
+          ROLLBACK_SHA: ${{ needs.preflight.outputs.rollback_sha }}
+          ROLLBACK_DIGEST: ${{ needs.preflight.outputs.rollback_digest }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           python3 .github/scripts/function-release.py verify "$RUNNER_TEMP/current-package/notifications-function.zip" "$RUNNER_TEMP/current-package/manifest.json" --revision "$RELEASE_SHA"
-          if [ -n "$ROLLBACK_RUN_ID" ]; then
-            rollback_sha="$(python3 .github/scripts/function-release.py verify "$RUNNER_TEMP/rollback-package/notifications-function.zip" "$RUNNER_TEMP/rollback-package/manifest.json")"
-            python3 .github/scripts/function-release.py lineage "$RELEASE_SHA" "$rollback_sha"
-          fi
+          rollback_sha="$(python3 .github/scripts/function-release.py verify "$RUNNER_TEMP/rollback-package/notifications-function.zip" "$RUNNER_TEMP/rollback-package/manifest.json" --revision "$ROLLBACK_SHA")"
+          test "$rollback_sha" = "$ROLLBACK_SHA"
+          test "$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["sha256"])' "$RUNNER_TEMP/rollback-package/manifest.json")" = "$ROLLBACK_DIGEST"
+          python3 .github/scripts/function-release.py lineage "$RELEASE_SHA" "$rollback_sha"
+          python3 .github/scripts/backend-rollback.py verify
       - uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
         with:
           client-id: ${{ vars.AZURE_FUNCTIONS_CLIENT_ID }}
@@ -486,12 +421,12 @@ jobs:
         continue-on-error: true
         env:
           HEALTH_URL: ${{ needs.terraform_apply.outputs.health_url }}
-          PUBLIC_WEB_PUSH_ENABLED: ${{ inputs.enable_public_web_push }}
+          PUBLIC_WEB_PUSH_ENABLED: ${{ needs.preflight.outputs.public_enabled }}
           SITE_PUBLIC_ORIGIN: ${{ needs.terraform_apply.outputs.site_public_origin }}
           SITE_ADDITIONAL_ORIGINS: ${{ needs.terraform_apply.outputs.site_additional_origins }}
         run: python3 .github/scripts/verify-web-push-smoke.py --base-url "${HEALTH_URL%/api/health}" --public-enabled "$PUBLIC_WEB_PUSH_ENABLED"
       - name: Roll back failed backend deploy
-        if: ${{ !cancelled() && inputs.backend_rollback_run_id != '' && (steps.deploy.outcome == 'failure' || steps.smoke.outcome == 'failure') }}
+        if: ${{ !cancelled() && (steps.deploy.outcome == 'failure' || steps.smoke.outcome == 'failure') }}
         uses: Azure/functions-action@c5060b3b8bb1ebbcb531abd00c822ecbaa8ea656 # v1.5.7
         with:
           app-name: ${{ needs.terraform_apply.outputs.function_app_name }}
@@ -500,7 +435,7 @@ jobs:
         if: ${{ !cancelled() && (steps.deploy.outcome == 'failure' || steps.smoke.outcome == 'failure') }}
         env:
           HEALTH_URL: ${{ needs.terraform_apply.outputs.health_url }}
-          ROLLBACK_RUN_ID: ${{ inputs.backend_rollback_run_id }}
+          ROLLBACK_RUN_ID: ${{ needs.preflight.outputs.rollback_run_id }}
         run: |
           if [ -n "$ROLLBACK_RUN_ID" ]; then curl --fail --silent --show-error --retry 8 --retry-delay 5 --retry-all-errors --max-time 15 "$HEALTH_URL" | jq -e '.status == "healthy"' >/dev/null; fi
           echo 'Backend release failed; rollback was attempted only when a verified package was selected.' >&2
@@ -536,6 +471,7 @@ jobs:
           test -s "$RUNNER_TEMP/pages-site/es/curriculo/rodrigo-de-oliveira.pdf"
           test -s "$RUNNER_TEMP/pages-site/.well-known/agent-skills/index.json"
           test -s "$RUNNER_TEMP/pages-site/.well-known/ard.json"
+          test -s "$RUNNER_TEMP/pages-site/.well-known/ai-catalog.json"
           test -s "$RUNNER_TEMP/pages-site/.well-known/poppy.json"
           test ! -e "$RUNNER_TEMP/pages-site/backend"
           test ! -e "$RUNNER_TEMP/pages-site/infra"
@@ -588,20 +524,19 @@ jobs:
 
   pages_smoke:
     name: Verify published Pages site
-    needs: pages_deploy
+    needs: [preflight, pages_deploy]
     if: ${{ !cancelled() && needs.pages_deploy.result == 'success' }}
     runs-on: ${{ vars.RUNNER_OS || 'ubuntu-26.04' }}
     timeout-minutes: 10
     steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+          ref: ${{ needs.preflight.outputs.sha }}
       - name: Check public pages and generated PDFs
         env:
           PAGE_URL: ${{ needs.pages_deploy.outputs.page_url }}
-        run: |
-          set -euo pipefail
-          base="${PAGE_URL%/}"
-          for path in / /curriculo/ /en/resume/ /es/curriculo/ /curriculo/rodrigo-de-oliveira.pdf /en/resume/rodrigo-de-oliveira.pdf /es/curriculo/rodrigo-de-oliveira.pdf; do
-            curl --fail --silent --show-error --retry 8 --retry-delay 5 --retry-all-errors --max-time 20 --output /dev/null "$base$path"
-          done
+        run: python3 .github/scripts/site-only-smoke.py --base-url "$PAGE_URL"
 
   tag:
     name: Create immutable release tag
@@ -611,6 +546,7 @@ jobs:
     timeout-minutes: 5
     permissions:
       contents: write
+      deployments: read
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -621,7 +557,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ needs.preflight.outputs.tag }}
-        run: python3 .github/scripts/site-release.py tag
+        run: python3 .github/scripts/site-only-release.py tag
 
   release:
     name: Create GitHub Release
@@ -631,6 +567,7 @@ jobs:
     timeout-minutes: 5
     permissions:
       contents: write
+      deployments: read
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -641,7 +578,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ needs.preflight.outputs.tag }}
-        run: python3 .github/scripts/site-release.py release
+        run: python3 .github/scripts/site-only-release.py release
 
   indexnow:
     name: Notify search engines
@@ -656,6 +593,7 @@ jobs:
     needs: [preflight, release]
     if: ${{ !cancelled() && needs.preflight.result == 'success' && needs.release.result == 'success' }}
     permissions:
+      actions: read
       contents: read
       deployments: read
       id-token: write
@@ -664,19 +602,35 @@ jobs:
     with:
       revision: ${{ needs.preflight.outputs.sha }}
       mode: ${{ inputs.web_push_mode }}
-      confirmation: ${{ inputs.web_push_confirmation }}
+      public_enabled: ${{ needs.preflight.outputs.public_enabled }}
+      real_enabled: ${{ needs.preflight.outputs.real_enabled }}
+      sender_enabled: ${{ needs.preflight.outputs.sender_enabled }}
 
   release_result:
     name: Verify complete release
-    needs: [indexnow, web_push]
-    if: always() && github.event_name == 'workflow_dispatch' && !inputs.bootstrap_foundation_only
+    needs: [preflight, release_approval, terraform_apply, diagnostics_apply, backend_package, backend_deploy, build, pages_deploy, pages_smoke, tag, release, indexnow, web_push]
+    if: always() && github.event_name == 'workflow_dispatch'
     runs-on: ${{ vars.RUNNER_OS || 'ubuntu-26.04' }}
     timeout-minutes: 5
     env:
+      PREFLIGHT_RESULT: ${{ needs.preflight.result }}
+      APPROVAL_RESULT: ${{ needs.release_approval.result }}
+      TERRAFORM_RESULT: ${{ needs.terraform_apply.result }}
+      DIAGNOSTICS_RESULT: ${{ needs.diagnostics_apply.result }}
+      BACKEND_PACKAGE_RESULT: ${{ needs.backend_package.result }}
+      BACKEND_DEPLOY_RESULT: ${{ needs.backend_deploy.result }}
+      BUILD_RESULT: ${{ needs.build.result }}
+      PAGES_DEPLOY_RESULT: ${{ needs.pages_deploy.result }}
+      PAGES_SMOKE_RESULT: ${{ needs.pages_smoke.result }}
+      TAG_RESULT: ${{ needs.tag.result }}
+      RELEASE_RESULT: ${{ needs.release.result }}
       INDEXNOW_RESULT: ${{ needs.indexnow.result }}
       WEB_PUSH_RESULT: ${{ needs.web_push.result }}
     steps:
       - name: Reject incomplete release
         run: |
-          test "$INDEXNOW_RESULT" = success
-          test "$WEB_PUSH_RESULT" = success
+          set -euo pipefail
+          for name in PREFLIGHT APPROVAL TERRAFORM DIAGNOSTICS BACKEND_PACKAGE BACKEND_DEPLOY BUILD PAGES_DEPLOY PAGES_SMOKE TAG RELEASE INDEXNOW WEB_PUSH; do
+            key="${name}_RESULT"
+            test "${!key}" = success || { echo "Incomplete release job: $name" >&2; exit 1; }
+          done

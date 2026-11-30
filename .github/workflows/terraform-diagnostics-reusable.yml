@@ -16,6 +16,10 @@ on:
         required: false
         type: string
         default: ''
+      authorization_context:
+        required: false
+        type: string
+        default: maintenance
 
 permissions:
   contents: read
@@ -34,6 +38,7 @@ jobs:
       DIAGNOSTICS_SHA: ${{ inputs.revision }}
       DIAGNOSTICS_OPERATION: ${{ inputs.operation }}
       DIAGNOSTICS_CONFIRMATION: ${{ inputs.confirmation }}
+      AUTHORIZATION_CONTEXT: ${{ inputs.authorization_context }}
     steps:
       - name: Require manual main dispatch and validated SHA
         shell: bash
@@ -45,7 +50,14 @@ jobs:
           test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$DIAGNOSTICS_SHA"
           case "$DIAGNOSTICS_OPERATION" in
             plan) test -z "$DIAGNOSTICS_CONFIRMATION" ;;
-            apply) test "$DIAGNOSTICS_CONFIRMATION" = APPLY-DIAGNOSTICS ;;
+            apply)
+              case "$AUTHORIZATION_CONTEXT" in
+                release)
+                  test -z "$DIAGNOSTICS_CONFIRMATION"
+                  test "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" --jq .path)" = .github/workflows/deploy-pages.yml ;;
+                maintenance) test "$DIAGNOSTICS_CONFIRMATION" = APPLY-DIAGNOSTICS ;;
+                *) exit 1 ;;
+              esac ;;
             *) exit 1 ;;
           esac
           result="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/terraform-validation.yml/runs?branch=main&head_sha=$DIAGNOSTICS_SHA&event=push&per_page=100" --jq '[.workflow_runs[] | select(.event == "push")] | max_by(.id) | .conclusion')"

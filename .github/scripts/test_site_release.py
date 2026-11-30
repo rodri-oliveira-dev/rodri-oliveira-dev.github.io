@@ -44,13 +44,13 @@ class ReleaseWorkflowTests(unittest.TestCase):
         self.assertIn('locks       = [azapi_resource.function_app[0].id]', configuration)
         self.assertNotIn('resource "azapi_resource" "function_auth_settings"', configuration)
 
-    def test_optional_public_web_push_skip_does_not_skip_full_release(self):
+    def test_release_dependencies_and_final_result_are_fail_closed(self):
         workflow = (WORKFLOWS / "deploy-pages.yml").read_text(encoding="utf-8")
         expected = {
-            "release_approval": "${{ !cancelled() && needs.preflight.result == 'success' && (needs.public_web_push_authorization.result == 'success' || needs.public_web_push_authorization.result == 'skipped') }}",
-            "terraform_apply": "${{ !cancelled() && needs.preflight.result == 'success' && needs.release_approval.result == 'success' && (needs.public_web_push_authorization.result == 'success' || needs.public_web_push_authorization.result == 'skipped') }}",
-            "diagnostics_apply": "${{ !cancelled() && !inputs.bootstrap_foundation_only && needs.preflight.result == 'success' && needs.terraform_apply.result == 'success' }}",
-            "backend_package": "${{ !cancelled() && !inputs.bootstrap_foundation_only && needs.preflight.result == 'success' && needs.terraform_apply.result == 'success' }}",
+            "release_approval": "${{ !cancelled() && needs.preflight.result == 'success' }}",
+            "terraform_apply": "${{ !cancelled() && needs.preflight.result == 'success' && needs.release_approval.result == 'success' }}",
+            "diagnostics_apply": "${{ !cancelled() && needs.preflight.result == 'success' && needs.terraform_apply.result == 'success' }}",
+            "backend_package": "${{ !cancelled() && needs.preflight.result == 'success' && needs.terraform_apply.result == 'success' }}",
             "backend_deploy": "${{ !cancelled() && needs.preflight.result == 'success' && needs.terraform_apply.result == 'success' && needs.backend_package.result == 'success' && needs.diagnostics_apply.result == 'success' }}",
             "pages_deploy": "${{ !cancelled() && github.event_name == 'workflow_dispatch' && needs.preflight.result == 'success' && needs.build.result == 'success' }}",
             "pages_smoke": "${{ !cancelled() && needs.pages_deploy.result == 'success' }}",
@@ -63,15 +63,14 @@ class ReleaseWorkflowTests(unittest.TestCase):
         for job, condition in expected.items():
             self.assertRegex(blocks[job], rf"(?m)^    if: {re.escape(condition)}$")
         release_result = blocks["release_result"]
-        self.assertRegex(release_result, r"(?m)^    if: always\(\) && github\.event_name == 'workflow_dispatch' && !inputs\.bootstrap_foundation_only$")
-        self.assertIn("    needs: [indexnow, web_push]", release_result)
-        self.assertIn('          test "$INDEXNOW_RESULT" = success', release_result)
-        self.assertIn('          test "$WEB_PUSH_RESULT" = success', release_result)
+        self.assertRegex(release_result, r"(?m)^    if: always\(\) && github\.event_name == 'workflow_dispatch'$")
+        self.assertIn("backend_deploy, build, pages_deploy, pages_smoke, tag, release, indexnow, web_push", release_result)
+        self.assertIn('test "${!key}" = success', release_result)
 
     def test_release_uses_one_protected_workload_job(self):
         workflow = (WORKFLOWS / "deploy-pages.yml").read_text(encoding="utf-8")
         self.assertEqual(workflow.count("environment: release-dev"), 1)
-        self.assertIn("needs: [preflight, public_web_push_authorization, release_approval]", workflow)
+        self.assertIn("needs: [preflight, release_approval]", workflow)
         self.assertIn("release-authorization.py verify", workflow)
         self.assertEqual(workflow.count("environment: terraform-dev"), 1)
         self.assertNotIn("\n  terraform_plan:", workflow)
@@ -81,7 +80,7 @@ class ReleaseWorkflowTests(unittest.TestCase):
         self.assertEqual(workflow.count("terraform plan -json -input=false"), 1)
         self.assertEqual(workflow.count('terraform apply -json'), 1)
         self.assertIn('terraform apply -json -auto-approve -input=false -lock-timeout=5m -no-color "$plan_file"', workflow)
-        self.assertIn("WORKLOAD_MODE: ${{ inputs.bootstrap_foundation_only && 'foundation' || 'full' }}", workflow)
+        self.assertIn("WORKLOAD_MODE: full", workflow)
         self.assertIn('args=(--workload-mode "$WORKLOAD_MODE")', workflow)
         self.assertIn("grep -Fxq 'azapi_resource.function_auth_settings[0]' \"$state_addresses\"", workflow)
         self.assertIn('--phase plan --exit-code "$plan_status"', workflow)
@@ -91,11 +90,8 @@ class ReleaseWorkflowTests(unittest.TestCase):
 
     def test_manual_web_push_is_independent_and_fail_closed(self):
         workflow = (WORKFLOWS / "deploy-pages.yml").read_text(encoding="utf-8")
-        self.assertRegex(
-            workflow,
-            r"(?ms)^      enable_manual_web_push_test:\n.*?^        default: false$",
-        )
-        self.assertIn("TF_VAR_enable_manual_web_push_test: ${{ inputs.enable_manual_web_push_test }}", workflow)
+        self.assertNotIn("      enable_manual_web_push_test:", workflow)
+        self.assertIn("TF_VAR_enable_manual_web_push_test: ${{ needs.preflight.outputs.manual_test_enabled }}", workflow)
         for name in (
             "MANUAL_TEST_API_AUDIENCE",
             "MANUAL_TEST_API_CLIENT_ID",
@@ -105,32 +101,8 @@ class ReleaseWorkflowTests(unittest.TestCase):
             terraform_name = name.lower()
             self.assertIn(f"TF_VAR_{terraform_name}: ${{{{ vars.{name} || 'disabled' }}}}", workflow)
         self.assertIn("name: Validate manual test Easy Auth configuration", workflow)
-        self.assertIn("if: ${{ !inputs.bootstrap_foundation_only }}", workflow)
         self.assertIn("Manual test Easy Auth configuration is incomplete in terraform-dev.", workflow)
-        self.assertIn("TF_VAR_enable_public_web_push: ${{ inputs.enable_public_web_push }}", workflow)
-        self.assertNotIn("inputs.enable_public_web_push && !inputs.enable_manual_web_push_test", workflow)
-        self.assertNotIn("inputs.enable_manual_web_push_test && !inputs.enable_public_web_push", workflow)
-
-    def test_manual_web_push_activation_requires_exact_confirmation(self):
-        with patch.dict(release.os.environ, {
-            "ENABLE_MANUAL_WEB_PUSH_TEST": "true",
-            "MANUAL_WEB_PUSH_TEST_CONFIRMATION": "",
-        }, clear=True):
-            with self.assertRaisesRegex(RuntimeError, "exact confirmation"):
-                release.validate_manual_web_push_activation(False)
-        with patch.dict(release.os.environ, {
-            "ENABLE_MANUAL_WEB_PUSH_TEST": "true",
-            "MANUAL_WEB_PUSH_TEST_CONFIRMATION": "ENABLE-MANUAL-WEB-PUSH-TEST",
-        }, clear=True):
-            release.validate_manual_web_push_activation(False)
-
-    def test_manual_web_push_activation_is_rejected_during_bootstrap(self):
-        with patch.dict(release.os.environ, {
-            "ENABLE_MANUAL_WEB_PUSH_TEST": "true",
-            "MANUAL_WEB_PUSH_TEST_CONFIRMATION": "ENABLE-MANUAL-WEB-PUSH-TEST",
-        }, clear=True):
-            with self.assertRaisesRegex(RuntimeError, "Foundation bootstrap"):
-                release.validate_manual_web_push_activation(True)
+        self.assertIn("TF_VAR_enable_public_web_push: ${{ needs.preflight.outputs.public_enabled }}", workflow)
 
     def test_diagnostics_plan_and_apply_are_mutually_exclusive(self):
         workflow = (WORKFLOWS / "terraform-diagnostics-reusable.yml").read_text(encoding="utf-8")
@@ -170,68 +142,19 @@ class ReleaseTests(unittest.TestCase):
                 with self.assertRaisesRegex(RuntimeError, "main advanced"):
                     release.require_main("owner/repo", "old-sha")
 
-    def test_plan_requires_one_recovery_mode(self):
-        base = {
-            "GITHUB_REF": "refs/heads/main",
-            "TERRAFORM_CONFIRMATION": "APPLY",
-            "ALLOW_FIRST_BACKEND_DEPLOY": "false",
-            "BACKEND_ROLLBACK_RUN_ID": "",
-        }
-        with patch.dict(release.os.environ, base, clear=True), patch.object(release, "require_main"):
-            with self.assertRaisesRegex(RuntimeError, "exactly one"):
-                release.plan("owner/repo", "a" * 40)
-
-    def test_plan_rejects_non_release_rollback_run(self):
-        environment = {
-            "GITHUB_REF": "refs/heads/main",
-            "TERRAFORM_CONFIRMATION": "APPLY",
-            "ALLOW_FIRST_BACKEND_DEPLOY": "false",
-            "BACKEND_ROLLBACK_RUN_ID": "42",
-        }
-        invalid = json.dumps({
-            "conclusion": "failure", "event": "workflow_dispatch",
-            "head_branch": "main", "path": ".github/workflows/deploy-pages.yml",
-        })
-        with patch.dict(release.os.environ, environment, clear=True), patch.object(
-            release, "require_main"
-        ), patch.object(release, "api", return_value=invalid):
-            with self.assertRaisesRegex(RuntimeError, "successful main release"):
-                release.plan("owner/repo", "a" * 40)
-
-    def test_foundation_does_not_allocate_release_tag(self):
-        environment = {
-            "TERRAFORM_CONFIRMATION": "APPLY",
-            "BOOTSTRAP_FOUNDATION_ONLY": "true",
-            "ALLOW_FIRST_BACKEND_DEPLOY": "false",
-            "BACKEND_ROLLBACK_RUN_ID": "",
-            "ALLOW_DESTRUCTIVE": "false",
-            "GITHUB_OUTPUT": "unused",
-        }
+    def test_plan_ignores_removed_legacy_inputs(self):
         from unittest.mock import mock_open
-        output = mock_open()
+        environment = {"BUMP": "patch", "GITHUB_OUTPUT": "unused",
+                       "BOOTSTRAP_FOUNDATION_ONLY": "true", "ALLOW_DESTRUCTIVE": "true"}
         with patch.dict(release.os.environ, environment, clear=True), patch.object(
             release, "require_main"
         ), patch.object(release, "check_runs"), patch.object(
-            release, "api"
-        ) as api, patch.object(release.Path, "open", output):
+            release, "api", return_value="workflow"
+        ), patch.object(release, "tags_at", return_value=[]), patch.object(
+            release, "command", return_value=""
+        ), patch.object(release.Path, "open", mock_open()) as output:
             release.plan("owner/repo", "a" * 40)
-            api.assert_not_called()
-            output().write.assert_called_once_with("sha=" + "a" * 40 + "\n")
-
-    def test_foundation_rejects_destructive_or_deploy_inputs(self):
-        base = {
-            "TERRAFORM_CONFIRMATION": "APPLY",
-            "BOOTSTRAP_FOUNDATION_ONLY": "true",
-            "ALLOW_FIRST_BACKEND_DEPLOY": "false",
-            "BACKEND_ROLLBACK_RUN_ID": "",
-            "ALLOW_DESTRUCTIVE": "false",
-        }
-        for override in ({"ALLOW_DESTRUCTIVE": "true"}, {"ALLOW_FIRST_BACKEND_DEPLOY": "true"}, {"BACKEND_ROLLBACK_RUN_ID": "42"}):
-            with self.subTest(override=override), patch.dict(
-                release.os.environ, {**base, **override}, clear=True
-            ), patch.object(release, "require_main"):
-                with self.assertRaisesRegex(RuntimeError, "Foundation bootstrap cannot"):
-                    release.plan("owner/repo", "a" * 40)
+            self.assertTrue(output.called)
 
     def test_tag_is_idempotent_and_never_retargeted(self):
         environment = {"RELEASE_TAG": "1.2.3"}
@@ -285,7 +208,8 @@ class SiteOnlyReleaseTests(unittest.TestCase):
                      ".github/workflows/deploy-pages.yml", ".github/scripts/function-release.py",
                      ".github/scripts/verify-runtime-iam.py", "global.json",
                      "assets/js/web-push-platform.mjs", "assets/js/web-push-new-module.mjs",
-                     "docs/contracts/web-push/new-contract.json", "sw.js", "unknown.txt"):
+                     "docs/contracts/web-push/new-contract.json", "docs/privacy/web-push/operational-go.json",
+                     "sw.js", "unknown.txt"):
             self.assertFalse(site_only.allowed_path(path), path)
 
     def test_site_workflow_preserves_common_build_and_action_versions(self):
@@ -313,18 +237,18 @@ class SiteOnlyReleaseTests(unittest.TestCase):
     def test_site_publication_order_and_consolidated_result_are_fail_closed(self):
         workflow = (WORKFLOWS / "deploy-site.yml").read_text(encoding="utf-8")
         jobs = ("preflight", "release_approval", "build", "pages_deploy", "pages_smoke",
-                "tag", "release", "indexnow", "web_push_dry_run", "release_result")
+                "tag", "release", "indexnow", "web_push", "release_result")
         positions = [workflow.index(f"\n  {job}:\n") for job in jobs]
         self.assertEqual(positions, sorted(positions))
         blocks = dict(re.findall(r"(?ms)^  ([a-z_]+):\n(.*?)(?=^  [a-z_]+:\n|\Z)", workflow))
         result = blocks["release_result"]
         self.assertIn("if: ${{ always() }}", result)
         self.assertIn("indexnow", result)
-        self.assertIn("web_push_dry_run", result)
+        self.assertIn("web_push", result)
         self.assertIn("site-only-release.py result", result)
         for required in ("PREFLIGHT_RESULT", "APPROVAL_RESULT", "BUILD_RESULT",
                          "PAGES_DEPLOY_RESULT", "PAGES_SMOKE_RESULT", "TAG_RESULT",
-                         "RELEASE_RESULT", "INDEXNOW_RESULT", "WEB_PUSH_DRY_RUN_RESULT"):
+                         "RELEASE_RESULT", "INDEXNOW_RESULT", "WEB_PUSH_RESULT"):
             self.assertIn(required, result)
 
     def test_site_smoke_covers_published_contracts_without_mutating_web_push(self):
@@ -411,13 +335,13 @@ class SiteOnlyReleaseTests(unittest.TestCase):
         self.assertNotIn("environment: terraform-dev", workflow)
         self.assertNotIn("environment: functions-dev", workflow)
         self.assertNotIn("terraform apply", workflow)
-        self.assertEqual(workflow.count("id-token: write"), 1)
+        self.assertEqual(workflow.count("id-token: write"), 2)
         self.assertEqual(workflow.count("environment: release-dev"), 1)
         self.assertIn("needs: [preflight, release_approval]", workflow)
         self.assertIn("site-only-release.py recheck", workflow)
         self.assertIn("needs: [preflight, pages_smoke]", workflow)
-        self.assertIn("--mode dry-run", workflow)
-        self.assertNotIn("ENQUEUE", workflow)
+        self.assertIn("uses: ./.github/workflows/web-push-post-release.yml", workflow)
+        self.assertIn("mode: ${{ inputs.web_push_mode }}", workflow)
         self.assertNotIn("AZURE_", workflow)
         self.assertNotIn("ARM_", workflow)
 
