@@ -8,7 +8,7 @@ A versão `1.1.0` reconcilia o aviso público, o frontend, o backend e o contrat
 >
 > Versão documental: `1.1.0` · aprovada em 29/11/2026 · lacunas jurídicas são riscos registrados; evidências operacionais e release manual continuam bloqueantes.
 
-O aviso público está disponível na página PT-BR `/privacidade-web-push/`, vinculada à homepage e ao fluxo de consentimento; o fragmento legado `#privacidade-web-push` aponta para o link de acesso. O recurso, a API pública e os envios permanecem desativados. A versão `1.0.0` nunca foi usada em inscrição real e permanece preservada como histórico; a mudança material para `1.1.0` é explícita. Se a revisão humana ou jurídica exigir nova mudança material, outra versão deve ser criada antes de qualquer inscrição.
+O aviso público está disponível na página PT-BR `/privacidade-web-push/`, vinculada à homepage e ao fluxo de consentimento; o fragmento legado `#privacidade-web-push` aponta para o link de acesso. A disponibilidade de novas inscrições é informada na homepage, conforme os controles operacionais vigentes; o aviso público não presume que o recurso esteja habilitado ou desabilitado. A versão `1.0.0` nunca foi usada em inscrição real e permanece preservada como histórico; a mudança material para `1.1.0` é explícita. Se a revisão humana ou jurídica exigir nova mudança material, outra versão deve ser criada antes de qualquer inscrição.
 
 ## Quem controla os dados
 

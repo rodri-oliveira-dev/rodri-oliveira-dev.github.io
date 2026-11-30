@@ -116,6 +116,9 @@ test("public PT-BR shell uses the verified remote gate and EN/ES remain free of 
   assert.doesNotMatch(pt, /web-push-privacy-section|aprovada pelo controlador em 29\/11\/2026/);
   assert.match(privacy, /aprovada pelo controlador em 29\/11\/2026/);
   assert.match(privacy, /<h1 id="web-push-privacy-title">/);
+  assert.match(privacy, /Notificações opcionais/);
+  assert.match(privacy, /A disponibilidade de novas inscrições/);
+  assert.doesNotMatch(privacy, /As notificações ainda estão desativadas/);
   assert.doesNotMatch(privacy, /data-web-push-consent|web-push\.mjs/);
   assert.doesNotMatch(en, /privacidade-web-push/);
   assert.doesNotMatch(es, /privacidade-web-push/);
