@@ -108,7 +108,7 @@ jobs:
       - name: Validate HTML
         shell: bash
         run: |
-          pages=(index.html en/index.html es/index.html pt-br/index.html curriculo/index.html en/resume/index.html es/curriculo/index.html servicos/index.html en/services/index.html es/servicios/index.html privacidade-web-push/index.html)
+          pages=(index.html en/index.html es/index.html pt-br/index.html curriculo/index.html en/resume/index.html es/curriculo/index.html servicos/index.html en/services/index.html es/servicios/index.html notificacoes/index.html privacidade-web-push/index.html)
           mapfile -t case_studies < <(find case-studies en/case-studies es/case-studies -mindepth 2 -maxdepth 2 -name index.html -print | sort)
           npx --no-install html-validate "${pages[@]}" "${case_studies[@]}"
 
@@ -137,6 +137,7 @@ jobs:
             --exclude '^https://rodri-oliveira-dev\.github\.io/(?:servicos|en/services|es/servicios)/?'
             --exclude '^https://rodri-oliveira-dev\.github\.io/(?:curriculo|en/resume|es/curriculo)/?$'
             --exclude '^https://rodri-oliveira-dev\.github\.io/privacidade-web-push/?$'
+            --exclude '^https://rodri-oliveira-dev\.github\.io/notificacoes/?$'
             --exclude 'rodrigo-de-oliveira\.pdf$'
             './index.html'
             './en/index.html'
@@ -145,6 +146,7 @@ jobs:
             './en/resume/index.html'
             './es/curriculo/index.html'
             './servicos/index.html'
+            './notificacoes/index.html'
             './privacidade-web-push/index.html'
             './en/services/index.html'
             './es/servicios/index.html'
@@ -182,6 +184,7 @@ jobs:
             './es/index.html'
             './pt-br/index.html'
             './servicos/index.html'
+            './notificacoes/index.html'
             './privacidade-web-push/index.html'
             './en/services/index.html'
             './es/servicios/index.html'
@@ -205,6 +208,7 @@ jobs:
             en/resume/index.html
             es/curriculo/index.html
             servicos/**/*.html
+            notificacoes/**/*.html
             privacidade-web-push/**/*.html
             en/services/**/*.html
             en/index.html

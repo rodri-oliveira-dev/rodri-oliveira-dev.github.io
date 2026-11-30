@@ -22,6 +22,7 @@ EN_INDEX = ROOT / "en/index.html"
 ES_INDEX = ROOT / "es/index.html"
 SITEMAP_PATH = ROOT / "sitemap.xml"
 PRIVACY_PAGE = ROOT / "privacidade-web-push/index.html"
+NOTIFICATIONS_PAGE = ROOT / "notificacoes/index.html"
 RESUME_PAGES = {
     "pt-BR": ROOT / "curriculo/index.html",
     "en": ROOT / "en/resume/index.html",
@@ -1036,13 +1037,25 @@ def write_sitemap(
     <lastmod>{privacy_lastmod}</lastmod>
   </url>"""
 
+    notifications_block = ""
+    if NOTIFICATIONS_PAGE.is_file():
+        notifications_url = f"{SITE_URL}notificacoes/"
+        notifications_lastmod = page_lastmod(
+            notifications_url, NOTIFICATIONS_PAGE, today, existing_lastmods
+        )
+        notifications_block = f"""
+  <url>
+    <loc>{notifications_url}</loc>
+    <lastmod>{notifications_lastmod}</lastmod>
+  </url>"""
+
     sitemap = f'''<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"
         xmlns:xhtml="http://www.w3.org/1999/xhtml">
 {home_blocks}
 {resume_block}
 {services_block}
-{case_blocks}{privacy_block}
+{case_blocks}{notifications_block}{privacy_block}
 </urlset>
 '''
     SITEMAP_PATH.write_text(sitemap, encoding="utf-8")

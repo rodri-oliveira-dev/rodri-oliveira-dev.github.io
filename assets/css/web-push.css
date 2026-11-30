@@ -6,6 +6,25 @@
   padding-block: clamp(48px, 7vw, 88px);
 }
 
+.web-push-hero {
+  padding: clamp(72px, 10vw, 120px) 0 clamp(40px, 6vw, 68px);
+  border-bottom: 1px solid var(--line);
+  background: var(--surface-soft);
+}
+
+.web-push-hero h1 {
+  max-width: 900px;
+  margin-bottom: 22px;
+  font-size: clamp(42px, 7vw, 78px);
+}
+
+.web-push-hero p:last-child {
+  max-width: 68ch;
+  margin-bottom: 0;
+  color: var(--muted);
+  font-size: clamp(17px, 2vw, 20px);
+}
+
 .web-push-card {
   display: grid;
   grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr);
@@ -18,6 +37,10 @@
 
 .web-push-heading h2 {
   margin-top: 8px;
+}
+
+.web-push-heading > :last-child {
+  color: var(--muted);
 }
 
 .web-push-content {
@@ -140,6 +163,54 @@
   margin-bottom: 0;
 }
 
+.web-push-install-help {
+  margin-top: 20px;
+  padding: 16px 18px;
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+  background: var(--surface-soft);
+}
+
+.web-push-install-help summary {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  color: var(--text);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.web-push-install-help ol {
+  margin-bottom: 0;
+  padding-left: 22px;
+  color: var(--muted);
+}
+
+.web-push-guidance {
+  border-top: 1px solid var(--line);
+  background: var(--surface-soft);
+}
+
+.web-push-guidance-grid {
+  display: grid;
+  grid-template-columns: minmax(220px, .7fr) minmax(0, 1.3fr);
+  gap: clamp(28px, 6vw, 80px);
+}
+
+.web-push-guidance h2 {
+  font-size: clamp(30px, 4vw, 48px);
+  line-height: 1.1;
+}
+
+.web-push-guidance-grid > div:last-child {
+  color: var(--muted);
+}
+
+.web-push-guidance-grid strong,
+.web-push-guidance-grid a {
+  color: var(--text);
+}
+
 .web-push-privacy-card {
   display: grid;
   grid-template-columns: minmax(220px, .65fr) minmax(0, 1.35fr);
@@ -192,7 +263,8 @@
 
 @media (max-width: 768px) {
   .web-push-card,
-  .web-push-privacy-card {
+  .web-push-privacy-card,
+  .web-push-guidance-grid {
     grid-template-columns: 1fr;
   }
 }

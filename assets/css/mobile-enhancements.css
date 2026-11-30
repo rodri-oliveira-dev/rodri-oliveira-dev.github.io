@@ -124,6 +124,20 @@ html {
     font-weight: 700;
   }
 
+  .mobile-nav-panel .nav-notifications {
+    gap: 12px;
+  }
+
+  .mobile-nav-panel .nav-notifications svg {
+    flex: 0 0 21px;
+  }
+
+  .mobile-nav-panel .nav-notifications span {
+    min-width: 0;
+    flex: 1 1 auto;
+    overflow-wrap: anywhere;
+  }
+
   .mobile-nav-panel a:hover,
   .mobile-nav-panel a:focus-visible {
     background: rgba(255, 255, 255, .10);

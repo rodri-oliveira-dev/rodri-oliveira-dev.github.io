@@ -22,12 +22,16 @@ export const createWebPushBootstrap = ({
   return async () => {
     if (!lifecycle) {
       starting ??= (async () => {
-        let config = baseConfig;
+        let config = Object.freeze({ ...baseConfig, availability: "unreachable" });
         let api = disabledApi;
         try {
           api = createApi(baseConfig.apiBaseUrl);
           const remote = await api.getPublicConfiguration();
-          config = Object.freeze({ ...baseConfig, ...remote });
+          config = Object.freeze({
+            ...baseConfig,
+            ...remote,
+            availability: remote.enabled ? "available" : "disabled",
+          });
         } catch {
           api = disabledApi;
         }

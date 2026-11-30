@@ -30,7 +30,7 @@ A CSP mantém restrições existentes, liberando apenas `worker-src 'self'` onde
 
 O evento `push` aceita somente o contrato JSON `version: 1` produzido pelo sender: `title`, `body`, `url`, `lang: "pt-BR"` e `expiresAtUtc`. O worker limita o payload a 4 KiB, rejeita campos extras, conteúdo fora dos limites, mensagens expiradas ou com validade superior ao TTL de 24 horas acrescido de até cinco minutos de tolerância para diferença de relógio, e nunca registra o conteúdo recebido. Ausência ou erro de payload não exibe notificação. O clique revalida o destino e somente foca ou abre a raiz PT-BR ou um estudo de caso PT-BR da própria origem, sem query, fragmento ou credenciais; outros caminhos e origens são ignorados. Esses eventos não solicitam permissão, não registram inscrições e não alteram os kill switches.
 
-O ciclo de ativação, gerenciamento, cancelamento e recuperação está descrito em [`pwa-web-push-lifecycle.md`](pwa-web-push-lifecycle.md). A implementação permanece atrás de configuração pública fail-closed e é exercitada somente com mocks e dados sintéticos, conforme a ADR 0022.
+O ciclo de ativação, gerenciamento, cancelamento e recuperação está centralizado em `/notificacoes/` e descrito em [`pwa-web-push-lifecycle.md`](pwa-web-push-lifecycle.md). A rota integra o app shell para entrar no pré-cache após a ativação controlada do worker atualizado. Enquanto o worker anterior ainda controla a página, uma navegação com conexão pode obter `/notificacoes/` pela rede e armazená-la no cache runtime antes dessa ativação. A implementação permanece atrás de configuração pública fail-closed e dos gates da ADR 0022.
 
 ## Verificações
 

@@ -18,7 +18,7 @@ const htmlPages = [
   "index.html", "en/index.html", "es/index.html",
   "curriculo/index.html", "en/resume/index.html", "es/curriculo/index.html",
   "servicos/index.html", "en/services/index.html", "es/servicios/index.html",
-  "privacidade-web-push/index.html"
+  "notificacoes/index.html", "privacidade-web-push/index.html"
 ];
 for (const locale of ["", "en/", "es/"]) {
   const dir = path.join(ROOT, locale, "case-studies");

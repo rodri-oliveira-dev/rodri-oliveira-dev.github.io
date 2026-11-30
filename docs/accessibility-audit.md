@@ -26,6 +26,8 @@ A matriz acima cobre áreas prioritárias, não todos os critérios A/AA. Comple
 
 Para cada combinação de página, idioma, estado e ambiente, registrar commit, URL, navegador/versão, tecnologia assistiva/versão, passos, resultado observado, critério e issue de correção. Usar pelo menos VoiceOver com Safari e NVDA com um navegador compatível; incluir dispositivo iOS real para o aviso de instalação. Não substituir testes de leitor de tela por emulação de viewport.
 
+Na página `/notificacoes/`, verificar adicionalmente todos os estados reais do ciclo Web Push, anúncio da região viva sem mudança forçada de foco, checkbox e botões por teclado, instruções expansíveis de instalação, formulário de recuperação, permissão bloqueada, falhas parciais de cancelamento e retorno após bfcache. A #247 adiciona cobertura automatizada, mas dispositivos físicos e tecnologias assistivas reais continuam pendentes conforme a matriz em `docs/pwa-web-push-lifecycle.md`.
+
 ## Estratégia de automação
 
 Preservar Pa11y CI, threshold zero e os checks existentes. WCAG2AA é um parâmetro suportado pelo Pa11y; não renomeá-lo para WCAG22AA sem suporte comprovado. Mapear regras executadas e versão efetiva do axe antes de complementar cobertura. Testes de tamanho de controles isolados não substituem a avaliação de todas as exceções do critério 2.5.8. Testar páginas offline diretamente não comprova o funcionamento offline do service worker.

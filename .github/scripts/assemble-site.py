@@ -20,6 +20,7 @@ PUBLIC_PATHS = (
     "google03f812d1021f07e7.html",
     "index.html",
     "newsletter",
+    "notificacoes",
     "offline.html",
     "pt-br",
     "privacidade-web-push",

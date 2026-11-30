@@ -96,33 +96,33 @@ const createHarness = ({
   return { lifecycle, calls, actions: () => actions, getStored: () => stored, setStored: (value) => { stored = value; } };
 };
 
-test("public PT-BR shell uses the verified remote gate and EN/ES remain free of Web Push controls", () => {
+test("dedicated PT-BR page owns Web Push controls and localized homes expose only access links", () => {
   const pt = read("index.html");
   const en = read("en/index.html");
   const es = read("es/index.html");
+  const notifications = read("notificacoes/index.html");
   const config = read("assets/js/web-push-config.mjs");
-  assert.match(pt, /data-web-push/);
-  assert.match(pt, /web-push\.mjs/);
+  assert.doesNotMatch(pt, /data-web-push|web-push\.mjs/);
+  assert.match(notifications, /data-web-push/);
+  assert.match(notifications, /web-push\.mjs/);
   assert.doesNotMatch(en, /data-web-push|web-push\.mjs/);
   assert.doesNotMatch(es, /data-web-push|web-push\.mjs/);
+  for (const home of [pt, en, es]) assert.match(home, /href="\/notificacoes\/"/);
   assert.match(config, /enabled: false/);
   assert.match(config, /apiBaseUrl: "https:\/\/func-portpush-dev-1350159615\.azurewebsites\.net\/api\/"/);
   assert.match(config, /vapidPublicKey: null/);
   assert.match(config, /privacyNoticeVersion: "1\.1\.0"/);
   const privacy = read("privacidade-web-push/index.html");
   assert.match(config, /privacyNoticeUrl: "https:\/\/rodri-oliveira-dev\.github\.io\/privacidade-web-push\/"/);
-  assert.match(pt, /id="privacidade-web-push"><a href="\/privacidade-web-push\/"/);
-  assert.match(pt, /href="\/privacidade-web-push\/" data-web-push-privacy/);
+  assert.match(notifications, /href="\/privacidade-web-push\/" data-web-push-privacy/);
   assert.doesNotMatch(pt, /web-push-privacy-section|aprovada pelo controlador em 29\/11\/2026/);
   assert.match(privacy, /aprovada pelo controlador em 29\/11\/2026/);
   assert.match(privacy, /<h1 id="web-push-privacy-title">/);
   assert.match(privacy, /Notificações opcionais/);
-  assert.match(privacy, /A disponibilidade de novas inscrições/);
+  assert.match(privacy, /A disponibilidade e o gerenciamento de inscrições/);
   assert.doesNotMatch(privacy, /As notificações ainda estão desativadas/);
   assert.doesNotMatch(privacy, /data-web-push-consent|web-push\.mjs/);
-  assert.doesNotMatch(en, /privacidade-web-push/);
-  assert.doesNotMatch(es, /privacidade-web-push/);
-  assert.doesNotMatch(pt, new RegExp(consentFixture.consentText.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
+  assert.doesNotMatch(notifications, new RegExp(consentFixture.consentText.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
 });
 
 test("disabled public gate never inspects browser, storage, permission or API", async () => {
@@ -468,6 +468,7 @@ test("bootstrap fails closed when public configuration cannot be verified", asyn
   await bootstrap();
 
   assert.equal(dependencies.config.enabled, false);
+  assert.equal(dependencies.config.availability, "unreachable");
   await assert.rejects(dependencies.api.register(), /disabled/);
   await assert.rejects(dependencies.api.revoke(), /disabled/);
 });
@@ -502,6 +503,7 @@ const createViewFixture = () => {
     "status", "description", "consent", "consent-input", "consent-text", "privacy", "activate",
     "cancel", "copy-id", "copy-fallback", "copy-value", "copy-note", "copy-feedback",
     "retry", "export", "recovery", "recovery-id", "recovery-capability", "recover", "expiration",
+    "install-help",
   ];
   const elements = new Map(selectors.map((name) => [`[data-web-push-${name}]`, {
     hidden: false, disabled: false, checked: false, value: "", textContent: "", href: "", dataset: {},
@@ -560,6 +562,22 @@ test("view binds explicit actions and renders accessible lifecycle states", () =
   assert.match(fixture.elements.get("[data-web-push-description]").textContent, /informe novamente/);
   view.render({ name: STATES.INACTIVE });
   assert.equal(fixture.elements.get("[data-web-push-recovery]").hidden, false);
+  view.render({ name: STATES.INSTALL_REQUIRED });
+  assert.equal(fixture.elements.get("[data-web-push-install-help]").hidden, false);
+  view.render({ name: STATES.UNSUPPORTED });
+  assert.equal(fixture.elements.get("[data-web-push-install-help]").hidden, true);
+});
+
+test("view explains a failed availability check without exposing activation controls", () => {
+  const fixture = createViewFixture();
+  const view = new WebPushView(fixture.root, {
+    documentLike: fixture.documentLike,
+    urlLike: fixture.urlLike,
+    config: { ...CONFIG, enabled: false, availability: "unreachable" },
+  });
+  view.render({ name: STATES.DISABLED });
+  assert.match(fixture.elements.get("[data-web-push-status]").textContent, /temporariamente indisponível/);
+  assert.equal(fixture.elements.get("[data-web-push-activate]").hidden, true);
 });
 
 test("view exports the one-time recovery bundle without logging or navigation", () => {
