@@ -34,7 +34,7 @@ def allowed(origin=ORIGIN, method=None):
 def fixtures(enabled, origin=ORIGIN):
     health = response(200, b'{"status":"healthy"}')
     configuration = response(200, json.dumps({"enabled": enabled, **({"vapidPublicKey": PUBLIC_KEY} if enabled else {})}).encode(), allowed(origin))
-    preflights = [response(204, headers=allowed(origin, method)) for method in ("POST", "DELETE")] if enabled else []
+    preflights = [response(204, headers=allowed(origin, method)) for method in ("POST", "DELETE")]
     denied = [response(403), response(204), response(204)]
     return [health, configuration, *preflights, *denied, response(401)]
 
@@ -57,10 +57,12 @@ class WebPushSmokeTests(unittest.TestCase):
         self.assertEqual("POST", options[0].args[2]["Access-Control-Request-Method"])
         self.assertEqual("DELETE", options[1].args[2]["Access-Control-Request-Method"])
 
-    def test_disabled_release_checks_key_and_admin(self):
+    def test_disabled_release_checks_both_preflights_and_admin(self):
         mocked = self.run_main(False, fixtures(False))
-        self.assertFalse(any(call.args[1] == "OPTIONS" and call.args[2]["Origin"] == ORIGIN
-                             for call in mocked.call_args_list if len(call.args) > 2))
+        options = [call for call in mocked.call_args_list if len(call.args) > 1 and call.args[1] == "OPTIONS"]
+        self.assertEqual(4, len(options))
+        self.assertEqual("POST", options[0].args[2]["Access-Control-Request-Method"])
+        self.assertEqual("DELETE", options[1].args[2]["Access-Control-Request-Method"])
 
     def test_transitional_origin_is_checked_too(self):
         second = "https://preview.example.com"
@@ -76,6 +78,12 @@ class WebPushSmokeTests(unittest.TestCase):
         samples[2] = response(204, headers=[("Access-Control-Allow-Origin", ORIGIN)])
         with self.assertRaisesRegex(SystemExit, "HTTP/CORS smoke check failed"):
             self.run_main(True, samples)
+
+    def test_disabled_release_rejects_missing_preflight_headers(self):
+        samples = fixtures(False)
+        samples[2] = response(204, headers=[("Access-Control-Allow-Origin", ORIGIN)])
+        with self.assertRaisesRegex(SystemExit, "HTTP/CORS smoke check failed"):
+            self.run_main(False, samples)
 
     def test_invalid_vapid_point_blocks_release(self):
         samples = fixtures(True)

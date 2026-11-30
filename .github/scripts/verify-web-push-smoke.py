@@ -95,17 +95,17 @@ def main() -> None:
                 decoded_key = base64.urlsafe_b64decode(key + "=")
                 if len(decoded_key) != 65 or decoded_key[0] != 4 or decoded_key[1:] == bytes(64):
                     raise ValueError("VAPID public key is not an uncompressed P-256 point")
-                for method in ("POST", "DELETE"):
-                    status, _, response = request(base + "/api/subscriptions", "OPTIONS", {
-                        "Origin": origin,
-                        "Access-Control-Request-Method": method,
-                        "Access-Control-Request-Headers": "content-type",
-                    })
-                    if status < 200 or status >= 300:
-                        raise ValueError("Authorized preflight failed")
-                    check_cors(response, origin, method)
             elif key is not None:
                 raise ValueError("Disabled public configuration exposed a VAPID key")
+            for method in ("POST", "DELETE"):
+                status, _, response = request(base + "/api/subscriptions", "OPTIONS", {
+                    "Origin": origin,
+                    "Access-Control-Request-Method": method,
+                    "Access-Control-Request-Headers": "content-type",
+                })
+                if status < 200 or status >= 300:
+                    raise ValueError("Authorized preflight failed")
+                check_cors(response, origin, method)
 
         denied_origin = "https://cors-denied.invalid"
         _, _, response = request(base + "/api/web-push/config", headers={"Origin": denied_origin})
