@@ -21,7 +21,8 @@ public sealed class ServiceCollectionExtensionsTests
                 ["Notifications:CosmosEndpoint"] = "https://cosmos.example.test",
                 ["Notifications:CosmosDatabaseName"] = "notifications",
                 ["Notifications:CosmosContainerName"] = "subscriptions",
-                ["Notifications:KeyVaultUri"] = "https://kv-example.vault.azure.net/"
+                ["Notifications:KeyVaultUri"] = "https://kv-example.vault.azure.net/",
+                ["Notifications:AllowedOriginsJson"] = "[\"https://rodri-oliveira-dev.github.io\"]"
             })
             .Build();
         var services = new ServiceCollection();
@@ -41,7 +42,7 @@ public sealed class ServiceCollectionExtensionsTests
         Assert.Equal("test", options.DeploymentEnvironment);
         Assert.Equal("https://cosmos.example.test/", cosmosOptions.CosmosEndpoint!.AbsoluteUri);
         Assert.Equal("https://kv-example.vault.azure.net/", webPushOptions.KeyVaultUri!.AbsoluteUri);
-        Assert.Equal("https://rodri-oliveira-dev.github.io", apiOptions.AllowedOrigin);
+        Assert.Equal(["https://rodri-oliveira-dev.github.io"], apiOptions.GetAllowedOrigins());
         Assert.NotNull(concurrencyLimiter);
         Assert.NotNull(publicationCoordinator);
         Assert.Equal(new HealthResponse("healthy", "test-notifications"), healthStatus.GetStatus());
@@ -83,5 +84,45 @@ public sealed class ServiceCollectionExtensionsTests
         var options = provider.GetRequiredService<IOptions<WebPushOptions>>();
 
         Assert.Throws<OptionsValidationException>(() => _ = options.Value);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("[]")]
+    [InlineData("not-json")]
+    [InlineData("[\"*\"]")]
+    [InlineData("[\"http://example.com\"]")]
+    [InlineData("[\"https://example.com/path\"]")]
+    [InlineData("[\"https://example.com?x=1\"]")]
+    [InlineData("[\"https://example.com/#fragment\"]")]
+    [InlineData("[\"https://user@example.com\"]")]
+    [InlineData("[\"https://example.com\",\"https://example.com\"]")]
+    [InlineData("[\"https://example.com\\n\"]")]
+    public void PublicOrigins_RejectMissingOrUnsafeConfiguration(string json)
+    {
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?> { ["Notifications:AllowedOriginsJson"] = json })
+            .Build();
+        var services = new ServiceCollection();
+        services.AddNotificationsBackend(configuration);
+        using var provider = services.BuildServiceProvider();
+
+        Assert.Throws<OptionsValidationException>(() => _ = provider.GetRequiredService<IOptions<PublicApiOptions>>().Value);
+    }
+
+    [Fact]
+    public void PublicOrigins_AcceptExplicitTransitionList()
+    {
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Notifications:AllowedOriginsJson"] = "[\"https://rodri-oliveira-dev.github.io\",\"https://preview.example.com\"]"
+            })
+            .Build();
+        var services = new ServiceCollection();
+        services.AddNotificationsBackend(configuration);
+        using var provider = services.BuildServiceProvider();
+
+        Assert.Equal(2, provider.GetRequiredService<IOptions<PublicApiOptions>>().Value.GetAllowedOrigins().Count);
     }
 }

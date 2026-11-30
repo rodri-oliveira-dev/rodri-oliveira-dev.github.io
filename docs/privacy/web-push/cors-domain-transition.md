@@ -1,0 +1,56 @@
+# CORS do Web Push e futura transição de domínio
+
+## Estado e fonte de configuração
+
+A origem pública atual é `https://rodri-oliveira-dev.github.io`. No GitHub Environment `terraform-dev`, as **variables** (não Secrets) são:
+
+| Variable | Valor atual | Uso |
+| --- | --- | --- |
+| `SITE_PUBLIC_ORIGIN` | `https://rodri-oliveira-dev.github.io` | Origem principal obrigatória |
+| `SITE_ADDITIONAL_ORIGINS` | `[]` | Array JSON de origens transitórias explicitamente aprovadas |
+
+`Release and Deploy` passa esses valores a `TF_VAR_site_public_origin` e `TF_VAR_site_additional_origins`. Terraform valida, normaliza caixa, ordena e elimina duplicatas. A lista única configura `Microsoft.Web/sites/config@2024-11-01` (`web.properties.cors.allowedOrigins`, `supportCredentials=false`) e o app setting `Notifications__AllowedOriginsJson`. O runtime valida a lista antes de executar funções públicas; nenhuma origem de produção é embutida como fallback. O tratamento `OPTIONS` e os cabeçalhos pertencem ao host da Azure. A aplicação rejeita um `Origin` não autorizado nas chamadas que chegam ao worker, mas não escreve cabeçalhos CORS.
+
+Uma chamada sem `Origin`, como cliente HTTP direto, segue o contrato existente: GET da configuração e operações públicas podem ser atendidos se o recurso estiver habilitado; `DELETE` exige capacidade e `POST` conserva consentimento, validação, limites e proteção contra abuso. Preflight pode receber resposta nativa mesmo com as funções de inscrição desligadas; essa resposta não habilita a função ou substitui os kill switches. CORS é uma política de navegador, não um mecanismo de autenticação, autorização ou antiabuso.
+
+## Diagnóstico e validação pós-release
+
+Antes da janela autorizada, inspecionar o plano protegido e exigir **zero delete/replacement**. A alteração esperada é atualização do filho `config/web` e dos app settings do site existente; não há novo recurso, troca de identidade ou State. Após o apply, o job `Verify persisted native CORS contract` compara o GET ARM do filho com as variables. Se falhar, não publicar frontend. Após deploy do pacote, o smoke HTTP testa todas as origens configuradas e uma origem não autorizada antes do build do Pages. Falha do smoke impede a publicação e conserva o rollback de pacote já implementado; Terraform não possui rollback automático.
+
+Para diagnóstico somente leitura de um preflight, usar uma origem efetivamente autorizada:
+
+```sh
+az functionapp cors show --name func-portpush-dev-1350159615 --resource-group rg-portfolio-push-workload-dev
+curl -i -X OPTIONS 'https://func-portpush-dev-1350159615.azurewebsites.net/api/subscriptions' \
+  -H 'Origin: https://rodri-oliveira-dev.github.io' \
+  -H 'Access-Control-Request-Method: POST' \
+  -H 'Access-Control-Request-Headers: content-type'
+```
+
+Repetir com `DELETE` e com origem não autorizada. Em ambas as origens permitidas, esperar um único `Access-Control-Allow-Origin` igual ao `Origin`, método solicitado em `Access-Control-Allow-Methods`, `content-type` em `Access-Control-Allow-Headers`, nenhum wildcard e nenhuma permissão de credenciais. Na origem negada, não aceitar `Access-Control-Allow-Origin`. Confirmar o mesmo comportamento para GET `/api/web-push/config`, chave VAPID pública válida quando habilitado, endpoint administrativo inacessível sem token e inscrição/cancelamento em navegador de teste do próprio controlador, sob consentimento aplicável. O smoke automatizado é somente leitura; essa última homologação física é separada e não integra a release automática.
+
+Se a configuração ARM estiver correta e o HTTP divergir, registrar status e nomes dos cabeçalhos sanitizados, consultar logs de host sem dados de inscrição e bloquear a publicação. Verificar configuração efetiva do Flex e encaminhamento do host antes de alterar a responsabilidade CORS. Se o ARM divergir do Terraform, investigar persistência/drift com plano protegido; não editar a Function no portal, não forçar State e não contornar o smoke.
+
+## Inventário para a issue #202
+
+| Categoria | Referências atuais e tratamento futuro |
+| --- | --- |
+| CORS e origem no backend | `infra/terraform/functions.tf`, `variables.tf`, `NotificationsOptions.cs`, funções públicas, smoke e workflows passam a usar as variables do Environment nesta entrega. |
+| VAPID Subject | `Notifications__VapidSubject` e `WebPushOptions.cs` ainda apontam ao domínio atual. É identificador de contato do servidor para provedores Web Push, distinto da origem CORS; avaliar separadamente na #202. Não rotacionar as chaves por causa do domínio. |
+| Destino de notificações e testes | `CampaignCatalog.cs`, `CampaignPersistence.cs` e `ManualPushTests.cs` validam URLs atuais; revisar antes de mudar destinos, sem redirecionamento implícito ou envio de teste real nesta entrega. |
+| URLs de artigos | `ArticleCatalog.cs` aceita hosts de plataformas editoriais e tem contratos próprios; revisar se links próprios mudarem, sem aceitar host novo por inferência. |
+| SEO e identidade pública | HTML trilíngue, canonical, hreflang, Open Graph/Twitter, JSON-LD, `robots.txt`, `sitemap.xml`, RSS, `llms.txt`, contratos Agent Readiness e vCards contêm URLs atuais; atualizar em conjunto com SEO e lastmod no cutover. |
+| PWA e frontend | `manifest.webmanifest`, `sw.js`, scripts de notificações, CSP, caches e armazenamento local dependem da origem. Revisar escopo, instalação, `connect-src` e comportamento de revogação/recadastro. |
+| CI e contratos | `deploy-pages.yml`, `deploy-site.yml`, testes, fixtures e scripts de SEO/publicação contêm URLs e bloqueios deliberados. Ajustar depois de aprovar a estratégia de domínio, preservando release completa para alterações protegidas. |
+
+Nenhuma referência acima é motivo para substituição global antecipada. O domínio atual continua funcional em todas as páginas e fluxos desta entrega. `deploy-site.yml` permanece sem acesso Azure e conserva o bloqueio de mudanças protegidas.
+
+## Sequência futura, dependente da #202
+
+1. Aprovar explicitamente uma janela de transição e adicionar `https://rodrioliveira.com` a `SITE_ADDITIONAL_ORIGINS`, mantendo a origem principal atual. Revisar plano e executar release completa protegida; confirmar CORS nas duas origens. Não adicionar a origem futura antes dessa decisão.
+2. Configurar e validar o novo domínio, DNS, GitHub Pages, TLS, redirecionamentos, CSP, PWA e SEO conforme plano próprio da #202. Verificar os URLs de destino das notificações e as políticas de artigos.
+3. Mudar `SITE_PUBLIC_ORIGIN` para a nova origem; manter a antiga apenas na lista adicional durante a coexistência aprovada. Homologar CORS e o backend antes de publicar a versão correspondente do frontend.
+4. Homologar navegação PT/EN/ES, instalação, consentimento, inscrição, cancelamento, recuperação, entrega visual e kill switches em navegadores reais sob controle do operador. Registros Web Push, permissões, armazenamento local e Service Workers são vinculados à origem. Usuários poderão precisar reinstalar e reinscrever; não transferir capacidades ou credenciais entre origens nem prometer migração transparente.
+5. Quando a antiga origem deixar de precisar do backend, removê-la da lista adicional em release protegida e validar novamente que o preflight antigo não recebe permissão. A remoção deve respeitar a estratégia de redirecionamento e comunicação aprovada na #202.
+
+Esta entrega não muda DNS, Cloudflare, CNAME, domínio customizado do Pages, canonical, VAPID keys ou URLs públicas.

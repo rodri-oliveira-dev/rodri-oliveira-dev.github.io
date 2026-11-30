@@ -224,6 +224,8 @@ jobs:
     outputs:
       function_app_name: ${{ steps.coordinates.outputs.function_app_name }}
       health_url: ${{ steps.coordinates.outputs.health_url }}
+      site_public_origin: ${{ steps.coordinates.outputs.site_public_origin }}
+      site_additional_origins: ${{ steps.coordinates.outputs.site_additional_origins }}
     defaults:
       run:
         shell: bash
@@ -237,6 +239,8 @@ jobs:
       ARM_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
       TF_VAR_subscription_id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
       TF_VAR_tenant_id: ${{ vars.AZURE_TENANT_ID }}
+      TF_VAR_site_public_origin: ${{ vars.SITE_PUBLIC_ORIGIN }}
+      TF_VAR_site_additional_origins: ${{ vars.SITE_ADDITIONAL_ORIGINS }}
       TF_VAR_create_function_app: ${{ !inputs.bootstrap_foundation_only }}
       TF_VAR_enable_manual_web_push_test: ${{ inputs.enable_manual_web_push_test }}
       TF_VAR_enable_public_web_push: ${{ inputs.enable_public_web_push }}
@@ -351,6 +355,14 @@ jobs:
         run: |
           function_id="$(terraform output -raw resource_group_id)/providers/Microsoft.Web/sites/$(terraform output -raw function_app_name)"
           python3 ../../.github/scripts/verify-easy-auth.py --resource-id "$function_id"
+      - name: Verify persisted native CORS contract
+        if: ${{ !inputs.bootstrap_foundation_only }}
+        env:
+          SITE_PUBLIC_ORIGIN: ${{ vars.SITE_PUBLIC_ORIGIN }}
+          SITE_ADDITIONAL_ORIGINS: ${{ vars.SITE_ADDITIONAL_ORIGINS }}
+        run: |
+          function_id="$(terraform output -raw resource_group_id)/providers/Microsoft.Web/sites/$(terraform output -raw function_app_name)"
+          python3 ../../.github/scripts/verify-function-cors.py --resource-id "$function_id"
       - name: Record foundation-only completion
         if: inputs.bootstrap_foundation_only
         run: echo "Foundation resources ready for separate diagnostics, runtime IAM and VAPID configuration; no Function App, site publication, tag or release." >>"$GITHUB_STEP_SUMMARY"
@@ -360,6 +372,8 @@ jobs:
         run: |
           echo "function_app_name=$(terraform output -raw function_app_name)" >>"$GITHUB_OUTPUT"
           echo "health_url=$(terraform output -raw function_app_health_url)" >>"$GITHUB_OUTPUT"
+          SITE_PUBLIC_ORIGIN="$TF_VAR_site_public_origin" SITE_ADDITIONAL_ORIGINS="$TF_VAR_site_additional_origins" \
+            python3 ../../.github/scripts/web_push_origins.py --github-output "$GITHUB_OUTPUT"
 
   diagnostics_apply:
     name: Reconcile diagnostic settings
@@ -473,6 +487,8 @@ jobs:
         env:
           HEALTH_URL: ${{ needs.terraform_apply.outputs.health_url }}
           PUBLIC_WEB_PUSH_ENABLED: ${{ inputs.enable_public_web_push }}
+          SITE_PUBLIC_ORIGIN: ${{ needs.terraform_apply.outputs.site_public_origin }}
+          SITE_ADDITIONAL_ORIGINS: ${{ needs.terraform_apply.outputs.site_additional_origins }}
         run: python3 .github/scripts/verify-web-push-smoke.py --base-url "${HEALTH_URL%/api/health}" --public-enabled "$PUBLIC_WEB_PUSH_ENABLED"
       - name: Roll back failed backend deploy
         if: ${{ !cancelled() && inputs.backend_rollback_run_id != '' && (steps.deploy.outcome == 'failure' || steps.smoke.outcome == 'failure') }}

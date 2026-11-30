@@ -10,6 +10,8 @@ Esta pasta contém a infraestrutura definida pela [ADR 0009](../../docs/adr/0009
 
 Os identificadores da assinatura e do tenant não são segredos, mas variam por ambiente. Forneça-os por um `terraform.tfvars` local ignorado pelo Git ou pelas variáveis de ambiente `TF_VAR_subscription_id` e `TF_VAR_tenant_id`. Credenciais devem permanecer fora de arquivos Terraform, planos, logs e commits.
 
+As variables não secretas `SITE_PUBLIC_ORIGIN` e `SITE_ADDITIONAL_ORIGINS` do Environment `terraform-dev` são obrigatórias para o workload. Os valores atuais são `https://rodri-oliveira-dev.github.io` e `[]`. Os workflows mapeiam essas variables para `TF_VAR_site_public_origin` e `TF_VAR_site_additional_origins`; a segunda é uma lista JSON. O Terraform rejeita HTTP, wildcard, credenciais, porta, caminho, query e fragment, normaliza caixa e remove duplicatas. A lista efetiva alimenta `sites/config/web` CORS e `Notifications__AllowedOriginsJson`; não há fallback de produção. Para execução local, forneça as mesmas `TF_VAR_*` explicitamente. O [runbook de CORS e transição](../../docs/privacy/web-push/cors-domain-transition.md) documenta diagnóstico e a futura #202.
+
 ## Persistência, segredos e observabilidade (#144)
 
 Na validação ARM de 25/11/2026 (#149), o grupo `audit` foi confirmado nos recursos existentes. Cosmos DB retornou `SLI` e `Requests` como categorias de métricas, mas não `AllMetrics`; não se presume que aquelas categorias sejam exportáveis. Mantemos a auditoria do Cosmos sem exportar métricas pelo diagnostic setting. Key Vault e Queue Service preservam suas categorias verificadas. A ausência de `AllMetrics` é uma incompatibilidade observada, não uma comprovação isolada da causa da falha anterior de apply.

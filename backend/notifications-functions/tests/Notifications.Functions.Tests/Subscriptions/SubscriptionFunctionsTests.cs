@@ -57,17 +57,18 @@ public sealed class SubscriptionFunctionsTests
     }
 
     [Fact]
-    public async Task Cors_PreflightReturnsOnlyExpectedMethodAndHeader()
+    public void Routes_DelegatePreflightToTheNativeHost()
     {
-        var request = CreateRequest(string.Empty, method: "OPTIONS", origin: "https://rodri-oliveira-dev.github.io", contentLength: 0);
-        var function = CreateFunction(new FakeRepository());
-
-        var result = await function.RegisterAsync(request);
-
-        Assert.IsType<NoContentResult>(result);
-        Assert.Equal("POST, OPTIONS", request.HttpContext.Response.Headers.AccessControlAllowMethods);
-        Assert.Equal("content-type", request.HttpContext.Response.Headers.AccessControlAllowHeaders);
-        Assert.False(request.HttpContext.Response.Headers.ContainsKey("Access-Control-Allow-Credentials"));
+        var routes = typeof(SubscriptionFunctions).GetMethods()
+            .SelectMany(method => method.GetParameters().SelectMany(parameter => parameter
+                .GetCustomAttributes(typeof(Microsoft.Azure.Functions.Worker.HttpTriggerAttribute), false)
+                .Cast<Microsoft.Azure.Functions.Worker.HttpTriggerAttribute>())
+                .Select(trigger => (trigger.Route, Methods: trigger.Methods)))
+            .Where(route => route.Route == "subscriptions")
+            .ToArray();
+        Assert.Equal(2, routes.Length);
+        Assert.Equal(["delete", "post"], routes.SelectMany(route => route.Methods).Order().ToArray());
+        Assert.DoesNotContain(routes, route => route.Methods.Contains("options"));
     }
 
     [Fact]
@@ -150,7 +151,7 @@ public sealed class SubscriptionFunctionsTests
             repository,
             abuse ?? new FakeAbuseProtection(true),
             new FixedTimeProvider(Now),
-            Options.Create(new PublicApiOptions()),
+            Options.Create(new PublicApiOptions { AllowedOriginsJson = "[\"https://rodri-oliveira-dev.github.io\"]" }),
             new FakeConcurrencyLimiter(),
             logger ?? new CollectingLogger<SubscriptionFunctions>());
 

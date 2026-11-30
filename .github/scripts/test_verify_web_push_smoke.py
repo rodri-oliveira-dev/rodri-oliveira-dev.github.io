@@ -1,7 +1,9 @@
-"""Regression tests for read-only Web Push smoke checks."""
+"""Regression tests for the release's real HTTP CORS probes."""
 
 import importlib.util
 import json
+import os
+from email.message import Message
 from pathlib import Path
 import sys
 import unittest
@@ -10,65 +12,100 @@ from unittest.mock import patch
 SPEC = importlib.util.spec_from_file_location("verify_web_push_smoke", Path(__file__).with_name("verify-web-push-smoke.py"))
 MODULE = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(MODULE)
+ORIGIN = "https://rodri-oliveira-dev.github.io"
+PUBLIC_KEY = "BNh4j9xq8HTjPVyUY7uwFZEE0J6LIVtTQRBfF1GdckdR2u8DLbE4RyP_tHEeN7YwY7r9ZVJd0B1N6lQv4Dq7Y8M"
+
+
+def response(status, body=b"", headers=()):
+    message = Message()
+    for name, value in headers:
+        message.add_header(name, value)
+    return status, body, message
+
+
+def allowed(origin=ORIGIN, method=None):
+    fields = [("Access-Control-Allow-Origin", origin)]
+    if method:
+        fields += [("Access-Control-Allow-Methods", f"{method}, OPTIONS"),
+                   ("Access-Control-Allow-Headers", "content-type")]
+    return fields
+
+
+def fixtures(enabled, origin=ORIGIN):
+    health = response(200, b'{"status":"healthy"}')
+    configuration = response(200, json.dumps({"enabled": enabled, **({"vapidPublicKey": PUBLIC_KEY} if enabled else {})}).encode(), allowed(origin))
+    preflights = [response(204, headers=allowed(origin, method)) for method in ("POST", "DELETE")] if enabled else []
+    denied = [response(403), response(204), response(204)]
+    return [health, configuration, *preflights, *denied, response(401)]
 
 
 class WebPushSmokeTests(unittest.TestCase):
-    def run_main(self, enabled, responses):
+    def run_main(self, enabled, responses, additional="[]"):
         arguments = ["verify-web-push-smoke.py", "--base-url", "https://function.azurewebsites.net",
                      "--public-enabled", str(enabled).lower()]
         with (patch.object(sys, "argv", arguments),
+              patch.dict(os.environ, {"SITE_PUBLIC_ORIGIN": ORIGIN, "SITE_ADDITIONAL_ORIGINS": additional}),
               patch.object(MODULE, "request", side_effect=responses) as mocked,
               patch.object(MODULE.time, "sleep")):
             MODULE.main()
         return mocked
 
-    def test_disabled_release_checks_routes_without_writes(self):
-        mocked = self.run_main(False, [
-            (200, json.dumps({"status": "healthy"}).encode()),
-            (200, json.dumps({"enabled": False}).encode()),
-            (401, b""),
-            (404, b""),
-        ])
-        self.assertEqual(mocked.call_args_list[-1].args, ("https://function.azurewebsites.net/api/subscriptions", "OPTIONS"))
+    def test_enabled_release_checks_both_preflights_and_admin_without_writes(self):
+        mocked = self.run_main(True, fixtures(True))
+        options = [call for call in mocked.call_args_list if len(call.args) > 1 and call.args[1] == "OPTIONS"]
+        self.assertEqual(4, len(options))
+        self.assertEqual("POST", options[0].args[2]["Access-Control-Request-Method"])
+        self.assertEqual("DELETE", options[1].args[2]["Access-Control-Request-Method"])
 
-    def test_enabled_release_validates_public_vapid_key(self):
-        self.run_main(True, [
-            (200, json.dumps({"status": "healthy"}).encode()),
-            (200, json.dumps({"enabled": True, "vapidPublicKey": "A" * 87}).encode()),
-            (403, b""),
-        ])
+    def test_disabled_release_checks_key_and_admin(self):
+        mocked = self.run_main(False, fixtures(False))
+        self.assertFalse(any(call.args[1] == "OPTIONS" and call.args[2]["Origin"] == ORIGIN
+                             for call in mocked.call_args_list if len(call.args) > 2))
 
-    def test_enabled_release_rejects_invalid_public_key(self):
-        with self.assertRaisesRegex(SystemExit, "VAPID public key"):
-            self.run_main(True, [
-                (200, json.dumps({"status": "healthy"}).encode()),
-                (200, json.dumps({"enabled": True, "vapidPublicKey": "short"}).encode()),
-            ])
+    def test_transitional_origin_is_checked_too(self):
+        second = "https://preview.example.com"
+        samples = [fixtures(True)[0], *fixtures(True)[1:4],
+                   response(200, json.dumps({"enabled": True, "vapidPublicKey": PUBLIC_KEY}).encode(), allowed(second)),
+                   response(204, headers=allowed(second, "POST")),
+                   response(204, headers=allowed(second, "DELETE")),
+                   *fixtures(True)[4:]]
+        self.run_main(True, samples, json.dumps([second, ORIGIN, second]))
 
-    def test_admin_endpoint_must_reject_unauthenticated_request(self):
-        with self.assertRaisesRegex(SystemExit, "Administrative endpoint"):
-            self.run_main(False, [
-                (200, json.dumps({"status": "healthy"}).encode()),
-                (200, json.dumps({"enabled": False}).encode()),
-                (200, b""),
-            ])
+    def test_missing_preflight_headers_block_release(self):
+        samples = fixtures(True)
+        samples[2] = response(204, headers=[("Access-Control-Allow-Origin", ORIGIN)])
+        with self.assertRaisesRegex(SystemExit, "HTTP/CORS smoke check failed"):
+            self.run_main(True, samples)
 
-    def test_health_retries_when_json_is_not_an_object(self):
-        mocked = self.run_main(False, [
-            (200, b"[]"),
-            (200, json.dumps({"status": "healthy"}).encode()),
-            (200, json.dumps({"enabled": False}).encode()),
-            (401, b""),
-            (404, b""),
-        ])
-        self.assertEqual(mocked.call_count, 5)
+    def test_invalid_vapid_point_blocks_release(self):
+        samples = fixtures(True)
+        samples[1] = response(200, json.dumps({"enabled": True, "vapidPublicKey": "A" * 87}).encode(), allowed())
+        with self.assertRaisesRegex(SystemExit, "HTTP/CORS smoke check failed"):
+            self.run_main(True, samples)
 
-    def test_configuration_rejects_json_that_is_not_an_object(self):
-        with self.assertRaisesRegex(SystemExit, "configuration smoke check failed"):
-            self.run_main(False, [
-                (200, json.dumps({"status": "healthy"}).encode()),
-                (200, b"null"),
-            ])
+    def test_duplicate_or_wildcard_headers_block_release(self):
+        for headers in (allowed() + [("Access-Control-Allow-Origin", ORIGIN)],
+                        [("Access-Control-Allow-Origin", "*")]):
+            samples = fixtures(True)
+            samples[1] = response(200, json.dumps({"enabled": True, "vapidPublicKey": PUBLIC_KEY}).encode(), headers)
+            with self.assertRaisesRegex(SystemExit, "HTTP/CORS smoke check failed"):
+                self.run_main(True, samples)
+
+    def test_unauthorized_origin_cannot_receive_permission(self):
+        samples = fixtures(True)
+        samples[5] = response(204, headers=allowed("https://cors-denied.invalid", "POST"))
+        with self.assertRaisesRegex(SystemExit, "HTTP/CORS smoke check failed"):
+            self.run_main(True, samples)
+
+    def test_admin_must_reject_unauthenticated_request(self):
+        samples = fixtures(False)
+        samples[-1] = response(200)
+        with self.assertRaisesRegex(SystemExit, "HTTP/CORS smoke check failed"):
+            self.run_main(False, samples)
+
+    def test_invalid_origin_environment_blocks_release(self):
+        with self.assertRaisesRegex(SystemExit, "Invalid terraform-dev origin"):
+            self.run_main(False, [], '["http://evil.example"]')
 
 
 if __name__ == "__main__":

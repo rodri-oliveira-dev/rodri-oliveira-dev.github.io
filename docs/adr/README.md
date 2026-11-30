@@ -27,6 +27,7 @@ Este diretório registra escolhas que alteram responsabilidades, infraestrutura 
 | [0021](0021-publicar-contratos-estaticos-agent-readiness.md) | Publicar contratos estáticos de Agent Readiness | Accepted |
 | [0022](0022-consolidar-privacidade-web-push-antes-do-piloto.md) | Consolidar a privacidade Web Push e abrir em duas janelas sem piloto independente | Accepted |
 | [0023](0023-isolar-teste-manual-web-push.md) | Isolar o teste manual de Web Push do fluxo editorial | Proposed |
+| [0024](0024-gerenciar-cors-nativo-e-origem-publica.md) | Gerenciar CORS nativo e parametrizar a origem pública | Proposed |
 
 ## Como manter
 
