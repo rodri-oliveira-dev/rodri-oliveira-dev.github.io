@@ -64,7 +64,7 @@ class EditorialWorkflowTests(unittest.TestCase):
         checkout_index, checkout_step = checkouts[0]
         self.assertLess(checkout_index, scripts[0])
         self.assertRegex(
-            checkout_step,
+            checkout_step.rstrip("\n"),
             r"\Aname: Checkout repository\n"
             r"        uses: actions/checkout@[0-9a-f]{40}(?: +#[^\n]*)?\n"
             r"        with:\n"
