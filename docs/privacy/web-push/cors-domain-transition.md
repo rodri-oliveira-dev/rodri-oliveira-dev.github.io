@@ -20,8 +20,8 @@ Antes da janela autorizada, inspecionar o plano protegido e exigir **zero delete
 Para diagnóstico somente leitura de um preflight, usar uma origem efetivamente autorizada:
 
 ```sh
-az functionapp cors show --name func-portpush-dev-1350159615 --resource-group rg-portfolio-push-workload-dev
-curl -i -X OPTIONS 'https://func-portpush-dev-1350159615.azurewebsites.net/api/subscriptions' \
+az functionapp cors show --name '<FUNCTION_APP_NAME>' --resource-group '<WORKLOAD_RESOURCE_GROUP>'
+curl -i -X OPTIONS 'https://<FUNCTION_APP_NAME>.azurewebsites.net/api/subscriptions' \
   -H 'Origin: https://rodri-oliveira-dev.github.io' \
   -H 'Access-Control-Request-Method: POST' \
   -H 'Access-Control-Request-Headers: content-type'
