@@ -83,6 +83,8 @@ A duplicação do trecho de orquestração do site é aceita para preservar o wo
 
 ## Consequences
 
+O acionamento editorial automático do Site Only após merge confirmado é proposto na [ADR 0026](0026-reconciliar-publicacao-editorial-com-site-only.md). Essa proposta preserva a aprovação humana em `release-dev`, os gates e a proibição de deploy por push; não altera retroativamente a decisão registrada aqui.
+
 A main pode ficar à frente da produção por decisão operacional. A publicação requer ação humana e validações bem-sucedidas. Pages deve usar GitHub Actions, não publicação por branch.
 
 A pipeline não é uma transação distribuída. Um apply bem-sucedido não é revertido automaticamente por falha de backend; backend e frontend devem preservar compatibilidade durante a janela de implantação. Recuperação usa registro do SHA, versão, pacote e resultados por componente. Reexecutar somente estágios necessários quando seguro, sem repetir alterações destrutivas, recriar tags ou reimplantar revisões superadas. Rollback de infraestrutura exige revisão de plano e State, nunca destroy automático. A redução para uma aprovação por identidade significa que o revisor aprova a execução limitada pelos validadores, não um plano já materializado; qualquer ampliação das allowlists ou do input destrutivo continua exigindo revisão explícita.

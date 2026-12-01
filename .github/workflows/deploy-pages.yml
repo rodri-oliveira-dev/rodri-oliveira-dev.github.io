@@ -18,15 +18,20 @@ on:
         default: enqueue
         type: choice
         options: [dry-run, enqueue]
+      validation_only:
+        description: Run CI for an automation merge without starting a release
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 concurrency:
   group: >-
-    ${{ github.event_name == 'workflow_dispatch'
+    ${{ github.event_name == 'workflow_dispatch' && inputs.validation_only != true
       && format('production-release-{0}', github.repository)
       || format('release-ci-{0}-{1}', github.repository, github.event.pull_request.number || github.ref) }}
-  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
+  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' || inputs.validation_only == true }}
 env:
   DOTNET_VERSION: '10.0.x'
   TERRAFORM_VERSION: '1.17.2'
@@ -36,7 +41,7 @@ env:
 jobs:
   backend_ci:
     name: Build and test notifications backend
-    if: github.event_name != 'workflow_dispatch'
+    if: github.event_name != 'workflow_dispatch' || inputs.validation_only == true
     runs-on: ${{ vars.RUNNER_OS || 'ubuntu-26.04' }}
     timeout-minutes: 15
     steps:
@@ -55,7 +60,7 @@ jobs:
 
   preflight:
     name: Validate release candidate
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' && inputs.validation_only != true
     runs-on: ${{ vars.RUNNER_OS || 'ubuntu-26.04' }}
     timeout-minutes: 5
     permissions:
@@ -446,7 +451,7 @@ jobs:
   build:
     name: Generate PDF and build static site
     needs: [preflight, backend_deploy]
-    if: always() && !cancelled() && (github.event_name != 'workflow_dispatch' || (needs.preflight.result == 'success' && needs.backend_deploy.result == 'success'))
+    if: always() && !cancelled() && (github.event_name != 'workflow_dispatch' || inputs.validation_only == true || (needs.preflight.result == 'success' && needs.backend_deploy.result == 'success'))
     runs-on: ${{ vars.RUNNER_OS || 'ubuntu-26.04' }}
     timeout-minutes: 20
     steps:
@@ -628,7 +633,7 @@ jobs:
   release_result:
     name: Verify complete release
     needs: [preflight, release_approval, terraform_apply, diagnostics_apply, backend_package, backend_deploy, build, pages_deploy, pages_smoke, tag, release, indexnow, web_push]
-    if: always() && github.event_name == 'workflow_dispatch'
+    if: always() && github.event_name == 'workflow_dispatch' && inputs.validation_only != true
     runs-on: ${{ vars.RUNNER_OS || 'ubuntu-26.04' }}
     timeout-minutes: 5
     env:

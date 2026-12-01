@@ -191,6 +191,9 @@ jobs:
           name: ${{ env.WORKSPACE_ARTIFACT }}
           path: .
 
+      - name: Rebuild shared pages from current main
+        run: python3 .github/scripts/editorial-rebase.py devto
+
       - name: Publish automation branch and open or update PR
         id: pull_request
         shell: bash
@@ -219,6 +222,8 @@ jobs:
           fi
 
           git commit -m "content: sync latest DEV Community articles"
+
+          python3 .github/scripts/editorial-rebase.py verify-main
 
           if [[ -n "$remote_sha" ]]; then
             git push \
@@ -318,205 +323,19 @@ jobs:
             echo "- **Dedicated automation token configured:** ${AUTOMATION_TOKEN_CONFIGURED:-false}"
           } >> "$GITHUB_STEP_SUMMARY"
 
-  quality_gates:
-    name: Run quality gates
-    if: needs.sync_render.outputs.changed == 'true'
-    runs-on: ${{ vars.RUNNER_OS || 'ubuntu-26.04' }}
-    timeout-minutes: 30
-    needs:
-      - sync_render
-      - publish_pr
+  finalize_pr:
+    name: Validate and merge editorial Pull Request
+    needs: publish_pr
+    if: needs.publish_pr.result == 'success'
     permissions:
       actions: write
       checks: read
-      contents: read
-      pull-requests: read
-
-    steps:
-      - name: Run repository quality gates
-        id: quality
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          PR_NUMBER: ${{ needs.publish_pr.outputs.number }}
-          PR_BRANCH: ${{ needs.publish_pr.outputs.branch }}
-          AUTOMATION_TOKEN_CONFIGURED: ${{ needs.publish_pr.outputs.automation_token_configured }}
-        run: |
-          set -euo pipefail
-
-          if [[ -z "$PR_NUMBER" || -z "$PR_BRANCH" ]]; then
-            echo "Pull Request metadata is missing."
-            exit 1
-          fi
-
-          if [[ "$AUTOMATION_TOKEN_CONFIGURED" == "true" ]]; then
-            echo "Dedicated automation token detected; waiting for native pull_request checks."
-
-            checks_found=0
-            for _ in {1..30}; do
-              checks_found="$(
-                gh pr checks "$PR_NUMBER" \
-                  --repo "$GH_REPO" \
-                  --json name \
-                  --jq 'length' 2>/dev/null || echo 0
-              )"
-
-              if [[ "$checks_found" -gt 0 ]]; then
-                break
-              fi
-
-              sleep 2
-            done
-
-            if [[ "$checks_found" -eq 0 ]]; then
-              echo "No pull_request checks were detected for PR #${PR_NUMBER}."
-              exit 1
-            fi
-
-            gh pr checks "$PR_NUMBER" \
-              --repo "$GH_REPO" \
-              --watch \
-              --fail-fast
-
-            echo "mode=native" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-
-          echo "Using GITHUB_TOKEN; dispatching quality workflows explicitly."
-          workflows=(
-            "site-validation.yml"
-            "seo-validation.yml"
-            "accessibility.yml"
-            "lighthouse.yml"
-            "actions-security.yml"
-          )
-
-          declare -A run_ids
-
-          for workflow in "${workflows[@]}"; do
-            echo "Dispatching ${workflow} on ${PR_BRANCH}..."
-            gh workflow run "$workflow" \
-              --repo "$GH_REPO" \
-              --ref "$PR_BRANCH"
-          done
-
-          for workflow in "${workflows[@]}"; do
-            run_id=""
-
-            for _ in {1..30}; do
-              run_id="$(
-                gh run list \
-                  --repo "$GH_REPO" \
-                  --workflow "$workflow" \
-                  --branch "$PR_BRANCH" \
-                  --event workflow_dispatch \
-                  --limit 1 \
-                  --json databaseId \
-                  --jq '.[0].databaseId // empty'
-              )"
-
-              if [[ -n "$run_id" ]]; then
-                break
-              fi
-
-              sleep 2
-            done
-
-            if [[ -z "$run_id" ]]; then
-              echo "Could not locate dispatched run for ${workflow}."
-              exit 1
-            fi
-
-            run_ids["$workflow"]="$run_id"
-          done
-
-          for workflow in "${workflows[@]}"; do
-            run_id="${run_ids[$workflow]}"
-            echo "Waiting for ${workflow} (run ${run_id})..."
-            gh run watch "$run_id" \
-              --repo "$GH_REPO" \
-              --exit-status
-          done
-
-          echo "mode=dispatched" >> "$GITHUB_OUTPUT"
-
-  merge_pr:
-    name: Merge automation Pull Request
-    if: needs.sync_render.outputs.changed == 'true'
-    runs-on: ${{ vars.RUNNER_OS || 'ubuntu-26.04' }}
-    timeout-minutes: 10
-    needs:
-      - sync_render
-      - publish_pr
-      - quality_gates
-    permissions:
       contents: write
       pull-requests: write
-    outputs:
-      merge_sha: ${{ steps.merge.outputs.merge_sha }}
-
-    steps:
-      - name: Merge Pull Request after quality gates
-        id: merge
-        shell: bash
-        env:
-          GH_TOKEN: ${{ secrets.AUTOMATION_PR_TOKEN || github.token }}
-          GH_REPO: ${{ github.repository }}
-          PR_NUMBER: ${{ needs.publish_pr.outputs.number }}
-          PR_URL: ${{ needs.publish_pr.outputs.url }}
-        run: |
-          set -euo pipefail
-
-          gh pr merge "$PR_NUMBER" \
-            --repo "$GH_REPO" \
-            --squash \
-            --delete-branch
-
-          merge_sha="$(
-            gh pr view "$PR_NUMBER" \
-              --repo "$GH_REPO" \
-              --json mergeCommit \
-              --jq '.mergeCommit.oid'
-          )"
-
-          if [[ -z "$merge_sha" || "$merge_sha" == "null" ]]; then
-            echo "Pull Request was merged, but merge commit SHA could not be determined."
-            exit 1
-          fi
-
-          echo "merge_sha=${merge_sha}" >> "$GITHUB_OUTPUT"
-
-          {
-            echo "# DEV Community synchronization completed"
-            echo
-            echo "- **Pull Request:** [#${PR_NUMBER}](${PR_URL})"
-            echo "- **Merge commit:** \`${merge_sha}\`"
-            echo "- **Result:** quality gates passed and PR merged automatically"
-          } >> "$GITHUB_STEP_SUMMARY"
-
-  rebuild_pages:
-    name: Trigger GitHub Pages build
-    if: ${{ needs.sync_render.outputs.changed == 'true' && needs.publish_pr.outputs.automation_token_configured != 'true' }}
-    runs-on: ${{ vars.RUNNER_OS || 'ubuntu-26.04' }}
-    timeout-minutes: 5
-    needs:
-      - sync_render
-      - publish_pr
-      - merge_pr
-    permissions:
-      contents: read
-      pages: write
-
-    steps:
-      - name: Request Pages build for merged content
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-        run: |
-          gh api \
-            --method POST \
-            "repos/${GH_REPO}/pages/builds" \
-            > /dev/null
-
-          echo "GitHub Pages build requested for the latest revision on main."
+    uses: ./.github/workflows/editorial-pr.yml
+    with:
+      number: ${{ needs.publish_pr.outputs.number }}
+      branch: ${{ needs.publish_pr.outputs.branch }}
+      dedicated_token: ${{ needs.publish_pr.outputs.automation_token_configured }}
+    secrets:
+      AUTOMATION_PR_TOKEN: ${{ secrets.AUTOMATION_PR_TOKEN }}

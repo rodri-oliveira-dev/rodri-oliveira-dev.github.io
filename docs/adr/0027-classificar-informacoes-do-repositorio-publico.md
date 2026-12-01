@@ -1,4 +1,4 @@
-# ADR 0026: Classificar informações do repositório público
+# ADR 0027: Classificar informações do repositório público
 
 ## Status
 

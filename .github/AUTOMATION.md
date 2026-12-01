@@ -53,7 +53,7 @@ Para manutenção, edite as três traduções no mesmo PR e execute `python3 .gi
 | Azure OIDC Validation | [`azure-oidc-validation.yml`](workflows/azure-oidc-validation.yml) | Manual, somente `main` | Validar autenticação OIDC, acesso ao Resource Group, backend remoto e Blob Lease descartável |
 | Site validation | [`site-validation.yml`](workflows/site-validation.yml) | Pull Request, push em `main` e manual | Validar HTML, links, ortografia e workflows |
 | Release and Deploy | [`deploy-pages.yml`](workflows/deploy-pages.yml) | CI em PR/push; release manual em `main` | Coordenar workload, Function, Pages, tag, release e pós-release no mesmo SHA |
-| Release and Deploy (Site Only) | [`deploy-site.yml`](workflows/deploy-site.yml) | Manual em `main` | Publicar apenas site/PDFs, tag, release, IndexNow e evidência Web Push dry-run, após provar ausência de mudanças protegidas |
+| Release and Deploy (Site Only) | [`deploy-site.yml`](workflows/deploy-site.yml) | Despacho manual ou editorial na `main` | Publicar site/PDFs, tag, release, IndexNow e Web Push conforme autorização vigente, após provar ausência de mudanças protegidas |
 | SEO validation | [`seo-validation.yml`](workflows/seo-validation.yml) | Pull Request, push em `main` e manual | Validar JSON-LD, sitemap, RSS discovery e consistência dos artefatos SEO |
 | Accessibility | [`accessibility.yml`](workflows/accessibility.yml) | Pull Request, push em `main` e manual | Aplicar verificações automatizadas de WCAG 2 AA |
 | GitHub Actions security | [`actions-security.yml`](workflows/actions-security.yml) | Pull Request, push em `main` e manual | Auditar a segurança da automação com zizmor |
@@ -63,6 +63,8 @@ Para manutenção, edite as três traduções no mesmo PR e execute `python3 .gi
 | Sync newsletter articles | [`sync-newsletter-articles.yml`](workflows/sync-newsletter-articles.yml) | Manual, somente fallback | Reconciliar manualmente os artefatos da newsletter caso necessário |
 | Sync DEV Community articles | [`sync-devto-articles.yml`](workflows/sync-devto-articles.yml) | Diário e manual | Sincronizar os artigos em inglês a partir do DEV Community |
 | Sync Hashnode articles | [`sync-hashnode-articles.yml`](workflows/sync-hashnode-articles.yml) | Diário e manual | Sincronizar os artigos em espanhol a partir do Hashnode |
+| Editorial PR gates and merge | [`editorial-pr.yml`](workflows/editorial-pr.yml) | Chamado pelas quatro automações editoriais | Exigir checks do SHA, merge ou auto-merge conforme branch protection |
+| Reconcile editorial publication | [`editorial-publication.yml`](workflows/editorial-publication.yml) | Despacho editorial, PR mesclado, horário e manual | Solicitar Site Only patch somente após merge, gates e elegibilidade comprovados |
 | Notify IndexNow | [`indexnow.yml`](workflows/indexnow.yml) | Chamado por Release and Deploy após sucesso | Notificar mecanismos compatíveis com IndexNow sobre URLs publicadas |
 | Reconcile Web Push notifications | [`reconcile-web-push.yml`](workflows/reconcile-web-push.yml) | Manual; dry-run padrão | Recuperar campanhas da última publicação efetiva sem repetir Terraform, backend ou Pages |
 | Web Push - Manual Test | [`web-push-manual-test.yml`](workflows/web-push-manual-test.yml) | Manual, somente `main`, Environment protegido | Diagnosticar um único dispositivo designado sem release, deploy ou Terraform |
@@ -81,9 +83,9 @@ O gerador está em [`scripts/generate-resume-pdf.mjs`](scripts/generate-resume-p
 As três versões são URLs canônicas indexáveis (`/curriculo/`, `/en/resume/` e `/es/curriculo/`) com metadados localizados, JSON-LD `ProfilePage`/`Person`/`BreadcrumbList`, `hreflang` recíproco, sitemap e notificações IndexNow. Cada homepage aponta para o currículo correspondente. As verificações de SEO, HTML, ortografia, Lighthouse e WCAG cobrem as três páginas.
 
 
-## Release e publicação manual
+## Release e publicação editorial
 
-A referência operacional atual é [docs/release-workflows.md](../docs/release-workflows.md). Os workflows `deploy-pages.yml` e `deploy-site.yml` são manuais, aceitam somente `bump` e `web_push_mode` opcionais, compartilham concorrência e um gate humano em `release-dev`. PR e push em `main` continuam apenas CI. O Site Only preserva o baseline e a allowlist de caminhos protegidos; ambos executam validações equivalentes de PDF, Pages, discovery, tag, release, IndexNow e Web Push.
+A referência operacional atual é [docs/release-workflows.md](../docs/release-workflows.md). Os workflows de release são acionados por `workflow_dispatch`, compartilham concorrência e um gate humano em `release-dev`. As automações editoriais solicitam Site Only patch após merge comprovado; PR e push em `main` continuam apenas CI. `deploy-pages.yml` aceita despacho interno `validation_only`, que executa CI sem release, e `deploy-site.yml` aceita `expected_sha` para vincular a solicitação editorial à revisão. O Site Only preserva o baseline e a allowlist de caminhos protegidos; ambos executam validações equivalentes de PDF, Pages, discovery, tag, release, IndexNow e Web Push.
 
 As quatro variables operacionais de repositório e a autorização versionada estão descritas no runbook. Ausência de configuração, decisão versionada ou rollback elegível bloqueia antes de Terraform. Bootstrap e primeiro deploy exigem operação administrativa separada. O modo `dry-run` não usa OIDC nem Azure; `enqueue` depende dos gates de privacidade, switches e da aprovação da tentativa atual.
 
@@ -272,7 +274,7 @@ O fluxo:
 5. renderiza até quatro artigos entre os marcadores `HASHNODE_ARTICLES` de `es/index.html`;
 6. sincroniza RSS autodiscovery, JSON-LD e sitemap;
 7. encerra sem commit quando não existe diff;
-8. caso haja mudança, cria ou atualiza a branch e o único PR `automation/sync-hashnode-articles`, executa os quality gates e deixa o merge para revisão manual.
+8. caso haja mudança, cria ou atualiza a branch e o único PR `automation/sync-hashnode-articles`, executa os quality gates e tenta merge automático conforme a proteção da `main`.
 
 Para executar manualmente, abra **Actions → Sync Hashnode articles → Run workflow**. Para investigar falhas, confira primeiro o passo de download/validação do RSS, depois o resumo do job e o diff do PR. HTTP 403 geralmente indica bloqueio ao cliente do feed; resposta vazia, XML inválido, data inválida ou URL de outra origem encerram a execução sem apagar o catálogo vigente.
 
@@ -293,7 +295,7 @@ Quando executado manualmente, ele:
 3. sincroniza os metadados SEO e o sitemap;
 4. valida o conteúdo gerado;
 5. encerra sem alteração quando todos os artefatos já estão atualizados;
-6. quando existe drift, cria ou atualiza a branch `automation/sync-newsletter-articles` e abre o Pull Request correspondente.
+6. quando existe drift, cria ou atualiza a branch `automation/sync-newsletter-articles`, abre o Pull Request, exige os quality gates e tenta merge automático conforme a proteção da `main`.
 
 Essa separação mantém uma ferramenta de recuperação operacional sem consumir runners diariamente para uma reconciliação que o fluxo principal já garante.
 
@@ -301,9 +303,11 @@ Essa separação mantém uma ferramenta de recuperação operacional sem consumi
 
 Os workflows de importação, sincronização e otimização da imagem Open Graph usam o `GITHUB_TOKEN` com permissões explícitas de `contents: write` e `pull-requests: write` quando nenhum token dedicado é configurado.
 
-O GitHub pode exigir aprovação manual para iniciar os workflows de um Pull Request criado ou atualizado pelo próprio `GITHUB_TOKEN`. Para permitir que esses gates sejam iniciados automaticamente, pode ser configurado o secret opcional `AUTOMATION_PR_TOKEN`, contendo um token dedicado com acesso mínimo ao repositório para conteúdo e Pull Requests.
+O `GITHUB_TOKEN` não propaga eventos de PR e push disparados por suas próprias escritas. O workflow compartilhado despacha e confere os gates explicitamente nesse caso, sem exigir nova aprovação humana. O secret opcional já existente `AUTOMATION_PR_TOKEN`, com acesso mínimo a conteúdo e Pull Requests, permite os checks nativos de PR quando configurado.
 
 Quando `AUTOMATION_PR_TOKEN` existe, ele é preferido. Caso contrário, os workflows usam `github.token` como fallback e informam essa condição no Job Summary.
+
+O reconciliador [`editorial-publication.yml`](workflows/editorial-publication.yml) atende os quatro fluxos após merge efetivo, inclusive auto-merge posterior ou merge manual. Ele valida a HEAD, a última release completa, os checks da revisão, releases pendentes e a elegibilidade Site Only. O modo Web Push é `dry-run` se apenas EN/ES ou artefatos sem novo item PT-BR mudaram; alteração no catálogo PT-BR mantém `enqueue` sob os gates existentes. A aprovação em `release-dev` é a única aprovação humana de release. Veja [ADR 0026](../docs/adr/0026-reconciliar-publicacao-editorial-com-site-only.md) e o [runbook](../docs/release-workflows.md).
 
 ### IndexNow
 
