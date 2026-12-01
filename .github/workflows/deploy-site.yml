@@ -31,7 +31,6 @@ jobs:
     permissions:
       actions: read
       contents: read
-      issues: read
       pages: read
     outputs:
       sha: ${{ steps.plan.outputs.sha }}
@@ -61,7 +60,7 @@ jobs:
           MANUAL_WEB_PUSH_TEST_ENABLED: ${{ vars.MANUAL_WEB_PUSH_TEST_ENABLED }}
           WEB_PUSH_MODE: ${{ inputs.web_push_mode }}
         run: python3 .github/scripts/release-config.py
-      - name: Verify persistent GO for real post-release processing
+      - name: Verify versioned authorization for real post-release processing
         if: inputs.web_push_mode == 'enqueue'
         env:
           GH_TOKEN: ${{ github.token }}
@@ -70,7 +69,7 @@ jobs:
         env:
           AUTHORIZATION_SCOPE: site-only portfolio release
           AUTHORIZATION_OPERATIONS: build localized PDFs and static artifact;deploy GitHub Pages;create immutable tag and GitHub Release;notify IndexNow;reconcile Web Push
-          AUTHORIZATION_RISKS: protected backend, IaC and Web Push paths force the complete release;baseline and SHA are revalidated before Pages;enqueue requires persistent operational GO and isolated OIDC identities
+          AUTHORIZATION_RISKS: protected backend, IaC and Web Push paths force the complete release;baseline and SHA are revalidated before Pages;enqueue requires versioned owner authorization and isolated OIDC identities
           WEB_PUSH_MODE: ${{ inputs.web_push_mode }}
           WEB_PUSH_PUBLIC_ENABLED: ${{ steps.config.outputs.web_push_public_enabled }}
         run: python3 .github/scripts/release-authorization.py summarize --revision "${{ steps.plan.outputs.sha }}"
@@ -252,7 +251,6 @@ jobs:
       contents: read
       deployments: read
       id-token: write
-      issues: read
     uses: ./.github/workflows/web-push-post-release.yml
     with:
       revision: ${{ needs.preflight.outputs.sha }}

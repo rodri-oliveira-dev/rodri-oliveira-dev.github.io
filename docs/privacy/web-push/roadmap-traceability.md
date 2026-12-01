@@ -81,6 +81,8 @@
 | Deduplicação e enqueue mínimo | ADR 0005/0012 | #163/#164 | #167 |
 | Budget/alertas | ADR 0009 e risco #150 | #165/#166 | #167 |
 
+**Estado atual de 01/12/2026:** este inventário conserva marcos históricos do contrato 1.1.0 e do antigo comentário GO. O contrato ativo é 1.2.0; a autorização versionada está na ADR 0025 e em `operational-go.json`. Verificações posteriores estão na issue #258. As tabelas abaixo não devem ser lidas como gates atuais quando mencionam o roteiro anterior de comentários.
+
 ## Riscos da #150 que permanecem
 
 Deduplicação at-least-once, autorização mínima de enqueue, budget/alertas, transferências internacionais, segredo VAPID temporariamente em memória e endpoints Azure com rede pública não foram resolvidos pelo aceite da #150. A decisão de rede privada tem impacto de custo/complexidade e exige avaliação arquitetural e FinOps separada; este gate não a adota implicitamente.

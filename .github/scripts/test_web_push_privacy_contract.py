@@ -6,7 +6,7 @@ from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[2]
-VERSION = "1.1.0"
+VERSION = "1.2.0"
 
 
 class WebPushPrivacyContractTests(unittest.TestCase):
@@ -41,14 +41,17 @@ class WebPushPrivacyContractTests(unittest.TestCase):
 
     def test_historical_version_is_preserved_and_unused(self):
         self.assertTrue((ROOT / "docs/privacy/web-push/consent/1.0.0.md").is_file())
-        self.assertIn("nunca usado em inscrição real", self.read(f"docs/privacy/web-push/consent/{VERSION}.md"))
+        self.assertIn("sem uso real demonstrado", self.read(f"docs/privacy/web-push/consent/{VERSION}.md"))
 
-    def test_public_go_requires_persistent_evidence_not_issue_closure_alone(self):
+    def test_public_authorization_is_versioned_and_separate_from_runtime_controls(self):
         authorization = self.read(".github/scripts/web-push-authorization.py")
         gate = self.read(".github/workflows/web-push-post-release.yml")
         record = json.loads(self.read("docs/privacy/web-push/operational-go.json"))
         self.assertIsInstance(record["authorized"], bool)
-        self.assertIn("PRE-LAUNCH-VALIDATIONS-CONFIRMED", authorization)
+        self.assertIn("owner-authorized-production-with-residual-risks", authorization)
+        self.assertTrue(record["authorized"])
+        self.assertIn("data-web-push-transfer-consent-input", self.read("notificacoes/index.html"))
+        self.assertIn("InternationalTransferConsentGranted", self.read("backend/notifications-functions/src/Notifications.Functions/Subscriptions/WebPushSubscription.cs"))
         self.assertIn("web-push-authorization.py", gate)
         self.assertIn("WEB_PUSH_REAL_PROCESSING_ENABLED", gate)
         self.assertIn("WEB_PUSH_SENDER_ENABLED", gate)

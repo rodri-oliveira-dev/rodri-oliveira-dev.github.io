@@ -66,40 +66,30 @@ class ReleasePolicyTests(unittest.TestCase):
         self.assertIn("if: github.event_name != 'workflow_dispatch'", full)
         self.assertIn("github.event_name == 'workflow_dispatch'", full)
 
-    def test_persistent_go_is_absent_until_real_evidence_is_recorded(self):
+    def test_versioned_authorization_fails_closed_without_owner_decision(self):
         with tempfile.TemporaryDirectory() as directory:
             record = Path(directory) / "go.json"
-            record.write_text('{"authorized": false, "issue": 167, "evidence": []}', encoding="utf-8")
+            record.write_text('{"authorized": false, "issue": 167}', encoding="utf-8")
             with patch.dict(os.environ, {"GITHUB_REPOSITORY": go.REPOSITORY}, clear=True), patch.object(
                 go, "FILE", record
             ), self.assertRaisesRegex(RuntimeError, "absent"):
                 go.verify()
 
-    def test_authorized_enqueue_requires_unedited_go_and_three_evidence_comments(self):
-        refs = [f"https://github.com/{go.REPOSITORY}/issues/{number}#issuecomment-{number}"
-                for number in (155, 156, 167)]
-        def response(path):
-            if path.endswith("/issues/comments/99"):
-                return {"user": {"login": "rodri-oliveira-dev"}, "created_at": "now", "updated_at": "now",
-                        "html_url": f"https://github.com/{go.REPOSITORY}/issues/167#issuecomment-99",
-                        "body": "GO PRE-LAUNCH-VALIDATIONS-CONFIRMED " + " ".join(refs)}
-            if "/issues/comments/" in path:
-                number = int(path.rsplit("/", 1)[1])
-                return {"user": {"login": "rodri-oliveira-dev"}, "created_at": "now", "updated_at": "now",
-                        "html_url": refs[(155, 156, 167).index(number)], "body": "Evidence"}
-            return {"state": "closed", "state_reason": "completed"}
+    def test_authorized_enqueue_requires_versioned_owner_decision(self):
         with tempfile.TemporaryDirectory() as directory:
             record = Path(directory) / "go.json"
             record.write_text(json.dumps({"authorized": True, "issue": 167,
-                                          "go_comment_id": 99, "evidence": refs}), encoding="utf-8")
+                                          "decision": go.DECISION, "adr": go.ADR}), encoding="utf-8")
             with patch.dict(os.environ, {"GITHUB_REPOSITORY": go.REPOSITORY}, clear=True), patch.object(
                 go, "FILE", record
-            ), patch.object(go, "api", side_effect=response):
+            ):
                 go.verify()
+            record.write_text(json.dumps({"authorized": True, "issue": 167,
+                                          "decision": "unknown", "adr": go.ADR}), encoding="utf-8")
             with patch.dict(os.environ, {"GITHUB_REPOSITORY": go.REPOSITORY}, clear=True), patch.object(
                 go, "FILE", record
-            ), patch.object(go, "api", side_effect=lambda path: {**response(path), "updated_at": "later"}):
-                with self.assertRaisesRegex(RuntimeError, "edited"):
+            ):
+                with self.assertRaisesRegex(RuntimeError, "absent"):
                     go.verify()
 
 

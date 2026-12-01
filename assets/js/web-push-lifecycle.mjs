@@ -109,8 +109,8 @@ const validHttpsUrl = (value) => {
 const validConfig = (config) => config?.enabled === true &&
   config.locale === "pt-BR" &&
   config.purposeId === "new-articles-pt-br" &&
-  config.consentVersion === "1.1.0" &&
-  config.privacyNoticeVersion === "1.1.0" &&
+  config.consentVersion === "1.2.0" &&
+  config.privacyNoticeVersion === "1.2.0" &&
   typeof config.consentText === "string" &&
   config.consentText.length > 0 &&
   validHttpsUrl(config.privacyNoticeUrl) &&
@@ -155,7 +155,7 @@ export class WebPushLifecycle {
     this.retryDelays = retryDelays;
     this.now = now;
     this.view.bind({
-      activate: (consentGranted) => this.activate(consentGranted),
+      activate: (consentGranted, transferConsentGranted) => this.activate(consentGranted, transferConsentGranted),
       cancel: () => this.cancel(),
       retry: () => this.config.availability === "unreachable" && this.retryAvailability
         ? this.retryAvailability()
@@ -222,8 +222,8 @@ export class WebPushLifecycle {
     });
   }
 
-  async activate(consentGranted = false) {
-    if (consentGranted !== true || !validConfig(this.config) || ![STATES.INACTIVE, STATES.ERROR].includes(this.#state.name)) return this.#state;
+  async activate(consentGranted = false, transferConsentGranted = false) {
+    if (consentGranted !== true || transferConsentGranted !== true || !validConfig(this.config) || ![STATES.INACTIVE, STATES.ERROR].includes(this.#state.name)) return this.#state;
     return this.#runOnce("activate", async () => {
       this.#move(EVENTS.ACTIVATE);
       // Invoke the native prompt synchronously from the click handler before any await.
@@ -249,6 +249,7 @@ export class WebPushLifecycle {
           purposeId: this.config.purposeId,
           consentVersion: this.config.consentVersion,
           privacyNoticeVersion: this.config.privacyNoticeVersion,
+          internationalTransferConsentGranted: transferConsentGranted,
         });
         if (response.status !== 201) {
           await this.#bestEffortUnsubscribe(subscription);

@@ -179,6 +179,7 @@ public sealed class SubscriptionFunctionsTests
             privacyNoticeVersion = input.PrivacyNoticeVersion,
             consentGranted = input.ConsentGranted,
             consentMethod = input.ConsentMethod,
+            internationalTransferConsentGranted = input.InternationalTransferConsentGranted,
         });
     }
 

@@ -1,10 +1,10 @@
 # Governança de privacidade do Web Push
 
-**Decisão humana de 29/11/2026:** a [ADR 0022](../../adr/0022-consolidar-privacidade-web-push-antes-do-piloto.md) autoriza a abertura pública PT-BR em duas janelas: controles pré-abertura e validação física imediatamente posterior. O piloto individual deixa de ser etapa independente. Nenhum requisito legal é dispensado, a decisão não declara conformidade e este documento não executa Apply, deploy, alteração de switches ou envio.
+**Decisão atual de 01/12/2026:** o proprietário autorizou publicar o Web Push PT-BR com os riscos operacionais residuais registrados na [ADR 0025](../../adr/0025-harmonizar-releases-e-autorizacao-operacional.md). O contrato ativo é `1.2.0`, com consentimentos separados para notificação e possível transferência internacional. O aviso público distingue 30 dias de logs operacionais de até 90 dias para tabelas administrativas nativas do Azure. Obrigações legais continuam aplicáveis; a decisão não declara conformidade nem executa Apply, deploy ou envio.
 
 ## Sequenciamento vigente
 
-A abertura pública permanece condicionada aos controles internos de segurança, privacidade, infraestrutura e release. Evidências que dependem de uso real devem ser produzidas e revisadas depois da ativação, sem serem presumidas por este documento.
+A abertura pública permanece condicionada aos controles técnicos de segurança, consentimento, autenticação, rollback, integridade e release manual. Evidências que dependem de uso real estão na [issue #258](https://github.com/rodri-oliveira-dev/rodri-oliveira-dev.github.io/issues/258), sem serem presumidas por este documento.
 
 Este diretório registra o gate documental da issue [#151](https://github.com/rodri-oliveira-dev/rodri-oliveira-dev.github.io/issues/151). Ele complementa a [ADR 0006](../../adr/0006-proteger-dados-de-inscricoes-web-push.md), sem alterar seu status `Proposed`. A [ADR 0009](../../adr/0009-adotar-azure-para-web-push-por-custo.md) permanece a referência da plataforma Azure e a [ADR 0012](../../adr/0012-controlar-publicacao-por-release-manual.md), da publicação coordenada.
 
@@ -22,14 +22,14 @@ O responsável pelo projeto aprovou expressamente em 26/11/2026:
 - mapeamento e validação das transferências internacionais;
 - revisão jurídica obrigatória do aviso antes da produção.
 
-O aceite permite implementar e testar os controles nas issues seguintes. Ele não autoriza inscrições reais, remoção do kill switch, enqueue, envio, deploy, mudança de IAM/RBAC, novo custo, aceitação da ADR ou produção.
+O aceite de 26/11/2026 acima é histórico. A decisão posterior de 01/12/2026 autoriza a preparação da release de produção sob o contrato `1.2.0` e os gates técnicos, sem executar a release por si só.
 
 ## Documentos canônicos
 
 | Documento | Responsabilidade |
 | --- | --- |
-| [`privacy-notice-draft.md`](privacy-notice-draft.md) | Aviso `1.1.0` aprovado pelo controlador e publicado em página PT-BR própria; o uso real permanece condicionado à revisão das lacunas registradas e à release manual autorizada. |
-| [`consent/1.1.0.md`](consent/1.1.0.md) | Texto proposto, finalidade editorial e contrato de evidência reconciliados; `1.0.0` permanece histórico e nunca foi usado em tratamento real. |
+| [`privacy-notice-draft.md`](privacy-notice-draft.md) | Histórico do aviso `1.1.0`; o aviso ativo `1.2.0` está na página pública PT-BR. |
+| [`consent/1.2.0.md`](consent/1.2.0.md) | Contrato ativo de dois consentimentos, finalidade editorial e prova versionada; versões anteriores permanecem históricas. |
 | [`processing-inventory.md`](processing-inventory.md) | Inventário de operações, fornecedores, localização e transferências. |
 | [`retention-rights-incidents.md`](retention-rights-incidents.md) | Retenção, exclusão, capacidades, concorrência, direitos e incidentes. |
 | [`roadmap-traceability.md`](roadmap-traceability.md) | Divergências atuais e requisitos para #152–#167. |

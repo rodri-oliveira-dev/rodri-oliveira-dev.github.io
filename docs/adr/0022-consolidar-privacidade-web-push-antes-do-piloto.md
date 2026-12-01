@@ -4,6 +4,10 @@
 
 Accepted
 
+### Atualização de 01/12/2026 — decisão direta de produção
+
+O proprietário substituiu os requisitos internos de nova revisão pré-abertura pela decisão de publicar agora, com aceitação expressa dos riscos residuais descritos na ADR 0025. A confirmação `PRE-LAUNCH-VALIDATIONS-CONFIRMED` e os comentários de evidência por issue deixam de ser pré-requisitos da política operacional atual. A release manual e os controles técnicos permanecem. Testes físicos e observação de alertas ficam para depois da publicação; o consentimento separado para possível transferência internacional e a transparência do aviso são incorporados ao contrato 1.2.0. Esta alteração não atesta testes não feitos nem constitui parecer jurídico.
+
 ### Proposta posterior de evidência persistente
 
 A [ADR 0025](0025-harmonizar-releases-e-autorizacao-operacional.md) propõe registrar o GO operacional e as evidências das issues #155/#156/#167 de forma persistente e verificável, em vez de depender somente de confirmações no despacho da release. A autorização condicionada de produto descrita abaixo não passa a comprovar os controles pré-abertura e não autoriza envio por si só.

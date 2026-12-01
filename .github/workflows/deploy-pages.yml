@@ -62,7 +62,6 @@ jobs:
       actions: read
       contents: read
       deployments: read
-      issues: read
       pages: read
     outputs:
       sha: ${{ steps.plan.outputs.sha }}
@@ -89,7 +88,7 @@ jobs:
           MANUAL_WEB_PUSH_TEST_ENABLED: ${{ vars.MANUAL_WEB_PUSH_TEST_ENABLED }}
           WEB_PUSH_MODE: ${{ inputs.web_push_mode }}
         run: python3 .github/scripts/release-config.py
-      - name: Verify persistent public GO before release approval
+      - name: Verify versioned public authorization before release approval
         if: steps.config.outputs.web_push_public_enabled == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
@@ -145,7 +144,6 @@ jobs:
       actions: read
       contents: read
       deployments: read
-      issues: read
       id-token: write
     outputs:
       function_app_name: ${{ steps.coordinates.outputs.function_app_name }}
@@ -203,7 +201,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 .github/scripts/release-authorization.py verify --revision "${{ needs.preflight.outputs.sha }}"
-      - name: Revalidate operational configuration and public GO
+      - name: Revalidate operational configuration and public authorization
         working-directory: ${{ github.workspace }}
         env:
           GH_TOKEN: ${{ github.token }}
@@ -619,7 +617,6 @@ jobs:
       contents: read
       deployments: read
       id-token: write
-      issues: read
     uses: ./.github/workflows/web-push-post-release.yml
     with:
       revision: ${{ needs.preflight.outputs.sha }}

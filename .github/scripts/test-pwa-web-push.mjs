@@ -111,12 +111,13 @@ test("dedicated PT-BR page owns Web Push controls and localized homes expose onl
   assert.match(config, /enabled: false/);
   assert.match(config, /apiBaseUrl: "https:\/\/func-portpush-dev-1350159615\.azurewebsites\.net\/api\/"/);
   assert.match(config, /vapidPublicKey: null/);
-  assert.match(config, /privacyNoticeVersion: "1\.1\.0"/);
+  assert.match(config, /privacyNoticeVersion: "1\.2\.0"/);
   const privacy = read("privacidade-web-push/index.html");
   assert.match(config, /privacyNoticeUrl: "https:\/\/rodri-oliveira-dev\.github\.io\/privacidade-web-push\/"/);
   assert.match(notifications, /href="\/privacidade-web-push\/" data-web-push-privacy/);
-  assert.doesNotMatch(pt, /web-push-privacy-section|aprovada pelo controlador em 29\/11\/2026/);
-  assert.match(privacy, /aprovada pelo controlador em 29\/11\/2026/);
+  assert.doesNotMatch(pt, /web-push-privacy-section|atualizada em 01\/12\/2026/);
+  assert.match(privacy, /atualizada em 01\/12\/2026/);
+  assert.match(notifications, /data-web-push-transfer-consent-input/);
   assert.match(privacy, /<h1 id="web-push-privacy-title">/);
   assert.match(privacy, /Notificações opcionais/);
   assert.match(privacy, /A disponibilidade e o gerenciamento de inscrições/);
@@ -178,14 +179,16 @@ test("activation requires affirmative consent and requests permission only from 
   const harness = createHarness();
   await harness.lifecycle.initialize();
   await harness.lifecycle.activate(false);
+  await harness.lifecycle.activate(true, false);
   assert.equal(harness.calls.permission, 0);
   assert.equal(harness.calls.subscribe, 0);
-  await harness.actions().activate(true);
+  await harness.actions().activate(true, true);
   assert.equal(harness.lifecycle.state.name, STATES.ACTIVE);
   assert.equal(harness.calls.permission, 1);
   assert.equal(harness.calls.subscribe, 1);
   assert.equal(harness.calls.register, 1);
-  assert.equal(harness.calls.registrationPayload.consentVersion, "1.1.0");
+  assert.equal(harness.calls.registrationPayload.consentVersion, "1.2.0");
+  assert.equal(harness.calls.registrationPayload.internationalTransferConsentGranted, true);
   assert.equal(harness.calls.registrationPayload.purposeId, "new-articles-pt-br");
   assert.equal(harness.getStored().cancellationCapability, "B".repeat(43));
   assert.equal("endpoint" in harness.getStored(), false);
@@ -201,7 +204,7 @@ test("native permission failure is recoverable and never reaches subscribe", asy
     return Promise.reject(new Error("synthetic permission failure"));
   };
   await harness.lifecycle.initialize();
-  await harness.lifecycle.activate(true);
+  await harness.lifecycle.activate(true, true);
   assert.equal(harness.lifecycle.state.name, STATES.ERROR);
   assert.equal(harness.calls.permission, 1);
   assert.equal(harness.calls.subscribe, 0);
@@ -210,7 +213,7 @@ test("native permission failure is recoverable and never reaches subscribe", asy
 test("registration conflict or uncertain failure never retries or automatically resubscribes", async () => {
   const conflict = createHarness({ registerResponse: { status: 202, data: null } });
   await conflict.lifecycle.initialize();
-  await conflict.lifecycle.activate(true);
+  await conflict.lifecycle.activate(true, true);
   assert.equal(conflict.lifecycle.state.name, STATES.RECOVERY_REQUIRED);
   assert.equal(conflict.calls.register, 1);
   assert.equal(conflict.calls.unsubscribe, 1);
@@ -219,7 +222,7 @@ test("registration conflict or uncertain failure never retries or automatically 
   const failure = createHarness({ registerResponse: new Error("synthetic") });
   failure.lifecycle.api.register = async () => { failure.calls.register += 1; throw new Error("synthetic"); };
   await failure.lifecycle.initialize();
-  await failure.lifecycle.activate(true);
+  await failure.lifecycle.activate(true, true);
   assert.equal(failure.lifecycle.state.name, STATES.ERROR);
   await failure.lifecycle.initialize();
   assert.equal(failure.calls.subscribe, 1);
@@ -621,7 +624,7 @@ test("concurrent bootstrap calls share one pending lifecycle creation", async ()
 
 const createViewFixture = () => {
   const selectors = [
-    "status", "description", "consent", "consent-input", "consent-text", "privacy", "activate",
+    "status", "description", "consent", "consent-input", "transfer-consent-input", "consent-text", "privacy", "activate",
     "cancel", "copy-id", "copy-fallback", "copy-value", "copy-note", "copy-feedback",
     "retry", "export", "recovery", "recovery-id", "recovery-capability", "recover", "expiration",
     "install-help",
@@ -654,13 +657,17 @@ test("view binds explicit actions and renders accessible lifecycle states", () =
   const calls = [];
   const view = new WebPushView(fixture.root, { documentLike: fixture.documentLike, urlLike: fixture.urlLike, config: CONFIG });
   view.bind({
-    activate: (consent) => calls.push(["activate", consent]), cancel: () => calls.push(["cancel"]),
+    activate: (consent, transferConsent) => calls.push(["activate", consent, transferConsent]), cancel: () => calls.push(["cancel"]),
     retry: () => calls.push(["retry"]), exportRecovery: () => calls.push(["export"]),
     recover: (bundle) => calls.push(["recover", bundle]),
   });
   const consent = fixture.elements.get("[data-web-push-consent-input]");
   consent.checked = true;
   consent.dispatch("change");
+  assert.equal(fixture.elements.get("[data-web-push-activate]").disabled, true);
+  const transferConsent = fixture.elements.get("[data-web-push-transfer-consent-input]");
+  transferConsent.checked = true;
+  transferConsent.dispatch("change");
   fixture.elements.get("[data-web-push-activate]").dispatch("click");
   fixture.elements.get("[data-web-push-cancel]").dispatch("click");
   fixture.elements.get("[data-web-push-retry]").dispatch("click");
@@ -669,7 +676,7 @@ test("view binds explicit actions and renders accessible lifecycle states", () =
   fixture.elements.get("[data-web-push-recovery-capability]").value = " capability ";
   fixture.elements.get("[data-web-push-recover]").dispatch("click");
   assert.deepEqual(calls, [
-    ["activate", true], ["cancel"], ["retry"], ["export"],
+    ["activate", true, true], ["cancel"], ["retry"], ["export"],
     ["recover", { subscriptionId: "sub_synthetic", recoveryCapability: "capability" }],
   ]);
   view.render({ name: STATES.ACTIVE, detail: { expiresAtUtc: "2027-11-27T12:00:00Z" } }, { recoveryAvailable: true });

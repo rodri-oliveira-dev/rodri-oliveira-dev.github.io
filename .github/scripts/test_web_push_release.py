@@ -77,15 +77,12 @@ class WebPushReleaseTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "main"):
                 release.build_evidence("owner/repo", root, SHA)
 
-    def test_real_gate_requires_closed_issues_and_both_switches(self):
-        with patch.object(release, "api", side_effect=fixture_api()):
+    def test_real_gate_requires_all_switches_without_issue_state_dependency(self):
+        with patch.object(release, "api", side_effect=AssertionError("issue API must not be called")):
             release.real_processing_gate("owner/repo", "true", "true", "true")
         for values in (("false", "true", "true"), ("true", "false", "true"), ("true", "true", "false")):
             with self.subTest(values=values), self.assertRaises(RuntimeError):
                 release.real_processing_gate("owner/repo", *values)
-        with patch.object(release, "api", return_value={"state": "open"}):
-            with self.assertRaisesRegex(RuntimeError, "#155"):
-                release.real_processing_gate("owner/repo", "true", "true", "true")
 
     def test_dry_run_summary_declares_no_azure_effects(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -94,12 +91,6 @@ class WebPushReleaseTests(unittest.TestCase):
             text = path.read_text(encoding="utf-8")
             self.assertIn("nenhum", text)
             self.assertNotIn("endpoint", text.lower())
-
-    def test_issues_must_be_completed_even_when_switches_are_on(self):
-        with patch.object(release, "api", return_value={"state": "closed", "state_reason": "not_planned"}):
-            with self.assertRaisesRegex(RuntimeError, "#155"):
-                release.real_processing_gate("owner/repo", "true", "true", "true")
-
 
 if __name__ == "__main__":
     unittest.main()

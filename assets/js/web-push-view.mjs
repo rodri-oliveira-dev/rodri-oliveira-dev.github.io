@@ -29,6 +29,7 @@ export class WebPushView {
     this.description = root.querySelector("[data-web-push-description]");
     this.consent = root.querySelector("[data-web-push-consent]");
     this.consentInput = root.querySelector("[data-web-push-consent-input]");
+    this.transferConsentInput = root.querySelector("[data-web-push-transfer-consent-input]");
     this.consentText = root.querySelector("[data-web-push-consent-text]");
     this.privacyLink = root.querySelector("[data-web-push-privacy]");
     this.installHelp = root.querySelector("[data-web-push-install-help]");
@@ -64,7 +65,7 @@ export class WebPushView {
     this.actions = actions;
     if (this.bound) return;
     this.bound = true;
-    this.activateButton?.addEventListener("click", () => this.actions.activate(this.consentInput.checked === true));
+    this.activateButton?.addEventListener("click", () => this.actions.activate(this.consentInput.checked === true, this.transferConsentInput.checked === true));
     this.cancelButton?.addEventListener("click", () => this.actions.cancel());
     this.copyIdButton?.addEventListener("click", () => this.actions.copySubscriptionId());
     this.retryButton?.addEventListener("click", () => this.actions.retry());
@@ -79,7 +80,10 @@ export class WebPushView {
       this.actions.recover(bundle);
     });
     this.consentInput?.addEventListener("change", () => {
-      this.activateButton.disabled = !this.consentInput.checked;
+      this.activateButton.disabled = !(this.consentInput.checked && this.transferConsentInput.checked);
+    });
+    this.transferConsentInput?.addEventListener("change", () => {
+      this.activateButton.disabled = !(this.consentInput.checked && this.transferConsentInput.checked);
     });
   }
 
@@ -103,8 +107,11 @@ export class WebPushView {
     const cancelable = ["active", "capability-lost", "expired", "cancel-pending-remote"].includes(state.name);
     this.consent.hidden = !inactive;
     this.activateButton.hidden = !inactive;
-    if (!inactive) this.consentInput.checked = false;
-    this.activateButton.disabled = !inactive || !this.consentInput.checked;
+    if (!inactive) {
+      this.consentInput.checked = false;
+      this.transferConsentInput.checked = false;
+    }
+    this.activateButton.disabled = !inactive || !(this.consentInput.checked && this.transferConsentInput.checked);
     this.cancelButton.hidden = !cancelable;
     if (this.installHelp) this.installHelp.hidden = state.name !== "install-required";
     const canCopy = state.name === "active" && /^sub_[A-Za-z0-9_-]{43}$/.test(subscriptionId || "");

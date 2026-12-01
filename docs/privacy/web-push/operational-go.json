@@ -1,5 +1,6 @@
 {
-  "authorized": false,
+  "authorized": true,
   "issue": 167,
-  "evidence": []
+  "decision": "owner-authorized-production-with-residual-risks",
+  "adr": "docs/adr/0025-harmonizar-releases-e-autorizacao-operacional.md"
 }

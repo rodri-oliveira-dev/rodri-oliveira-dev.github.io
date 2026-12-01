@@ -152,6 +152,8 @@ const restartServer = async () => {
       await page.waitForFunction(() => document.querySelector("[data-web-push]")?.dataset.state === "inactive");
       assert.equal(await page.locator("[data-web-push]").getAttribute("data-state"), "inactive");
       await page.locator("[data-web-push-consent-input]").check();
+      assert.equal(await page.locator("[data-web-push-activate]").isDisabled(), true);
+      await page.locator("[data-web-push-transfer-consent-input]").check();
       await page.locator("[data-web-push-activate]").click();
       await page.waitForFunction(() => document.querySelector("[data-web-push]")?.dataset.state === "active");
       assert.deepEqual(await page.evaluate(() => window.__webPushNativeCalls), {

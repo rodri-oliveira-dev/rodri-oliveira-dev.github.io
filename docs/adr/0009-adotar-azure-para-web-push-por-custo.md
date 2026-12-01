@@ -6,7 +6,7 @@ Accepted
 
 ### Atualização de 28/11/2026 — ativação sem novos recursos
 
-A abertura pública usará exclusivamente a infraestrutura Azure existente: Function App Flex Consumption, Cosmos DB, Storage Queue, Key Vault, identidades gerenciadas, OIDC e os limites de escala/consumo já declarados. A mudança de ativação é feita por configuração versionada e kill switches no fluxo completo de release; não cria serviço, Always Ready, telemetria adicional ou privilégio. Budget, alertas, consumo e retenção efetivos ainda exigem evidência operacional antes do go-live.
+A abertura pública usará exclusivamente a infraestrutura Azure existente: Function App Flex Consumption, Cosmos DB, Storage Queue, Key Vault, identidades gerenciadas, OIDC e os limites de escala/consumo já declarados. A mudança de ativação é feita por configuração versionada e kill switches no fluxo completo de release; não cria serviço, Always Ready, telemetria adicional ou privilégio. Em 01/12/2026, o proprietário aceitou o budget mensal de R$ 20 e o risco de ultrapassagem, ciente de que alertas não interrompem consumo. A configuração dos destinatários foi lida via Azure CLI; recebimento efetivo e observação do custo após uso real passam ao backlog pós-publicação. Consumo inesperado será investigado e pode levar à desativação temporária do Web Push. A decisão não é garantia de teto financeiro.
 
 ## Context
 

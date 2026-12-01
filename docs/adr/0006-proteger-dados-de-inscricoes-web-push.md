@@ -2,7 +2,13 @@
 
 ## Status
 
-Proposed
+Accepted
+
+### Atualização de 01/12/2026 — decisão de produção com riscos residuais
+
+O proprietário aprovou expressamente prosseguir com a abertura pública e substituiu os gates internos adicionais descritos no histórico abaixo. A finalidade editorial, consentimento versionado, minimização, validade de 365 dias, revogação, recuperação, segurança e direitos do titular permanecem. O contrato ativo 1.2.0 apresenta consentimentos separados para notificação e possível transferência internacional iniciada pelo projeto; o backend rejeita ausência de qualquer um deles. O aviso distingue logs operacionais/diagnósticos com 30 dias de tabelas administrativas nativas do Azure Monitor com até 90 dias, aceitas para auditoria, segurança, monitoramento e FinOps, sem dados de inscrição ou valores de chaves. Os padrões examinados nas amostras não encontraram endpoints, capacidades ou valores de chaves, mas a análise não demonstra ausência absoluta de dados pessoais.
+
+O proprietário aceitou os metadados administrativos identificados e os limites da análise. Verificações físicas, recebimento de alertas e maturidade complementar estão na issue #258 após a publicação. A hipótese de consentimento específico do art. 33, VIII, da LGPD foi escolhida para a possível transferência iniciada pelo projeto; a avaliação dos tratamentos próprios de fornecedores, termos da conta e fluxos não cobertos continua necessária. Esta aceitação de arquitetura não equivale a parecer ou declaração de conformidade jurídica e não substitui os controles técnicos da release.
 
 ### Atualização de 29/11/2026 — validação física pós-abertura
 
