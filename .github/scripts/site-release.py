@@ -55,16 +55,26 @@ def require_main(repo, sha):
 def check_runs(repo, sha):
     for workflow in REQUIRED + OPTIONAL:
         runs = json.loads(api(repo, f"actions/workflows/{workflow}/runs?branch=main&head_sha={sha}&per_page=100"))
-        accepted_events = ("push",) if workflow in REQUIRED else ("push", "workflow_dispatch")
         matches = [run for run in runs["workflow_runs"]
-                   if run["head_sha"] == sha and run["event"] in accepted_events]
+                   if run["head_sha"] == sha and run["event"] in ("push", "workflow_dispatch")]
         if not matches:
             if workflow in REQUIRED:
                 raise RuntimeError(f"Missing validation for {workflow} at {sha}; run it on main first")
             continue
-        latest = max(matches, key=lambda run: run["id"])
+        # A failed push must not be concealed by an explicitly dispatched run.
+        push_runs = [run for run in matches if run["event"] == "push"]
+        latest = max(push_runs or matches, key=lambda run: run["id"])
         if latest["status"] != "completed" or latest["conclusion"] != "success":
             raise RuntimeError(f"Validation not successful: {workflow} ({latest['html_url']})")
+        if workflow == "deploy-pages.yml" and latest["event"] == "workflow_dispatch":
+            jobs = json.loads(api(repo, f"actions/runs/{latest['id']}/jobs?filter=latest&per_page=100"))
+            if jobs["total_count"] > len(jobs["jobs"]):
+                raise RuntimeError("Incomplete release CI job evidence")
+            by_name = {job["name"]: job["conclusion"] for job in jobs["jobs"]}
+            if (by_name.get("Build and test notifications backend") != "success"
+                    or by_name.get("Generate PDF and build static site") != "success"
+                    or by_name.get("Verify complete release") != "skipped"):
+                raise RuntimeError("Dispatched full workflow was not validation-only CI")
         print(f"Validated {workflow}: {latest['html_url']}")
 
 

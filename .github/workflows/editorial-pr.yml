@@ -1,0 +1,74 @@
+name: Editorial Pull Request gates and merge
+
+on:
+  workflow_call:
+    inputs:
+      number:
+        required: true
+        type: string
+      branch:
+        required: true
+        type: string
+      dedicated_token:
+        required: true
+        type: string
+    secrets:
+      AUTOMATION_PR_TOKEN:
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  quality:
+    name: Validate editorial Pull Request
+    runs-on: ${{ vars.RUNNER_OS || 'ubuntu-26.04' }}
+    timeout-minutes: 45
+    permissions:
+      actions: write
+      checks: read
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - name: Verify all candidate gates
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ inputs.number }}
+          PR_BRANCH: ${{ inputs.branch }}
+          DEDICATED_TOKEN: ${{ inputs.dedicated_token }}
+        run: python3 .github/scripts/editorial-gates.py
+
+  merge:
+    name: Merge validated editorial Pull Request
+    needs: quality
+    runs-on: ${{ vars.RUNNER_OS || 'ubuntu-26.04' }}
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - name: Merge or enable policy-controlled auto-merge
+        env:
+          GH_TOKEN: ${{ secrets.AUTOMATION_PR_TOKEN || github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ inputs.number }}
+          PR_BRANCH: ${{ inputs.branch }}
+        run: python3 .github/scripts/editorial-merge.py
+
+  reconcile:
+    name: Reconcile publication after merge attempt
+    needs: merge
+    runs-on: ${{ vars.RUNNER_OS || 'ubuntu-26.04' }}
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: Request centralized publication reconciliation
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh workflow run editorial-publication.yml --repo "$GH_REPO" --ref main

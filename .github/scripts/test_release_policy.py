@@ -58,7 +58,9 @@ class ReleasePolicyTests(unittest.TestCase):
             inputs = source.split("  workflow_dispatch:\n    inputs:\n", 1)[1].split("\npermissions:", 1)[0]
             self.assertEqual(inputs.count("      bump:"), 1)
             self.assertEqual(inputs.count("      web_push_mode:"), 1)
-            self.assertEqual(inputs.count("        required: false"), 2)
+            self.assertEqual(inputs.count("        required: false"), 3)
+            self.assertIn("      validation_only:" if filename == "deploy-pages.yml"
+                          else "      expected_sha:", inputs)
             self.assertIn("default: patch", inputs)
             self.assertIn("default: enqueue", inputs)
             self.assertNotIn("        required: true", inputs)

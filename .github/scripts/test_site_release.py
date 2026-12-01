@@ -63,7 +63,7 @@ class ReleaseWorkflowTests(unittest.TestCase):
         for job, condition in expected.items():
             self.assertRegex(blocks[job], rf"(?m)^    if: {re.escape(condition)}$")
         release_result = blocks["release_result"]
-        self.assertRegex(release_result, r"(?m)^    if: always\(\) && github\.event_name == 'workflow_dispatch'$")
+        self.assertRegex(release_result, r"(?m)^    if: always\(\) && github\.event_name == 'workflow_dispatch' && inputs.validation_only != true$")
         self.assertIn("backend_deploy, build, pages_deploy, pages_smoke, tag, release, indexnow, web_push", release_result)
         self.assertIn('test "${!key}" = success', release_result)
 
@@ -273,9 +273,9 @@ class SiteOnlyReleaseTests(unittest.TestCase):
                 site_only.latest_full_release("owner/repo")
 
     def test_latest_failed_release_does_not_fall_back(self):
-        run, _ = self.full_evidence()
+        run, jobs = self.full_evidence()
         newer = {**run, "id": 43, "conclusion": "failure"}
-        with patch.object(site_only, "read_json", return_value={"workflow_runs": [run, newer]}):
+        with patch.object(site_only, "read_json", side_effect=[{"workflow_runs": [run, newer]}, jobs]):
             with self.assertRaisesRegex(RuntimeError, "Latest full release"):
                 site_only.latest_full_release("owner/repo")
 

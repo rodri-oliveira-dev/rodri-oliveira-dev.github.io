@@ -8,8 +8,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
-  pull-requests: write
+  contents: read
 
 concurrency:
   group: sync-newsletter-articles
@@ -20,6 +19,14 @@ jobs:
     name: Render latest newsletter articles
     runs-on: ${{ vars.RUNNER_OS || 'ubuntu-26.04' }}
     timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
+    outputs:
+      changed: ${{ steps.changes.outputs.changed }}
+      number: ${{ steps.pull_request.outputs.number }}
+      branch: automation/sync-newsletter-articles
+      automation_token_configured: ${{ steps.pull_request.outputs.automation_token_configured }}
     env:
       AUTOMATION_BRANCH: automation/sync-newsletter-articles
 
@@ -136,6 +143,8 @@ jobs:
           git add index.html en/index.html es/index.html newsletter/feed.xml sitemap.xml
           git commit -m "content: sync latest newsletter articles"
 
+          python3 .github/scripts/editorial-rebase.py verify-main
+
           if [[ -n "$remote_sha" ]]; then
             git push \
               --force-with-lease="refs/heads/${AUTOMATION_BRANCH}:${remote_sha}" \
@@ -232,3 +241,20 @@ jobs:
               echo "- **Pull Request:** não necessário"
             fi
           } >> "$GITHUB_STEP_SUMMARY"
+
+  finalize_pr:
+    name: Validate and merge editorial Pull Request
+    needs: sync
+    if: needs.sync.outputs.changed == 'true'
+    permissions:
+      actions: write
+      checks: read
+      contents: write
+      pull-requests: write
+    uses: ./.github/workflows/editorial-pr.yml
+    with:
+      number: ${{ needs.sync.outputs.number }}
+      branch: ${{ needs.sync.outputs.branch }}
+      dedicated_token: ${{ needs.sync.outputs.automation_token_configured }}
+    secrets:
+      AUTOMATION_PR_TOKEN: ${{ secrets.AUTOMATION_PR_TOKEN }}

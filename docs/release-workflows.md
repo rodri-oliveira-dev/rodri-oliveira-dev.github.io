@@ -1,10 +1,10 @@
-# Operação das releases manuais
+# Operação das releases
 
 ## Escolha do fluxo e interface
 
 `deploy-pages.yml` é a release completa: plano e Apply condicionados do workload e de Diagnostic Settings, pacote e deploy do backend, Pages, metadados e pós-release. `deploy-site.yml` é o fluxo habitual para conteúdo e alterações exclusivamente do site. Seu preflight usa a última release completa, exige sucesso de backend e infraestrutura e bloqueia alterações em caminhos protegidos. Uma release completa posterior com falha impede o Site Only; não se volta silenciosamente a um baseline anterior.
 
-Ambos aceitam apenas `bump` (`patch`, `minor`, `major`; padrão `patch`) e `web_push_mode` (`dry-run`, `enqueue`; padrão `enqueue`). Ambos são opcionais. O padrão permite despacho sem parâmetros, mas não supera gates. Falta de variável, de autorização versionada ou de pacote de rollback impede a operação; `enqueue` não vira `dry-run` automaticamente.
+Ambos aceitam os parâmetros operacionais opcionais `bump` (`patch`, `minor`, `major`; padrão `patch`) e `web_push_mode` (`dry-run`, `enqueue`; padrão `enqueue`). O Site Only também aceita `expected_sha`, usado somente para vincular uma solicitação editorial à HEAD da `main`; o fluxo completo aceita `validation_only` para executar CI sem iniciar release. O padrão permite despacho de release sem parâmetros, mas não supera gates. Falta de variável, de autorização versionada ou de pacote de rollback impede a operação; `enqueue` não vira `dry-run` automaticamente.
 
 ```powershell
 gh workflow run deploy-pages.yml --repo rodri-oliveira-dev/rodri-oliveira-dev.github.io --ref main
@@ -14,6 +14,18 @@ gh workflow run deploy-site.yml --repo rodri-oliveira-dev/rodri-oliveira-dev.git
 ```
 
 PR e push em `main` preservam apenas CI no workflow completo. Releases manuais compartilham `production-release` sem cancelar execuções ativas. Preflight, aprovação, Terraform, diagnostics, backend, build/PDFs, Pages, smoke público, tag, GitHub Release, IndexNow e Web Push permanecem em jobs separados. O Site Only omite Terraform, diagnostics e backend. Ambos verificam os três PDFs, a allowlist de publicação, `.well-known/ai-catalog.json` e demais contratos discovery, páginas públicas e todos os jobs no resultado final. O SHA da `main` e o deployment efetivo são conferidos antes da publicação e dos metadados. Uma falha após Pages deixa a publicação concluída, mas a release como falha e o pós-release pendente.
+
+## Publicação automática de artigos
+
+As quatro origens editoriais usam `editorial-pr.yml` para exigir os gates do SHA do PR e tentar squash merge. Um PR pode continuar aberto com auto-merge pendente por política de branch ou conversa não resolvida; isso não solicita release. `AUTOMATION_PR_TOKEN`, quando configurado, propaga checks nativos. Com `GITHUB_TOKEN`, o workflow despacha explicitamente os checks no branch do PR, inclusive ADR Guard, Terraform e CI de backend/PDF do workflow completo em `validation_only`; nenhum job de release completa é executado nesse modo. A branch de conteúdo é gerada a partir da `main` atual, restaura os arquivos compartilhados e recompõe somente o catálogo, homepage, JSON-LD e sitemap necessários. Se a `main` avançar antes do push, a execução falha sem sobrescrever outro idioma e deve ser repetida.
+
+Na configuração lida em 01/12/2026, `allow_auto_merge=false`; após os gates, o merge direto é tentado. Se ele for bloqueado, a tentativa de habilitar auto-merge falha com motivo no resumo e o PR permanece aberto. Caso auto-merge seja habilitado futuramente por decisão administrativa, o reconciliador também cobre sua conclusão tardia. Esta implementação não altera a configuração do repositório nem faz bypass das regras da `main`.
+
+`editorial-publication.yml` é despachado pelas quatro automações após a tentativa de merge e também reconcilia PRs mesclados, despacho manual e, a cada hora, merges tardios ou eventos não propagados por `GITHUB_TOKEN`. O agendamento do DEV Community e do Hashnode não muda; a reconciliação da newsletter permanece apenas manual. O reconciliador exige PR editorial do próprio repositório efetivamente mesclado, mudança real desde a última GitHub Release, HEAD atual, baseline completa bem-sucedida e caminhos Site Only elegíveis. Ele aguarda os gates da HEAD na `main`; quando o merge por `GITHUB_TOKEN` não gerou push, despacha validações equivalentes e confere o SHA e a conclusão. Falha de gate ou mudança de HEAD impede o despacho. A aprovação continua uma única vez em `release-dev`, dentro do Site Only, após preflight.
+
+Cada solicitação usa `bump=patch` e fixa `expected_sha`. Alteração no catálogo PT-BR usa `enqueue`, ainda condicionado aos controles operacionais da ADR 0025; somente EN/ES ou reconciliação sem novo item PT-BR usa `dry-run`. O backend continua elegendo exclusivamente artigos LinkedIn/PT-BR, portanto EN/ES não criam campanhas para inscritos PT-BR. A fila `production-release` do Site Only continua global e não cancela execuções. Antes de despachar, o reconciliador observa releases pendentes ou ativas; a verificação horária cobre a substituição de uma execução pendente, pois grupos de concorrência do Actions não são FIFO.
+
+Revisão já publicada ou sem diferença editorial não gera nova release. Candidato inelegível informa o motivo no resumo e espera a release completa operada pelo responsável; a automação jamais a dispara. Falha anterior do Site Only não gera tentativas horárias repetidas: use `gh workflow run editorial-publication.yml --ref main` para revalidar e recuperar a publicação sem reimportar o artigo. Se Pages e GitHub Release já foram concluídos, recupere somente o pós-release pelo workflow `reconcile-web-push.yml` e suas autorizações; o Site Only rejeita uma segunda release da mesma revisão. Confirme HEAD, checks, deployment, tag, release e resumo de Web Push antes de uma nova tentativa.
 
 ## Fonte de verdade operacional
 

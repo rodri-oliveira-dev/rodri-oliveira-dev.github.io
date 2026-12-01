@@ -30,6 +30,8 @@ Alternativas consideradas: manter os inputs de confirmação reduz mudanças mas
 
 ## Consequences
 
+A [ADR 0026](0026-reconciliar-publicacao-editorial-com-site-only.md) propõe solicitar automaticamente o Site Only para merges editoriais elegíveis. O despacho não substitui o preflight, a aprovação `release-dev`, a autorização operacional de Web Push nem os gates desta decisão.
+
 Sem as quatro variables e o GO válido, o padrão `enqueue` falha antes da aprovação e de qualquer mutação. Isso é intencional; não há fallback silencioso. Um primeiro deploy ou ambiente sem rollback exige autorização e procedimento fora da release convencional. O deployment GitHub e o smoke não detectam uma mudança manual posterior na Azure; o operador deve conferir esse risco antes de aprovar. O rollback restaura apenas o pacote da Function, nunca Terraform ou dados. Falha após Pages deixa publicação parcial e requer recuperação por componente; o resultado final permanece falha.
 
 O custo novo fixo é zero. Há chamadas adicionais à API do GitHub e minutos de Actions para verificações e o download temporário do artefato. Configurar variables, GO e eventuais políticas administrativas requer decisão humana separada. Esta ADR permanece Proposed até aprovação humana explícita; CI e implementação versionada não alteram seu status.

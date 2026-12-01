@@ -37,7 +37,7 @@ class NewsletterQualityGateTests(unittest.TestCase):
         payload["check_runs"].pop()
         state, summary = monitor.evaluate_checks(payload)
         self.assertEqual(state, "pending")
-        self.assertIn("zizmor security audit: missing", summary)
+        self.assertIn("Generate PDF and build static site: missing", summary)
 
     def test_in_progress_lighthouse_is_pending(self):
         payload = all_successful()

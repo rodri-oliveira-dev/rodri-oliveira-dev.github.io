@@ -179,6 +179,7 @@ jobs:
     outputs:
       branch: ${{ steps.pull_request.outputs.branch }}
       number: ${{ steps.pull_request.outputs.number }}
+      automation_token_configured: ${{ steps.pull_request.outputs.automation_token_configured }}
 
     steps:
       - name: Checkout repository
@@ -194,12 +195,16 @@ jobs:
           name: ${{ env.WORKSPACE_ARTIFACT }}
           path: .
 
+      - name: Rebuild shared pages from current main
+        run: python3 .github/scripts/editorial-rebase.py hashnode
+
       - name: Publish automation branch and open or update PR
         id: pull_request
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.AUTOMATION_PR_TOKEN || github.token }}
           GH_REPO: ${{ github.repository }}
+          AUTOMATION_TOKEN_CONFIGURED: ${{ secrets.AUTOMATION_PR_TOKEN != '' }}
         run: |
           set -euo pipefail
           gh auth setup-git
@@ -214,6 +219,8 @@ jobs:
             exit 1
           fi
           git commit -m "content: sync latest Hashnode articles"
+          python3 .github/scripts/editorial-rebase.py verify-main
+
           if [[ -n "$remote_sha" ]]; then
             git push --force-with-lease="refs/heads/${AUTOMATION_BRANCH}:${remote_sha}" origin "HEAD:refs/heads/${AUTOMATION_BRANCH}"
           else
@@ -243,45 +250,21 @@ jobs:
           fi
           echo "branch=${AUTOMATION_BRANCH}" >> "$GITHUB_OUTPUT"
           echo "number=${pr_number}" >> "$GITHUB_OUTPUT"
+          echo "automation_token_configured=${AUTOMATION_TOKEN_CONFIGURED}" >> "$GITHUB_OUTPUT"
 
-  quality_gates:
-    name: Run quality gates
-    if: needs.sync_render.outputs.changed == 'true'
-    needs:
-      - sync_render
-      - publish_pr
-    runs-on: ${{ vars.RUNNER_OS || 'ubuntu-26.04' }}
-    timeout-minutes: 30
+  finalize_pr:
+    name: Validate and merge editorial Pull Request
+    needs: publish_pr
+    if: needs.publish_pr.result == 'success'
     permissions:
       actions: write
-      contents: read
-
-    steps:
-      - name: Dispatch and await repository quality gates
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          PR_BRANCH: ${{ needs.publish_pr.outputs.branch }}
-        run: |
-          set -euo pipefail
-          workflows=(site-validation.yml seo-validation.yml accessibility.yml lighthouse.yml actions-security.yml)
-          declare -A run_ids
-          dispatched_at="$(date -u -d '30 seconds ago' +%Y-%m-%dT%H:%M:%SZ)"
-          for workflow in "${workflows[@]}"; do
-            gh workflow run "$workflow" --repo "$GH_REPO" --ref "$PR_BRANCH"
-          done
-          for workflow in "${workflows[@]}"; do
-            run_id=""
-            for _ in {1..30}; do
-              run_id="$(gh run list --repo "$GH_REPO" --workflow "$workflow" --branch "$PR_BRANCH" --event workflow_dispatch --limit 10 --json databaseId,createdAt --jq "[.[] | select(.createdAt >= \"${dispatched_at}\")] | .[0].databaseId // empty")"
-              [[ -n "$run_id" ]] && break
-              sleep 2
-            done
-            [[ -n "$run_id" ]] || { echo "Could not locate ${workflow} run."; exit 1; }
-            run_ids["$workflow"]="$run_id"
-          done
-          for workflow in "${workflows[@]}"; do
-            gh run watch "${run_ids[$workflow]}" --repo "$GH_REPO" --exit-status
-          done
-          echo "Quality gates passed. Pull Request remains open for manual review and merge." >> "$GITHUB_STEP_SUMMARY"
+      checks: read
+      contents: write
+      pull-requests: write
+    uses: ./.github/workflows/editorial-pr.yml
+    with:
+      number: ${{ needs.publish_pr.outputs.number }}
+      branch: ${{ needs.publish_pr.outputs.branch }}
+      dedicated_token: ${{ needs.publish_pr.outputs.automation_token_configured }}
+    secrets:
+      AUTOMATION_PR_TOKEN: ${{ secrets.AUTOMATION_PR_TOKEN }}

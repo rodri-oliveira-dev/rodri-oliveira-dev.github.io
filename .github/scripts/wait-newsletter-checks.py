@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Wait for required newsletter pull-request checks using GitHub's REST API.
+"""Wait for required editorial pull-request checks using GitHub's REST API.
 
 Unlike `gh pr checks --watch`, this avoids a long-lived GraphQL polling
 session. An unavailable API never counts as a successful quality gate.
@@ -19,6 +19,10 @@ REQUIRED_CHECKS = (
     "WCAG 2 AA accessibility",
     "Lighthouse quality",
     "zizmor security audit",
+    "ADR Guard",
+    "Terraform fmt and validate",
+    "Build and test notifications backend",
+    "Generate PDF and build static site",
 )
 POLL_SECONDS = 10
 TIMEOUT_SECONDS = 25 * 60
@@ -92,10 +96,7 @@ def api_get(path: str, token: str) -> dict:
     raise RuntimeError("GitHub API retries exhausted")
 
 
-def main() -> None:
-    repo = os.environ["GH_REPO"]
-    pr_number = os.environ["PR_NUMBER"]
-    token = os.environ["GH_TOKEN"]
+def wait_for_checks(repo: str, pr_number: str, token: str, expected_sha: str | None = None) -> None:
     if not repo or not pr_number or not token:
         raise SystemExit("Missing repository, PR number, or GitHub token.")
 
@@ -103,6 +104,8 @@ def main() -> None:
     head_sha = (pr.get("head") or {}).get("sha")
     if not head_sha:
         raise SystemExit("Could not determine the pull request head commit.")
+    if expected_sha and head_sha != expected_sha:
+        raise SystemExit("Pull request head changed during validation.")
 
     print(f"Waiting for required checks on PR #{pr_number} ({head_sha})...", flush=True)
     deadline = time.monotonic() + TIMEOUT_SECONDS
@@ -118,12 +121,16 @@ def main() -> None:
         if state == "failure":
             raise SystemExit("A required quality gate did not pass.")
         if state == "success":
-            print("All five required quality gates passed.", flush=True)
+            print("All required editorial quality gates passed.", flush=True)
             return
 
         time.sleep(POLL_SECONDS)
 
     raise SystemExit("Timed out waiting for all required quality gates; merge blocked.")
+
+
+def main() -> None:
+    wait_for_checks(os.environ["GH_REPO"], os.environ["PR_NUMBER"], os.environ["GH_TOKEN"])
 
 
 if __name__ == "__main__":
