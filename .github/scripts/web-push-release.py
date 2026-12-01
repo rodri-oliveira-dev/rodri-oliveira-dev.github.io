@@ -125,20 +125,9 @@ def write_summary(path: Path, evidence: dict, counts: dict[str, int], release: d
     )
 
 
-PUBLIC_LAUNCH_ISSUES = (155, 156, 167)
-
-
-def require_closed_public_launch_issues(repo: str) -> None:
-    for number in PUBLIC_LAUNCH_ISSUES:
-        issue = api(repo, f"issues/{number}")
-        if issue.get("state") != "closed" or issue.get("state_reason") != "completed":
-            raise RuntimeError(f"Web Push público bloqueado enquanto a issue #{number} não estiver concluída")
-
-
 def real_processing_gate(repo: str, enabled: str, sender_enabled: str, public_enabled: str) -> None:
     if enabled != "true" or sender_enabled != "true" or public_enabled != "true":
         raise RuntimeError("Processamento real bloqueado por kill switches fail-closed")
-    require_closed_public_launch_issues(repo)
 
 
 def output(name: str, value: str) -> None:
@@ -160,8 +149,6 @@ def main() -> None:
     evidence_parser.add_argument("--mode", choices=("dry-run", "enqueue"), default="dry-run")
     gate_parser = subparsers.add_parser("gate")
     gate_parser.add_argument("--repo", required=True)
-    issues_parser = subparsers.add_parser("issues-gate")
-    issues_parser.add_argument("--repo", required=True)
     resolve_parser = subparsers.add_parser("resolve")
     resolve_parser.add_argument("--repo", required=True)
     args = parser.parse_args()
@@ -173,10 +160,6 @@ def main() -> None:
             os.environ.get("WEB_PUSH_SENDER_ENABLED", "false"),
             os.environ.get("WEB_PUSH_PUBLIC_ENABLED", "false"),
         )
-        return
-
-    if args.command == "issues-gate":
-        require_closed_public_launch_issues(args.repo)
         return
 
     if args.command == "resolve":

@@ -1,6 +1,6 @@
 # Auditoria da autorização operacional persistente do Web Push
 
-Estado apurado em 01/12/2026: `operational-go.json` permanece com `authorized: false`. Esta auditoria não atesta conformidade jurídica, não substitui as validações operacionais do proprietário e não autoriza outra release.
+**Registro histórico da política anterior, superado pela decisão direta do proprietário em 01/12/2026.** A ADR 0025 e `operational-go.json` registram a nova autorização versionada. Os comentários GO e as evidências adicionais solicitadas abaixo não são mais gates internos. As leituras técnicas e suas limitações permanecem válidas no instante em que foram feitas; esta auditoria não atesta conformidade jurídica nem testes físicos não realizados.
 
 ## Decisão humana e execução anterior
 

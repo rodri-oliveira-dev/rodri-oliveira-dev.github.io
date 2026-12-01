@@ -9,7 +9,7 @@ Este diretório registra escolhas que alteram responsabilidades, infraestrutura 
 | [0003](0003-versionar-decisoes-e-validar-com-adr-guard.md) | Versionar decisões e validá-las no CI | Accepted |
 | [0004](0004-planejar-backend-separado-para-web-push.md) | Serviço Web Push serverless na GCP | Superseded |
 | [0005](0005-notificar-artigos-apos-publicacao-confirmada.md) | Notificar apenas artigos PT-BR após publicação confirmada | Proposed |
-| [0006](0006-proteger-dados-de-inscricoes-web-push.md) | Minimizar e proteger dados das inscrições | Proposed |
+| [0006](0006-proteger-dados-de-inscricoes-web-push.md) | Minimizar e proteger dados das inscrições | Accepted |
 | [0007](0007-oferecer-web-push-em-navegadores-compativeis.md) | Inscrição em navegadores compatíveis, inclusive desktop | Proposed |
 | [0008](0008-gerenciar-infraestrutura-gcp-com-terraform-no-monorepo.md) | Terraform e governança da GCP no monorepo | Superseded |
 | [0009](0009-adotar-azure-para-web-push-por-custo.md) | Adotar Azure para Web Push por controle de custos | Accepted |
@@ -28,7 +28,7 @@ Este diretório registra escolhas que alteram responsabilidades, infraestrutura 
 | [0022](0022-consolidar-privacidade-web-push-antes-do-piloto.md) | Consolidar a privacidade Web Push e abrir em duas janelas sem piloto independente | Accepted |
 | [0023](0023-isolar-teste-manual-web-push.md) | Isolar o teste manual de Web Push do fluxo editorial | Proposed |
 | [0024](0024-gerenciar-cors-nativo-e-origem-publica.md) | Gerenciar CORS nativo e parametrizar a origem pública | Proposed |
-| [0025](0025-harmonizar-releases-e-autorizacao-operacional.md) | Harmonizar releases e autorização operacional persistente | Proposed |
+| [0025](0025-harmonizar-releases-e-autorizacao-operacional.md) | Harmonizar releases e autorização operacional persistente | Accepted |
 
 ## Como manter
 

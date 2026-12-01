@@ -61,6 +61,7 @@ internal sealed class CosmosSubscriptionRepository : ISubscriptionRepository
             ConsentVersion = normalized.ConsentVersion,
             PrivacyNoticeVersion = normalized.PrivacyNoticeVersion,
             ConsentMethod = normalized.ConsentMethod,
+            InternationalTransferConsentGranted = normalized.InternationalTransferConsentGranted,
             ConsentId = GenerateOpaqueId("consent"),
             Generation = GenerateOpaqueId("generation"),
             RecoveryEpoch = _recoveryEpoch,
@@ -194,7 +195,8 @@ internal sealed class CosmosSubscriptionRepository : ISubscriptionRepository
         var document = stored.Document;
         return new(document.Id, document.PartitionKey,
             new(document.Endpoint, document.Keys.P256Dh, document.Keys.Auth, document.Locale, document.PurposeId,
-                document.ConsentVersion, document.PrivacyNoticeVersion, true, document.ConsentMethod),
+                document.ConsentVersion, document.PrivacyNoticeVersion, true, document.ConsentMethod,
+                document.InternationalTransferConsentGranted),
             document.ConsentGrantedAtUtc, document.ExpiresAtUtc, document.Generation,
             document.CreatedAtUtc, document.UpdatedAtUtc, stored.ETag);
     }
@@ -232,6 +234,7 @@ internal sealed class CosmosSubscriptionRepository : ISubscriptionRepository
         ConsentVersion = source.ConsentVersion,
         PrivacyNoticeVersion = source.PrivacyNoticeVersion,
         ConsentMethod = source.ConsentMethod,
+        InternationalTransferConsentGranted = source.InternationalTransferConsentGranted,
         ConsentId = source.ConsentId,
         Generation = source.Generation,
         RecoveryEpoch = source.RecoveryEpoch,

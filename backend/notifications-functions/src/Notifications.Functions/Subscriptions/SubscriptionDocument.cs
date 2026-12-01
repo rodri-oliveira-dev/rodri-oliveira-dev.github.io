@@ -14,6 +14,7 @@ internal sealed class SubscriptionDocument
     [JsonProperty("consentVersion")] public required string ConsentVersion { get; init; }
     [JsonProperty("privacyNoticeVersion")] public required string PrivacyNoticeVersion { get; init; }
     [JsonProperty("consentMethod")] public required string ConsentMethod { get; init; }
+    [JsonProperty("internationalTransferConsentGranted")] public bool InternationalTransferConsentGranted { get; init; }
     [JsonProperty("consentId")] public required string ConsentId { get; init; }
     [JsonProperty("generation")] public required string Generation { get; init; }
     [JsonProperty("recoveryEpoch")] public required string RecoveryEpoch { get; init; }

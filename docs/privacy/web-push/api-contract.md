@@ -14,10 +14,11 @@ Requer `Content-Type: application/json`. Corpo máximo: 8 KiB. Campos desconheci
   "keys": { "p256Dh": "<base64url-p256-public-key>", "auth": "<base64url-16-bytes>" },
   "locale": "pt-BR",
   "purposeId": "new-articles-pt-br",
-  "consentVersion": "1.1.0",
-  "privacyNoticeVersion": "1.1.0",
+  "consentVersion": "1.2.0",
+  "privacyNoticeVersion": "1.2.0",
   "consentGranted": true,
-  "consentMethod": "explicit-button"
+  "consentMethod": "explicit-button",
+  "internationalTransferConsentGranted": true
 }
 ```
 

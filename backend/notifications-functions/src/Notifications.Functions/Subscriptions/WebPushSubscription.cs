@@ -14,7 +14,8 @@ public sealed record WebPushSubscriptionInput(
     string ConsentVersion,
     string PrivacyNoticeVersion,
     bool ConsentGranted,
-    string ConsentMethod);
+    string ConsentMethod,
+    bool InternationalTransferConsentGranted);
 
 public sealed record SubscriptionRecord(
     string Id,
@@ -48,8 +49,8 @@ public static partial class WebPushSubscriptionValidator
 {
     public const string SupportedLocale = "pt-BR";
     public const string SupportedPurposeId = "new-articles-pt-br";
-    public const string SupportedConsentVersion = "1.1.0";
-    public const string SupportedPrivacyNoticeVersion = "1.1.0";
+    public const string SupportedConsentVersion = "1.2.0";
+    public const string SupportedPrivacyNoticeVersion = "1.2.0";
     public const string SupportedConsentMethod = "explicit-button";
     public const int MaximumEndpointLength = 2048;
     public const int SubscriptionIdLength = 47;
@@ -62,7 +63,7 @@ public static partial class WebPushSubscriptionValidator
         ValidateKey(input.P256Dh, 65, true, nameof(input.P256Dh));
         ValidateKey(input.Auth, 16, false, nameof(input.Auth));
 
-        if (!input.ConsentGranted ||
+        if (!input.ConsentGranted || !input.InternationalTransferConsentGranted ||
             !string.Equals(input.Locale, SupportedLocale, StringComparison.Ordinal) ||
             !string.Equals(input.PurposeId, SupportedPurposeId, StringComparison.Ordinal) ||
             !string.Equals(input.ConsentVersion, SupportedConsentVersion, StringComparison.Ordinal) ||

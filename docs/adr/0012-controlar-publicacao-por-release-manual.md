@@ -4,6 +4,10 @@
 
 Accepted
 
+### Atualização de 01/12/2026 — autorização interna versionada
+
+O proprietário decidiu publicar o Web Push com os riscos residuais descritos na ADR 0025. O comentário GO separado e a consulta ao estado das issues #155/#156/#167 deixaram de ser gates de governança interna. O preflight e o pós-release verificam a decisão versionada em `operational-go.json` e na ADR 0025. Permanecem a aprovação do Environment por execução, validação do SHA e dos quality gates, manifesto Terraform sem deleções/substituições, OIDC/RBAC segregados, kill switches, rollback íntegro, smoke, Pages antes do enqueue e tag/release imutáveis. A decisão versionada não executa operações por si só.
+
 ### Proposta posterior de harmonização
 
 A [ADR 0025](0025-harmonizar-releases-e-autorizacao-operacional.md), ainda `Proposed`, registra a substituição dos inputs transitórios por estado operacional e evidências persistentes, seleção automática do rollback e Web Push no Site Only. A decisão aceita aqui sobre um único gate humano em `release-dev`, plano efêmero no job protegido, segregação de identidades e bloqueio de publicação automática permanece vigente. Esta referência não aceita automaticamente a nova decisão.

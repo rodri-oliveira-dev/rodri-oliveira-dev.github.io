@@ -47,7 +47,7 @@ No atendimento manual, solicitar primeiro a menor prova já disponível: credenc
 | Lógica | Estado revogado/expirado torna o registro imediatamente inelegível. Deve ser curto e transitório, somente para coordenar concorrência. |
 | Física ativa | Delete no Cosmos DB e remoção de qualquer estado de campanha associado, respeitando ETag/generação. |
 | Backup | A conta atual usa backup periódico LRS a cada 4 horas, retido 8 horas. Exclusão individual não apaga backup imediatamente; restauração deve reaplicar revogações/expirações antes de qualquer envio. |
-| Logs/filas | Sanitizar na origem; reter logs do projeto por 30 dias. Poison queue nunca recebe dados de inscrição. Exceções gerenciadas precisam de inventário. |
+| Logs/filas | Sanitizar na origem; reter logs operacionais e diagnósticos por 30 dias. Tabelas administrativas nativas do Azure Monitor, como `Usage` e `AzureActivity`, podem reter agregados por 90 dias para auditoria, segurança, monitoramento e FinOps, conforme decisão do proprietário em 01/12/2026; não devem conter dados de inscrição ou valores de chaves. A varredura realizada não prova ausência absoluta de dados pessoais. Poison queue nunca recebe dados de inscrição. |
 | Conservação legal | Somente mediante fundamento documentado, acesso restrito e uso incompatível proibido. Prazos adicionais ainda dependem de decisão jurídica. |
 
 Pendências de prazo: prova de consentimento depois do término, pedidos de titulares, registros de incidentes e dados de fornecedores. Não adotar prazo indefinido por omissão.

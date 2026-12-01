@@ -30,6 +30,7 @@ public sealed class WebPushSubscriptionValidatorTests
     public void ValidateAndNormalize_RejectsMissingStaleOrAlteredConsent()
     {
         Assert.Throws<ArgumentException>(() => WebPushSubscriptionValidator.ValidateAndNormalize(CreateValid() with { ConsentGranted = false }));
+        Assert.Throws<ArgumentException>(() => WebPushSubscriptionValidator.ValidateAndNormalize(CreateValid() with { InternationalTransferConsentGranted = false }));
         Assert.Throws<ArgumentException>(() => WebPushSubscriptionValidator.ValidateAndNormalize(CreateValid() with { ConsentVersion = "1.0.0" }));
         Assert.Throws<ArgumentException>(() => WebPushSubscriptionValidator.ValidateAndNormalize(CreateValid() with { PrivacyNoticeVersion = "1.0.0" }));
         Assert.Throws<ArgumentException>(() => WebPushSubscriptionValidator.ValidateAndNormalize(CreateValid() with { ConsentVersion = "0.9.0" }));
@@ -62,7 +63,8 @@ public sealed class WebPushSubscriptionValidatorTests
             WebPushSubscriptionValidator.SupportedConsentVersion,
             WebPushSubscriptionValidator.SupportedPrivacyNoticeVersion,
             true,
-            WebPushSubscriptionValidator.SupportedConsentMethod);
+            WebPushSubscriptionValidator.SupportedConsentMethod,
+            true);
     }
 
     private static string ToBase64Url(byte[] value) => Convert.ToBase64String(value)
