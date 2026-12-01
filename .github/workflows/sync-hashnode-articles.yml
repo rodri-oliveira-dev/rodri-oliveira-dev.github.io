@@ -236,7 +236,7 @@ jobs:
           - renderiza até quatro artigos em \`es/index.html\`;
           - sincroniza RSS autodiscovery, JSON-LD e sitemap;
           - preserva os catálogos e conteúdos editoriais de PT-BR e EN;
-          - exige revisão e merge manual após os quality gates.
+          - exige quality gates e tenta merge automático conforme a proteção da main.
 
           Gerado por [Sync Hashnode articles](https://github.com/${GH_REPO}/actions/runs/${GITHUB_RUN_ID}).
           EOF
@@ -248,9 +248,11 @@ jobs:
             pr_url="$(gh pr create --repo "$GH_REPO" --base main --head "$AUTOMATION_BRANCH" --title "content: sync latest Hashnode articles" --body-file /tmp/hashnode-sync-pr.md)"
             pr_number="$(gh pr view "$pr_url" --repo "$GH_REPO" --json number --jq '.number')"
           fi
-          echo "branch=${AUTOMATION_BRANCH}" >> "$GITHUB_OUTPUT"
-          echo "number=${pr_number}" >> "$GITHUB_OUTPUT"
-          echo "automation_token_configured=${AUTOMATION_TOKEN_CONFIGURED}" >> "$GITHUB_OUTPUT"
+          {
+            echo "branch=${AUTOMATION_BRANCH}"
+            echo "number=${pr_number}"
+            echo "automation_token_configured=${AUTOMATION_TOKEN_CONFIGURED}"
+          } >> "$GITHUB_OUTPUT"
 
   finalize_pr:
     name: Validate and merge editorial Pull Request
