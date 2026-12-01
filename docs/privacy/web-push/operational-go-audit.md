@@ -16,6 +16,7 @@ O contrato de `.github/scripts/web-push-authorization.py` exige um comentário *
 
 ## Pré-requisitos adicionais auditados
 
+- Em 01/12/2026, a revisão foi repetida para a `main` em `a6ae7e018a29457dbacff49b2a4385dee0e6756d`: Pages usa GitHub Actions, as oito verificações encontradas por `site-release.py` estavam aprovadas e `backend-rollback.py` selecionou novamente a execução `46499523545`, com pacote íntegro e não expirado. O preflight da próxima release repetirá as consultas para o SHA efetivo.
 - Na revisão `dce78196c004f41251f7ad5504ec0493178aab36`, `main` corresponde ao SHA, Pages usa GitHub Actions e todos os workflows exigidos por `site-release.py` tinham execução `success` na `main`. Uma revisão nova precisa repetir essa conferência no próprio preflight.
 - As quatro variables de repositório estavam explícitas: `WEB_PUSH_PUBLIC_ENABLED=true`, `WEB_PUSH_REAL_PROCESSING_ENABLED=true`, `WEB_PUSH_SENDER_ENABLED=true` e `MANUAL_WEB_PUSH_TEST_ENABLED=false`. Nenhuma foi alterada nesta auditoria.
 - A seleção somente leitura de `backend-rollback.py` para o SHA acima retornou a execução `46499523545`, o ancestral `b0565130a07539b0bd2f30d64a7658ba67676dcf` e o SHA-256 `f0d6bbe434b0930d571f1d7c57fdfeabc6e3d374719f3347a80ce57287af3f88`. O deployment `functions-dev` mais recente tinha status `success`, job de deploy e smoke aprovados, e o artefato verificado não estava expirado (expiração informada pela API: 28/02/2027). O preflight deve selecionar novamente o deployment efetivo; alterações externas na Azure não são detectadas por esse registro.
@@ -33,6 +34,7 @@ Consultas autenticadas com Azure CLI e leitura HTTP pública, sem alterar recurs
 - O verificador somente leitura `verify-runtime-iam.py` confirmou quatro atribuições diretas da identidade de runtime para Blob, Queue, Key Vault e container Cosmos. Isso não valida todas as identidades OIDC do pós-release.
 - Um budget mensal da assinatura retornou notificações nos limiares de 25%, 50%, 80% e 100%. `Usage` registrou ingestão recente em seis tipos de tabela. O custo real, o escopo suficiente dos alertas e a avaliação financeira continuam pendentes.
 - O artefato de pós-release da execução 46499523545 registrou zero campanhas elegíveis e zero IDs enfileirados; os jobs de enqueue concluídos não demonstram entrega visual.
+- O backend publicado respondeu `204` ao preflight CORS de `POST` e `DELETE` em `/api/web-push/subscriptions`, sem `Access-Control-Allow-Origin`, `Access-Control-Allow-Methods` ou `Access-Control-Allow-Headers`. Isso impede a inscrição pelo navegador na origem do portfólio. A correção presente na `main` exige novo deploy do backend para ser testada. O workflow de teste manual está desativado (`WEB_PUSH_MANUAL_TEST_ENABLED=false` no Environment e `MANUAL_WEB_PUSH_TEST_ENABLED=false` no repositório) e não havia secret de inscrição de teste no Environment consultado; ele não implanta a correção.
 
 Essas observações reduzem as lacunas técnicas documentadas, mas não autorizam marcar `operational-go.json` como verdadeiro. Revisão humana dos resultados e das obrigações aplicáveis continua necessária, sobretudo para as exceções de retenção de 90 dias.
 
