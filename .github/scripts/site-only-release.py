@@ -39,10 +39,20 @@ SITE_FILES = {
     "README.es.md", "ACCESSIBILITY.md",
     ".github/agent-readiness.json", ".github/AUTOMATION.md",
     ".github/workflows/deploy-site.yml",
+    ".github/workflows/editorial-pr.yml", ".github/workflows/editorial-publication.yml",
     ".github/workflows/accessibility.yml", ".github/workflows/lighthouse.yml",
     ".github/workflows/pwa.yml", ".github/workflows/seo-validation.yml",
     ".github/workflows/site-validation.yml",
     ".github/scripts/site-only-release.py", ".github/scripts/site-only-smoke.py",
+    ".github/scripts/site-release.py",
+    ".github/scripts/editorial-gates.py", ".github/scripts/editorial-merge.py",
+    ".github/scripts/editorial-publication.py", ".github/scripts/editorial-rebase.py",
+    ".github/scripts/test_editorial_publication.py", ".github/scripts/test_release_policy.py",
+    ".github/scripts/wait-newsletter-checks.py", ".github/scripts/test_wait_newsletter_checks.py",
+    ".github/workflows/import-newsletter-article.yml",
+    ".github/workflows/sync-devto-articles.yml",
+    ".github/workflows/sync-hashnode-articles.yml",
+    ".github/workflows/sync-newsletter-articles.yml",
     ".github/scripts/test_site_only_smoke.py", ".github/scripts/test_site_release.py",
     ".github/scripts/generate-vcards.cjs", ".github/scripts/test-site-i18n.cjs",
     ".github/scripts/sync-agent-readiness.py", ".github/scripts/test_agent_readiness.py",
@@ -88,20 +98,33 @@ def read_json(repo, endpoint):
 
 
 def latest_full_release(repo):
-    result = read_json(
-        repo, "actions/workflows/deploy-pages.yml/runs?branch=main&event=workflow_dispatch&per_page=100"
-    )
-    runs = result["workflow_runs"]
-    if not runs:
+    # Validation-only dispatches execute CI jobs but are never full release evidence.
+    # Do not fall back past a failed, cancelled or partial *actual* full release.
+    latest = None
+    jobs = None
+    for page in range(1, 101):
+        result = read_json(
+            repo, f"actions/workflows/deploy-pages.yml/runs?branch=main&event=workflow_dispatch&per_page=100&page={page}"
+        )
+        runs = result["workflow_runs"]
+        for candidate in sorted(runs, key=lambda item: item["id"], reverse=True):
+            candidate_jobs = read_json(repo, f"actions/runs/{candidate['id']}/jobs?filter=latest&per_page=100")
+            by_name = {job["name"]: job.get("conclusion") for job in candidate_jobs["jobs"]}
+            if (by_name.get("Validate release candidate") == "skipped"
+                    and by_name.get("Verify complete release") == "skipped"
+                    and "Build and test notifications backend" in by_name):
+                continue
+            latest, jobs = candidate, candidate_jobs
+            break
+        if latest is not None or len(runs) < 100:
+            break
+    if latest is None:
         raise RuntimeError("No full release evidence; run Release and Deploy first")
-    # Do not fall back to older success after a failed, cancelled or partial deployment.
-    latest = max(runs, key=lambda item: item["id"])
     if (latest.get("status") != "completed" or latest.get("conclusion") != "success"
             or latest.get("head_branch") != "main" or latest.get("event") != "workflow_dispatch"
             or latest.get("path") != FULL_WORKFLOW
             or not SHA.fullmatch(latest.get("head_sha", ""))):
         raise RuntimeError("Latest full release is not successful; use Release and Deploy")
-    jobs = read_json(repo, f"actions/runs/{latest['id']}/jobs?filter=latest&per_page=100")
     if jobs["total_count"] > len(jobs["jobs"]):
         raise RuntimeError("Incomplete full release job evidence")
     for name in FULL_JOBS:
@@ -124,14 +147,54 @@ def changed_paths(baseline, sha):
     return [os.fsdecode(path) for path in result.split(b"\0") if path]
 
 
-def guard(repo, sha):
+def validation_only_full_workflow_delta(baseline):
+    """Permit only the CI dispatch adapter in the otherwise protected full workflow."""
+    old = subprocess.check_output(
+        ["git", "show", f"{baseline}:.github/workflows/deploy-pages.yml"],
+        text=True, encoding="utf-8",
+    )
+    expected = old
+    edits = (
+        ("        options: [dry-run, enqueue]\n\npermissions:",
+         "        options: [dry-run, enqueue]\n      validation_only:\n"
+         "        description: Run CI for an automation merge without starting a release\n"
+         "        required: false\n        type: boolean\n        default: false\n\npermissions:"),
+        ("github.event_name == 'workflow_dispatch'\n      && format('production-release-",
+         "github.event_name == 'workflow_dispatch' && inputs.validation_only != true\n"
+         "      && format('production-release-"),
+        ("cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}",
+         "cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' || inputs.validation_only == true }}"),
+        ("if: github.event_name != 'workflow_dispatch'",
+         "if: github.event_name != 'workflow_dispatch' || inputs.validation_only == true"),
+        ("\n    if: github.event_name == 'workflow_dispatch'\n",
+         "\n    if: github.event_name == 'workflow_dispatch' && inputs.validation_only != true\n"),
+        ("(github.event_name != 'workflow_dispatch' || (needs.preflight.result",
+         "(github.event_name != 'workflow_dispatch' || inputs.validation_only == true || (needs.preflight.result"),
+        ("if: always() && github.event_name == 'workflow_dispatch'",
+         "if: always() && github.event_name == 'workflow_dispatch' && inputs.validation_only != true"),
+    )
+    for before, after in edits:
+        if expected.count(before) != 1:
+            return False
+        expected = expected.replace(before, after, 1)
+    return Path(".github/workflows/deploy-pages.yml").read_text(encoding="utf-8") == expected
+
+
+def guard(repo, sha, trusted_main_checkout=False):
     if not SHA.fullmatch(sha) or release.command("git", "rev-parse", "HEAD") != sha:
         raise RuntimeError("Checkout does not match requested SHA")
-    release.require_main(repo, sha)
+    if trusted_main_checkout:
+        if release.api(repo, "git/ref/heads/main", "--jq", ".object.sha") != sha:
+            raise RuntimeError("main advanced during editorial reconciliation")
+    else:
+        release.require_main(repo, sha)
     if release.api(repo, "pages", "--jq", ".build_type") != "workflow":
         raise RuntimeError("Select GitHub Actions as the Pages source in Settings > Pages")
     baseline = latest_full_release(repo)
-    blocked = sorted(path for path in changed_paths(baseline["head_sha"], sha) if not allowed_path(path))
+    paths = changed_paths(baseline["head_sha"], sha)
+    blocked = sorted(path for path in paths if not allowed_path(path)
+                     and not (path == ".github/workflows/deploy-pages.yml"
+                              and validation_only_full_workflow_delta(baseline["head_sha"])))
     if blocked:
         # repr escapes control characters in untrusted repository paths.
         raise RuntimeError("Full release required for changed paths: " + ", ".join(map(repr, blocked)))
@@ -140,9 +203,16 @@ def guard(repo, sha):
 
 
 def plan(repo, sha):
+    expected = os.environ.get("EXPECTED_SHA", "")
+    if expected and (not SHA.fullmatch(expected) or expected != sha):
+        raise RuntimeError("Editorial request SHA does not match dispatched main revision")
     baseline = guard(repo, sha)
     release.check_runs(repo, sha)
     existing = release.tags_at(sha)
+    published_tags = {item["tag_name"] for item in read_json(repo, "releases?per_page=100")
+                      if not item.get("draft") and not item.get("prerelease")}
+    if published_tags.intersection(existing):
+        raise RuntimeError("Revision already has a published GitHub Release")
     tag = max(existing, key=release.version) if existing else release.next_version(
         release.command("git", "tag", "--list").splitlines(), os.environ["BUMP"]
     )

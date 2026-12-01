@@ -1,0 +1,46 @@
+name: Reconcile editorial publication
+
+on:
+  pull_request:
+    types: [closed]
+  schedule:
+    - cron: "7 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A pending run can be replaced by GitHub; the hourly reconciliation rechecks main.
+concurrency:
+  group: editorial-publication-${{ github.repository }}
+  cancel-in-progress: false
+
+jobs:
+  request:
+    name: Validate main and request Site Only
+    if: >-
+      github.event_name != 'pull_request' ||
+      (github.event.pull_request.merged == true &&
+       github.event.pull_request.head.repo.full_name == github.repository &&
+       startsWith(github.event.pull_request.head.ref, 'automation/'))
+    runs-on: ${{ vars.RUNNER_OS || 'ubuntu-26.04' }}
+    timeout-minutes: 65
+    permissions:
+      actions: write
+      contents: read
+      pages: read
+      pull-requests: read
+      deployments: read
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Reconcile merged editorial content and release request
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          EVENT_NAME: ${{ github.event_name }}
+        run: python3 .github/scripts/editorial-publication.py

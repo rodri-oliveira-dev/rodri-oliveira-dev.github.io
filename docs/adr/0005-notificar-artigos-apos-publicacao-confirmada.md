@@ -26,6 +26,8 @@ A deduplicação usa criação condicional e ETags no Cosmos DB. A reivindicaç�
 
 ## Consequences
 
+A [ADR 0026](0026-reconciliar-publicacao-editorial-com-site-only.md) propõe `dry-run` para releases editoriais sem alteração no catálogo PT-BR e mantém `enqueue` sujeito aos controles existentes quando esse catálogo muda. Artigos EN/ES continuam inelegíveis para campanhas mesmo quando publicados na mesma release.
+
 O visitante não receberá avisos de conteúdo ainda não disponível nem de simples correções editoriais. A independência entre publicação e distribuição reduz o acoplamento das Actions existentes.
 
 A notificação poderá ocorrer depois do deploy e dependerá de reconciliação quando eventos forem perdidos ou quando a publicação for iniciada por mecanismos diferentes do workflow habitual. A entrada futura deverá revalidar que a evidência ainda representa a última publicação bem-sucedida do Pages; a exclusão de releases da ADR 0012 e a sequência monotônica complementam o controle otimista, pois o Cosmos DB não oferece transação entre partições de baseline e campanha.
