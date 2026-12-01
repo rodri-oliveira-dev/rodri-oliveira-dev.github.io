@@ -1,6 +1,7 @@
 """No-network contract tests for editorial publication coordination."""
 import importlib.util
 import os
+import re
 import subprocess
 import tempfile
 import unittest
@@ -47,14 +48,58 @@ class EditorialWorkflowTests(unittest.TestCase):
         self.assertIn('15 10 * * *', (workflows / "sync-devto-articles.yml").read_text(encoding="utf-8"))
         self.assertIn('45 10 * * *', (workflows / "sync-hashnode-articles.yml").read_text(encoding="utf-8"))
 
+    def assert_merge_checkout_contract(self, workflow):
+        merge_job = workflow.split("\n  merge:\n", 1)[1].split("\n  reconcile:\n", 1)[0]
+        # Enforce the canonical block-style step without accepting comment text
+        # or inputs from any other step. No YAML dependency is required.
+        lines = [line for line in merge_job.splitlines()
+                 if line.strip() and not line.lstrip().startswith("#")]
+        steps = re.split(r"(?m)^      - ", "\n".join(lines))[1:]
+        checkouts = [(i, step) for i, step in enumerate(steps)
+                     if re.search(r"(?m)^(?:uses:|        uses:) actions/checkout@", step)]
+        scripts = [i for i, step in enumerate(steps)
+                   if re.search(r"(?m)^        run: python3 \.github/scripts/editorial-merge\.py$", step)]
+        self.assertEqual(len(checkouts), 1, "Expected exactly one checkout step")
+        self.assertEqual(len(scripts), 1, "Expected exactly one merge script step")
+        checkout_index, checkout_step = checkouts[0]
+        self.assertLess(checkout_index, scripts[0])
+        self.assertRegex(
+            checkout_step,
+            r"\Aname: Checkout repository\n"
+            r"        uses: actions/checkout@[0-9a-f]{40}(?: +#[^\n]*)?\n"
+            r"        with:\n"
+            r"          ref: \$\{\{ github\.sha \}\}\n"
+            r"          persist-credentials: false\Z",
+        )
+
     def test_merge_checks_out_trusted_revision_before_running_script(self):
         workflow = (ROOT / ".github/workflows/editorial-pr.yml").read_text(encoding="utf-8")
-        merge_job = workflow.split("\n  merge:\n", 1)[1].split("\n  reconcile:\n", 1)[0]
-        checkout = merge_job.index("uses: actions/checkout@")
-        script = merge_job.index("run: python3 .github/scripts/editorial-merge.py")
-        self.assertLess(checkout, script)
-        self.assertIn("ref: ${{ github.sha }}", merge_job[checkout:script])
-        self.assertIn("persist-credentials: false", merge_job[checkout:script])
+        self.assert_merge_checkout_contract(workflow)
+
+    def test_merge_checkout_rejects_misleading_comments_and_other_steps(self):
+        workflow = (ROOT / ".github/workflows/editorial-pr.yml").read_text(encoding="utf-8")
+        valid_inputs = "          ref: ${{ github.sha }}\n          persist-credentials: false"
+        unsafe_inputs = "          ref: main\n          persist-credentials: true"
+        self.assertEqual(workflow.count(valid_inputs), 1)
+        variants = {
+            "credentials persisted": workflow.replace(valid_inputs, valid_inputs.replace("false", "true")),
+            "untrusted ref": workflow.replace(valid_inputs, valid_inputs.replace("${{ github.sha }}", "main")),
+            "comment spoofing": workflow.replace(
+                valid_inputs, unsafe_inputs + "\n          # ref: ${{ github.sha }}\n          # persist-credentials: false"
+            ),
+            "other step spoofing": workflow.replace(
+                valid_inputs, unsafe_inputs + "\n      - name: Unrelated step\n        run: |\n" + valid_inputs
+            ),
+            "missing inputs": workflow.replace(valid_inputs, ""),
+            "duplicate credential input": workflow.replace(
+                valid_inputs, valid_inputs + "\n          persist-credentials: true"
+            ),
+        }
+        for scenario, invalid in variants.items():
+            with self.subTest(scenario=scenario):
+                self.assertNotEqual(invalid, workflow)
+                with self.assertRaises(AssertionError):
+                    self.assert_merge_checkout_contract(invalid)
 
     def test_full_release_validation_only_never_enters_release_jobs(self):
         full = (ROOT / ".github/workflows/deploy-pages.yml").read_text(encoding="utf-8")
