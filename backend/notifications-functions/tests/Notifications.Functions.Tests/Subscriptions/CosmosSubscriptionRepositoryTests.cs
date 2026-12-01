@@ -27,6 +27,31 @@ public sealed class CosmosSubscriptionRepositoryTests
     }
 
     [Fact]
+    public async Task ActiveSubscriptionSerialization_OmitsNullRevocationTimestamp()
+    {
+        var store = new FakeStore();
+        var repository = CreateRepository(store);
+        await repository.RegisterAsync(WebPushSubscriptionValidatorTests.CreateValid());
+
+        var document = Assert.Single(store.Documents).Value.Document;
+        var json = Newtonsoft.Json.Linq.JObject.FromObject(document);
+
+        Assert.Equal("active", (string?)json["status"]);
+        Assert.Null(json.Property("revokedAtUtc"));
+    }
+
+    [Fact]
+    public void ActiveSubscriptionQuery_HandlesMissingAndNullRevocationWithoutRelaxingOtherFilters()
+    {
+        var query = CosmosSubscriptionDocumentStore.CreateActiveSubscriptionQuery(
+            "pt-BR", "baseline-2026-11-26", Now);
+
+        Assert.Equal(
+            "SELECT * FROM c WHERE c.type = 'subscription' AND c.locale = @locale AND c.recoveryEpoch = @recoveryEpoch AND c.status = 'active' AND (NOT IS_DEFINED(c.revokedAtUtc) OR IS_NULL(c.revokedAtUtc)) AND c.expiresAtUtc > @now",
+            query.QueryText);
+    }
+
+    [Fact]
     public async Task DuplicateRegistration_IsIdempotentAndCannotTakeOverOrRecoverCapabilities()
     {
         var store = new FakeStore();
