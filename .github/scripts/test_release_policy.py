@@ -104,15 +104,16 @@ class BackendRollbackTests(unittest.TestCase):
             [{"id": 7, "environment": "functions-dev", "ref": "main", "task": "deploy", "sha": self.deployed}],
             [{"state": latest_state, "log_url": url}],
             {"repository": {"full_name": "owner/repo"}, "event": "workflow_dispatch", "head_branch": "main",
-             "head_sha": self.deployed, "path": rollback.WORKFLOW},
+             "head_sha": self.deployed, "path": rollback.WORKFLOW, "run_attempt": 1, "status": "completed"},
             {"total_count": 1, "jobs": [{"id": 99, "name": rollback.BACKEND_JOB, "conclusion": "success",
+             "run_id": 42, "run_attempt": 1, "status": "completed",
              "steps": [{"name": "Deploy immutable package", "conclusion": "success"},
                        {"name": "Smoke test", "conclusion": smoke}]}]},
             {"total_count": 1, "artifacts": [{"name": f"notifications-function-{self.deployed}",
              "expired": expired, "workflow_run": {"id": 42}}]},
         ]
 
-    def run_candidate(self, evidence):
+    def run_candidate(self, evidence, **context):
         def fake_run(command, **_kwargs):
             if command[:2] == ["gh", "run"]:
                 root = Path(command[-1])
@@ -126,7 +127,7 @@ class BackendRollbackTests(unittest.TestCase):
         with patch.object(rollback, "read", side_effect=evidence), patch.object(
             rollback.subprocess, "run", side_effect=fake_run
         ):
-            return rollback.candidate("owner/repo", self.current)
+            return rollback.candidate("owner/repo", self.current, **context)
 
     def test_selects_backend_even_if_later_release_stages_failed(self):
         self.assertEqual(self.run_candidate(self.evidence())[:2], (self.run_id, self.deployed))
@@ -140,6 +141,110 @@ class BackendRollbackTests(unittest.TestCase):
             self.run_candidate(self.evidence(latest_state="failure"))
         with patch.object(rollback, "read", return_value=[]), self.assertRaisesRegex(RuntimeError, "No durable"):
             rollback.candidate("owner/repo", self.current)
+
+    def with_newer(self, *, state="failure", run_id=43, attempt=1, run_attempt=1,
+                   job_status="completed", run_status="completed", deploy="skipped",
+                   rollback_step="skipped", smoke="skipped", trusted=True, omit_steps=False):
+        evidence = self.evidence()
+        deployment = {"id": 8, "environment": "functions-dev", "ref": "main",
+                      "task": "deploy", "sha": self.current,
+                      "performed_via_github_app": {"slug": "github-actions" if trusted else "other"}}
+        evidence[0].append(deployment)
+        steps = [
+            {"name": name, "status": "completed" if conclusion is not None else "queued",
+             "conclusion": conclusion}
+            for name, conclusion in (("Deploy immutable package", deploy),
+                                     ("Roll back failed backend deploy", rollback_step),
+                                     ("Smoke test", smoke))
+        ]
+        newer = [
+            [{"state": state, "log_url": f"https://github.com/owner/repo/actions/runs/{run_id}/job/100"}],
+            {"repository": {"full_name": "owner/repo"}, "event": "workflow_dispatch",
+             "head_branch": "main", "head_sha": self.current, "path": rollback.WORKFLOW,
+             "run_attempt": run_attempt, "status": run_status},
+            {"total_count": 1, "jobs": [
+                {"id": 100, "name": rollback.BACKEND_JOB, "run_id": run_id,
+                 "run_attempt": attempt, "status": job_status,
+                 "conclusion": "failure" if job_status == "completed" else None,
+                 "steps": [] if omit_steps else steps}
+            ]},
+        ]
+        return [evidence[0], *newer, *evidence[1:]]
+
+    def test_current_attempt_ignores_own_in_progress_deployment_only_during_verify(self):
+        for omit in (False, True):
+            with self.subTest(omit_future_steps=omit):
+                evidence = self.with_newer(state="in_progress", job_status="in_progress",
+                                           run_status="in_progress", deploy=None,
+                                           rollback_step=None, smoke=None, omit_steps=omit)
+                context = dict(current_run_id="43", current_attempt=1, verifying=True)
+                self.assertEqual(self.run_candidate(evidence, **context)[:2], ("42", self.deployed))
+                for invalid in (dict(context, verifying=False), dict(context, current_run_id="44"),
+                                dict(context, current_attempt=2)):
+                    with self.assertRaisesRegex(RuntimeError, "manual recovery"):
+                        self.run_candidate(evidence, **invalid)
+
+    def test_prior_failure_before_any_deploy_can_be_recovered(self):
+        self.assertEqual(self.run_candidate(self.with_newer())[:2], ("42", self.deployed))
+        earlier_attempt = self.with_newer(attempt=1, run_attempt=2, run_status="in_progress")
+        self.assertEqual(self.run_candidate(earlier_attempt, current_run_id="43",
+                                           current_attempt=2)[:2], ("42", self.deployed))
+
+    def test_uncertain_or_mutating_failures_and_concurrent_runs_block(self):
+        for changes in (dict(deploy="failure"), dict(deploy="success"), dict(rollback_step="success"),
+                        dict(smoke="cancelled"), dict(omit_steps=True), dict(trusted=False),
+                        dict(run_status="in_progress"), dict(state="in_progress"),
+                        dict(state="inactive")):
+            with self.subTest(changes=changes), self.assertRaisesRegex(RuntimeError, "manual recovery"):
+                self.run_candidate(self.with_newer(**changes), current_run_id="44",
+                                   current_attempt=1, verifying=True)
+
+    def test_own_deployment_with_started_mutation_blocks(self):
+        evidence = self.with_newer(state="in_progress", job_status="in_progress",
+                                   run_status="in_progress", deploy="success",
+                                   rollback_step=None, smoke=None)
+        with self.assertRaisesRegex(RuntimeError, "manual recovery"):
+            self.run_candidate(evidence, current_run_id="43", current_attempt=1, verifying=True)
+
+    def test_combined_current_record_and_prior_nonmutating_failure(self):
+        current = self.with_newer(state="in_progress", run_id=44,
+                                  job_status="in_progress", run_status="in_progress",
+                                  deploy=None, rollback_step=None, smoke=None)
+        previous = self.with_newer()
+        current[0][-1]["id"] = 9
+        current[0].append(previous[0][-1])
+        evidence = [*current[:4], *previous[1:4], *current[4:]]
+        self.assertEqual(self.run_candidate(evidence, current_run_id="44",
+                                           current_attempt=1, verifying=True)[:2],
+                         ("42", self.deployed))
+
+    def test_bound_job_reads_all_pages_before_matching(self):
+        deployments, statuses, run, jobs, _ = self.evidence()
+        target = jobs["jobs"][0]
+        first = [{"id": 1000 + index} for index in range(100)]
+        pages = [{"total_count": 101, "jobs": first},
+                 {"total_count": 101, "jobs": [target]}]
+        with patch.object(rollback, "read", side_effect=[run, *pages]) as api:
+            run_id, bound_run, bound = rollback.bound_job("owner/repo", deployments[0], statuses[0])
+        self.assertEqual((run_id, bound_run, bound), (self.run_id, run, target))
+        self.assertEqual([call.args[1] for call in api.call_args_list], [
+            "actions/runs/42",
+            "actions/runs/42/jobs?filter=all&per_page=100&page=1",
+            "actions/runs/42/jobs?filter=all&per_page=100&page=2",
+        ])
+
+    def test_job_pagination_rejects_inconsistent_or_incomplete_evidence(self):
+        first = [{"id": 1000 + index} for index in range(100)]
+        for second, message in (
+            ({"total_count": 101, "jobs": []}, "Incomplete"),
+            ({"total_count": 102, "jobs": [{"id": 99}]}, "Incomplete"),
+            ({"total_count": 101, "jobs": [first[0]]}, "Ambiguous"),
+            ({"total_count": 101, "jobs": [{"id": "99"}]}, "Incomplete"),
+        ):
+            with self.subTest(second=second), patch.object(rollback, "read", side_effect=[
+                {"total_count": 101, "jobs": first}, second
+            ]), self.assertRaisesRegex(RuntimeError, message):
+                rollback.all_run_jobs("owner/repo", self.run_id)
 
     def test_invalid_package_checksum_is_rejected(self):
         evidence = self.evidence()
