@@ -116,6 +116,31 @@ jobs:
           console.log(`Discovered ${config.urls.length} accessibility URLs.`);
           NODE
 
+      - name: Verify sitemap coverage independently
+        if: steps.plan.outputs.run != 'false'
+        run: |
+          python3 - <<'PY'
+          import json
+          import subprocess
+          import xml.etree.ElementTree as ET
+          from urllib.parse import urlsplit
+
+          root = ET.parse("sitemap.xml").getroot()
+          ns = {"s": "http://www.sitemaps.org/schemas/sitemap/0.9"}
+          urls = [node.text for node in root.findall("s:url/s:loc", ns)]
+          if not urls or any(not url for url in urls):
+              raise SystemExit("Sitemap has no valid URL entries")
+          configured = json.loads(subprocess.check_output(
+              ["node", "-p", "JSON.stringify(require('./.pa11yci.cjs').urls)"],
+              text=True,
+          ))
+          routes = {urlsplit(url).path for url in configured}
+          missing = sorted({urlsplit(url).path for url in urls} - routes)
+          if missing:
+              raise SystemExit(f"Indexed routes missing from accessibility audit: {missing}")
+          print(f"All {len(urls)} sitemap entries covered by accessibility configuration.")
+          PY
+
       - name: Prepare local accessibility fixture
         if: steps.plan.outputs.run != 'false'
         run: |

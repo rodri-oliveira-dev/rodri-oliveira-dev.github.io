@@ -65,3 +65,103 @@ Execução [45407576149](https://github.com/rodri-oliveira-dev/rodri-oliveira-de
 ### Simplificação do controle de contraste
 
 A chave binária substitui o painel expansível e fica imediatamente após o seletor de idiomas no cabeçalho, inclusive no currículo; a página offline mantém o controle no conteúdo. Estado acessível por `role=switch` e `aria-checked`, nome estável localizado e alvo de 56 × 44 CSS px. A preferência do sistema continua aplicável até a primeira escolha explícita, inclusive para armazenamento legado. Testes de persistência, teclado, posicionamento e seis larguras atualizados; validação manual e CI pendentes. A ADR 0011 permanece Proposed.
+
+---
+
+## Matriz de critérios WCAG 2.2 A e AA — revisão de 01/12/2026
+
+Baseline: [903896ea](https://github.com/rodri-oliveira-dev/rodri-oliveira-dev.github.io/commit/903896ea18dd3992720b28ceb66c7fba0d078746). Referência normativa: [WCAG 2.2, recomendação W3C de 12/12/2024](https://www.w3.org/TR/2024/REC-WCAG22-20241212/). A matriz inventaria os 55 critérios A/AA; 4.1.1 foi removido da versão 2.2 e critérios AAA estão fora do objetivo. Os rótulos abaixo são resumos de trabalho, não transcrições normativas.
+
+**A** = evidência automatizada parcial no escopo indicado; **M** = avaliação manual necessária, ainda não concluída; **N?** = possível não aplicabilidade, ainda sujeita a confirmação no inventário completo. Nenhuma linha constitui declaração de conformidade. Mesmo um teste aprovado não elimina a necessidade de avaliar a página e o processo completos.
+
+### Evidências verificadas no CI
+
+A [execução Accessibility 46724971278](https://github.com/rodri-oliveira-dev/rodri-oliveira-dev.github.io/actions/runs/46724971278), no SHA acima, executou efetivamente as etapas (não foi um skip por impacto): descoberta de 29 URLs; Pa11y 29/29; responsividade/teclado 227/227; adaptações/árvore AX 469/469; preferências de contraste 32/32; tokens aprovados. A [execução PWA 46724971164](https://github.com/rodri-oliveira-dev/rodri-oliveira-dev.github.io/actions/runs/46724971164) concluiu cenários isolados de instalação, navegação visitada, fallback offline e reconexão em Chromium, Firefox e WebKit. Isso não equivale a Safari/iOS em dispositivo físico, leitores de tela ou uso real do backend.
+
+Escopo: 3 homepages, 3 currículos HTML, 3 páginas de serviços, 15 estudos de caso, 2 páginas PT-BR de notificações/privacidade e 3 fallbacks offline. As 26 URLs indexáveis da baseline coincidem com o sitemap. O alias PT-BR com redirecionamento imediato e link de fallback não é uma página de conteúdo indexável; verificar o redirecionamento e a alternativa manualmente. O arquivo de verificação de propriedade de buscador não é uma interface de usuário. PDFs e superfícies externas não fazem parte das 29 URLs. Nenhuma exclusão representa conformidade.
+
+A configuração usa Pa11y CI 4.1.1, dois runners (axe e HTML_CodeSniffer) e threshold zero. O standard WCAG2AA não é uma garantia de cobertura de WCAG 2.2; versões transitivas, regras aplicáveis e avaliação humana precisam ser distinguidas. A [documentação dos runners](https://github.com/pa11y/pa11y#configuration) explica as opções; não presumir que todos os critérios sejam verificáveis pelos runners. O workflow passa a conferir independentemente as URLs indexáveis do sitemap contra o conjunto configurado, sem alterar threshold ou padrões.
+
+### Perceptível
+
+| Critério | Nível | Estado | Evidência / verificação restante |
+| --- | --- | --- | --- |
+| 1.1.1 | A | A + M | Pa11y e AX; avaliar finalidade de imagens, ícones e alternativas em cada idioma. |
+| 1.2.1 | A | N? | Inventariar áudio e vídeo isolados, inclusive conteúdo incorporado. |
+| 1.2.2 | A | N? | Confirmar presença de mídia sincronizada gravada; avaliar legendas se houver. |
+| 1.2.3 | A | N? | Confirmar mídia gravada e necessidade de alternativa descritiva. |
+| 1.2.4 | AA | N? | Confirmar inexistência de mídia ao vivo; avaliar legendas se aplicável. |
+| 1.2.5 | AA | N? | Verificar necessidade de audiodescrição de mídia gravada. |
+| 1.3.1 | A | A + M | Pa11y/AX; revisar tabelas, headings, landmarks e agrupamentos de formulários. |
+| 1.3.2 | A | M | Comparar ordem visual, DOM e leitura por tecnologia assistiva. |
+| 1.3.3 | A | M | Revisar instruções que dependam de cor, forma, localização ou som. |
+| 1.3.4 | AA | M | Verificar orientação retrato/paisagem e ausência de bloqueio injustificado. |
+| 1.3.5 | AA | M | Inventariar campos de dados do usuário; avaliar finalidade/autocomplete, inclusive recuperação. |
+| 1.4.1 | A | M | Verificar links, estados, mensagens e gráficos sem depender somente de cor. |
+| 1.4.2 | A | N? | Confirmar inexistência de áudio iniciado automaticamente. |
+| 1.4.3 | AA | A + M | Pa11y, tokens e preferências; verificar todos os estados renderizados, imagens e gradientes. |
+| 1.4.4 | AA | A + M | Adaptações a 200%; validar zoom nativo e perda de funcionalidade. |
+| 1.4.5 | AA | M | Inventariar imagens com texto; avaliar exceções de marca e alternativas reais. |
+| 1.4.10 | AA | A + M | Responsividade/reflow a 320 px; verificar zoom e exceções de conteúdo bidimensional. |
+| 1.4.11 | AA | A + M | Tokens e verificações de interface; medir contraste dos controles e foco em todos os estados. |
+| 1.4.12 | AA | A + M | Testes de espaçamento; verificar clipping e legibilidade visual manualmente. |
+| 1.4.13 | AA | M | Inventariar conteúdo revelado por hover/foco; verificar persistência, dispensa e acesso. |
+
+### Operável
+
+| Critério | Nível | Estado | Evidência / verificação restante |
+| --- | --- | --- | --- |
+| 2.1.1 | A | A + M | Testes de teclado; percorrer controles e processos completos sem mouse. |
+| 2.1.2 | A | A + M | Menu/Escape; verificar ausência de armadilhas em todos os componentes. |
+| 2.1.4 | A | N? | Inventariar atalhos de tecla única; verificar desativação ou remapeamento quando aplicável. |
+| 2.2.1 | A | M | Avaliar limites de tempo, expiração de inscrição e recuperação; documentar exceções. |
+| 2.2.2 | A | M | Inventariar conteúdo animado, autoatualizado ou em movimento; testar pausa quando exigida. |
+| 2.3.1 | A | M | Inspecionar mídia, animações e transições para flashes. |
+| 2.4.1 | A | A + M | Skip link e landmarks; testar navegação por teclado e leitor de tela. |
+| 2.4.2 | A | A + M | Pa11y e títulos HTML; verificar clareza e distinção das rotas. |
+| 2.4.3 | A | A + M | Testes de foco; revisar ordem de tabulação nos fluxos reais. |
+| 2.4.4 | A | A + M | Pa11y/AX; conferir significado de links no contexto e traduções. |
+| 2.4.5 | AA | M | Revisar formas alternativas de localizar páginas e exceções de processos. |
+| 2.4.6 | AA | A + M | AX e títulos/rótulos; avaliar descritividade em contexto. |
+| 2.4.7 | AA | A + M | Testes de foco e estilos; inspeção visual em temas e navegadores. |
+| 2.4.11 | AA | A + M | Testes de foco com cabeçalho sticky; verificar zoom, avisos e viewport baixo. |
+| 2.5.1 | A | N? | Inventariar gestos multiponto ou dependentes de trajetória. |
+| 2.5.2 | A | M | Verificar cancelamento de ações por ponteiro e eventos de ativação. |
+| 2.5.3 | A | A + M | AX; comparar rótulo visível e nome acessível, inclusive controles dinâmicos. |
+| 2.5.4 | A | N? | Confirmar ausência de interação por movimento do dispositivo. |
+| 2.5.7 | AA | N? | Confirmar ausência de arrastar obrigatório; verificar alternativas quando aplicável. |
+| 2.5.8 | AA | A + M | Testes de dimensões em controles selecionados; avaliar demais alvos, espaçamento e exceções. |
+
+### Compreensível
+
+| Critério | Nível | Estado | Evidência / verificação restante |
+| --- | --- | --- | --- |
+| 3.1.1 | A | A + M | Pa11y e contratos de idioma; verificar idioma efetivo e leitura. |
+| 3.1.2 | AA | M | Revisar trechos em outro idioma, títulos externos e exceções normativas. |
+| 3.2.1 | A | A + M | Navegação por teclado; verificar que foco não provoca mudança inesperada. |
+| 3.2.2 | A | M | Testar alterações de contraste, consentimento, idioma e controles de recuperação. |
+| 3.2.3 | AA | A + M | Contratos de navegação e i18n; confirmar ordem consistente das páginas equivalentes. |
+| 3.2.4 | AA | M | Revisar identificação consistente de componentes e ações equivalentes. |
+| 3.2.6 | A | M | Verificar posição relativa de ajuda/contato quando repetidos. |
+| 3.3.1 | A | M | Testar identificação textual de erros de ativação, cancelamento e recuperação. |
+| 3.3.2 | A | A + M | Labels/AX e consentimento; verificar instruções e campos nos estados reais. |
+| 3.3.3 | AA | M | Avaliar mensagens e sugestões de correção sem revelar dados sensíveis. |
+| 3.3.4 | AA | M | Avaliar prevenção de erros, reversibilidade e confirmação nas operações sobre dados. |
+| 3.3.7 | A | M | Verificar repetição de dados nos processos; considerar exceções de segurança documentadas. |
+| 3.3.8 | AA | M | Avaliar recuperação baseada em credencial, possibilidade de colar e ausência de barreira cognitiva obrigatória; não presumir inaplicabilidade por ausência de login. |
+
+### Robusto
+
+| Critério | Nível | Estado | Evidência / verificação restante |
+| --- | --- | --- | --- |
+| 4.1.2 | A | A + M | Pa11y, AX e estados de menu/contraste; testar nome, função e valor nos fluxos dinâmicos. |
+| 4.1.3 | AA | A + M | Regiões de status e testes de interface; verificar anúncios reais em NVDA/VoiceOver sem deslocamento indevido do foco. |
+
+### Protocolo para completar a auditoria
+
+- Teclado: percorrer todas as 29 rotas, alias e processos completos nos três idiomas; usar Tab, Shift+Tab, Enter, Espaço, Escape, zoom nativo, navegação sem mouse, temas e orientação. Registrar ambiente, SHA, rota, estado, critério, resultado e barreira.
+- Tecnologias assistivas: NVDA com navegador compatível e VoiceOver com Safari/iOS real; verificar leitura, landmarks, títulos, links, tabelas, controles, foco e anúncios de estado. Avaliar instalação e offline reais, permissões, consentimento separado, cancelamento, recuperação e erros da PWA PT-BR; coordenar uso real com #258, sem expor identificadores ou capacidades.
+- PDFs: o gerador configura tagged e outline, mas isso é intenção de geração, não evidência de conformidade. Avaliar separadamente os três PDFs efetivamente publicados: idioma, título, tags, hierarquia, ordem de leitura, texto selecionável, links e leitura assistiva. Registrar revisão efetiva e ferramenta.
+- Aplicabilidade: confirmar cada N? por inspeção das páginas e estados, incluindo mídia incorporada. Não converter ausência de achado em não aplicabilidade automática.
+- Registrar resultados em matriz por critério e superfície, com estados confirmado, barreira, não aplicável justificado ou não avaliado. Abrir issues vinculadas para barreiras verificadas, com prioridade e reprodução sanitizada. Não publicar dados de inscrições, credenciais ou logs privados.
+- Encerramento de #174: revisão humana das evidências, execução dos novos checks, avaliações manuais registradas, inventário de aplicabilidade concluído, barreiras corrigidas ou rastreadas e declaração trilíngue revisada. A ADR 0010 permanece Proposed; não declarar conformidade integral nem certificar PDFs com base em CI.
