@@ -47,6 +47,15 @@ class EditorialWorkflowTests(unittest.TestCase):
         self.assertIn('15 10 * * *', (workflows / "sync-devto-articles.yml").read_text(encoding="utf-8"))
         self.assertIn('45 10 * * *', (workflows / "sync-hashnode-articles.yml").read_text(encoding="utf-8"))
 
+    def test_merge_checks_out_trusted_revision_before_running_script(self):
+        workflow = (ROOT / ".github/workflows/editorial-pr.yml").read_text(encoding="utf-8")
+        merge_job = workflow.split("\n  merge:\n", 1)[1].split("\n  reconcile:\n", 1)[0]
+        checkout = merge_job.index("uses: actions/checkout@")
+        script = merge_job.index("run: python3 .github/scripts/editorial-merge.py")
+        self.assertLess(checkout, script)
+        self.assertIn("ref: ${{ github.sha }}", merge_job[checkout:script])
+        self.assertIn("persist-credentials: false", merge_job[checkout:script])
+
     def test_full_release_validation_only_never_enters_release_jobs(self):
         full = (ROOT / ".github/workflows/deploy-pages.yml").read_text(encoding="utf-8")
         self.assertIn("inputs.validation_only != true", full)
