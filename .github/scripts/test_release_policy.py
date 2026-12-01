@@ -218,6 +218,34 @@ class BackendRollbackTests(unittest.TestCase):
                                            current_attempt=1, verifying=True)[:2],
                          ("42", self.deployed))
 
+    def test_bound_job_reads_all_pages_before_matching(self):
+        deployments, statuses, run, jobs, _ = self.evidence()
+        target = jobs["jobs"][0]
+        first = [{"id": 1000 + index} for index in range(100)]
+        pages = [{"total_count": 101, "jobs": first},
+                 {"total_count": 101, "jobs": [target]}]
+        with patch.object(rollback, "read", side_effect=[run, *pages]) as api:
+            run_id, bound_run, bound = rollback.bound_job("owner/repo", deployments[0], statuses[0])
+        self.assertEqual((run_id, bound_run, bound), (self.run_id, run, target))
+        self.assertEqual([call.args[1] for call in api.call_args_list], [
+            "actions/runs/42",
+            "actions/runs/42/jobs?filter=all&per_page=100&page=1",
+            "actions/runs/42/jobs?filter=all&per_page=100&page=2",
+        ])
+
+    def test_job_pagination_rejects_inconsistent_or_incomplete_evidence(self):
+        first = [{"id": 1000 + index} for index in range(100)]
+        for second, message in (
+            ({"total_count": 101, "jobs": []}, "Incomplete"),
+            ({"total_count": 102, "jobs": [{"id": 99}]}, "Incomplete"),
+            ({"total_count": 101, "jobs": [first[0]]}, "Ambiguous"),
+            ({"total_count": 101, "jobs": [{"id": "99"}]}, "Incomplete"),
+        ):
+            with self.subTest(second=second), patch.object(rollback, "read", side_effect=[
+                {"total_count": 101, "jobs": first}, second
+            ]), self.assertRaisesRegex(RuntimeError, message):
+                rollback.all_run_jobs("owner/repo", self.run_id)
+
     def test_invalid_package_checksum_is_rejected(self):
         evidence = self.evidence()
         def corrupt_run(command, **_kwargs):

@@ -34,6 +34,37 @@ def read(repo: str, endpoint: str):
 MUTATION_STEPS = ("Deploy immutable package", "Roll back failed backend deploy")
 
 
+def all_run_jobs(repo: str, run_id: str) -> list[dict]:
+    """Read a complete, consistent set of jobs across all run attempts."""
+    jobs = []
+    seen = set()
+    total = None
+    page = 1
+    page_size = 100
+    while True:
+        response = read(repo, f"actions/runs/{run_id}/jobs?filter=all&per_page={page_size}&page={page}")
+        if not isinstance(response, dict):
+            raise RuntimeError("Incomplete backend job evidence")
+        count = response.get("total_count")
+        batch = response.get("jobs")
+        if type(count) is not int or count < 0 or not isinstance(batch, list):
+            raise RuntimeError("Incomplete backend job evidence")
+        if total is None:
+            total = count
+        if count != total or len(batch) != min(page_size, total - len(jobs)):
+            raise RuntimeError("Incomplete backend job evidence")
+        for job in batch:
+            if not isinstance(job, dict) or type(job.get("id")) is not int:
+                raise RuntimeError("Incomplete backend job evidence")
+            if job["id"] in seen:
+                raise RuntimeError("Ambiguous backend job evidence")
+            seen.add(job["id"])
+            jobs.append(job)
+        if len(jobs) == total:
+            return jobs
+        page += 1
+
+
 def bound_job(repo: str, deployment: dict, status: dict) -> tuple[str, dict, dict]:
     match = RUN_URL.fullmatch(str(status.get("log_url", "")))
     if not match or match.group(1) != repo:
@@ -46,10 +77,8 @@ def bound_job(repo: str, deployment: dict, status: dict) -> tuple[str, dict, dic
             or run.get("path") != WORKFLOW):
         raise RuntimeError("Backend deployment came from an incompatible workflow")
     # A rerun must not erase the evidence of an earlier attempt.
-    jobs = read(repo, f"actions/runs/{run_id}/jobs?filter=all&per_page=100")
-    if not isinstance(jobs.get("jobs"), list) or jobs.get("total_count") != len(jobs["jobs"]):
-        raise RuntimeError("Incomplete backend job evidence")
-    matches = [job for job in jobs["jobs"] if str(job.get("id")) == match.group(3)]
+    jobs = all_run_jobs(repo, run_id)
+    matches = [job for job in jobs if str(job.get("id")) == match.group(3)]
     if len(matches) != 1 or matches[0].get("name") != BACKEND_JOB:
         raise RuntimeError("Backend deployment has no trusted job binding")
     job = matches[0]
