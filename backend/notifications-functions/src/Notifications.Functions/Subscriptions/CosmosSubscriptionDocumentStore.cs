@@ -22,11 +22,7 @@ internal sealed class CosmosSubscriptionDocumentStore : ISubscriptionDocumentSto
         string? continuationToken,
         CancellationToken cancellationToken)
     {
-        var query = new QueryDefinition(
-                "SELECT * FROM c WHERE c.type = 'subscription' AND c.locale = @locale AND c.recoveryEpoch = @recoveryEpoch AND c.status = 'active' AND c.revokedAtUtc = null AND c.expiresAtUtc > @now")
-            .WithParameter("@locale", locale)
-            .WithParameter("@recoveryEpoch", recoveryEpoch)
-            .WithParameter("@now", now);
+        var query = CreateActiveSubscriptionQuery(locale, recoveryEpoch, now);
         using var iterator = _container.GetItemQueryIterator<SubscriptionDocument>(
             query,
             continuationToken,
@@ -38,6 +34,14 @@ internal sealed class CosmosSubscriptionDocumentStore : ISubscriptionDocumentSto
             .ToArray();
         return new(items, response.ContinuationToken);
     }
+
+    internal static QueryDefinition CreateActiveSubscriptionQuery(string locale, string recoveryEpoch, DateTimeOffset now) =>
+        // Active documents omit revokedAtUtc when null; Cosmos distinguishes undefined from null.
+        new QueryDefinition(
+                "SELECT * FROM c WHERE c.type = 'subscription' AND c.locale = @locale AND c.recoveryEpoch = @recoveryEpoch AND c.status = 'active' AND (NOT IS_DEFINED(c.revokedAtUtc) OR IS_NULL(c.revokedAtUtc)) AND c.expiresAtUtc > @now")
+            .WithParameter("@locale", locale)
+            .WithParameter("@recoveryEpoch", recoveryEpoch)
+            .WithParameter("@now", now);
 
     public async Task<StoredSubscriptionDocument?> ReadAsync(
         string id,
