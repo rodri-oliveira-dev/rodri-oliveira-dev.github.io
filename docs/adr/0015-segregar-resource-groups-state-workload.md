@@ -6,11 +6,11 @@ Accepted
 
 ## Context
 
-A issue #149 confirmou que o RG `rg-portfolio-push-dev` contém somente a Storage Account `strotfstatepushdev`, protegida por lock CanNotDelete. Esse lock não impede alterações de configuração nem protege diretamente o plano de dados. Uma Custom Role com ações Storage de gerenciamento no mesmo RG alcançaria a conta de State. NotActions não restringe uma ação a um nome de recurso.
+A issue #149 confirmou que o RG `<STATE_RESOURCE_GROUP>` contém somente a Storage Account `<STATE_STORAGE_ACCOUNT>`, protegida por lock CanNotDelete. Esse lock não impede alterações de configuração nem protege diretamente o plano de dados. Uma Custom Role com ações Storage de gerenciamento no mesmo RG alcançaria a conta de State. NotActions não restringe uma ação a um nome de recurso.
 
 ## Decision
 
-Preservar o RG e a conta existentes para State e criar manualmente o RG `rg-portfolio-push-workload-dev` em brazilsouth para o workload, antes do primeiro apply. Não mover o Storage, migrar State, alterar as três backend keys nem modificar OIDC. Restringir a Custom Role de provisionamento ao RG de workload após derivação e revisão de ações; preservar Reader no RG de State e Storage Blob Data Contributor somente no contêiner tfstate. Manter IAM de runtime e deploy separados conforme ADR 0014. O root de reconciliação verifica os escopos de ambos os RGs sem criar atribuições.
+Preservar o RG e a conta existentes para State e criar manualmente o RG `<WORKLOAD_RESOURCE_GROUP>` em brazilsouth para o workload, antes do primeiro apply. Não mover o Storage, migrar State, alterar as três backend keys nem modificar OIDC. Restringir a Custom Role de provisionamento ao RG de workload após derivação e revisão de ações; preservar Reader no RG de State e Storage Blob Data Contributor somente no contêiner tfstate. Manter IAM de runtime e deploy separados conforme ADR 0014. O root de reconciliação verifica os escopos de ambos os RGs sem criar atribuições.
 
 ## Consequences
 

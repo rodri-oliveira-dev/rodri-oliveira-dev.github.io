@@ -21,6 +21,7 @@ Consultar `.github/AUTOMATION.md` e `.github/workflows/`. Os gates principais in
 5. Não introduzir loops de automação, PRs duplicados ou commits sem diff. Em conteúdo automatizado, preservar catálogos e sincronização SEO determinística.
 6. Quando o workflow gerar alterações efetivas no site, ele deve publicar no mesmo PR os artefatos associados, incluindo `sitemap.xml` e `lastmod` das URLs afetadas.
 7. Não enfraquecer thresholds de WCAG, Lighthouse, segurança ou validação SEO para mascarar regressões.
+8. Aplicar `docs/information-classification.md`: não publicar credenciais, dados de terceiros, resultados brutos de consultas autenticadas ou detalhes INTERNAL em issues, PRs, comentários, logs e artefatos. Sanitizar evidências antes da publicação e não criar arquivos temporários sensíveis no checkout.
 
 ## Verificação
 

@@ -40,6 +40,9 @@ Mudanças exclusivamente internas, como documentação de manutenção, skills, 
 
 ## Segurança, acessibilidade e compatibilidade
 
+- Aplicar [a política de classificação da informação](docs/information-classification.md) antes de publicar documentação, issues, PRs, comentários, logs ou artefatos. Sanitizar evidências públicas. Não publicar credenciais, secrets, dados pessoais de terceiros, identificadores operacionais desnecessários ou resultados brutos de consultas cloud autenticadas.
+- Não materializar valores sensíveis em documentação ou arquivos temporários adicionáveis ao Git; não reproduzir valores encontrados em auditorias, logs administrativos brutos ou detalhes INTERNAL em mensagens de erro. Preservar evidências necessárias em contexto privado, mediante plano aprovado quando houver transferência da única cópia.
+
 - Preservar a CSP restritiva, a política sem credenciais no cliente e as funcionalidades progressivas. WebMCP é experimental, somente leitura e não substitui SEO/HTML.
 - Manter navegação por teclado, foco visível, landmarks, texto alternativo, hierarquia de títulos, contraste e leiaute responsivo. Testar impactos em 320, 360, 390, 768, 1024 e 1440 px quando a interface mudar.
 - Não incluir informações privadas, tokens, dados profissionais confidenciais ou detalhes não publicados em páginas, scripts, testes e artefatos de CI.

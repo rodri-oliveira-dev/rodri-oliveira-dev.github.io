@@ -1,0 +1,19 @@
+# Classificação da informação
+
+Este repositório é público. Antes de criar documentação, issue, PR, comentário, log ou artefato, classifique o conteúdo e publique apenas o necessário para explicar a arquitetura, o contrato ou a decisão. Um identificador de infraestrutura não é, por definição, uma credencial; sua classificação como INTERNAL decorre da minimização de exposição adotada aqui.
+
+| Nível | Exemplos | Armazenamento e compartilhamento | Revisão |
+| --- | --- | --- | --- |
+| **PUBLIC** | ADRs, diagramas lógicos, tecnologias, padrões, trade-offs, contratos públicos de APIs, princípios de segurança, política de privacidade e consentimento, dados profissionais divulgados intencionalmente pelo proprietário | Pode ser versionado e divulgado, após revisão editorial e técnica. | Conferir exatidão, necessidade, dados pessoais e vínculos com evidências. |
+| **INTERNAL** | IDs reais de tenant, assinatura, client e recursos; inventários e escopos RBAC concretos; nomes de identidades administrativas; resultados de consultas, custos efetivos, alertas e procedimentos vinculados ao ambiente real; detalhes desnecessários de lacunas operacionais | Manter em local privado com acesso limitado aos responsáveis. Compartilhar somente por canal autorizado e com finalidade definida. Usar placeholders semânticos ou variáveis existentes na documentação pública. | Revisar necessidade de retenção, escopo de acesso e sanitização antes de publicar qualquer resumo. |
+| **CONFIDENTIAL** | Senhas, PATs, tokens, chaves privadas, secrets, SAS, connection strings autenticadas, credenciais, State sensível, dados de inscritos Web Push, capacidades de cancelamento/recuperação, logs brutos sensíveis e dados de terceiros sem autorização ou finalidade legítima | Proibido publicar. Guardar apenas nos mecanismos privados aprovados para a finalidade, com acesso mínimo e prazo de retenção aplicável. Não criar cópias temporárias no checkout. | Bloquear a publicação. Se houver exposição, restringir acesso quando possível, avaliar impacto, preservar evidência de forma controlada e executar o processo de resposta a incidentes, incluindo revogação ou rotação quando aplicável. |
+
+Informações PUBLIC podem ser compartilhadas após revisão. Informações INTERNAL exigem aprovação do responsável pelo ambiente antes de compartilhamento fora do grupo autorizado. Informações CONFIDENTIAL não podem ser copiadas para issues, PRs, comentários, documentação, logs, artefatos ou prompts. Em caso de dúvida, tratar como INTERNAL até avaliação; uma credencial suspeita exige tratamento CONFIDENTIAL.
+
+## Evidências e exceções
+
+Documentação arquitetural pública deve manter escopo, método, resultado agregado quando útil, limitações, estado da decisão, critérios de aceite e referências não sensíveis. Consultas administrativas, inventários, custos efetivos, amostras de logs e configurações concretas pertencem a armazenamento privado, preservando os registros necessários para auditoria, governança e obrigações legais. A transferência ou descarte da única cópia disponível requer plano e aprovação do proprietário.
+
+Alguns identificadores concretos permanecem em configuração versionada e contratos executáveis. Sua remoção exige mudança funcional separada, com testes e decisão específica. A presente política não autoriza editar Terraform, RBAC, OIDC, backend, endpoints públicos ou evidências de release. URLs públicas e dados profissionais divulgados intencionalmente são PUBLIC quando necessários.
+
+Sanitizar a versão atual não apaga commits anteriores, forks, clones, caches, issues, PRs, logs, artefatos ou releases. Se uma credencial ou dado pessoal confidencial tiver sido publicado, não reproduzir o valor: comunicar o tipo e o local de forma sanitizada, avaliar impacto, conter e revogar/rotacionar quando aplicável, e propor remediação própria sem reescrever o histórico por iniciativa do agente.

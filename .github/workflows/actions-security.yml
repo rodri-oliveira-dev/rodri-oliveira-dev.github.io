@@ -171,3 +171,11 @@ jobs:
           fi
 
           echo "zizmor security gate passed using the authoritative report."
+
+      - name: Test information disclosure rules
+        if: always()
+        run: python3 -m unittest discover -s .github/scripts -p 'test_information_disclosure.py'
+
+      - name: Check information disclosure
+        if: always()
+        run: python3 .github/scripts/check-information-disclosure.py

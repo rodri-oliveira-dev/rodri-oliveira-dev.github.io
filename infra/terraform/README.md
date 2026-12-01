@@ -1,6 +1,6 @@
 # Terraform do backend Web Push na Azure
 
-Esta pasta contém a infraestrutura definida pela [ADR 0009](../../docs/adr/0009-adotar-azure-para-web-push-por-custo.md). Ela referencia o Resource Group de workload `rg-portfolio-push-workload-dev`, criado previamente pelo operador, preserva o State existente em `rg-portfolio-push-dev`, valida a região `brazilsouth`, usa o state remoto no Azure Blob Storage e modela o workload sem provisioná-lo.
+Esta pasta contém a infraestrutura definida pela [ADR 0009](../../docs/adr/0009-adotar-azure-para-web-push-por-custo.md). Ela referencia o Resource Group de workload `<WORKLOAD_RESOURCE_GROUP>`, criado previamente pelo operador, preserva o State existente em `<STATE_RESOURCE_GROUP>`, valida a região `brazilsouth`, usa o state remoto no Azure Blob Storage e modela o workload sem provisioná-lo.
 
 ## Versões e autenticação
 
@@ -98,7 +98,7 @@ O provisionador passa a precisar de ações create/read/update/delete estritamen
 
 ## Separação de escopos do State e workload (#149)
 
-O operador confirmou que `rg-portfolio-push-dev` contém somente a Storage Account do State. A [ADR 0015](../../docs/adr/0015-segregar-resource-groups-state-workload.md) preserva esse RG e os três backends, sem movimentação, migração ou import. O novo RG `rg-portfolio-push-workload-dev` deve ser criado manualmente em `brazilsouth` antes de qualquer plano autenticado. Não reutilize o RG do State em tfvars locais. O orçamento atual no escopo da assinatura continua abrangendo ambos.
+O operador confirmou que `<STATE_RESOURCE_GROUP>` contém somente a Storage Account do State. A [ADR 0015](../../docs/adr/0015-segregar-resource-groups-state-workload.md) preserva esse RG e os três backends, sem movimentação, migração ou import. O novo RG `<WORKLOAD_RESOURCE_GROUP>` deve ser criado manualmente em `brazilsouth` antes de qualquer plano autenticado. Não reutilize o RG do State em tfvars locais. O orçamento atual no escopo da assinatura continua abrangendo ambos.
 
 A [matriz candidata de permissões](rbac/README.md) é insumo de revisão, não autorização de concessão. Validar catálogo ARM e chamadas reais dos providers, revisar exceções e somente então criar/atribuir a Custom Role no RG do workload. Não conceder Reader/Contributor na assinatura nem permissões de gerenciamento do Storage de State. Preservar Reader no RG de State e Blob Data Contributor no contêiner existente. Revalidar acesso efetivo e ausência de privilégios adicionais.
 
@@ -106,7 +106,7 @@ A [matriz candidata de permissões](rbac/README.md) é insumo de revisão, não 
 
 `Release and Deploy` é o único workflow que pode aplicar o root de workload. O `terraform-validation.yml` mantém apenas validação, teste de OIDC e plano diagnóstico; não existe apply independente e o root `identity-reconciliation` permanece somente leitura. Plano, JSON, logs e State nunca são publicados como artifact. No único job protegido de workload, o resumo contém somente endereços, ações e fingerprint; o apply consome exatamente o arquivo efêmero que passou pelo manifesto fail-closed, sem um segundo plano ou uma segunda aprovação do mesmo Environment.
 
-O Environment `terraform-dev` usa `AZURE_CLIENT_ID`, `AZURE_TENANT_ID` e `AZURE_SUBSCRIPTION_ID`. O Environment separado `functions-dev` usa `AZURE_FUNCTIONS_CLIENT_ID` com tenant e subscription compartilhados apenas como identificadores não secretos. Criar para ele uma credencial federada cujo subject seja `repo:rodri-oliveira-dev@3470248/rodri-oliveira-dev.github.io@1350159615:environment:functions-dev`. A identidade correspondente deve ter somente as ações de deploy de pacote necessárias no escopo da Function App; não deve acessar State, conteúdo de fila, Cosmos, Key Vault, IAM ou provisionar recursos. Derivar e revisar a função efetiva antes do primeiro uso; esta documentação não concede RBAC.
+O Environment `terraform-dev` usa `AZURE_CLIENT_ID`, `AZURE_TENANT_ID` e `AZURE_SUBSCRIPTION_ID`. O Environment separado `functions-dev` usa `AZURE_FUNCTIONS_CLIENT_ID` com tenant e subscription compartilhados apenas como identificadores não secretos. Criar para ele uma credencial federada cujo subject seja `<FEDERATED_SUBJECT>`. A identidade correspondente deve ter somente as ações de deploy de pacote necessárias no escopo da Function App; não deve acessar State, conteúdo de fila, Cosmos, Key Vault, IAM ou provisionar recursos. Derivar e revisar a função efetiva antes do primeiro uso; esta documentação não concede RBAC.
 
 ### Primeiro provisionamento em duas fases (#149)
 
@@ -123,22 +123,7 @@ Para releases posteriores, manter bootstrap desativado e seguir a política de r
 
 O armazenamento foi preparado manualmente em 24/11/2026, fora do state do workload. Não recrie nem importe esses recursos para este root module.
 
-| Recurso / propriedade | Configuração registrada |
-| --- | --- |
-| Resource Group | `rg-portfolio-push-dev` |
-| Storage Account | `strotfstatepushdev` |
-| Região / SKU / camada | `brazilsouth` / `Standard_LRS` / Hot |
-| Contêiner / key | `tfstate` (privado) / `portfolio-push-dev.tfstate` |
-| Autenticação | Microsoft Entra ID, Shared Key e acesso anônimo desabilitados |
-| Transporte / repouso | HTTPS obrigatório, TLS mínimo 1.2, MMK |
-| Recuperação | Versionamento de blobs; soft delete de blobs e contêineres por 7 dias |
-| Rede | Endpoint público, todas as redes, roteamento Microsoft; sem Private Endpoint |
-| RBAC | Operador: Storage Blob Data Contributor na conta; aplicação `app-portfolio-push-deploy-dev`: mesma função no contêiner |
-| Proteção administrativa | Lock `protect-terraform-state`, tipo CanNotDelete, na conta |
-| Tags | project=portfolio-push, environment=dev, purpose=terraform-state, managed-by=manual-bootstrap |
-| Defender for Storage | Desabilitado inicialmente |
-
-Registro baseado na configuração informada pelo operador e nas validações autenticadas abaixo. O lock protege a conta no plano de gerenciamento, não impede a exclusão de blobs pelo plano de dados. A atribuição de dados específica está limitada ao contêiner; a revisão de RBAC direto e seus limites estão descritos abaixo.
+O bootstrap usa Storage de State em Resource Group separado do workload, autenticação Microsoft Entra ID e um contêiner privado. A configuração efetiva, incluindo nomes, keys, lock, retenção, rede e atribuições RBAC, deve ser conferida pelo operador no ambiente autorizado; a documentação pública registra apenas o desenho e os riscos residuais. O histórico versionado conserva o registro original de bootstrap.
 
 ### Custo e riscos residuais
 
@@ -217,19 +202,19 @@ Uma consulta real, `plan` ou importação exige autenticação e deve ocorrer ap
 
 O root module separado [`identity-reconciliation/`](identity-reconciliation/) representa, sem recriar o bootstrap:
 
-- a aplicação Entra existente `app-portfolio-push-deploy-dev` e seu service principal, consultados por data sources;
+- a aplicação Entra existente `<DEPLOY_APP_NAME>` e seu service principal, consultados por data sources;
 - as atribuições RBAC diretas da identidade de deploy nos escopos conhecidos do bootstrap, consultadas em vez de criadas;
 - a credencial federada já funcional da branch `main`, declarada com `prevent_destroy` e um bloco `import` obrigatório.
 
-A credencial `github-main-deploy-dev` da `main`, confirmada pelo operador no Entra em 24/11/2026, aceita somente o issuer `https://token.actions.githubusercontent.com`, a audience `api://AzureADTokenExchange` e o subject exato:
+A credencial `<MAIN_FEDERATED_CREDENTIAL>` da `main`, confirmada pelo operador no Entra em 24/11/2026, aceita somente o issuer `https://token.actions.githubusercontent.com`, a audience `api://AzureADTokenExchange` e o subject exato:
 
 ```text
-repo:rodri-oliveira-dev@3470248/rodri-oliveira-dev.github.io@1350159615:ref:refs/heads/main
+<MAIN_FEDERATED_SUBJECT>
 ```
 
 Não execute esse root module com a própria identidade de deploy. As consultas do provider `azuread` exigem leitura de diretório e o import exige uma sessão de operador autorizada; conceder `Application.ReadWrite.All` ao workflow ampliaria desnecessariamente o impacto de um comprometimento. Antes do primeiro `plan`, o operador deve confirmar o Object ID da aplicação e o ID da credencial no Entra, copiá-los para um `terraform.tfvars` ignorado e seguir o procedimento de importação abaixo. Interrompa se o plano indicar criação, substituição ou alteração da credencial existente. Esta etapa não autoriza `apply`.
 
-O State de identidade usa a key separada `portfolio-push-identity-dev.tfstate` para separar os arquivos de State do workload e da identidade. Ambos estão no mesmo contêiner: keys distintas não constituem isolamento de autorização; a identidade com acesso de dados ao contêiner também pode acessar o State de identidade. Antes de ampliar privilégios ou armazenar informações sensíveis, avaliar contêiner separado com RBAC exclusivo do operador. Não publique IDs de objeto, credential IDs, conteúdo de State ou tokens em issues, logs ou commits.
+O State de identidade usa a key separada `<IDENTITY_STATE_KEY>` para separar os arquivos de State do workload e da identidade. Ambos estão no mesmo contêiner: keys distintas não constituem isolamento de autorização; a identidade com acesso de dados ao contêiner também pode acessar o State de identidade. Antes de ampliar privilégios ou armazenar informações sensíveis, avaliar contêiner separado com RBAC exclusivo do operador. Não publique IDs de objeto, credential IDs, conteúdo de State ou tokens em issues, logs ou commits.
 
 ### Procedimento de importação (operador autorizado)
 
@@ -239,8 +224,8 @@ Use um checkout limpo da revisão integrada, Terraform na versão fixada pelo CI
 2. Consulte os metadados da aplicação e da credencial localmente, sem compartilhar a saída:
 
    ```powershell
-   az ad app list --display-name app-portfolio-push-deploy-dev --query "[?displayName=='app-portfolio-push-deploy-dev'].{objectId:id,clientId:appId}" -o json
-   az ad app federated-credential list --id <application-object-id> --query "[?name=='github-main-deploy-dev'].{id:id,name:name,issuer:issuer,subject:subject,audiences:audiences}" -o json
+   az ad app list --display-name '<DEPLOY_APP_NAME>' --query "[?displayName=='<DEPLOY_APP_NAME>'].{objectId:id,clientId:appId}" -o json
+   az ad app federated-credential list --id <application-object-id> --query "[?name=='<MAIN_FEDERATED_CREDENTIAL>'].{id:id,name:name,issuer:issuer,subject:subject,audiences:audiences}" -o json
    ```
 
    Substitua os placeholders antes de executar. Confirme uma única aplicação e credencial, o subject imutável acima, issuer e audience. O ID de import usa o **Object ID da aplicação**, não o Client ID ou o ID do service principal: `<application-object-id>/federatedIdentityCredential/<credential-id>`.
@@ -252,7 +237,7 @@ Use um checkout limpo da revisão integrada, Terraform na versão fixada pelo CI
    terraform plan "-input=false" "-lock-timeout=5m"
    ```
 
-   Confirme que a key é `portfolio-push-identity-dev.tfstate`. Não use opções de migração/force-copy. O plano deve indicar somente **1 to import, 0 to add, 0 to change, 0 to destroy** (ou nenhuma alteração se já importado), sem avisos não investigados. Não salve ou publique o plano nem sua saída completa. Se divergir, interrompa.
+   Confirme que a key é `<IDENTITY_STATE_KEY>`. Não use opções de migração/force-copy. O plano deve indicar somente **1 to import, 0 to add, 0 to change, 0 to destroy** (ou nenhuma alteração se já importado), sem avisos não investigados. Não salve ou publique o plano nem sua saída completa. Se divergir, interrompa.
 
 4. Somente após autorização explícita do operador, importe para o State via CLI (sem `apply`):
 
@@ -272,14 +257,14 @@ Em 24/11/2026, a API do GitHub confirmou os nomes das variáveis de repositório
 A proteção da branch `main` e o Environment `terraform-dev` foram registrados no gate #142 durante o PR #184. Manter a exigência de Pull Request, impedir force-push/exclusão e preservar a aprovação humana do Environment. Um job que declara `environment: terraform-dev` muda o subject OIDC para:
 
 ```text
-repo:rodri-oliveira-dev@3470248/rodri-oliveira-dev.github.io@1350159615:environment:terraform-dev
+<TERRAFORM_ENV_FEDERATED_SUBJECT>
 ```
 
-Esse subject não é coberto pela credencial da branch. A credencial `github-terraform-dev` foi cadastrada pelo operador com issuer/audience idênticos. Os IDs numéricos acima identificam publicamente a conta e o repositório GitHub; os IDs de objetos Entra e de credenciais permanecem fora do repositório. Preserve ambas as credenciais.
+Esse subject não é coberto pela credencial da branch. A credencial `<TERRAFORM_FEDERATED_CREDENTIAL>` foi cadastrada pelo operador com issuer/audience idênticos. Os IDs de objetos Entra e de credenciais permanecem fora deste documento. Preserve ambas as credenciais.
 
 ### Validação OIDC do Environment `terraform-dev`
 
-Após integrar o PR #184 e cadastrar a credencial federada do Environment no Entra, acesse Actions > Terraform validation > Run workflow, selecione `main` e a operação `validate-oidc`. O job autenticado aguarda a aprovação do Environment `terraform-dev`, usa `azure/login` com OIDC e consulta os Resource Groups de State `rg-portfolio-push-dev` e workload `rg-portfolio-push-workload-dev`, sem publicar seus dados.
+Após integrar o PR #184 e cadastrar a credencial federada do Environment no Entra, acesse Actions > Terraform validation > Run workflow, selecione `main` e a operação `validate-oidc`. O job autenticado aguarda a aprovação do Environment `terraform-dev`, usa `azure/login` com OIDC e consulta os Resource Groups de State `<STATE_RESOURCE_GROUP>` e workload `<WORKLOAD_RESOURCE_GROUP>`, sem publicar seus dados.
 
 Esta operação não inicializa o backend remoto, não lê nem altera o State e não executa `plan`, `import` ou `apply`. O sucesso comprova a autenticação do subject de ambiente e a leitura do Resource Group, não o RBAC mínimo, o acesso ao State ou a autorização para provisionamento. Em 24/11/2026, a [execução bem-sucedida de validate-oidc](https://github.com/rodri-oliveira-dev/rodri-oliveira-dev.github.io/actions/runs/45468308172/job/138712302978) comprovou esses dois itens após a correção do subject imutável. O gate #142 continua pendente até a revisão dos demais controles.
 
@@ -322,9 +307,9 @@ Em 24/11/2026, o operador confirmou a substituição da atribuição temporária
 | Escopo conhecido | Atribuições diretas esperadas da identidade de deploy |
 | --- | --- |
 | Assinatura | Nenhuma |
-| Resource Group `rg-portfolio-push-dev` | `Reader` |
-| Resource Group `rg-portfolio-push-workload-dev` | Nenhuma antes da concessão; depois, somente Custom Role aprovada |
-| Storage Account `strotfstatepushdev` | Nenhuma |
+| Resource Group `<STATE_RESOURCE_GROUP>` | `Reader` |
+| Resource Group `<WORKLOAD_RESOURCE_GROUP>` | Nenhuma antes da concessão; depois, somente Custom Role aprovada |
+| Storage Account `<STATE_STORAGE_ACCOUNT>` | Nenhuma |
 | Contêiner `tfstate` | `Storage Blob Data Contributor` |
 
 O root de reconciliação verifica as atribuições diretas nesses cinco escopos por data sources, comparando IDs dos papéis e o escopo exato. O RG do workload deve existir antes da consulta. Mantenha `workload_provisioner_role_id = null` antes da concessão; depois, informe em tfvars local o UUID da Custom Role cuja definição e escopo foram revisados separadamente. A comparação de IDs não valida as ações da definição da Custom Role. Uma pós-condição bloqueia o plano caso falte uma função esperada ou haja função adicional (inclusive `Contributor`). Essa baseline não altera RBAC, não é um inventário de permissões efetivas de todo o tenant e não verifica grupos transitivos, management groups, condições ABAC ou outros recursos descendentes. O operador autorizado deve revisar essas dimensões separadamente quando aplicáveis.
