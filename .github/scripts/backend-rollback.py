@@ -31,38 +31,126 @@ def read(repo: str, endpoint: str):
     return json.loads(release.api(repo, endpoint))
 
 
-def candidate(repo: str, current_sha: str) -> tuple[str, str, str]:
-    deployments = read(repo, "deployments?environment=functions-dev&per_page=100")
-    if not isinstance(deployments, list) or not deployments:
-        raise RuntimeError("No durable backend deployment evidence")
-    latest = max(deployments, key=lambda item: item["id"])
-    sha = latest.get("sha", "")
-    if (latest.get("environment") != "functions-dev" or latest.get("ref") != "main"
-            or latest.get("task") != "deploy" or not SHA.fullmatch(sha)
-            or not isinstance(latest.get("id"), int)):
-        raise RuntimeError("Latest backend deployment is untrusted")
-    statuses = read(repo, f"deployments/{latest['id']}/statuses?per_page=100")
-    if not isinstance(statuses, list) or not statuses or statuses[0].get("state") != "success":
-        raise RuntimeError("Latest backend deployment did not succeed; manual recovery required")
-    match = RUN_URL.fullmatch(str(statuses[0].get("log_url", "")))
+MUTATION_STEPS = ("Deploy immutable package", "Roll back failed backend deploy")
+
+
+def bound_job(repo: str, deployment: dict, status: dict) -> tuple[str, dict, dict]:
+    match = RUN_URL.fullmatch(str(status.get("log_url", "")))
     if not match or match.group(1) != repo:
         raise RuntimeError("Backend deployment has no trusted run binding")
     run_id = match.group(2)
     run = read(repo, f"actions/runs/{run_id}")
     if (run.get("repository", {}).get("full_name") != repo
             or run.get("event") != "workflow_dispatch"
-            or run.get("head_branch") != "main" or run.get("head_sha") != sha
+            or run.get("head_branch") != "main" or run.get("head_sha") != deployment["sha"]
             or run.get("path") != WORKFLOW):
         raise RuntimeError("Backend deployment came from an incompatible workflow")
-    jobs = read(repo, f"actions/runs/{run_id}/jobs?filter=latest&per_page=100")
-    if jobs.get("total_count") != len(jobs.get("jobs", [])):
+    # A rerun must not erase the evidence of an earlier attempt.
+    jobs = read(repo, f"actions/runs/{run_id}/jobs?filter=all&per_page=100")
+    if not isinstance(jobs.get("jobs"), list) or jobs.get("total_count") != len(jobs["jobs"]):
         raise RuntimeError("Incomplete backend job evidence")
-    matches = [job for job in jobs["jobs"] if job.get("name") == BACKEND_JOB
-               and str(job.get("id")) == match.group(3)]
-    if len(matches) != 1 or matches[0].get("conclusion") != "success":
-        raise RuntimeError("Backend deploy job did not succeed")
+    matches = [job for job in jobs["jobs"] if str(job.get("id")) == match.group(3)]
+    if len(matches) != 1 or matches[0].get("name") != BACKEND_JOB:
+        raise RuntimeError("Backend deployment has no trusted job binding")
+    job = matches[0]
+    if (str(job.get("run_id")) != run_id
+            or not isinstance(job.get("run_attempt"), int)
+            or not isinstance(run.get("run_attempt"), int)
+            or not 1 <= job["run_attempt"] <= run["run_attempt"]):
+        raise RuntimeError("Backend deployment has no trusted attempt binding")
+    return run_id, run, job
+
+
+def was_not_deployed(job: dict) -> bool:
+    # Missing, cancelled or unsuccessful steps are not evidence of no mutation.
+    for name in (*MUTATION_STEPS, "Smoke test"):
+        steps = [step for step in job.get("steps", []) if step.get("name") == name]
+        if (len(steps) != 1 or steps[0].get("status") != "completed"
+                or steps[0].get("conclusion") != "skipped"):
+            return False
+    return True
+
+
+def current_predeploy_job(job: dict) -> bool:
+    # This is called only from the verify step of the bound, current backend job.
+    # The jobs API may not yet list future steps; if present, none may have started.
+    if job.get("status") != "in_progress" or job.get("conclusion") is not None:
+        return False
+    for name in (*MUTATION_STEPS, "Smoke test"):
+        steps = [step for step in job.get("steps", []) if step.get("name") == name]
+        if len(steps) > 1 or any(
+            step.get("status") not in ("queued", "pending")
+            or step.get("conclusion") is not None or step.get("started_at") is not None
+            for step in steps
+        ):
+            return False
+    return True
+
+
+def deployed_backend(repo: str, current_sha: str, *, current_run_id: str = "",
+                     current_attempt: int = 0, verifying: bool = False) -> tuple[str, str, dict]:
+    deployments = read(repo, "deployments?environment=functions-dev&per_page=100")
+    if not isinstance(deployments, list) or not deployments:
+        raise RuntimeError("No durable backend deployment evidence")
+    if any(not isinstance(item, dict) or type(item.get("id")) is not int for item in deployments):
+        raise RuntimeError("Untrusted backend deployment list")
+    if len({item["id"] for item in deployments}) != len(deployments):
+        raise RuntimeError("Ambiguous backend deployment list")
+
+    own_deployment_seen = False
+    for deployment in sorted(deployments, key=lambda item: item["id"], reverse=True):
+        sha = deployment.get("sha", "")
+        if (deployment.get("environment") != "functions-dev" or deployment.get("ref") != "main"
+                or deployment.get("task") != "deploy" or not SHA.fullmatch(sha)):
+            raise RuntimeError("Latest backend deployment is untrusted")
+        statuses = read(repo, f"deployments/{deployment['id']}/statuses?per_page=100")
+        if not isinstance(statuses, list) or not statuses:
+            raise RuntimeError("Latest backend deployment has no status; manual recovery required")
+        status = statuses[0]
+        state = status.get("state")
+        run_id, run, job = bound_job(repo, deployment, status)
+        if state == "success":
+            if job.get("conclusion") != "success":
+                raise RuntimeError("Backend deploy job did not succeed")
+            return run_id, sha, job
+
+        trusted_app = (deployment.get("performed_via_github_app") or {}).get("slug") == "github-actions"
+        same_run = run_id == current_run_id
+        same_attempt = same_run and job["run_attempt"] == current_attempt
+        if (trusted_app and verifying and same_attempt and sha == current_sha
+                and run["run_attempt"] == current_attempt
+                and run.get("status") == "in_progress"
+                and state in ("queued", "pending", "in_progress")
+                and current_predeploy_job(job)):
+            if own_deployment_seen:
+                raise RuntimeError("Ambiguous current backend deployment")
+            own_deployment_seen = True
+            print(f"Ignoring current pre-deploy record {deployment['id']} (run {run_id}, attempt {current_attempt})")
+            continue
+
+        prior_completed_run = not same_run and run.get("status") == "completed"
+        prior_attempt = (same_run and run["run_attempt"] == current_attempt
+                         and job["run_attempt"] < current_attempt)
+        if (trusted_app and state in ("failure", "error")
+                and (prior_completed_run or prior_attempt)
+                and job.get("status") == "completed"
+                and job.get("conclusion") in ("failure", "cancelled")
+                and was_not_deployed(job)):
+            print(f"Ignoring proven non-mutating failed deployment {deployment['id']} (run {run_id}, attempt {job['run_attempt']})")
+            continue
+
+        raise RuntimeError("Latest backend deployment did not succeed; manual recovery required")
+    raise RuntimeError("No durable successful backend deployment evidence")
+
+
+def candidate(repo: str, current_sha: str, *, current_run_id: str = "",
+              current_attempt: int = 0, verifying: bool = False) -> tuple[str, str, str]:
+    run_id, sha, job = deployed_backend(
+        repo, current_sha, current_run_id=current_run_id,
+        current_attempt=current_attempt, verifying=verifying,
+    )
     for name in ("Deploy immutable package", "Smoke test"):
-        steps = [step for step in matches[0].get("steps", []) if step.get("name") == name]
+        steps = [step for step in job.get("steps", []) if step.get("name") == name]
         if len(steps) != 1 or steps[0].get("conclusion") != "success":
             raise RuntimeError(f"Missing successful backend step: {name}")
     if current_sha == sha or subprocess.run(
@@ -96,19 +184,27 @@ def candidate(repo: str, current_sha: str) -> tuple[str, str, str]:
 
 def main() -> None:
     repo, sha = os.environ["GITHUB_REPOSITORY"], os.environ["GITHUB_SHA"]
-    run_id, rollback_sha, digest = candidate(repo, sha)
-    if sys.argv[1] == "verify":
+    mode = sys.argv[1]
+    if mode not in ("resolve", "verify"):
+        raise ValueError("Expected resolve or verify")
+    run, attempt = os.environ["GITHUB_RUN_ID"], os.environ["GITHUB_RUN_ATTEMPT"]
+    if not re.fullmatch(r"[1-9][0-9]*", run) or not re.fullmatch(r"[1-9][0-9]*", attempt):
+        raise ValueError("Invalid current workflow run or attempt")
+    if mode == "verify" and os.environ.get("GITHUB_JOB") != "backend_deploy":
+        raise RuntimeError("Rollback verification must run in the backend deploy job")
+    run_id, rollback_sha, digest = candidate(
+        repo, sha, current_run_id=run, current_attempt=int(attempt), verifying=mode == "verify",
+    )
+    if mode == "verify":
         if (run_id != os.environ["ROLLBACK_RUN_ID"]
                 or rollback_sha != os.environ["ROLLBACK_SHA"]
                 or digest != os.environ["ROLLBACK_DIGEST"]):
             raise RuntimeError("Backend deployment changed after preflight")
-    elif sys.argv[1] == "resolve":
+    else:
         with Path(os.environ["GITHUB_OUTPUT"]).open("a", encoding="utf-8") as out:
             out.write(f"rollback_run_id={run_id}\nrollback_sha={rollback_sha}\nrollback_digest={digest}\n")
         with Path(os.environ["GITHUB_STEP_SUMMARY"]).open("a", encoding="utf-8") as out:
             out.write(f"- Backend rollback: run `{run_id}`, SHA `{rollback_sha}`, SHA-256 `{digest}`.\n")
-    else:
-        raise ValueError("Expected resolve or verify")
 
 
 if __name__ == "__main__":
