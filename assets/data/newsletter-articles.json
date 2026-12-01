@@ -1,5 +1,18 @@
 [
   {
+    "url": "https://www.linkedin.com/pulse/entity-framework-core-11-e-complex-types-rodrigo-de-oliveira-bs7bf/",
+    "finalUrl": "https://www.linkedin.com/pulse/entity-framework-core-11-e-complex-types-rodrigo-de-oliveira-bs7bf/",
+    "title": "Entity Framework Core 11 e Complex Types",
+    "description": "Explore os Complex Types, Value Objects e identificadores fortemente tipados no EF Core 11 e seus benefícios para a modelagem de domínio.",
+    "publishedAt": "2026-11-30",
+    "metadataSource": {
+      "title": "og:title",
+      "description": "og:description",
+      "publishedAt": "JSON-LD datePublished"
+    },
+    "addedAt": "2026-12-01T19:08:06+00:00"
+  },
+  {
     "url": "https://www.linkedin.com/pulse/valida%C3%A7%C3%A3o-em-aplica%C3%A7%C3%B5es-ddd-protegendo-regras-do-rodrigo-de-oliveira-5shlf/",
     "finalUrl": "https://www.linkedin.com/pulse/valida%C3%A7%C3%A3o-em-aplica%C3%A7%C3%B5es-ddd-protegendo-regras-do-rodrigo-de-oliveira-5shlf/",
     "title": "Validação em aplicações DDD: protegendo as regras do domínio",
@@ -141,18 +154,5 @@
       "publishedAt": "JSON-LD datePublished"
     },
     "addedAt": "2026-09-21T19:28:45+00:00"
-  },
-  {
-    "url": "https://www.linkedin.com/pulse/%C3%A9-poss%C3%ADvel-detectar-complexidade-big-o-durante-rodrigo-de-oliveira-b0upf/",
-    "finalUrl": "https://www.linkedin.com/pulse/%C3%A9-poss%C3%ADvel-detectar-complexidade-big-o-durante-rodrigo-de-oliveira-b0upf/",
-    "title": "É possível detectar complexidade Big-O durante a compilação?",
-    "description": "Quando aprendemos análise de algoritmos, normalmente fazemos o exercício de olhar para um trecho de código e tentar responder perguntas como: quantas vezes esse laço executa? Existe outro laço dentro dele? Essa busca percorre uma coleção inteira? Essa recursão divide o problema pela metade? Depois d",
-    "publishedAt": "2026-09-16",
-    "metadataSource": {
-      "title": "og:title",
-      "description": "og:description",
-      "publishedAt": "JSON-LD datePublished"
-    },
-    "addedAt": "2026-09-16T16:48:04+00:00"
   }
 ]
