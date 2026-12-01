@@ -37,6 +37,10 @@ O site está disponível em [português](https://rodri-oliveira-dev.github.io/),
 [![Testes de PWA em múltiplos navegadores](https://github.com/rodri-oliveira-dev/rodri-oliveira-dev.github.io/actions/workflows/pwa.yml/badge.svg?branch=main)](https://github.com/rodri-oliveira-dev/rodri-oliveira-dev.github.io/actions/workflows/pwa.yml)
 [![Integração experimental WebMCP](https://img.shields.io/badge/WebMCP-Experimental-orange)](docs/webmcp.pt-BR.md)
 
+[![Open in GitHub Codespaces](https://github.com/codespaces/badge.svg)](https://github.com/codespaces/new?hide_repo_select=true&repo=1350159615)
+
+Ambiente de desenvolvimento opcional com Dev Containers e GitHub Codespaces. Consulte o [guia de desenvolvimento](docs/development-environment.md) (em português).
+
 <details>
 <summary>Sobre este repositório</summary>
 
