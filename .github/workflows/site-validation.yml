@@ -93,6 +93,9 @@ jobs:
       - name: Test newsletter quality gate monitor
         run: python3 -m unittest discover -s .github/scripts -p 'test_wait_newsletter_checks.py'
 
+      - name: Test editorial publication contracts
+        run: python3 -m unittest discover -s .github/scripts -p 'test_editorial_publication.py'
+
       - name: Set up Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
