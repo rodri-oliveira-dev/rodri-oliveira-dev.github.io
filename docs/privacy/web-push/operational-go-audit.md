@@ -22,6 +22,18 @@ O contrato de `.github/scripts/web-push-authorization.py` exige um comentário *
 - O Environment `release-dev` tem Required Reviewer, mas a API ainda informa `can_admins_bypass=true`. Antes de afirmar aprovação humana obrigatória em toda execução, o proprietário precisa desabilitar o bypass administrativo e conferir a política efetiva. A aprovação da execução 46499523545 está registrada, sem comentário explicativo.
 - A [matriz de rastreabilidade](roadmap-traceability.md) e o [inventário de tratamento](processing-inventory.md) registram lacunas de retenção/logs, VAPID/runtime, custos, fornecedores e transferências. O sucesso do workflow antigo não preenche automaticamente essas lacunas. O proprietário deve conferir resultados atuais, documentar limites e obter a avaliação aplicável antes de atestar a janela 1. Evidências que dependem de uso real pertencem à janela 2 da [ADR 0022](../../adr/0022-consolidar-privacidade-web-push-antes-do-piloto.md).
 
+### Leituras somente leitura de 01/12/2026
+
+Consultas autenticadas com Azure CLI e leitura HTTP pública, sem alterar recursos nem divulgar identificadores, segredos, linhas de log ou dados do State:
+
+- O workspace Log Analytics em Brazil South retornou retenção geral de 30 dias, `immediatePurgeDataOn30Days=true`, cap diário de 0,1 GB e SKU `PerGB2018`. A API listou 14 definições de tabela com retenção interativa e total de 90 dias, incluindo `Usage`, `AzureActivity` e tabelas `App*`. Uma consulta agregada de 30 dias encontrou 167 registros em `Usage` e nenhum nas demais tabelas de 90 dias consultadas. O conteúdo e a aplicabilidade da política de 30 dias a essas exceções ainda exigem avaliação.
+- Diagnósticos ativos: Key Vault e Cosmos DB com grupo `audit`, Function com `FunctionAppLogs`, um Queue Service com `StorageRead`, `StorageWrite` e `StorageDelete`. O outro Queue Service consultado não retornou Diagnostic Setting. A consulta não inspecionou linhas de log nem comprovou sua sanitização.
+- Os três app settings de desligamento de inscrição, cancelamento e processamento retornaram `false`. `/api/health` retornou `healthy`; `/api/web-push/config` retornou habilitação pública e chave VAPID pública com formato esperado. Essas leituras não provam acesso à chave privada nem entrega a dispositivo.
+- Um budget mensal da assinatura retornou notificações nos limiares de 25%, 50%, 80% e 100%. `Usage` registrou ingestão recente em seis tipos de tabela. O custo real, o escopo suficiente dos alertas e a avaliação financeira continuam pendentes.
+- O artefato de pós-release da execução 46499523545 registrou zero campanhas elegíveis e zero IDs enfileirados; os jobs de enqueue concluídos não demonstram entrega visual.
+
+Essas observações reduzem as lacunas técnicas documentadas, mas não autorizam marcar `operational-go.json` como verdadeiro. Revisão humana dos resultados e das obrigações aplicáveis continua necessária, sobretudo para as exceções de retenção de 90 dias.
+
 ## Comentários a preparar pelo proprietário
 
 Publicar somente após conferir provas reais e remover os campos entre colchetes. Não incluir identificadores de inscritos, endpoints, capacidades, chaves, IPs ou dados do State. Comentários não devem ser editados depois de publicados; se houver correção, publicar outro comentário e referenciar a versão válida.
