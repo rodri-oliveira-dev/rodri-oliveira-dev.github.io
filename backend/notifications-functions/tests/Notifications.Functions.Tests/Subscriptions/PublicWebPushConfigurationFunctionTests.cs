@@ -24,7 +24,7 @@ public sealed class PublicWebPushConfigurationFunctionTests
         Assert.True(configuration.Enabled);
         Assert.Equal(PublicKey, configuration.VapidPublicKey);
         Assert.Equal("no-store", request.HttpContext.Response.Headers.CacheControl);
-        Assert.Equal("https://rodri-oliveira-dev.github.io", request.HttpContext.Response.Headers.AccessControlAllowOrigin);
+        Assert.False(request.HttpContext.Response.Headers.ContainsKey("Access-Control-Allow-Origin"));
         Assert.False(request.HttpContext.Response.Headers.ContainsKey("Access-Control-Allow-Credentials"));
     }
 
@@ -47,17 +47,15 @@ public sealed class PublicWebPushConfigurationFunctionTests
     }
 
     [Fact]
-    public async Task Cors_RejectsOtherOriginsAndPreflightIsNarrow()
+    public async Task Cors_RejectsOtherOriginsAndLeavesPreflightToTheNativeHost()
     {
         var function = CreateFunction(new FixedProvider(new(false)));
         var denied = await function.GetAsync(CreateRequest("GET", "https://attacker.example"));
-        var preflightRequest = CreateRequest("OPTIONS", "https://rodri-oliveira-dev.github.io");
-        var preflight = await function.GetAsync(preflightRequest);
-
         Assert.Equal(403, Assert.IsType<StatusCodeResult>(denied).StatusCode);
-        Assert.IsType<NoContentResult>(preflight);
-        Assert.Equal("GET, OPTIONS", preflightRequest.HttpContext.Response.Headers.AccessControlAllowMethods);
-        Assert.False(preflightRequest.HttpContext.Response.Headers.ContainsKey("Access-Control-Allow-Headers"));
+        var method = typeof(PublicWebPushConfigurationFunction).GetMethod(nameof(PublicWebPushConfigurationFunction.GetAsync))!;
+        var trigger = (Microsoft.Azure.Functions.Worker.HttpTriggerAttribute)method.GetParameters()[0]
+            .GetCustomAttributes(typeof(Microsoft.Azure.Functions.Worker.HttpTriggerAttribute), false).Single();
+        Assert.Equal(["get"], trigger.Methods);
     }
 
     [Fact]
@@ -74,7 +72,7 @@ public sealed class PublicWebPushConfigurationFunctionTests
         IPublicWebPushConfigurationProvider provider,
         IApiConcurrencyLimiter? concurrency = null) => new(
         provider,
-        Options.Create(new PublicApiOptions()),
+        Options.Create(new PublicApiOptions { AllowedOriginsJson = "[\"https://rodri-oliveira-dev.github.io\"]" }),
         concurrency ?? new FixedConcurrencyLimiter(true),
         new NoopLogger());
 

@@ -68,11 +68,11 @@ SITE_FILES = {
 }
 # Changes in these browser-side integration contracts also require a full release.
 PROTECTED_PREFIXES = ("assets/js/web-push", "docs/contracts/web-push")
-PROTECTED_FILES = {"sw.js"}
+PROTECTED_FILES = {"sw.js", "docs/privacy/web-push/operational-go.json"}
 REQUIRED_RESULT_ENV = (
     "PREFLIGHT_RESULT", "APPROVAL_RESULT", "BUILD_RESULT", "PAGES_DEPLOY_RESULT",
     "PAGES_SMOKE_RESULT", "TAG_RESULT", "RELEASE_RESULT", "INDEXNOW_RESULT",
-    "WEB_PUSH_DRY_RUN_RESULT",
+    "WEB_PUSH_RESULT",
 )
 
 

@@ -84,6 +84,32 @@ variable "enable_public_web_push" {
   nullable    = false
 }
 
+variable "site_public_origin" {
+  description = "Origem HTTPS pública principal do site, sem barra final, caminho ou porta."
+  type        = string
+  nullable    = false
+
+  validation {
+    condition     = can(regex("^https://(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}\\z", lower(var.site_public_origin)))
+    error_message = "site_public_origin deve ser uma origem HTTPS de domínio exata, sem porta, caminho, credenciais, query ou fragment."
+  }
+}
+
+variable "site_additional_origins" {
+  description = "Origens HTTPS adicionais explicitamente autorizadas durante uma transição."
+  type        = list(string)
+  default     = []
+  nullable    = false
+
+  validation {
+    condition = alltrue([
+      for origin in var.site_additional_origins :
+      can(regex("^https://(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}\\z", lower(origin)))
+    ])
+    error_message = "Cada origem adicional deve ser um domínio HTTPS exato, sem wildcard, porta, caminho, credenciais, query ou fragment."
+  }
+}
+
 variable "enable_manual_web_push_test" {
   description = "Enable the protected single-recipient manual diagnostic endpoint; remains independent and false by default."
   type        = bool

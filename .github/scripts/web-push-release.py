@@ -135,36 +135,8 @@ def require_closed_public_launch_issues(repo: str) -> None:
             raise RuntimeError(f"Web Push público bloqueado enquanto a issue #{number} não estiver concluída")
 
 
-def public_launch_gate(
-    repo: str,
-    confirmation: str,
-    prelaunch_validation_confirmation: str,
-    mode: str,
-    enqueue_confirmation: str,
-    bootstrap_only: str = "false",
-    processing_enabled: str = "false",
-    sender_enabled: str = "false",
-) -> None:
-    if confirmation != "ENABLE-PUBLIC-WEB-PUSH":
-        raise RuntimeError("Abertura pública exige a confirmação exata ENABLE-PUBLIC-WEB-PUSH")
-    if prelaunch_validation_confirmation != "PRE-LAUNCH-VALIDATIONS-CONFIRMED":
-        raise RuntimeError(
-            "Abertura pública exige a confirmação exata PRE-LAUNCH-VALIDATIONS-CONFIRMED "
-            "somente após os controles comprováveis antes da abertura"
-        )
-    if mode != "enqueue" or enqueue_confirmation != "ENQUEUE":
-        raise RuntimeError("Abertura pública exige processamento real em modo enqueue com confirmação ENQUEUE")
-    if bootstrap_only != "false":
-        raise RuntimeError("Abertura pública não pode usar o modo de bootstrap da fundação")
-    if processing_enabled != "true" or sender_enabled != "true":
-        raise RuntimeError("Abertura pública bloqueada por kill switches fail-closed")
-    require_closed_public_launch_issues(repo)
-
-
-def real_processing_gate(repo: str, confirmation: str, enabled: str, sender_enabled: str) -> None:
-    if confirmation != "ENQUEUE":
-        raise RuntimeError("Processamento real exige a confirmação exata ENQUEUE")
-    if enabled != "true" or sender_enabled != "true":
+def real_processing_gate(repo: str, enabled: str, sender_enabled: str, public_enabled: str) -> None:
+    if enabled != "true" or sender_enabled != "true" or public_enabled != "true":
         raise RuntimeError("Processamento real bloqueado por kill switches fail-closed")
     require_closed_public_launch_issues(repo)
 
@@ -188,8 +160,6 @@ def main() -> None:
     evidence_parser.add_argument("--mode", choices=("dry-run", "enqueue"), default="dry-run")
     gate_parser = subparsers.add_parser("gate")
     gate_parser.add_argument("--repo", required=True)
-    launch_parser = subparsers.add_parser("public-launch-gate")
-    launch_parser.add_argument("--repo", required=True)
     issues_parser = subparsers.add_parser("issues-gate")
     issues_parser.add_argument("--repo", required=True)
     resolve_parser = subparsers.add_parser("resolve")
@@ -199,22 +169,9 @@ def main() -> None:
     if args.command == "gate":
         real_processing_gate(
             args.repo,
-            os.environ.get("WEB_PUSH_CONFIRMATION", ""),
             os.environ.get("WEB_PUSH_REAL_PROCESSING_ENABLED", "false"),
             os.environ.get("WEB_PUSH_SENDER_ENABLED", "false"),
-        )
-        return
-
-    if args.command == "public-launch-gate":
-        public_launch_gate(
-            args.repo,
-            os.environ.get("WEB_PUSH_PUBLIC_LAUNCH_CONFIRMATION", ""),
-            os.environ.get("WEB_PUSH_PRELAUNCH_VALIDATION_CONFIRMATION", ""),
-            os.environ.get("WEB_PUSH_MODE", "dry-run"),
-            os.environ.get("WEB_PUSH_CONFIRMATION", ""),
-            os.environ.get("BOOTSTRAP_FOUNDATION_ONLY", "false"),
-            os.environ.get("WEB_PUSH_REAL_PROCESSING_ENABLED", "false"),
-            os.environ.get("WEB_PUSH_SENDER_ENABLED", "false"),
+            os.environ.get("WEB_PUSH_PUBLIC_ENABLED", "false"),
         )
         return
 

@@ -5,10 +5,16 @@ on:
     inputs:
       bump:
         description: Semantic version increment
-        required: true
+        required: false
         type: choice
         default: patch
         options: [patch, minor, major]
+      web_push_mode:
+        description: Web Push post-release mode; enqueue requires persistent authorization
+        required: false
+        type: choice
+        default: enqueue
+        options: [dry-run, enqueue]
 
 permissions:
   contents: read
@@ -25,11 +31,15 @@ jobs:
     permissions:
       actions: read
       contents: read
+      issues: read
       pages: read
     outputs:
       sha: ${{ steps.plan.outputs.sha }}
       tag: ${{ steps.plan.outputs.tag }}
       baseline_run_id: ${{ steps.plan.outputs.baseline_run_id }}
+      public_enabled: ${{ steps.config.outputs.web_push_public_enabled }}
+      real_enabled: ${{ steps.config.outputs.web_push_real_processing_enabled }}
+      sender_enabled: ${{ steps.config.outputs.web_push_sender_enabled }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -42,11 +52,27 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           BUMP: ${{ inputs.bump }}
         run: python3 .github/scripts/site-only-release.py plan
+      - name: Resolve explicit operational policy
+        id: config
+        env:
+          WEB_PUSH_PUBLIC_ENABLED: ${{ vars.WEB_PUSH_PUBLIC_ENABLED }}
+          WEB_PUSH_REAL_PROCESSING_ENABLED: ${{ vars.WEB_PUSH_REAL_PROCESSING_ENABLED }}
+          WEB_PUSH_SENDER_ENABLED: ${{ vars.WEB_PUSH_SENDER_ENABLED }}
+          MANUAL_WEB_PUSH_TEST_ENABLED: ${{ vars.MANUAL_WEB_PUSH_TEST_ENABLED }}
+          WEB_PUSH_MODE: ${{ inputs.web_push_mode }}
+        run: python3 .github/scripts/release-config.py
+      - name: Verify persistent GO for real post-release processing
+        if: inputs.web_push_mode == 'enqueue'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/scripts/web-push-authorization.py
       - name: Publish sanitized authorization preview
         env:
           AUTHORIZATION_SCOPE: site-only portfolio release
-          AUTHORIZATION_OPERATIONS: build localized PDFs and static artifact;deploy GitHub Pages;create immutable tag and GitHub Release;notify IndexNow;verify Web Push evidence in dry-run
-          AUTHORIZATION_RISKS: protected backend, IaC and Web Push paths force the complete release;baseline and SHA are revalidated before Pages;no Azure credentials or real Web Push processing
+          AUTHORIZATION_OPERATIONS: build localized PDFs and static artifact;deploy GitHub Pages;create immutable tag and GitHub Release;notify IndexNow;reconcile Web Push
+          AUTHORIZATION_RISKS: protected backend, IaC and Web Push paths force the complete release;baseline and SHA are revalidated before Pages;enqueue requires persistent operational GO and isolated OIDC identities
+          WEB_PUSH_MODE: ${{ inputs.web_push_mode }}
+          WEB_PUSH_PUBLIC_ENABLED: ${{ steps.config.outputs.web_push_public_enabled }}
         run: python3 .github/scripts/release-authorization.py summarize --revision "${{ steps.plan.outputs.sha }}"
 
   release_approval:
@@ -115,10 +141,11 @@ jobs:
     runs-on: ${{ vars.RUNNER_OS || 'ubuntu-26.04' }}
     timeout-minutes: 10
     permissions:
+      actions: read
       contents: read
+      deployments: read
       pages: write
       id-token: write
-      actions: read
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
@@ -135,6 +162,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           BASELINE_RUN_ID: ${{ needs.preflight.outputs.baseline_run_id }}
         run: python3 .github/scripts/site-only-release.py recheck
+      - name: Verify approval before Pages deployment
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/scripts/release-authorization.py verify --revision "${{ needs.preflight.outputs.sha }}"
       - id: deployment
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
 
@@ -161,6 +192,7 @@ jobs:
     runs-on: ${{ vars.RUNNER_OS || 'ubuntu-26.04' }}
     timeout-minutes: 5
     permissions:
+      actions: read
       contents: write
       deployments: read
     steps:
@@ -173,7 +205,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ needs.preflight.outputs.tag }}
-        run: python3 .github/scripts/site-only-release.py tag
+        run: |
+          set -euo pipefail
+          python3 .github/scripts/release-authorization.py verify --revision "${{ needs.preflight.outputs.sha }}"
+          python3 .github/scripts/site-only-release.py tag
 
   release:
     name: Create GitHub Release
@@ -182,6 +217,7 @@ jobs:
     runs-on: ${{ vars.RUNNER_OS || 'ubuntu-26.04' }}
     timeout-minutes: 5
     permissions:
+      actions: read
       contents: write
       deployments: read
     steps:
@@ -194,7 +230,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ needs.preflight.outputs.tag }}
-        run: python3 .github/scripts/site-only-release.py release
+        run: |
+          set -euo pipefail
+          python3 .github/scripts/release-authorization.py verify --revision "${{ needs.preflight.outputs.sha }}"
+          python3 .github/scripts/site-only-release.py release
 
   indexnow:
     name: Notify search engines
@@ -204,31 +243,27 @@ jobs:
       contents: read
     uses: ./.github/workflows/indexnow.yml
 
-  web_push_dry_run:
-    name: Verify publication evidence (Web Push dry-run only)
+  web_push:
+    name: Reconcile Web Push after site release
     needs: [preflight, release]
     if: ${{ !cancelled() && needs.preflight.result == 'success' && needs.release.result == 'success' }}
-    runs-on: ${{ vars.RUNNER_OS || 'ubuntu-26.04' }}
-    timeout-minutes: 5
     permissions:
+      actions: read
       contents: read
       deployments: read
-    steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
-        with:
-          persist-credentials: false
-          ref: ${{ needs.preflight.outputs.sha }}
-      - name: Validate published SHA without Azure access
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REVISION: ${{ needs.preflight.outputs.sha }}
-        run: |
-          python3 .github/scripts/web-push-release.py evidence --repo "$GITHUB_REPOSITORY" --expected-sha "$REVISION" --mode dry-run --output "$RUNNER_TEMP/publication-evidence.json" --summary "$RUNNER_TEMP/web-push-summary.md"
-          cat "$RUNNER_TEMP/web-push-summary.md" >> "$GITHUB_STEP_SUMMARY"
+      id-token: write
+      issues: read
+    uses: ./.github/workflows/web-push-post-release.yml
+    with:
+      revision: ${{ needs.preflight.outputs.sha }}
+      mode: ${{ inputs.web_push_mode }}
+      public_enabled: ${{ needs.preflight.outputs.public_enabled }}
+      real_enabled: ${{ needs.preflight.outputs.real_enabled }}
+      sender_enabled: ${{ needs.preflight.outputs.sender_enabled }}
 
   release_result:
     name: Verify complete site-only release
-    needs: [preflight, release_approval, build, pages_deploy, pages_smoke, tag, release, indexnow, web_push_dry_run]
+    needs: [preflight, release_approval, build, pages_deploy, pages_smoke, tag, release, indexnow, web_push]
     if: ${{ always() }}
     runs-on: ${{ vars.RUNNER_OS || 'ubuntu-26.04' }}
     timeout-minutes: 5
@@ -243,7 +278,7 @@ jobs:
       TAG_RESULT: ${{ needs.tag.result }}
       RELEASE_RESULT: ${{ needs.release.result }}
       INDEXNOW_RESULT: ${{ needs.indexnow.result }}
-      WEB_PUSH_DRY_RUN_RESULT: ${{ needs.web_push_dry_run.result }}
+      WEB_PUSH_RESULT: ${{ needs.web_push.result }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:

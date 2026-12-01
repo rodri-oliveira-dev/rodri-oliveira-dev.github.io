@@ -192,6 +192,8 @@ jobs:
       ARM_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
       TF_VAR_subscription_id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
       TF_VAR_tenant_id: ${{ vars.AZURE_TENANT_ID }}
+      TF_VAR_site_public_origin: ${{ vars.SITE_PUBLIC_ORIGIN }}
+      TF_VAR_site_additional_origins: ${{ vars.SITE_ADDITIONAL_ORIGINS }}
 
     steps:
       - name: Checkout trusted main
@@ -280,6 +282,8 @@ jobs:
       ARM_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
       TF_VAR_subscription_id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
       TF_VAR_tenant_id: ${{ vars.AZURE_TENANT_ID }}
+      TF_VAR_site_public_origin: ${{ vars.SITE_PUBLIC_ORIGIN }}
+      TF_VAR_site_additional_origins: ${{ vars.SITE_ADDITIONAL_ORIGINS }}
       TF_VAR_create_function_app: 'false'
 
     steps:
@@ -357,6 +361,8 @@ jobs:
       ARM_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
       TF_VAR_subscription_id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
       TF_VAR_tenant_id: ${{ vars.AZURE_TENANT_ID }}
+      TF_VAR_site_public_origin: ${{ vars.SITE_PUBLIC_ORIGIN }}
+      TF_VAR_site_additional_origins: ${{ vars.SITE_ADDITIONAL_ORIGINS }}
       TF_VAR_create_function_app: 'false'
 
     steps:

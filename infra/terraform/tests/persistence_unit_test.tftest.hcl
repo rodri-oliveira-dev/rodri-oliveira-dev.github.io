@@ -41,8 +41,9 @@ mock_provider "azurerm" {
 mock_provider "azapi" {}
 
 variables {
-  subscription_id = "00000000-0000-0000-0000-000000000000"
-  tenant_id       = "00000000-0000-0000-0000-000000000000"
+  subscription_id    = "00000000-0000-0000-0000-000000000000"
+  tenant_id          = "00000000-0000-0000-0000-000000000000"
+  site_public_origin = "https://rodri-oliveira-dev.github.io"
 }
 
 run "default_cost_and_security_baseline" {
@@ -166,6 +167,11 @@ run "default_cost_and_security_baseline" {
   assert {
     condition     = length(azapi_update_resource.function_tls_config) == 1 && azapi_update_resource.function_tls_config[0].body.properties.minTlsVersion == "1.2" && azapi_update_resource.function_tls_config[0].body.properties.scmMinTlsVersion == "1.2"
     error_message = "Os endpoints principal e SCM devem exigir TLS 1.2 pelo recurso config/web do Flex."
+  }
+
+  assert {
+    condition     = jsonencode(azapi_update_resource.function_tls_config[0].body.properties.cors.allowedOrigins) == jsonencode(["https://rodri-oliveira-dev.github.io"]) && !azapi_update_resource.function_tls_config[0].body.properties.cors.supportCredentials && local.function_app_settings["Notifications__AllowedOriginsJson"] == jsonencode(["https://rodri-oliveira-dev.github.io"])
+    error_message = "CORS nativo e validação da aplicação devem usar a mesma origem, sem credenciais."
   }
 
   assert {
@@ -350,4 +356,47 @@ run "reject_state_resource_group_as_workload" {
   expect_failures = [
     var.resource_group_name,
   ]
+}
+
+run "transition_origins_are_normalized_and_deduplicated" {
+  command = plan
+
+  variables {
+    site_public_origin = "https://RODRI-OLIVEIRA-DEV.GITHUB.IO"
+    site_additional_origins = [
+      "https://preview.example.com",
+      "https://PREVIEW.EXAMPLE.COM",
+      "https://rodri-oliveira-dev.github.io",
+    ]
+  }
+
+  assert {
+    condition     = jsonencode(local.site_allowed_origins) == jsonencode(["https://rodri-oliveira-dev.github.io", "https://preview.example.com"])
+    error_message = "A lista efetiva deve normalizar caixa, ordenar adicionais e remover duplicatas."
+  }
+
+  assert {
+    condition     = azapi_update_resource.function_tls_config[0].body.properties.cors.allowedOrigins == local.site_allowed_origins && local.function_app_settings["Notifications__AllowedOriginsJson"] == jsonencode(local.site_allowed_origins)
+    error_message = "Host e aplicação devem receber a mesma lista de transição."
+  }
+}
+
+run "reject_unsafe_primary_origin" {
+  command = plan
+
+  variables {
+    site_public_origin = "http://example.com/path"
+  }
+
+  expect_failures = [var.site_public_origin]
+}
+
+run "reject_unsafe_additional_origin" {
+  command = plan
+
+  variables {
+    site_additional_origins = ["https://*.example.com"]
+  }
+
+  expect_failures = [var.site_additional_origins]
 }

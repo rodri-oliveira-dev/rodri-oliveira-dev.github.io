@@ -63,6 +63,11 @@ resource "azurerm_service_plan" "functions" {
 }
 
 locals {
+  site_allowed_origins = distinct(concat(
+    [lower(var.site_public_origin)],
+    sort([for origin in var.site_additional_origins : lower(origin)])
+  ))
+
   # Apenas configuração não secreta; valores VAPID ficam exclusivamente no Key Vault.
   function_app_settings = {
     AzureWebJobsStorage__accountName                    = azurerm_storage_account.functions.name
@@ -86,7 +91,7 @@ locals {
     Notifications__PublicLaunchEnabled                  = tostring(var.enable_public_web_push)
     Notifications__PushTimeToLiveSeconds                = "86400"
     Notifications__RequestTimeoutSeconds                = "15"
-    Notifications__AllowedOrigin                        = "https://rodri-oliveira-dev.github.io"
+    Notifications__AllowedOriginsJson                   = jsonencode(local.site_allowed_origins)
     Notifications__MaximumRequestBodyBytes              = "8192"
     Notifications__MaximumConcurrentRequestsPerInstance = "8"
     Notifications__CampaignQueueUri                     = "${azurerm_storage_account.functions.primary_queue_endpoint}${azurerm_storage_queue.campaigns.name}"
@@ -170,9 +175,8 @@ resource "azapi_resource" "function_app" {
   }
 }
 
-# Flex persiste TLS no filho config/web, mas o GET do site não devolve esse
-# campo. Gerenciá-lo no recurso correto evita update perpétuo do site e inclui
-# o endpoint SCM usado pelo OneDeploy, sem habilitar credenciais básicas.
+# Flex persiste TLS e CORS no filho config/web. O GET do site não devolve TLS.
+# Um único update_resource gerencia ambos sem escritas concorrentes no filho.
 resource "azapi_update_resource" "function_tls_config" {
   count = var.create_function_app ? 1 : 0
 
@@ -184,6 +188,10 @@ resource "azapi_update_resource" "function_tls_config" {
     properties = {
       minTlsVersion    = "1.2"
       scmMinTlsVersion = "1.2"
+      cors = {
+        allowedOrigins     = local.site_allowed_origins
+        supportCredentials = false
+      }
     }
   }
 }

@@ -68,44 +68,8 @@ def check_runs(repo, sha):
         print(f"Validated {workflow}: {latest['html_url']}")
 
 
-def validate_manual_web_push_activation(foundation_only):
-    enabled = os.environ.get("ENABLE_MANUAL_WEB_PUSH_TEST") == "true"
-    confirmation = os.environ.get("MANUAL_WEB_PUSH_TEST_CONFIRMATION", "")
-    if enabled:
-        if foundation_only:
-            raise RuntimeError("Foundation bootstrap cannot enable the manual Web Push test")
-        if confirmation != "ENABLE-MANUAL-WEB-PUSH-TEST":
-            raise RuntimeError("Manual Web Push activation requires the exact confirmation ENABLE-MANUAL-WEB-PUSH-TEST")
-    elif confirmation:
-        raise RuntimeError("Manual Web Push confirmation is only valid when activation is enabled")
-
-
 def plan(repo, sha):
     require_main(repo, sha)
-    if os.environ.get("TERRAFORM_CONFIRMATION") != "APPLY":
-        raise RuntimeError("Release requires the exact Terraform confirmation APPLY")
-    foundation_only = os.environ.get("BOOTSTRAP_FOUNDATION_ONLY") == "true"
-    validate_manual_web_push_activation(foundation_only)
-    rollback_run = os.environ.get("BACKEND_ROLLBACK_RUN_ID", "")
-    first_deploy = os.environ.get("ALLOW_FIRST_BACKEND_DEPLOY") == "true"
-    if foundation_only:
-        if rollback_run or first_deploy or os.environ.get("ALLOW_DESTRUCTIVE") == "true":
-            raise RuntimeError("Foundation bootstrap cannot deploy, roll back or authorize destructive changes")
-        check_runs(repo, sha)
-        with Path(os.environ["GITHUB_OUTPUT"]).open("a", encoding="utf-8") as out:
-            out.write(f"sha={sha}\n")
-        print(f"Foundation bootstrap candidate: {sha}; no release tag")
-        return
-    if bool(rollback_run) == first_deploy:
-        raise RuntimeError("Select exactly one backend recovery mode: first deploy or rollback run ID")
-    if rollback_run and not rollback_run.isdecimal():
-        raise RuntimeError("Backend rollback run ID must be numeric")
-    if rollback_run:
-        run = json.loads(api(repo, f"actions/runs/{rollback_run}"))
-        if (run.get("conclusion") != "success" or run.get("event") != "workflow_dispatch"
-                or run.get("head_branch") != "main"
-                or run.get("path") != ".github/workflows/deploy-pages.yml"):
-            raise RuntimeError("Backend rollback must reference a successful main release run")
     if api(repo, "pages", "--jq", ".build_type") != "workflow":
         raise RuntimeError("Select GitHub Actions as the Pages source in Settings > Pages")
     check_runs(repo, sha)

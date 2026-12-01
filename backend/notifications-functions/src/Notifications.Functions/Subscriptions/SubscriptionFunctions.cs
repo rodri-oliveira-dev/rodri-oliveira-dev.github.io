@@ -44,8 +44,8 @@ public sealed class SubscriptionFunctions
 
     [Function("register-subscription")]
     public Task<IActionResult> RegisterAsync(
-        [HttpTrigger(AuthorizationLevel.Anonymous, "post", "options", Route = "subscriptions")] HttpRequest request) =>
-        ExecuteAsync(request, "POST", async cancellationToken =>
+        [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = "subscriptions")] HttpRequest request) =>
+        ExecuteAsync(request, async cancellationToken =>
         {
             var contract = await ReadJsonAsync<RegistrationContract>(request, _options.MaximumRequestBodyBytes, cancellationToken);
             if (contract?.Keys is null)
@@ -93,8 +93,8 @@ public sealed class SubscriptionFunctions
 
     [Function("revoke-subscription")]
     public Task<IActionResult> RevokeAsync(
-        [HttpTrigger(AuthorizationLevel.Anonymous, "delete", "options", Route = "subscriptions")] HttpRequest request) =>
-        ExecuteAsync(request, "DELETE", async cancellationToken =>
+        [HttpTrigger(AuthorizationLevel.Anonymous, "delete", Route = "subscriptions")] HttpRequest request) =>
+        ExecuteAsync(request, async cancellationToken =>
         {
             var contract = await ReadJsonAsync<RevocationContract>(request, 512, cancellationToken);
             if (contract?.SubscriptionId is null || contract.Capability is null)
@@ -114,20 +114,12 @@ public sealed class SubscriptionFunctions
             return new AcceptedResult();
         });
 
-    private async Task<IActionResult> ExecuteAsync(HttpRequest request, string method, Func<CancellationToken, Task<IActionResult>> action)
+    private async Task<IActionResult> ExecuteAsync(HttpRequest request, Func<CancellationToken, Task<IActionResult>> action)
     {
         ApplySafeHeaders(request);
         if (!IsAllowedOrigin(request))
         {
             return new StatusCodeResult(StatusCodes.Status403Forbidden);
-        }
-
-        if (HttpMethods.IsOptions(request.Method))
-        {
-            request.HttpContext.Response.Headers.AccessControlAllowMethods = $"{method}, OPTIONS";
-            request.HttpContext.Response.Headers.AccessControlAllowHeaders = "content-type";
-            request.HttpContext.Response.Headers.AccessControlMaxAge = "600";
-            return new NoContentResult();
         }
 
         if (!request.HasJsonContentType() ||
@@ -183,13 +175,11 @@ public sealed class SubscriptionFunctions
             return true;
         }
 
-        if (!string.Equals(origin, _options.AllowedOrigin, StringComparison.Ordinal))
+        if (!_options.GetAllowedOrigins().Contains(origin, StringComparer.Ordinal))
         {
             return false;
         }
 
-        request.HttpContext.Response.Headers.AccessControlAllowOrigin = origin;
-        request.HttpContext.Response.Headers.Append("Vary", "Origin");
         return true;
     }
 
