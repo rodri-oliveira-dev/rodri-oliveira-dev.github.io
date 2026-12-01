@@ -29,6 +29,7 @@ Este diretório registra escolhas que alteram responsabilidades, infraestrutura 
 | [0023](0023-isolar-teste-manual-web-push.md) | Isolar o teste manual de Web Push do fluxo editorial | Proposed |
 | [0024](0024-gerenciar-cors-nativo-e-origem-publica.md) | Gerenciar CORS nativo e parametrizar a origem pública | Proposed |
 | [0025](0025-harmonizar-releases-e-autorizacao-operacional.md) | Harmonizar releases e autorização operacional persistente | Accepted |
+| [0026](0026-classificar-informacoes-do-repositorio-publico.md) | Classificar informações do repositório público | Proposed |
 
 ## Como manter
 
