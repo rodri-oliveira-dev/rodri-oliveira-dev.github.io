@@ -7,6 +7,7 @@ import { STATES, WebPushLifecycle, validConfig } from "../../assets/js/web-push-
 import { WebPushApiClient, WebPushApiError, WebPushBrowserGateway, WebPushStorage, base64UrlToUint8Array, detectWebPushCapabilities, exactPublicConfiguration } from "../../assets/js/web-push-platform.mjs";
 import { WebPushView } from "../../assets/js/web-push-view.mjs";
 import { createWebPushBootstrap } from "../../assets/js/web-push-bootstrap.mjs";
+import { privacyNoticeUrlForOrigin } from "../../assets/js/web-push-config.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const read = (relativePath) => fs.readFileSync(path.join(ROOT, relativePath), "utf8");
@@ -113,7 +114,7 @@ test("dedicated PT-BR page owns Web Push controls and localized homes expose onl
   assert.match(config, /vapidPublicKey: null/);
   assert.match(config, /privacyNoticeVersion: "1\.2\.0"/);
   const privacy = read("privacidade-web-push/index.html");
-  assert.match(config, /privacyNoticeUrl: "https:\/\/rodri-oliveira-dev\.github\.io\/privacidade-web-push\/"/);
+  assert.match(config, /privacyNoticeUrl: privacyNoticeUrlForOrigin\(globalThis\.location\?\.origin\)/);
   assert.match(notifications, /href="\/privacidade-web-push\/" data-web-push-privacy/);
   assert.doesNotMatch(pt, /web-push-privacy-section|atualizada em 01\/12\/2026/);
   assert.match(privacy, /atualizada em 01\/12\/2026/);
@@ -124,6 +125,15 @@ test("dedicated PT-BR page owns Web Push controls and localized homes expose onl
   assert.doesNotMatch(privacy, /As notificações ainda estão desativadas/);
   assert.doesNotMatch(privacy, /data-web-push-consent|web-push\.mjs/);
   assert.doesNotMatch(notifications, new RegExp(consentFixture.consentText.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
+});
+
+test("privacy notice follows only the reviewed site origins", () => {
+  const domain = JSON.parse(read(".github/site-domain.json"));
+  assert.equal(privacyNoticeUrlForOrigin(domain.legacyOrigin), domain.legacyOrigin + "/privacidade-web-push/");
+  assert.equal(privacyNoticeUrlForOrigin(domain.migrationTargetOrigin), domain.migrationTargetOrigin + "/privacidade-web-push/");
+  for (const value of ["https://www.rodrioliveira.com", "https://rodrioliveira.com.evil.test", "http://rodrioliveira.com"]) {
+    assert.equal(privacyNoticeUrlForOrigin(value), domain.legacyOrigin + "/privacidade-web-push/");
+  }
 });
 
 test("disabled public gate never inspects browser, storage, permission or API", async () => {

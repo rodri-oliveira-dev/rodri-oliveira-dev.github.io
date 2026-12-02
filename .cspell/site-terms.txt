@@ -74,6 +74,7 @@ Redis
 ReliableWebhooks
 Repo2C4
 rodri
+rodrioliveira
 Rodrigo
 Roslyn
 SARIF
