@@ -32,7 +32,7 @@ Este diretório registra escolhas que alteram responsabilidades, infraestrutura 
 | [0026](0026-reconciliar-publicacao-editorial-com-site-only.md) | Reconciliar publicação editorial com Site Only | Proposed |
 | [0027](0027-classificar-informacoes-do-repositorio-publico.md) | Classificar informações do repositório público | Proposed |
 | [0028](0028-adotar-dast-passivo-publico-e-ativo-isolado.md) | Adotar DAST passivo público e ativo isolado | Proposed |
-| [0029](0029-propor-integridade-e-leitura-offline-do-pwa.md) | Propor integridade de revisão e leitura offline explícita do PWA | Proposed |
+| [0029](0029-propor-integridade-e-leitura-offline-do-pwa.md) | Adotar integridade de revisão e leitura offline explícita do PWA | Accepted |
 | [0030](0030-orientar-compatibilidade-frontend-pela-web-platform-baseline.md) | Orientar adoção de recursos Web pela Baseline e por evidência de compatibilidade | Proposed |
 
 ## Como manter
