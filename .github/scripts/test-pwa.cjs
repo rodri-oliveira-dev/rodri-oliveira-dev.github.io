@@ -94,6 +94,7 @@ function createWorker() {
   let badgeFails = false;
   let fetchCount = 0;
   let quotaFailure = false;
+  const savedResponses = new Map();
   class WorkerDate extends Date {
     static now() { return currentTime; }
   }
@@ -165,7 +166,14 @@ function createWorker() {
       return setTimeout(callback, stallResponseBody ? Math.min(timeout, 50) : timeout, ...args);
     },
     async fetch(request, { signal } = {}) {
-      if (typeof request === "string") return new Response("shell:" + request, { status: 200 });
+      if (typeof request === "string") {
+        const saved = savedResponses.get(request)?.clone();
+        if (saved) {
+          Object.defineProperty(saved, "url", { value: new URL(request, ORIGIN).href });
+          return saved;
+        }
+        return new Response("shell:" + request, { status: 200 });
+      }
       fetchCount += 1;
       if (isOffline) throw new Error("offline");
       if (serverStatus !== 200) return new Response("server:" + serverStatus, { status: serverStatus });
@@ -197,6 +205,7 @@ function createWorker() {
     const pending = [];
     listeners.get(type)({
       request,
+      origin: ORIGIN,
       ...properties,
       waitUntil(promise) { pending.push(promise); },
       respondWith(promise) { response = promise; }
@@ -245,6 +254,7 @@ function createWorker() {
     setBadShellDigest(value) { badShellDigest = value; },
     setBadgeFails(value) { badgeFails = value; },
     setQuotaFailure(value) { quotaFailure = value; },
+    setSavedResponse(pathname, response) { savedResponses.set(pathname, response); },
     closeWindow(client) { windowClients.splice(windowClients.indexOf(client), 1); },
     get fetchCount() { return fetchCount; },
     get preloadEnabled() { return preloadEnabled; },
@@ -666,4 +676,45 @@ test("explicitly saved pages survive worker cache cleanup", async () => {
   await worker.dispatch("activate");
   worker.setOffline(true);
   assert.equal(await (await worker.dispatch("fetch", worker.request("/case-studies/adr-guard/"))).text(), "saved-page");
+});
+
+test("saved case study validates source, downloads local resources, and rejects partial content", async () => {
+  const worker = createWorker();
+  const pathname = "/case-studies/adr-guard/";
+  const asset = "/assets/brand/example.png";
+  const client = worker.addWindow(ORIGIN + pathname);
+  const result = [];
+  const message = (origin = ORIGIN, page = pathname, assets = [asset]) => worker.dispatch("message", undefined, {
+    origin, source: client, data: { type: "PWA_SAVE", path: page, assets },
+    ports: [{ postMessage(value) { result.push(value); } }]
+  });
+  worker.setSavedResponse(pathname, new Response("<h1>Local study</h1>", {
+    headers: { "content-type": "text/html" }
+  }));
+  worker.setSavedResponse(asset, new Response("PNG", { headers: { "content-type": "image/png" } }));
+  await message("https://invalid.example");
+  assert.equal(result.length, 0, "foreign origin must not reach the save handler");
+  await message();
+  assert.equal(result.at(-1).ok, true);
+  const saved = await worker.caches.open("rodrigo-portfolio-pwa-saved-v1");
+  assert.equal(await (await saved.match(pathname)).text(), "<h1>Local study</h1>");
+  assert.equal(await (await saved.match(asset)).text(), "PNG");
+  await message();
+  assert.equal(result.at(-1).bytes, 0, "repeat saves reuse the explicit cache");
+  await message(ORIGIN, "/case-studies/other/");
+  assert.equal(result.at(-1).ok, false, "a page cannot save another page");
+
+  const partial = createWorker();
+  const otherClient = partial.addWindow(ORIGIN + pathname);
+  partial.setSavedResponse(pathname, new Response("<h1>Local study</h1>", {
+    headers: { "content-type": "text/html" }
+  }));
+  partial.setSavedResponse(asset, new Response("missing", { status: 404 }));
+  const replies = [];
+  await partial.dispatch("message", undefined, {
+    source: otherClient, data: { type: "PWA_SAVE", path: pathname, assets: [asset] },
+    ports: [{ postMessage(value) { replies.push(value); } }]
+  });
+  assert.equal(replies[0].ok, false);
+  assert.equal(await (await partial.caches.open("rodrigo-portfolio-pwa-saved-v1")).match(pathname), undefined);
 });

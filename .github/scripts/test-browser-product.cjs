@@ -225,3 +225,135 @@ test("service worker registration is optional, secure and failure tolerant", asy
     assert.equal(calls, 1);
   }
 });
+
+test("assisted update announces a waiting worker and reloads only after visitor action", async () => {
+  for (const [lang, expected] of [
+    ["pt-BR", "Uma nova versão está disponível."],
+    ["en", "A new version is available."],
+    ["es-419", "Hay una nueva versión disponible."]
+  ]) {
+    const windowEvents = {}, workerEvents = {}, registrationEvents = {}, created = [];
+    let reloads = 0, badgeClears = 0, policy;
+    const makeNode = (tag) => ({
+      tag, children: [], events: {}, attrs: {},
+      setAttribute(key, value) { this.attrs[key] = value; },
+      addEventListener(name, handler) { this.events[name] = handler; },
+      append(...items) { this.children.push(...items); },
+      appendChild(item) { this.children.push(item); },
+      querySelector(selector) { return this.children.find(item => item.tag === selector); },
+      remove() { this.removed = true; }
+    });
+    const body = makeNode("body");
+    const document = {
+      documentElement: { lang }, body, visibilityState: "visible",
+      createElement(tag) { const node = makeNode(tag); created.push(node); return node; },
+      addEventListener(name, handler) { assert.equal(name, "visibilitychange"); this.visibilityHandler = handler; }
+    };
+    const waiting = { messages: [], postMessage(message) { this.messages.push(message); } };
+    const registration = {
+      waiting, addEventListener(name, handler) { registrationEvents[name] = handler; }
+    };
+    const navigator = {
+      async clearAppBadge() { badgeClears += 1; },
+      serviceWorker: {
+        controller: {}, addEventListener(name, handler) { workerEvents[name] = handler; },
+        register(url) { assert.equal(url, "/sw.js"); return Promise.resolve(registration); }
+      }
+    };
+    const window = {
+      isSecureContext: true,
+      trustedTypes: { createPolicy(name, rules) { assert.equal(name, "pwa-worker"); policy = rules; return rules; } },
+      location: { reload() { reloads += 1; } },
+      addEventListener(name, handler) { windowEvents[name] = handler; }
+    };
+    execute("pwa-register.js", { window, navigator, document, Promise });
+    assert.throws(() => policy.createScriptURL("/other.js"), /Unsupported worker URL/);
+    windowEvents.load();
+    await new Promise(resolve => setImmediate(resolve));
+    const notice = body.children[0];
+    assert.equal(notice.children[0].textContent, expected);
+    assert.equal(notice.attrs.role, "status");
+    assert.equal(reloads, 0);
+    workerEvents.message({ data: { type: "PWA_ACTIVATION_DEFERRED" } });
+    assert.notEqual(notice.children[0].textContent, expected);
+    notice.children[1].events.click();
+    assert.equal(waiting.messages[0].type, "PWA_ACTIVATE");
+    workerEvents.controllerchange();
+    workerEvents.controllerchange();
+    assert.equal(reloads, 1);
+    assert.equal(notice.removed, true);
+    windowEvents.pageshow();
+    document.visibilityHandler();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(badgeClears, 2);
+  }
+});
+
+test("offline reading saves, lists and removes only a local case study", async () => {
+  const pathname = "/case-studies/adr-guard/";
+  const asset = "/assets/brand/android-icon-192x192.png";
+  const responses = new Map();
+  let index = null, root;
+  const makeNode = (tag) => ({
+    tag, children: [], events: {}, attrs: {},
+    setAttribute(key, value) { this.attrs[key] = value; },
+    addEventListener(key, handler) { this.events[key] = handler; },
+    append(...nodes) { this.children.push(...nodes); },
+    appendChild(node) { this.children.push(node); },
+    replaceChildren(...nodes) { this.children = nodes; },
+    before(node) { root = node; }
+  });
+  const footer = makeNode("footer");
+  const document = {
+    documentElement: { lang: "pt-BR" }, body: makeNode("body"), title: "Local study",
+    createElement: makeNode,
+    querySelector(selector) {
+      if (selector === "footer") return footer;
+      if (selector === "main h1") return { textContent: "Local study" };
+      return null;
+    },
+    querySelectorAll(selector) { return selector === "main img[src]" ? [{ src: "https://rodri-oliveira-dev.github.io" + asset }] : []; }
+  };
+  const cache = {
+    async match(path) { return responses.get(path); },
+    async delete(path) { return responses.delete(path); }
+  };
+  const navigator = { serviceWorker: { controller: { postMessage(message, ports) {
+    assert.equal(message.path, pathname);
+    assert.deepEqual(Array.from(message.assets), [asset]);
+    responses.set(pathname, true);
+    responses.set(asset, true);
+    setImmediate(() => ports[0].postMessage({ type: "PWA_SAVE_RESULT", ok: true, bytes: 120 }));
+  } } } };
+  class MessageChannel {
+    constructor() {
+      this.port1 = { onmessage: null, close() {} };
+      this.port2 = { postMessage: (data) => this.port1.onmessage({ data }) };
+    }
+  }
+  const context = {
+    document, navigator, MessageChannel, location: { pathname, origin: "https://rodri-oliveira-dev.github.io" },
+    window: { isSecureContext: true, caches: {} },
+    caches: { open: async (name) => { assert.equal(name, "rodrigo-portfolio-pwa-saved-v1"); return cache; } },
+    localStorage: { getItem() { return index; }, setItem(key, value) { assert.equal(key, "pwa-saved-pages-v1"); index = value; } },
+    setTimeout, clearTimeout, URL
+  };
+  execute("offline-reading.js", context);
+  await new Promise(resolve => setImmediate(resolve));
+  const details = root.children[0];
+  const save = details.children[1];
+  const list = details.children[3];
+  const status = details.children[4];
+  assert.equal(details.children[0].textContent, "Salvos para leitura offline");
+  assert.equal(save.hidden, false);
+  await save.events.click();
+  assert.equal(save.hidden, true);
+  assert.equal(status.textContent, "Disponível para leitura offline.");
+  assert.equal(list.children[0].children[0].textContent, "Local study");
+  assert.equal(JSON.parse(index)[0].path, pathname);
+  await list.children[0].children[1].events.click();
+  assert.equal(responses.has(pathname), false);
+  assert.equal(responses.has(asset), false);
+  assert.deepEqual(JSON.parse(index), []);
+  assert.equal(save.hidden, false);
+});

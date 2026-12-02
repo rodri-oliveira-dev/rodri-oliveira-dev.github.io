@@ -25,7 +25,7 @@
   let notice = null;
   const clearBadgeOnOpen = () => {
     if (document.visibilityState === "visible" && typeof navigator.clearAppBadge === "function") {
-      try { Promise.resolve(navigator.clearAppBadge()).catch(() => {}); } catch { /* Optional API. */ }
+      Promise.resolve().then(() => navigator.clearAppBadge()).catch(() => {});
     }
   };
   window.addEventListener("pageshow", clearBadgeOnOpen);

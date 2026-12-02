@@ -48,7 +48,7 @@ Reutilizar `test-pwa.cjs`, `test-pwa-browser.cjs`, testes Web Push/WebMCP, Site 
 | D03 | Badge qualitativo para push editorial válido, limpeza no clique; teste manual excluído e falhas isoladas em teste unitário. |
 | D04 | Painel PT/EN/ES, cache separado e mensagem validada ao SW para estudo de caso/imagens locais; Playwright salva, lê offline, remove e preserva após update. |
 
-O app shell passou a 32 URLs/320.569 bytes (aumento de 15.777 bytes, 5,2%). O worker passou de 10.696 a 24.292 bytes pelo mapa SHA-256 e políticas adicionais; os screenshots não entram no pré-cache. Os limites de 8 e 12 MiB contabilizam corpos, não o overhead real do navegador. Nenhum serviço ou custo recorrente de infraestrutura foi adicionado.
+O app shell passou a 32 URLs/320.544 bytes (aumento de 15.752 bytes, 5,2%). O worker passou de 10.696 a 24.487 bytes pelo mapa SHA-256 e políticas adicionais; os screenshots não entram no pré-cache. Os limites de 8 e 12 MiB contabilizam corpos, não o overhead real do navegador. Nenhum serviço ou custo recorrente de infraestrutura foi adicionado.
 
 Lighthouse CI 0.15.1, três execuções da home na mesma máquina: `main` 98/100/100/100 (performance/acessibilidade/boas práticas/SEO), FCP 1.508 s, LCP 1.883 s, TBT 0, CLS 0,06; branch 98/100/100/100, FCP 1.503 s, LCP 1.953 s, TBT 0, CLS 0,06. A execução pública anterior no GitHub Actions (run 46777018839) registrou 99/100/100/100; o comparativo local controla melhor a diferença de ambiente. Gates remotos do PR e testes físicos ainda devem confirmar a publicação.
 
