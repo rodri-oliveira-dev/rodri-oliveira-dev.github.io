@@ -10,6 +10,8 @@ description: >-
 
 ## Antes de editar
 
+Para mudanças de HTML, CSS e JavaScript do navegador, consultar o guia oficial de Modern Web Guidance pertinente na revisão registrada em `docs/agent-skills.md`, sem executar instaladores automaticamente. Preferir Web Platform Baseline Widely Available; para recursos menos disponíveis, registrar detecção, fallback e testes por navegador conforme `AGENTS.md`. A auditoria local e as ADRs têm precedência sobre sugestões externas.
+
 Ler `assets/css/site.css`, `assets/css/mobile-enhancements.css` e `assets/js/site.js`; nas páginas de serviços, incluir `assets/css/servicos.css`. Preservar a experiência sem JavaScript onde possível e usar componentes/estilos já existentes.
 
 ## Requisitos

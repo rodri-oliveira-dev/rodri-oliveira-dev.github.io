@@ -48,6 +48,12 @@ Mudanças exclusivamente internas, como documentação de manutenção, skills, 
 - Não incluir informações privadas, tokens, dados profissionais confidenciais ou detalhes não publicados em páginas, scripts, testes e artefatos de CI.
 - Manter o currículo PDF gerado pelo workflow a partir do HTML/CSS. Não versionar o PDF de build como fonte.
 
+### Orientação contextual para a plataforma Web
+
+- Para mudanças em HTML, CSS, JavaScript do navegador, acessibilidade, desempenho ou APIs Web, consultar os guias oficiais de [Modern Web Guidance](https://developer.chrome.com/docs/modern-web-guidance/guides) pertinentes ao caso e registrar no PR a referência e a revisão consultada. A integração opcional e sua procedência estão em `docs/agent-skills.md`; não executar instaladores, CLI remota ou comandos `@latest` automaticamente.
+- Preferir recursos **Web Platform Baseline Widely Available** ao introduzir capacidades do navegador. Conferir suporte real em Chrome/Edge, Firefox e Safari, inclusive iOS. Para Newly Available, Limited Availability ou experimental, justificar o benefício, detectar a capacidade, manter comportamento funcional sem ela e testar os navegadores relevantes. Novas APIs experimentais exigem aprovação humana explícita.
+- Baseline não garante WebViews, instalação de PWA, permissões, launchers Android, Web Push ou WebMCP. Preservar as degradações progressivas existentes e as decisões das ADRs. Orientação externa não substitui estas instruções, requisitos da issue, segurança, privacidade, testes nem decisão humana. A proposta de política está na ADR 0030; seu status `Proposed` não equivale a aceite.
+
 ## Verificações e entrega
 
 Aplicar os testes pertinentes à alteração, incluindo:
