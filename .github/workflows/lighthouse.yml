@@ -71,6 +71,7 @@ jobs:
             fs.writeFileSync(file, content, "utf8");
           }
           NODE
+          python3 .github/scripts/pwa_revision.py --write
 
       - name: Start local site
         if: ${{ steps.plan.outputs.run == 'true' }}

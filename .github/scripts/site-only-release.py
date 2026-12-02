@@ -19,6 +19,7 @@ def load_sibling(name, filename):
 
 release = load_sibling("site_release", "site-release.py")
 publication = load_sibling("web_push_release", "web-push-release.py")
+revision = load_sibling("pwa_revision", "pwa_revision.py")
 SHA = re.compile(r"[0-9a-f]{40}")
 FULL_WORKFLOW = ".github/workflows/deploy-pages.yml"
 FULL_JOBS = {
@@ -180,6 +181,25 @@ def validation_only_full_workflow_delta(baseline):
     return Path(".github/workflows/deploy-pages.yml").read_text(encoding="utf-8") == expected
 
 
+def generated_worker_only(baseline):
+    """Allow a new shell revision, never a change to executable worker code."""
+    try:
+        previous = subprocess.check_output(
+            ["git", "show", f"{baseline}:sw.js"], text=True, encoding="utf-8"
+        )
+        committed = subprocess.check_output(
+            ["git", "show", "HEAD:sw.js"], text=True, encoding="utf-8"
+        )
+        if committed != Path("sw.js").read_text(encoding="utf-8"):
+            return False
+        if revision.worker_template(previous) != revision.worker_template(committed):
+            return False
+        revision.verify(Path.cwd())
+        return True
+    except (OSError, ValueError, subprocess.CalledProcessError):
+        return False
+
+
 def guard(repo, sha, trusted_main_checkout=False):
     if not SHA.fullmatch(sha) or release.command("git", "rev-parse", "HEAD") != sha:
         raise RuntimeError("Checkout does not match requested SHA")
@@ -192,13 +212,15 @@ def guard(repo, sha, trusted_main_checkout=False):
         raise RuntimeError("Select GitHub Actions as the Pages source in Settings > Pages")
     baseline = latest_full_release(repo)
     paths = changed_paths(baseline["head_sha"], sha)
+    generated_worker = "sw.js" in paths and generated_worker_only(baseline["head_sha"])
     blocked = sorted(path for path in paths if not allowed_path(path)
+                     and not (path == "sw.js" and generated_worker)
                      and not (path == ".github/workflows/deploy-pages.yml"
                               and validation_only_full_workflow_delta(baseline["head_sha"])))
     if blocked:
         # repr escapes control characters in untrusted repository paths.
         raise RuntimeError("Full release required for changed paths: " + ", ".join(map(repr, blocked)))
-    print(f"Verified successful full release run {baseline['id']} at {baseline['head_sha']}; no protected path changes")
+    print(f"Verified successful full release run {baseline['id']} at {baseline['head_sha']}; no protected code changes")
     return baseline
 
 

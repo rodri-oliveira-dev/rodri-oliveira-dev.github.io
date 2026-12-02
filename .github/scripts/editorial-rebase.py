@@ -12,7 +12,7 @@ CATALOG = {
     "devto": Path("assets/data/devto-articles.json"),
     "hashnode": Path("assets/data/hashnode-articles.json"),
 }
-SHARED = ("index.html", "en/index.html", "es/index.html", "sitemap.xml", "newsletter/feed.xml")
+SHARED = ("index.html", "en/index.html", "es/index.html", "sitemap.xml", "newsletter/feed.xml", "sw.js")
 
 
 def sibling(filename):
@@ -37,6 +37,8 @@ def main(source):
         page = sibling("sync-hashnode-articles.py").render_homepage(articles)
         Path("es/index.html").write_text(page, encoding="utf-8")
     subprocess.run(["python3", ".github/scripts/sync-seo.py"], check=True)
+    subprocess.run(["python3", ".github/scripts/pwa_revision.py", "--write"], check=True)
+    subprocess.run(["python3", ".github/scripts/pwa_revision.py"], check=True)
     subprocess.run(["git", "diff", "--check"], check=True)
 
 

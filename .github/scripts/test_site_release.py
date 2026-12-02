@@ -1,6 +1,8 @@
 import importlib.util
 import json
+import os
 import re
+import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -13,6 +15,7 @@ runtime_spec = importlib.util.spec_from_file_location("runtime_iam", Path(__file
 runtime_iam = importlib.util.module_from_spec(runtime_spec)
 runtime_spec.loader.exec_module(runtime_iam)
 WORKFLOWS = Path(__file__).parents[1] / "workflows"
+ROOT = Path(__file__).parents[2]
 
 
 class RuntimeIamTests(unittest.TestCase):
@@ -294,6 +297,56 @@ class SiteOnlyReleaseTests(unittest.TestCase):
         ), patch.object(site_only.release, "api", return_value="workflow"), patch.object(
             site_only, "latest_full_release", return_value=run
         ), patch.object(site_only, "changed_paths", return_value=["infra/terraform/main.tf"]):
+            with self.assertRaisesRegex(RuntimeError, "Full release required"):
+                site_only.guard("owner/repo", "b" * 40)
+
+    def test_site_only_accepts_only_generated_worker_revision(self):
+        source = (ROOT / "sw.js").read_text(encoding="utf-8")
+        previous = site_only.revision.VERSION_PATTERN.sub(
+            'const CACHE_VERSION = "sha256-previous";', source, count=1
+        )
+        with tempfile.TemporaryDirectory() as temp:
+            worker = Path(temp) / "sw.js"
+            worker.write_text(source, encoding="utf-8")
+            original = Path.cwd()
+            try:
+                os.chdir(temp)
+                with patch.object(site_only.subprocess, "check_output", side_effect=[previous, source]), patch.object(
+                    site_only.revision, "verify"
+                ) as verify:
+                    self.assertTrue(site_only.generated_worker_only("a" * 40))
+                    verify.assert_called_once()
+                modified = source.replace("await self.skipWaiting();", "await self.skipWaiting('changed');")
+                worker.write_text(modified, encoding="utf-8")
+                with patch.object(site_only.subprocess, "check_output", side_effect=[previous, modified]), patch.object(
+                    site_only.revision, "verify"
+                ):
+                    self.assertFalse(site_only.generated_worker_only("a" * 40))
+                worker.write_text(source, encoding="utf-8")
+                with patch.object(site_only.subprocess, "check_output", side_effect=[previous, source]), patch.object(
+                    site_only.revision, "verify", side_effect=ValueError("stale revision")
+                ):
+                    self.assertFalse(site_only.generated_worker_only("a" * 40))
+            finally:
+                os.chdir(original)
+
+    def test_guard_allows_generated_worker_but_rejects_other_worker_changes(self):
+        run, _ = self.full_evidence()
+        with patch.object(site_only.release, "command", return_value="b" * 40), patch.object(
+            site_only.release, "require_main"
+        ), patch.object(site_only.release, "api", return_value="workflow"), patch.object(
+            site_only, "latest_full_release", return_value=run
+        ), patch.object(site_only, "changed_paths", return_value=["index.html", "sw.js"]), patch.object(
+            site_only, "generated_worker_only", return_value=True
+        ):
+            self.assertEqual(site_only.guard("owner/repo", "b" * 40), run)
+        with patch.object(site_only.release, "command", return_value="b" * 40), patch.object(
+            site_only.release, "require_main"
+        ), patch.object(site_only.release, "api", return_value="workflow"), patch.object(
+            site_only, "latest_full_release", return_value=run
+        ), patch.object(site_only, "changed_paths", return_value=["index.html", "sw.js"]), patch.object(
+            site_only, "generated_worker_only", return_value=False
+        ):
             with self.assertRaisesRegex(RuntimeError, "Full release required"):
                 site_only.guard("owner/repo", "b" * 40)
 

@@ -259,7 +259,7 @@ Cada execução usa uma branch derivada do `run-id`, evitando que uma nova impor
 
 O workflow não faz push direto para a `main`. Como ele já atualiza catálogo, homepage, RSS, JSON-LD e sitemap no mesmo ciclo da importação, o agendamento diário do `Sync newsletter articles` foi desativado por redundância.
 
-As automações preservam os idiomas de publicação: newsletter/LinkedIn renderiza PT-BR em `index.html`, DEV Community renderiza EN em `en/index.html` e Hashnode renderiza ES-419 em `es/index.html`. Cada fluxo valida que os catálogos e feeds dos outros idiomas não foram alterados; somente metadados SEO compartilhados e determinísticos podem ser atualizados. Não há tradução automática nem equivalência entre artigos externos.
+As automações preservam os idiomas de publicação: newsletter/LinkedIn renderiza PT-BR em `index.html`, DEV Community renderiza EN em `en/index.html` e Hashnode renderiza ES-419 em `es/index.html`. Cada fluxo valida que os catálogos e feeds dos outros idiomas não foram alterados; somente metadados SEO compartilhados e determinísticos podem ser atualizados. Não há tradução automática nem equivalência entre artigos externos. Como as três homepages integram o app shell, os quatro fluxos recalculam `sw.js` depois do SEO e incluem sua revisão gerada no PR. O rebase editorial restaura o worker da `main` antes desse cálculo. O Site Only admite essa revisão apenas quando o código do worker permanece idêntico ao da última release completa e os hashes validam; mudança de lógica continua bloqueada.
 
 ### Sync Hashnode articles
 

@@ -13,6 +13,7 @@ const workerVersion = workerSource.match(/^const CACHE_VERSION = "([^"]+)";$/m)?
 assert.ok(workerVersion, "sw.js must declare a literal CACHE_VERSION");
 const SHELL_CACHE = "rodrigo-portfolio-pwa-shell-" + workerVersion;
 const RUNTIME_CACHE = "rodrigo-portfolio-pwa-runtime-" + workerVersion;
+const shellHashes = JSON.parse(workerSource.match(/const APP_SHELL_HASHES = (\{[\s\S]*?\});/)?.[1] || "{}");
 
 const htmlPages = [
   "index.html", "en/index.html", "es/index.html",
@@ -35,11 +36,22 @@ test("all site pages register PWA without weakening existing CSP", () => {
     if (html.includes('http-equiv="Content-Security-Policy"')) {
       assert.match(html, /worker-src 'self'/, file);
       assert.doesNotMatch(html, /worker-src 'none'/, file);
+      assert.match(html, /trusted-types pwa-worker; require-trusted-types-for 'script'/, file);
     }
   }
   const manifest = JSON.parse(read("site.webmanifest"));
   assert.equal(manifest.display, "standalone");
   assert.equal(manifest.scope, "/");
+});
+
+test("browser scripts avoid HTML injection sinks and register only a fixed trusted worker URL", () => {
+  for (const file of fs.readdirSync(path.join(ROOT, "assets/js"))) {
+    if (!/\.(?:js|mjs)$/.test(file)) continue;
+    assert.doesNotMatch(read("assets/js/" + file), /\.(?:innerHTML|outerHTML)\s*=|insertAdjacentHTML\s*\(|document\.write\s*\(/, file);
+  }
+  const registration = read("assets/js/pwa-register.js");
+  assert.match(registration, /createPolicy\("pwa-worker"/);
+  assert.match(registration, /value !== "\/sw\.js"/);
 });
 
 test("fallbacks have matching languages, noindex and accessible return links", () => {
@@ -73,6 +85,18 @@ function createWorker() {
   let openWindowFails = false;
   let lastWaitUntilCount = 0;
   let currentTime = Date.now();
+  let shellDigestIndex = 0;
+  let badShellDigest = false;
+  let preloadEnabled = false;
+  let skippedWaiting = false;
+  let badgeSet = 0;
+  let badgeCleared = 0;
+  let badgeFails = false;
+  let fetchCount = 0;
+  let quotaFailure = false;
+  let oversizedImage = false;
+  let runtimePutGate = null;
+  const savedResponses = new Map();
   class WorkerDate extends Date {
     static now() { return currentTime; }
   }
@@ -84,7 +108,11 @@ function createWorker() {
       async addAll(urls) {
         for (const url of urls) store.set(keyOf(url), new Response("shell:" + url));
       },
-      async put(request, response) { store.set(keyOf(request), response.clone()); },
+      async put(request, response) {
+        if (quotaFailure && name === RUNTIME_CACHE) throw new Error("QuotaExceededError");
+        if (name === RUNTIME_CACHE && runtimePutGate) await runtimePutGate;
+        store.set(keyOf(request), response.clone());
+      },
       async match(request) { return store.get(keyOf(request))?.clone(); },
       async keys() { return [...store.keys()]; },
       async delete(request) { return store.delete(keyOf(request)); }
@@ -105,11 +133,17 @@ function createWorker() {
     self: {
       location: new URL(ORIGIN),
       registration: {
+        navigationPreload: { async enable() { preloadEnabled = true; } },
         async showNotification(title, options) {
           if (showNotificationFails) throw new Error("synthetic notification failure");
           notifications.push({ title, options });
         }
       },
+      navigator: {
+        async setAppBadge() { if (badgeFails) throw new Error("badge unavailable"); badgeSet += 1; },
+        async clearAppBadge() { if (badgeFails) throw new Error("badge unavailable"); badgeCleared += 1; }
+      },
+      async skipWaiting() { skippedWaiting = true; },
       clients: {
         async claim() { claimed = true; },
         async matchAll() {
@@ -125,12 +159,25 @@ function createWorker() {
       addEventListener(type, callback) { listeners.set(type, callback); }
     },
     caches,
-    URL, Response, AbortController, clearTimeout, ReadableStream, TextEncoder, Date: WorkerDate,
+    URL, Response, Headers, AbortController, clearTimeout, ReadableStream, TextEncoder, Date: WorkerDate,
+    crypto: { subtle: { async digest() {
+      const hex = badShellDigest ? "00".repeat(32) : Object.values(shellHashes)[shellDigestIndex++ % Object.keys(shellHashes).length];
+      return Uint8Array.from(hex.match(/.{2}/g), byte => Number.parseInt(byte, 16)).buffer;
+    } } },
     setTimeout(callback, timeout, ...args) {
       // Shorten the deadline only for the intentionally stalled-body fixture.
       return setTimeout(callback, stallResponseBody ? Math.min(timeout, 50) : timeout, ...args);
     },
     async fetch(request, { signal } = {}) {
+      if (typeof request === "string") {
+        const saved = savedResponses.get(request)?.clone();
+        if (saved) {
+          Object.defineProperty(saved, "url", { value: new URL(request, ORIGIN).href });
+          return saved;
+        }
+        return new Response("shell:" + request, { status: 200 });
+      }
+      fetchCount += 1;
       if (isOffline) throw new Error("offline");
       if (serverStatus !== 200) return new Response("server:" + serverStatus, { status: serverStatus });
       if (stallResponseBody) {
@@ -143,28 +190,37 @@ function createWorker() {
             if (signal?.aborted) abort();
             else signal?.addEventListener("abort", abort, { once: true });
           }
-        }), { status: 200 });
+        }), { status: 200, headers: { "content-type": "text/html" } });
       }
+      if (oversizedImage && request.destination === "image") {
+        return new Response(new Uint8Array(600 * 1024), {
+          status: 200, headers: { "content-type": "image/png" }
+        });
+      }
+      const contentType = request.mode === "navigate" ? "text/html" :
+        request.destination === "script" ? "text/javascript" :
+          request.destination === "style" ? "text/css" : "image/png";
       return new Response("network:" + keyOf(request), {
         status: 200,
-        headers: cacheDirective ? { "cache-control": cacheDirective } : {}
+        headers: { "content-type": contentType, ...(cacheDirective ? { "cache-control": cacheDirective } : {}) }
       });
     }
   };
   vm.runInNewContext(read("sw.js"), context, { filename: path.join(ROOT, "sw.js") });
 
-  const dispatch = async (type, request, properties = {}) => {
+  const dispatch = async (type, request, properties = {}, awaitPending = true) => {
     let response;
     const pending = [];
     listeners.get(type)({
       request,
+      origin: ORIGIN,
       ...properties,
       waitUntil(promise) { pending.push(promise); },
       respondWith(promise) { response = promise; }
     });
     lastWaitUntilCount = pending.length;
     const result = response ? await response : null;
-    await Promise.all(pending);
+    if (awaitPending) await Promise.all(pending);
     return result;
   };
   const request = (pathname, mode = "navigate", destination = "document") => ({
@@ -172,7 +228,10 @@ function createWorker() {
   });
   const addWindow = (url, { focusFails = false, navigateFails = false } = {}) => {
     const client = {
+      id: String(windowClients.length + 1),
       url,
+      messages: [],
+      postMessage(message) { this.messages.push(message); },
       focusCalls: 0,
       navigateCalls: [],
       async focus() {
@@ -200,6 +259,22 @@ function createWorker() {
     setMatchAllFails(value) { matchAllFails = value; },
     setOpenWindowFails(value) { openWindowFails = value; },
     setCurrentTime(value) { currentTime = value; },
+    setBadShellDigest(value) { badShellDigest = value; },
+    setBadgeFails(value) { badgeFails = value; },
+    setQuotaFailure(value) { quotaFailure = value; },
+    setOversizedImage(value) { oversizedImage = value; },
+    blockRuntimePut() {
+      let release;
+      runtimePutGate = new Promise((resolve) => { release = resolve; });
+      return () => { runtimePutGate = null; release(); };
+    },
+    setSavedResponse(pathname, response) { savedResponses.set(pathname, response); },
+    closeWindow(client) { windowClients.splice(windowClients.indexOf(client), 1); },
+    get fetchCount() { return fetchCount; },
+    get preloadEnabled() { return preloadEnabled; },
+    get skippedWaiting() { return skippedWaiting; },
+    get badgeSet() { return badgeSet; },
+    get badgeCleared() { return badgeCleared; },
     get responseWasAborted() { return responseWasAborted; },
     get claimed() { return claimed; },
     get lastWaitUntilCount() { return lastWaitUntilCount; }
@@ -503,4 +578,196 @@ test("PWA and Apple touch icons are PNGs with the declared dimensions", () => {
     assert.equal(png.readUInt32BE(16) + "x" + png.readUInt32BE(20), size, file);
   }
   assert.equal(manifest.icons.find(icon => icon.purpose === "maskable")?.sizes, "512x512");
+});
+
+test("manifest keeps installed identity and references real shortcuts and screenshots", () => {
+  const manifest = JSON.parse(read("site.webmanifest"));
+  assert.equal(manifest.id, "/");
+  assert.equal(manifest.start_url, "/");
+  assert.equal(manifest.scope, "/");
+  assert.equal(manifest.display, "standalone");
+  assert.match(manifest.background_color, /^#[0-9a-f]{6}$/i);
+  assert.match(manifest.theme_color, /^#[0-9a-f]{6}$/i);
+  assert.ok(manifest.description.length > 20);
+  assert.equal(manifest.shortcuts.length, 4);
+  for (const shortcut of manifest.shortcuts) {
+    const url = new URL(shortcut.url, ORIGIN);
+    assert.equal(url.origin, ORIGIN);
+    const file = url.pathname === "/" ? "index.html" : url.pathname.slice(1) + "index.html";
+    assert.ok(fs.existsSync(path.join(ROOT, file)), shortcut.url);
+    if (url.hash) assert.ok(read(file).includes('id="' + url.hash.slice(1) + '"'), shortcut.url);
+    for (const icon of shortcut.icons) assert.ok(fs.existsSync(path.join(ROOT, icon.src.slice(1))));
+  }
+  assert.deepEqual(manifest.screenshots.map(item => item.form_factor), ["narrow", "wide"]);
+  for (const screenshot of manifest.screenshots) {
+    assert.ok(screenshot.label.length > 20);
+    const jpeg = fs.readFileSync(path.join(ROOT, screenshot.src.slice(1)));
+    assert.equal(jpeg.readUInt16BE(0), 0xffd8);
+    let size;
+    for (let at = 2; at < jpeg.length - 9;) {
+      if (jpeg[at] !== 0xff) break;
+      const marker = jpeg[at + 1];
+      if ([0xc0, 0xc1, 0xc2].includes(marker)) {
+        size = jpeg.readUInt16BE(at + 7) + "x" + jpeg.readUInt16BE(at + 5);
+        break;
+      }
+      at += 2 + jpeg.readUInt16BE(at + 2);
+    }
+    assert.equal(size, screenshot.sizes, screenshot.src);
+    assert.ok(jpeg.length < 200_000, "screenshot should stay small");
+    assert.ok(!workerSource.includes(screenshot.src), "screenshots should not enter APP_SHELL");
+  }
+});
+
+test("partial shell publication rejects new installation and preserves active cache", async () => {
+  const worker = createWorker();
+  await (await worker.caches.open("rodrigo-portfolio-pwa-shell-older")).put(ORIGIN + "/", new Response("old"));
+  worker.setBadShellDigest(true);
+  await assert.rejects(worker.dispatch("install"), /Shell revision mismatch/);
+  assert.ok((await worker.caches.keys()).includes("rodrigo-portfolio-pwa-shell-older"));
+  assert.ok(!(await worker.caches.keys()).includes(SHELL_CACHE));
+});
+
+test("mutable navigation ignores a potentially stale preload and sends one no-store fetch", async () => {
+  const worker = createWorker();
+  await worker.dispatch("install");
+  await worker.dispatch("activate");
+  assert.equal(worker.preloadEnabled, false);
+  const response = await worker.dispatch("fetch", worker.request("/case-studies/adr-guard/"), {
+    preloadResponse: Promise.resolve(new Response("preloaded", { headers: { "content-type": "text/html" } }))
+  });
+  assert.match(await response.text(), /^network:/);
+  assert.equal(worker.fetchCount, 1);
+});
+
+test("editorial push sets a qualitative badge; manual tests and badge failures are isolated", async () => {
+  const worker = createWorker();
+  await worker.dispatch("push", undefined, { data: pushData(validPushPayload()) });
+  assert.equal(worker.badgeSet, 1);
+  await worker.dispatch("push", undefined, { data: pushData(validPushPayload({ kind: "manual-test" })) });
+  assert.equal(worker.badgeSet, 1);
+  await worker.dispatch("notificationclick", undefined, {
+    notification: { tag: "new-article-pt-br", data: { url: ORIGIN + "/" }, close() {} }
+  });
+  assert.equal(worker.badgeCleared, 1);
+  worker.setBadgeFails(true);
+  await worker.dispatch("push", undefined, { data: pushData(validPushPayload()) });
+  assert.equal(worker.notifications.length, 3);
+});
+
+test("visitor activation waits until other portfolio tabs close", async () => {
+  const worker = createWorker();
+  await worker.dispatch("install");
+  const first = worker.addWindow(ORIGIN + "/");
+  const other = worker.addWindow(ORIGIN + "/en/");
+  await worker.dispatch("message", undefined, { source: first, data: { type: "PWA_ACTIVATE" } });
+  assert.equal(worker.skippedWaiting, false);
+  assert.equal(first.messages[0].type, "PWA_ACTIVATION_DEFERRED");
+  assert.equal(first.messages[0].reason, "tabs");
+  worker.closeWindow(other);
+  await worker.dispatch("message", undefined, { source: first, data: { type: "PWA_ACTIVATE" } });
+  assert.equal(worker.skippedWaiting, true);
+});
+
+test("activation reports a damaged shell without suggesting nonexistent tabs", async () => {
+  const worker = createWorker();
+  await worker.dispatch("install");
+  const client = worker.addWindow(ORIGIN + "/");
+  await (await worker.caches.open(SHELL_CACHE)).delete(ORIGIN + "/");
+  await worker.dispatch("message", undefined, { source: client, data: { type: "PWA_ACTIVATE" } });
+  assert.equal(client.messages[0].reason, "integrity");
+  assert.equal(worker.skippedWaiting, false);
+});
+
+test("slow runtime writes and oversized cloned bodies never delay a fresh response", async () => {
+  const worker = createWorker();
+  const release = worker.blockRuntimePut();
+  const fresh = await Promise.race([
+    worker.dispatch("fetch", worker.request("/servicos/"), {}, false),
+    new Promise((_, reject) => setTimeout(() => reject(new Error("cache queue delayed network")), 500))
+  ]);
+  assert.match(await fresh.text(), /^network:/);
+  release();
+
+  const large = createWorker();
+  large.setOversizedImage(true);
+  const imageRequest = large.request("/assets/example.png", "no-cors", "image");
+  const response = await Promise.race([
+    large.dispatch("fetch", imageRequest, {}, false),
+    new Promise((_, reject) => setTimeout(() => reject(new Error("clone cancellation delayed network")), 500))
+  ]);
+  assert.equal((await response.arrayBuffer()).byteLength, 600 * 1024);
+  assert.equal(await (await large.caches.open(RUNTIME_CACHE)).match(imageRequest.url), undefined);
+});
+
+test("expired runtime entries fall back; quota failures do not break online navigation", async () => {
+  const worker = createWorker();
+  await worker.dispatch("install");
+  const page = worker.request("/case-studies/adr-guard/");
+  await worker.dispatch("fetch", page);
+  worker.setCurrentTime(Date.now() + 8 * 24 * 60 * 60 * 1000);
+  worker.setOffline(true);
+  assert.equal(await (await worker.dispatch("fetch", page)).text(), "shell:/offline.html");
+  const another = createWorker();
+  await another.dispatch("install");
+  another.setQuotaFailure(true);
+  assert.match(await (await another.dispatch("fetch", another.request("/servicos/"))).text(), /^network:/);
+});
+
+test("explicitly saved pages survive worker cache cleanup", async () => {
+  const worker = createWorker();
+  await worker.dispatch("install");
+  const saved = await worker.caches.open("rodrigo-portfolio-pwa-saved-v1");
+  await saved.put(ORIGIN + "/case-studies/adr-guard/", new Response("saved-page"));
+  await worker.dispatch("activate");
+  worker.setOffline(true);
+  assert.equal(await (await worker.dispatch("fetch", worker.request("/case-studies/adr-guard/"))).text(), "saved-page");
+});
+
+test("saved case study validates source, downloads local resources, and rejects partial content", async () => {
+  const worker = createWorker();
+  const pathname = "/case-studies/adr-guard/";
+  const asset = "/assets/brand/example.png";
+  const client = worker.addWindow(ORIGIN + pathname);
+  const result = [];
+  const message = (origin = ORIGIN, page = pathname, assets = [asset]) => worker.dispatch("message", undefined, {
+    origin, source: client, data: { type: "PWA_SAVE", path: page, assets, deadline: Date.now() + 32000 },
+    ports: [{ postMessage(value) { result.push(value); } }]
+  });
+  worker.setSavedResponse(pathname, new Response("<h1>Local study</h1>", {
+    headers: { "content-type": "text/html" }
+  }));
+  worker.setSavedResponse(asset, new Response("PNG", { headers: { "content-type": "image/png" } }));
+  await message("https://invalid.example");
+  assert.equal(result.length, 0, "foreign origin must not reach the save handler");
+  await worker.dispatch("message", undefined, {
+    source: client, data: { type: "PWA_SAVE", path: pathname, assets: [asset], deadline: Date.now() - 1 },
+    ports: [{ postMessage(value) { result.push(value); } }]
+  });
+  assert.equal(result.at(-1).ok, false, "an expired queued request must not publish a saved page");
+  assert.equal(await (await worker.caches.open("rodrigo-portfolio-pwa-saved-v1")).match(pathname), undefined);
+  await message();
+  assert.equal(result.at(-1).ok, true);
+  const saved = await worker.caches.open("rodrigo-portfolio-pwa-saved-v1");
+  assert.equal(await (await saved.match(pathname)).text(), "<h1>Local study</h1>");
+  assert.deepEqual(JSON.parse((await saved.match(pathname)).headers.get("x-pwa-saved-assets")), [asset]);
+  assert.equal(await (await saved.match(asset)).text(), "PNG");
+  await message();
+  assert.equal(result.at(-1).bytes, 0, "repeat saves reuse the explicit cache");
+  await message(ORIGIN, "/case-studies/other/");
+  assert.equal(result.at(-1).ok, false, "a page cannot save another page");
+
+  const partial = createWorker();
+  const otherClient = partial.addWindow(ORIGIN + pathname);
+  partial.setSavedResponse(pathname, new Response("<h1>Local study</h1>", {
+    headers: { "content-type": "text/html" }
+  }));
+  partial.setSavedResponse(asset, new Response("missing", { status: 404 }));
+  const replies = [];
+  await partial.dispatch("message", undefined, {
+    source: otherClient, data: { type: "PWA_SAVE", path: pathname, assets: [asset], deadline: Date.now() + 32000 },
+    ports: [{ postMessage(value) { replies.push(value); } }]
+  });
+  assert.equal(replies[0].ok, false);
+  assert.equal(await (await partial.caches.open("rodrigo-portfolio-pwa-saved-v1")).match(pathname), undefined);
 });

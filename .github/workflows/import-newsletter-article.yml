@@ -97,6 +97,9 @@ jobs:
       - name: Synchronize SEO metadata
         run: python3 .github/scripts/sync-seo.py
 
+      - name: Refresh PWA shell revision
+        run: python3 .github/scripts/pwa_revision.py --write
+
       - name: Validate generated content
         id: validation
         shell: bash
@@ -175,6 +178,7 @@ jobs:
             es/index.html
             newsletter/feed.xml
             sitemap.xml
+            sw.js
           if-no-files-found: error
           retention-days: 1
 
@@ -228,7 +232,7 @@ jobs:
           git switch -c "$automation_branch"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add assets/data/newsletter-articles.json index.html en/index.html es/index.html newsletter/feed.xml sitemap.xml
+          git add assets/data/newsletter-articles.json index.html en/index.html es/index.html newsletter/feed.xml sitemap.xml sw.js
           git diff --cached --check
 
           if git diff --cached --quiet; then

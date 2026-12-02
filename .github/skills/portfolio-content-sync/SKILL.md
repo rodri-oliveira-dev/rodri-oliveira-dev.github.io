@@ -22,7 +22,9 @@ description: >-
 3. Preservar catálogos dos outros idiomas; não traduzir automaticamente nem associar artigos distintos como equivalentes.
 4. Gerar HTML, RSS e JSON-LD pelos scripts versionados. Conferir que o conteúdo visível corresponde ao catálogo.
 5. Executar `python3 .github/scripts/sync-seo.py` enquanto as páginas estiverem alteradas. Revisar `lastmod` das homepages impactadas; não atualizar datas das demais apenas porque a automação rodou.
-6. Preservar o padrão de branches/PRs e a ausência de push direto na `main`.
+6. As três homepages pertencem ao `APP_SHELL` do PWA. Depois do SEO, executar `python3 .github/scripts/pwa_revision.py --write` e validar com o mesmo script sem `--write`. Incluir `sw.js` gerado na detecção de mudanças, no artefato, no rebase editorial e no commit de cada um dos quatro fluxos, inclusive `sync-newsletter-articles.yml`. Se o rebase substituir arquivos compartilhados pela `main`, recalcular a revisão depois de renderizar o conteúdo.
+7. Confirmar que a diferença de `sw.js` altera somente `CACHE_VERSION` e o mapa de hashes gerados. O Site Only aceita apenas essa revisão determinística e continua bloqueando alterações de código do worker; mudança de lógica exige release completo. Verificar o contrato com `test_editorial_publication.py` e `test_site_release.py`.
+8. Preservar o padrão de branches/PRs e a ausência de push direto na `main`.
 
 ## Testes
 

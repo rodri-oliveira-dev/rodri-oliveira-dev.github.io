@@ -200,6 +200,12 @@ const restartServer = async () => {
         return;
       }
       await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller), null, { timeout: 20000 });
+      if (name === "chromium") {
+        assert.equal(await page.evaluate(() => {
+          try { document.createElement("div").innerHTML = "<b>untrusted</b>"; return false; }
+          catch (error) { return error instanceof TypeError; }
+        }), true, "Trusted Types CSP must reject raw HTML at injection sinks");
+      }
       // One study page is deliberately absent from APP_SHELL: it must be
       // populated by the runtime cache rather than the install precache.
       for (const route of ["/", "/en/", "/es/", "/notificacoes/", "/case-studies/adr-guard/"]) {
@@ -242,6 +248,69 @@ const restartServer = async () => {
           "after reconnecting, navigation must return newly published network HTML");
       } finally {
         fs.writeFileSync(homePath, originalHtml, "utf8");
+      }
+      await page.goto(origin + "/case-studies/adr-guard/", { waitUntil: "load" });
+      await page.locator(".pwa-reading summary").click();
+      const readingTab = await context.newPage();
+      try {
+        await readingTab.goto(origin + "/case-studies/dapper-fluentmap/", { waitUntil: "load" });
+        await readingTab.locator(".pwa-reading summary").click();
+        await Promise.all([
+          page.locator(".pwa-reading > details > button").click(),
+          readingTab.locator(".pwa-reading > details > button").click()
+        ]);
+        await page.waitForFunction(() => JSON.parse(localStorage.getItem("pwa-saved-pages-v1") || "[]").length === 2);
+        await readingTab.reload({ waitUntil: "load" });
+        await readingTab.locator(".pwa-reading summary").click();
+        await readingTab.locator('.pwa-reading li:has(a[href="/case-studies/dapper-fluentmap/"]) button').click();
+        await readingTab.waitForFunction(() => JSON.parse(localStorage.getItem("pwa-saved-pages-v1") || "[]").length === 1);
+      } finally { await readingTab.close(); }
+      await page.waitForFunction(() => document.querySelector(".pwa-reading [role=status]")?.textContent.includes("Disponível"));
+      assert.equal(await page.evaluate(async () => Boolean(await (await caches.open("rodrigo-portfolio-pwa-saved-v1")).match("/case-studies/adr-guard/"))), true);
+      await context.setOffline(true);
+      await stopServer();
+      try {
+        await page.goto(origin + "/case-studies/adr-guard/", { waitUntil: "domcontentloaded" });
+        assert.ok((await page.title()).includes("ADR Guard"), "saved study must be available offline");
+        await page.locator(".pwa-reading summary").click();
+        assert.equal(await page.locator(".pwa-reading li a").count(), 1);
+        await page.locator(".pwa-reading li button").click();
+        assert.equal(await page.evaluate(async () => Boolean(await (await caches.open("rodrigo-portfolio-pwa-saved-v1")).match("/case-studies/adr-guard/"))), false);
+      } finally {
+        await context.setOffline(false);
+        await restartServer();
+      }
+      await page.goto(origin + "/case-studies/adr-guard/", { waitUntil: "load" });
+      await page.locator(".pwa-reading summary").click();
+      await page.locator(".pwa-reading > details > button").click();
+      await page.waitForFunction(() => document.querySelector(".pwa-reading [role=status]")?.textContent.includes("Disponível"));
+      const secondTab = await context.newPage();
+      const workerPath = require("node:path").resolve(__dirname, "../../sw.js");
+      const originalWorker = fs.readFileSync(workerPath, "utf8");
+      const revision = originalWorker.match(/const CACHE_VERSION = "([^"]+)";/)?.[1];
+      assert.ok(revision);
+      try {
+        await secondTab.goto(origin + "/en/", { waitUntil: "load" });
+        await secondTab.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
+        fs.writeFileSync(workerPath, originalWorker.replace(
+          `const CACHE_VERSION = "${revision}";`,
+          `const CACHE_VERSION = "${revision}-fixture";`
+        ), "utf8");
+        await page.evaluate(async () => (await navigator.serviceWorker.getRegistration()).update());
+        await page.locator(".pwa-update-notice").waitFor({ state: "visible", timeout: 20000 });
+        await page.locator(".pwa-update-notice button").first().click();
+        await page.waitForFunction(() => document.querySelector(".pwa-update-notice span")?.textContent.includes("Feche as outras abas"));
+        await secondTab.close();
+        await page.waitForTimeout(300);
+        await Promise.all([
+          page.waitForNavigation({ waitUntil: "domcontentloaded", timeout: 20000 }),
+          page.locator(".pwa-update-notice button").first().click()
+        ]);
+        assert.equal(await page.evaluate(async () => Boolean(await (await caches.open("rodrigo-portfolio-pwa-saved-v1")).match("/case-studies/adr-guard/"))), true,
+          "saved content must survive an approved worker update");
+      } finally {
+        if (!secondTab.isClosed()) await secondTab.close();
+        fs.writeFileSync(workerPath, originalWorker, "utf8");
       }
       console.log("PWA browser scenarios passed: " + name);
     } finally {

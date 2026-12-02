@@ -83,7 +83,12 @@ def main() -> None:
     parser.add_argument("source", type=Path)
     parser.add_argument("destination", type=Path)
     args = parser.parse_args()
+    # Both sides of the copy must agree with the content-addressed shell.
+    # The reusable assemble() function stays fixture-friendly for unit tests.
+    from pwa_revision import verify
+    verify(args.source)
     assemble(args.source, args.destination)
+    verify(args.destination)
 
 
 if __name__ == "__main__":

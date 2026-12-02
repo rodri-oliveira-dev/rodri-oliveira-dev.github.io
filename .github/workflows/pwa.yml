@@ -58,7 +58,9 @@ jobs:
           package-manager-cache: false
 
       - name: Check PWA unit and source contracts
-        run: node --test .github/scripts/test-pwa.cjs .github/scripts/test-pwa-web-push.mjs
+        run: |
+          python3 .github/scripts/pwa_revision.py
+          node --test .github/scripts/test-pwa.cjs .github/scripts/test-pwa-web-push.mjs
 
       - name: Install pinned browser test runner
         run: |
@@ -77,6 +79,7 @@ jobs:
               if "; upgrade-insecure-requests" in html:
                   path.write_text(html.replace("; upgrade-insecure-requests", ""), encoding="utf-8")
           PY
+          python3 .github/scripts/pwa_revision.py --write
 
       - name: Start local static server
         run: |
