@@ -9,6 +9,8 @@ import re
 from pathlib import Path
 from urllib.parse import urlparse
 
+from site_domain import load_domain_config
+
 ROOT = Path(__file__).resolve().parents[2]
 CONFIG_PATH = ROOT / ".github" / "agent-readiness.json"
 WELL_KNOWN = ROOT / ".well-known"
@@ -49,14 +51,11 @@ def json_bytes(value: object) -> bytes:
 
 
 def validate_config(config: dict) -> None:
-    origin = urlparse(config["canonical_origin"])
-    planned = urlparse(config["planned_origin"])
-    if origin.scheme != "https" or origin.path or origin.query or origin.fragment:
-        raise ValueError("canonical_origin must be an HTTPS origin without a path")
-    if planned.scheme != "https" or planned.path or planned.query or planned.fragment:
-        raise ValueError("planned_origin must be an HTTPS origin without a path")
-    if config["identity"]["domain"] != origin.hostname:
-        raise ValueError("identity.domain must match canonical_origin")
+    if "canonical_origin" in config or "planned_origin" in config:
+        raise ValueError("Domain origins belong in site-domain.json")
+    if "domain" in config["identity"]:
+        raise ValueError("Identity domain belongs in site-domain.json")
+    load_domain_config()
     names = [skill["name"] for skill in config["skills"]]
     if len(names) != 5 or len(set(names)) != len(names):
         raise ValueError("Exactly five unique public skills are required")
@@ -67,8 +66,8 @@ def validate_config(config: dict) -> None:
 def build_outputs() -> dict[Path, bytes]:
     config = load_config()
     validate_config(config)
-    origin = config["canonical_origin"]
-    publisher = config["identity"]["domain"]
+    origin = load_domain_config()["canonicalOrigin"]
+    publisher = urlparse(origin).hostname
     index_skills = []
     ard_entries = []
 
@@ -116,7 +115,7 @@ def build_outputs() -> dict[Path, bytes]:
                 "protocol_version": "1.0",
                 "organization": {
                     "name": identity["name"],
-                    "domain": identity["domain"],
+                    "domain": publisher,
                     "logo_uri": f"{origin}{identity['logo_path']}",
                 },
                 "web": {},

@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Portfolio public domain roles before cutover",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "canonicalOrigin",
+    "legacyOrigin",
+    "hostingOrigin",
+    "migrationTargetOrigin"
+  ],
+  "properties": {
+    "canonicalOrigin": {
+      "type": "string",
+      "const": "https://rodri-oliveira-dev.github.io"
+    },
+    "legacyOrigin": {
+      "type": "string",
+      "const": "https://rodri-oliveira-dev.github.io"
+    },
+    "hostingOrigin": {
+      "type": "string",
+      "const": "https://rodri-oliveira-dev.github.io"
+    },
+    "migrationTargetOrigin": {
+      "type": "string",
+      "const": "https://rodrioliveira.com"
+    }
+  }
+}

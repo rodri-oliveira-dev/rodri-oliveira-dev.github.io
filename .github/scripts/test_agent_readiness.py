@@ -18,6 +18,7 @@ class AgentReadinessTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.config = sync.load_config()
+        cls.domain = sync.load_domain_config()
         cls.index = json.loads((ROOT / ".well-known/agent-skills/index.json").read_text(encoding="utf-8"))
         cls.ard = json.loads((ROOT / ".well-known/ard.json").read_text(encoding="utf-8"))
         cls.poppy = json.loads((ROOT / ".well-known/poppy.json").read_text(encoding="utf-8"))
@@ -48,7 +49,7 @@ class AgentReadinessTests(unittest.TestCase):
             self.assertNotIn("scripts/", artifact.read_text(encoding="utf-8"))
 
     def test_skill_page_references_exist_and_cover_all_locales(self):
-        origin = self.config["canonical_origin"]
+        origin = self.domain["canonicalOrigin"]
         for entry in self.index["skills"]:
             artifact = ROOT / entry["url"].lstrip("/")
             text = artifact.read_text(encoding="utf-8")
@@ -82,14 +83,14 @@ class AgentReadinessTests(unittest.TestCase):
             self.assertGreaterEqual(len(entry["representativeQueries"]), 2)
             self.assertLessEqual(len(entry["representativeQueries"]), 5)
             name = entry["identifier"].rsplit(":", 1)[1]
-            self.assertEqual(entry["url"], self.config["canonical_origin"] + by_name[name]["url"])
+            self.assertEqual(entry["url"], self.domain["canonicalOrigin"] + by_name[name]["url"])
             self.assertEqual(entry["description"], by_name[name]["description"])
 
     def test_ai_catalog_v1_is_compatible_projection_of_ard(self):
         self.assertEqual(set(self.catalog), {"specVersion", "host", "entries"})
         self.assertEqual(self.catalog["specVersion"], "1.0")
         identity = self.config["identity"]
-        origin = self.config["canonical_origin"]
+        origin = self.domain["canonicalOrigin"]
         self.assertEqual(
             self.catalog["host"],
             {"displayName": identity["name"], "logoUrl": origin + identity["logo_path"]},
@@ -115,11 +116,14 @@ class AgentReadinessTests(unittest.TestCase):
             self.assertTrue((ROOT / parsed.path.lstrip("/")).is_file())
             self.assertGreaterEqual(len(entry["representativeQueries"]), 2)
             self.assertLessEqual(len(entry["representativeQueries"]), 5)
-        self.assertNotIn(self.config["planned_origin"], json.dumps(self.catalog))
+        self.assertNotIn(self.domain["migrationTargetOrigin"], json.dumps(self.catalog))
 
     def test_poppy_v1_is_website_only(self):
         self.assertEqual(self.poppy["protocol_version"], "1.0")
-        self.assertEqual(self.poppy["organization"]["domain"], self.config["identity"]["domain"])
+        self.assertEqual(
+            self.poppy["organization"]["domain"],
+            urlparse(self.domain["canonicalOrigin"]).hostname,
+        )
         self.assertEqual(self.poppy["web"], {})
         self.assertEqual(set(self.poppy), {"protocol_version", "organization", "web"})
         self.assertEqual(urlparse(self.poppy["organization"]["logo_uri"]).scheme, "https")
@@ -131,7 +135,7 @@ class AgentReadinessTests(unittest.TestCase):
         self.assertEqual(robots.count("Content-Signal:"), 1)
         self.assertIn(policy, robots.splitlines())
         self.assertIn("Allow: /", robots.splitlines())
-        self.assertIn(f"Sitemap: {self.config['canonical_origin']}/sitemap.xml", robots.splitlines())
+        self.assertIn(f"Sitemap: {self.domain['canonicalOrigin']}/sitemap.xml", robots.splitlines())
 
     def test_robots_rejects_an_empty_user_agent(self):
         robots = (ROOT / "robots.txt").read_text(encoding="utf-8")

@@ -13,6 +13,8 @@ from urllib.parse import urlsplit
 import xml.etree.ElementTree as ET
 from xml.sax.saxutils import escape
 
+from site_domain import load_domain_config
+
 ROOT = Path(__file__).resolve().parents[2]
 DATA_PATH = ROOT / "assets/data/newsletter-articles.json"
 DEVTO_DATA_PATH = ROOT / "assets/data/devto-articles.json"
@@ -33,7 +35,7 @@ SERVICE_PAGES = {
     "en": ROOT / "en/services/index.html",
     "es-419": ROOT / "es/servicios/index.html",
 }
-SITE_URL = "https://rodri-oliveira-dev.github.io/"
+SITE_URL = load_domain_config()["canonicalOrigin"] + "/"
 SERVICE_URLS = {
     "pt-BR": f"{SITE_URL}servicos/",
     "en": f"{SITE_URL}en/services/",
@@ -507,7 +509,7 @@ def ensure_rss_discovery(
     if count == 1:
         return updated
 
-    anchor = '  <link rel="alternate" hreflang="x-default" href="https://rodri-oliveira-dev.github.io/">'
+    anchor = f'  <link rel="alternate" hreflang="x-default" href="{SITE_URL}">'
     if anchor not in html:
         raise SystemExit("Link hreflang x-default não encontrado para inserir RSS discovery.")
     return html.replace(anchor, f"{anchor}\n{expected}", 1)

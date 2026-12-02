@@ -10,7 +10,7 @@ description: >-
 
 ## Fontes de verdade
 
-- `.github/agent-readiness.json` concentra origem canônica, domínio futuro, identidade pública e metadados compartilhados das cinco skills.
+- `.github/site-domain.json` concentra as origens canônica, legada, de hospedagem e de destino da migração. `.github/agent-readiness.json` mantém a identidade não ligada ao host e os metadados das cinco skills.
 - `.well-known/agent-skills/*/SKILL.md` contém somente instruções públicas de descoberta; nunca publique `.agents/skills/` ou `.github/skills/`.
 - `.github/scripts/sync-agent-readiness.py` gera o índice Agent Skills v0.2.0, o manifesto ARD, a projeção AI Catalog 1.0 e o documento Poppy.
 - `docs/adr/0021-publicar-contratos-estaticos-agent-readiness.md` registra as versões, limites e decisões arquiteturais.
@@ -28,6 +28,8 @@ Enquanto o Lighthouse não reconhecer `Content-Signal`, preserve a exclusão res
 Execute:
 
 ```text
+python3 .github/scripts/site_domain.py
+python3 -m unittest discover -s .github/scripts -p 'test_site_domain.py'
 python3 .github/scripts/sync-agent-readiness.py
 python3 .github/scripts/sync-agent-readiness.py --check
 python3 -m unittest discover -s .github/scripts -p 'test_agent_readiness.py'

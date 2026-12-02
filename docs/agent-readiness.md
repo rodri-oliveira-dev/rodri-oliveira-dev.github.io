@@ -1,6 +1,6 @@
 # Contratos públicos de Agent Readiness
 
-O portfólio publica contratos estáticos de descoberta para agentes sem adicionar backend, autenticação, telemetria ou execução remota. A configuração compartilhada fica em `.github/agent-readiness.json`; os JSONs em `.well-known` são gerados por `.github/scripts/sync-agent-readiness.py`.
+O portfólio publica contratos estáticos de descoberta para agentes sem adicionar backend, autenticação, telemetria ou execução remota. A identidade de domínio público fica em `.github/site-domain.json`; os metadados das skills ficam em `.github/agent-readiness.json`. Os JSONs em `.well-known` são gerados por `.github/scripts/sync-agent-readiness.py`.
 
 ## Contratos adotados
 
