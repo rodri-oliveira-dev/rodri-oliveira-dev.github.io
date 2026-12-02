@@ -1,4 +1,5 @@
 import http.server
+import io
 import json
 import pathlib
 import tempfile
@@ -28,6 +29,17 @@ class InventoryTests(unittest.TestCase):
         self.assertTrue({"/", "/en/", "/es/", "/curriculo/", "/en/resume/", "/es/curriculo/", "/site.webmanifest", "/sw.js"}.issubset(
             {dast.urllib.parse.urlsplit(item["url"]).path for item in requests}))
         self.assertTrue(all(item["method"] == "GET" for item in requests))
+
+    def test_frontend_budget_reserves_two_pwa_requests(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = pathlib.Path(temporary)
+            paths = ["/", "/en/", "/es/", "/curriculo/", "/en/resume/", "/es/curriculo/"]
+            paths.extend(f"/page-{number}/" for number in range(29))
+            sitemap = "<urlset xmlns='urn:test'>" + "".join(
+                f"<url><loc>{dast.FRONTEND_ORIGIN}{path}</loc></url>" for path in paths) + "</urlset>"
+            (root / "sitemap.xml").write_text(sitemap, encoding="utf-8")
+            with mock.patch.object(dast, "ROOT", root), self.assertRaises(dast.DastError):
+                dast.frontend_inventory()
 
     def test_backend_inventory_is_bounded_and_read_only(self):
         requests = dast.backend_inventory()
@@ -60,6 +72,31 @@ class InventoryTests(unittest.TestCase):
             dast.verify_history(expected, expected + [{"method": "GET", "path": "/api/subscriptions", "status": 0}])
         with self.assertRaises(dast.DastError):
             dast.verify_history(expected, [{"method": "GET", "path": "/en/", "status": 0}])
+
+    def test_passive_plan_waits_for_probe_signal_before_reports(self):
+        plan = dast.plan_text(dast.FRONTEND_ORIGIN, False)
+        self.assertIn("fileName: /zap/wrk/probe-complete.signal", plan)
+        self.assertLess(plan.index("fileName:"), plan.index("type: passiveScan-wait"))
+        self.assertLess(plan.index("type: passiveScan-wait"), plan.index("type: report"))
+
+    def test_backend_config_get_requires_cors_header(self):
+        origin = dast.backend_origin()
+        request = {"method": "GET", "url": origin + "/api/web-push/config",
+                   "headers": {"Origin": dast.FRONTEND_ORIGIN}}
+        def response(cors):
+            value = io.BytesIO(b"{}")
+            value.status = 200
+            value.headers = {"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff",
+                             "Referrer-Policy": "no-referrer"}
+            if cors:
+                value.headers["Access-Control-Allow-Origin"] = dast.FRONTEND_ORIGIN
+            return value
+        opener = mock.MagicMock()
+        opener.open.side_effect = [response(False), response(True)]
+        with mock.patch.object(dast.urllib.request, "build_opener", return_value=opener):
+            with self.assertRaises(dast.DastError):
+                dast.guarded_fetch(request, origin, "http://dast-zap:8080", "backend", 0)
+            self.assertEqual(200, dast.guarded_fetch(request, origin, "http://dast-zap:8080", "backend", 0)["status"])
 
     def test_public_active_origin_is_impossible(self):
         with self.assertRaises(dast.DastError):

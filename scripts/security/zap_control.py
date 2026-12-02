@@ -4,7 +4,6 @@
 import json
 import pathlib
 import sys
-import urllib.parse
 import urllib.request
 
 
@@ -19,7 +18,7 @@ def main(action):
             raise RuntimeError("ZAP root certificate is missing")
         pathlib.Path("/zap/wrk/zap-root-ca.pem").write_bytes(certificate)
         return
-    path = "core/view/version" if action == "version" else "automation/action/endDelayJob"
+    path = "core/view/version" if action == "version" else "pscan/view/recordsToScan"
     request = urllib.request.Request("http://127.0.0.1:8080/JSON/" + path + "/",
                                      headers={"X-ZAP-API-Key": "dast-local-only"})
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))

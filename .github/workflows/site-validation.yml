@@ -73,6 +73,9 @@ jobs:
       - name: Test Pages artifact allowlist
         run: python3 -m unittest discover -s .github/scripts -p 'test_assemble_site.py'
 
+      - name: Test DAST guardrails without public scans
+        run: python3 -m unittest discover -s scripts/security -p 'test_zap_dast.py'
+
       - name: Validate agent-readiness contracts
         run: |
           python3 -m unittest discover -s .github/scripts -p 'test_agent_readiness.py'

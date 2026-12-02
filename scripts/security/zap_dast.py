@@ -8,6 +8,7 @@ import collections
 import datetime as dt
 import html
 import json
+import os
 import pathlib
 import re
 import secrets
@@ -76,8 +77,8 @@ def frontend_inventory() -> list[dict]:
     if not separator or not namespace.startswith("{") or local_name != "urlset":
         raise DastError("Sitemap root is not a namespaced urlset")
     urls = [item.text or "" for item in tree.findall(f".//{namespace}}}loc")]
-    if len(urls) != len(set(urls)) or not urls or len(urls) > 36:
-        raise DastError("Sitemap inventory is duplicate, empty, or exceeds the 36-page budget")
+    if len(urls) != len(set(urls)) or not urls or len(urls) > 34:
+        raise DastError("Sitemap inventory is duplicate, empty, or exceeds the 34-page budget")
     required = {"/", "/en/", "/es/", "/curriculo/", "/en/resume/", "/es/curriculo/"}
     paths = {urllib.parse.urlsplit(exact_url(url, FRONTEND_ORIGIN)).path for url in urls}
     if not required.issubset(paths):
@@ -86,6 +87,8 @@ def frontend_inventory() -> list[dict]:
         if not (ROOT / asset.lstrip("/")).is_file():
             raise DastError("Required PWA asset is absent")
         urls.append(FRONTEND_ORIGIN + asset)
+    if len(urls) > 36:
+        raise DastError("Frontend request inventory exceeds the 36-request budget")
     return [{"method": "GET", "url": url, "headers": {}} for url in urls]
 
 
@@ -144,8 +147,8 @@ def guarded_fetch(request: dict, origin: str, proxy: str, target: str, used: int
     if target == "backend":
         allowed_origin = request["headers"]["Origin"] == FRONTEND_ORIGIN
         cors = headers.get("Access-Control-Allow-Origin")
-        if allowed_origin and request["method"] == "OPTIONS" and cors != FRONTEND_ORIGIN:
-            raise DastError(f"Expected CORS preflight headers missing at {path}")
+        if allowed_origin and (request["method"] == "OPTIONS" or path == "/api/web-push/config") and cors != FRONTEND_ORIGIN:
+            raise DastError(f"Expected CORS headers missing at {path}")
         if not allowed_origin and cors:
             raise DastError(f"Unauthorized CORS origin reflected at {path}")
         if request["method"] == "GET" and (status != (200 if allowed_origin or path == "/api/health" else 403)):
@@ -229,7 +232,8 @@ def plan_text(origin: str, active: bool) -> str:
         paths = "^" + re.escape(origin) + "/.*$"
         jobs = """  - type: delay
     parameters:
-      time: '05:00'
+      time: '20:00'
+      fileName: /zap/wrk/probe-complete.signal
   - type: passiveScan-wait
     parameters:
       maxDuration: 2
@@ -245,7 +249,7 @@ def plan_text(origin: str, active: bool) -> str:
     failOnError: true
     failOnWarning: false
     progressToStdout: false
-    maxDuration: {2400 if active else 480}
+    maxDuration: {2400 if active else 600}
 jobs:
 {jobs}  - type: report
     parameters:
@@ -405,6 +409,14 @@ def docker_cleanup(names: list[str], network: str | None = None) -> bool:
     return clean
 
 
+def zap_user_args() -> list[str]:
+    # On Linux, the bind mount inherits the runner's 0700 temporary directory.
+    # Run ZAP with that same UID/GID so no world-readable chmod is needed.
+    if os.name == "posix":
+        return ["--user", f"{os.getuid()}:{os.getgid()}", "--env", "HOME=/tmp"]
+    return []
+
+
 def passive(target: str, out: pathlib.Path, sha: str, strict: bool) -> int:
     start = time.monotonic()
     records: list[dict] = []
@@ -422,8 +434,8 @@ def passive(target: str, out: pathlib.Path, sha: str, strict: bool) -> int:
             shutil.copyfile(pathlib.Path(__file__).with_name("zap_control.py"), work / "zap_control.py")
             run(["docker", "network", "create", "--driver", "bridge", network], timeout=30)
             run(["docker", "run", "--rm", "-d", "--name", name, "--network", network, "--network-alias", "dast-zap",
-                 "--mount", f"type=bind,source={work},target=/zap/wrk", ZAP,
-                 "/zap/zap.sh", "-daemon", "-silent", "-host", "0.0.0.0", "-port", "8080",
+                 *zap_user_args(), "--mount", f"type=bind,source={work},target=/zap/wrk", ZAP,
+                 "/zap/zap.sh", "-dir", "/tmp/zap-home", "-daemon", "-silent", "-host", "0.0.0.0", "-port", "8080",
                  "-config", "api.key=dast-local-only", "-config", "api.addrs.addr.name=.*",
                  "-config", "api.addrs.addr.regex=true", "-autorun", "/zap/wrk/plan.yaml"], timeout=90)
             for _ in range(90):
@@ -438,7 +450,7 @@ def passive(target: str, out: pathlib.Path, sha: str, strict: bool) -> int:
             certificate = work / "zap-root-ca.pem"
             if not certificate.is_file():
                 raise DastError("ZAP root certificate was not exported")
-            probe = run(["docker", "run", "--rm", "--network", network,
+            probe = run(["docker", "run", "--rm", "--network", network, *zap_user_args(),
                          "--env", "SSL_CERT_FILE=/zap/rootcert.pem",
                          "--mount", f"type=bind,source={ROOT},target=/work,readonly",
                          "--mount", f"type=bind,source={certificate},target=/zap/rootcert.pem,readonly", ZAP,
@@ -450,13 +462,16 @@ def passive(target: str, out: pathlib.Path, sha: str, strict: bool) -> int:
                 raise DastError("Public probe did not produce valid coverage metadata") from exc
             if probe.returncode or not probe_data.get("complete") or len(records) != len(inventory):
                 raise DastError("Public probe did not complete the bounded inventory")
-            run(["docker", "exec", name, "python3", "/zap/wrk/zap_control.py", "end"], timeout=15)
+            (work / "probe-complete.signal").touch(exist_ok=False)
             for _ in range(120):
                 if (work / "raw-report.json").is_file() and (work / "raw-report.html").is_file():
                     break
                 time.sleep(2)
             else:
                 raise DastError("ZAP Automation Framework reports missing")
+            pending = run(["docker", "exec", name, "python3", "/zap/wrk/zap_control.py", "pending"], timeout=15)
+            if int(json.loads(pending.stdout)["recordsToScan"]) != 0:
+                raise DastError("ZAP passive scan queue did not drain")
             history = run(["docker", "exec", name, "python3", "/zap/wrk/zap_history.py", origin, target], timeout=45)
             observed_data = json.loads(history.stdout)
             version = observed_data["zapVersion"]
@@ -539,7 +554,7 @@ def active(out: pathlib.Path, sha: str, strict: bool) -> int:
             probe_script = ROOT / "scripts/security/active_probe.py"
             probe_mount = f"type=bind,source={probe_script.parent},target=/zap/wrk,readonly"
             for _ in range(60):
-                result = run(["docker", "run", "--rm", "--network", network, "--mount", probe_mount,
+                result = run(["docker", "run", "--rm", "--network", network, *zap_user_args(), "--mount", probe_mount,
                               ZAP, "python3", "/zap/wrk/active_probe.py"], timeout=35, check=False)
                 if result.returncode == 0:
                     probe = json.loads(result.stdout)
@@ -552,9 +567,9 @@ def active(out: pathlib.Path, sha: str, strict: bool) -> int:
                 raise DastError("Ephemeral Functions host did not pass isolated business-route preflight")
             (work / "plan.yaml").write_text(plan_text("http://dast-stack", True), encoding="utf-8")
             shutil.copyfile(pathlib.Path(__file__).with_name("zap_history.py"), work / "zap_history.py")
-            run(["docker", "run", "-d", "--name", zap_name, "--network", network,
+            run(["docker", "run", "-d", "--name", zap_name, "--network", network, *zap_user_args(),
                  "--mount", f"type=bind,source={work},target=/zap/wrk", ZAP,
-                 "/zap/zap.sh", "-daemon", "-silent", "-host", "0.0.0.0", "-port", "8080",
+                 "/zap/zap.sh", "-dir", "/tmp/zap-home", "-daemon", "-silent", "-host", "0.0.0.0", "-port", "8080",
                  "-config", "api.key=dast-local-only", "-config", "api.addrs.addr.name=.*",
                  "-config", "api.addrs.addr.regex=true", "-autorun", "/zap/wrk/plan.yaml"], timeout=90)
             for _ in range(900):
