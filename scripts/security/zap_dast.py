@@ -397,16 +397,39 @@ def docker_cleanup(names: list[str], network: str | None = None) -> bool:
     for name in reversed(names):
         try:
             result = run(["docker", "rm", "-f", name], timeout=30, check=False)
-            clean = clean and result.returncode == 0
+            clean = clean and (result.returncode == 0 or "no such container" in result.stderr.lower())
         except (OSError, subprocess.TimeoutExpired):
             clean = False
     if network:
         try:
             result = run(["docker", "network", "rm", network], timeout=30, check=False)
-            clean = clean and result.returncode == 0
+            clean = clean and (result.returncode == 0 or "not found" in result.stderr.lower())
         except (OSError, subprocess.TimeoutExpired):
             clean = False
     return clean
+
+
+class DockerWork:
+    """Stop containers before removing their private bind-mounted work directory."""
+
+    def __init__(self, prefix: str, names: list[str], network: str):
+        self.prefix, self.names, self.network = prefix, names, network
+        self.temporary: tempfile.TemporaryDirectory[str] | None = None
+
+    def __enter__(self) -> pathlib.Path:
+        self.temporary = tempfile.TemporaryDirectory(prefix=self.prefix)
+        return pathlib.Path(self.temporary.name)
+
+    def __exit__(self, exc_type, exc, traceback) -> bool:
+        clean = docker_cleanup(self.names, self.network)
+        try:
+            assert self.temporary is not None
+            self.temporary.cleanup()
+        except OSError as error:
+            raise DastError("Ephemeral work directory cleanup failed") from error
+        if not clean:
+            raise DastError("Ephemeral Docker cleanup failed; preceding operation may also have failed")
+        return False
 
 
 def zap_user_args() -> list[str]:
@@ -427,15 +450,14 @@ def passive(target: str, out: pathlib.Path, sha: str, strict: bool) -> int:
     try:
         origin = FRONTEND_ORIGIN if target == "frontend" else backend_origin()
         inventory = frontend_inventory() if target == "frontend" else backend_inventory()
-        with tempfile.TemporaryDirectory(prefix="portfolio-zap-") as temporary:
-            work = pathlib.Path(temporary)
+        with DockerWork("portfolio-zap-", [name], network) as work:
             (work / "plan.yaml").write_text(plan_text(origin, False), encoding="utf-8")
             shutil.copyfile(pathlib.Path(__file__).with_name("zap_history.py"), work / "zap_history.py")
             shutil.copyfile(pathlib.Path(__file__).with_name("zap_control.py"), work / "zap_control.py")
             run(["docker", "network", "create", "--driver", "bridge", network], timeout=30)
             run(["docker", "run", "--rm", "-d", "--name", name, "--network", network, "--network-alias", "dast-zap",
                  *zap_user_args(), "--mount", f"type=bind,source={work},target=/zap/wrk", ZAP,
-                 "/zap/zap.sh", "-dir", "/tmp/zap-home", "-daemon", "-silent", "-host", "0.0.0.0", "-port", "8080",
+                 "/zap/zap.sh", "-dir", "/zap/wrk/.zap-home", "-daemon", "-silent", "-host", "0.0.0.0", "-port", "8080",
                  "-config", "api.key=dast-local-only", "-config", "api.addrs.addr.name=.*",
                  "-config", "api.addrs.addr.regex=true", "-autorun", "/zap/wrk/plan.yaml"], timeout=90)
             for _ in range(90):
@@ -481,9 +503,6 @@ def passive(target: str, out: pathlib.Path, sha: str, strict: bool) -> int:
             status, alerts = evaluate(alerts, strict)
     except (DastError, OSError, ValueError, subprocess.TimeoutExpired, json.JSONDecodeError) as exc:
         error = str(exc)
-    finally:
-        if not docker_cleanup([name], network):
-            status, error = "ERROR", (error + "; " if error else "") + "Ephemeral public scanner cleanup failed"
     write_report(out, target, status, records, alerts, sha, "passive", time.monotonic() - start, error, version, strict)
     return 0 if status == "PASS" or (status == "ALERTS" and not strict) else 1
 
@@ -500,8 +519,7 @@ def active(out: pathlib.Path, sha: str, strict: bool) -> int:
                                             "dast-zap-active-" + suffix)
     containers = [stack_name, functions_name, zap_name]
     try:
-        with tempfile.TemporaryDirectory(prefix="portfolio-zap-active-") as temporary:
-            work = pathlib.Path(temporary)
+        with DockerWork("portfolio-zap-active-", containers, network) as work:
             publish = work / "publish"
             source = ROOT / "backend/notifications-functions/tests/Notifications.DastHost/Notifications.DastHost.csproj"
             run(["dotnet", "restore", str(source), "--locked-mode", "-v:q"], timeout=180)
@@ -569,7 +587,7 @@ def active(out: pathlib.Path, sha: str, strict: bool) -> int:
             shutil.copyfile(pathlib.Path(__file__).with_name("zap_history.py"), work / "zap_history.py")
             run(["docker", "run", "-d", "--name", zap_name, "--network", network, *zap_user_args(),
                  "--mount", f"type=bind,source={work},target=/zap/wrk", ZAP,
-                 "/zap/zap.sh", "-dir", "/tmp/zap-home", "-daemon", "-silent", "-host", "0.0.0.0", "-port", "8080",
+                 "/zap/zap.sh", "-dir", "/zap/wrk/.zap-home", "-daemon", "-silent", "-host", "0.0.0.0", "-port", "8080",
                  "-config", "api.key=dast-local-only", "-config", "api.addrs.addr.name=.*",
                  "-config", "api.addrs.addr.regex=true", "-autorun", "/zap/wrk/plan.yaml"], timeout=90)
             for _ in range(900):
@@ -600,9 +618,6 @@ def active(out: pathlib.Path, sha: str, strict: bool) -> int:
             status, alerts = evaluate(alerts, strict)
     except (DastError, OSError, ValueError, subprocess.TimeoutExpired, json.JSONDecodeError) as exc:
         error = str(exc)
-    finally:
-        if not docker_cleanup(containers, network):
-            status, error = "ERROR", (error + "; " if error else "") + "Ephemeral active environment cleanup failed"
     write_report(out, "active", status, records, alerts, sha, "active-isolated", time.monotonic() - start, error, version, strict, blocked_external_attempts)
     return 0 if status == "PASS" or (status == "ALERTS" and not strict) else 1
 

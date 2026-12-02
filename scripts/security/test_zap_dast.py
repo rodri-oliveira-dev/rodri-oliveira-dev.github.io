@@ -122,6 +122,24 @@ class RedirectHandler(http.server.BaseHTTPRequestHandler):
 
 
 class ReportTests(unittest.TestCase):
+    def test_docker_stops_before_private_work_directory_is_removed(self):
+        observed = []
+        def cleanup(names, network):
+            observed.append(work.is_dir())
+            return True
+        with mock.patch.object(dast, "docker_cleanup", side_effect=cleanup):
+            with dast.DockerWork("dast-order-", ["synthetic"], "synthetic-network") as work:
+                self.assertTrue(work.is_dir())
+        self.assertEqual([True], observed)
+        self.assertFalse(work.exists())
+
+    def test_docker_cleanup_failure_is_not_silent(self):
+        with mock.patch.object(dast, "docker_cleanup", return_value=False):
+            with self.assertRaises(dast.DastError):
+                with dast.DockerWork("dast-cleanup-error-", ["synthetic"], "synthetic-network") as work:
+                    self.assertTrue(work.is_dir())
+        self.assertFalse(work.exists())
+
     def test_active_cleanup_runs_on_operational_failure(self):
         with tempfile.TemporaryDirectory() as temporary:
             with mock.patch.object(dast, "run", side_effect=dast.DastError("synthetic restore failure")), \
