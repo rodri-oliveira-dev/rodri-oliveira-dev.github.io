@@ -37,6 +37,8 @@ class EditorialWorkflowTests(unittest.TestCase):
             self.assertNotIn("repos/${GH_REPO}/pages/builds", text)
             self.assertNotIn("rebuild_pages:", text)
             self.assertIn("editorial-rebase.py verify-main", text)
+            self.assertIn("pwa_revision.py --write", text)
+            self.assertRegex(text, r"(?m)^\s+git add [^\n]*sitemap\.xml sw\.js$")
         trigger = (workflows / "editorial-publication.yml").read_text(encoding="utf-8")
         shared = (workflows / "editorial-pr.yml").read_text(encoding="utf-8")
         self.assertIn("gh workflow run editorial-publication.yml", shared)
@@ -145,6 +147,8 @@ class EditorialWorkflowTests(unittest.TestCase):
         self.assertLess(text.index('subprocess.run(["git", "restore"'), text.index('if source == "newsletter":'))
         self.assertIn('"index.html", "en/index.html", "es/index.html", "sitemap.xml"', text)
         self.assertIn('subprocess.run(["python3", ".github/scripts/sync-seo.py"', text)
+        self.assertIn('"newsletter/feed.xml", "sw.js"', text)
+        self.assertIn('subprocess.run(["python3", ".github/scripts/pwa_revision.py", "--write"', text)
         with patch.object(rebase.subprocess, "check_output", side_effect=[b"a" * 40, b"b" * 40]):
             with self.assertRaisesRegex(RuntimeError, "main advanced"):
                 rebase.verify_main()

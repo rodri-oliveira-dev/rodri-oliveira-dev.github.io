@@ -94,6 +94,8 @@ function createWorker() {
   let badgeFails = false;
   let fetchCount = 0;
   let quotaFailure = false;
+  let oversizedImage = false;
+  let runtimePutGate = null;
   const savedResponses = new Map();
   class WorkerDate extends Date {
     static now() { return currentTime; }
@@ -108,6 +110,7 @@ function createWorker() {
       },
       async put(request, response) {
         if (quotaFailure && name === RUNTIME_CACHE) throw new Error("QuotaExceededError");
+        if (name === RUNTIME_CACHE && runtimePutGate) await runtimePutGate;
         store.set(keyOf(request), response.clone());
       },
       async match(request) { return store.get(keyOf(request))?.clone(); },
@@ -189,6 +192,11 @@ function createWorker() {
           }
         }), { status: 200, headers: { "content-type": "text/html" } });
       }
+      if (oversizedImage && request.destination === "image") {
+        return new Response(new Uint8Array(600 * 1024), {
+          status: 200, headers: { "content-type": "image/png" }
+        });
+      }
       const contentType = request.mode === "navigate" ? "text/html" :
         request.destination === "script" ? "text/javascript" :
           request.destination === "style" ? "text/css" : "image/png";
@@ -200,7 +208,7 @@ function createWorker() {
   };
   vm.runInNewContext(read("sw.js"), context, { filename: path.join(ROOT, "sw.js") });
 
-  const dispatch = async (type, request, properties = {}) => {
+  const dispatch = async (type, request, properties = {}, awaitPending = true) => {
     let response;
     const pending = [];
     listeners.get(type)({
@@ -212,7 +220,7 @@ function createWorker() {
     });
     lastWaitUntilCount = pending.length;
     const result = response ? await response : null;
-    await Promise.all(pending);
+    if (awaitPending) await Promise.all(pending);
     return result;
   };
   const request = (pathname, mode = "navigate", destination = "document") => ({
@@ -254,6 +262,12 @@ function createWorker() {
     setBadShellDigest(value) { badShellDigest = value; },
     setBadgeFails(value) { badgeFails = value; },
     setQuotaFailure(value) { quotaFailure = value; },
+    setOversizedImage(value) { oversizedImage = value; },
+    blockRuntimePut() {
+      let release;
+      runtimePutGate = new Promise((resolve) => { release = resolve; });
+      return () => { runtimePutGate = null; release(); };
+    },
     setSavedResponse(pathname, response) { savedResponses.set(pathname, response); },
     closeWindow(client) { windowClients.splice(windowClients.indexOf(client), 1); },
     get fetchCount() { return fetchCount; },
@@ -649,9 +663,41 @@ test("visitor activation waits until other portfolio tabs close", async () => {
   await worker.dispatch("message", undefined, { source: first, data: { type: "PWA_ACTIVATE" } });
   assert.equal(worker.skippedWaiting, false);
   assert.equal(first.messages[0].type, "PWA_ACTIVATION_DEFERRED");
+  assert.equal(first.messages[0].reason, "tabs");
   worker.closeWindow(other);
   await worker.dispatch("message", undefined, { source: first, data: { type: "PWA_ACTIVATE" } });
   assert.equal(worker.skippedWaiting, true);
+});
+
+test("activation reports a damaged shell without suggesting nonexistent tabs", async () => {
+  const worker = createWorker();
+  await worker.dispatch("install");
+  const client = worker.addWindow(ORIGIN + "/");
+  await (await worker.caches.open(SHELL_CACHE)).delete(ORIGIN + "/");
+  await worker.dispatch("message", undefined, { source: client, data: { type: "PWA_ACTIVATE" } });
+  assert.equal(client.messages[0].reason, "integrity");
+  assert.equal(worker.skippedWaiting, false);
+});
+
+test("slow runtime writes and oversized cloned bodies never delay a fresh response", async () => {
+  const worker = createWorker();
+  const release = worker.blockRuntimePut();
+  const fresh = await Promise.race([
+    worker.dispatch("fetch", worker.request("/servicos/"), {}, false),
+    new Promise((_, reject) => setTimeout(() => reject(new Error("cache queue delayed network")), 500))
+  ]);
+  assert.match(await fresh.text(), /^network:/);
+  release();
+
+  const large = createWorker();
+  large.setOversizedImage(true);
+  const imageRequest = large.request("/assets/example.png", "no-cors", "image");
+  const response = await Promise.race([
+    large.dispatch("fetch", imageRequest, {}, false),
+    new Promise((_, reject) => setTimeout(() => reject(new Error("clone cancellation delayed network")), 500))
+  ]);
+  assert.equal((await response.arrayBuffer()).byteLength, 600 * 1024);
+  assert.equal(await (await large.caches.open(RUNTIME_CACHE)).match(imageRequest.url), undefined);
 });
 
 test("expired runtime entries fall back; quota failures do not break online navigation", async () => {
@@ -685,7 +731,7 @@ test("saved case study validates source, downloads local resources, and rejects 
   const client = worker.addWindow(ORIGIN + pathname);
   const result = [];
   const message = (origin = ORIGIN, page = pathname, assets = [asset]) => worker.dispatch("message", undefined, {
-    origin, source: client, data: { type: "PWA_SAVE", path: page, assets },
+    origin, source: client, data: { type: "PWA_SAVE", path: page, assets, deadline: Date.now() + 32000 },
     ports: [{ postMessage(value) { result.push(value); } }]
   });
   worker.setSavedResponse(pathname, new Response("<h1>Local study</h1>", {
@@ -694,10 +740,17 @@ test("saved case study validates source, downloads local resources, and rejects 
   worker.setSavedResponse(asset, new Response("PNG", { headers: { "content-type": "image/png" } }));
   await message("https://invalid.example");
   assert.equal(result.length, 0, "foreign origin must not reach the save handler");
+  await worker.dispatch("message", undefined, {
+    source: client, data: { type: "PWA_SAVE", path: pathname, assets: [asset], deadline: Date.now() - 1 },
+    ports: [{ postMessage(value) { result.push(value); } }]
+  });
+  assert.equal(result.at(-1).ok, false, "an expired queued request must not publish a saved page");
+  assert.equal(await (await worker.caches.open("rodrigo-portfolio-pwa-saved-v1")).match(pathname), undefined);
   await message();
   assert.equal(result.at(-1).ok, true);
   const saved = await worker.caches.open("rodrigo-portfolio-pwa-saved-v1");
   assert.equal(await (await saved.match(pathname)).text(), "<h1>Local study</h1>");
+  assert.deepEqual(JSON.parse((await saved.match(pathname)).headers.get("x-pwa-saved-assets")), [asset]);
   assert.equal(await (await saved.match(asset)).text(), "PNG");
   await message();
   assert.equal(result.at(-1).bytes, 0, "repeat saves reuse the explicit cache");
@@ -712,7 +765,7 @@ test("saved case study validates source, downloads local resources, and rejects 
   partial.setSavedResponse(asset, new Response("missing", { status: 404 }));
   const replies = [];
   await partial.dispatch("message", undefined, {
-    source: otherClient, data: { type: "PWA_SAVE", path: pathname, assets: [asset] },
+    source: otherClient, data: { type: "PWA_SAVE", path: pathname, assets: [asset], deadline: Date.now() + 32000 },
     ports: [{ postMessage(value) { replies.push(value); } }]
   });
   assert.equal(replies[0].ok, false);

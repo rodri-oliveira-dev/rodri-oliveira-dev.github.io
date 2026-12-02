@@ -57,6 +57,7 @@
     const worker = navigator.serviceWorker.controller;
     if (!worker) { reject(new Error("Service worker unavailable")); return; }
     const channel = new MessageChannel();
+    const deadline = Date.now() + 32000;
     const timer = setTimeout(() => reject(new Error("Download deadline exceeded")), 35000);
     channel.port1.onmessage = (event) => {
       clearTimeout(timer);
@@ -64,7 +65,7 @@
       if (event.data?.type === "PWA_SAVE_RESULT" && event.data.ok) resolve(event.data.bytes);
       else reject(new Error("Offline download failed"));
     };
-    worker.postMessage({ type: "PWA_SAVE", path, assets }, [channel.port2]);
+    worker.postMessage({ type: "PWA_SAVE", path, assets, deadline }, [channel.port2]);
   });
 
   const root = document.createElement("aside");
@@ -95,6 +96,25 @@
   const render = async () => {
     const cache = await caches.open(CACHE);
     const items = readIndex();
+    const indexed = new Set(items.map((item) => item.path));
+    // A tab can close after the worker commits but before localStorage updates.
+    // Keep such pages discoverable and removable instead of hiding them.
+    for (const request of await cache.keys()) {
+      const url = new URL(typeof request === "string" ? request : request.url, location.origin);
+      if (url.origin !== location.origin || !validPath(url.pathname) || indexed.has(url.pathname)) continue;
+      const response = await cache.match(request);
+      if (!response?.headers.get("content-type")?.includes("text/html")) continue;
+      let assets = [];
+      try {
+        const listed = JSON.parse(response.headers.get("x-pwa-saved-assets") || "[]");
+        if (Array.isArray(listed) && listed.length <= 12 && listed.every((asset) =>
+          typeof asset === "string" && /^\/assets\/[a-zA-Z0-9/_-]+\.(?:png|jpe?g|webp|svg|avif)$/.test(asset))) {
+          assets = listed;
+        }
+      } catch { /* Older saved pages may not include asset metadata. */ }
+      items.push({ path: url.pathname, title: url.pathname, lang: url.pathname.startsWith("/en/") ? "en" :
+        url.pathname.startsWith("/es/") ? "es-419" : "pt-BR", assets });
+    }
     list.replaceChildren();
     let available = 0;
     for (const item of items) {
@@ -150,20 +170,22 @@
       if (assets.length > 12) throw new Error("Too many assets");
       const bytes = await requestSave(assets);
       saved = true;
-      if (bytes > MAX_PAGE_BYTES || items.reduce((sum, item) => sum + item.bytes, 0) + bytes > MAX_TOTAL_BYTES) {
+      const current = readIndex().filter((item) => item.path !== path);
+      if (bytes > MAX_PAGE_BYTES || current.length >= MAX_PAGES ||
+          current.reduce((sum, item) => sum + item.bytes, 0) + bytes > MAX_TOTAL_BYTES) {
         throw new Error("Offline size limit");
       }
       const title = (document.querySelector("main h1")?.textContent || document.title).trim().slice(0, 160);
-      writeIndex([...items.filter((item) => item.path !== path),
-        { path, title, lang, bytes, assets }]);
+      writeIndex([...current, { path, title, lang, bytes, assets }]);
       status.textContent = labels.saved;
       await render();
     } catch {
-      if (saved) {
+      const latest = readIndex();
+      if (saved && !latest.some((item) => item.path === path)) {
         const cache = await caches.open(CACHE);
         await cache.delete(path);
         for (const asset of assets) {
-          if (!items.some((item) => item.assets.includes(asset))) await cache.delete(asset);
+          if (!latest.some((item) => item.assets.includes(asset))) await cache.delete(asset);
         }
       }
       status.textContent = labels.failed;

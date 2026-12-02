@@ -251,7 +251,20 @@ const restartServer = async () => {
       }
       await page.goto(origin + "/case-studies/adr-guard/", { waitUntil: "load" });
       await page.locator(".pwa-reading summary").click();
-      await page.locator(".pwa-reading > details > button").click();
+      const readingTab = await context.newPage();
+      try {
+        await readingTab.goto(origin + "/case-studies/dapper-fluentmap/", { waitUntil: "load" });
+        await readingTab.locator(".pwa-reading summary").click();
+        await Promise.all([
+          page.locator(".pwa-reading > details > button").click(),
+          readingTab.locator(".pwa-reading > details > button").click()
+        ]);
+        await page.waitForFunction(() => JSON.parse(localStorage.getItem("pwa-saved-pages-v1") || "[]").length === 2);
+        await readingTab.reload({ waitUntil: "load" });
+        await readingTab.locator(".pwa-reading summary").click();
+        await readingTab.locator('.pwa-reading li:has(a[href="/case-studies/dapper-fluentmap/"]) button').click();
+        await readingTab.waitForFunction(() => JSON.parse(localStorage.getItem("pwa-saved-pages-v1") || "[]").length === 1);
+      } finally { await readingTab.close(); }
       await page.waitForFunction(() => document.querySelector(".pwa-reading [role=status]")?.textContent.includes("Disponível"));
       assert.equal(await page.evaluate(async () => Boolean(await (await caches.open("rodrigo-portfolio-pwa-saved-v1")).match("/case-studies/adr-guard/"))), true);
       await context.setOffline(true);

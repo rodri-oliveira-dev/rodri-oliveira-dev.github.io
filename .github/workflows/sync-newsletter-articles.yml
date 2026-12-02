@@ -47,6 +47,9 @@ jobs:
       - name: Synchronize SEO metadata
         run: python3 .github/scripts/sync-seo.py
 
+      - name: Refresh PWA shell revision
+        run: python3 .github/scripts/pwa_revision.py --write
+
       - name: Validate generated content
         id: validation
         shell: bash
@@ -113,7 +116,7 @@ jobs:
         id: changes
         shell: bash
         run: |
-          if git diff --quiet -- index.html en/index.html es/index.html newsletter/feed.xml sitemap.xml; then
+          if git diff --quiet -- index.html en/index.html es/index.html newsletter/feed.xml sitemap.xml sw.js; then
             echo "changed=false" >> "$GITHUB_OUTPUT"
             echo "Generated newsletter and SEO content already up to date."
           else
@@ -140,7 +143,7 @@ jobs:
           git switch -c "$AUTOMATION_BRANCH"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add index.html en/index.html es/index.html newsletter/feed.xml sitemap.xml
+          git add index.html en/index.html es/index.html newsletter/feed.xml sitemap.xml sw.js
           git commit -m "content: sync latest newsletter articles"
 
           python3 .github/scripts/editorial-rebase.py verify-main

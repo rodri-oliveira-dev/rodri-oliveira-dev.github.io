@@ -227,10 +227,10 @@ test("service worker registration is optional, secure and failure tolerant", asy
 });
 
 test("assisted update announces a waiting worker and reloads only after visitor action", async () => {
-  for (const [lang, expected] of [
-    ["pt-BR", "Uma nova versão está disponível."],
-    ["en", "A new version is available."],
-    ["es-419", "Hay una nueva versión disponible."]
+  for (const [lang, expected, tabs, integrity] of [
+    ["pt-BR", "Uma nova versão está disponível.", "Feche as outras abas do portfólio e tente novamente.", "Não foi possível verificar esta atualização. Tente novamente com conexão."],
+    ["en", "A new version is available.", "Close other portfolio tabs, then try again.", "This update could not be verified. Try again while online."],
+    ["es-419", "Hay una nueva versión disponible.", "Cierra las otras pestañas del portafolio y vuelve a intentarlo.", "No se pudo verificar esta actualización. Inténtalo de nuevo con conexión."]
   ]) {
     const windowEvents = {}, workerEvents = {}, registrationEvents = {}, created = [];
     let reloads = 0, badgeClears = 0, policy;
@@ -274,8 +274,10 @@ test("assisted update announces a waiting worker and reloads only after visitor 
     assert.equal(notice.children[0].textContent, expected);
     assert.equal(notice.attrs.role, "status");
     assert.equal(reloads, 0);
-    workerEvents.message({ data: { type: "PWA_ACTIVATION_DEFERRED" } });
-    assert.notEqual(notice.children[0].textContent, expected);
+    workerEvents.message({ data: { type: "PWA_ACTIVATION_DEFERRED", reason: "tabs" } });
+    assert.equal(notice.children[0].textContent, tabs);
+    workerEvents.message({ data: { type: "PWA_ACTIVATION_DEFERRED", reason: "integrity" } });
+    assert.equal(notice.children[0].textContent, integrity);
     notice.children[1].events.click();
     assert.equal(waiting.messages[0].type, "PWA_ACTIVATE");
     workerEvents.controllerchange();
@@ -315,7 +317,10 @@ test("offline reading saves, lists and removes only a local case study", async (
     querySelectorAll(selector) { return selector === "main img[src]" ? [{ src: "https://rodri-oliveira-dev.github.io" + asset }] : []; }
   };
   const cache = {
-    async match(path) { return responses.get(path); },
+    async keys() { return [...responses.keys()]; },
+    async match(path) { return responses.has(path) ? new Response("saved", {
+      headers: { "content-type": path.includes("/case-studies/") ? "text/html" : "image/png" }
+    }) : undefined; },
     async delete(path) { return responses.delete(path); }
   };
   const navigator = { serviceWorker: { controller: { postMessage(message, ports) {
@@ -336,7 +341,7 @@ test("offline reading saves, lists and removes only a local case study", async (
     window: { isSecureContext: true, caches: {} },
     caches: { open: async (name) => { assert.equal(name, "rodrigo-portfolio-pwa-saved-v1"); return cache; } },
     localStorage: { getItem() { return index; }, setItem(key, value) { assert.equal(key, "pwa-saved-pages-v1"); index = value; } },
-    setTimeout, clearTimeout, URL
+    setTimeout, clearTimeout, URL, Response
   };
   execute("offline-reading.js", context);
   await new Promise(resolve => setImmediate(resolve));
@@ -356,4 +361,14 @@ test("offline reading saves, lists and removes only a local case study", async (
   assert.equal(responses.has(asset), false);
   assert.deepEqual(JSON.parse(index), []);
   assert.equal(save.hidden, false);
+
+  const orphan = "/case-studies/reliable-webhooks/";
+  responses.set(orphan, true);
+  context.location.pathname = "/";
+  execute("offline-reading.js", context);
+  await new Promise(resolve => setImmediate(resolve));
+  const orphanList = root.children[0].children[2];
+  assert.equal(orphanList.children[0].children[0].href, orphan);
+  await orphanList.children[0].children[1].events.click();
+  assert.equal(responses.has(orphan), false);
 });

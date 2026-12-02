@@ -46,6 +46,9 @@ jobs:
       - name: Synchronize SEO metadata
         run: python3 .github/scripts/sync-seo.py
 
+      - name: Refresh PWA shell revision
+        run: python3 .github/scripts/pwa_revision.py --write
+
       - name: Validate generated Spanish content
         id: validation
         shell: bash
@@ -130,7 +133,7 @@ jobs:
         id: changes
         shell: bash
         run: |
-          if git diff --quiet -- assets/data/hashnode-articles.json es/index.html index.html en/index.html sitemap.xml; then
+          if git diff --quiet -- assets/data/hashnode-articles.json es/index.html index.html en/index.html sitemap.xml sw.js; then
             echo "changed=false" >> "$GITHUB_OUTPUT"
             echo "Spanish Hashnode content is already up to date."
           else
@@ -149,6 +152,7 @@ jobs:
             en/index.html
             es/index.html
             sitemap.xml
+            sw.js
           if-no-files-found: error
           retention-days: 1
 
@@ -212,7 +216,7 @@ jobs:
           git switch -c "$AUTOMATION_BRANCH"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add assets/data/hashnode-articles.json index.html en/index.html es/index.html sitemap.xml
+          git add assets/data/hashnode-articles.json index.html en/index.html es/index.html sitemap.xml sw.js
           git diff --cached --check
           if git diff --cached --quiet; then
             echo "Hashnode synchronization completed without repository changes."

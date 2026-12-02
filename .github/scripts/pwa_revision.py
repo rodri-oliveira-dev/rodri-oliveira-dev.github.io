@@ -50,6 +50,14 @@ def normalize_shell_line_endings(root: Path) -> None:
             path.write_bytes(normalized)
 
 
+def worker_template(source: str) -> str:
+    """Keep executable worker code while ignoring only generated revision data."""
+    if len(HASHES_PATTERN.findall(source)) != 1 or len(VERSION_PATTERN.findall(source)) != 1:
+        raise ValueError("Worker revision markers are missing or duplicated")
+    without_hashes = HASHES_PATTERN.sub("const APP_SHELL_HASHES = __GENERATED__;", source)
+    return VERSION_PATTERN.sub('const CACHE_VERSION = "__GENERATED__";', without_hashes)
+
+
 def expected_source(root: Path) -> str:
     source = (root / "sw.js").read_text(encoding="utf-8")
     paths = shell_paths(source)

@@ -16,10 +16,10 @@
 
   const language = document.documentElement.lang;
   const labels = language.startsWith("en")
-    ? { available: "A new version is available.", action: "Update now", close: "Dismiss update notice", deferred: "Close other portfolio tabs, then try again." }
+    ? { available: "A new version is available.", action: "Update now", close: "Dismiss update notice", deferred: "Close other portfolio tabs, then try again.", integrity: "This update could not be verified. Try again while online." }
     : language.startsWith("es")
-      ? { available: "Hay una nueva versión disponible.", action: "Actualizar ahora", close: "Cerrar aviso de actualización", deferred: "Cierra las otras pestañas del portafolio y vuelve a intentarlo." }
-      : { available: "Uma nova versão está disponível.", action: "Atualizar agora", close: "Fechar aviso de atualização", deferred: "Feche as outras abas do portfólio e tente novamente." };
+      ? { available: "Hay una nueva versión disponible.", action: "Actualizar ahora", close: "Cerrar aviso de actualización", deferred: "Cierra las otras pestañas del portafolio y vuelve a intentarlo.", integrity: "No se pudo verificar esta actualización. Inténtalo de nuevo con conexión." }
+      : { available: "Uma nova versão está disponível.", action: "Atualizar agora", close: "Fechar aviso de atualização", deferred: "Feche as outras abas do portfólio e tente novamente.", integrity: "Não foi possível verificar esta atualização. Tente novamente com conexão." };
 
   let requestedActivation = false;
   let notice = null;
@@ -69,7 +69,7 @@
       });
       navigator.serviceWorker.addEventListener("message", (event) => {
         if (event.data?.type === "PWA_ACTIVATION_DEFERRED" && notice) {
-          notice.querySelector("span").textContent = labels.deferred;
+          notice.querySelector("span").textContent = event.data.reason === "tabs" ? labels.deferred : labels.integrity;
           requestedActivation = false;
         }
       });
