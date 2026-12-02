@@ -1,0 +1,173 @@
+/* Explicit, same-origin reading list. Cache Storage remains best effort. */
+(() => {
+  "use strict";
+  if (!("caches" in window) || !("serviceWorker" in navigator) || !window.isSecureContext) return;
+
+  const CACHE = "rodrigo-portfolio-pwa-saved-v1";
+  const INDEX = "pwa-saved-pages-v1";
+  const MAX_PAGES = 10;
+  const MAX_PAGE_BYTES = 2 * 1024 * 1024;
+  const MAX_TOTAL_BYTES = 12 * 1024 * 1024;
+  const path = location.pathname;
+  const eligible = /^\/(?:en\/|es\/)?case-studies\/[a-z0-9]+(?:-[a-z0-9]+)*\/$/.test(path);
+  const lang = document.documentElement.lang;
+  const labels = lang.startsWith("en") ? {
+    heading: "Saved for offline reading", save: "Save this case study", remove: "Remove", saved: "Saved for offline reading.",
+    removed: "Removed from offline reading.", failed: "Could not complete the download. Try again while online.",
+    limit: "Offline reading limit reached. Remove an item before saving another.",
+    note: "Only local case studies are saved. Your browser or device may remove local data at any time.",
+    empty: "No saved case studies are available offline."
+  } : lang.startsWith("es") ? {
+    heading: "Guardados para leer sin conexión", save: "Guardar este estudio de caso", remove: "Quitar", saved: "Disponible para leer sin conexión.",
+    removed: "Se quitó de la lectura sin conexión.", failed: "No se pudo completar la descarga. Inténtalo de nuevo con conexión.",
+    limit: "Se alcanzó el límite de lectura sin conexión. Quita un elemento antes de guardar otro.",
+    note: "Solo se guardan estudios de caso locales. El navegador o dispositivo puede eliminar los datos locales en cualquier momento.",
+    empty: "No hay estudios de caso guardados disponibles sin conexión."
+  } : {
+    heading: "Salvos para leitura offline", save: "Salvar este estudo de caso", remove: "Remover", saved: "Disponível para leitura offline.",
+    removed: "Removido da leitura offline.", failed: "Não foi possível concluir o download. Tente novamente com conexão.",
+    limit: "Limite de leitura offline atingido. Remova um item antes de salvar outro.",
+    note: "Somente estudos de caso locais são salvos. O navegador ou dispositivo pode remover dados locais a qualquer momento.",
+    empty: "Nenhum estudo de caso salvo está disponível offline."
+  };
+
+  const validPath = (value) => typeof value === "string" &&
+    /^\/(?:en\/|es\/)?case-studies\/[a-z0-9]+(?:-[a-z0-9]+)*\/$/.test(value);
+  const readIndex = () => {
+    try {
+      const items = JSON.parse(localStorage.getItem(INDEX) || "[]");
+      return Array.isArray(items) ? items.filter((item) => validPath(item.path) &&
+        typeof item.title === "string" && item.title.length <= 160 &&
+        ["pt-BR", "en", "es-419"].includes(item.lang) &&
+        Array.isArray(item.assets) && item.assets.length <= 12 &&
+        item.assets.every((asset) => typeof asset === "string" &&
+          /^\/assets\/[a-zA-Z0-9/_-]+\.(?:png|jpe?g|webp|svg|avif)$/.test(asset)) &&
+        Number.isSafeInteger(item.bytes) && item.bytes >= 0 && item.bytes <= MAX_PAGE_BYTES) : [];
+    } catch { return []; }
+  };
+  const writeIndex = (items) => localStorage.setItem(INDEX, JSON.stringify(items));
+  const ownUrl = (value) => {
+    try {
+      const url = new URL(value, location.origin);
+      if (url.origin !== location.origin || url.search || url.hash || !url.pathname.startsWith("/assets/")) return null;
+      return url.pathname;
+    } catch { return null; }
+  };
+  const requestSave = (assets) => new Promise((resolve, reject) => {
+    const worker = navigator.serviceWorker.controller;
+    if (!worker) { reject(new Error("Service worker unavailable")); return; }
+    const channel = new MessageChannel();
+    const timer = setTimeout(() => reject(new Error("Download deadline exceeded")), 35000);
+    channel.port1.onmessage = (event) => {
+      clearTimeout(timer);
+      channel.port1.close();
+      if (event.data?.type === "PWA_SAVE_RESULT" && event.data.ok) resolve(event.data.bytes);
+      else reject(new Error("Offline download failed"));
+    };
+    worker.postMessage({ type: "PWA_SAVE", path, assets }, [channel.port2]);
+  });
+
+  const root = document.createElement("aside");
+  root.className = "pwa-reading";
+  const details = document.createElement("details");
+  const summary = document.createElement("summary");
+  summary.textContent = labels.heading;
+  const note = document.createElement("p");
+  note.textContent = labels.note;
+  const list = document.createElement("ul");
+  const status = document.createElement("p");
+  status.setAttribute("role", "status");
+  status.setAttribute("aria-live", "polite");
+  let saveButton;
+  details.appendChild(summary);
+  if (eligible) {
+    saveButton = document.createElement("button");
+    saveButton.type = "button";
+    saveButton.textContent = labels.save;
+    details.appendChild(saveButton);
+  }
+  details.append(note, list, status);
+  root.appendChild(details);
+  const footer = document.querySelector("footer");
+  if (footer) footer.before(root);
+  else document.body.appendChild(root);
+
+  const render = async () => {
+    const cache = await caches.open(CACHE);
+    const items = readIndex();
+    list.replaceChildren();
+    let available = 0;
+    for (const item of items) {
+      if (!(await cache.match(item.path))) continue;
+      available += 1;
+      const row = document.createElement("li");
+      const link = document.createElement("a");
+      link.href = item.path;
+      link.hreflang = item.lang;
+      link.textContent = item.title;
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.textContent = labels.remove;
+      remove.addEventListener("click", async () => {
+        remove.disabled = true;
+        try {
+          await cache.delete(item.path);
+          const remaining = readIndex().filter((entry) => entry.path !== item.path);
+          writeIndex(remaining);
+          for (const asset of item.assets) {
+            if (!remaining.some((entry) => entry.assets.includes(asset))) await cache.delete(asset);
+          }
+          status.textContent = labels.removed;
+          await render();
+        } catch { status.textContent = labels.failed; remove.disabled = false; }
+      });
+      row.append(link, remove);
+      list.appendChild(row);
+    }
+    if (!available) {
+      const empty = document.createElement("li");
+      empty.textContent = labels.empty;
+      list.appendChild(empty);
+    }
+    if (saveButton) saveButton.hidden = Boolean(await cache.match(path));
+  };
+
+  saveButton?.addEventListener("click", async () => {
+    saveButton.disabled = true;
+    const items = readIndex();
+    if (items.length >= MAX_PAGES || items.reduce((sum, item) => sum + item.bytes, 0) >= MAX_TOTAL_BYTES) {
+      status.textContent = labels.limit;
+      saveButton.disabled = false;
+      return;
+    }
+    let saved = false;
+    const assets = [];
+    try {
+      for (const image of document.querySelectorAll("main img[src]")) {
+        const asset = ownUrl(image.currentSrc || image.src);
+        if (asset && !assets.includes(asset)) assets.push(asset);
+      }
+      if (assets.length > 12) throw new Error("Too many assets");
+      const bytes = await requestSave(assets);
+      saved = true;
+      if (bytes > MAX_PAGE_BYTES || items.reduce((sum, item) => sum + item.bytes, 0) + bytes > MAX_TOTAL_BYTES) {
+        throw new Error("Offline size limit");
+      }
+      const title = (document.querySelector("main h1")?.textContent || document.title).trim().slice(0, 160);
+      writeIndex([...items.filter((item) => item.path !== path),
+        { path, title, lang, bytes, assets }]);
+      status.textContent = labels.saved;
+      await render();
+    } catch {
+      if (saved) {
+        const cache = await caches.open(CACHE);
+        await cache.delete(path);
+        for (const asset of assets) {
+          if (!items.some((item) => item.assets.includes(asset))) await cache.delete(asset);
+        }
+      }
+      status.textContent = labels.failed;
+    } finally { saveButton.disabled = false; }
+  });
+  render().catch(() => { root.remove(); });
+})();

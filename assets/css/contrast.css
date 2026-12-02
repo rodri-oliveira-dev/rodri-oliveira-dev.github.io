@@ -129,3 +129,64 @@ html:not([data-contrast="normal"]):not([data-contrast="high"]) main[data-pwa-off
   }
 }
 @media print { .contrast-preference { display: none !important; } }
+
+.pwa-update-notice {
+  position: fixed;
+  z-index: 1000;
+  inset: auto 1rem 1rem auto;
+  max-width: min(28rem, calc(100vw - 2rem));
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .75rem;
+  padding: .75rem 1rem;
+  border: 2px solid #a8e5ff;
+  border-radius: .75rem;
+  background: #070b14;
+  color: #fff;
+  box-shadow: 0 8px 24px rgb(0 0 0 / .3);
+}
+.pwa-update-notice button {
+  min-height: 2.75rem;
+  padding: .35rem .75rem;
+  border: 1px solid #a8e5ff;
+  border-radius: .4rem;
+  background: #a8e5ff;
+  color: #070b14;
+  font: inherit;
+  cursor: pointer;
+}
+.pwa-update-notice .pwa-update-dismiss { margin-inline-start: auto; }
+.pwa-update-notice button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+@media (forced-colors: active) {
+  .pwa-update-notice { border-color: CanvasText; background: Canvas; color: CanvasText; }
+  .pwa-update-notice button { border-color: ButtonText; background: ButtonFace; color: ButtonText; }
+  .pwa-update-notice button:focus-visible { outline-color: Highlight; }
+}
+@media print { .pwa-update-notice { display: none !important; } }
+
+.pwa-reading {
+  max-width: min(35rem, calc(100vw - 2rem));
+  margin: 1.25rem auto;
+  border: 1px solid #a8e5ff;
+  border-radius: .6rem;
+  background: #070b14;
+  color: #fff;
+  box-shadow: 0 6px 20px rgb(0 0 0 / .25);
+  font: 400 .9rem/1.45 system-ui, sans-serif;
+}
+.pwa-reading details { padding: .6rem .8rem; }
+.pwa-reading summary { cursor: pointer; font-weight: 700; }
+.pwa-reading details[open] { max-height: min(60vh, 30rem); overflow: auto; }
+.pwa-reading p { margin: .55rem 0; color: inherit; }
+.pwa-reading ul { padding-inline-start: 1.2rem; margin: .6rem 0; }
+.pwa-reading li { margin-block: .4rem; }
+.pwa-reading a { color: #a8e5ff; }
+.pwa-reading button { margin-inline-start: .35rem; min-height: 2.75rem; padding: .3rem .55rem; font: inherit; cursor: pointer; }
+.pwa-reading :focus-visible { outline: 3px solid #a8e5ff; outline-offset: 2px; }
+@media (forced-colors: active) {
+  .pwa-reading { border-color: CanvasText; background: Canvas; color: CanvasText; }
+  .pwa-reading a { color: LinkText; }
+  .pwa-reading :focus-visible { outline-color: Highlight; }
+}
+@media print { .pwa-reading { display: none !important; } }

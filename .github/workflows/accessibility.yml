@@ -155,6 +155,8 @@ jobs:
               content = content.replace("; upgrade-insecure-requests", "")
               path.write_text(content, encoding="utf-8")
           PY
+          # The local CSP fixture changes precached HTML bytes.
+          python3 .github/scripts/pwa_revision.py --write
 
       - name: Start local site
         if: steps.plan.outputs.run != 'false'

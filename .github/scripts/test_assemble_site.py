@@ -1,4 +1,5 @@
 import importlib.util
+import shutil
 import tempfile
 import unittest
 from pathlib import Path
@@ -18,6 +19,9 @@ server_spec = importlib.util.spec_from_file_location(
 )
 server_module = importlib.util.module_from_spec(server_spec)
 server_spec.loader.exec_module(server_module)
+revision_spec = importlib.util.spec_from_file_location("pwa_revision", Path(__file__).with_name("pwa_revision.py"))
+revision_module = importlib.util.module_from_spec(revision_spec)
+revision_spec.loader.exec_module(revision_module)
 
 
 class AssembleSiteTests(unittest.TestCase):
@@ -107,6 +111,31 @@ class AssembleSiteTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             with self.assertRaises(FileExistsError):
                 fixture_module.prepare(Path(temporary))
+
+    def test_shell_revision_detects_changed_and_missing_resources(self):
+        root = Path(__file__).resolve().parents[2]
+        revision_module.verify(root)
+        with tempfile.TemporaryDirectory() as temporary:
+            copy = Path(temporary)
+            shutil.copy2(root / "sw.js", copy / "sw.js")
+            for url in revision_module.shell_paths((root / "sw.js").read_text(encoding="utf-8")):
+                source = revision_module.public_file(root, url)
+                target = copy / source.relative_to(root)
+                target.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(source, target)
+            revision_module.verify(copy)
+            english = copy / "en/index.html"
+            english.write_bytes(english.read_bytes().replace(b"\n", b"\r\n"))
+            with self.assertRaisesRegex(ValueError, "CRLF"):
+                revision_module.verify(copy)
+            revision_module.normalize_shell_line_endings(copy)
+            revision_module.verify(copy)
+            (copy / "index.html").write_text("changed", encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "stale"):
+                revision_module.verify(copy)
+            (copy / "en/index.html").unlink()
+            with self.assertRaises(FileNotFoundError):
+                revision_module.verify(copy)
 
 
 if __name__ == "__main__":
