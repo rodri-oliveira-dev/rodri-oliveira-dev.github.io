@@ -34,17 +34,23 @@
   let probeSequence = 0;
   const checkConnection = async () => {
     const sequence = ++probeSequence;
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 4000);
-    let reachable = false;
-    try {
-      // A unique query cannot use a queryless shell/runtime response in sw.js.
-      const response = await fetch("/site.webmanifest?pwa-network-check=" + sequence + "-" + Date.now(), {
-        cache: "no-store", credentials: "omit", signal: controller.signal
-      });
-      reachable = response.ok && response.headers.get("content-type")?.includes("json");
-    } catch { /* An actual failed request is the offline signal. */ }
-    finally { clearTimeout(timer); }
+    const reachable = await new Promise((resolve) => {
+      // img-src permits the probe under the existing CSP. The unique query
+      // cannot use a queryless shell/runtime response in sw.js or HTTP cache.
+      const probe = document.createElement("img");
+      let settled = false;
+      const finish = (result) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        probe.onload = probe.onerror = null;
+        resolve(result);
+      };
+      const timer = setTimeout(() => finish(false), 4000);
+      probe.onload = () => finish(true);
+      probe.onerror = () => finish(false);
+      probe.src = "/favicon.svg?pwa-network-check=" + sequence + "-" + Date.now();
+    });
     if (sequence !== probeSequence) return;
     const state = reachable ? "online" : "offline";
     if (state !== connectionState) {

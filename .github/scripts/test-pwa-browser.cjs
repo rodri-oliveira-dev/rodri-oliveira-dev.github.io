@@ -66,6 +66,7 @@ const restartServer = async () => {
       const first = await institutional.newPage();
       await first.goto(origin + "/", { waitUntil: "load" });
       await first.waitForFunction(() => Boolean(navigator.serviceWorker.controller), null, { timeout: 20000 });
+      await first.waitForFunction(() => document.querySelector(".pwa-connection")?.textContent === "Conectado");
       await first.locator(".pwa-reading").waitFor({ state: "attached" });
       assert.equal(await first.locator(".pwa-reading").isHidden(), true,
         "empty reading list must be hidden on the home");
@@ -87,7 +88,7 @@ const restartServer = async () => {
       });
       const offlineAssets = [];
       first.on("response", (response) => {
-        if (new URL(response.url()).pathname.startsWith("/assets/")) {
+        if (new URL(response.url()).pathname.endsWith(".css")) {
           offlineAssets.push({ path: new URL(response.url()).pathname, worker: response.fromServiceWorker() });
         }
       });
@@ -105,6 +106,8 @@ const restartServer = async () => {
         }
         assert.ok(offlineAssets.some((item) => item.path === "/assets/css/servicos.css" && item.worker),
           "never-visited services stylesheet must be served by the worker");
+        assert.ok(offlineAssets.some((item) => item.path === "/curriculo/curriculo.css" && item.worker),
+          "never-visited resume stylesheet must be served by the worker");
         await first.waitForFunction(() =>
           document.querySelector(".pwa-connection")?.textContent.includes("Conexão indisponível"));
         const evicted = await first.evaluate(async (name) => {

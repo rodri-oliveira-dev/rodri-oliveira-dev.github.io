@@ -6,26 +6,26 @@ Baseline: `46258e1f70570f6aca656fc9c5f834975db3b38d` (main de 02/12/2026 UTC). E
 
 | Métrica | Baseline | Candidato |
 | --- | ---: | ---: |
-| Recursos de precache | 32 | 49 |
-| Soma dos corpos em bytes | 322.435 | 755.960 |
+| Recursos de precache | 32 | 50 |
+| Soma dos corpos em bytes | 322.435 | 768.394 |
 | Orçamento institucional | — | 5.242.880 bytes |
 | Limite individual | — | 2.097.152 bytes |
 
-As nove rotas trilíngues de home, currículo e serviços, as duas páginas Web Push existentes e os três fallbacks estão no shell. `/pt-br/` é redirecionamento legado excluído. Os 15 estudos de caso são editoriais, nunca precacheados. Screenshots, PDF, vCard e metadados sociais não são dependências de renderização offline.
+As nove rotas trilíngues de home, currículo e serviços, as duas páginas Web Push existentes e os três fallbacks estão no shell. O CSS relativo dos currículos também integra o shell. `/pt-br/` é redirecionamento legado excluído. Os 15 estudos de caso são editoriais, nunca precacheados. Screenshots, PDF, vCard e metadados sociais não são dependências de renderização offline.
 
 ## Matriz CA01–CA10
 
 | CA | Teste e evidência local | Estado de conclusão |
 | --- | --- | --- |
-| CA01 | `test-pwa-browser.cjs`, contexto limpo em Chromium e WebKit; só home online, servidor parado e modo offline; 11 rotas com HTTP 200 do Service Worker, HTML/idioma correto, sem fallback; `servicos.css` também vem do worker. | Local aprovado; CI e dispositivo pendentes |
+| CA01 | `test-pwa-browser.cjs`, contexto limpo em Chromium e WebKit; só home online, servidor parado e modo offline; 11 rotas com HTTP 200 do Service Worker, HTML/idioma correto, sem fallback; `servicos.css` e `curriculo.css` também vêm do worker. | Local aprovado; CI e dispositivo pendentes |
 | CA02 | Mesmo teste remove o cache runtime antes de navegar offline pelas 11 rotas; navega diretamente entre PT-BR/EN/ES. Testes PWA unitários verificam expiração do runtime. | Local aprovado; CI pendente |
 | CA03 | Navegador: estudo não visitado recebe fallback localizado; estudo salvo e imagem abrem offline; índice órfão é recuperado; salvos persistem após update e rollback; remoção individual funciona. | Local aprovado; CI pendente |
-| CA04 | Navegador: seção vazia oculta na home, ação permanece no estudo; índice sem HTML/imagem é removido após evicção e ação de salvar reaparece. | Local aprovado; CI pendente |
-| CA05 | Navegador: 404 real continua 404; 503 usa fallback; reconexão lê HTML novo; indicador usa requisição com query única e `no-store`. Unidade: timeout, 5xx, query e limites. | Local aprovado; CI pendente |
+| CA04 | Navegador: seção vazia oculta na home, ação permanece no estudo; índice sem HTML/imagem é removido após evicção e ação de salvar reaparece. Unidade: falha de escrita no índice não oculta um estudo completo no Cache Storage. | Local aprovado; CI pendente |
+| CA05 | Navegador: 404 real continua 404; 503 usa fallback; reconexão lê HTML novo; indicador carrega imagem com query única pela rede, sem violar CSP. Unidade: timeout, 5xx, query e limites. | Local aprovado; CI pendente |
 | CA06 | Navegador: hash de CSS divergente causa instalação redundante, remove shell parcial e mantém salvos/worker ativo; update assistido adia com duas abas; rollback volta ao shell anterior e conserva salvos. | Local aprovado; CI pendente |
-| CA07 | `test_pwa_revision.py`: geração idempotente e negativas de recurso ausente, hash desatualizado, duplicidade, caminho inseguro, página omitida, dependência indireta ausente, PDF/API/editorial/cross-origin, recurso não referenciado e orçamentos. `assemble-site.py` valida origem e artefato. | Local aprovado; CI pendente |
+| CA07 | `test_pwa_revision.py`: geração idempotente e negativas de recurso ausente, hash desatualizado, duplicidade, caminho inseguro, página omitida, dependência relativa ou indireta ausente, PDF/API/editorial/cross-origin, recurso não referenciado e orçamentos. `assemble-site.py` valida origem e artefato. | Local aprovado; CI pendente |
 | CA08 | `test-pwa.cjs` confirma mesma origem, GET, limites de runtime/salvos, exclusão de query/PDF e respostas privadas; diff não altera backend/infraestrutura. | Local aprovado; CI pendente |
-| CA09 | JS sai sem bloquear o site se Service Worker/Cache Storage não existirem; UI de salvos não promete itens inexistentes. PDF permanece link online fora do worker. Teste físico e armazenamento negado ainda pendentes. | Parcial |
+| CA09 | JS sai sem bloquear o site se Service Worker/Cache Storage não existirem; falha de escrita no índice local mantém visíveis os estudos completos no Cache Storage. UI de salvos não promete itens inexistentes. PDF permanece link online fora do worker. Teste físico e bloqueio de Cache Storage ainda pendentes. | Parcial |
 | CA10 | `docs/pwa.md` e ADR 0029 Proposed atualizadas; SEO/i18n/WebMCP/PWA unitários locais passam; gates de PR e validação física pendentes. Todos os 26 `lastmod` já são `2026-12-02` UTC, data real da mudança, por isso o sincronizador não produziu diff no sitemap. | Parcial |
 
 ## Reprodução e diagnósticos
@@ -34,6 +34,7 @@ As nove rotas trilíngues de home, currículo e serviços, as duas páginas Web 
 2. Executar `python3 -m unittest discover -s .github/scripts -p 'test_pwa_revision.py'`, `test_assemble_site.py`, `test_sync_seo.py` e `node --test .github/scripts/test-pwa.cjs .github/scripts/test-pwa-web-push.mjs`.
 3. Montar o artefato com `python3 .github/scripts/assemble-site.py . <destino-fora-do-repositório>`. A política interna não é publicada; o validador usa a cópia do checkout.
 4. Rodar o workflow `PWA cross-browser` nos três engines. O servidor de teste aplica `Cache-Control: no-store` às rotas institucionais; os testes também param o servidor, removem o runtime e conferem `response.fromServiceWorker()`. Isso evita que o cache HTTP ou rede residual simulem cobertura offline.
+   O Lighthouse usa um fixture local com Web Push indisponível de forma determinística, pois a API remota rejeita por CORS a origem de teste. Os testes de Web Push e backend cobrem essa integração separadamente; o arquivo publicado não é alterado por esse fixture.
 5. Para diagnóstico, conferir DevTools > Application > Service Workers e Cache Storage: o shell da revisão deve conter as 11 rotas; runtime pode ser removido sem afetá-las; `saved-v1` só contém estudos escolhidos. Não usar `navigator.storage.estimate()` como soma dos corpos; ele estima toda a origem.
 
 ### Dispositivos físicos pendentes

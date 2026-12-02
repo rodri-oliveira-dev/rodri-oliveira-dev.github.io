@@ -210,7 +210,11 @@ test("service worker registration is optional, secure and failure tolerant", asy
       assert.equal(name, "load"); listener = handler; options = config;
     } };
     const document = { documentElement: { lang: "pt-BR" },
-      createElement() { return { setAttribute() {} }; },
+      createElement(tag) {
+        const node = { setAttribute() {} };
+        if (tag === "img") Object.defineProperty(node, "src", { set() { setImmediate(() => node.onload?.()); } });
+        return node;
+      },
       querySelector() { return null; },
       addEventListener(name) {
       assert.equal(name, "visibilitychange");
@@ -237,6 +241,7 @@ test("assisted update announces a waiting worker and reloads only after visitor 
   ]) {
     const windowEvents = {}, workerEvents = {}, registrationEvents = {}, created = [];
     let reloads = 0, badgeClears = 0, policy;
+    const probes = [];
     const makeNode = (tag) => ({
       tag, children: [], events: {}, attrs: {},
       setAttribute(key, value) { this.attrs[key] = value; },
@@ -249,7 +254,15 @@ test("assisted update announces a waiting worker and reloads only after visitor 
     const body = makeNode("body");
     const document = {
       documentElement: { lang }, body, visibilityState: "visible",
-      createElement(tag) { const node = makeNode(tag); created.push(node); return node; },
+      createElement(tag) {
+        const node = makeNode(tag);
+        if (tag === "img") Object.defineProperty(node, "src", { set(value) {
+          probes.push(value);
+          setImmediate(() => node.onload?.());
+        } });
+        created.push(node);
+        return node;
+      },
       querySelector() { return null; },
       addEventListener(name, handler) { assert.equal(name, "visibilitychange"); this.visibilityHandler = handler; }
     };
@@ -274,8 +287,7 @@ test("assisted update announces a waiting worker and reloads only after visitor 
       }
     };
     execute("pwa-register.js", {
-      window, navigator, document, Promise, AbortController, setTimeout, clearTimeout,
-      fetch: async () => new Response("{}", { headers: { "content-type": "application/json" } }), Response
+      window, navigator, document, Promise, setTimeout, clearTimeout
     });
     assert.throws(() => policy.createScriptURL("/other.js"), /Unsupported worker URL/);
     windowEvents.load();
@@ -298,6 +310,10 @@ test("assisted update announces a waiting worker and reloads only after visitor 
     document.visibilityHandler();
     await new Promise(resolve => setImmediate(resolve));
     assert.equal(badgeClears, 2);
+    assert.ok(probes.length >= 2);
+    assert.ok(probes.every((value) => value.startsWith("/favicon.svg?pwa-network-check=")));
+    assert.equal(created.find((node) => node.className === "pwa-connection").textContent,
+      lang === "en" || lang === "es-419" ? (lang === "en" ? "Connected" : "Conectado") : "Conectado");
   }
 });
 
@@ -381,4 +397,12 @@ test("offline reading saves, lists and removes only a local case study", async (
   assert.equal(orphanList.children[0].children[0].href, orphan);
   await orphanList.children[0].children[1].events.click();
   assert.equal(responses.has(orphan), false);
+
+  // A blocked localStorage write must not hide a complete saved page.
+  responses.set(orphan, true);
+  context.localStorage.setItem = () => { throw new Error("storage unavailable"); };
+  execute("offline-reading.js", context);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(root.hidden, false);
+  assert.equal(root.children[0].children[2].children[0].children[0].href, orphan);
 });

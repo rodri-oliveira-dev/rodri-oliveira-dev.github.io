@@ -8,6 +8,7 @@ import json
 from pathlib import Path
 import re
 from html.parser import HTMLParser
+from urllib.parse import urljoin, urlsplit
 
 SHELL_PATTERN = re.compile(r"const APP_SHELL = (\[[\s\S]*?\]);")
 POLICY = Path(".github/pwa-shell-policy.json")
@@ -62,7 +63,9 @@ def policy_paths(root: Path, policy_root: Path | None = None) -> list[str]:
         raise ValueError("Institutional routes must end in /")
     if any(not path.endswith(".html") for path in policy["fallbacks"]):
         raise ValueError("Fallbacks must be HTML files")
-    if any(not path.startswith(("/assets/", "/favicon.svg", "/site.webmanifest")) or
+    institutional_routes = [route for group in groups.values() for route in group]
+    if any(not (path.startswith("/assets/") or path in {"/favicon.svg", "/site.webmanifest"} or
+                (path.endswith(".css") and any(path.startswith(route) for route in institutional_routes))) or
            path.endswith((".pdf", ".vcf")) for path in policy["assets"]):
         raise ValueError("Nonessential or forbidden PWA shell asset")
     if any("/case-studies/" in path or "/newsletter/" in path or "/api/" in path
@@ -87,9 +90,25 @@ def policy_paths(root: Path, policy_root: Path | None = None) -> list[str]:
     return paths
 
 
+def local_dependency(base: str, value: str) -> str | None:
+    """Resolve a literal local resource reference against its published URL."""
+    if not value or value.startswith("#"):
+        return None
+    parsed = urlsplit(value)
+    if parsed.scheme or parsed.netloc:
+        return None
+    if parsed.query or parsed.fragment:
+        raise ValueError(f"Query or fragment on PWA shell dependency: {value}")
+    path = urlsplit(urljoin("https://pwa.local" + base, value)).path
+    if not safe_path(path):
+        raise ValueError(f"Unsafe PWA shell dependency: {value}")
+    return path
+
+
 class Dependencies(HTMLParser):
-    def __init__(self) -> None:
+    def __init__(self, page: str) -> None:
         super().__init__()
+        self.page = page
         self.paths: set[str] = set()
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
@@ -103,25 +122,30 @@ class Dependencies(HTMLParser):
             "stylesheet", "icon", "apple-touch-icon", "manifest", "preload"
         }:
             values.append(attributes.get("href"))
-        self.paths.update(value for value in values if value and value.startswith("/"))
+        self.paths.update(path for value in values if value
+                          if (path := local_dependency(self.page, value)) is not None)
 
 
 def verify_dependencies(root: Path, paths: list[str], groups: dict, fallbacks: list[str]) -> None:
     shell = set(paths)
     required: set[str] = set()
     for page in [path for group in groups.values() for path in group] + fallbacks:
-        parser = Dependencies()
+        parser = Dependencies(page)
         parser.feed(public_file(root, page).read_text(encoding="utf-8"))
         required.update(parser.paths)
     for path in paths:
         if path.endswith(".css"):
-            required.update(re.findall(r'url\(["\']?(/assets/[^)"\']+)', public_file(root, path).read_text(encoding="utf-8")))
+            source = public_file(root, path).read_text(encoding="utf-8")
+            values = re.findall(r'url\(\s*["\']?([^\s)"\']+)', source)
+            values += re.findall(r'@import\s+["\']([^"\']+)', source)
+            required.update(dependency for value in values
+                            if (dependency := local_dependency(path, value)) is not None)
         if path.endswith((".js", ".mjs")):
             source = public_file(root, path).read_text(encoding="utf-8")
-            for module in re.findall(r'\b(?:from|import)\s*["\'](\./[^"\']+)', source):
-                required.add("/" + (Path(path.lstrip("/")).parent / module).as_posix().replace("/./", "/"))
-            for module in re.findall(r'\bimport\(["\'](\./[^"\']+)["\']\)', source):
-                required.add("/" + (Path(path.lstrip("/")).parent / module).as_posix().replace("/./", "/"))
+            modules = re.findall(r'\b(?:from|import)\s*["\']([^"\']+)', source)
+            modules += re.findall(r'\bimport\(\s*["\']([^"\']+)["\']\s*\)', source)
+            required.update(dependency for module in modules
+                            if (dependency := local_dependency(path, module)) is not None)
     manifest = json.loads((root / "site.webmanifest").read_text(encoding="utf-8"))
     required.update(icon["src"] for icon in manifest.get("icons", []) if icon.get("src", "").startswith("/"))
     missing = required - shell

@@ -99,11 +99,28 @@ class RevisionPolicyTests(unittest.TestCase):
             pwa.verify(self.root)
 
     def test_rejects_missing_indirect_dependency(self):
-        policy = self.policy()
-        policy["assets"].remove("/assets/js/webmcp-services.mjs")
-        self.write_policy(policy)
-        with self.assertRaisesRegex(ValueError, "Essential dependency"):
-            pwa.policy_paths(self.root)
+        for missing in ["/assets/js/webmcp-services.mjs", "/curriculo/curriculo.css"]:
+            with self.subTest(missing=missing):
+                policy = self.policy()
+                policy["assets"].remove(missing)
+                self.write_policy(policy)
+                with self.assertRaisesRegex(ValueError, "Essential dependency"):
+                    pwa.policy_paths(self.root)
+                shutil.copy2(SOURCE / pwa.POLICY, self.root / pwa.POLICY)
+
+    def test_resolves_parent_and_root_module_imports(self):
+        module = self.root / "assets/js/web-push.mjs"
+        original = module.read_text(encoding="utf-8")
+        for reference in ["../js/missing-module.mjs", "/assets/js/missing-module.mjs"]:
+            with self.subTest(reference=reference):
+                module.write_text(original + f'\nimport "{reference}";\n', encoding="utf-8")
+                with self.assertRaisesRegex(ValueError, "Essential dependency"):
+                    pwa.policy_paths(self.root)
+        module.write_text(original, encoding="utf-8")
+        self.assertEqual(pwa.local_dependency("/en/resume/", "../../curriculo/curriculo.css"),
+                         "/curriculo/curriculo.css")
+        with self.assertRaisesRegex(ValueError, "Query or fragment"):
+            pwa.local_dependency("/curriculo/", "./curriculo.css?old=1")
 
     def test_rejects_resource_and_total_budgets(self):
         image = self.root / "assets/brand/ro-architect-brand.webp"

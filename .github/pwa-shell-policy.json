@@ -9,6 +9,7 @@
   "fallbacks": ["/offline.html", "/en/offline.html", "/es/offline.html"],
   "excluded_redirects": ["/pt-br/"],
   "assets": [
+    "/curriculo/curriculo.css",
     "/assets/css/offline.css",
     "/assets/css/contrast.css",
     "/assets/css/site.css",

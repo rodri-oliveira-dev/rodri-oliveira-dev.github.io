@@ -45,7 +45,12 @@
         Number.isSafeInteger(item.bytes) && item.bytes >= 0 && item.bytes <= MAX_PAGE_BYTES) : [];
     } catch { return []; }
   };
-  const writeIndex = (items) => localStorage.setItem(INDEX, JSON.stringify(items));
+  // Cache Storage is authoritative. The index is a best-effort shortcut and
+  // must not hide saved pages when localStorage is unavailable.
+  const writeIndex = (items) => {
+    try { localStorage.setItem(INDEX, JSON.stringify(items)); }
+    catch { /* Rebuild the list from Cache Storage on the next render. */ }
+  };
   const ownUrl = (value) => {
     try {
       const url = new URL(value, location.origin);
