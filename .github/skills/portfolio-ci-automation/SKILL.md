@@ -20,6 +20,7 @@ Consultar `.github/AUTOMATION.md` e `.github/workflows/`. Os gates principais in
 4. Não imprimir segredos, permitir execução não confiável de PR com credenciais privilegiadas, usar `pull_request_target` sem análise de ameaça ou fazer push direto à `main` protegida.
 5. Não introduzir loops de automação, PRs duplicados ou commits sem diff. Em conteúdo automatizado, preservar catálogos e sincronização SEO determinística.
 6. Quando o workflow gerar alterações efetivas no site, ele deve publicar no mesmo PR os artefatos associados, incluindo `sitemap.xml` e `lastmod` das URLs afetadas.
+6a. Se um fluxo alterar qualquer recurso do `APP_SHELL`, gerar e validar a revisão com `pwa_revision.py` após a última renderização/etapa SEO; rastrear `sw.js` em detecção de diff, artefatos, rebase e commit. Simular o fluxo completo até o gate Site Only: uma revisão gerada sem mudança de código do worker é elegível; lógica alterada do worker permanece protegida. Cobrir os quatro fluxos editoriais em teste de contrato.
 7. Não enfraquecer thresholds de WCAG, Lighthouse, segurança ou validação SEO para mascarar regressões.
 8. Aplicar `docs/information-classification.md`: não publicar credenciais, dados de terceiros, resultados brutos de consultas autenticadas ou detalhes INTERNAL em issues, PRs, comentários, logs e artefatos. Sanitizar evidências antes da publicação e não criar arquivos temporários sensíveis no checkout.
 
@@ -27,6 +28,7 @@ Consultar `.github/AUTOMATION.md` e `.github/workflows/`. Os gates principais in
 
 - Executar `actionlint` para YAML de workflow e `zizmor` para análise de segurança, conforme suas versões/configurações em CI.
 - Rodar testes unitários dos scripts modificados e `git diff --check`.
+- Para mudanças no PWA, testar respostas de rede enquanto a escrita do cache está lenta, recursos sem `Content-Length`, prazo vencido de mensagens assíncronas, duas abas salvando/removendo conteúdo e recuperação de páginas em cache sem índice local. Uma resposta HTTP 200 não deve virar fallback por demora de `cache.put`; uma operação expirada não deve aparecer como sucesso tardio.
 - Avaliar nomes de checks que branch protection exige e conferir jobs no PR.
 - Confirmar comportamento de `deploy-pages.yml`: geração de PDF em PR, publicação somente por `workflow_dispatch` na `main`, após os gates do SHA. Preservar a equivalência de build, Pages, tags e releases com `deploy-site.yml`; este último é manual, compartilha a concorrência de produção, exige baseline de release completa e falha fechada para mudanças protegidas, sem credenciais Azure.
 - Em `indexnow.yml`, manter notificações alinhadas às URLs realmente públicas; IndexNow não substitui sitemap nem SEO.

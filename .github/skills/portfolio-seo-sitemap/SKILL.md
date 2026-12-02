@@ -22,7 +22,8 @@ description: >-
 3. Com os arquivos ainda alterados no working tree, rodar `python3 .github/scripts/sync-seo.py`.
 4. Comparar `sitemap.xml` antes/depois. Cada URL realmente afetada deve ter `<lastmod>` da alteração (formato `YYYY-MM-DD`, UTC); páginas não afetadas devem manter a data.
 5. Para mudanças apenas em recursos compartilhados, identificar todas as páginas que os utilizam e atualizar seus `<lastmod>` diretamente, pois o sincronizador acompanha principalmente os arquivos HTML. Rodar o gerador novamente e verificar estabilidade.
-6. Rodar `python3 -m unittest discover -s .github/scripts -p 'test_sync_seo.py'` e `git diff --check`; exigir aprovação do gate `SEO validation` antes de considerar concluído.
+6. Se alguma página ou recurso do `APP_SHELL` do PWA mudou, rodar `python3 .github/scripts/pwa_revision.py --write` depois do SEO e conferir `python3 .github/scripts/pwa_revision.py`. Incluir `sw.js` gerado no mesmo PR, também quando o HTML vier de automação editorial.
+7. Rodar `python3 -m unittest discover -s .github/scripts -p 'test_sync_seo.py'` e `git diff --check`; exigir aprovação do gate `SEO validation` antes de considerar concluído.
 
 ## Contratos
 
