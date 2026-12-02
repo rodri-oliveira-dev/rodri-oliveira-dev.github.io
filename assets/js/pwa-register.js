@@ -56,7 +56,7 @@
   window.addEventListener("online", checkConnection);
   window.addEventListener("offline", checkConnection);
   document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "visible") checkConnection();
+    if (document.visibilityState === "visible") checkConnection().catch(() => {});
   });
 
   let requestedActivation = false;
@@ -112,7 +112,7 @@
         }
       });
       navigator.serviceWorker.addEventListener("controllerchange", () => {
-        checkConnection();
+        checkConnection().catch(() => {});
         if (notice) { notice.remove(); notice = null; }
         if (requestedActivation) {
           requestedActivation = false;
