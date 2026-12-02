@@ -364,14 +364,14 @@ run "transition_origins_are_normalized_and_deduplicated" {
   variables {
     site_public_origin = "https://RODRI-OLIVEIRA-DEV.GITHUB.IO"
     site_additional_origins = [
-      "https://preview.example.com",
-      "https://PREVIEW.EXAMPLE.COM",
+      "https://rodrioliveira.com",
+      "https://RODRIOLIVEIRA.COM",
       "https://rodri-oliveira-dev.github.io",
     ]
   }
 
   assert {
-    condition     = jsonencode(local.site_allowed_origins) == jsonencode(["https://rodri-oliveira-dev.github.io", "https://preview.example.com"])
+    condition     = jsonencode(local.site_allowed_origins) == jsonencode(["https://rodri-oliveira-dev.github.io", "https://rodrioliveira.com"])
     error_message = "A lista efetiva deve normalizar caixa, ordenar adicionais e remover duplicatas."
   }
 
@@ -396,6 +396,26 @@ run "reject_unsafe_additional_origin" {
 
   variables {
     site_additional_origins = ["https://*.example.com"]
+  }
+
+  expect_failures = [var.site_additional_origins]
+}
+
+run "reject_unreviewed_primary_origin" {
+  command = plan
+
+  variables {
+    site_public_origin = "https://rodrioliveira.com.evil.test"
+  }
+
+  expect_failures = [var.site_public_origin]
+}
+
+run "reject_unreviewed_additional_origin" {
+  command = plan
+
+  variables {
+    site_additional_origins = ["https://www.rodrioliveira.com"]
   }
 
   expect_failures = [var.site_additional_origins]

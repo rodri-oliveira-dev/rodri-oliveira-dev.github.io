@@ -59,6 +59,23 @@ public sealed class PublicWebPushConfigurationFunctionTests
     }
 
     [Fact]
+    public async Task Cors_TransitionConfigEndpointAcceptsOnlyConfiguredOrigins()
+    {
+        var function = CreateFunction(new FixedProvider(new(false)),
+            allowedOriginsJson: "[\"https://rodri-oliveira-dev.github.io\",\"https://rodrioliveira.com\"]");
+        foreach (var origin in new[] { "https://rodri-oliveira-dev.github.io", "https://rodrioliveira.com" })
+        {
+            Assert.IsType<OkObjectResult>(await function.GetAsync(CreateRequest("GET", origin)));
+        }
+        Assert.IsType<OkObjectResult>(await function.GetAsync(CreateRequest("GET")));
+        foreach (var origin in new[] { "https://www.rodrioliveira.com", "https://rodrioliveira.com.evil.test" })
+        {
+            Assert.Equal(403, Assert.IsType<StatusCodeResult>(
+                await function.GetAsync(CreateRequest("GET", origin))).StatusCode);
+        }
+    }
+
+    [Fact]
     public void DisabledContract_OmitsAnyVapidProperty()
     {
         var json = JsonSerializer.Serialize(
@@ -70,9 +87,10 @@ public sealed class PublicWebPushConfigurationFunctionTests
 
     private static PublicWebPushConfigurationFunction CreateFunction(
         IPublicWebPushConfigurationProvider provider,
-        IApiConcurrencyLimiter? concurrency = null) => new(
+        IApiConcurrencyLimiter? concurrency = null,
+        string allowedOriginsJson = "[\"https://rodri-oliveira-dev.github.io\"]") => new(
         provider,
-        Options.Create(new PublicApiOptions { AllowedOriginsJson = "[\"https://rodri-oliveira-dev.github.io\"]" }),
+        Options.Create(new PublicApiOptions { AllowedOriginsJson = allowedOriginsJson }),
         concurrency ?? new FixedConcurrencyLimiter(true),
         new NoopLogger());
 

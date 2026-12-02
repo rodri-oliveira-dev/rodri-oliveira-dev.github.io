@@ -1,5 +1,4 @@
 using Microsoft.Extensions.Configuration;
-using System.Text.RegularExpressions;
 using Notifications.Functions.Publications;
 
 namespace Notifications.Functions.Push;
@@ -56,9 +55,8 @@ internal interface ICampaignCatalog
     bool TryGet(string campaignId, out CampaignDefinition? campaign);
 }
 
-internal sealed partial class ConfigurationCampaignCatalog : ICampaignCatalog
+internal sealed class ConfigurationCampaignCatalog : ICampaignCatalog
 {
-    private static readonly Uri PublishedOrigin = new("https://rodri-oliveira-dev.github.io/");
     private readonly IConfiguration _configuration;
 
     public ConfigurationCampaignCatalog(IConfiguration configuration)
@@ -75,15 +73,8 @@ internal sealed partial class ConfigurationCampaignCatalog : ICampaignCatalog
 
         if (string.IsNullOrWhiteSpace(title) || title.Length > 80 || title != title.Trim() || title.Any(char.IsControl) ||
             string.IsNullOrWhiteSpace(body) || body.Length > 160 || body != body.Trim() || body.Any(char.IsControl) ||
-            !Uri.TryCreate(url, UriKind.Absolute, out var target) ||
-            target.AbsoluteUri.Length > 512 ||
-            target.Scheme != Uri.UriSchemeHttps ||
-            !string.Equals(target.Host, PublishedOrigin.Host, StringComparison.OrdinalIgnoreCase) ||
-            !target.IsDefaultPort ||
-            !string.IsNullOrEmpty(target.UserInfo) ||
-            !string.IsNullOrEmpty(target.Query) ||
-            !string.IsNullOrEmpty(target.Fragment) ||
-            target.AbsolutePath != "/" && !CaseStudyPathPattern().IsMatch(target.AbsolutePath))
+            !PortfolioClickTargetPolicy.IsAllowed(url) ||
+            !Uri.TryCreate(url, UriKind.Absolute, out var target))
         {
             campaign = null;
             return false;
@@ -92,7 +83,4 @@ internal sealed partial class ConfigurationCampaignCatalog : ICampaignCatalog
         campaign = new(title, body, target.AbsoluteUri);
         return true;
     }
-
-    [GeneratedRegex("^/case-studies/[a-z0-9]+(?:-[a-z0-9]+)*/$", RegexOptions.CultureInvariant)]
-    private static partial Regex CaseStudyPathPattern();
 }

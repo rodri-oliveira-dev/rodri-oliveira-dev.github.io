@@ -14,6 +14,8 @@ Usar o CORS nativo de Azure Functions como única camada responsável pelos cabe
 
 O Environment `terraform-dev` fornece `SITE_PUBLIC_ORIGIN` e a lista JSON `SITE_ADDITIONAL_ORIGINS`. Terraform valida origens HTTPS exatas, normaliza caixa, ordena as adicionais e remove duplicatas. A lista resultante alimenta o CORS nativo e o app setting `Notifications__AllowedOriginsJson`. A aplicação valida a configuração na inicialização e continua rejeitando chamadas com `Origin` não autorizado, sem emitir cabeçalhos CORS. Sem `Origin`, preserva o contrato de chamadas diretas; revogação ainda exige capacidade e os demais controles permanecem. `OPTIONS` não invoca lógica de negócio. CORS não autentica, autoriza ou contém abuso.
 
+Para a transição da issue #202, a validação de Terraform e do runtime restringe as duas variables de origem aos hosts exatos `rodri-oliveira-dev.github.io` e `rodrioliveira.com`; o segundo só entra na lista efetiva quando o Environment for alterado em uma janela aprovada. URLs de clique de campanhas têm uma política separada: ambos os hosts podem ser lidos e validados, enquanto o produtor continua criando links para o legado antes do cutover. A identidade da campanha não incorpora esse link e campanhas persistidas não são reescritas. Esta preparação não muda as variables, o VAPID Subject, as chaves nem o comportamento das chamadas sem `Origin`.
+
 Alternativas avaliadas: manter o preflight no código da Function, que não recebe o preflight interceptado pelo host e repetiria cabeçalhos; criar middleware ASP.NET para CORS, que acrescentaria outra camada concorrente; configurar a allowlist manualmente no portal, que criaria drift e perderia o gate declarativo.
 
 ## Consequences

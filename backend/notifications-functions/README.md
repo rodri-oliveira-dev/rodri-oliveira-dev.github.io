@@ -51,7 +51,7 @@ A revogação substitui atomicamente o estado com ETag antes da tentativa de del
 ## API pública e antiabuso (#154)
 
 - JSON estrito, sem campos desconhecidos, corpo máximo de 8 KiB (512 bytes na revogação), profundidade limitada e respostas genéricas;
-- CORS apenas para `https://rodri-oliveira-dev.github.io`, sem credenciais; requisições sem `Origin` continuam possíveis porque CORS não é autenticação;
+- CORS efetivo atualmente apenas para `https://rodri-oliveira-dev.github.io`, sem credenciais; o contrato de transição permite configurar adicionalmente apenas `https://rodrioliveira.com` após aprovação operacional. Requisições sem `Origin` continuam possíveis porque CORS não é autenticação;
 - deadline de 10 segundos, concorrência local máxima de oito e escala Flex já limitada a duas instâncias;
 - rate limiting global aproximado no Cosmos, em janelas de 60 segundos e 16 shards determinísticos, com create/patch atômico, TTL e falha fechada. O limite por shard é quatro registros e oito revogações; não se afirma limite global exato;
 - logs da API usam apenas eventos fixos e nunca anexam exceções, request, endpoint, chaves, capacidades, IDs, headers ou IP. Azure Monitor permanece configurado em 30 dias, mas exceções de tabelas gerenciadas ainda exigem comprovação antes de produção.
@@ -83,6 +83,8 @@ Azure Queue oferece entrega *at least once*. O processor elimina IDs de inscriç
 `JsonArticleCatalogReader` lê exclusivamente os snapshots versionados dos catálogos LinkedIn/PT-BR, DEV/en e Hashnode/es-419 associados ao SHA publicado. A identidade `article_…` é SHA-256 Base64URL de versão do contrato, origem, idioma e URL canônica normalizada. Título, descrição, ordem, SEO, RSS e sitemap não fazem parte da identidade. A baseline preserva a união histórica das identidades, portanto exclusão e reaparecimento não recriam campanha. Na primeira execução, todos os artigos são registrados em modo seed e nenhum backlog é criado. A política de elegibilidade é um componente separado e aceita somente LinkedIn `pt-BR`; EN/ES nunca criam campanha ou estado de destinatário.
 
 A campanha usa `campaign_…` determinístico por artigo. O SHA da publicação efetiva, origem, idioma, URL canônica, cutoff de audiência, estado e timestamps ficam no documento. O destino do payload continua sendo a raiz segura do portfólio; a URL externa identifica o conteúdo, mas não amplia a allowlist do Service Worker.
+
+Para a migração da issue #202, os validadores de URLs de clique aceitam os hosts exatos legado e novo, apenas na raiz ou em um estudo de caso permitido. O produtor de campanhas continua emitindo a URL legada até a publicação coordenada do domínio novo; campanhas persistidas mantêm seu destino original. O ID da campanha deriva do ID do artigo, sem o host de clique. Inscrições não guardam a origem do site, então testes locais da matriz de transição usam rótulos sintéticos e não provam a origem de registros reais. O VAPID Subject e as chaves permanecem como estão.
 
 ### Modelo Cosmos DB
 

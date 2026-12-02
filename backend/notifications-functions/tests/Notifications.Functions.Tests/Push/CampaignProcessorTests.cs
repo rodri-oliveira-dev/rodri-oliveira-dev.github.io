@@ -169,6 +169,18 @@ public sealed class CampaignProcessorTests
     [Theory]
     [InlineData("https://rodri-oliveira-dev.github.io/", true)]
     [InlineData("https://rodri-oliveira-dev.github.io/case-studies/adr-guard/", true)]
+    [InlineData("https://rodrioliveira.com/", true)]
+    [InlineData("https://rodrioliveira.com/case-studies/adr-guard/", true)]
+    [InlineData("https://RODRIOLIVEIRA.COM/case-studies/adr-guard/", true)]
+    [InlineData("https://www.rodrioliveira.com/", false)]
+    [InlineData("https://rodrioliveira.com.evil.test/", false)]
+    [InlineData("https://rodrioliveira.com:443/", false)]
+    [InlineData("https://user@rodrioliveira.com/", false)]
+    [InlineData("http://rodrioliveira.com/", false)]
+    [InlineData("https://rodrioliveira.com/case-studies/../admin/", false)]
+    [InlineData("https://rodrioliveira.com/case-studies/adr-guard/?next=external", false)]
+    [InlineData("https://rodrioliveira.com/case-studies/adr-guard/#fragment", false)]
+    [InlineData("https://rodrioliveira.com/case-studies/café/", false)]
     [InlineData("https://rodri-oliveira-dev.github.io/case-studies/../admin/", false)]
     [InlineData("https://rodri-oliveira-dev.github.io/case-studies/adr-guard/?next=external", false)]
     [InlineData("https://rodri-oliveira-dev.github.io/en/case-studies/adr-guard/", false)]
@@ -188,13 +200,35 @@ public sealed class CampaignProcessorTests
         Assert.Equal(expected, catalog.TryGet("test", out _));
     }
 
+    [Theory]
+    [InlineData("legacy", "https://rodri-oliveira-dev.github.io/case-studies/adr-guard/")]
+    [InlineData("legacy", "https://rodrioliveira.com/case-studies/adr-guard/")]
+    [InlineData("destination", "https://rodrioliveira.com/case-studies/adr-guard/")]
+    [InlineData("destination", "https://rodri-oliveira-dev.github.io/case-studies/adr-guard/")]
+    public async Task ProcessAsync_SyntheticSubscriptionOriginDoesNotRewriteClickDestination(
+        string subscriptionOriginFixture, string destination)
+    {
+        // SubscriptionDocument has no site origin; the label identifies only a test fixture.
+        var subscription = CreateRecord(subscriptionOriginFixture);
+        var transport = new FakeTransport(PushDeliveryStatus.Succeeded);
+        var processor = CreateProcessor(new FakeRepository([subscription]), transport,
+            new CollectingLogger<CampaignProcessor>(),
+            catalog: new FakeCampaignCatalog(destination));
+
+        await processor.ProcessAsync(new("article-2026-11"), CancellationToken.None);
+
+        using var payload = JsonDocument.Parse(Assert.Single(transport.Deliveries).Payload);
+        Assert.Equal(destination, payload.RootElement.GetProperty("url").GetString());
+    }
+
     private static CampaignProcessor CreateProcessor(
         FakeRepository repository,
         FakeTransport transport,
         ILogger<CampaignProcessor> logger,
         TimeProvider? timeProvider = null,
-        ICampaignRepository? campaignRepository = null) => new(
-            new FakeCampaignCatalog(),
+        ICampaignRepository? campaignRepository = null,
+        ICampaignCatalog? catalog = null) => new(
+            catalog ?? new FakeCampaignCatalog(),
             campaignRepository ?? new CampaignRepository(new InMemoryCampaignDocumentStore()),
             repository,
             new FakeVapidKeyProvider(),
@@ -215,14 +249,14 @@ public sealed class CampaignProcessorTests
             "generation-test", created, created, "etag-test");
     }
 
-    private sealed class FakeCampaignCatalog : ICampaignCatalog
+    private sealed class FakeCampaignCatalog(string url = "https://rodri-oliveira-dev.github.io/case-studies/adr-guard/") : ICampaignCatalog
     {
         public bool TryGet(string campaignId, out CampaignDefinition? campaign)
         {
             campaign = new(
                 "Novo artigo",
                 "Há um novo artigo em português no portfólio.",
-                "https://rodri-oliveira-dev.github.io/case-studies/adr-guard/");
+                url);
             return true;
         }
     }

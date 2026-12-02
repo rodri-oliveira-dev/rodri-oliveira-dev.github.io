@@ -9,6 +9,7 @@ import argparse
 from pathlib import Path
 
 ORIGIN = re.compile(r"https://(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}\Z")
+TRANSITION_ORIGINS = frozenset({"https://rodri-oliveira-dev.github.io", "https://rodrioliveira.com"})
 
 
 def expected_origins() -> list[str]:
@@ -21,8 +22,8 @@ def expected_origins() -> list[str]:
     if not isinstance(additional, list) or any(not isinstance(item, str) for item in additional):
         raise ValueError("SITE_ADDITIONAL_ORIGINS must be a JSON string array")
     values = [primary, *additional]
-    if any(not ORIGIN.fullmatch(value.lower()) for value in values):
-        raise ValueError("Public origins must be exact HTTPS domain origins")
+    if any(not ORIGIN.fullmatch(value.lower()) or value.lower() not in TRANSITION_ORIGINS for value in values):
+        raise ValueError("Public origins must be exact reviewed transition origins")
     return list(dict.fromkeys([primary.lower(), *sorted(value.lower() for value in additional)]))
 
 
