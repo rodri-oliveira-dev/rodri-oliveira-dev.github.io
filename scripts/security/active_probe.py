@@ -1,0 +1,80 @@
+#!/usr/bin/env python3
+"""Business-route preflight inside the internal Docker network. Emits metadata only."""
+
+import base64
+import json
+import socket
+import sys
+import uuid
+import urllib.error
+import urllib.request
+
+BASE = "http://dast-stack:80"
+ORIGIN = "https://rodri-oliveira-dev.github.io"
+X = bytes.fromhex("6b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c296")
+Y = bytes.fromhex("4fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5")
+KEY = base64.urlsafe_b64encode(b"\x04" + X + Y).decode().rstrip("=")
+AUTH = base64.urlsafe_b64encode(b"0123456789abcdef").decode().rstrip("=")
+RECORDS = []
+OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+
+
+def call(method, path, expected, body=None, origin=ORIGIN):
+    headers = {"Origin": origin}
+    if body is not None:
+        headers["Content-Type"] = "application/json"
+    request = urllib.request.Request(BASE + path, method=method, headers=headers,
+                                     data=json.dumps(body).encode() if isinstance(body, dict) else body)
+    try:
+        response = OPENER.open(request, timeout=8)
+    except urllib.error.HTTPError as error:
+        response = error
+    with response:
+        status = response.status
+        data = response.read(8192)
+    RECORDS.append({"method": method, "path": path, "status": status, "phase": "preflight",
+                    "case": "allowed" if origin == ORIGIN else "denied"})
+    if status != expected:
+        raise RuntimeError(f"Unexpected status for {method} {path}: {status}, expected {expected}")
+    return json.loads(data) if data else {}
+
+
+def main():
+    # IP literal proves the network has no direct public egress regardless of DNS.
+    try:
+        socket.create_connection(("1.1.1.1", 443), timeout=2).close()
+    except OSError:
+        pass
+    else:
+        raise RuntimeError("Internal network has public egress")
+    call("GET", "/api/health", 200)
+    config = call("GET", "/api/web-push/config", 200)
+    if config.get("enabled") is not True or not config.get("vapidPublicKey"):
+        raise RuntimeError("Configuration handler did not exercise the enabled path")
+    payload = {"endpoint": "https://fcm.googleapis.com/fcm/send/dast-" + uuid.uuid4().hex,
+               "keys": {"p256Dh": KEY, "auth": AUTH}, "locale": "pt-BR", "purposeId": "new-articles-pt-br",
+               "consentVersion": "1.2.0", "privacyNoticeVersion": "1.2.0", "consentGranted": True,
+               "consentMethod": "explicit-button", "internationalTransferConsentGranted": True}
+    created = call("POST", "/api/subscriptions", 201, payload)
+    if not created.get("subscriptionId") or not created.get("cancellationCapability"):
+        raise RuntimeError("Registration did not reach persistence")
+    call("POST", "/api/subscriptions", 202, payload)
+    call("POST", "/api/subscriptions", 403, payload, "https://unauthorized.invalid")
+    call("POST", "/api/subscriptions", 400, {"unexpected": True})
+    call("DELETE", "/api/subscriptions", 400, {"unexpected": True})
+    call("DELETE", "/api/subscriptions", 202,
+         {"subscriptionId": created["subscriptionId"], "capability": created["cancellationCapability"]})
+    call("DELETE", "/api/subscriptions", 202,
+         {"subscriptionId": created["subscriptionId"], "capability": created["cancellationCapability"]})
+    call("POST", "/api/subscriptions", 201, payload)
+    call("POST", "/api/web-push/test", 401, {})
+    call("GET", "/api/web-push/test/synthetic", 401)
+    print(json.dumps({"egressBlocked": True, "businessHandlersReached": True, "requests": RECORDS}))
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except Exception as error:
+        print(json.dumps({"error": str(error), "requests": RECORDS}))
+        sys.exit(1)

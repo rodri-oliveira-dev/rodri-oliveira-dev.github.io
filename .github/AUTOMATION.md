@@ -394,6 +394,10 @@ Três workflows publicam feedback diretamente na conversa do PR:
 
 Os marcadores tornam os comentários idempotentes: novas execuções atualizam o comentário existente em vez de criar um novo comentário para cada commit.
 
+## OWASP ZAP DAST
+
+O [workflow independente](workflows/owasp-zap.yml) executa domingo às 05:00 UTC e manualmente na `main`. Os jobs de frontend e backend público são passivos e limitados a métodos e rotas explícitos; o active scan usa somente o host de Functions descartável em rede Docker interna. Não há gatilho por PR, push, deploy ou release. A seleção manual vazia e refs diferentes de `main` falham antes do checkout. Os relatórios sanitizados ficam em artifacts por 7 dias. Consulte o [runbook](../docs/security/owasp-zap.md) e a ADR 0028 Proposed.
+
 ## Princípios de segurança e manutenção
 
 Os workflows seguem algumas regras comuns:

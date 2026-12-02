@@ -1,0 +1,150 @@
+"""Offline orchestration checks: no Docker command is executed by these tests."""
+
+import contextlib
+import json
+import pathlib
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest import mock
+
+import zap_dast as dast
+
+
+def completed(args, stdout="", returncode=0):
+    return subprocess.CompletedProcess(args, returncode, stdout, "")
+
+
+class RunnerTests(unittest.TestCase):
+    def test_docker_cleanup_checks_containers_and_network(self):
+        commands = []
+        def success(args, **kwargs):
+            commands.append(args)
+            return completed(args)
+        with mock.patch.object(dast, "run", side_effect=success):
+            self.assertTrue(dast.docker_cleanup(["first", "second"], "synthetic-network"))
+        self.assertEqual([["docker", "rm", "-f", "second"], ["docker", "rm", "-f", "first"],
+                          ["docker", "network", "rm", "synthetic-network"]], commands)
+        def failure(args, **kwargs):
+            return subprocess.CompletedProcess(args, 1, "", "access denied")
+        with mock.patch.object(dast, "run", side_effect=failure):
+            self.assertFalse(dast.docker_cleanup(["first"], "synthetic-network"))
+
+    def test_cli_dispatch_preserves_selected_target_and_strict_mode(self):
+        cases = [
+            (["passive", "--target", "backend", "--out", "artifacts/dast-backend", "--sha", "sha", "--strict"],
+             "passive", ("backend", pathlib.Path("artifacts/dast-backend"), "sha", True)),
+            (["active", "--out", "artifacts/dast-active", "--sha", "sha"],
+             "active", (pathlib.Path("artifacts/dast-active"), "sha", False)),
+            (["consolidate", "--root", "artifacts", "--sha", "sha", "--selected", "frontend", "backend", "--strict"],
+             "consolidate", (pathlib.Path("artifacts"), ["frontend", "backend"], "sha", True)),
+        ]
+        for argv, operation, expected in cases:
+            with self.subTest(operation=operation), mock.patch.object(sys, "argv", ["zap_dast.py", *argv]), \
+                 mock.patch.object(dast, operation, return_value=7) as invoked:
+                self.assertEqual(7, dast.main())
+                invoked.assert_called_once_with(*expected)
+
+    def test_passive_requires_complete_probe_and_drained_zap_queue(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = pathlib.Path(temporary)
+            work, out = root / "work", root / "dast-backend"
+            work.mkdir()
+            (work / "zap-root-ca.pem").write_text("synthetic", encoding="utf-8")
+            (work / "raw-report.json").write_text('{"site":[{"alerts":[]}]}', encoding="utf-8")
+            (work / "raw-report.html").write_text("synthetic", encoding="utf-8")
+            origin = dast.backend_origin()
+            inventory = dast.backend_inventory()
+            records = [{"method": item["method"], "path": dast.urllib.parse.urlsplit(item["url"]).path,
+                        "status": 200 if item["method"] == "GET" else 204} for item in inventory]
+            observed = [{"method": item["method"], "path": item["path"], "status": item["status"]} for item in records]
+            calls = []
+            pending_count = 0
+            def fake_run(args, **kwargs):
+                calls.append(args)
+                if "/work/scripts/security/public_probe.py" in args:
+                    return completed(args, json.dumps({"records": records, "complete": True}))
+                if "/zap/wrk/zap_history.py" in args:
+                    return completed(args, json.dumps({"zapVersion": "2.17.0", "requests": observed}))
+                if "pending" in args:
+                    return completed(args, json.dumps({"recordsToScan": pending_count}))
+                return completed(args)
+            with mock.patch.object(dast, "DockerWork", return_value=contextlib.nullcontext(work)), \
+                 mock.patch.object(dast, "run", side_effect=fake_run):
+                self.assertEqual(0, dast.passive("backend", out, "synthetic-sha", False))
+                self.assertTrue((work / "probe-complete.signal").is_file())
+                self.assertEqual("PASS", json.loads((out / "manifest.json").read_text())["status"])
+                self.assertEqual(8, len(json.loads((out / "requests.json").read_text())))
+                self.assertFalse(any("-p" in command or "--publish" in command for command in calls))
+                pending_count = 1
+                (work / "probe-complete.signal").unlink()
+                self.assertEqual(1, dast.passive("backend", out, "synthetic-sha", False))
+                self.assertEqual("ERROR", json.loads((out / "manifest.json").read_text())["status"])
+                self.assertIn("queue did not drain", json.loads((out / "manifest.json").read_text())["error"])
+
+    def test_active_enforces_internal_network_and_records_scanner_registration(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = pathlib.Path(temporary)
+            work, out = root / "work", root / "dast-active"
+            work.mkdir()
+            (work / "raw-report.json").write_text('{"site":[{"alerts":[]}]}', encoding="utf-8")
+            (work / "raw-report.html").write_text("synthetic", encoding="utf-8")
+            preflight = [
+                {"method": "POST", "path": "/api/subscriptions", "status": 201, "phase": "preflight"},
+                {"method": "DELETE", "path": "/api/subscriptions", "status": 202, "phase": "preflight"},
+                {"method": "GET", "path": "/api/web-push/test/synthetic", "status": 401, "phase": "preflight"},
+            ]
+            scanned = [
+                {"method": "GET", "path": "/api/health", "status": 200},
+                {"method": "GET", "path": "/api/web-push/config", "status": 200},
+                {"method": "POST", "path": "/api/subscriptions", "status": 201},
+                {"method": "GET", "path": "/scanner-probe", "status": 404},
+            ]
+            network_internal = "true"
+            calls = []
+            def fake_run(args, **kwargs):
+                calls.append(args)
+                if args[:2] == ["dotnet", "publish"]:
+                    publish = pathlib.Path(args[args.index("-o") + 1])
+                    publish.mkdir(parents=True, exist_ok=True)
+                    (publish / "Notifications.DastHost.dll").touch()
+                if args[:3] == ["docker", "network", "inspect"]:
+                    return completed(args, network_internal)
+                if args[:3] == ["docker", "inspect", args[2]]:
+                    format_value = args[-1]
+                    if format_value == "{{json .NetworkSettings.Networks}}":
+                        return completed(args, json.dumps({args[2].replace("dast-stack", "dast-net"): {}}))
+                    if format_value == "{{.Id}}":
+                        return completed(args, "synthetic-container-id")
+                    if format_value == "{{.HostConfig.NetworkMode}}":
+                        return completed(args, "container:dast-stack-synthetic")
+                    if format_value == "{{json .NetworkSettings.Ports}}":
+                        return completed(args, "{}")
+                    if format_value == "{{.State.Running}}":
+                        return completed(args, "true")
+                if "/zap/wrk/active_probe.py" in args:
+                    return completed(args, json.dumps({"egressBlocked": True, "businessHandlersReached": True, "requests": preflight}))
+                if "/zap/wrk/zap_history.py" in args:
+                    return completed(args, json.dumps({"zapVersion": "2.17.0", "blockedExternalAttempts": 2, "requests": scanned}))
+                return completed(args)
+            # Network names are random, so pin them only inside this offline test.
+            with mock.patch.object(dast.secrets, "token_hex", return_value="synthetic"), \
+                 mock.patch.object(dast, "DockerWork", return_value=contextlib.nullcontext(work)), \
+                 mock.patch.object(dast, "run", side_effect=fake_run):
+                self.assertEqual(0, dast.active(out, "synthetic-sha", False))
+                manifest = json.loads((out / "manifest.json").read_text())
+                self.assertEqual("PASS", manifest["status"])
+                coverage = json.loads((out / "coverage.json").read_text())
+                self.assertTrue(coverage["scannerRegistration"])
+                self.assertTrue(coverage["businessRevocation"])
+                self.assertEqual(2, coverage["blockedExternalAttempts"])
+                self.assertIn(["docker", "network", "create", "--internal", "--driver", "bridge", "dast-net-synthetic"], calls)
+                self.assertFalse(any("--publish" in command or "-p" in command for command in calls))
+                network_internal = "false"
+                self.assertEqual(1, dast.active(out, "synthetic-sha", False))
+                self.assertIn("not internal", json.loads((out / "manifest.json").read_text())["error"])
+
+
+if __name__ == "__main__":
+    unittest.main()
