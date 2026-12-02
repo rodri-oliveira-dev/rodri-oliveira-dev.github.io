@@ -23,3 +23,7 @@ O ciclo de vida do Service Worker deve continuar explícito: mudanças nele ou n
 O site mantém suas URLs públicas e o comportamento normal em navegadores sem suporte a PWA. Em navegadores compatíveis, a instalação e o cache oferecem conveniência e alguma resiliência à falta de conexão.
 
 O armazenamento local pode ser removido a qualquer momento, e a primeira visita continua exigindo rede. A política de cache requer testes para evitar versões incompatíveis de scripts e páginas. Notificações push não fazem parte desta decisão: dependem de permissão específica do visitante e de infraestrutura de envio, discutidas nas ADRs 0004 e 0007.
+
+### Evolução proposta em 02/12/2026
+
+A [ADR 0029](0029-propor-integridade-e-leitura-offline-do-pwa.md) registra a proposta de revisão determinística, instalação verificada, atualização assistida, limites de cache e leitura offline explícita. Este adendo preserva o contexto histórico da versão manual descrita acima; a nova decisão permanece `Proposed` até aprovação humana.
