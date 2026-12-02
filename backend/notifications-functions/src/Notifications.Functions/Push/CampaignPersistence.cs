@@ -416,7 +416,7 @@ internal sealed class CampaignRepository : ICampaignRepository
             campaign.PublicationSequence <= 0 ||
             campaign.AudienceCutoffUtc.Offset != TimeSpan.Zero ||
             !IsBoundedText(campaign.Title, 80) || !IsBoundedText(campaign.Body, 160) ||
-            !IsSafePortfolioTarget(campaign.Url) ||
+            !PortfolioClickTargetPolicy.IsAllowed(campaign.Url) ||
             !Uri.TryCreate(campaign.CanonicalArticleUrl, UriKind.Absolute, out var canonical) ||
             canonical.Scheme != Uri.UriSchemeHttps ||
             !string.Equals(canonical.Host, "www.linkedin.com", StringComparison.OrdinalIgnoreCase))
@@ -428,17 +428,6 @@ internal sealed class CampaignRepository : ICampaignRepository
     private static bool IsBoundedText(string value, int maximumLength) =>
         !string.IsNullOrWhiteSpace(value) && value == value.Trim() &&
         value.Length <= maximumLength && !value.Any(char.IsControl);
-
-    private static bool IsSafePortfolioTarget(string value) =>
-        Uri.TryCreate(value, UriKind.Absolute, out var target) &&
-        target.Scheme == Uri.UriSchemeHttps && target.IsDefaultPort &&
-        string.Equals(target.Host, "rodri-oliveira-dev.github.io", StringComparison.OrdinalIgnoreCase) &&
-        string.IsNullOrEmpty(target.UserInfo) && string.IsNullOrEmpty(target.Query) &&
-        string.IsNullOrEmpty(target.Fragment) &&
-        (target.AbsolutePath == "/" ||
-         target.AbsolutePath.StartsWith("/case-studies/", StringComparison.Ordinal) &&
-         target.AbsolutePath.EndsWith("/", StringComparison.Ordinal) &&
-         !target.AbsolutePath.Contains("..", StringComparison.Ordinal));
 }
 
 internal sealed class CampaignDocument

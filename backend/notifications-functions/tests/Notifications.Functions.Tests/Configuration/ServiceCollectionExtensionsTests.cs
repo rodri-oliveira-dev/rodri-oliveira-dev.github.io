@@ -98,6 +98,10 @@ public sealed class ServiceCollectionExtensionsTests
     [InlineData("[\"https://user@example.com\"]")]
     [InlineData("[\"https://example.com\",\"https://example.com\"]")]
     [InlineData("[\"https://example.com\\n\"]")]
+    [InlineData("[\"https://rodrioliveira.com.evil.test\"]")]
+    [InlineData("[\"https://www.rodrioliveira.com\"]")]
+    [InlineData("[\"https://rodrioliveira.com:443\"]")]
+    [InlineData("[\"https://preview.example.com\"]")]
     public void PublicOrigins_RejectMissingOrUnsafeConfiguration(string json)
     {
         var configuration = new ConfigurationBuilder()
@@ -116,13 +120,15 @@ public sealed class ServiceCollectionExtensionsTests
         var configuration = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>
             {
-                ["Notifications:AllowedOriginsJson"] = "[\"https://rodri-oliveira-dev.github.io\",\"https://preview.example.com\"]"
+                ["Notifications:AllowedOriginsJson"] = "[\"https://rodri-oliveira-dev.github.io\",\"https://rodrioliveira.com\"]"
             })
             .Build();
         var services = new ServiceCollection();
         services.AddNotificationsBackend(configuration);
         using var provider = services.BuildServiceProvider();
 
-        Assert.Equal(2, provider.GetRequiredService<IOptions<PublicApiOptions>>().Value.GetAllowedOrigins().Count);
+        Assert.Equal(
+            ["https://rodri-oliveira-dev.github.io", "https://rodrioliveira.com"],
+            provider.GetRequiredService<IOptions<PublicApiOptions>>().Value.GetAllowedOrigins());
     }
 }

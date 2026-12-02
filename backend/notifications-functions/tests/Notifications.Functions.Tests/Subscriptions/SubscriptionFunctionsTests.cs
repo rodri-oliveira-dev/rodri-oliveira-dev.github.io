@@ -57,6 +57,27 @@ public sealed class SubscriptionFunctionsTests
     }
 
     [Fact]
+    public async Task Cors_TransitionAcceptsBothExactOriginsAndPreservesDirectClients()
+    {
+        var repository = new FakeRepository();
+        var function = CreateFunction(repository,
+            allowedOriginsJson: "[\"https://rodri-oliveira-dev.github.io\",\"https://rodrioliveira.com\"]");
+        foreach (var origin in new[] { "https://rodri-oliveira-dev.github.io", "https://rodrioliveira.com" })
+        {
+            Assert.Equal(201, Assert.IsType<ObjectResult>(
+                await function.RegisterAsync(CreateRequest(ValidJson(), origin: origin))).StatusCode);
+        }
+        foreach (var origin in new[] { "https://www.rodrioliveira.com", "https://rodrioliveira.com.evil.test", "http://rodrioliveira.com" })
+        {
+            Assert.Equal(403, Assert.IsType<StatusCodeResult>(
+                await function.RegisterAsync(CreateRequest(ValidJson(), origin: origin))).StatusCode);
+        }
+        Assert.Equal(201, Assert.IsType<ObjectResult>(
+            await function.RegisterAsync(CreateRequest(ValidJson()))).StatusCode);
+        Assert.Equal(3, repository.RegisterCalls);
+    }
+
+    [Fact]
     public void Routes_DelegatePreflightToTheNativeHost()
     {
         var routes = typeof(SubscriptionFunctions).GetMethods()
@@ -147,11 +168,12 @@ public sealed class SubscriptionFunctionsTests
     private static SubscriptionFunctions CreateFunction(
         FakeRepository repository,
         IAbuseProtection? abuse = null,
-        ILogger<SubscriptionFunctions>? logger = null) => new(
+        ILogger<SubscriptionFunctions>? logger = null,
+        string allowedOriginsJson = "[\"https://rodri-oliveira-dev.github.io\"]") => new(
             repository,
             abuse ?? new FakeAbuseProtection(true),
             new FixedTimeProvider(Now),
-            Options.Create(new PublicApiOptions { AllowedOriginsJson = "[\"https://rodri-oliveira-dev.github.io\"]" }),
+            Options.Create(new PublicApiOptions { AllowedOriginsJson = allowedOriginsJson }),
             new FakeConcurrencyLimiter(),
             logger ?? new CollectingLogger<SubscriptionFunctions>());
 

@@ -14,18 +14,27 @@ SPEC = importlib.util.spec_from_file_location("verify_function_cors", Path(__fil
 VERIFY = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(VERIFY)
 ORIGIN = "https://rodri-oliveira-dev.github.io"
+DESTINATION = "https://rodrioliveira.com"
 
 
 class PublicOriginTests(unittest.TestCase):
     def test_normalizes_and_removes_duplicates(self):
         with patch.dict(os.environ, {"SITE_PUBLIC_ORIGIN": ORIGIN.upper(),
-                                     "SITE_ADDITIONAL_ORIGINS": json.dumps(["https://Z.example.com", ORIGIN, "https://z.example.com"])}):
-            self.assertEqual([ORIGIN, "https://z.example.com"], web_push_origins.expected_origins())
+                                     "SITE_ADDITIONAL_ORIGINS": json.dumps([DESTINATION.upper(), ORIGIN, DESTINATION])}):
+            self.assertEqual([ORIGIN, DESTINATION], web_push_origins.expected_origins())
+
+    def test_new_primary_can_keep_legacy_as_explicit_additional_origin(self):
+        with patch.dict(os.environ, {"SITE_PUBLIC_ORIGIN": DESTINATION,
+                                     "SITE_ADDITIONAL_ORIGINS": json.dumps([ORIGIN])}):
+            self.assertEqual([DESTINATION, ORIGIN], web_push_origins.expected_origins())
 
     def test_rejects_missing_and_unsafe_values(self):
         for primary, additional in (("", "[]"), (ORIGIN, ""), ("http://example.com", "[]"),
                                     ("https://user@example.com", "[]"), (ORIGIN, '["https://*.example.com"]'),
-                                    (ORIGIN, '["https://example.com/path"]'), (ORIGIN, '["https://example.com:443"]')):
+                                    (ORIGIN, '["https://example.com/path"]'), (ORIGIN, '["https://example.com:443"]'),
+                                    ("https://rodrioliveira.com.evil.test", "[]"),
+                                    (ORIGIN, '["https://www.rodrioliveira.com"]'),
+                                    (ORIGIN, '["https://preview.example.com"]')):
             with self.subTest(primary=primary, additional=additional):
                 with patch.dict(os.environ, {"SITE_PUBLIC_ORIGIN": primary, "SITE_ADDITIONAL_ORIGINS": additional}):
                     with self.assertRaises(ValueError):

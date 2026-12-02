@@ -86,6 +86,47 @@ public sealed class CampaignPersistenceTests
     }
 
     [Fact]
+    public async Task PersistedLegacyCampaignKeepsItsUrlWhenTheSameArticleIsReplayedWithNewDestination()
+    {
+        var store = new InMemoryCampaignDocumentStore();
+        var repository = new CampaignRepository(store);
+        var legacy = CreateCampaign();
+        Assert.Equal(CampaignWriteStatus.Created,
+            (await repository.CreateAsync(legacy, CancellationToken.None)).Status);
+
+        var destination = legacy with { Url = "https://rodrioliveira.com/" };
+        Assert.Equal(CampaignWriteStatus.Duplicate,
+            (await repository.CreateAsync(destination, CancellationToken.None)).Status);
+        Assert.Equal(legacy.Url,
+            (await repository.GetAsync(legacy.CampaignId, CancellationToken.None))!.Definition.Url);
+        Assert.Single(store.Campaigns);
+    }
+
+    [Theory]
+    [InlineData("https://rodrioliveira.com/", true)]
+    [InlineData("https://rodrioliveira.com/case-studies/adr-guard/", true)]
+    [InlineData("https://RODRIOLIVEIRA.COM/case-studies/adr-guard/", true)]
+    [InlineData("https://www.rodrioliveira.com/", false)]
+    [InlineData("https://rodrioliveira.com.evil.test/", false)]
+    [InlineData("https://rodrioliveira.com:443/", false)]
+    [InlineData("https://rodrioliveira.com/case-studies/../admin/", false)]
+    public async Task CampaignRepository_ValidatesTransitionDestinationBeforePersisting(string url, bool allowed)
+    {
+        var repository = new CampaignRepository(new InMemoryCampaignDocumentStore());
+        var campaign = CreateCampaign() with { Url = url };
+        if (allowed)
+        {
+            Assert.Equal(CampaignWriteStatus.Created,
+                (await repository.CreateAsync(campaign, CancellationToken.None)).Status);
+        }
+        else
+        {
+            await Assert.ThrowsAsync<ArgumentException>(() =>
+                repository.CreateAsync(campaign, CancellationToken.None));
+        }
+    }
+
+    [Fact]
     public async Task DeliveryDocumentContainsNoEndpointKeysOrCapabilities()
     {
         var (repository, store, campaign) = await CreateRepositoryAsync();

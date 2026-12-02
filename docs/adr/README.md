@@ -27,7 +27,7 @@ Este diretório registra escolhas que alteram responsabilidades, infraestrutura 
 | [0021](0021-publicar-contratos-estaticos-agent-readiness.md) | Publicar contratos estáticos de Agent Readiness | Accepted |
 | [0022](0022-consolidar-privacidade-web-push-antes-do-piloto.md) | Consolidar a privacidade Web Push e abrir em duas janelas sem piloto independente | Accepted |
 | [0023](0023-isolar-teste-manual-web-push.md) | Isolar o teste manual de Web Push do fluxo editorial | Proposed |
-| [0024](0024-gerenciar-cors-nativo-e-origem-publica.md) | Gerenciar CORS nativo e parametrizar a origem pública | Proposed |
+| [0024](0024-gerenciar-cors-nativo-e-origem-publica.md) | Gerenciar CORS nativo e restringir origens na transição de domínio | Proposed |
 | [0025](0025-harmonizar-releases-e-autorizacao-operacional.md) | Harmonizar releases e autorização operacional persistente | Accepted |
 | [0026](0026-reconciliar-publicacao-editorial-com-site-only.md) | Reconciliar publicação editorial com Site Only | Proposed |
 | [0027](0027-classificar-informacoes-do-repositorio-publico.md) | Classificar informações do repositório público | Proposed |

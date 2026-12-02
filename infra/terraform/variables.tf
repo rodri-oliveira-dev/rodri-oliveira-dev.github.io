@@ -90,8 +90,8 @@ variable "site_public_origin" {
   nullable    = false
 
   validation {
-    condition     = can(regex("^https://(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}\\z", lower(var.site_public_origin)))
-    error_message = "site_public_origin deve ser uma origem HTTPS de domínio exata, sem porta, caminho, credenciais, query ou fragment."
+    condition     = contains(["https://rodri-oliveira-dev.github.io", "https://rodrioliveira.com"], lower(var.site_public_origin))
+    error_message = "site_public_origin deve ser a origem HTTPS legada ou o novo apex exato."
   }
 }
 
@@ -104,9 +104,9 @@ variable "site_additional_origins" {
   validation {
     condition = alltrue([
       for origin in var.site_additional_origins :
-      can(regex("^https://(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}\\z", lower(origin)))
+      contains(["https://rodri-oliveira-dev.github.io", "https://rodrioliveira.com"], lower(origin))
     ])
-    error_message = "Cada origem adicional deve ser um domínio HTTPS exato, sem wildcard, porta, caminho, credenciais, query ou fragment."
+    error_message = "Cada origem adicional deve ser a origem HTTPS legada ou o novo apex exato."
   }
 }
 

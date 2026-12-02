@@ -65,7 +65,7 @@ class WebPushSmokeTests(unittest.TestCase):
         self.assertEqual("DELETE", options[1].args[2]["Access-Control-Request-Method"])
 
     def test_transitional_origin_is_checked_too(self):
-        second = "https://preview.example.com"
+        second = "https://rodrioliveira.com"
         samples = [fixtures(True)[0], *fixtures(True)[1:4],
                    response(200, json.dumps({"enabled": True, "vapidPublicKey": PUBLIC_KEY}).encode(), allowed(second)),
                    response(204, headers=allowed(second, "POST")),

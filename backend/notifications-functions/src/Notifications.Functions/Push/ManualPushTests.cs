@@ -3,7 +3,6 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using System.Text.RegularExpressions;
 using Azure.Storage.Queues;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -176,7 +175,7 @@ internal sealed class ManualPushTestService(
 
     public async Task<(bool Accepted, string? CorrelationId)> AcceptAsync(string title, string body, string url, string subscriptionId, string idempotencyKey, CancellationToken cancellationToken)
     {
-        if (!_options.ManualTestEnabled || !ValidText(title, 80) || !ValidText(body, 160) || !ValidUrl(url) ||
+        if (!_options.ManualTestEnabled || !ValidText(title, 80) || !ValidText(body, 160) || !PortfolioClickTargetPolicy.IsAllowed(url) ||
             !WebPushSubscriptionValidator.IsValidSubscriptionId(subscriptionId) || !ValidIdempotencyKey(idempotencyKey)) return (false, null);
         var payloadProbe = JsonSerializer.Serialize(new { version = 1, title, body, url, lang = "pt-BR", expiresAtUtc = DateTimeOffset.MaxValue, kind = "manual-test" });
         if (Encoding.UTF8.GetByteCount(payloadProbe) > 4096) return (false, null);
@@ -213,10 +212,6 @@ internal sealed class ManualPushTestService(
 
     private static bool ValidText(string value, int limit) => !string.IsNullOrWhiteSpace(value) && value == value.Trim() && value.Length <= limit && !value.Any(char.IsControl);
     private static bool ValidIdempotencyKey(string value) => value.Length is >= 8 and <= 128 && value.All(character => char.IsAsciiLetterOrDigit(character) || character is '-' or '_' or '.');
-    private static bool ValidUrl(string value) => Uri.TryCreate(value, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps &&
-        string.Equals(uri.Host, "rodri-oliveira-dev.github.io", StringComparison.OrdinalIgnoreCase) && uri.IsDefaultPort &&
-        string.IsNullOrEmpty(uri.UserInfo) && string.IsNullOrEmpty(uri.Query) && string.IsNullOrEmpty(uri.Fragment) && value.Length <= 512 &&
-        (uri.AbsolutePath == "/" || Regex.IsMatch(uri.AbsolutePath, "^/case-studies/[a-z0-9]+(?:-[a-z0-9]+)*/$", RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(50)));
 }
 
 public sealed class ManualPushTestFunction(

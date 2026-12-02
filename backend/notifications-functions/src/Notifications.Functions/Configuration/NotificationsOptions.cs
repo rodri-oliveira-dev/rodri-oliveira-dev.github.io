@@ -91,7 +91,8 @@ public sealed partial class PublicApiOptions : IValidatableObject
         {
             var origins = JsonSerializer.Deserialize<string[]>(json);
             if (origins is null || origins.Length == 0 || origins.Any(origin =>
-                origin is null || !ExactOrigin().IsMatch(origin)) ||
+                origin is null || !ExactOrigin().IsMatch(origin) ||
+                origin is not ("https://rodri-oliveira-dev.github.io" or "https://rodrioliveira.com")) ||
                 origins.Distinct(StringComparer.Ordinal).Count() != origins.Length)
             {
                 throw new ArgumentException("Invalid allowed origins.", nameof(json));
