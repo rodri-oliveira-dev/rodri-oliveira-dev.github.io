@@ -4,9 +4,9 @@ Status: implementação pública preparada nas issues #158, #159 e #247, sob con
 
 ## Limite operacional
 
-`assets/js/web-push-config.mjs` mantém `enabled: false` como base fail-closed e contém apenas o host público, o consentimento aprovado `1.1.0` e a URL do aviso. Na página `/notificacoes/`, o bootstrap consulta o contrato público mínimo. Somente uma resposta válida com `enabled: true` e chave VAPID válida libera o ciclo; falha de comunicação, resposta inválida ou `enabled: false` não consulta `Notification`, `PushManager`, Service Worker ou IndexedDB, não solicita permissão e não mostra ativação. As homes PT-BR, EN e ES expõem apenas links para gerenciamento e não carregam os módulos Web Push.
+`assets/js/web-push-config.mjs` mantém `enabled: false` como base fail-closed e contém apenas o endpoint público, o consentimento aprovado `1.2.0` e a URL do aviso. O aviso usa a origem da página apenas quando ela é um dos dois hosts exatos revisados; outras origens recaem no aviso legado. Na página `/notificacoes/`, o bootstrap consulta o contrato público mínimo. Somente uma resposta válida com `enabled: true` e chave VAPID válida libera o ciclo; falha de comunicação, resposta inválida ou `enabled: false` não consulta `Notification`, `PushManager`, Service Worker ou IndexedDB, não solicita permissão e não mostra ativação. As homes PT-BR, EN e ES expõem apenas links para gerenciamento e não carregam os módulos Web Push.
 
-O consentimento `1.1.0` é a versão pública aprovada e permanece sincronizado entre frontend, backend, fixtures, aviso e testes. A configuração remota e os kill switches continuam sendo fontes de autorização operacional; nenhuma decisão da interface os substitui.
+O consentimento `1.2.0` é a versão pública aprovada e permanece sincronizado entre frontend, backend, fixtures, aviso e testes. A configuração remota e os kill switches continuam sendo fontes de autorização operacional; nenhuma decisão da interface os substitui. Instalação, permissão e inscrição não atravessam origens: uma nova inscrição exige escolha voluntária no novo endereço, enquanto cancelamento e recuperação da antiga continuam associados ao legado. A [matriz de homologação](pwa-origin-transition-runbook.md) separa simulação de testes reais autorizados.
 
 ## Responsabilidades
 
