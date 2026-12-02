@@ -1,6 +1,6 @@
 # Evidências de validação — issue #271
 
-Baseline: `46258e1f70570f6aca656fc9c5f834975db3b38d` (main de 02/12/2026 UTC). Esta matriz descreve testes locais do candidato; CI, revisão humana e dispositivos físicos exigem evidências separadas no PR. O artefato Pages é montado por allowlist e validado com a mesma política do checkout.
+Baseline: `46258e1f70570f6aca656fc9c5f834975db3b38d` (main de 02/12/2026 UTC). A matriz a seguir registra os testes locais do candidato e seu estado original; a seção de consolidação ao final registra os resultados posteriores de CI, publicação e validação humana. O artefato Pages é montado por allowlist e validado com a mesma política do checkout.
 
 ## Cobertura e armazenamento
 
@@ -42,3 +42,19 @@ As nove rotas trilíngues de home, currículo e serviços, as duas páginas Web 
 Em iOS Safari e Android Chrome, criar um perfil/instalação limpa, abrir apenas a home online, esperar ativação e precache, desligar Wi-Fi **e** dados celulares, abrir diretamente as outras oito rotas trilíngues inéditas e alternar idioma/tema. Salvar um estudo com imagem online, testar offline, remover e repetir após atualização e rollback controlados. Conferir conectividade, PDF, links externos, foco, contraste, leitor de tela e larguras 320, 360, 390, 768, 1024 e 1440 px; reconectar e confirmar conteúdo atualizado. Registrar dispositivo, sistema, navegador, versão, data e resultado. WebKit automatizado não equivale ao Safari em iPhone/iPad.
 
 Referências de orientação consultadas em 02/12/2026: [Modern Web Guidance — guias](https://developer.chrome.com/docs/modern-web-guidance/guides), revisão `9eb7c2884b645e85d6da1731fcaa96f5146f01a6`; [web.dev — caching](https://web.dev/learn/pwa/caching); [Chrome Developers — estratégias de cache](https://developer.chrome.com/docs/workbox/caching-strategies-overview). Nenhuma ferramenta externa foi instalada como dependência de produção.
+
+
+## Consolidação de encerramento (02/12/2026)
+
+A implementação foi integrada pelo [PR #274](https://github.com/rodri-oliveira-dev/rodri-oliveira-dev.github.io/pull/274), commit `573fcee083208f437eb3bd68dc6d36579dce29fb`. Os checks aplicáveis do candidato foram registrados como aprovados no PR, incluindo Chromium, Firefox, WebKit, validação de site, SEO, acessibilidade, Lighthouse, Sonar, segurança de workflows, ADR Guard e regressões de Web Push. O merge não equivale ao aceite arquitetural, formalizado neste ajuste documental.
+
+| Evidência complementar | Resultado e limite |
+| --- | --- |
+| Publicação Pages | Deploy e smoke público aprovados na execução registrada na issue. |
+| Revisão publicada | Identificador `sha256-a9a5926f983bea4e` confirmado pelo responsável via consulta HTTP ao worker público; não houve comparação integral dos bytes. |
+| Dispositivos físicos | iOS e Android confirmados pelo responsável; versões e resultados individualizados não foram fornecidos. Não se infere execução de cada cenário do roteiro acima. |
+| CA09: Cache Storage | Playwright Chromium, rejeição `SecurityError` injetada antes dos scripts no contexto de página; seis rotas aprovadas (`/`, `/curriculo/`, `/servicos/`, `/en/`, `/es/`, `/case-studies/adr-guard/`). HTTP 200, título principal visível, remoção de `.pwa-reading` e ausência de `pageerror`. Não cobre bloqueio nativo no navegador nem o contexto de execução do worker. |
+| Full Release | Aceite final informado pelo responsável; a execução anteriormente observada tinha falha em etapa pós-release. Sem novo ID ou logs para afirmar sucesso integral independente. |
+| CA10: governança | Aceite humano da ADR 0029 e reconciliação da ADR 0002 formalizados neste PR; ADR Guard e revisão do ajuste documental devem passar antes do merge. |
+
+O responsável solicitou a conclusão da [issue #271](https://github.com/rodri-oliveira-dev/rodri-oliveira-dev.github.io/issues/271) após formalizar a última pendência documental, aceitando as limitações de evidência registradas acima. CA01–CA08 têm evidência técnica no PR de implementação; CA09 e CA10 são tratados com as evidências e aceites complementares, sem declarar cenários não executados como aprovados. O encerramento da issue não altera a conclusão de execuções históricas nem dispensa acompanhamento operacional independente do Web Push. Nenhum novo deploy ou mudança de código é necessário para este ajuste.
