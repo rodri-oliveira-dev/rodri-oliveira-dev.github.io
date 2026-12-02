@@ -27,7 +27,7 @@ A allowlist inicial está vazia em [`owasp-zap-accepted-alerts.json`](../../scri
 ## Execução e diagnóstico
 
 1. Na `main`, abra **Actions → OWASP ZAP → Run workflow**. Selecione os alvos e opcionalmente `fail_on_alerts`. `active_scan` só ataca a pilha descartável.
-2. Sem rede pública: `python3 -m unittest discover -s scripts/security -p 'test_zap_dast.py'`.
+2. Sem rede pública: `python3 -m unittest discover -s scripts/security -p 'test_zap_*.py'`. O job **Product tests and coverage** gera Cobertura XML com `coverage.py` fixado por versão e SHA-256, exige 80% de cobertura total nos scripts DAST e entrega o relatório ao SonarQube no mesmo workflow. Os arquivos de teste são classificados como testes no Sonar, sem ampliar artificialmente a cobertura de produção.
 3. Para preparar o host, `dotnet restore backend/notifications-functions/tests/Notifications.DastHost/Notifications.DastHost.csproj --locked-mode` pode acessar o NuGet se o cache local estiver vazio.
 4. Para o smoke local efêmero: `python3 scripts/security/zap_dast.py active --out <diretório-temporário> --sha local-check`. Revise somente artifacts sanitizados. Nunca passe uma URL pública ao subcomando ativo; ele não aceita argumento de URL.
 

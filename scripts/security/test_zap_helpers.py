@@ -1,0 +1,131 @@
+"""Offline checks for the programs copied into the isolated scan containers."""
+
+import contextlib
+import io
+import json
+import pathlib
+import unittest
+import urllib.error
+from unittest import mock
+
+import active_probe
+import public_probe
+import zap_control
+import zap_history
+
+
+class HelperTests(unittest.TestCase):
+    def test_public_probe_accounts_for_every_request_and_fails_closed(self):
+        inventory = [{"method": "GET", "url": public_probe.FRONTEND_ORIGIN + "/", "headers": {}}]
+        with mock.patch.object(public_probe, "frontend_inventory", return_value=inventory), \
+             mock.patch.object(public_probe, "guarded_fetch", return_value={"method": "GET", "path": "/", "status": 200}) as fetch, \
+             mock.patch("sys.argv", ["public_probe.py", "frontend"]), contextlib.redirect_stdout(io.StringIO()) as output:
+            self.assertEqual(0, public_probe.main())
+        self.assertTrue(json.loads(output.getvalue())["complete"])
+        fetch.assert_called_once_with(inventory[0], public_probe.FRONTEND_ORIGIN, "http://dast-zap:8080", "frontend", 0)
+        with mock.patch.object(public_probe, "backend_inventory", return_value=inventory), \
+             mock.patch.object(public_probe, "backend_origin", return_value="https://backend.example"), \
+             mock.patch.object(public_probe, "guarded_fetch", side_effect=RuntimeError("synthetic failure")), \
+             mock.patch("sys.argv", ["public_probe.py", "backend"]), contextlib.redirect_stdout(io.StringIO()) as output:
+            self.assertEqual(1, public_probe.main())
+        self.assertEqual({"records": [], "complete": False}, json.loads(output.getvalue()))
+
+    def test_zap_control_requires_api_success_and_valid_certificate(self):
+        response = mock.MagicMock()
+        response.__enter__.return_value = io.BytesIO(b'{"version":"2.17.0"}')
+        opener = mock.MagicMock()
+        opener.open.return_value = response
+        with mock.patch.object(zap_control.urllib.request, "build_opener", return_value=opener), \
+             contextlib.redirect_stdout(io.StringIO()) as output:
+            zap_control.main("version")
+        self.assertEqual("2.17.0", json.loads(output.getvalue())["version"])
+        response.__enter__.return_value = io.BytesIO(b'{"code":"bad","message":"bad"}')
+        with mock.patch.object(zap_control.urllib.request, "build_opener", return_value=opener):
+            with self.assertRaisesRegex(RuntimeError, "control failed"):
+                zap_control.main("pending")
+        response.__enter__.return_value = io.BytesIO(b"wrong certificate")
+        with mock.patch.object(zap_control.urllib.request, "build_opener", return_value=opener):
+            with self.assertRaisesRegex(RuntimeError, "certificate is missing"):
+                zap_control.main("rootcert")
+        response.__enter__.return_value = io.BytesIO(b"-----BEGIN CERTIFICATE-----\nsynthetic\n")
+        with mock.patch.object(zap_control.urllib.request, "build_opener", return_value=opener), \
+             mock.patch.object(pathlib.Path, "write_bytes") as write:
+            zap_control.main("rootcert")
+        write.assert_called_once()
+        self.assertEqual(b"-----BEGIN CERTIFICATE-----\nsynthetic\n", write.call_args.args[0])
+
+    def test_history_extracts_only_safe_metadata_and_counts_blocked_attempts(self):
+        def message(method, url, status, host=None):
+            target = url if host is None else url.split(host, 1)[-1]
+            header = f"{method} {target} HTTP/1.1\r\n"
+            if host:
+                header += f"Host: {host}\r\n"
+            return {"requestHeader": header, "responseHeader": f"HTTP/1.1 {status} synthetic\r\n" if status else ""}
+        origin = "http://dast-stack:80"
+        messages = [message("POST", origin + "/api/subscriptions?secret=synthetic", 201),
+                    message("GET", "http://external.invalid/", 0)]
+        def api(path):
+            return {"messages": messages} if "messages" in path else {"version": "2.17.0"}
+        with mock.patch.object(zap_history, "api", side_effect=api), contextlib.redirect_stdout(io.StringIO()) as output:
+            zap_history.main(origin, "active")
+        result = json.loads(output.getvalue())
+        self.assertEqual(1, result["blockedExternalAttempts"])
+        self.assertEqual([{"method": "POST", "path": "/api/subscriptions", "status": 201}], result["requests"])
+        forbidden = (
+            ([message("POST", "https://site.example/", 200)], "frontend"),
+            ([message("GET", "https://site.example/api/subscriptions", 200)], "backend"),
+            ([message("GET", origin + "/api/web-push/test", 401)], "active"),
+            ([message("GET", "http://external.invalid/", 200)], "active"),
+            ([{"requestHeader": "broken", "responseHeader": ""}], "active"),
+        )
+        for entries, mode in forbidden:
+            with self.subTest(mode=mode, entries=entries), \
+                 mock.patch.object(zap_history, "api", return_value={"messages": entries}), \
+                 self.assertRaises(RuntimeError):
+                zap_history.main(origin if mode == "active" else "https://site.example", mode)
+        with mock.patch.object(zap_history, "api", return_value={"messages": []}), self.assertRaisesRegex(RuntimeError, "empty"):
+            zap_history.main(origin, "active")
+
+    def test_active_probe_rejects_public_egress_and_checks_business_outcomes(self):
+        with mock.patch.object(active_probe.socket, "create_connection", return_value=mock.MagicMock()), \
+             self.assertRaisesRegex(RuntimeError, "public egress"):
+            active_probe.main()
+        calls = []
+        def fake_call(method, path, status, body=None, origin=active_probe.ORIGIN):
+            calls.append((method, path, status, origin))
+            if path == "/api/web-push/config":
+                return {"enabled": True, "vapidPublicKey": "synthetic"}
+            if method == "POST" and path == "/api/subscriptions" and status == 201:
+                return {"subscriptionId": "synthetic", "cancellationCapability": "synthetic"}
+            return {}
+        with mock.patch.object(active_probe.socket, "create_connection", side_effect=OSError("blocked")), \
+             mock.patch.object(active_probe, "call", side_effect=fake_call), contextlib.redirect_stdout(io.StringIO()) as output:
+            active_probe.main()
+        self.assertEqual(12, len(calls))
+        self.assertTrue(json.loads(output.getvalue())["egressBlocked"])
+        self.assertIn(("DELETE", "/api/subscriptions", 202, active_probe.ORIGIN), calls)
+        with mock.patch.object(active_probe.socket, "create_connection", side_effect=OSError("blocked")), \
+             mock.patch.object(active_probe, "call", return_value={}), self.assertRaisesRegex(RuntimeError, "enabled path"):
+            active_probe.main()
+
+    def test_active_probe_call_keeps_response_data_out_of_records(self):
+        active_probe.RECORDS.clear()
+        response = mock.MagicMock()
+        response.status = 201
+        response.read.return_value = b'{"subscriptionId":"secret"}'
+        response.__enter__.return_value = response
+        with mock.patch.object(active_probe.OPENER, "open", return_value=response):
+            self.assertEqual({"subscriptionId": "secret"}, active_probe.call("POST", "/api/subscriptions", 201, {"synthetic": True}))
+        self.assertEqual([{"method": "POST", "path": "/api/subscriptions", "status": 201,
+                           "phase": "preflight", "case": "allowed"}], active_probe.RECORDS)
+        error = urllib.error.HTTPError(active_probe.BASE, 403, "denied", {}, io.BytesIO(b"{}"))
+        with mock.patch.object(active_probe.OPENER, "open", side_effect=error):
+            active_probe.call("POST", "/api/subscriptions", 403, b"{}", "https://unauthorized.invalid")
+        self.assertEqual("denied", active_probe.RECORDS[-1]["case"])
+        with mock.patch.object(active_probe.OPENER, "open", return_value=response), self.assertRaisesRegex(RuntimeError, "Unexpected status"):
+            active_probe.call("GET", "/api/health", 200)
+        active_probe.RECORDS.clear()
+
+
+if __name__ == "__main__":
+    unittest.main()
