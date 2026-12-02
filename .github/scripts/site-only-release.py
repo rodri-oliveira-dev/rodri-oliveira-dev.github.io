@@ -37,7 +37,7 @@ SITE_FILES = {
     ".nojekyll", "1e7dfc65bd806e29edef5985f15cdb79.txt", "BingSiteAuth.xml",
     "favicon.svg", "google03f812d1021f07e7.html", "index.html", "offline.html",
     "robots.txt", "site.webmanifest", "sitemap.xml", "README.md", "README.en.md",
-    "README.es.md", "ACCESSIBILITY.md",
+    "README.es.md", "ACCESSIBILITY.md", "AGENTS.md",
     ".github/agent-readiness.json", ".github/AUTOMATION.md",
     ".github/workflows/deploy-site.yml",
     ".github/workflows/editorial-pr.yml", ".github/workflows/editorial-publication.yml",
