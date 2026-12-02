@@ -11,6 +11,14 @@ import zap_dast as dast
 
 
 class InventoryTests(unittest.TestCase):
+    def test_sonar_imports_python_coverage_without_excluding_dast_scripts(self):
+        properties = (dast.ROOT / "sonar-project.properties").read_text(encoding="utf-8")
+        self.assertIn("sonar.python.coverage.reportPaths=coverage/python-coverage.xml", properties)
+        exclusions = next(line.split("=", 1)[1].split(",") for line in properties.splitlines()
+                          if line.startswith("sonar.exclusions="))
+        self.assertEqual(["scripts/security/test_zap_*.py"],
+                         [pattern for pattern in exclusions if pattern.startswith("scripts/security/")])
+
     def test_workflow_has_only_manual_and_weekly_triggers_and_main_guard(self):
         workflow = (dast.ROOT / ".github/workflows/owasp-zap.yml").read_text(encoding="utf-8")
         trigger = workflow.split("\non:\n", 1)[1].split("\npermissions:", 1)[0]
