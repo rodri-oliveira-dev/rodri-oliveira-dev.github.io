@@ -175,6 +175,14 @@ html:not([data-contrast="normal"]):not([data-contrast="high"]) main[data-pwa-off
   box-shadow: 0 6px 20px rgb(0 0 0 / .25);
   font: 400 .9rem/1.45 system-ui, sans-serif;
 }
+.pwa-connection {
+  max-width: min(35rem, calc(100vw - 2rem));
+  margin: .6rem auto;
+  padding: .35rem .7rem;
+  border-inline-start: 3px solid currentColor;
+  color: inherit;
+  font: 400 .85rem/1.45 system-ui, sans-serif;
+}
 .pwa-reading details { padding: .6rem .8rem; }
 .pwa-reading summary { cursor: pointer; font-weight: 700; }
 .pwa-reading details[open] { max-height: min(60vh, 30rem); overflow: auto; }
@@ -189,4 +197,4 @@ html:not([data-contrast="normal"]):not([data-contrast="high"]) main[data-pwa-off
   .pwa-reading a { color: LinkText; }
   .pwa-reading :focus-visible { outline-color: Highlight; }
 }
-@media print { .pwa-reading { display: none !important; } }
+@media print { .pwa-reading, .pwa-connection { display: none !important; } }

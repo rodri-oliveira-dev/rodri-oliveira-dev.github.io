@@ -88,7 +88,7 @@ def main() -> None:
     from pwa_revision import verify
     verify(args.source)
     assemble(args.source, args.destination)
-    verify(args.destination)
+    verify(args.destination, policy_root=args.source)
 
 
 if __name__ == "__main__":

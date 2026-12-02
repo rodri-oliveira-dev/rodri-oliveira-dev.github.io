@@ -4,16 +4,18 @@ const { chromium, firefox, webkit } = require("playwright");
 const fs = require("node:fs");
 const http = require("node:http");
 const { spawn } = require("node:child_process");
+const path = require("node:path");
 
 const browsers = { chromium, firefox, webkit };
 const name = process.env.PWA_BROWSER;
 const origin = process.env.PWA_TEST_ORIGIN || "http://127.0.0.1:8765";
+const testRoot = process.env.PWA_TEST_ROOT || path.resolve(__dirname, "../..");
 if (!browsers[name]) throw new Error("Set PWA_BROWSER to chromium, firefox, or webkit");
 
 // Playwright's emulated offline mode does not always block network fetches
 // initiated inside Firefox's Service Worker. Stop the actual local server as
 // well, so every engine exercises the same real network failure.
-const pidFile = "/tmp/pwa-http.pid";
+const pidFile = process.env.PWA_PID_FILE || "/tmp/pwa-http.pid";
 let serverPid = process.env.PWA_SERVER_PID ? Number(process.env.PWA_SERVER_PID) : null;
 const pythonCommand = process.env.PWA_PYTHON || "python3";
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -35,7 +37,7 @@ const stopServer = async () => {
   throw new Error("Local fixture server did not stop");
 };
 const restartServer = async () => {
-  const server = spawn(pythonCommand, [".github/scripts/serve-test-site.py", "--port", "8765", "--bind", "127.0.0.1", "--directory", "."], {
+  const server = spawn(pythonCommand, [".github/scripts/serve-test-site.py", "--port", "8765", "--bind", "127.0.0.1", "--directory", testRoot], {
     detached: true,
     stdio: "ignore"
   });
@@ -56,6 +58,80 @@ const restartServer = async () => {
     ...(name === "chromium" ? { args: ["--no-sandbox"] } : {})
   });
   try {
+    // Fresh profile: only the home is loaded online. The server is stopped as
+    // well as browser networking, so HTTP cache or residual network cannot
+    // satisfy the other, never-visited institutional navigations.
+    const institutional = await browser.newContext({ serviceWorkers: "allow" });
+    try {
+      const first = await institutional.newPage();
+      await first.goto(origin + "/", { waitUntil: "load" });
+      await first.waitForFunction(() => Boolean(navigator.serviceWorker.controller), null, { timeout: 20000 });
+      await first.waitForFunction(() => document.querySelector(".pwa-connection")?.textContent === "Conectado");
+      await first.locator(".pwa-reading").waitFor({ state: "attached" });
+      assert.equal(await first.locator(".pwa-reading").isHidden(), true,
+        "empty reading list must be hidden on the home");
+      const routes = ["/", "/en/", "/es/", "/curriculo/", "/en/resume/", "/es/curriculo/",
+        "/servicos/", "/en/services/", "/es/servicios/", "/notificacoes/", "/privacidade-web-push/"];
+      const shellRoutes = await first.evaluate(async () => {
+        const name = (await caches.keys()).find((value) => value.startsWith("rodrigo-portfolio-pwa-shell-"));
+        return name ? {
+          paths: (await (await caches.open(name)).keys()).map((request) => new URL(request.url).pathname),
+          name
+        } : null;
+      });
+      assert.ok(shellRoutes?.name, "an activated, complete shell must exist");
+      for (const route of routes) assert.ok(shellRoutes.paths.includes(route), "missing institutional shell route " + route);
+      await first.evaluate(async () => {
+        for (const name of await caches.keys()) {
+          if (name.startsWith("rodrigo-portfolio-pwa-runtime-")) await caches.delete(name);
+        }
+      });
+      const offlineAssets = [];
+      first.on("response", (response) => {
+        if (new URL(response.url()).pathname.endsWith(".css")) {
+          offlineAssets.push({ path: new URL(response.url()).pathname, worker: response.fromServiceWorker() });
+        }
+      });
+      await institutional.setOffline(true);
+      await stopServer();
+      try {
+        for (const route of routes) {
+          const response = await first.goto(origin + route, { waitUntil: "domcontentloaded" });
+          assert.equal(response?.status(), 200, "offline institutional status " + route);
+          assert.equal(response?.fromServiceWorker(), true, "response must come from Service Worker " + route);
+          assert.equal(await first.locator("[data-pwa-offline]").count(), 0, "no fallback for " + route);
+          assert.ok((await first.title()).includes("Rodrigo"), "correct institutional HTML for " + route);
+          assert.equal(await first.locator("html").getAttribute("lang"),
+            route.startsWith("/en/") ? "en" : route.startsWith("/es/") ? "es-419" : "pt-BR");
+        }
+        assert.ok(offlineAssets.some((item) => item.path === "/assets/css/servicos.css" && item.worker),
+          "never-visited services stylesheet must be served by the worker");
+        assert.ok(offlineAssets.some((item) => item.path === "/curriculo/curriculo.css" && item.worker),
+          "never-visited resume stylesheet must be served by the worker");
+        await first.waitForFunction(() =>
+          document.querySelector(".pwa-connection")?.textContent.includes("Conexão indisponível"));
+        const evicted = await first.evaluate(async (name) => {
+          const cache = await caches.open(name);
+          const removed = await cache.delete("/en/resume/");
+          return { removed, present: Boolean(await cache.match("/en/resume/")) };
+        }, shellRoutes.name);
+        assert.equal(evicted.removed, true, "shell eviction fixture must remove the route");
+        assert.equal(evicted.present, false, "evicted route must be absent from shell");
+        const evictedResponse = await first.goto(origin + "/en/resume/", { waitUntil: "domcontentloaded" });
+        assert.equal(await first.locator("[data-pwa-offline]").count(), 1,
+          "evicted shell content must not be represented as available: " +
+          JSON.stringify({ status: evictedResponse?.status(), worker: evictedResponse?.fromServiceWorker() }));
+      } finally {
+        await institutional.setOffline(false);
+        await restartServer();
+      }
+      const missing = await first.goto(origin + "/case-studies/not-present/", { waitUntil: "domcontentloaded" });
+      assert.equal(missing?.status(), 404, "a real online 404 must remain a 404");
+      const temporary = await first.goto(origin + "/__pwa_test_503__/", { waitUntil: "domcontentloaded" });
+      assert.equal(temporary?.status(), 200, "a 503 should use the localized fallback");
+      assert.equal(await first.locator("[data-pwa-offline]").count(), 1);
+      console.log("Fresh institutional offline shell passed: " + name);
+    } finally { await institutional.close(); }
     const context = await browser.newContext({ serviceWorkers: "allow" });
     try {
       const page = await context.newPage();
@@ -234,7 +310,7 @@ const restartServer = async () => {
       await context.setOffline(false);
       // Change the server's HTML *after* the offline phase. Only a real
       // network response can contain this marker; cached HTML cannot.
-      const homePath = require("node:path").resolve(__dirname, "../../index.html");
+      const homePath = path.resolve(testRoot, "index.html");
       const originalHtml = fs.readFileSync(homePath, "utf8");
       const updatedHtml = originalHtml.replace("</body>",
         '<span data-pwa-reconnected="network-fresh" hidden></span>\n</body>');
@@ -267,11 +343,16 @@ const restartServer = async () => {
       } finally { await readingTab.close(); }
       await page.waitForFunction(() => document.querySelector(".pwa-reading [role=status]")?.textContent.includes("Disponível"));
       assert.equal(await page.evaluate(async () => Boolean(await (await caches.open("rodrigo-portfolio-pwa-saved-v1")).match("/case-studies/adr-guard/"))), true);
+      await page.evaluate(() => localStorage.removeItem("pwa-saved-pages-v1"));
+      await page.reload({ waitUntil: "load" });
+      await page.waitForFunction(() => JSON.parse(localStorage.getItem("pwa-saved-pages-v1") || "[]").length === 1);
       await context.setOffline(true);
       await stopServer();
       try {
         await page.goto(origin + "/case-studies/adr-guard/", { waitUntil: "domcontentloaded" });
         assert.ok((await page.title()).includes("ADR Guard"), "saved study must be available offline");
+        await page.waitForFunction(() => [...document.querySelectorAll("main img")].every((image) =>
+          image.complete && image.naturalWidth > 0));
         await page.locator(".pwa-reading summary").click();
         assert.equal(await page.locator(".pwa-reading li a").count(), 1);
         await page.locator(".pwa-reading li button").click();
@@ -285,11 +366,50 @@ const restartServer = async () => {
       await page.locator(".pwa-reading > details > button").click();
       await page.waitForFunction(() => document.querySelector(".pwa-reading [role=status]")?.textContent.includes("Disponível"));
       const secondTab = await context.newPage();
-      const workerPath = require("node:path").resolve(__dirname, "../../sw.js");
+      const workerPath = path.resolve(testRoot, "sw.js");
       const originalWorker = fs.readFileSync(workerPath, "utf8");
       const revision = originalWorker.match(/const CACHE_VERSION = "([^"]+)";/)?.[1];
+      const cssPath = path.resolve(testRoot, "assets/css/offline.css");
+      const originalCss = fs.readFileSync(cssPath);
       assert.ok(revision);
       try {
+        fs.writeFileSync(workerPath, originalWorker.replace(
+          `const CACHE_VERSION = "${revision}";`,
+          `const CACHE_VERSION = "${revision}-invalid";`
+        ), "utf8");
+        fs.writeFileSync(cssPath, Buffer.concat([originalCss, Buffer.from("\n/* incomplete publication */\n")]));
+        const failedState = await page.evaluate(async () => {
+          const registration = await navigator.serviceWorker.getRegistration();
+          const state = new Promise((resolve, reject) => {
+            const timer = setTimeout(() => reject(new Error("Failed update did not finish")), 20000);
+            registration.addEventListener("updatefound", () => {
+              const installing = registration.installing;
+              const finish = () => {
+                if (["installed", "redundant"].includes(installing.state)) {
+                  clearTimeout(timer);
+                  resolve(installing.state);
+                }
+              };
+              installing.addEventListener("statechange", finish);
+              finish();
+            }, { once: true });
+          });
+          await registration.update();
+          return state;
+        });
+        assert.equal(failedState, "redundant", "integrity mismatch must reject the new worker");
+        let cacheNames = [];
+        for (let attempt = 0; attempt < 100; attempt += 1) {
+          cacheNames = await page.evaluate(() => caches.keys());
+          if (!cacheNames.some((entry) => entry.endsWith("-invalid"))) break;
+          await delay(100);
+        }
+        assert.equal(cacheNames.some((entry) => entry.endsWith("-invalid")), false,
+          "partial shell must be removed: " + cacheNames.join(", "));
+        assert.equal(await page.evaluate(async () => Boolean(await (await caches.open("rodrigo-portfolio-pwa-saved-v1")).match("/case-studies/adr-guard/"))), true,
+          "failed installation must preserve saved content");
+        fs.writeFileSync(cssPath, originalCss);
+        fs.writeFileSync(workerPath, originalWorker);
         await secondTab.goto(origin + "/en/", { waitUntil: "load" });
         await secondTab.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
         fs.writeFileSync(workerPath, originalWorker.replace(
@@ -308,9 +428,31 @@ const restartServer = async () => {
         ]);
         assert.equal(await page.evaluate(async () => Boolean(await (await caches.open("rodrigo-portfolio-pwa-saved-v1")).match("/case-studies/adr-guard/"))), true,
           "saved content must survive an approved worker update");
+        fs.writeFileSync(workerPath, originalWorker);
+        await page.evaluate(async () => (await navigator.serviceWorker.getRegistration()).update());
+        await page.locator(".pwa-update-notice").waitFor({ state: "visible", timeout: 20000 });
+        await Promise.all([
+          page.waitForNavigation({ waitUntil: "domcontentloaded", timeout: 20000 }),
+          page.locator(".pwa-update-notice button").first().click()
+        ]);
+        assert.equal(await page.evaluate(async (name) => (await caches.keys()).includes(name),
+          "rodrigo-portfolio-pwa-shell-" + revision), true, "rollback shell must activate");
+        assert.equal(await page.evaluate(async () => Boolean(await (await caches.open("rodrigo-portfolio-pwa-saved-v1")).match("/case-studies/adr-guard/"))), true,
+          "rollback must preserve saved content");
+        await page.evaluate(async () => {
+          const cache = await caches.open("rodrigo-portfolio-pwa-saved-v1");
+          await cache.delete("/assets/diagrams/adr-guard-verification-flow.svg");
+        });
+        await page.reload({ waitUntil: "load" });
+        await page.waitForFunction(() => JSON.parse(localStorage.getItem("pwa-saved-pages-v1") || "[]").length === 0);
+        await page.locator(".pwa-reading summary").click();
+        await page.locator(".pwa-reading > details > button").waitFor({ state: "visible" });
+        assert.equal(await page.locator(".pwa-reading > details > button").isVisible(), true,
+          "evicted saved image must restore the save action and remove the invalid entry");
       } finally {
         if (!secondTab.isClosed()) await secondTab.close();
         fs.writeFileSync(workerPath, originalWorker, "utf8");
+        fs.writeFileSync(cssPath, originalCss);
       }
       console.log("PWA browser scenarios passed: " + name);
     } finally {

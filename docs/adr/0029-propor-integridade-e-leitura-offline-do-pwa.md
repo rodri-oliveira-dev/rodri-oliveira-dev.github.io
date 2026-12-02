@@ -31,3 +31,15 @@ Os quatro fluxos editoriais que modificam homepages pré-cacheadas geram e versi
 A hospedagem continua sem transação atômica. Uma página já aberta pode encontrar um asset mutável removido durante uma publicação; por isso o novo worker não é ativado durante múltiplas abas e o app shell anterior continua em cache até a ativação. O Pages pode servir HTML antigo do cache HTTP fora do controle do worker ou remover um arquivo antigo durante rollback. Essas janelas exigem validação de publicação e smoke existentes, não são eliminadas por hashes locais. `navigator.storage.estimate()` informa uso aproximado da origem, não o tamanho exato deste cache. Badges, install UI, ícones e suporte de APIs variam entre navegadores; testes WebKit automatizados não substituem iOS físico.
 
 Esta ADR é uma proposta para revisão humana. A implementação no PR não muda seu status para `Accepted` nem autoriza deploy.
+
+### Ampliação proposta pela issue #271 (02/12/2026)
+
+O escopo inicial da ADR 0002 descrevia páginas nunca visitadas como não disponíveis offline. A cobertura institucional da issue #271 altera esse limite funcional e depende de aceite humano antes da integração. A regra `network-first`, os limites do runtime/salvos e a atualização assistida continuam vigentes.
+
+Propõe-se um inventário versionado em `.github/pwa-shell-policy.json`, dividido em páginas institucionais, fallbacks, redirecionamentos excluídos e dependências essenciais. `pwa_revision.py` produz a lista do worker a partir dele, confere as páginas reais, referências HTML/CSS/módulos e ícones do manifest, e bloqueia entradas ausentes, indevidas ou acima de 5 MiB no conjunto e 2 MiB por recurso. O inventário não é um crawler do sitemap nem inclui estudos de caso, artigos, PDFs ou vCards. A validação do artefato Pages reutiliza a política do checkout sem publicá-la.
+
+As nove páginas home/currículo/serviços PT-BR, EN e ES passam a integrar o shell. As duas páginas Web Push e os três fallbacks permanecem. Imagens visíveis e ícones usados pela interface entram no shell; screenshots e metadados sociais não entram. Estudos de caso continuam por escolha explícita e persistem no cache separado entre revisões, sujeitos à evicção do navegador.
+
+Essa ampliação aumenta bytes transferidos na primeira instalação e em cada revisão. A instalação completa e verificada é condição para navegar por uma rota institucional inédita sem rede. Limpeza de dados, falta de quota, aba já aberta com versão anterior e publicação não atômica do Pages permanecem limites. A interface distingue preparação automática de páginas institucionais da leitura editorial salva manualmente e verifica a rede com uma imagem da mesma origem e query única, permitida pela CSP e não satisfeita por cópia sem query.
+
+O código executável do worker e a política de shell mudam nesta proposta; a entrega exige o fluxo completo de release conforme ADRs 0012 e 0025. Publicação, merge e aceite arquitetural seguem atos separados. Não há mudança de backend, infraestrutura ou autorização de Web Push.

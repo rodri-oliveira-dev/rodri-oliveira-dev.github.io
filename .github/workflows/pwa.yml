@@ -6,6 +6,10 @@ on:
       - '**/*.html'
       - 'sw.js'
       - 'site.webmanifest'
+      - '.github/pwa-shell-policy.json'
+      - '.github/scripts/pwa_revision.py'
+      - '.github/scripts/test_pwa_revision.py'
+      - '.github/scripts/assemble-site.py'
       - 'assets/**'
       - '.github/scripts/test-pwa*.cjs'
       - '.github/scripts/test-pwa-web-push.mjs'
@@ -19,6 +23,10 @@ on:
       - '**/*.html'
       - 'sw.js'
       - 'site.webmanifest'
+      - '.github/pwa-shell-policy.json'
+      - '.github/scripts/pwa_revision.py'
+      - '.github/scripts/test_pwa_revision.py'
+      - '.github/scripts/assemble-site.py'
       - 'assets/**'
       - '.github/scripts/test-pwa*.cjs'
       - '.github/scripts/test-pwa-web-push.mjs'
@@ -60,6 +68,7 @@ jobs:
       - name: Check PWA unit and source contracts
         run: |
           python3 .github/scripts/pwa_revision.py
+          python3 -m unittest discover -s .github/scripts -p 'test_pwa_revision.py'
           node --test .github/scripts/test-pwa.cjs .github/scripts/test-pwa-web-push.mjs
 
       - name: Install pinned browser test runner
