@@ -14,9 +14,13 @@ from email.utils import parsedate_to_datetime
 from pathlib import Path
 from urllib.parse import urlsplit, urlunsplit
 
+from site_domain import load_domain_config
+
 ROOT = Path(__file__).resolve().parents[2]
 ES_INDEX = ROOT / "es/index.html"
 DATA_PATH = ROOT / "assets/data/hashnode-articles.json"
+SITE_ORIGIN = load_domain_config()["canonicalOrigin"]
+SITE_HOST = urlsplit(SITE_ORIGIN).hostname
 
 FEED_URL = "https://rodri-oliveira-dev.hashnode.dev/rss.xml"
 PUBLICATION_URL = "https://rodri-oliveira-dev.hashnode.dev/"
@@ -52,7 +56,7 @@ def fetch_feed() -> bytes:
         headers={
             "Accept": "application/rss+xml, application/xml;q=0.9, text/xml;q=0.8",
             "User-Agent": (
-                "rodri-oliveira-dev.github.io/1.0 "
+                f"{SITE_HOST}/1.0 "
                 "(+https://github.com/rodri-oliveira-dev/rodri-oliveira-dev.github.io)"
             ),
         },
@@ -233,7 +237,7 @@ def synchronize_rss_discovery(document: str) -> str:
         return updated
     anchor = (
         '  <link rel="alternate" hreflang="x-default" '
-        'href="https://rodri-oliveira-dev.github.io/">'
+        f'href="{SITE_ORIGIN}/">'
     )
     if anchor not in document:
         raise SystemExit("Could not find an anchor for the Spanish RSS discovery tag.")

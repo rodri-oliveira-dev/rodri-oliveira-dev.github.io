@@ -100,6 +100,7 @@ jobs:
 
       - name: Validate agent-readiness contracts
         run: |
+          python3 -m unittest discover -s .github/scripts -p 'test_site_domain.py'
           python3 -m unittest discover -s .github/scripts -p 'test_agent_readiness.py'
           python3 .github/scripts/sync-agent-readiness.py --check
 
@@ -129,6 +130,9 @@ jobs:
 
       - name: Test Sonar finding synchronization offline
         run: node --test .github/scripts/test-sonar-quality-sync.cjs
+
+      - name: Validate Node domain reader
+        run: node --test .github/scripts/test-site-domain.cjs
 
       - name: Test incremental Lighthouse page selection
         run: node --test .github/scripts/test-select-lighthouse-pages.mjs

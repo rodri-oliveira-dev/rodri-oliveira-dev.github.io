@@ -28,7 +28,9 @@ jobs:
           persist-credentials: false
 
       - name: Test deterministic SEO synchronization
-        run: python3 -m unittest discover -s .github/scripts -p 'test_sync_seo.py'
+        run: |
+          python3 -m unittest discover -s .github/scripts -p 'test_site_domain.py'
+          python3 -m unittest discover -s .github/scripts -p 'test_sync_seo.py'
 
       - name: Regenerate SEO artifacts
         run: python3 .github/scripts/sync-seo.py

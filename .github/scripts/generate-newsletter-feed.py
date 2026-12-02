@@ -9,11 +9,13 @@ from datetime import date, datetime, time, timezone
 from email.utils import format_datetime
 from pathlib import Path
 
+from site_domain import load_domain_config
+
 ROOT = Path(__file__).resolve().parents[2]
 DATA_PATH = ROOT / "assets/data/newsletter-articles.json"
 FEED_PATH = ROOT / "newsletter/feed.xml"
 
-FEED_URL = "https://rodri-oliveira-dev.github.io/newsletter/feed.xml"
+FEED_URL = load_domain_config()["canonicalOrigin"] + "/newsletter/feed.xml"
 NEWSLETTER_URL = (
     "https://www.linkedin.com/newsletters/"
     "caf%C3%A9-com-c%C3%B3digo-6880618748047314945/"

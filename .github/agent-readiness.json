@@ -1,9 +1,6 @@
 {
-  "canonical_origin": "https://rodri-oliveira-dev.github.io",
-  "planned_origin": "https://rodrioliveira.com",
   "identity": {
     "name": "Rodrigo de Oliveira",
-    "domain": "rodri-oliveira-dev.github.io",
     "logo_path": "/assets/brand/ro-architect-mark.svg"
   },
   "agent_skills_schema": "https://schemas.agentskills.io/discovery/0.2.0/schema.json",

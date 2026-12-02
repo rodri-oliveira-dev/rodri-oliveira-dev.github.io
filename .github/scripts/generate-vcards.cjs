@@ -4,6 +4,7 @@
 // centered 400x400 crop, RGB, baseline JPEG quality 85, no source metadata.
 const fs = require("node:fs");
 const path = require("node:path");
+const { loadSiteDomain } = require("./site-domain.cjs");
 const ROOT = path.resolve(__dirname, "../..");
 const locales = [
   {
@@ -71,7 +72,7 @@ const identity = {
   "structuredName": "de Oliveira;Rodrigo;;;",
   "email": "rodrigodotnet@outlook.com",
   "telephone": "+5519998861786",
-  "site": "https://rodri-oliveira-dev.github.io",
+  "site": loadSiteDomain().canonicalOrigin,
   "links": [
     {
       "url": "https://www.linkedin.com/in/rodri-oliveira-dev",
