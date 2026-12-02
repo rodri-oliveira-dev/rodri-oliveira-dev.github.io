@@ -21,6 +21,16 @@ on:
         description: Fail on unaccepted High or Medium alerts
         type: boolean
         default: false
+      site_role:
+        description: Frontend role (explicit destination selection never follows redirects)
+        type: choice
+        options: [canonical, legacy, destination]
+        default: canonical
+      backend_second_role:
+        description: Optional second authorized backend Origin (only after CORS approval)
+        type: choice
+        options: [none, legacy, destination]
+        default: none
 
 permissions:
   contents: read
@@ -38,6 +48,8 @@ jobs:
       FRONTEND: ${{ github.event_name == 'schedule' || inputs.scan_frontend }}
       BACKEND: ${{ github.event_name == 'schedule' || inputs.scan_backend }}
       ACTIVE: ${{ github.event_name == 'schedule' || inputs.active_scan }}
+      SITE_ROLE: ${{ github.event_name == 'schedule' && 'canonical' || inputs.site_role }}
+      BACKEND_SECOND_ROLE: ${{ github.event_name == 'schedule' && 'none' || inputs.backend_second_role }}
     steps:
       - name: Reject untrusted ref and empty selection before checkout
         shell: bash
@@ -45,12 +57,20 @@ jobs:
           set -euo pipefail
           test "$GITHUB_REF" = 'refs/heads/main'
           test "$GITHUB_REPOSITORY" = 'rodri-oliveira-dev/rodri-oliveira-dev.github.io'
+          [[ "$SITE_ROLE" =~ ^(canonical|legacy|destination)$ ]]
+          [[ "$BACKEND_SECOND_ROLE" =~ ^(none|legacy|destination)$ ]]
+          if [[ "$FRONTEND" != 'true' && "$SITE_ROLE" != 'canonical' ]] ||
+             [[ "$BACKEND" != 'true' && "$BACKEND_SECOND_ROLE" != 'none' ]]; then
+            echo 'Domain role selected for a disabled DAST target.' >&2
+            exit 1
+          fi
           if [[ "$FRONTEND" != 'true' && "$BACKEND" != 'true' && "$ACTIVE" != 'true' ]]; then
             echo 'No DAST target selected.' >&2
             exit 1
           fi
           echo "Authorized SHA: $GITHUB_SHA"
           echo "Targets: frontend=$FRONTEND backend=$BACKEND active=$ACTIVE"
+          echo "Roles: frontend=$SITE_ROLE backend-second=$BACKEND_SECOND_ROLE"
 
   frontend:
     name: Public frontend passive scan
@@ -60,6 +80,7 @@ jobs:
     timeout-minutes: 10
     env:
       STRICT: ${{ github.event_name == 'schedule' || inputs.fail_on_alerts }}
+      SITE_ROLE: ${{ github.event_name == 'schedule' && 'canonical' || inputs.site_role }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -71,7 +92,7 @@ jobs:
           set -euo pipefail
           args=()
           if [[ "$STRICT" == 'true' ]]; then args+=(--strict); fi
-          python3 scripts/security/zap_dast.py passive --target frontend --out artifacts/frontend --sha "$GITHUB_SHA" "${args[@]}"
+          python3 scripts/security/zap_dast.py passive --target frontend --site-role "$SITE_ROLE" --out artifacts/frontend --sha "$GITHUB_SHA" "${args[@]}"
       - name: Summarize frontend
         if: always()
         shell: bash
@@ -100,6 +121,7 @@ jobs:
     timeout-minutes: 10
     env:
       STRICT: ${{ github.event_name == 'schedule' || inputs.fail_on_alerts }}
+      BACKEND_SECOND_ROLE: ${{ github.event_name == 'schedule' && 'none' || inputs.backend_second_role }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -111,7 +133,7 @@ jobs:
           set -euo pipefail
           args=()
           if [[ "$STRICT" == 'true' ]]; then args+=(--strict); fi
-          python3 scripts/security/zap_dast.py passive --target backend --out artifacts/backend --sha "$GITHUB_SHA" "${args[@]}"
+          python3 scripts/security/zap_dast.py passive --target backend --backend-second-role "$BACKEND_SECOND_ROLE" --out artifacts/backend --sha "$GITHUB_SHA" "${args[@]}"
       - name: Summarize backend
         if: always()
         shell: bash

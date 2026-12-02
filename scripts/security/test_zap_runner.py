@@ -34,7 +34,11 @@ class RunnerTests(unittest.TestCase):
     def test_cli_dispatch_preserves_selected_target_and_strict_mode(self):
         cases = [
             (["passive", "--target", "backend", "--out", "artifacts/dast-backend", "--sha", "sha", "--strict"],
-             "passive", ("backend", pathlib.Path("artifacts/dast-backend"), "sha", True)),
+             "passive", ("backend", pathlib.Path("artifacts/dast-backend"), "sha", True, "canonical", "none")),
+            (["passive", "--target", "frontend", "--site-role", "destination", "--out", "artifacts/dast-frontend", "--sha", "sha"],
+             "passive", ("frontend", pathlib.Path("artifacts/dast-frontend"), "sha", False, "destination", "none")),
+            (["passive", "--target", "backend", "--backend-second-role", "destination", "--out", "artifacts/dast-backend", "--sha", "sha"],
+             "passive", ("backend", pathlib.Path("artifacts/dast-backend"), "sha", False, "canonical", "destination")),
             (["active", "--out", "artifacts/dast-active", "--sha", "sha"],
              "active", (pathlib.Path("artifacts/dast-active"), "sha", False)),
             (["consolidate", "--root", "artifacts", "--sha", "sha", "--selected", "frontend", "backend", "--strict"],
@@ -81,7 +85,7 @@ class RunnerTests(unittest.TestCase):
                 (work / "probe-complete.signal").unlink()
                 self.assertEqual(1, dast.passive("backend", out, "synthetic-sha", False))
                 self.assertEqual("ERROR", json.loads((out / "manifest.json").read_text())["status"])
-                self.assertIn("queue did not drain", json.loads((out / "manifest.json").read_text())["error"])
+                self.assertEqual("COVERAGE_FAILURE", json.loads((out / "manifest.json").read_text())["statusReason"])
 
     def test_active_enforces_internal_network_and_records_scanner_registration(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -143,7 +147,7 @@ class RunnerTests(unittest.TestCase):
                 self.assertFalse(any("--publish" in command or "-p" in command for command in calls))
                 network_internal = "false"
                 self.assertEqual(1, dast.active(out, "synthetic-sha", False))
-                self.assertIn("not internal", json.loads((out / "manifest.json").read_text())["error"])
+                self.assertEqual("ISOLATION_FAILURE", json.loads((out / "manifest.json").read_text())["statusReason"])
 
 
 if __name__ == "__main__":

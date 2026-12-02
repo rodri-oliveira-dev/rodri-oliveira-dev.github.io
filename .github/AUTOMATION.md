@@ -398,6 +398,8 @@ Os marcadores tornam os comentários idempotentes: novas execuções atualizam o
 
 O [workflow independente](workflows/owasp-zap.yml) executa domingo às 05:00 UTC e manualmente na `main`. Os jobs de frontend e backend público são passivos e limitados a métodos e rotas explícitos; o active scan usa somente o host de Functions descartável em rede Docker interna. Não há gatilho por PR, push, deploy ou release. A seleção manual vazia e refs diferentes de `main` falham antes do checkout. Os relatórios sanitizados ficam em artifacts por 7 dias. Consulte o [runbook](../docs/security/owasp-zap.md) e a ADR 0028 Proposed.
 
+O agendamento usa `site_role=canonical` e `backend_second_role=none`. Uma execução manual pode escolher explicitamente `legacy` ou `destination` para o frontend e um segundo Origin do backend após aprovação do CORS correspondente. A seleção não segue redirects nem autoriza uma baseline pública sem aprovação operacional separada. O diagnóstico versionado preserva somente campos sanitizados por ocorrência e distingue alerta de falha operacional.
+
 ## Princípios de segurança e manutenção
 
 Os workflows seguem algumas regras comuns:
