@@ -1,8 +1,8 @@
-# Propor integridade de revisão e leitura offline explícita do PWA
+# Adotar integridade de revisão e leitura offline explícita do PWA
 
 ## Status
 
-Proposed
+Accepted
 
 ## Context
 
@@ -12,7 +12,7 @@ O site mantém URLs estáveis, conteúdo trilíngue, CSP restritiva e Web Push s
 
 ## Decision
 
-Propor uma revisão determinística derivada dos bytes do Service Worker e de todos os recursos do app shell. O script `pwa_revision.py` gera os hashes de cada recurso e a versão do cache sem dependência circular: a própria versão é substituída por um marcador antes do cálculo. A montagem allowlist verifica a revisão tanto na origem quanto no artefato final. Durante `install`, o worker usa `no-store`, confere status, ausência de redirecionamento e SHA-256 antes de gravar cada recurso. Uma falha aborta a instalação e elimina apenas o cache parcial da nova versão; o worker ativo continua disponível.
+Adotar uma revisão determinística derivada dos bytes do Service Worker e de todos os recursos do app shell. O script `pwa_revision.py` gera os hashes de cada recurso e a versão do cache sem dependência circular: a própria versão é substituída por um marcador antes do cálculo. A montagem allowlist verifica a revisão tanto na origem quanto no artefato final. Durante `install`, o worker usa `no-store`, confere status, ausência de redirecionamento e SHA-256 antes de gravar cada recurso. Uma falha aborta a instalação e elimina apenas o cache parcial da nova versão; o worker ativo continua disponível.
 
 Permitir ativação antecipada somente após ação do visitante e com uma única aba do portfólio aberta. A interface localizada informa a versão em espera, aceita adiamento e recarrega apenas a aba que autorizou a ativação. A verificação do shell precede `skipWaiting()`. A ativação natural permanece disponível quando abas antigas são fechadas. O cache runtime continua separado por revisão; respostas só entram nele se forem da mesma origem, públicas, completas, HTTP 200, do tipo esperado e sem query string. O limite inicial é 64 entradas, 512 KiB por recurso, 8 MiB de corpos contabilizados e idade de 7 dias para HTML ou 1 dia para assets. Escritas são serializadas. O tamanho contabilizado não equivale ao uso em disco que `navigator.storage.estimate()` pode estimar, e a quota real permanece sob controle do navegador.
 
@@ -30,16 +30,19 @@ Os quatro fluxos editoriais que modificam homepages pré-cacheadas geram e versi
 
 A hospedagem continua sem transação atômica. Uma página já aberta pode encontrar um asset mutável removido durante uma publicação; por isso o novo worker não é ativado durante múltiplas abas e o app shell anterior continua em cache até a ativação. O Pages pode servir HTML antigo do cache HTTP fora do controle do worker ou remover um arquivo antigo durante rollback. Essas janelas exigem validação de publicação e smoke existentes, não são eliminadas por hashes locais. `navigator.storage.estimate()` informa uso aproximado da origem, não o tamanho exato deste cache. Badges, install UI, ícones e suporte de APIs variam entre navegadores; testes WebKit automatizados não substituem iOS físico.
 
-Esta ADR é uma proposta para revisão humana. A implementação no PR não muda seu status para `Accepted` nem autoriza deploy.
+A decisão foi aceita pelo responsável pelo projeto em 02/12/2026, mediante autorização explícita para formalizar a evolução documental da issue #271. O aceite é posterior à integração do PR #274 e não constitui autorização de novo deploy nem altera retrospectivamente a conclusão de workflows. A decisão complementa a [ADR 0002](0002-oferecer-pwa-progressiva-com-suporte-offline.md), que permanece Accepted como fundamento da PWA progressiva.
 
-### Ampliação proposta pela issue #271 (02/12/2026)
+### Ampliação aceita pela issue #271 (02/12/2026)
 
-O escopo inicial da ADR 0002 descrevia páginas nunca visitadas como não disponíveis offline. A cobertura institucional da issue #271 altera esse limite funcional e depende de aceite humano antes da integração. A regra `network-first`, os limites do runtime/salvos e a atualização assistida continuam vigentes.
+O escopo inicial da ADR 0002 descrevia páginas nunca visitadas como não disponíveis offline. A cobertura institucional da issue #271 altera esse limite funcional. O aceite humano é formalizado após a integração; preserva-se o registro de que essa aprovação era originalmente prevista antes do merge. A regra `network-first`, os limites do runtime/salvos e a atualização assistida continuam vigentes.
 
-Propõe-se um inventário versionado em `.github/pwa-shell-policy.json`, dividido em páginas institucionais, fallbacks, redirecionamentos excluídos e dependências essenciais. `pwa_revision.py` produz a lista do worker a partir dele, confere as páginas reais, referências HTML/CSS/módulos e ícones do manifest, e bloqueia entradas ausentes, indevidas ou acima de 5 MiB no conjunto e 2 MiB por recurso. O inventário não é um crawler do sitemap nem inclui estudos de caso, artigos, PDFs ou vCards. A validação do artefato Pages reutiliza a política do checkout sem publicá-la.
+Adota-se um inventário versionado em `.github/pwa-shell-policy.json`, dividido em páginas institucionais, fallbacks, redirecionamentos excluídos e dependências essenciais. `pwa_revision.py` produz a lista do worker a partir dele, confere as páginas reais, referências HTML/CSS/módulos e ícones do manifest, e bloqueia entradas ausentes, indevidas ou acima de 5 MiB no conjunto e 2 MiB por recurso. O inventário não é um crawler do sitemap nem inclui estudos de caso, artigos, PDFs ou vCards. A validação do artefato Pages reutiliza a política do checkout sem publicá-la.
 
 As nove páginas home/currículo/serviços PT-BR, EN e ES passam a integrar o shell. As duas páginas Web Push e os três fallbacks permanecem. Imagens visíveis e ícones usados pela interface entram no shell; screenshots e metadados sociais não entram. Estudos de caso continuam por escolha explícita e persistem no cache separado entre revisões, sujeitos à evicção do navegador.
 
 Essa ampliação aumenta bytes transferidos na primeira instalação e em cada revisão. A instalação completa e verificada é condição para navegar por uma rota institucional inédita sem rede. Limpeza de dados, falta de quota, aba já aberta com versão anterior e publicação não atômica do Pages permanecem limites. A interface distingue preparação automática de páginas institucionais da leitura editorial salva manualmente e verifica a rede com uma imagem da mesma origem e query única, permitida pela CSP e não satisfeita por cópia sem query.
 
-O código executável do worker e a política de shell mudam nesta proposta; a entrega exige o fluxo completo de release conforme ADRs 0012 e 0025. Publicação, merge e aceite arquitetural seguem atos separados. Não há mudança de backend, infraestrutura ou autorização de Web Push.
+A implementação alterou o código executável do worker e a política de shell; a entrega exigiu o fluxo completo de release conforme ADRs 0012 e 0025. Publicação, merge e aceite arquitetural seguem atos separados. Não há mudança de backend, infraestrutura ou autorização de Web Push.
+
+
+As evidências técnicas, os aceites humanos e suas limitações estão consolidados em [docs/pwa-offline-271-validation.md](../pwa-offline-271-validation.md). A validação não promete persistência permanente nem cobertura de cenários sem evidência direta.
