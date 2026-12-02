@@ -72,8 +72,11 @@ def backend_origin() -> str:
 
 def frontend_inventory() -> list[dict]:
     tree = ET.parse(ROOT / "sitemap.xml")
-    namespace = {"s": "http://www.sitemaps.org/schemas/sitemap/0.9"}
-    urls = [item.text or "" for item in tree.findall(".//s:loc", namespace)]
+    root_tag = tree.getroot().tag
+    namespace, separator, local_name = root_tag.partition("}")
+    if not separator or not namespace.startswith("{") or local_name != "urlset":
+        raise DastError("Sitemap root is not a namespaced urlset")
+    urls = [item.text or "" for item in tree.findall(f".//{namespace}}}loc")]
     if len(urls) != len(set(urls)) or not urls or len(urls) > 36:
         raise DastError("Sitemap inventory is duplicate, empty, or exceeds the 36-page budget")
     required = {"/", "/en/", "/es/", "/curriculo/", "/en/resume/", "/es/curriculo/"}
@@ -123,7 +126,7 @@ def guarded_fetch(request: dict, origin: str, proxy: str, target: str, used: int
     validate_request(target, request, used, origin)
     opener = urllib.request.build_opener(
         urllib.request.ProxyHandler({"http": proxy, "https": proxy}),
-        urllib.request.HTTPSHandler(context=ssl._create_unverified_context()),
+        urllib.request.HTTPSHandler(context=ssl.create_default_context(cafile="/zap/rootcert.pem")),
         NoRedirect(),
     )
     req = urllib.request.Request(request["url"], method=request["method"], headers=request["headers"])
@@ -335,7 +338,16 @@ def evaluate(alerts: list[dict], strict: bool) -> tuple[str, list[dict]]:
     return ("ALERTS" if blocking else "PASS"), alerts
 
 
+def checked_artifact_dir(path: pathlib.Path) -> pathlib.Path:
+    resolved = path.resolve()
+    allowed = ((ROOT / "artifacts").resolve(), pathlib.Path(tempfile.gettempdir()).resolve())
+    if not any(resolved.is_relative_to(base) for base in allowed):
+        raise DastError("Artifact path is outside the workspace artifacts or temporary directory")
+    return resolved
+
+
 def write_report(out: pathlib.Path, target: str, status: str, records: list[dict], alerts: list[dict], sha: str, mode: str, duration: float, error: str = "", zap_version: str = "unavailable", strict: bool = False, blocked_external_attempts: int = 0) -> None:
+    out = checked_artifact_dir(out)
     out.mkdir(parents=True, exist_ok=True)
     manifest = {"target": target, "status": status, "sha": sha, "zapImage": ZAP, "zapVersion": zap_version,
                 "mode": mode, "strictAlerts": strict, "durationSeconds": round(duration, 1),
@@ -424,8 +436,13 @@ def passive(target: str, out: pathlib.Path, sha: str, strict: bool) -> int:
                     time.sleep(2)
             else:
                 raise DastError("ZAP did not become ready")
+            run(["docker", "exec", name, "python3", "/zap/wrk/zap_control.py", "rootcert"], timeout=15)
+            certificate = work / "zap-root-ca.pem"
+            if not certificate.is_file():
+                raise DastError("ZAP root certificate was not exported")
             probe = run(["docker", "run", "--rm", "--network", network,
-                         "--mount", f"type=bind,source={ROOT},target=/work,readonly", ZAP,
+                         "--mount", f"type=bind,source={ROOT},target=/work,readonly",
+                         "--mount", f"type=bind,source={certificate},target=/zap/rootcert.pem,readonly", ZAP,
                          "python3", "/work/scripts/security/public_probe.py", target], timeout=330, check=False)
             try:
                 probe_data = json.loads(probe.stdout)
@@ -577,6 +594,7 @@ def active(out: pathlib.Path, sha: str, strict: bool) -> int:
 
 
 def consolidate(root: pathlib.Path, selected: list[str], sha: str, strict: bool = False) -> int:
+    root = checked_artifact_dir(root)
     statuses = {}
     for target in ("frontend", "backend", "active"):
         file = root / f"dast-{target}" / "manifest.json"

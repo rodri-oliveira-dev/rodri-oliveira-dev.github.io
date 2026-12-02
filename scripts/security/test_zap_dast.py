@@ -178,6 +178,12 @@ class ReportTests(unittest.TestCase):
             report = json.loads((root / "consolidated.json").read_text(encoding="utf-8"))
             self.assertEqual({"frontend": "ALERTS", "backend": "SKIPPED", "active": "SKIPPED"}, report["targets"])
 
+    def test_artifacts_cannot_escape_reviewed_directories(self):
+        with self.assertRaises(dast.DastError):
+            dast.checked_artifact_dir(dast.ROOT / "docs" / "unexpected-report")
+        with tempfile.TemporaryDirectory() as temporary:
+            self.assertEqual(pathlib.Path(temporary).resolve(), dast.checked_artifact_dir(pathlib.Path(temporary)))
+
 
 if __name__ == "__main__":
     unittest.main()
