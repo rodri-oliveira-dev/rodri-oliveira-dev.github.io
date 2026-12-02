@@ -43,6 +43,7 @@ class AssembleSiteTests(unittest.TestCase):
             path = source / "docs" / relative
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text("public", encoding="utf-8")
+        (source / "AGENTS.md").write_text("repository instructions", encoding="utf-8")
         (source / "backend").mkdir()
         (source / "backend" / "secret.txt").write_text("private", encoding="utf-8")
         return source
@@ -60,6 +61,7 @@ class AssembleSiteTests(unittest.TestCase):
             self.assertEqual((destination / ".well-known/ai-catalog.json").read_text(encoding="utf-8"), "catalog")
             self.assertTrue((destination / "docs/contracts/webmcp-services.v1.json").is_file())
             self.assertFalse((destination / "backend").exists())
+            self.assertFalse((destination / "AGENTS.md").exists())
 
     def test_rejects_symlink_in_public_tree(self):
         with tempfile.TemporaryDirectory() as temporary:

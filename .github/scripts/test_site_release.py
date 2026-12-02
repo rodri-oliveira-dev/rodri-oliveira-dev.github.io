@@ -205,14 +205,16 @@ class SiteOnlyReleaseTests(unittest.TestCase):
         for path in ("index.html", "assets/contact/contact.vcf", ".well-known/ai-catalog.json",
                      ".github/scripts/generate-vcards.cjs", ".github/workflows/deploy-site.yml",
                      ".github/workflows/pwa.yml", ".github/scripts/test-pwa-browser.cjs",
-                     "notificacoes/index.html", "assets/css/web-push.css", "docs/adr/0012.md"):
+                     "notificacoes/index.html", "assets/css/web-push.css", "docs/adr/0012.md",
+                     "AGENTS.md"):
             self.assertTrue(site_only.allowed_path(path), path)
         for path in ("backend/notifications-functions/Program.cs", "infra/terraform/main.tf",
                      ".github/workflows/deploy-pages.yml", ".github/scripts/function-release.py",
                      ".github/scripts/verify-runtime-iam.py", "global.json",
                      "assets/js/web-push-platform.mjs", "assets/js/web-push-new-module.mjs",
                      "docs/contracts/web-push/new-contract.json", "docs/privacy/web-push/operational-go.json",
-                     "sw.js", "unknown.txt"):
+                     "sw.js", "unknown.txt", "AGENTS.md.bak", "backend/AGENTS.md",
+                     "infra/AGENTS.md"):
             self.assertFalse(site_only.allowed_path(path), path)
 
     def test_site_workflow_preserves_common_build_and_action_versions(self):
@@ -289,6 +291,21 @@ class SiteOnlyReleaseTests(unittest.TestCase):
         with patch.object(site_only, "read_json", side_effect=[{"workflow_runs": [run]}, jobs]):
             with self.assertRaisesRegex(RuntimeError, "missing successful backend step"):
                 site_only.latest_full_release("owner/repo")
+
+    def test_guard_allows_root_agents_with_site_changes_but_not_protected_paths(self):
+        run, _ = self.full_evidence()
+        paths = ["AGENTS.md", "index.html", "sw.js"]
+        with patch.object(site_only.release, "command", return_value="b" * 40), patch.object(
+            site_only.release, "require_main"
+        ), patch.object(site_only.release, "api", return_value="workflow"), patch.object(
+            site_only, "latest_full_release", return_value=run
+        ), patch.object(site_only, "changed_paths", return_value=paths), patch.object(
+            site_only, "generated_worker_only", return_value=True
+        ):
+            self.assertEqual(site_only.guard("owner/repo", "b" * 40), run)
+            paths.append("infra/terraform/main.tf")
+            with self.assertRaisesRegex(RuntimeError, "Full release required"):
+                site_only.guard("owner/repo", "b" * 40)
 
     def test_guard_rejects_changed_protected_paths(self):
         run, _ = self.full_evidence()
