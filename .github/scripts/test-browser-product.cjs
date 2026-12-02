@@ -206,14 +206,18 @@ test("service worker registration is optional, secure and failure tolerant", asy
   for (const mode of ["unsupported", "insecure", "success", "rejection"]) {
     let listener, options, calls = 0;
     const window = { isSecureContext: mode !== "insecure", addEventListener(name, handler, config) {
+      if (name === "pageshow") return;
       assert.equal(name, "load"); listener = handler; options = config;
     } };
-    const navigator = mode === "unsupported" ? {} : { serviceWorker: { register(url, config) {
+    const document = { documentElement: { lang: "pt-BR" }, addEventListener(name) {
+      assert.equal(name, "visibilitychange");
+    } };
+    const navigator = mode === "unsupported" ? {} : { serviceWorker: { addEventListener() {}, register(url, config) {
       calls++; assert.equal(url, "/sw.js"); assert.equal(config.scope, "/");
       assert.equal(config.updateViaCache, "none");
-      return mode === "rejection" ? Promise.reject(Error("unsupported")) : Promise.resolve({});
+      return mode === "rejection" ? Promise.reject(Error("unsupported")) : Promise.resolve({ addEventListener() {} });
     } } };
-    execute("pwa-register.js", { window, navigator });
+    execute("pwa-register.js", { window, navigator, document });
     if (mode === "unsupported" || mode === "insecure") { assert.equal(listener, undefined); continue; }
     assert.equal(options.once, true);
     listener();
