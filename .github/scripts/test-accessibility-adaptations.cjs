@@ -182,6 +182,15 @@ async function assertMobileMenuTree(page, url) {
             await page.emulateMediaFeatures([{ name: "prefers-reduced-motion", value: "reduce" }]);
             await page.setViewport({ width, height, deviceScaleFactor: 1 });
             await page.goto(url, { waitUntil: "load" });
+            // Both progressive PWA controls settle after load. Capture the
+            // baseline only once they are visible to the visitor.
+            await page.waitForFunction(() => {
+              const connection = document.querySelector(".pwa-connection");
+              const reading = document.querySelector(".pwa-reading");
+              const eligible = /^\/(?:en\/|es\/)?case-studies\/[a-z0-9]+(?:-[a-z0-9]+)*\/$/.test(location.pathname);
+              return (!connection || Boolean(connection.textContent.trim())) &&
+                (!eligible || !reading || !reading.hidden);
+            });
             await check(page);
           } finally {
             await page.close();
