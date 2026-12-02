@@ -206,10 +206,13 @@ test("service worker registration is optional, secure and failure tolerant", asy
   for (const mode of ["unsupported", "insecure", "success", "rejection"]) {
     let listener, options, calls = 0;
     const window = { isSecureContext: mode !== "insecure", addEventListener(name, handler, config) {
-      if (name === "pageshow") return;
+      if (["pageshow", "online", "offline"].includes(name)) return;
       assert.equal(name, "load"); listener = handler; options = config;
     } };
-    const document = { documentElement: { lang: "pt-BR" }, addEventListener(name) {
+    const document = { documentElement: { lang: "pt-BR" },
+      createElement() { return { setAttribute() {} }; },
+      querySelector() { return null; },
+      addEventListener(name) {
       assert.equal(name, "visibilitychange");
     } };
     const navigator = mode === "unsupported" ? {} : { serviceWorker: { addEventListener() {}, register(url, config) {
@@ -247,6 +250,7 @@ test("assisted update announces a waiting worker and reloads only after visitor 
     const document = {
       documentElement: { lang }, body, visibilityState: "visible",
       createElement(tag) { const node = makeNode(tag); created.push(node); return node; },
+      querySelector() { return null; },
       addEventListener(name, handler) { assert.equal(name, "visibilitychange"); this.visibilityHandler = handler; }
     };
     const waiting = { messages: [], postMessage(message) { this.messages.push(message); } };
@@ -264,9 +268,15 @@ test("assisted update announces a waiting worker and reloads only after visitor 
       isSecureContext: true,
       trustedTypes: { createPolicy(name, rules) { assert.equal(name, "pwa-worker"); policy = rules; return rules; } },
       location: { reload() { reloads += 1; } },
-      addEventListener(name, handler) { windowEvents[name] = handler; }
+      addEventListener(name, handler) {
+        const previous = windowEvents[name];
+        windowEvents[name] = previous ? (...args) => { previous(...args); handler(...args); } : handler;
+      }
     };
-    execute("pwa-register.js", { window, navigator, document, Promise });
+    execute("pwa-register.js", {
+      window, navigator, document, Promise, AbortController, setTimeout, clearTimeout,
+      fetch: async () => new Response("{}", { headers: { "content-type": "application/json" } }), Response
+    });
     assert.throws(() => policy.createScriptURL("/other.js"), /Unsupported worker URL/);
     windowEvents.load();
     await new Promise(resolve => setImmediate(resolve));
@@ -349,7 +359,7 @@ test("offline reading saves, lists and removes only a local case study", async (
   const save = details.children[1];
   const list = details.children[3];
   const status = details.children[4];
-  assert.equal(details.children[0].textContent, "Salvos para leitura offline");
+  assert.equal(details.children[0].textContent, "Estudos de caso salvos para leitura offline");
   assert.equal(save.hidden, false);
   await save.events.click();
   assert.equal(save.hidden, true);
