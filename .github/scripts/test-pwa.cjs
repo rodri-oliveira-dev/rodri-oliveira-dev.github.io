@@ -740,6 +740,7 @@ test("saved case study validates source, downloads local resources, and rejects 
   worker.setSavedResponse(asset, new Response("PNG", { headers: { "content-type": "image/png" } }));
   await message("https://invalid.example");
   assert.equal(result.length, 0, "foreign origin must not reach the save handler");
+  worker.setCurrentTime(Date.now() + 1000);
   await worker.dispatch("message", undefined, {
     source: client, data: { type: "PWA_SAVE", path: pathname, assets: [asset], deadline: Date.now() - 1 },
     ports: [{ postMessage(value) { result.push(value); } }]

@@ -360,6 +360,8 @@ assert.ok(homeScreenManifest.icons.some((icon) => icon.sizes === "192x192"), "Ho
 for (const variant of variants) {
   const page = read(homePath(variant));
   assert.ok(page.includes('name="apple-mobile-web-app-capable" content="yes"'), "iOS standalone meta " + variant.key);
+  assert.equal((page.match(/<meta name="mobile-web-app-capable" content="yes">/g) || []).length, 1, "generic standalone meta once " + variant.key);
+  assert.equal((page.match(/<meta name="apple-mobile-web-app-capable" content="yes">/g) || []).length, 1, "iOS standalone meta once " + variant.key);
   assert.ok(page.includes('name="apple-mobile-web-app-title" content="Rodrigo"'), "iOS Home Screen title " + variant.key);
   assert.ok(page.includes('sizes="192x192" href="/assets/brand/android-icon-192x192.png"'), "iOS high-resolution icon " + variant.key);
   assert.ok(page.includes('id="home-screen-install"') && page.includes('id="home-screen-install-steps" hidden'), "Localized iOS guide " + variant.key);
