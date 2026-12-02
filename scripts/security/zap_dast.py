@@ -23,19 +23,64 @@ import urllib.request
 import xml.etree.ElementTree as ET
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / ".github/scripts"))
+from site_domain import load_domain_config  # noqa: E402
+
 ZAP = "ghcr.io/zaproxy/zaproxy:stable@sha256:5ca82326d46caeb263d64ace43af453219ba1c86375017d079b315680e24e2d7"
 FUNCTIONS = "mcr.microsoft.com/azure-functions/dotnet-isolated:4-dotnet-isolated10.0@sha256:9a863713fe005d42d8c15187ccd31f46b570cd53336b2e40e9bb1db3f2a28900"
 AZURITE = "mcr.microsoft.com/azure-storage/azurite:3.35.0@sha256:dae2a5f96553962901304b94e72ef87e299d0825e4b679673bcc527a25076fe4"
-FRONTEND_ORIGIN = "https://rodri-oliveira-dev.github.io"
+DOMAIN_ROLES = {"canonical": "canonicalOrigin", "legacy": "legacyOrigin", "destination": "migrationTargetOrigin"}
 BACKEND_CONFIG = ROOT / "assets/js/web-push-config.mjs"
 BACKEND_PATHS = {"/api/health", "/api/web-push/config"}
 ALLOWED_METHODS = {"frontend": {"GET", "HEAD"}, "backend": {"GET", "OPTIONS"}}
 SEVERITIES = {"0": "Informational", "1": "Low", "2": "Medium", "3": "High"}
 ALLOWLIST = pathlib.Path(__file__).with_name("owasp-zap-accepted-alerts.json")
+SAFE_DIAGNOSTIC_TOKENS = frozenset({
+    "content-security-policy", "strict-transport-security", "x-frame-options",
+    "x-content-type-options", "referrer-policy", "permissions-policy", "cache-control",
+    "default-src", "script-src", "style-src", "img-src", "connect-src", "font-src",
+    "object-src", "base-uri", "frame-ancestors", "form-action", "manifest-src",
+    "worker-src", "upgrade-insecure-requests", "unsafe-inline", "unsafe-eval",
+})
 
 
 class DastError(Exception):
     pass
+
+
+def frontend_origin(role: str = "canonical") -> str:
+    if role not in DOMAIN_ROLES:
+        raise DastError("Unreviewed frontend domain role")
+    try:
+        config = load_domain_config()
+    except ValueError as error:
+        raise DastError("Versioned site-domain contract invalid") from error
+    origin = config[DOMAIN_ROLES[role]]
+    if origin not in {"https://rodri-oliveira-dev.github.io", "https://rodrioliveira.com"}:
+        raise DastError("Frontend origin outside the DAST host allowlist")
+    return origin
+
+
+FRONTEND_ORIGIN = frontend_origin()
+
+
+def backend_allowed_origins(second_role: str = "none") -> tuple[str, ...]:
+    canonical = frontend_origin()
+    if second_role == "none":
+        return (canonical,)
+    if second_role not in {"legacy", "destination"}:
+        raise DastError("Unreviewed backend origin role")
+    second = frontend_origin(second_role)
+    if second == canonical:
+        raise DastError("Duplicate backend origin role")
+    return (canonical, second)
+
+
+def validate_backend_origins(origins: tuple[str, ...]) -> tuple[str, ...]:
+    allowed = {frontend_origin(), frontend_origin("legacy"), frontend_origin("destination")}
+    if not 1 <= len(origins) <= 2 or len(set(origins)) != len(origins) or any(origin not in allowed for origin in origins):
+        raise DastError("Backend origins outside the reviewed phase contract")
+    return origins
 
 
 def run(args: list[str], *, timeout: int = 120, check: bool = True) -> subprocess.CompletedProcess[str]:
@@ -70,7 +115,10 @@ def backend_origin() -> str:
     return f"{url.scheme}://{url.hostname}"
 
 
-def frontend_inventory() -> list[dict]:
+def frontend_inventory(origin: str | None = None) -> list[dict]:
+    origin = origin or frontend_origin()
+    if origin not in {frontend_origin(), frontend_origin("legacy"), frontend_origin("destination")}:
+        raise DastError("Frontend inventory origin outside reviewed domain roles")
     tree = ET.parse(ROOT / "sitemap.xml")
     root_tag = tree.getroot().tag
     namespace, separator, local_name = root_tag.partition("}")
@@ -89,16 +137,16 @@ def frontend_inventory() -> list[dict]:
         urls.append(FRONTEND_ORIGIN + asset)
     if len(urls) > 36:
         raise DastError("Frontend request inventory exceeds the 36-request budget")
-    return [{"method": "GET", "url": url, "headers": {}} for url in urls]
+    return [{"method": "GET", "url": origin + urllib.parse.urlsplit(url).path, "headers": {}} for url in urls]
 
 
-def backend_inventory() -> list[dict]:
+def backend_inventory(allowed_origins: tuple[str, ...] | None = None) -> list[dict]:
     origin = backend_origin()
-    legitimate = FRONTEND_ORIGIN
+    allowed_origins = validate_backend_origins(allowed_origins or backend_allowed_origins())
     denied = "https://unauthorized.invalid"
     requests = []
     for path in sorted(BACKEND_PATHS):
-        for request_origin in (legitimate, denied):
+        for request_origin in (*allowed_origins, denied):
             requests.append({"method": "GET", "url": origin + path, "headers": {"Origin": request_origin}})
             requests.append({"method": "OPTIONS", "url": origin + path,
                              "headers": {"Origin": request_origin, "Access-Control-Request-Method": "GET"}})
@@ -107,25 +155,47 @@ def backend_inventory() -> list[dict]:
     return requests
 
 
-def validate_request(target: str, request: dict, budget_used: int, origin: str) -> None:
+def validate_request(target: str, request: dict, budget_used: int, origin: str,
+                     allowed_origins: tuple[str, ...] | None = None) -> None:
     if target not in ALLOWED_METHODS or request["method"] not in ALLOWED_METHODS[target]:
         raise DastError("Forbidden method")
+    if target == "frontend" and origin not in {frontend_origin(), frontend_origin("legacy"), frontend_origin("destination")}:
+        raise DastError("Frontend origin outside the DAST host allowlist")
+    if target == "backend" and origin != backend_origin():
+        raise DastError("Backend origin outside the versioned endpoint contract")
     if budget_used >= (36 if target == "frontend" else 12):
         raise DastError("Request budget exceeded")
     exact_url(request["url"], origin, None if target == "frontend" else BACKEND_PATHS)
     if target == "frontend" and request["headers"]:
         raise DastError("Frontend custom headers are forbidden")
-    if target == "backend" and request["headers"].get("Origin") not in {FRONTEND_ORIGIN, "https://unauthorized.invalid"}:
+    if target == "backend" and request["headers"].get("Origin") not in {*validate_backend_origins(allowed_origins or backend_allowed_origins()), "https://unauthorized.invalid"}:
         raise DastError("Unreviewed Origin header")
+
+
+def validate_redirect(source_url: str, location: str, destination_origin: str) -> str:
+    source = urllib.parse.urlsplit(source_url)
+    if (source.scheme != "https" or not source.hostname or source.username or source.password
+            or source.port or source.fragment or not source.path.startswith("/")
+            or "//" in source.path or "%" in source.path or "\\" in source.path or ";" in source.path
+            or any(part in {".", ".."} for part in source.path.split("/"))
+            or not re.fullmatch(r"[A-Za-z0-9._~=&-]{0,128}", source.query)):
+        raise DastError("Unsafe redirect source")
+    if destination_origin not in {frontend_origin(), frontend_origin("destination")}:
+        raise DastError("Redirect destination outside reviewed domain roles")
+    expected = destination_origin + source.path + ("?" + source.query if source.query else "")
+    if not isinstance(location, str) or location != expected or location == source_url:
+        raise DastError("Redirect location differs from the exact migration contract")
+    return expected
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, request, fp, code, msg, headers, newurl):
-        raise DastError("Unexpected redirect; request not followed")
+        return None
 
 
-def guarded_fetch(request: dict, origin: str, proxy: str, target: str, used: int) -> dict:
-    validate_request(target, request, used, origin)
+def guarded_fetch(request: dict, origin: str, proxy: str, target: str, used: int,
+                  allowed_origins: tuple[str, ...] | None = None) -> dict:
+    validate_request(target, request, used, origin, allowed_origins)
     opener = urllib.request.build_opener(
         urllib.request.ProxyHandler({"http": proxy, "https": proxy}),
         NoRedirect(),
@@ -139,15 +209,18 @@ def guarded_fetch(request: dict, origin: str, proxy: str, target: str, used: int
         status = response.status
         headers = response.headers
         body = response.read(524288)
+    redirect_target = None
     if 300 <= status < 400:
-        raise DastError("Unexpected redirect; request not followed")
+        if target != "frontend" or origin != frontend_origin("legacy") or origin == frontend_origin():
+            raise DastError("Unexpected redirect; request not followed")
+        redirect_target = validate_redirect(request["url"], headers.get("Location", ""), frontend_origin())
     path = urllib.parse.urlsplit(request["url"]).path
-    if target == "frontend" and status != 200:
+    if target == "frontend" and status != 200 and redirect_target is None:
         raise DastError(f"Frontend coverage failed at {path}: HTTP {status}")
     if target == "backend":
-        allowed_origin = request["headers"]["Origin"] == FRONTEND_ORIGIN
+        allowed_origin = request["headers"]["Origin"] in (allowed_origins or backend_allowed_origins())
         cors = headers.get("Access-Control-Allow-Origin")
-        if allowed_origin and (request["method"] == "OPTIONS" or path == "/api/web-push/config") and cors != FRONTEND_ORIGIN:
+        if allowed_origin and (request["method"] == "OPTIONS" or path == "/api/web-push/config") and cors != request["headers"]["Origin"]:
             raise DastError(f"Expected CORS headers missing at {path}")
         if not allowed_origin and cors:
             raise DastError(f"Unauthorized CORS origin reflected at {path}")
@@ -159,7 +232,8 @@ def guarded_fetch(request: dict, origin: str, proxy: str, target: str, used: int
     media_type = (headers.get("Content-Type") or "").split(";", 1)[0].lower()
     media_type = media_type if re.fullmatch(r"[a-z0-9.+-]+/[a-z0-9.+-]+", media_type) else "unknown"
     return {"method": request["method"], "path": path, "status": status,
-            "originCase": "allowed" if request["headers"].get("Origin") == FRONTEND_ORIGIN else ("denied" if request["headers"] else "none"),
+            "originCase": "allowed" if request["headers"].get("Origin") in (allowed_origins or backend_allowed_origins()) else ("denied" if request["headers"] else "none"),
+            "redirectRole": "canonical" if redirect_target else None,
             "mediaType": media_type, "cspHeader": bool(headers.get("Content-Security-Policy")),
             "cspMeta": bool(re.search(rb'<meta[^>]+http-equiv\s*=\s*["\']Content-Security-Policy', body, re.I)) if media_type == "text/html" else False,
             "noStore": headers.get("Cache-Control") == "no-store"}
@@ -268,36 +342,92 @@ jobs:
 """
 
 
-def parse_alerts(raw: pathlib.Path, target: str) -> list[dict]:
+def diagnostic_token(value: object) -> tuple[str | None, str]:
+    if value is None or value == "":
+        return None, "absent"
+    if not isinstance(value, str):
+        return None, "withheld"
+    token = value.strip().lower()
+    return (token, "retained") if token in SAFE_DIAGNOSTIC_TOKENS else (None, "withheld")
+
+
+def diagnostic_rule_name(value: object) -> tuple[str | None, str]:
+    if value is None or value == "":
+        return None, "absent"
+    if (not isinstance(value, str) or not re.fullmatch(r"[A-Za-z][A-Za-z0-9 .()/_:+-]{0,90}", value)
+            or re.search(r"\b[A-Za-z0-9_-]{24,}\b", value)):
+        return None, "withheld"
+    return value, "retained"
+
+
+def report_path(uri: object, target: str, expected_origin: str, allowed_paths: set[str]) -> str:
+    if not isinstance(uri, str) or not uri:
+        return "/"
+    try:
+        url = urllib.parse.urlsplit(uri)
+        expected = urllib.parse.urlsplit(expected_origin)
+        if ((url.scheme, url.hostname, url.port or (443 if url.scheme == "https" else 80)) !=
+                (expected.scheme, expected.hostname, expected.port or (443 if expected.scheme == "https" else 80))
+                or (target != "active" and url.port is not None)
+                or url.username or url.password or url.fragment):
+            raise DastError("ZAP alert origin outside the selected target")
+    except ValueError as error:
+        raise DastError("ZAP alert URI invalid") from error
+    path = url.path or "/"
+    if target == "active":
+        return next((route for route in ("/api/health", "/api/web-push/config", "/api/subscriptions")
+                     if path == route or path.startswith(route + "/")), "/api/other")
+    if path not in allowed_paths:
+        raise DastError("ZAP alert references a path outside the public inventory")
+    return path
+
+
+def parse_alerts(raw: pathlib.Path, target: str, expected_origin: str | None = None) -> list[dict]:
     if not raw.is_file():
         raise DastError("ZAP JSON report missing")
     report = json.loads(raw.read_text(encoding="utf-8"))
     if not isinstance(report, dict) or not isinstance(report.get("site"), list) or not report["site"]:
         raise DastError("ZAP JSON report malformed")
-    allowed_paths = ({urllib.parse.urlsplit(item["url"]).path for item in frontend_inventory()} if target == "frontend"
+    expected_origin = expected_origin or (frontend_origin() if target == "frontend" else backend_origin() if target == "backend" else "http://dast-stack")
+    allowed_paths = ({urllib.parse.urlsplit(item["url"]).path for item in frontend_inventory(expected_origin)} if target == "frontend"
                      else BACKEND_PATHS if target == "backend" else set())
     alerts = []
     for site in report["site"]:
-        for alert in site.get("alerts", []):
+        if not isinstance(site, dict) or not isinstance(site.get("alerts"), list):
+            raise DastError("ZAP alert site schema invalid")
+        for alert in site["alerts"]:
+            if not isinstance(alert, dict):
+                raise DastError("ZAP alert schema invalid")
             rule = str(alert.get("pluginid", ""))
             risk = str(alert.get("riskcode", ""))
-            if not rule.isdigit() or risk not in SEVERITIES:
+            if not re.fullmatch(r"\d{4,7}", rule) or risk not in SEVERITIES:
                 raise DastError("ZAP alert schema invalid")
-            paths = set()
-            for instance in alert.get("instances", []):
-                url = urllib.parse.urlsplit(instance.get("uri", ""))
-                if url.path:
-                    path = url.path
-                    if target == "active":
-                        path = next((route for route in ("/api/health", "/api/web-push/config", "/api/subscriptions")
-                                     if path == route or path.startswith(route + "/")), "/api/other")
-                    elif path not in allowed_paths:
-                        raise DastError("ZAP alert references a path outside the public inventory")
-                    paths.add(path)
-            if not paths:
-                paths.add("/")
-            for path in sorted(paths):
-                alerts.append({"ruleId": rule, "severity": SEVERITIES[risk], "path": path, "target": target})
+            ref = alert.get("alertRef")
+            ref_status = "absent" if ref is None or ref == "" else "retained" if isinstance(ref, str) and re.fullmatch(re.escape(rule) + r"(?:-\d{1,3})?", ref) else "withheld"
+            safe_ref = ref if ref_status == "retained" else None
+            name, name_status = diagnostic_rule_name(alert.get("name") or alert.get("alert"))
+            instances = alert.get("instances", [])
+            if not isinstance(instances, list):
+                raise DastError("ZAP alert instances schema invalid")
+            for instance in instances or [{}]:
+                if not isinstance(instance, dict):
+                    raise DastError("ZAP alert instance schema invalid")
+                path = report_path(instance.get("uri"), target, expected_origin, allowed_paths)
+                parameter, parameter_status = diagnostic_token(instance.get("param"))
+                evidence, evidence_status = diagnostic_token(instance.get("evidence"))
+                alerts.append({"ruleId": rule, "alertRef": safe_ref,
+                               "subId": safe_ref.split("-", 1)[1] if safe_ref and "-" in safe_ref else None,
+                               "referenceStatus": ref_status,
+                               "referenceReason": {"retained": "validated_reference", "absent": "not_reported", "withheld": "unrecognized_or_sensitive"}[ref_status],
+                               "subIdReason": "validated_reference_suffix" if safe_ref and "-" in safe_ref else "not_reported",
+                               "ruleName": name, "nameStatus": name_status,
+                               "nameReason": {"retained": "validated_name", "absent": "not_reported", "withheld": "unrecognized_or_sensitive"}[name_status],
+                               "severity": SEVERITIES[risk], "path": path, "target": target,
+                               "parameter": parameter, "parameterStatus": parameter_status,
+                               "parameterReason": {"retained": "validated_token", "absent": "not_reported", "withheld": "unrecognized_or_sensitive"}[parameter_status],
+                               "evidence": evidence, "evidenceStatus": evidence_status,
+                               "evidenceReason": {"retained": "validated_token", "absent": "not_reported", "withheld": "unrecognized_or_sensitive"}[evidence_status],
+                               "coverageState": "complete" if instance.get("uri") else "instance_missing"})
     return alerts
 
 
@@ -336,8 +466,22 @@ def evaluate(alerts: list[dict], strict: bool) -> tuple[str, list[dict]]:
     accepted = {(item["ruleId"], item["target"], item["path"]) for item in exceptions}
     for alert in alerts:
         alert["accepted"] = (alert["ruleId"], alert["target"], alert["path"]) in accepted
+        alert["rejectionReason"] = ("accepted_exception" if alert["accepted"] else
+                                    "unaccepted_high_or_medium" if alert["severity"] in {"High", "Medium"} else
+                                    "non_blocking_severity")
     blocking = [item for item in alerts if item["severity"] in {"High", "Medium"} and not item["accepted"]]
     return ("ALERTS" if blocking else "PASS"), alerts
+
+
+def valid_alert_disposition(alert: object, target: str) -> bool:
+    if (not isinstance(alert, dict) or alert.get("target") != target
+            or alert.get("severity") not in SEVERITIES.values()
+            or not isinstance(alert.get("accepted"), bool)):
+        return False
+    expected = ("accepted_exception" if alert["accepted"] else
+                "unaccepted_high_or_medium" if alert["severity"] in {"High", "Medium"} else
+                "non_blocking_severity")
+    return alert.get("rejectionReason") == expected
 
 
 def checked_artifact_dir(path: pathlib.Path) -> pathlib.Path:
@@ -348,15 +492,38 @@ def checked_artifact_dir(path: pathlib.Path) -> pathlib.Path:
     return resolved
 
 
-def write_report(out: pathlib.Path, target: str, status: str, records: list[dict], alerts: list[dict], sha: str, mode: str, duration: float, error: str = "", zap_version: str = "unavailable", strict: bool = False, blocked_external_attempts: int = 0) -> None:
+def operational_error_code(error: Exception) -> str:
+    if isinstance(error, json.JSONDecodeError):
+        return "INVALID_REPORT"
+    if isinstance(error, ET.ParseError):
+        return "COVERAGE_FAILURE"
+    message = str(error).lower() if isinstance(error, DastError) else ""
+    if "not internal" in message or "isolation" in message or "egress" in message:
+        return "ISOLATION_FAILURE"
+    if "report" in message or "schema" in message or "alert uri" in message:
+        return "INVALID_REPORT"
+    if "coverage" in message or "inventory" in message or "history" in message or "queue" in message:
+        return "COVERAGE_FAILURE"
+    if any(word in message for word in ("redirect", "origin", "method", "budget", "allowlist")):
+        return "POLICY_REJECTED"
+    return "OPERATIONAL_FAILURE"
+
+
+def write_report(out: pathlib.Path, target: str, status: str, records: list[dict], alerts: list[dict], sha: str, mode: str, duration: float, error: str = "", zap_version: str = "unavailable", strict: bool = False, blocked_external_attempts: int = 0, error_code: str = "", site_role: str = "canonical", backend_second_role: str = "none") -> None:
     out = checked_artifact_dir(out)
     out.mkdir(parents=True, exist_ok=True)
     manifest = {"target": target, "status": status, "sha": sha, "zapImage": ZAP, "zapVersion": zap_version,
+                "diagnosticSchemaVersion": 2,
                 "mode": mode, "strictAlerts": strict, "durationSeconds": round(duration, 1),
                 "requestCount": len(records), "alertCount": len(alerts),
                 "requestBudget": 36 if target == "frontend" else (12 if target == "backend" else None),
                 "historyInspectionLimit": 10000 if target == "active" else None,
                 "networkInternal": target == "active" and status != "ERROR"}
+    if target == "frontend":
+        manifest["siteRole"] = site_role
+    if target == "backend":
+        manifest["backendSecondRole"] = backend_second_role
+    manifest["statusReason"] = (error_code or "OPERATIONAL_FAILURE") if status == "ERROR" else ("UNACCEPTED_SECURITY_ALERTS" if status == "ALERTS" else "NO_BLOCKING_ALERTS")
     manifest["scanPolicy"] = ({"methods": ["GET"], "spider": False, "activeScan": False}
                               if target == "frontend" else
                               {"methods": ["GET", "OPTIONS"], "spider": False, "activeScan": False}
@@ -364,12 +531,13 @@ def write_report(out: pathlib.Path, target: str, status: str, records: list[dict
                               {"strength": "Low", "threshold": "Low", "maxScanDurationMinutes": 25,
                                "threadsPerHost": 1, "spider": False, "activeScan": True})
     if error:
-        manifest["error"] = error
+        manifest["error"] = "Scanner operation failed; inspect the status reason and coverage"
     (out / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
     (out / "requests.json").write_text(json.dumps(records, indent=2) + "\n", encoding="utf-8")
     (out / "alerts.json").write_text(json.dumps(alerts, indent=2) + "\n", encoding="utf-8")
     coverage = {"target": target, "observedMethods": sorted({record["method"] for record in records}),
-                "observedPaths": sorted({record["path"] for record in records}), "complete": status != "ERROR"}
+                "observedPaths": sorted({record["path"] for record in records}), "complete": status != "ERROR",
+                "alertInstances": len(alerts), "instancesWithoutRoute": sum(a.get("coverageState") == "instance_missing" for a in alerts)}
     if target == "frontend":
         coverage["excluded"] = ["off-site links", "forms", "JavaScript", "spiders"]
     elif target == "backend":
@@ -383,12 +551,21 @@ def write_report(out: pathlib.Path, target: str, status: str, records: list[dict
         coverage["scannerRegistration"] = any(r["path"] == "/api/subscriptions" and r["method"] == "POST"
                                               and r["status"] == 201 and r.get("phase") == "zap-active" for r in records)
     (out / "coverage.json").write_text(json.dumps(coverage, indent=2) + "\n", encoding="utf-8")
-    lines = ["# OWASP ZAP " + target, "", f"Status: **{status}**", f"Requests: {len(records)}; alerts: {len(alerts)}; mode: {mode}."]
+    lines = ["# OWASP ZAP " + target, "", f"Status: **{status}** ({manifest['statusReason']})",
+             f"Requests: {len(records)}; alert instances: {len(alerts)}; mode: {mode}."]
     if error:
-        lines.append(f"Error: {error}.")
+        lines.append("Operational failure: sanitized reason in manifest.json.")
+    if alerts:
+        lines.extend(["", "| Rule | Ref | Name | Severity | Route | Parameter | Evidence | Disposition | Coverage |",
+                      "| --- | --- | --- | --- | --- | --- | --- | --- | --- |"])
+        for alert in alerts:
+            values = (alert.get("ruleId"), alert.get("alertRef"), alert.get("ruleName"), alert.get("severity"), alert.get("path"),
+                      alert.get("parameter"), alert.get("evidence"), alert.get("rejectionReason"), alert.get("coverageState"))
+            lines.append("| " + " | ".join(str(value).replace("|", "/") if value is not None else "withheld/absent" for value in values) + " |")
     (out / "summary.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
-    rows = "".join(f"<tr><td>{html.escape(a['ruleId'])}</td><td>{html.escape(a['severity'])}</td><td>{html.escape(a['path'])}</td><td>{'yes' if a['accepted'] else 'no'}</td></tr>" for a in alerts)
-    page = "<!doctype html><html lang='en'><meta charset='utf-8'><title>OWASP ZAP DAST</title><h1>" + html.escape(target) + "</h1><p>" + html.escape(status) + "</p><table><tr><th>Rule</th><th>Severity</th><th>Path</th><th>Accepted</th></tr>" + rows + "</table></html>\n"
+    columns = ("ruleId", "alertRef", "ruleName", "severity", "path", "parameter", "evidence", "rejectionReason", "coverageState")
+    rows = "".join("<tr>" + "".join("<td>" + html.escape(str(a.get(key) if a.get(key) is not None else "withheld/absent")) + "</td>" for key in columns) + "</tr>" for a in alerts)
+    page = "<!doctype html><html lang='en'><meta charset='utf-8'><title>OWASP ZAP DAST</title><h1>" + html.escape(target) + "</h1><p>" + html.escape(status) + "</p><table><tr>" + "".join("<th>" + html.escape(key) + "</th>" for key in columns) + "</tr>" + rows + "</table></html>\n"
     (out / "report.html").write_text(page, encoding="utf-8")
 
 
@@ -440,16 +617,20 @@ def zap_user_args() -> list[str]:
     return []
 
 
-def passive(target: str, out: pathlib.Path, sha: str, strict: bool) -> int:
+def passive(target: str, out: pathlib.Path, sha: str, strict: bool,
+            site_role: str = "canonical", backend_second_role: str = "none") -> int:
     start = time.monotonic()
     records: list[dict] = []
     alerts: list[dict] = []
     name = "dast-zap-" + secrets.token_hex(5)
     network = "dast-public-" + secrets.token_hex(5)
-    status, error, version = "ERROR", "", "unavailable"
+    status, error, error_code, version = "ERROR", "", "", "unavailable"
     try:
-        origin = FRONTEND_ORIGIN if target == "frontend" else backend_origin()
-        inventory = frontend_inventory() if target == "frontend" else backend_inventory()
+        if (target == "frontend" and backend_second_role != "none") or (target == "backend" and site_role != "canonical"):
+            raise DastError("Domain role option does not apply to the selected target")
+        origin = frontend_origin(site_role) if target == "frontend" else backend_origin()
+        allowed_origins = backend_allowed_origins(backend_second_role) if target == "backend" else None
+        inventory = frontend_inventory(origin) if target == "frontend" else backend_inventory(allowed_origins)
         with DockerWork("portfolio-zap-", [name], network) as work:
             (work / "plan.yaml").write_text(plan_text(origin, False), encoding="utf-8")
             shutil.copyfile(pathlib.Path(__file__).with_name("zap_history.py"), work / "zap_history.py")
@@ -476,7 +657,8 @@ def passive(target: str, out: pathlib.Path, sha: str, strict: bool) -> int:
                          "--env", "SSL_CERT_FILE=/zap/rootcert.pem",
                          "--mount", f"type=bind,source={ROOT},target=/work,readonly",
                          "--mount", f"type=bind,source={certificate},target=/zap/rootcert.pem,readonly", ZAP,
-                         "python3", "/work/scripts/security/public_probe.py", target], timeout=330, check=False)
+                         "python3", "/work/scripts/security/public_probe.py", target,
+                         "--site-role", site_role, "--backend-second-role", backend_second_role], timeout=330, check=False)
             try:
                 probe_data = json.loads(probe.stdout)
                 records = probe_data["records"]
@@ -499,11 +681,12 @@ def passive(target: str, out: pathlib.Path, sha: str, strict: bool) -> int:
             version = observed_data["zapVersion"]
             observed = observed_data["requests"]
             verify_history(records, observed)
-            alerts = parse_alerts(work / "raw-report.json", target)
+            alerts = parse_alerts(work / "raw-report.json", target, origin)
             status, alerts = evaluate(alerts, strict)
-    except (DastError, OSError, ValueError, subprocess.TimeoutExpired, json.JSONDecodeError) as exc:
-        error = str(exc)
-    write_report(out, target, status, records, alerts, sha, "passive", time.monotonic() - start, error, version, strict)
+    except (DastError, OSError, ValueError, ET.ParseError, subprocess.TimeoutExpired) as exc:
+        error, error_code = "Operational scanner failure", operational_error_code(exc)
+    write_report(out, target, status, records, alerts, sha, "passive", time.monotonic() - start, error, version, strict,
+                 error_code=error_code, site_role=site_role, backend_second_role=backend_second_role)
     return 0 if status == "PASS" or (status == "ALERTS" and not strict) else 1
 
 
@@ -511,7 +694,7 @@ def active(out: pathlib.Path, sha: str, strict: bool) -> int:
     start = time.monotonic()
     records: list[dict] = []
     alerts: list[dict] = []
-    status, error, version = "ERROR", "", "unavailable"
+    status, error, error_code, version = "ERROR", "", "", "unavailable"
     blocked_external_attempts = 0
     network = "dast-net-" + secrets.token_hex(5)
     suffix = secrets.token_hex(5)
@@ -617,38 +800,61 @@ def active(out: pathlib.Path, sha: str, strict: bool) -> int:
                 raise DastError("ZAP HTML report missing")
             status, alerts = evaluate(alerts, strict)
     except (DastError, OSError, ValueError, subprocess.TimeoutExpired, json.JSONDecodeError) as exc:
-        error = str(exc)
-    write_report(out, "active", status, records, alerts, sha, "active-isolated", time.monotonic() - start, error, version, strict, blocked_external_attempts)
+        error, error_code = "Operational scanner failure", operational_error_code(exc)
+    write_report(out, "active", status, records, alerts, sha, "active-isolated", time.monotonic() - start, error, version, strict, blocked_external_attempts,
+                 error_code=error_code)
     return 0 if status == "PASS" or (status == "ALERTS" and not strict) else 1
 
 
 def consolidate(root: pathlib.Path, selected: list[str], sha: str, strict: bool = False) -> int:
     root = checked_artifact_dir(root)
     statuses = {}
+    reasons = {}
     for target in ("frontend", "backend", "active"):
         file = root / f"dast-{target}" / "manifest.json"
         if target not in selected:
             statuses[target] = "SKIPPED"
+            reasons[target] = "NOT_SELECTED"
         elif not file.is_file():
             statuses[target] = "ERROR"
+            reasons[target] = "ARTIFACT_MISSING"
         else:
             try:
                 manifest = json.loads(file.read_text(encoding="utf-8"))
                 evidence = file.parent
                 required = ("requests.json", "coverage.json", "alerts.json", "report.html", "summary.md")
                 coverage = json.loads((evidence / "coverage.json").read_text(encoding="utf-8"))
+                alerts = json.loads((evidence / "alerts.json").read_text(encoding="utf-8"))
+                blocking = (isinstance(alerts, list) and any(
+                    isinstance(alert, dict) and alert.get("rejectionReason") == "unaccepted_high_or_medium"
+                    for alert in alerts))
+                alert_contract = isinstance(alerts, list) and all(valid_alert_disposition(alert, target) for alert in alerts)
+                expected_reason = ("NO_BLOCKING_ALERTS" if manifest["status"] == "PASS" else
+                                   "UNACCEPTED_SECURITY_ALERTS" if manifest["status"] == "ALERTS" else None)
                 valid = (manifest["sha"] == sha and manifest["target"] == target
                          and manifest["status"] in {"PASS", "ALERTS", "ERROR"}
+                         and manifest.get("statusReason") in {"NO_BLOCKING_ALERTS", "UNACCEPTED_SECURITY_ALERTS",
+                                                              "INVALID_REPORT", "COVERAGE_FAILURE", "POLICY_REJECTED",
+                                                              "ISOLATION_FAILURE", "OPERATIONAL_FAILURE"}
+                         and (expected_reason is None or manifest["statusReason"] == expected_reason)
+                         and manifest.get("diagnosticSchemaVersion") == 2
+                         and alert_contract and manifest["alertCount"] == len(alerts)
+                         and (manifest["status"] not in {"PASS", "ALERTS"} or
+                              blocking == (manifest["status"] == "ALERTS"))
                          and all((evidence / name).is_file() for name in required)
                          and coverage["target"] == target
+                         and coverage["alertInstances"] == len(alerts)
                          and coverage["complete"] == (manifest["status"] != "ERROR"))
                 statuses[target] = manifest["status"] if valid else "ERROR"
-            except (OSError, ValueError, KeyError):
+                reasons[target] = manifest.get("statusReason", "ARTIFACT_INVALID") if valid else "ARTIFACT_INVALID"
+            except (OSError, ValueError, KeyError, TypeError):
                 statuses[target] = "ERROR"
-    output = {"sha": sha, "targets": statuses, "status": "ERROR" if "ERROR" in statuses.values() else ("ALERTS" if "ALERTS" in statuses.values() else "PASS")}
+                reasons[target] = "ARTIFACT_INVALID"
+    output = {"sha": sha, "targets": statuses, "reasons": reasons,
+              "status": "ERROR" if "ERROR" in statuses.values() else ("ALERTS" if "ALERTS" in statuses.values() else "PASS")}
     root.mkdir(parents=True, exist_ok=True)
     (root / "consolidated.json").write_text(json.dumps(output, indent=2) + "\n", encoding="utf-8")
-    summary = "# OWASP ZAP DAST\n\n" + "\n".join(f"- {target}: **{status}**" for target, status in statuses.items()) + "\n"
+    summary = "# OWASP ZAP DAST\n\n" + "\n".join(f"- {target}: **{status}** ({reasons[target]})" for target, status in statuses.items()) + "\n"
     (root / "consolidated.md").write_text(summary, encoding="utf-8")
     return 0 if output["status"] == "PASS" or (output["status"] == "ALERTS" and not strict) else 1
 
@@ -661,6 +867,8 @@ def main() -> int:
     scan.add_argument("--out", type=pathlib.Path, required=True)
     scan.add_argument("--sha", required=True)
     scan.add_argument("--strict", action="store_true")
+    scan.add_argument("--site-role", choices=sorted(DOMAIN_ROLES), default="canonical")
+    scan.add_argument("--backend-second-role", choices=["none", "legacy", "destination"], default="none")
     active_scan = sub.add_parser("active")
     active_scan.add_argument("--out", type=pathlib.Path, required=True)
     active_scan.add_argument("--sha", required=True)
@@ -672,7 +880,7 @@ def main() -> int:
     summary.add_argument("--strict", action="store_true")
     args = parser.parse_args()
     if args.command == "passive":
-        return passive(args.target, args.out, args.sha, args.strict)
+        return passive(args.target, args.out, args.sha, args.strict, args.site_role, args.backend_second_role)
     if args.command == "active":
         return active(args.out, args.sha, args.strict)
     return consolidate(args.root, args.selected, args.sha, args.strict)

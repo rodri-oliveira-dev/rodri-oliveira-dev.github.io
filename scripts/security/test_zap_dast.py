@@ -30,6 +30,10 @@ class InventoryTests(unittest.TestCase):
         self.assertIn("if [[ \"$FRONTEND\" != 'true' && \"$BACKEND\" != 'true' && \"$ACTIVE\" != 'true' ]]", workflow)
         self.assertIn("default: true", trigger)
         self.assertIn("default: false", trigger)
+        self.assertIn("site_role:", trigger)
+        self.assertIn("backend_second_role:", trigger)
+        self.assertIn("github.event_name == 'schedule' && 'canonical'", workflow)
+        self.assertIn("github.event_name == 'schedule' && 'none'", workflow)
 
     def test_frontend_inventory_covers_sitemap_and_pwa(self):
         requests = dast.frontend_inventory()
@@ -54,6 +58,55 @@ class InventoryTests(unittest.TestCase):
         self.assertLessEqual(len(requests), 12)
         self.assertEqual({"GET", "OPTIONS"}, {item["method"] for item in requests})
         self.assertEqual(dast.BACKEND_PATHS, {dast.urllib.parse.urlsplit(item["url"]).path for item in requests})
+
+    def test_explicit_domain_roles_keep_the_request_budgets(self):
+        self.assertEqual(dast.FRONTEND_ORIGIN, dast.frontend_origin("legacy"))
+        destination = dast.frontend_origin("destination")
+        self.assertEqual("https://rodrioliveira.com", destination)
+        inventory = dast.frontend_inventory(destination)
+        self.assertEqual(28, len(inventory))
+        self.assertTrue(all(item["url"].startswith(destination + "/") for item in inventory))
+        allowed = dast.backend_allowed_origins("destination")
+        self.assertEqual(12, len(dast.backend_inventory(allowed)))
+        with self.assertRaises(dast.DastError):
+            dast.backend_inventory((dast.FRONTEND_ORIGIN, "https://rodrioliveira.com.evil.test"))
+        with self.assertRaises(dast.DastError):
+            dast.frontend_inventory("https://rodrioliveira.com.evil.test")
+
+    def test_redirect_contract_preserves_path_and_query_without_following(self):
+        source = dast.FRONTEND_ORIGIN + "/en/resume/?ref=public"
+        destination = dast.frontend_origin("destination")
+        self.assertEqual(destination + "/en/resume/?ref=public",
+                         dast.validate_redirect(source, destination + "/en/resume/?ref=public", destination))
+        for location in (destination + "/en/resume/", destination + "/en/resume/?ref=other",
+                         "https://rodrioliveira.com.evil.test/en/resume/?ref=public",
+                         "http://rodrioliveira.com/en/resume/?ref=public",
+                         "https://user@rodrioliveira.com/en/resume/?ref=public",
+                         "https://rodrioliveira.com:8443/en/resume/?ref=public",
+                         destination + "/en/resume/?ref=public#fragment"):
+            with self.subTest(location=location), self.assertRaises(dast.DastError):
+                dast.validate_redirect(source, location, destination)
+        with self.assertRaises(dast.DastError):
+            dast.validate_redirect(source.replace("/en/resume/", "/en/../resume/"), destination + "/en/resume/?ref=public", destination)
+
+    def test_legacy_redirect_is_recorded_without_a_second_request(self):
+        legacy = "https://rodri-oliveira-dev.github.io"
+        canonical = "https://rodrioliveira.com"
+        request = {"method": "GET", "url": legacy + "/en/", "headers": {}}
+        def redirect(location):
+            return dast.urllib.error.HTTPError(request["url"], 301, "Moved", {"Location": location}, io.BytesIO(b""))
+        opener = mock.MagicMock()
+        opener.open.side_effect = [redirect(canonical + "/en/"), redirect("https://attacker.example/en/")]
+        def origin(role="canonical"):
+            return legacy if role == "legacy" else canonical
+        with mock.patch.object(dast, "frontend_origin", side_effect=origin), \
+             mock.patch.object(dast.urllib.request, "build_opener", return_value=opener):
+            result = dast.guarded_fetch(request, legacy, "http://dast-zap:8080", "frontend", 0)
+            self.assertEqual(301, result["status"])
+            self.assertEqual("canonical", result["redirectRole"])
+            with self.assertRaises(dast.DastError):
+                dast.guarded_fetch(request, legacy, "http://dast-zap:8080", "frontend", 0)
+        self.assertEqual(2, opener.open.call_count)
 
     def test_negative_method_path_host_and_budget(self):
         origin = dast.backend_origin()
@@ -106,6 +159,27 @@ class InventoryTests(unittest.TestCase):
                 dast.guarded_fetch(request, origin, "http://dast-zap:8080", "backend", 0)
             self.assertEqual(200, dast.guarded_fetch(request, origin, "http://dast-zap:8080", "backend", 0)["status"])
 
+    def test_dual_origin_backend_checks_only_the_explicit_phase_origins(self):
+        origin = dast.backend_origin()
+        allowed = dast.backend_allowed_origins("destination")
+        request = {"method": "GET", "url": origin + "/api/web-push/config", "headers": {"Origin": allowed[1]}}
+        def response(cors):
+            value = io.BytesIO(b"{}")
+            value.status = 200
+            value.headers = {"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff",
+                             "Referrer-Policy": "no-referrer", "Access-Control-Allow-Origin": cors}
+            return value
+        opener = mock.MagicMock()
+        opener.open.side_effect = [response(allowed[0]), response(allowed[1])]
+        with mock.patch.object(dast.urllib.request, "build_opener", return_value=opener):
+            with self.assertRaises(dast.DastError):
+                dast.guarded_fetch(request, origin, "http://dast-zap:8080", "backend", 0, allowed)
+            record = dast.guarded_fetch(request, origin, "http://dast-zap:8080", "backend", 0, allowed)
+        self.assertEqual("allowed", record["originCase"])
+        denied = {**request, "headers": {"Origin": "https://rodrioliveira.com.evil.test"}}
+        with self.assertRaises(dast.DastError):
+            dast.validate_request("backend", denied, 0, origin, allowed)
+
     def test_public_active_origin_is_impossible(self):
         with self.assertRaises(dast.DastError):
             dast.validate_request("backend", {"method": "POST", "url": dast.backend_origin() + "/api/subscriptions", "headers": {}}, 0, dast.backend_origin())
@@ -130,6 +204,48 @@ class RedirectHandler(http.server.BaseHTTPRequestHandler):
 
 
 class ReportTests(unittest.TestCase):
+    def test_alert_instances_preserve_safe_diagnostics_without_leaking_canaries(self):
+        canary = "SyntheticPrivateToken123456789"
+        with tempfile.TemporaryDirectory() as temporary:
+            root = pathlib.Path(temporary)
+            raw = root / "raw.json"
+            raw.write_text(json.dumps({"site": [{"alerts": [{"pluginid": "10055", "alertRef": "10055-1",
+                "name": "Content Security Policy Header Not Set", "riskcode": "2", "instances": [
+                    {"uri": dast.FRONTEND_ORIGIN + "/?opaque=" + canary, "param": "script-src",
+                     "evidence": "script-src", "attack": canary},
+                    {"uri": dast.FRONTEND_ORIGIN + "/en/?opaque=" + canary, "param": canary,
+                     "evidence": canary},
+                ]}]}]}), encoding="utf-8")
+            alerts = dast.parse_alerts(raw, "frontend")
+            self.assertEqual(2, len(alerts))
+            self.assertEqual("1", alerts[0]["subId"])
+            self.assertEqual("script-src", alerts[0]["evidence"])
+            self.assertEqual("withheld", alerts[1]["evidenceStatus"])
+            self.assertEqual("unrecognized_or_sensitive", alerts[1]["parameterReason"])
+            status, alerts = dast.evaluate(alerts, True)
+            self.assertEqual("ALERTS", status)
+            self.assertTrue(all(a["rejectionReason"] == "unaccepted_high_or_medium" for a in alerts))
+            out = root / "dast-frontend"
+            dast.write_report(out, "frontend", status, [], alerts, "sha", "passive", 1, strict=True)
+            published = "".join(path.read_text(encoding="utf-8") for path in out.iterdir())
+            self.assertNotIn(canary, published)
+            self.assertNotIn("opaque=", published)
+            self.assertIn("script-src", published)
+            self.assertEqual(2, json.loads((out / "manifest.json").read_text())["alertCount"])
+            self.assertEqual(1, dast.consolidate(root, ["frontend"], "sha", strict=True))
+            self.assertEqual("UNACCEPTED_SECURITY_ALERTS", json.loads((root / "consolidated.json").read_text())["reasons"]["frontend"])
+
+    def test_report_rejects_wrong_origin_even_on_an_allowed_route(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            raw = pathlib.Path(temporary) / "raw.json"
+            for uri in ("https://rodri-oliveira-dev.github.io.evil.test/en/",
+                        "https://rodri-oliveira-dev.github.io:443/en/",
+                        "https://user@rodri-oliveira-dev.github.io/en/"):
+                raw.write_text(json.dumps({"site": [{"alerts": [{"pluginid": "10055", "riskcode": "2",
+                    "instances": [{"uri": uri}]}]}]}), encoding="utf-8")
+                with self.subTest(uri=uri), self.assertRaises(dast.DastError):
+                    dast.parse_alerts(raw, "frontend")
+
     def test_docker_stops_before_private_work_directory_is_removed(self):
         observed = []
         def cleanup(names, network):
@@ -163,8 +279,10 @@ class ReportTests(unittest.TestCase):
         thread.start()
         try:
             opener = dast.urllib.request.build_opener(dast.NoRedirect())
-            with self.assertRaises(dast.DastError):
+            with self.assertRaises(dast.urllib.error.HTTPError) as caught:
                 opener.open(f"http://127.0.0.1:{server.server_port}/", timeout=2)
+            self.assertEqual(302, caught.exception.code)
+            caught.exception.close()
         finally:
             server.shutdown()
             server.server_close()
@@ -175,8 +293,8 @@ class ReportTests(unittest.TestCase):
             root = pathlib.Path(temporary)
             report = root / "raw.json"
             report.write_text(json.dumps({"site": [{"alerts": [
-                {"pluginid": "10020", "riskcode": "2", "instances": [{"uri": "https://example.test/api/health?opaque=secret"}]},
-                {"pluginid": "10021", "riskcode": "1", "instances": [{"uri": "https://example.test/api/health"}]},
+                {"pluginid": "10020", "riskcode": "2", "instances": [{"uri": dast.backend_origin() + "/api/health?opaque=secret"}]},
+                {"pluginid": "10021", "riskcode": "1", "instances": [{"uri": dast.backend_origin() + "/api/health"}]},
             ]}]}), encoding="utf-8")
             alerts = dast.parse_alerts(report, "backend")
             self.assertEqual(["Medium", "Low"], [item["severity"] for item in alerts])
@@ -235,11 +353,16 @@ class ReportTests(unittest.TestCase):
     def test_consolidated_manual_alerts_are_informative_but_strict_fails(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = pathlib.Path(temporary)
-            dast.write_report(root / "dast-frontend", "frontend", "ALERTS", [], [], "sha", "passive", 1)
+            alert = {"ruleId": "10055", "severity": "Medium", "path": "/", "target": "frontend",
+                     "accepted": False, "rejectionReason": "unaccepted_high_or_medium"}
+            dast.write_report(root / "dast-frontend", "frontend", "ALERTS", [], [alert], "sha", "passive", 1)
             self.assertEqual(0, dast.consolidate(root, ["frontend"], "sha", strict=False))
             self.assertEqual(1, dast.consolidate(root, ["frontend"], "sha", strict=True))
             report = json.loads((root / "consolidated.json").read_text(encoding="utf-8"))
             self.assertEqual({"frontend": "ALERTS", "backend": "SKIPPED", "active": "SKIPPED"}, report["targets"])
+            (root / "dast-frontend" / "alerts.json").write_text("[]", encoding="utf-8")
+            self.assertEqual(1, dast.consolidate(root, ["frontend"], "sha", strict=False))
+            self.assertEqual("ARTIFACT_INVALID", json.loads((root / "consolidated.json").read_text())["reasons"]["frontend"])
 
     def test_artifacts_cannot_escape_reviewed_directories(self):
         with self.assertRaises(dast.DastError):

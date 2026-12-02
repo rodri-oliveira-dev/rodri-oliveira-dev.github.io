@@ -16,13 +16,13 @@ import zap_history
 
 class HelperTests(unittest.TestCase):
     def test_public_probe_accounts_for_every_request_and_fails_closed(self):
-        inventory = [{"method": "GET", "url": public_probe.FRONTEND_ORIGIN + "/", "headers": {}}]
+        inventory = [{"method": "GET", "url": public_probe.frontend_origin() + "/", "headers": {}}]
         with mock.patch.object(public_probe, "frontend_inventory", return_value=inventory), \
              mock.patch.object(public_probe, "guarded_fetch", return_value={"method": "GET", "path": "/", "status": 200}) as fetch, \
              mock.patch("sys.argv", ["public_probe.py", "frontend"]), contextlib.redirect_stdout(io.StringIO()) as output:
             self.assertEqual(0, public_probe.main())
         self.assertTrue(json.loads(output.getvalue())["complete"])
-        fetch.assert_called_once_with(inventory[0], public_probe.FRONTEND_ORIGIN, "http://dast-zap:8080", "frontend", 0)
+        fetch.assert_called_once_with(inventory[0], public_probe.frontend_origin(), "http://dast-zap:8080", "frontend", 0, None)
         with mock.patch.object(public_probe, "backend_inventory", return_value=inventory), \
              mock.patch.object(public_probe, "backend_origin", return_value="https://backend.example"), \
              mock.patch.object(public_probe, "guarded_fetch", side_effect=RuntimeError("synthetic failure")), \
