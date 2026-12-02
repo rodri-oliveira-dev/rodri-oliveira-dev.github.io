@@ -87,6 +87,8 @@ function createWorker() {
   let currentTime = Date.now();
   let shellDigestIndex = 0;
   let badShellDigest = false;
+  let badShellMime = false;
+  let privateShell = false;
   let preloadEnabled = false;
   let skippedWaiting = false;
   let badgeSet = 0;
@@ -175,7 +177,18 @@ function createWorker() {
           Object.defineProperty(saved, "url", { value: new URL(request, ORIGIN).href });
           return saved;
         }
-        return new Response("shell:" + request, { status: 200 });
+        const mime = request.endsWith("/") || request.endsWith(".html") ? "text/html" :
+          request.endsWith(".css") ? "text/css" :
+            request.endsWith(".js") || request.endsWith(".mjs") ? "text/javascript" :
+              request.endsWith(".webmanifest") ? "application/manifest+json" :
+                request.endsWith(".svg") ? "image/svg+xml" :
+                  request.endsWith(".webp") ? "image/webp" : "image/png";
+        return new Response("shell:" + request, {
+          status: 200, headers: {
+            "content-type": badShellMime ? "application/octet-stream" : mime,
+            ...(privateShell ? { "cache-control": "private" } : {})
+          }
+        });
       }
       fetchCount += 1;
       if (isOffline) throw new Error("offline");
@@ -260,6 +273,8 @@ function createWorker() {
     setOpenWindowFails(value) { openWindowFails = value; },
     setCurrentTime(value) { currentTime = value; },
     setBadShellDigest(value) { badShellDigest = value; },
+    setBadShellMime(value) { badShellMime = value; },
+    setPrivateShell(value) { privateShell = value; },
     setBadgeFails(value) { badgeFails = value; },
     setQuotaFailure(value) { quotaFailure = value; },
     setOversizedImage(value) { oversizedImage = value; },
@@ -625,6 +640,20 @@ test("partial shell publication rejects new installation and preserves active ca
   worker.setBadShellDigest(true);
   await assert.rejects(worker.dispatch("install"), /Shell revision mismatch/);
   assert.ok((await worker.caches.keys()).includes("rodrigo-portfolio-pwa-shell-older"));
+  assert.ok(!(await worker.caches.keys()).includes(SHELL_CACHE));
+});
+
+test("shell resources with unexpected MIME cannot install", async () => {
+  const worker = createWorker();
+  worker.setBadShellMime(true);
+  await assert.rejects(worker.dispatch("install"), /Shell revision mismatch/);
+  assert.ok(!(await worker.caches.keys()).includes(SHELL_CACHE));
+});
+
+test("private shell responses cannot install", async () => {
+  const worker = createWorker();
+  worker.setPrivateShell(true);
+  await assert.rejects(worker.dispatch("install"), /Shell revision mismatch/);
   assert.ok(!(await worker.caches.keys()).includes(SHELL_CACHE));
 });
 

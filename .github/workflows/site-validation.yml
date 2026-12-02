@@ -94,6 +94,7 @@ jobs:
 
       - name: Test Pages artifact allowlist
         run: |
+          python3 -m unittest discover -s .github/scripts -p 'test_pwa_revision.py'
           python3 -m unittest discover -s .github/scripts -p 'test_assemble_site.py'
           python3 -m unittest discover -s .github/scripts -p 'test_security_txt.py'
 

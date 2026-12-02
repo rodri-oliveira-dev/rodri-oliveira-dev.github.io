@@ -12,22 +12,22 @@
   const eligible = /^\/(?:en\/|es\/)?case-studies\/[a-z0-9]+(?:-[a-z0-9]+)*\/$/.test(path);
   const lang = document.documentElement.lang;
   const labels = lang.startsWith("en") ? {
-    heading: "Saved for offline reading", save: "Save this case study", remove: "Remove", saved: "Saved for offline reading.",
+    heading: "Case studies saved for offline reading", save: "Save this case study", remove: "Remove", saved: "Saved for offline reading.",
     removed: "Removed from offline reading.", failed: "Could not complete the download. Try again while online.",
     limit: "Offline reading limit reached. Remove an item before saving another.",
-    note: "Only local case studies are saved. Your browser or device may remove local data at any time.",
+    note: "Institutional pages are prepared automatically online. Case studies need to be saved here. Your browser may clear offline data.",
     empty: "No saved case studies are available offline."
   } : lang.startsWith("es") ? {
-    heading: "Guardados para leer sin conexión", save: "Guardar este estudio de caso", remove: "Quitar", saved: "Disponible para leer sin conexión.",
+    heading: "Estudios de caso guardados para leer sin conexión", save: "Guardar este estudio de caso", remove: "Quitar", saved: "Disponible para leer sin conexión.",
     removed: "Se quitó de la lectura sin conexión.", failed: "No se pudo completar la descarga. Inténtalo de nuevo con conexión.",
     limit: "Se alcanzó el límite de lectura sin conexión. Quita un elemento antes de guardar otro.",
-    note: "Solo se guardan estudios de caso locales. El navegador o dispositivo puede eliminar los datos locales en cualquier momento.",
+    note: "Las páginas institucionales se preparan automáticamente con conexión. Los estudios de caso se guardan aquí. El navegador puede borrar los datos sin conexión.",
     empty: "No hay estudios de caso guardados disponibles sin conexión."
   } : {
-    heading: "Salvos para leitura offline", save: "Salvar este estudo de caso", remove: "Remover", saved: "Disponível para leitura offline.",
+    heading: "Estudos de caso salvos para leitura offline", save: "Salvar este estudo de caso", remove: "Remover", saved: "Disponível para leitura offline.",
     removed: "Removido da leitura offline.", failed: "Não foi possível concluir o download. Tente novamente com conexão.",
     limit: "Limite de leitura offline atingido. Remova um item antes de salvar outro.",
-    note: "Somente estudos de caso locais são salvos. O navegador ou dispositivo pode remover dados locais a qualquer momento.",
+    note: "As páginas institucionais são preparadas automaticamente com internet. Estudos de caso precisam ser salvos aqui. O navegador pode apagar os dados offline.",
     empty: "Nenhum estudo de caso salvo está disponível offline."
   };
 
@@ -70,6 +70,7 @@
 
   const root = document.createElement("aside");
   root.className = "pwa-reading";
+  root.hidden = true;
   const details = document.createElement("details");
   const summary = document.createElement("summary");
   summary.textContent = labels.heading;
@@ -112,13 +113,23 @@
           assets = listed;
         }
       } catch { /* Older saved pages may not include asset metadata. */ }
+      let bytes = Number(response.headers.get("x-pwa-saved-size")) || 0;
+      for (const asset of assets) {
+        bytes += Number((await cache.match(asset))?.headers.get("x-pwa-saved-size")) || 0;
+      }
       items.push({ path: url.pathname, title: url.pathname, lang: url.pathname.startsWith("/en/") ? "en" :
-        url.pathname.startsWith("/es/") ? "es-419" : "pt-BR", assets });
+        url.pathname.startsWith("/es/") ? "es-419" : "pt-BR", assets, bytes });
     }
     list.replaceChildren();
     let available = 0;
+    const present = [];
     for (const item of items) {
-      if (!(await cache.match(item.path))) continue;
+      const page = await cache.match(item.path);
+      if (!page || !(await Promise.all(item.assets.map((asset) => cache.match(asset)))).every(Boolean)) {
+        if (page) await cache.delete(item.path);
+        continue;
+      }
+      present.push(item);
       available += 1;
       const row = document.createElement("li");
       const link = document.createElement("a");
@@ -144,12 +155,14 @@
       row.append(link, remove);
       list.appendChild(row);
     }
+    writeIndex(present);
     if (!available) {
       const empty = document.createElement("li");
       empty.textContent = labels.empty;
       list.appendChild(empty);
     }
     if (saveButton) saveButton.hidden = Boolean(await cache.match(path));
+    root.hidden = !available && !eligible;
   };
 
   saveButton?.addEventListener("click", async () => {

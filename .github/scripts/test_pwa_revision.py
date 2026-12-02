@@ -1,0 +1,123 @@
+"""Negative contracts for the declarative institutional PWA shell."""
+
+import importlib.util
+import json
+from pathlib import Path
+import shutil
+import tempfile
+import unittest
+
+SOURCE = Path(__file__).resolve().parents[2]
+spec = importlib.util.spec_from_file_location("pwa_revision", Path(__file__).with_name("pwa_revision.py"))
+pwa = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(pwa)
+
+
+class RevisionPolicyTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name)
+        source = (SOURCE / "sw.js").read_text(encoding="utf-8")
+        paths = pwa.shell_paths(source) + ["/curriculo/", "/en/resume/", "/es/curriculo/",
+                                           "/servicos/", "/en/services/", "/es/servicios/", "/pt-br/"]
+        for path in set(paths):
+            target = self.root / pwa.public_file(SOURCE, path).relative_to(SOURCE)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(pwa.public_file(SOURCE, path), target)
+        (self.root / ".github").mkdir()
+        shutil.copy2(SOURCE / pwa.POLICY, self.root / pwa.POLICY)
+        shutil.copy2(SOURCE / "sw.js", self.root / "sw.js")
+        pwa.normalize_shell_line_endings(self.root)
+        (self.root / "sw.js").write_text(pwa.expected_source(self.root), encoding="utf-8")
+
+    def policy(self):
+        return json.loads((self.root / pwa.POLICY).read_text(encoding="utf-8"))
+
+    def write_policy(self, policy):
+        (self.root / pwa.POLICY).write_text(json.dumps(policy), encoding="utf-8")
+
+    def test_deterministic_generation_and_artifact_verification(self):
+        first = pwa.expected_source(self.root)
+        self.assertEqual(first, pwa.expected_source(self.root))
+        pwa.verify(self.root)
+        self.assertLessEqual(sum(pwa.public_file(self.root, path).stat().st_size
+                                 for path in pwa.policy_paths(self.root)), pwa.MAX_SHELL_BYTES)
+
+    def test_rejects_missing_resource_and_stale_hash(self):
+        pwa.public_file(self.root, "/assets/css/site.css").unlink()
+        with self.assertRaises(FileNotFoundError):
+            pwa.verify(self.root)
+        shutil.copy2(SOURCE / "assets/css/site.css", self.root / "assets/css/site.css")
+        with (self.root / "assets/css/site.css").open("ab") as stream:
+            stream.write(b"\n/* changed */")
+        with self.assertRaisesRegex(ValueError, "stale"):
+            pwa.verify(self.root)
+
+    def test_rejects_duplicate_invalid_and_forbidden_paths(self):
+        for value, expected in [
+            ("/", "Duplicate"), ("//evil.test/a", "Unsafe"),
+            ("/assets/../sw.js", "Unsafe"), ("/foo?token=1", "Unsafe"),
+            ("/case-studies/adr-guard/", "Nonessential"), ("/api/private", "Nonessential"),
+            ("/curriculo/rodrigo-de-oliveira.pdf", "Nonessential"),
+            ("https://example.test/a.js", "Unsafe")
+        ]:
+            with self.subTest(value=value):
+                policy = self.policy()
+                policy["assets"].append(value)
+                self.write_policy(policy)
+                with self.assertRaisesRegex((ValueError, FileNotFoundError), expected):
+                    pwa.policy_paths(self.root)
+                shutil.copy2(SOURCE / pwa.POLICY, self.root / pwa.POLICY)
+
+    def test_rejects_omitted_page_and_unreferenced_asset(self):
+        policy = self.policy()
+        policy["institutional"]["resume"].remove("/en/resume/")
+        self.write_policy(policy)
+        with self.assertRaisesRegex(ValueError, "inventory"):
+            pwa.policy_paths(self.root)
+        shutil.copy2(SOURCE / pwa.POLICY, self.root / pwa.POLICY)
+        extra = self.root / "assets/js/unused.js"
+        extra.write_text("", encoding="utf-8")
+        policy = self.policy()
+        policy["assets"].append("/assets/js/unused.js")
+        self.write_policy(policy)
+        with self.assertRaisesRegex(ValueError, "Unreferenced"):
+            pwa.policy_paths(self.root)
+
+    def test_rejects_policy_schema_and_duplicate_worker_list(self):
+        policy = self.policy()
+        policy["schema_version"] = 2
+        self.write_policy(policy)
+        with self.assertRaisesRegex(ValueError, "categories"):
+            pwa.policy_paths(self.root)
+        shutil.copy2(SOURCE / pwa.POLICY, self.root / pwa.POLICY)
+        source = (self.root / "sw.js").read_text(encoding="utf-8")
+        source = source.replace('  "/",', '  "/",\n  "/",', 1)
+        (self.root / "sw.js").write_text(source, encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "unique"):
+            pwa.verify(self.root)
+
+    def test_rejects_missing_indirect_dependency(self):
+        policy = self.policy()
+        policy["assets"].remove("/assets/js/webmcp-services.mjs")
+        self.write_policy(policy)
+        with self.assertRaisesRegex(ValueError, "Essential dependency"):
+            pwa.policy_paths(self.root)
+
+    def test_rejects_resource_and_total_budgets(self):
+        image = self.root / "assets/brand/ro-architect-brand.webp"
+        image.write_bytes(b"x" * (pwa.MAX_SHELL_RESOURCE_BYTES + 1))
+        with self.assertRaisesRegex(ValueError, "2 MiB"):
+            pwa.policy_paths(self.root)
+        shutil.copy2(SOURCE / "assets/brand/ro-architect-brand.webp", image)
+        for path in ["/assets/brand/android-icon-192x192.png",
+                     "/assets/brand/android-icon-512x512.png",
+                     "/assets/brand/maskable-icon.png"]:
+            pwa.public_file(self.root, path).write_bytes(b"x" * (2 * 1024 * 1024 - 1))
+        with self.assertRaisesRegex(ValueError, "5 MiB"):
+            pwa.policy_paths(self.root)
+
+
+if __name__ == "__main__":
+    unittest.main()

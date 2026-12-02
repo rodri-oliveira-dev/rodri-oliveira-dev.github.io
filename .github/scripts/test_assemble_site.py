@@ -120,6 +120,10 @@ class AssembleSiteTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             copy = Path(temporary)
             shutil.copy2(root / "sw.js", copy / "sw.js")
+            (copy / ".github").mkdir()
+            shutil.copy2(root / revision_module.POLICY, copy / revision_module.POLICY)
+            (copy / "pt-br").mkdir()
+            shutil.copy2(root / "pt-br/index.html", copy / "pt-br/index.html")
             for url in revision_module.shell_paths((root / "sw.js").read_text(encoding="utf-8")):
                 source = revision_module.public_file(root, url)
                 target = copy / source.relative_to(root)
@@ -136,7 +140,7 @@ class AssembleSiteTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "stale"):
                 revision_module.verify(copy)
             (copy / "en/index.html").unlink()
-            with self.assertRaises(FileNotFoundError):
+            with self.assertRaisesRegex(ValueError, "inventory"):
                 revision_module.verify(copy)
 
 

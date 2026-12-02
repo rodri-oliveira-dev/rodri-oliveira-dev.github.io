@@ -7,8 +7,12 @@ import hashlib
 import json
 from pathlib import Path
 import re
+from html.parser import HTMLParser
 
 SHELL_PATTERN = re.compile(r"const APP_SHELL = (\[[\s\S]*?\]);")
+POLICY = Path(".github/pwa-shell-policy.json")
+MAX_SHELL_BYTES = 5 * 1024 * 1024
+MAX_SHELL_RESOURCE_BYTES = 2 * 1024 * 1024
 HASHES_PATTERN = re.compile(r"const APP_SHELL_HASHES = \{[\s\S]*?\};")
 VERSION_PATTERN = re.compile(r'const CACHE_VERSION = "[^"]+";')
 TEXT_SUFFIXES = {".css", ".html", ".js", ".mjs", ".webmanifest"}
@@ -19,12 +23,113 @@ def shell_paths(source: str) -> list[str]:
     if not match:
         raise ValueError("Missing APP_SHELL")
     paths = json.loads(match.group(1))
-    if not isinstance(paths, list) or len(paths) != len(set(paths)):
+    if not isinstance(paths, list) or any(not isinstance(path, str) for path in paths):
+        raise ValueError("APP_SHELL must contain string paths")
+    if len(paths) != len(set(paths)):
         raise ValueError("APP_SHELL must contain unique paths")
     for path in paths:
-        if not isinstance(path, str) or not path.startswith("/") or "?" in path or "#" in path or ".." in path:
+        if not safe_path(path):
             raise ValueError("Unsafe APP_SHELL path")
     return paths
+
+
+def safe_path(path: str) -> bool:
+    return (isinstance(path, str) and path.startswith("/") and not path.startswith("//")
+            and not any(char in path for char in ("?", "#", "\\", "%", ":"))
+            and (path == "/" or not any(part in (".", "..", "") for part in path[1:].rstrip("/").split("/")))
+            and re.fullmatch(r"/[A-Za-z0-9_./-]*", path) is not None)
+
+
+def policy_paths(root: Path, policy_root: Path | None = None) -> list[str]:
+    policy = json.loads(((policy_root or root) / POLICY).read_text(encoding="utf-8"))
+    if set(policy) != {"schema_version", "institutional", "fallbacks", "excluded_redirects", "assets"} or policy["schema_version"] != 1:
+        raise ValueError("Invalid PWA policy categories")
+    groups = policy["institutional"]
+    if set(groups) != {"home", "resume", "services", "web_push"}:
+        raise ValueError("Invalid institutional page groups")
+    if any(not isinstance(value, list) for value in [*groups.values(), policy["fallbacks"],
+                                                       policy["excluded_redirects"], policy["assets"]]):
+        raise ValueError("PWA policy categories must be lists")
+    paths = [path for group in groups.values() for path in group]
+    paths += policy["fallbacks"] + policy["assets"]
+    if any(not safe_path(path) for path in paths + policy["excluded_redirects"]):
+        raise ValueError("Unsafe PWA policy path")
+    if len(paths) != len(set(paths)) or len(policy["excluded_redirects"]) != len(set(policy["excluded_redirects"])):
+        raise ValueError("Duplicate PWA policy path")
+    if set(paths) & set(policy["excluded_redirects"]):
+        raise ValueError("Excluded redirect is in shell")
+    if any(not path.endswith("/") for path in [item for group in groups.values() for item in group]):
+        raise ValueError("Institutional routes must end in /")
+    if any(not path.endswith(".html") for path in policy["fallbacks"]):
+        raise ValueError("Fallbacks must be HTML files")
+    if any(not path.startswith(("/assets/", "/favicon.svg", "/site.webmanifest")) or
+           path.endswith((".pdf", ".vcf")) for path in policy["assets"]):
+        raise ValueError("Nonessential or forbidden PWA shell asset")
+    if any("/case-studies/" in path or "/newsletter/" in path or "/api/" in path
+           for path in paths):
+        raise ValueError("Editorial or API resource in PWA shell")
+    discovered = {"/" if file == root / "index.html" else
+                  "/" + file.parent.relative_to(root).as_posix() + "/"
+                  for file in root.rglob("index.html")
+                  if not any(part in {"node_modules", "case-studies", "newsletter", ".git"}
+                             for part in file.relative_to(root).parts)}
+    if discovered != set(path for group in groups.values() for path in group) | set(policy["excluded_redirects"]):
+        raise ValueError("Institutional page inventory differs from PWA policy")
+    if policy["excluded_redirects"] != ["/pt-br/"]:
+        raise ValueError("Unexpected excluded redirect")
+    for path in paths:
+        size = public_file(root, path).stat().st_size
+        if size > MAX_SHELL_RESOURCE_BYTES:
+            raise ValueError(f"PWA shell resource exceeds 2 MiB: {path}")
+    if sum(public_file(root, path).stat().st_size for path in paths) > MAX_SHELL_BYTES:
+        raise ValueError("PWA shell exceeds 5 MiB")
+    verify_dependencies(root, paths, groups, policy["fallbacks"])
+    return paths
+
+
+class Dependencies(HTMLParser):
+    def __init__(self) -> None:
+        super().__init__()
+        self.paths: set[str] = set()
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        attributes = dict(attrs)
+        values = []
+        if tag in {"img", "script", "source"}:
+            values.append(attributes.get("src"))
+            values += [item.strip().split()[0] for item in
+                       (attributes.get("srcset") or "").split(",") if item.strip()]
+        if tag == "link" and attributes.get("rel") in {
+            "stylesheet", "icon", "apple-touch-icon", "manifest", "preload"
+        }:
+            values.append(attributes.get("href"))
+        self.paths.update(value for value in values if value and value.startswith("/"))
+
+
+def verify_dependencies(root: Path, paths: list[str], groups: dict, fallbacks: list[str]) -> None:
+    shell = set(paths)
+    required: set[str] = set()
+    for page in [path for group in groups.values() for path in group] + fallbacks:
+        parser = Dependencies()
+        parser.feed(public_file(root, page).read_text(encoding="utf-8"))
+        required.update(parser.paths)
+    for path in paths:
+        if path.endswith(".css"):
+            required.update(re.findall(r'url\(["\']?(/assets/[^)"\']+)', public_file(root, path).read_text(encoding="utf-8")))
+        if path.endswith((".js", ".mjs")):
+            source = public_file(root, path).read_text(encoding="utf-8")
+            for module in re.findall(r'\b(?:from|import)\s*["\'](\./[^"\']+)', source):
+                required.add("/" + (Path(path.lstrip("/")).parent / module).as_posix().replace("/./", "/"))
+            for module in re.findall(r'\bimport\(["\'](\./[^"\']+)["\']\)', source):
+                required.add("/" + (Path(path.lstrip("/")).parent / module).as_posix().replace("/./", "/"))
+    manifest = json.loads((root / "site.webmanifest").read_text(encoding="utf-8"))
+    required.update(icon["src"] for icon in manifest.get("icons", []) if icon.get("src", "").startswith("/"))
+    missing = required - shell
+    if missing:
+        raise ValueError(f"Essential dependency absent from PWA shell: {sorted(missing)}")
+    extra = set(paths) - required - {path for group in groups.values() for path in group} - set(fallbacks)
+    if extra:
+        raise ValueError(f"Unreferenced resource in PWA shell: {sorted(extra)}")
 
 
 def public_file(root: Path, url_path: str) -> Path:
@@ -32,15 +137,16 @@ def public_file(root: Path, url_path: str) -> Path:
     if not relative or relative.endswith("/"):
         relative += "index.html"
     candidate = root / relative
-    if not candidate.is_file() or candidate.is_symlink():
+    if (not candidate.resolve().is_relative_to(root.resolve()) or
+            any(part.is_symlink() for part in [candidate, *candidate.parents] if part != root.parent) or
+            not candidate.is_file()):
         raise FileNotFoundError(f"Missing public shell resource: {url_path}")
     return candidate
 
 
 def normalize_shell_line_endings(root: Path) -> None:
     """Match Git's LF checkout before calculating bytes served by Pages."""
-    source = (root / "sw.js").read_text(encoding="utf-8")
-    for url_path in shell_paths(source):
+    for url_path in policy_paths(root):
         path = public_file(root, url_path)
         if path.suffix not in TEXT_SUFFIXES:
             continue
@@ -58,9 +164,12 @@ def worker_template(source: str) -> str:
     return VERSION_PATTERN.sub('const CACHE_VERSION = "__GENERATED__";', without_hashes)
 
 
-def expected_source(root: Path) -> str:
+def expected_source(root: Path, policy_root: Path | None = None) -> str:
     source = (root / "sw.js").read_text(encoding="utf-8")
-    paths = shell_paths(source)
+    paths = policy_paths(root, policy_root)
+    if len(SHELL_PATTERN.findall(source)) != 1:
+        raise ValueError("Worker shell marker is missing or duplicated")
+    source = SHELL_PATTERN.sub(lambda _: "const APP_SHELL = " + json.dumps(paths, indent=2) + ";", source)
     digests = {
         path: hashlib.sha256(public_file(root, path).read_bytes()).hexdigest()
         for path in paths
@@ -76,13 +185,15 @@ def expected_source(root: Path) -> str:
     return VERSION_PATTERN.sub(f'const CACHE_VERSION = "sha256-{revision}";', source, count=1)
 
 
-def verify(root: Path) -> None:
+def verify(root: Path, policy_root: Path | None = None) -> None:
     actual = (root / "sw.js").read_text(encoding="utf-8")
+    shell_paths(actual)
+    policy_paths(root, policy_root)
     for url_path in shell_paths(actual):
         path = public_file(root, url_path)
         if path.suffix in TEXT_SUFFIXES and b"\r\n" in path.read_bytes():
             raise ValueError("PWA shell text uses CRLF; run pwa_revision.py --write")
-    if actual != expected_source(root):
+    if actual != expected_source(root, policy_root):
         raise ValueError("PWA shell revision is stale; run pwa_revision.py --write")
 
 
