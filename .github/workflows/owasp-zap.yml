@@ -1,0 +1,224 @@
+name: OWASP ZAP
+
+on:
+  schedule:
+    - cron: '0 5 * * 0'
+  workflow_dispatch:
+    inputs:
+      scan_frontend:
+        description: Scan the public portfolio with passive rules
+        type: boolean
+        default: true
+      scan_backend:
+        description: Scan the public Web Push read-only routes with passive rules
+        type: boolean
+        default: true
+      active_scan:
+        description: Scan the isolated ephemeral Functions test host
+        type: boolean
+        default: false
+      fail_on_alerts:
+        description: Fail on unaccepted High or Medium alerts
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: owasp-zap-main
+  cancel-in-progress: false
+
+jobs:
+  authorize:
+    name: Authorize main and target selection
+    runs-on: ${{ vars.RUNNER_OS || 'ubuntu-26.04' }}
+    timeout-minutes: 2
+    env:
+      FRONTEND: ${{ github.event_name == 'schedule' || inputs.scan_frontend }}
+      BACKEND: ${{ github.event_name == 'schedule' || inputs.scan_backend }}
+      ACTIVE: ${{ github.event_name == 'schedule' || inputs.active_scan }}
+    steps:
+      - name: Reject untrusted ref and empty selection before checkout
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = 'refs/heads/main'
+          test "$GITHUB_REPOSITORY" = 'rodri-oliveira-dev/rodri-oliveira-dev.github.io'
+          if [[ "$FRONTEND" != 'true' && "$BACKEND" != 'true' && "$ACTIVE" != 'true' ]]; then
+            echo 'No DAST target selected.' >&2
+            exit 1
+          fi
+          echo "Authorized SHA: $GITHUB_SHA"
+          echo "Targets: frontend=$FRONTEND backend=$BACKEND active=$ACTIVE"
+
+  frontend:
+    name: Public frontend passive scan
+    needs: authorize
+    if: ${{ github.event_name == 'schedule' || inputs.scan_frontend }}
+    runs-on: ${{ vars.RUNNER_OS || 'ubuntu-26.04' }}
+    timeout-minutes: 10
+    env:
+      STRICT: ${{ github.event_name == 'schedule' || inputs.fail_on_alerts }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Run bounded passive scan
+        shell: bash
+        run: |
+          set -euo pipefail
+          args=()
+          if [[ "$STRICT" == 'true' ]]; then args+=(--strict); fi
+          python3 scripts/security/zap_dast.py passive --target frontend --out artifacts/frontend --sha "$GITHUB_SHA" "${args[@]}"
+      - name: Summarize frontend
+        if: always()
+        shell: bash
+        run: |
+          if [[ -f artifacts/frontend/summary.md ]]; then cat artifacts/frontend/summary.md >> "$GITHUB_STEP_SUMMARY"; fi
+      - name: Upload sanitized frontend evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dast-frontend
+          path: |
+            artifacts/frontend/manifest.json
+            artifacts/frontend/requests.json
+            artifacts/frontend/coverage.json
+            artifacts/frontend/alerts.json
+            artifacts/frontend/report.html
+            artifacts/frontend/summary.md
+          if-no-files-found: error
+          retention-days: 7
+
+  backend:
+    name: Public backend passive scan
+    needs: authorize
+    if: ${{ github.event_name == 'schedule' || inputs.scan_backend }}
+    runs-on: ${{ vars.RUNNER_OS || 'ubuntu-26.04' }}
+    timeout-minutes: 10
+    env:
+      STRICT: ${{ github.event_name == 'schedule' || inputs.fail_on_alerts }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Run bounded passive scan
+        shell: bash
+        run: |
+          set -euo pipefail
+          args=()
+          if [[ "$STRICT" == 'true' ]]; then args+=(--strict); fi
+          python3 scripts/security/zap_dast.py passive --target backend --out artifacts/backend --sha "$GITHUB_SHA" "${args[@]}"
+      - name: Summarize backend
+        if: always()
+        shell: bash
+        run: |
+          if [[ -f artifacts/backend/summary.md ]]; then cat artifacts/backend/summary.md >> "$GITHUB_STEP_SUMMARY"; fi
+      - name: Upload sanitized backend evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dast-backend
+          path: |
+            artifacts/backend/manifest.json
+            artifacts/backend/requests.json
+            artifacts/backend/coverage.json
+            artifacts/backend/alerts.json
+            artifacts/backend/report.html
+            artifacts/backend/summary.md
+          if-no-files-found: error
+          retention-days: 7
+
+  active:
+    name: Isolated backend active scan
+    needs: authorize
+    if: ${{ github.event_name == 'schedule' || inputs.active_scan }}
+    runs-on: ${{ vars.RUNNER_OS || 'ubuntu-26.04' }}
+    timeout-minutes: 45
+    env:
+      STRICT: ${{ github.event_name == 'schedule' || inputs.fail_on_alerts }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.0.404
+      - name: Run isolated active scan
+        shell: bash
+        run: |
+          set -euo pipefail
+          args=()
+          if [[ "$STRICT" == 'true' ]]; then args+=(--strict); fi
+          python3 scripts/security/zap_dast.py active --out artifacts/active --sha "$GITHUB_SHA" "${args[@]}"
+      - name: Summarize active scan
+        if: always()
+        shell: bash
+        run: |
+          if [[ -f artifacts/active/summary.md ]]; then cat artifacts/active/summary.md >> "$GITHUB_STEP_SUMMARY"; fi
+      - name: Upload sanitized active evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dast-active
+          path: |
+            artifacts/active/manifest.json
+            artifacts/active/requests.json
+            artifacts/active/coverage.json
+            artifacts/active/alerts.json
+            artifacts/active/report.html
+            artifacts/active/summary.md
+          if-no-files-found: error
+          retention-days: 7
+
+  consolidate:
+    name: Consolidate DAST evidence
+    needs: [authorize, frontend, backend, active]
+    if: ${{ always() && needs.authorize.result == 'success' }}
+    runs-on: ${{ vars.RUNNER_OS || 'ubuntu-26.04' }}
+    timeout-minutes: 5
+    env:
+      FRONTEND: ${{ github.event_name == 'schedule' || inputs.scan_frontend }}
+      BACKEND: ${{ github.event_name == 'schedule' || inputs.scan_backend }}
+      ACTIVE: ${{ github.event_name == 'schedule' || inputs.active_scan }}
+      STRICT: ${{ github.event_name == 'schedule' || inputs.fail_on_alerts }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Download per-target evidence
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: dast-*
+          path: artifacts
+      - name: Consolidate status and coverage
+        shell: bash
+        run: |
+          set -euo pipefail
+          selected=()
+          if [[ "$FRONTEND" == 'true' ]]; then selected+=(frontend); fi
+          if [[ "$BACKEND" == 'true' ]]; then selected+=(backend); fi
+          if [[ "$ACTIVE" == 'true' ]]; then selected+=(active); fi
+          args=()
+          if [[ "$STRICT" == 'true' ]]; then args+=(--strict); fi
+          python3 scripts/security/zap_dast.py consolidate --root artifacts --sha "$GITHUB_SHA" --selected "${selected[@]}" "${args[@]}"
+      - name: Publish consolidated summary
+        if: always()
+        shell: bash
+        run: |
+          if [[ -f artifacts/consolidated.md ]]; then cat artifacts/consolidated.md >> "$GITHUB_STEP_SUMMARY"; fi
+      - name: Upload consolidated evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dast-consolidated
+          path: |
+            artifacts/consolidated.json
+            artifacts/consolidated.md
+          if-no-files-found: error
+          retention-days: 7

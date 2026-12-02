@@ -1,0 +1,77 @@
+#!/usr/bin/env python3
+"""Inspect ZAP history in memory and emit only method, path and status."""
+
+import json
+import re
+import sys
+import urllib.parse
+import urllib.request
+
+KEY = "dast-local-only"
+
+
+def api(path):
+    url = f"http://127.0.0.1:8080/JSON/{path}"
+    if "?" not in path:
+        url += "/"
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    with opener.open(urllib.request.Request(url, headers={"X-ZAP-API-Key": KEY}), timeout=10) as response:
+        return json.load(response)
+
+
+def main(origin, mode):
+    expected = urllib.parse.urlsplit(origin)
+    output = []
+    blocked_external_attempts = 0
+    for start in range(0, 20000, 500):
+        messages = api(f"core/view/messages/?start={start}&count=500")["messages"]
+        for message in messages:
+            header = message.get("requestHeader", "")
+            line = header.splitlines()[0] if header else ""
+            match = re.match(r"^([A-Z]+)\s+(\S+)\s+HTTP/", line)
+            if not match:
+                raise RuntimeError("Unparseable ZAP request history")
+            method, target = match.groups()
+            url = urllib.parse.urlsplit(target)
+            if not url.netloc:
+                host = re.search(r"(?im)^Host:\s*([^\s]+)", header)
+                if not host:
+                    raise RuntimeError("ZAP request host missing")
+                url = urllib.parse.urlsplit(f"{expected.scheme}://{host.group(1)}{target}")
+            status_line = message.get("responseHeader", "").splitlines()
+            status = int(status_line[0].split()[1]) if status_line and len(status_line[0].split()) > 1 else 0
+            default_port = 443 if expected.scheme == "https" else 80
+            if (url.scheme, url.hostname, url.port or default_port) != (expected.scheme, expected.hostname, expected.port or default_port):
+                if mode == "active" and status == 0:
+                    # ZAP records unresponded off-target probes while its internal
+                    # network prevents their packets from reaching public services.
+                    blocked_external_attempts += 1
+                    continue
+                raise RuntimeError(f"Out-of-scope origin in ZAP history (response status {status})")
+            if mode == "frontend" and method not in {"GET", "HEAD"}:
+                raise RuntimeError("Forbidden frontend method in ZAP history")
+            if mode == "backend" and (method not in {"GET", "OPTIONS"} or (status > 0 and url.path not in {"/api/health", "/api/web-push/config"})):
+                raise RuntimeError("Forbidden backend method or path in ZAP history")
+            path = url.path
+            if mode == "active":
+                if status > 0 and path.startswith("/api/web-push/test"):
+                    raise RuntimeError("Active scanner touched the administrative test route")
+                path = next((route for route in ("/api/health", "/api/web-push/config", "/api/subscriptions")
+                             if path == route or path.startswith(route + "/")), "/scanner-probe")
+            output.append({"method": method, "path": path, "status": status})
+        if len(messages) < 500:
+            break
+    else:
+        raise RuntimeError("ZAP history exceeds inspection limit")
+    if not output:
+        raise RuntimeError("ZAP history empty")
+    print(json.dumps({"zapVersion": api("core/view/version")["version"], "requests": output,
+                      "blockedExternalAttempts": blocked_external_attempts}))
+
+
+if __name__ == "__main__":
+    try:
+        main(sys.argv[1], sys.argv[2])
+    except Exception as error:
+        print(str(error), file=sys.stderr)
+        sys.exit(1)
