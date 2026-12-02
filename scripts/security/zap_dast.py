@@ -12,7 +12,6 @@ import pathlib
 import re
 import secrets
 import shutil
-import ssl
 import subprocess
 import sys
 import tempfile
@@ -126,7 +125,6 @@ def guarded_fetch(request: dict, origin: str, proxy: str, target: str, used: int
     validate_request(target, request, used, origin)
     opener = urllib.request.build_opener(
         urllib.request.ProxyHandler({"http": proxy, "https": proxy}),
-        urllib.request.HTTPSHandler(context=ssl.create_default_context(cafile="/zap/rootcert.pem")),
         NoRedirect(),
     )
     req = urllib.request.Request(request["url"], method=request["method"], headers=request["headers"])
@@ -441,6 +439,7 @@ def passive(target: str, out: pathlib.Path, sha: str, strict: bool) -> int:
             if not certificate.is_file():
                 raise DastError("ZAP root certificate was not exported")
             probe = run(["docker", "run", "--rm", "--network", network,
+                         "--env", "SSL_CERT_FILE=/zap/rootcert.pem",
                          "--mount", f"type=bind,source={ROOT},target=/work,readonly",
                          "--mount", f"type=bind,source={certificate},target=/zap/rootcert.pem,readonly", ZAP,
                          "python3", "/work/scripts/security/public_probe.py", target], timeout=330, check=False)
