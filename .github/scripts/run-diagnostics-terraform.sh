@@ -19,6 +19,9 @@ recheck_main() {
   test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$DIAGNOSTICS_SHA"
 }
 recheck_main
+if [ "$mode" = plan-seal ]; then
+  python3 "$scripts/terraform-plan-custody.py" verify-storage --scope diagnostics
+fi
 if ! terraform init -backend-config=backend.hcl.example -input=false -lockfile=readonly -no-color >"$scratch/init.log" 2>&1; then
   echo 'Diagnostics backend initialization failed; raw output withheld.' >&2
   exit 1

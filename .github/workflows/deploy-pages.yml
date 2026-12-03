@@ -127,7 +127,7 @@ jobs:
         env:
           AUTHORIZATION_SCOPE: complete portfolio release
           AUTHORIZATION_OPERATIONS: Terraform workload and diagnostics plan/review/apply;backend package and deploy;Pages deploy;tag and GitHub Release;IndexNow by approved mode;Web Push reconciliation
-          AUTHORIZATION_RISKS: Terraform deletes and replacements blocked;private binary plans require independent human review and digest-bound Apply;backend rollback only restores the package;all mutations are bound to this SHA and run
+          AUTHORIZATION_RISKS: Terraform deletes and replacements blocked;private binary plans require a separate human approval and digest-bound Apply;backend rollback only restores the package;all mutations are bound to this SHA and run
           WEB_PUSH_MODE: ${{ inputs.web_push_mode }}
           INDEXNOW_MODE: ${{ steps.indexnow.outputs.mode }}
           WEB_PUSH_PUBLIC_ENABLED: ${{ steps.config.outputs.web_push_public_enabled }}
@@ -238,6 +238,8 @@ jobs:
           client-id: ${{ vars.AZURE_TERRAFORM_PLAN_CLIENT_ID }}
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
           subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Verify private plan custody before Terraform planning
+        run: python3 ../../.github/scripts/terraform-plan-custody.py verify-storage --scope workload
       - name: Recheck immutable main revision
         working-directory: ${{ github.workspace }}
         env:

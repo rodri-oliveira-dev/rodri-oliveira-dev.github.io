@@ -67,10 +67,45 @@ def run_private(*args: str) -> dict:
     return result
 
 
+def backend_storage_account() -> str:
+    backend = Path("backend.hcl.example").read_text(encoding="utf-8")
+    state_accounts = re.findall(r'^\s*storage_account_name\s*=\s*"([a-z0-9]{3,24})"\s*$', backend, re.MULTILINE)
+    if len(state_accounts) != 1:
+        raise RuntimeError("Terraform State account is ambiguous")
+    return state_accounts[0]
+
+
 def storage() -> tuple[str, str]:
     account, container = required("TF_PLAN_STORAGE_ACCOUNT"), required("TF_PLAN_STORAGE_CONTAINER")
     if not re.fullmatch(r"[a-z0-9]{3,24}", account) or not re.fullmatch(r"[a-z0-9-]{3,63}", container):
         raise ValueError("Invalid private plan storage coordinates")
+    if container != "terraform-release-plans":
+        raise RuntimeError("Plan custody requires the dedicated private container")
+    if account != backend_storage_account():
+        raise RuntimeError("Plan custody must use the isolated existing State account")
+    account_details = run_private("az", "storage", "account", "show", "--name", account, "-o", "json")
+    if (account_details.get("kind") != "StorageV2" or account_details.get("allowBlobPublicAccess") is not False
+            or account_details.get("allowSharedKeyAccess") is not False):
+        raise RuntimeError("Plan storage account privacy prerequisites are absent")
+    blob_details = run_private("az", "storage", "account", "blob-service-properties", "show",
+                               "--account-name", account, "-o", "json")
+    if blob_details.get("isVersioningEnabled") is not True:
+        raise RuntimeError("Plan storage account versioning is absent")
+    resource_group = account_details.get("resourceGroup")
+    if not isinstance(resource_group, str) or not resource_group:
+        raise RuntimeError("Plan storage account resource group is unavailable")
+    policy = run_private("az", "storage", "account", "management-policy", "show",
+                         "--account-name", account, "--resource-group", resource_group, "-o", "json")
+    rules = policy.get("policy", {}).get("rules", [])
+    def expires_in_seven_days(rule: dict) -> bool:
+        if (rule.get("enabled") is not True or rule.get("type") != "Lifecycle"
+                or rule.get("definition", {}).get("filters", {}).get("prefixMatch") != ["terraform-release-plans/"]):
+            return False
+        actions = rule["definition"].get("actions", {})
+        return (actions.get("baseBlob", {}).get("delete", {}).get("daysAfterModificationGreaterThan") == 7
+                and actions.get("version", {}).get("delete", {}).get("daysAfterCreationGreaterThan") == 7)
+    if not isinstance(rules, list) or not any(isinstance(rule, dict) and expires_in_seven_days(rule) for rule in rules):
+        raise RuntimeError("Plan storage lifecycle retention rule is absent")
     details = run_private("az", "storage", "container", "show", "--account-name", account,
                           "--name", container, "--auth-mode", "login", "-o", "json")
     properties = details.get("properties")
@@ -237,15 +272,15 @@ def start_apply(scope: str, plan_path: Path, log_path: Path) -> int:
             raise RuntimeError("Approved manifest digest changed")
         manifest = json.loads(encoded)
     verify_approval(scope, expected["plan_digest"])
+    current_state = state_identity()
+    current_config = configuration_digest()
+    validate_manifest(manifest, ctx, expected, current_state, current_config, datetime.now(timezone.utc))
     local_head = subprocess.run(["git", "rev-parse", "HEAD"], stdout=subprocess.PIPE,
                                 stderr=subprocess.DEVNULL, text=True, check=False)
     remote_head = github_api(f"repos/{ctx['GITHUB_REPOSITORY']}/git/ref/heads/main")
     if (local_head.returncode != 0 or local_head.stdout.strip() != ctx["GITHUB_SHA"]
             or remote_head.get("object", {}).get("sha") != ctx["GITHUB_SHA"]):
         raise RuntimeError("Main revision changed before Terraform Apply")
-    current_state = state_identity()
-    current_config = configuration_digest()
-    validate_manifest(manifest, ctx, expected, current_state, current_config, datetime.now(timezone.utc))
     with log_path.open("wb") as stream:
         result = subprocess.run(["terraform", "apply", "-json", "-auto-approve", "-input=false",
                                  "-lock-timeout=0s", "-no-color", str(plan_path)],
@@ -284,8 +319,8 @@ def verify_approval(scope: str, digest: str) -> None:
                          if item.get("state") == "approved" and item.get("user", {}).get("type") == "User"
                          and isinstance(item.get("user", {}).get("id"), int)
                          and any(env.get("name") == "release-dev" for env in item.get("environments", []))}
-    if not reviewers or not release_reviewers or reviewers & release_reviewers:
-        raise RuntimeError("Independent human plan approval is missing")
+    if not reviewers or not release_reviewers:
+        raise RuntimeError("Separate human release and plan approvals are missing")
     jobs = github_api(f"repos/{repo}/actions/runs/{ctx['GITHUB_RUN_ID']}/jobs?filter=all&per_page=100")
     if jobs.get("total_count") != len(jobs.get("jobs", [])):
         raise RuntimeError("Incomplete plan approval job evidence")
@@ -310,13 +345,13 @@ def verify_approval(scope: str, digest: str) -> None:
             found += 1
     if found != 1:
         raise RuntimeError("Plan review deployment is absent or ambiguous")
-    print(f"Independent {scope} plan approval verified for digest {digest}.")
+    print(f"Separate human {scope} plan approval verified for digest {digest}.")
 
 
 def main() -> None:
     parser = argparse.ArgumentParser()
     sub = parser.add_subparsers(dest="command", required=True)
-    for name in ("seal", "restore", "verify-approval", "start-apply"):
+    for name in ("verify-storage", "seal", "restore", "verify-approval", "start-apply"):
         child = sub.add_parser(name)
         child.add_argument("--scope", choices=sorted(SCOPE), required=True)
         if name == "seal":
@@ -326,10 +361,14 @@ def main() -> None:
         elif name == "start-apply":
             child.add_argument("--plan", type=Path, required=True)
             child.add_argument("--log", type=Path, required=True)
-        else:
+        elif name == "verify-approval":
             child.add_argument("--digest", required=True)
     args = parser.parse_args()
-    if args.command == "seal":
+    if args.command == "verify-storage":
+        context(args.scope)
+        storage()
+        print("Private plan custody prerequisites verified.")
+    elif args.command == "seal":
         seal(args.scope, args.plan)
     elif args.command == "restore":
         restore(args.scope, args.destination)
