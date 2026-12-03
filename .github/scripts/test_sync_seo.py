@@ -240,6 +240,22 @@ class SpanishInfrastructureTests(unittest.TestCase):
 
 
 class CaseStudyStructuredDataTests(unittest.TestCase):
+    def test_case_study_schema_stays_with_content_and_social_image_has_fallback(self):
+        for slug, paths in sync.discover_case_studies():
+            for language, path in paths.items():
+                html = path.read_text(encoding="utf-8")
+                match = sync.JSON_LD_PATTERN.search(html)
+                self.assertIsNotNone(match, (slug, language))
+                self.assertGreater(match.start(), html.index("</head>"), (slug, language))
+                self.assertLess(match.end(), html.index("</main>"), (slug, language))
+                payload = json.loads(match.group("payload"))
+                self.assertIn(
+                    f'<meta property="og:image" content="{payload["image"]}">',
+                    html,
+                    (slug, language),
+                )
+                self.assertNotIn('name="twitter:image"', html, (slug, language))
+
     def test_case_study_reuses_canonical_author_and_website_entities(self):
         page_url = f"{sync.SITE_URL}case-studies/example/"
         repository = "https://github.com/rodri-oliveira-dev/example"

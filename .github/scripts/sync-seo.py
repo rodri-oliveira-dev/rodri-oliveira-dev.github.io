@@ -958,8 +958,7 @@ def synchronize_case_study_structured_data(path: Path) -> None:
 
     payload = normalize_case_study_structured_data(json.loads(match.group("payload")))
     json_text = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c")
-    json_text = "\n".join(f"  {line}" for line in json_text.splitlines())
-    replacement = f'{match.group("open")}\n{json_text}\n  {match.group("close")}'
+    replacement = f'{match.group("open")}{json_text}{match.group("close")}'
     path.write_text(
         f"{html[:match.start()]}{replacement}{html[match.end():]}",
         encoding="utf-8",

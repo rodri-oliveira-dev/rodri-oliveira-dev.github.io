@@ -109,7 +109,9 @@ class SiteDomainTests(unittest.TestCase):
             html = html_path.read_text(encoding="utf-8")
             self.assertIn('rel="canonical" href="' + loc + '"', html)
             self.assertIn('property="og:url" content="' + loc + '"', html)
-            self.assertIn('name="twitter:image" content="' + canonical + "/", html)
+            self.assertIn('property="og:image" content="' + canonical + "/", html)
+            if "/case-studies/" not in route:
+                self.assertIn('name="twitter:image" content="' + canonical + "/", html)
         for relative in (
             "newsletter/feed.xml",
             ".well-known/ard.json",
