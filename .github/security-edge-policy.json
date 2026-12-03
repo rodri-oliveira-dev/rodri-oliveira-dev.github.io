@@ -1,0 +1,58 @@
+{
+  "schemaVersion": 1,
+  "status": "proposed",
+  "targetHost": "rodrioliveira.com",
+  "enabled": false,
+  "baselineRule": {
+    "order": 1,
+    "expression": "http.host eq \"rodrioliveira.com\"",
+    "operation": "Set static",
+    "headers": {
+      "Referrer-Policy": "strict-origin-when-cross-origin",
+      "X-Content-Type-Options": "nosniff",
+      "X-Frame-Options": "DENY"
+    }
+  },
+  "htmlClasses": {
+    "institutionalWithAzure": {
+      "order": 2,
+      "operation": "Set static",
+      "paths": ["/", "/notificacoes/"],
+      "reportOnlyCsp": "default-src 'self'; base-uri 'none'; object-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'none'; connect-src https://func-portpush-dev-1350159615.azurewebsites.net; frame-src 'none'; frame-ancestors 'none'; media-src 'none'; worker-src 'self'; form-action 'none'; trusted-types pwa-worker; require-trusted-types-for 'script'; upgrade-insecure-requests"
+    },
+    "institutional": {
+      "order": 3,
+      "operation": "Set static",
+      "paths": ["/case-studies/adr-guard/", "/case-studies/dapper-fluentmap/", "/case-studies/dotnet-observability-lab/", "/case-studies/reliable-webhooks/", "/case-studies/repo-control-center/", "/en/", "/en/case-studies/adr-guard/", "/en/case-studies/dapper-fluentmap/", "/en/case-studies/dotnet-observability-lab/", "/en/case-studies/reliable-webhooks/", "/en/case-studies/repo-control-center/", "/en/services/", "/es/", "/es/case-studies/adr-guard/", "/es/case-studies/dapper-fluentmap/", "/es/case-studies/dotnet-observability-lab/", "/es/case-studies/reliable-webhooks/", "/es/case-studies/repo-control-center/", "/es/servicios/", "/privacidade-web-push/", "/servicos/"],
+      "reportOnlyCsp": "default-src 'self'; base-uri 'none'; object-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'none'; connect-src 'none'; frame-src 'none'; frame-ancestors 'none'; media-src 'none'; worker-src 'self'; form-action 'none'; trusted-types pwa-worker; require-trusted-types-for 'script'; upgrade-insecure-requests"
+    },
+    "resume": {
+      "order": 4,
+      "operation": "Set static",
+      "paths": ["/curriculo/", "/en/resume/", "/es/curriculo/"],
+      "reportOnlyCsp": "default-src 'self'; base-uri 'none'; object-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'none'; connect-src 'none'; frame-src 'none'; frame-ancestors 'none'; media-src 'none'; worker-src 'self'; form-action 'none'; trusted-types pwa-worker; require-trusted-types-for 'script'"
+    },
+    "offline": {
+      "order": 5,
+      "operation": "Set static",
+      "paths": ["/offline.html", "/en/offline.html", "/es/offline.html"],
+      "reportOnlyCsp": "default-src 'none'; base-uri 'none'; style-src 'self'; script-src 'self'; frame-ancestors 'none'; form-action 'none'"
+    },
+    "redirect": {
+      "order": 6,
+      "operation": "Set static",
+      "paths": ["/pt-br/"],
+      "reportOnlyCsp": "default-src 'self'; base-uri 'none'; object-src 'none'; script-src 'none'; style-src 'self'; img-src 'self'; font-src 'none'; connect-src 'none'; frame-src 'none'; frame-ancestors 'none'; media-src 'none'; worker-src 'none'; form-action 'none'; upgrade-insecure-requests"
+    }
+  },
+  "corsHtmlAction": "proposed-remove-after-consumer-validation",
+  "corsHtmlRule": {
+    "order": 7,
+    "operation": "Remove",
+    "header": "Access-Control-Allow-Origin",
+    "match": "targetHost-and-listed-html-paths-only",
+    "enabled": false
+  },
+  "cacheMode": "standard-respect-existing",
+  "hsts": "deferred-post-stabilization"
+}

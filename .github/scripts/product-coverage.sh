@@ -14,7 +14,8 @@ node --test --experimental-test-coverage \
   .github/scripts/test-services.cjs \
   .github/scripts/test-webmcp.mjs \
   .github/scripts/test-webmcp-services.mjs \
-  .github/scripts/test-browser-product.cjs
+  .github/scripts/test-browser-product.cjs \
+  .github/scripts/test-security-edge-policy.cjs
 
 node --input-type=commonjs - <<'NODE'
 const assert = require('node:assert/strict');
