@@ -15,6 +15,12 @@ on:
         type: choice
         default: enqueue
         options: [dry-run, enqueue]
+      indexnow_mode:
+        description: IndexNow submission; exceptional suppression requires the legacy checkpoint
+        required: false
+        default: submit
+        type: choice
+        options: [submit, skip-preparatory]
       expected_sha:
         description: Optional main SHA bound to an editorial publication request
         required: false
@@ -43,6 +49,7 @@ jobs:
       public_enabled: ${{ steps.config.outputs.web_push_public_enabled }}
       real_enabled: ${{ steps.config.outputs.web_push_real_processing_enabled }}
       sender_enabled: ${{ steps.config.outputs.web_push_sender_enabled }}
+      indexnow_mode: ${{ steps.indexnow.outputs.mode }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -70,12 +77,19 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 .github/scripts/web-push-authorization.py
+      - name: Authorize independent IndexNow mode
+        id: indexnow
+        env:
+          INDEXNOW_MODE: ${{ inputs.indexnow_mode }}
+          RELEASE_SHA: ${{ steps.plan.outputs.sha }}
+        run: python3 .github/scripts/indexnow-mode.py
       - name: Publish sanitized authorization preview
         env:
           AUTHORIZATION_SCOPE: site-only portfolio release
-          AUTHORIZATION_OPERATIONS: build localized PDFs and static artifact;deploy GitHub Pages;create immutable tag and GitHub Release;notify IndexNow;reconcile Web Push
+          AUTHORIZATION_OPERATIONS: build localized PDFs and static artifact;deploy GitHub Pages;create immutable tag and GitHub Release;reconcile IndexNow according to approved mode;reconcile Web Push
           AUTHORIZATION_RISKS: protected backend, IaC and Web Push paths force the complete release;baseline and SHA are revalidated before Pages;enqueue requires versioned owner authorization and isolated OIDC identities
           WEB_PUSH_MODE: ${{ inputs.web_push_mode }}
+          INDEXNOW_MODE: ${{ steps.indexnow.outputs.mode }}
           WEB_PUSH_PUBLIC_ENABLED: ${{ steps.config.outputs.web_push_public_enabled }}
         run: python3 .github/scripts/release-authorization.py summarize --revision "${{ steps.plan.outputs.sha }}"
 
@@ -241,11 +255,14 @@ jobs:
 
   indexnow:
     name: Notify search engines
-    needs: release
+    needs: [preflight, release]
     if: ${{ !cancelled() && needs.release.result == 'success' }}
     permissions:
       contents: read
     uses: ./.github/workflows/indexnow.yml
+    with:
+      mode: ${{ needs.preflight.outputs.indexnow_mode }}
+      revision: ${{ needs.preflight.outputs.sha }}
 
   web_push:
     name: Reconcile Web Push after site release
@@ -259,6 +276,7 @@ jobs:
     uses: ./.github/workflows/web-push-post-release.yml
     with:
       revision: ${{ needs.preflight.outputs.sha }}
+      release_tag: ${{ needs.preflight.outputs.tag }}
       mode: ${{ inputs.web_push_mode }}
       public_enabled: ${{ needs.preflight.outputs.public_enabled }}
       real_enabled: ${{ needs.preflight.outputs.real_enabled }}

@@ -312,7 +312,7 @@ O reconciliador [`editorial-publication.yml`](workflows/editorial-publication.ym
 
 ### IndexNow
 
-O [`indexnow.yml`](workflows/indexnow.yml) é chamado somente após deploy e GitHub Release bem-sucedidos. A execução usa o sitemap do mesmo SHA publicado e inclui o RSS. Como uma release pode acumular vários PRs, a submissão inclui todas as URLs do sitemap em vez de usar o diff do último push. Não há agendamento independente nem notificação por merge. Em falha, reexecute o job de notificação.
+O [`indexnow.yml`](workflows/indexnow.yml) é chamado somente após deploy e GitHub Release bem-sucedidos. A execução usa o sitemap do mesmo SHA publicado e inclui o RSS. Como uma release pode acumular vários PRs, a submissão inclui todas as URLs do sitemap em vez de usar o diff do último push. O padrão `submit` mantém o POST; `skip-preparatory` é escolha manual independente do Web Push, limitada ao checkpoint legado, e registra zero POST. A automação editorial mantém o padrão. Não há agendamento independente nem notificação por merge. Em falha, verificar a publicação e o modo antes de qualquer recuperação.
 
 ## Descoberta e mensuração de SEO e GEO
 

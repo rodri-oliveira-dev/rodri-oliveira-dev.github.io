@@ -117,7 +117,7 @@ class ReleaseAuthorizationTests(unittest.TestCase):
             environment = self.environment(str(summary)) | {
                 "AUTHORIZATION_SCOPE": "release completa",
                 "AUTHORIZATION_OPERATIONS": "Terraform;deploy;Pages",
-                "AUTHORIZATION_RISKS": "destruição bloqueada;plano efêmero aplicado no mesmo job",
+                "AUTHORIZATION_RISKS": "destruição bloqueada;plano privado revisado e aplicado em job separado",
             }
             with patch.dict(os.environ, environment, clear=True):
                 authorization.summarize(self.revision)

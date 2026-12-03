@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       operation:
-        description: Plan only or protected plan and apply
+        description: Plan only or protected Plan, review and Apply
         required: true
         type: choice
         default: plan
@@ -43,8 +43,8 @@ jobs:
           OPERATION: ${{ inputs.operation }}
           CONFIRMATION: ${{ inputs.confirmation }}
           AUTHORIZATION_SCOPE: standalone diagnostic settings reconciliation
-          AUTHORIZATION_OPERATIONS: ${{ inputs.operation == 'apply' && 'Terraform diagnostics plan and apply;ARM verification of diagnostic settings' || 'Terraform diagnostics plan only;no Apply' }}
-          AUTHORIZATION_RISKS: ${{ inputs.operation == 'apply' && 'deletes and replacements blocked by the diagnostics manifest;the exact ephemeral plan is applied in the same job;revision and CI are revalidated' || 'read-only planning;plan and State are not published' }}
+          AUTHORIZATION_OPERATIONS: ${{ inputs.operation == 'apply' && 'Terraform diagnostics Plan, private review, approval and Apply;ARM verification of diagnostic settings' || 'Terraform diagnostics plan only;no Apply' }}
+          AUTHORIZATION_RISKS: ${{ inputs.operation == 'apply' && 'deletes and replacements blocked by the diagnostics manifest;the exact private binary plan requires separate human approval and is applied by another OIDC identity;revision and CI are revalidated' || 'read-only planning;plan and State are not published' }}
         run: |
           set -euo pipefail
           test "$GITHUB_REF" = refs/heads/main

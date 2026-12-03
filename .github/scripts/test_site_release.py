@@ -51,7 +51,9 @@ class ReleaseWorkflowTests(unittest.TestCase):
         workflow = (WORKFLOWS / "deploy-pages.yml").read_text(encoding="utf-8")
         expected = {
             "release_approval": "${{ !cancelled() && needs.preflight.result == 'success' }}",
-            "terraform_apply": "${{ !cancelled() && needs.preflight.result == 'success' && needs.release_approval.result == 'success' }}",
+            "terraform_plan": "${{ !cancelled() && needs.preflight.result == 'success' && needs.release_approval.result == 'success' }}",
+            "terraform_plan_approval": "${{ !cancelled() && needs.preflight.result == 'success' && needs.terraform_plan.result == 'success' }}",
+            "terraform_apply": "${{ !cancelled() && needs.terraform_plan_approval.result == 'success' }}",
             "diagnostics_apply": "${{ !cancelled() && needs.preflight.result == 'success' && needs.terraform_apply.result == 'success' }}",
             "backend_package": "${{ !cancelled() && needs.preflight.result == 'success' && needs.terraform_apply.result == 'success' }}",
             "backend_deploy": "${{ !cancelled() && needs.preflight.result == 'success' && needs.terraform_apply.result == 'success' && needs.backend_package.result == 'success' && needs.diagnostics_apply.result == 'success' }}",
@@ -70,24 +72,26 @@ class ReleaseWorkflowTests(unittest.TestCase):
         self.assertIn("backend_deploy, build, pages_deploy, pages_smoke, tag, release, indexnow, web_push", release_result)
         self.assertIn('test "${!key}" = success', release_result)
 
-    def test_release_uses_one_protected_workload_job(self):
+    def test_release_applies_only_the_separately_approved_workload_plan(self):
         workflow = (WORKFLOWS / "deploy-pages.yml").read_text(encoding="utf-8")
         self.assertEqual(workflow.count("environment: release-dev"), 1)
         self.assertIn("needs: [preflight, release_approval]", workflow)
         self.assertIn("release-authorization.py verify", workflow)
         self.assertEqual(workflow.count("environment: terraform-dev"), 1)
-        self.assertNotIn("\n  terraform_plan:", workflow)
+        self.assertEqual(workflow.count("environment: terraform-plan-dev"), 1)
+        self.assertEqual(workflow.count("environment: terraform-workload-review-dev"), 1)
+        self.assertIn("\n  terraform_plan:", workflow)
         self.assertNotIn("\n  diagnostics_gate:", workflow)
-        self.assertIn("name: Plan and apply workload infrastructure", workflow)
+        self.assertIn("name: Apply reviewed workload plan", workflow)
         self.assertIn("needs: [preflight, terraform_apply, backend_package, diagnostics_apply]", workflow)
         self.assertEqual(workflow.count("terraform plan -json -input=false"), 1)
-        self.assertEqual(workflow.count('terraform apply -json'), 1)
-        self.assertIn('terraform apply -json -auto-approve -input=false -lock-timeout=5m -no-color "$plan_file"', workflow)
+        self.assertIn('terraform-plan-custody.py start-apply --scope workload --plan "$plan_file"', workflow)
         self.assertIn("WORKLOAD_MODE: full", workflow)
         self.assertIn('args=(--workload-mode "$WORKLOAD_MODE")', workflow)
         self.assertIn("grep -Fxq 'azapi_resource.function_auth_settings[0]' \"$state_addresses\"", workflow)
         self.assertIn('--phase plan --exit-code "$plan_status"', workflow)
-        self.assertIn('--phase apply --exit-code "$apply_status"', workflow)
+        self.assertIn('terraform-plan-custody.py restore --scope workload', workflow)
+        self.assertIn('terraform-plan-custody.py verify-approval --scope workload', workflow)
         self.assertIn("verify-easy-auth.py --resource-id", workflow)
         self.assertIn("verify-web-push-smoke.py --base-url", workflow)
 
@@ -110,14 +114,14 @@ class ReleaseWorkflowTests(unittest.TestCase):
     def test_diagnostics_plan_and_apply_are_mutually_exclusive(self):
         workflow = (WORKFLOWS / "terraform-diagnostics-reusable.yml").read_text(encoding="utf-8")
         script = Path(__file__).with_name("run-diagnostics-terraform.sh").read_text(encoding="utf-8")
-        self.assertIn("if: inputs.operation == 'plan'", workflow)
-        self.assertIn("if: inputs.operation == 'apply'", workflow)
-        self.assertIn("run-diagnostics-terraform.sh plan-apply", workflow)
+        self.assertIn("if: inputs.operation == 'plan' || inputs.operation == 'apply'", workflow)
+        self.assertIn("needs.plan_approval.result == 'success'", workflow)
+        self.assertIn("run-diagnostics-terraform.sh plan-seal", workflow)
+        self.assertIn("run-diagnostics-terraform.sh apply-reviewed", workflow)
         self.assertNotIn("APPROVED_FINGERPRINT", workflow + script)
-        self.assertIn('case "$mode" in plan|plan-apply)', script)
+        self.assertIn('case "$mode" in plan|plan-seal|apply-reviewed)', script)
         self.assertEqual(script.count("terraform plan -json -detailed-exitcode"), 1)
-        self.assertEqual(script.count('terraform apply -json'), 1)
-        self.assertIn('terraform apply -json -auto-approve -input=false -lock-timeout=5m -no-color "$scratch/plan.tfplan"', script)
+        self.assertIn('terraform-plan-custody.py" start-apply --scope diagnostics --plan "$scratch/plan.tfplan"', script)
 
 
 class ReleaseTests(unittest.TestCase):

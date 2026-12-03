@@ -3,7 +3,7 @@
 set -euo pipefail
 umask 077
 mode="${1:-}"
-case "$mode" in plan|plan-apply) ;; *) exit 1 ;; esac
+case "$mode" in plan|plan-seal|apply-reviewed) ;; *) exit 1 ;; esac
 scratch="$(mktemp -d "$RUNNER_TEMP/terraform-diagnostics.XXXXXX")"
 trap 'rm -rf -- "$scratch"' EXIT
 scripts=../../../.github/scripts
@@ -19,9 +19,24 @@ recheck_main() {
   test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$DIAGNOSTICS_SHA"
 }
 recheck_main
+if [ "$mode" = plan-seal ]; then
+  python3 "$scripts/terraform-plan-custody.py" verify-storage --scope diagnostics
+fi
 if ! terraform init -backend-config=backend.hcl.example -input=false -lockfile=readonly -no-color >"$scratch/init.log" 2>&1; then
   echo 'Diagnostics backend initialization failed; raw output withheld.' >&2
   exit 1
+fi
+if [ "$mode" = apply-reviewed ]; then
+  python3 "$scripts/terraform-plan-custody.py" restore --scope diagnostics --destination "$scratch/plan.tfplan"
+  recheck_main
+  status=0
+  python3 "$scripts/terraform-plan-custody.py" start-apply --scope diagnostics --plan "$scratch/plan.tfplan" --log "$scratch/apply.log" || status=$?
+  if [ "$status" -ne 0 ]; then
+    if [ ! -f "$scratch/apply.log" ]; then echo 'Reviewed diagnostic plan validation failed before Terraform Apply started.' >&2; exit 1; fi
+    report_failure "$status" "$scratch/apply.log"
+  fi
+  echo 'Applied only the private diagnostic plan reviewed for this run and attempt.' >>"$GITHUB_STEP_SUMMARY"
+  exit 0
 fi
 status=0
 terraform plan -json -detailed-exitcode -input=false -lock-timeout=5m -no-color -out="$scratch/plan.tfplan" >"$scratch/plan.log" 2>&1 || status=$?
@@ -34,19 +49,8 @@ if ! terraform show -json "$scratch/plan.tfplan" >"$scratch/plan.json" 2>"$scrat
 fi
 manifest_args=(--scope diagnostics)
 if [ "$TF_VAR_include_function" = true ]; then manifest_args+=(--include-function); fi
-if [ "$mode" = plan ]; then
-  python3 "$scripts/terraform-release-plan.py" "$scratch/plan.json" "${manifest_args[@]}"
-  exit 0
-fi
-GITHUB_OUTPUT="$scratch/manifest" python3 "$scripts/terraform-release-plan.py" "$scratch/plan.json" "${manifest_args[@]}"
+python3 "$scripts/terraform-release-plan.py" "$scratch/plan.json" "${manifest_args[@]}"
 recheck_main
-if [ "$(sed -n 's/^has_changes=//p' "$scratch/manifest")" = false ]; then
-  echo 'No diagnostic changes; no Apply executed.' >>"$GITHUB_STEP_SUMMARY"
-  exit 0
+if [ "$mode" = plan-seal ]; then
+  python3 "$scripts/terraform-plan-custody.py" seal --scope diagnostics --plan "$scratch/plan.tfplan"
 fi
-status=0
-terraform apply -json -auto-approve -input=false -lock-timeout=5m -no-color "$scratch/plan.tfplan" >"$scratch/apply.log" 2>&1 || status=$?
-if [ "$status" -ne 0 ]; then
-  report_failure "$status" "$scratch/apply.log"
-fi
-echo 'Applied the validated diagnostic plan from this protected job; no plan, State or raw log retained.' >>"$GITHUB_STEP_SUMMARY"

@@ -46,7 +46,7 @@ def analyze(plan: dict) -> dict:
         })
     changes.sort(key=lambda item: item["address"])
     # Hash the entire plan so a value-only drift cannot pass approval. Only the
-    # digest and the value-free action manifest leave the ephemeral runner.
+    # the digest and value-free action manifest may appear in public summaries.
     stable_plan = {key: value for key, value in plan.items() if key != "timestamp"}
     if "relevant_attributes" in stable_plan:
         stable_plan["relevant_attributes"] = canonical_relevant_attributes(

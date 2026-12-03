@@ -68,6 +68,7 @@ def summarize(revision: str) -> None:
         f"- **Execução / tentativa:** `{required('GITHUB_RUN_ID')}` / `{required('GITHUB_RUN_ATTEMPT')}`",
         f"- **Repositório / workflow:** `{required('GITHUB_REPOSITORY')}` / `{required('GITHUB_WORKFLOW')}`",
         f"- **Modo Web Push:** `{os.environ.get('WEB_PUSH_MODE', 'não aplicável')}`",
+        f"- **Modo IndexNow:** `{os.environ.get('INDEXNOW_MODE', 'submit')}`",
         f"- **Inscrições públicas desejadas:** `{os.environ.get('WEB_PUSH_PUBLIC_ENABLED', 'não aplicável')}`",
         f"- **Rollback do backend:** run `{os.environ.get('ROLLBACK_RUN_ID', 'não aplicável')}`, SHA `{os.environ.get('ROLLBACK_SHA', 'não aplicável')}`",
         f"- **Escopo:** {scope}",

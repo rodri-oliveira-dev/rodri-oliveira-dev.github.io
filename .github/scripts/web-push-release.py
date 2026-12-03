@@ -47,19 +47,31 @@ def tag_sha(repo: str, tag: str) -> str:
     return sha
 
 
-def published_release_for(repo: str, sha: str) -> dict:
+def published_release_for(repo: str, sha: str, expected_tag: str | None = None) -> dict:
+    if expected_tag is not None:
+        if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", expected_tag):
+            raise RuntimeError("Tag esperada inválida para a publicação")
+        release = api(repo, f"releases/tags/{quote(expected_tag, safe='')}")
+        if (release.get("tag_name") != expected_tag or release.get("draft")
+                or release.get("prerelease") or tag_sha(repo, expected_tag) != sha):
+            raise RuntimeError("GitHub Release da tag esperada não corresponde ao SHA publicado")
+        return release
     releases = api(repo, "releases?per_page=100")
     if not isinstance(releases, list):
         raise RuntimeError("Resposta inválida ao consultar GitHub Releases")
+    invalid_tags = 0
     for release in releases:
         if release.get("draft") or release.get("prerelease"):
             continue
+        tag = release.get("tag_name", "")
+        if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", tag):
+            continue
         try:
-            if tag_sha(repo, release.get("tag_name", "")) == sha:
+            if tag_sha(repo, tag) == sha:
                 return release
         except RuntimeError:
-            continue
-    raise RuntimeError("O SHA publicado ainda não possui GitHub Release válida")
+            invalid_tags += 1
+    raise RuntimeError(f"O SHA publicado ainda não possui GitHub Release válida; {invalid_tags} tag(s) não resolveram para commit")
 
 
 def read_catalogs(root: Path) -> tuple[dict[str, str], dict[str, int]]:
@@ -75,8 +87,9 @@ def read_catalogs(root: Path) -> tuple[dict[str, str], dict[str, int]]:
     return contents, counts
 
 
-def build_evidence(repo: str, root: Path, expected_sha: str | None) -> tuple[dict, dict[str, int], dict]:
-    deployment, status, release = resolve_publication(repo, expected_sha)
+def build_evidence(repo: str, root: Path, expected_sha: str | None,
+                   expected_tag: str | None = None) -> tuple[dict, dict[str, int], dict]:
+    deployment, status, release = resolve_publication(repo, expected_sha, expected_tag)
     sha = deployment["sha"]
     published_at = datetime.fromisoformat(status["created_at"].replace("Z", "+00:00"))
     catalogs, counts = read_catalogs(root)
@@ -92,7 +105,8 @@ def build_evidence(repo: str, root: Path, expected_sha: str | None) -> tuple[dic
     return evidence, counts, release
 
 
-def resolve_publication(repo: str, expected_sha: str | None) -> tuple[dict, dict, dict]:
+def resolve_publication(repo: str, expected_sha: str | None,
+                        expected_tag: str | None = None) -> tuple[dict, dict, dict]:
     deployment, status = latest_successful_pages_deployment(repo)
     sha = deployment.get("sha", "")
     if not SHA.fullmatch(sha):
@@ -103,7 +117,7 @@ def resolve_publication(repo: str, expected_sha: str | None) -> tuple[dict, dict
         raise RuntimeError("Deployment não pertence ao Environment github-pages")
     if deployment.get("ref") != "main" or deployment.get("task") != "deploy":
         raise RuntimeError("Deployment do Pages não foi produzido pela publicação da main")
-    release = published_release_for(repo, sha)
+    release = published_release_for(repo, sha, expected_tag)
     published_at = datetime.fromisoformat(status["created_at"].replace("Z", "+00:00"))
     if published_at.tzinfo is None or published_at.utcoffset() != timezone.utc.utcoffset(published_at):
         raise RuntimeError("Status de publicação não possui instante UTC válido")
@@ -144,6 +158,7 @@ def main() -> None:
     evidence_parser.add_argument("--repo", required=True)
     evidence_parser.add_argument("--root", type=Path, default=Path.cwd())
     evidence_parser.add_argument("--expected-sha")
+    evidence_parser.add_argument("--expected-tag")
     evidence_parser.add_argument("--output", type=Path, required=True)
     evidence_parser.add_argument("--summary", type=Path, required=True)
     evidence_parser.add_argument("--mode", choices=("dry-run", "enqueue"), default="dry-run")
@@ -171,7 +186,7 @@ def main() -> None:
 
     if args.expected_sha and not SHA.fullmatch(args.expected_sha):
         raise RuntimeError("SHA esperado inválido")
-    evidence, counts, release = build_evidence(args.repo, args.root, args.expected_sha)
+    evidence, counts, release = build_evidence(args.repo, args.root, args.expected_sha, args.expected_tag)
     args.output.write_text(json.dumps(evidence, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     write_summary(args.summary, evidence, counts, release, args.mode)
     output("sha", evidence["sha"])
