@@ -125,6 +125,23 @@ class SiteDomainTests(unittest.TestCase):
             self.assertIn(canonical, content, relative)
             self.assertNotIn(target, content, relative)
 
+    def test_resume_contact_link_text_matches_canonical_origin(self):
+        canonical = self.config["canonicalOrigin"]
+        for relative, suffix in (
+            ("curriculo/index.html", ""),
+            ("en/resume/index.html", "/en"),
+            ("es/curriculo/index.html", "/es"),
+        ):
+            with self.subTest(page=relative):
+                html = (ROOT / relative).read_text(encoding="utf-8")
+                href = canonical + suffix + "/"
+                label = urlsplit(canonical).netloc + suffix
+                self.assertRegex(
+                    html,
+                    r'<a href="' + re.escape(href) + r'">(?:<svg\b[^>]*>[\s\S]*?</svg>)?'
+                    + re.escape(label) + r'</a>',
+                )
+
     def test_published_host_links_resolve_to_versioned_local_files(self):
         canonical = self.config["canonicalOrigin"]
         sitemap = ET.parse(ROOT / "sitemap.xml").getroot()
