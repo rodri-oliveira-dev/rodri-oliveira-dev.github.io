@@ -456,7 +456,7 @@ def structured_block(
             hashnode_articles,
         ),
         ensure_ascii=False,
-        indent=2,
+        separators=(",", ":"),
     ).replace("<", "\\u003c")
     indented = "\n".join(f"  {line}" for line in payload.splitlines())
     return (
@@ -957,7 +957,7 @@ def synchronize_case_study_structured_data(path: Path) -> None:
         raise SystemExit(f"Case-study JSON-LD not found in {path.relative_to(ROOT)}.")
 
     payload = normalize_case_study_structured_data(json.loads(match.group("payload")))
-    json_text = json.dumps(payload, ensure_ascii=False, indent=2).replace("<", "\\u003c")
+    json_text = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c")
     json_text = "\n".join(f"  {line}" for line in json_text.splitlines())
     replacement = f'{match.group("open")}\n{json_text}\n  {match.group("close")}'
     path.write_text(
