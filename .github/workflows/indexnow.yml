@@ -2,6 +2,13 @@ name: Notify IndexNow
 
 on:
   workflow_call:
+    inputs:
+      mode:
+        required: true
+        type: string
+      revision:
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -19,8 +26,16 @@ jobs:
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           persist-credentials: false
+          ref: ${{ inputs.revision }}
+
+      - name: Verify notification mode and exact revision
+        env:
+          INDEXNOW_MODE: ${{ inputs.mode }}
+          RELEASE_SHA: ${{ inputs.revision }}
+        run: python3 .github/scripts/indexnow-mode.py
 
       - name: Build IndexNow payload
+        if: inputs.mode == 'submit'
         id: payload
         shell: bash
         run: |
@@ -83,7 +98,7 @@ jobs:
           PY
 
       - name: Wait for public ownership key
-        if: steps.payload.outputs.count != '0'
+        if: inputs.mode == 'submit' && steps.payload.outputs.count != '0'
         shell: bash
         run: |
           key_url="${SITE_URL}/${INDEXNOW_KEY}.txt"
@@ -101,7 +116,7 @@ jobs:
           exit 1
 
       - name: Submit URLs to IndexNow
-        if: steps.payload.outputs.count != '0'
+        if: inputs.mode == 'submit' && steps.payload.outputs.count != '0'
         shell: bash
         run: |
           curl \
@@ -118,11 +133,17 @@ jobs:
         shell: bash
         env:
           URL_COUNT: ${{ steps.payload.outputs.count }}
+          MODE: ${{ inputs.mode }}
         run: |
           {
             echo "# IndexNow"
             echo
-            echo "- **URLs submetidas:** ${URL_COUNT:-0}"
-            echo "- **Host:** \`${SITE_HOST}\`"
-            echo "- **Endpoint:** \`https://api.indexnow.org/indexnow\`"
+            echo "- **Modo:** \`${MODE}\`"
+            if [ "$MODE" = skip-preparatory ]; then
+              echo '- **POST realizado:** não; supressão preparatória autorizada.'
+            else
+              echo "- **URLs submetidas:** ${URL_COUNT:-0}"
+              echo "- **Host:** \`${SITE_HOST}\`"
+              echo "- **Endpoint:** \`https://api.indexnow.org/indexnow\`"
+            fi
           } >> "$GITHUB_STEP_SUMMARY"

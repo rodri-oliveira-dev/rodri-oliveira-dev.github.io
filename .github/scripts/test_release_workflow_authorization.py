@@ -31,21 +31,27 @@ class ReleaseWorkflowAuthorizationTests(unittest.TestCase):
         self.assertEqual(read("terraform-diagnostics-reusable.yml").count("subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}"), 2)
         self.assertIn("subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}", read("terraform-validation.yml"))
 
-    def test_complete_release_has_exactly_one_human_gate_before_mutation(self):
+    def test_complete_release_has_release_and_exact_plan_gates_before_mutation(self):
         workflow = read("deploy-pages.yml")
         blocks = jobs(workflow)
         self.assertEqual(workflow.count("environment: release-dev"), 1)
         self.assertIn("needs: preflight", blocks["release_approval"])
         self.assertIn("permissions: {}", blocks["release_approval"])
         self.assertNotIn("id-token: write", blocks["release_approval"])
-        self.assertIn("needs: [preflight, release_approval]", blocks["terraform_apply"])
-        self.assertIn("needs.release_approval.result == 'success'", blocks["terraform_apply"])
+        self.assertIn("needs: [preflight, release_approval]", blocks["terraform_plan"])
+        self.assertIn("needs.release_approval.result == 'success'", blocks["terraform_plan"])
+        self.assertIn("terraform_plan_approval", blocks["terraform_apply"])
+        self.assertIn("needs.terraform_plan_approval.result == 'success'", blocks["terraform_apply"])
+        self.assertIn("permissions: {}", blocks["terraform_plan_approval"])
+        self.assertNotIn("id-token: write", blocks["terraform_plan_approval"])
         self.assertIn("release-authorization.py verify", blocks["terraform_apply"])
 
     def test_all_later_release_mutations_are_transitively_gated(self):
         blocks = jobs(read("deploy-pages.yml"))
         edges = {
-            "terraform_apply": "release_approval",
+            "terraform_plan": "release_approval",
+            "terraform_plan_approval": "terraform_plan",
+            "terraform_apply": "terraform_plan_approval",
             "diagnostics_apply": "terraform_apply",
             "backend_package": "terraform_apply",
             "backend_deploy": "diagnostics_apply",

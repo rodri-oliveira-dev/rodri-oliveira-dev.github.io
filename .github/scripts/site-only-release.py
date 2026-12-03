@@ -24,8 +24,12 @@ SHA = re.compile(r"[0-9a-f]{40}")
 FULL_WORKFLOW = ".github/workflows/deploy-pages.yml"
 FULL_JOBS = {
     "Validate release candidate",
-    "Plan and apply workload infrastructure",
-    "Reconcile diagnostic settings / Plan and apply diagnostic settings",
+    "Plan workload infrastructure",
+    "Authorize workload plan",
+    "Apply reviewed workload plan",
+    "Reconcile diagnostic settings / Plan diagnostic settings",
+    "Reconcile diagnostic settings / Authorize diagnostics plan",
+    "Reconcile diagnostic settings / Apply reviewed diagnostic settings",
     "Package notifications backend",
     "Deploy and verify notifications backend",
 }

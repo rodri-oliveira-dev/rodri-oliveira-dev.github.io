@@ -52,17 +52,19 @@ class ReleasePolicyTests(unittest.TestCase):
         self.assertNotIn("azure/login@", evidence)
         self.assertNotIn("id-token: write", evidence)
 
-    def test_two_optional_public_inputs_and_ci_stays_non_deploying(self):
+    def test_three_optional_public_inputs_and_ci_stays_non_deploying(self):
         for filename in ("deploy-pages.yml", "deploy-site.yml"):
             source = (ROOT / ".github/workflows" / filename).read_text(encoding="utf-8")
             inputs = source.split("  workflow_dispatch:\n    inputs:\n", 1)[1].split("\npermissions:", 1)[0]
             self.assertEqual(inputs.count("      bump:"), 1)
             self.assertEqual(inputs.count("      web_push_mode:"), 1)
-            self.assertEqual(inputs.count("        required: false"), 3)
+            self.assertEqual(inputs.count("      indexnow_mode:"), 1)
+            self.assertEqual(inputs.count("        required: false"), 4)
             self.assertIn("      validation_only:" if filename == "deploy-pages.yml"
                           else "      expected_sha:", inputs)
             self.assertIn("default: patch", inputs)
             self.assertIn("default: enqueue", inputs)
+            self.assertIn("default: submit", inputs)
             self.assertNotIn("        required: true", inputs)
         full = (ROOT / ".github/workflows/deploy-pages.yml").read_text(encoding="utf-8")
         self.assertIn("if: github.event_name != 'workflow_dispatch'", full)

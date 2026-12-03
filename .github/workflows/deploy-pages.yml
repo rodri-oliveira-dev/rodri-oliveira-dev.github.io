@@ -18,6 +18,12 @@ on:
         default: enqueue
         type: choice
         options: [dry-run, enqueue]
+      indexnow_mode:
+        description: IndexNow submission; exceptional suppression requires the legacy checkpoint
+        required: false
+        default: submit
+        type: choice
+        options: [submit, skip-preparatory]
       validation_only:
         description: Run CI for an automation merge without starting a release
         required: false
@@ -78,6 +84,7 @@ jobs:
       real_enabled: ${{ steps.config.outputs.web_push_real_processing_enabled }}
       sender_enabled: ${{ steps.config.outputs.web_push_sender_enabled }}
       manual_test_enabled: ${{ steps.config.outputs.manual_web_push_test_enabled }}
+      indexnow_mode: ${{ steps.indexnow.outputs.mode }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -104,6 +111,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           BUMP: ${{ inputs.bump }}
         run: python3 .github/scripts/site-release.py plan
+      - name: Authorize independent IndexNow mode
+        id: indexnow
+        env:
+          INDEXNOW_MODE: ${{ inputs.indexnow_mode }}
+          RELEASE_SHA: ${{ steps.plan.outputs.sha }}
+        run: python3 .github/scripts/indexnow-mode.py
       - name: Resolve verified backend rollback before infrastructure changes
         id: rollback
         env:
@@ -113,9 +126,10 @@ jobs:
         if: steps.plan.outcome == 'success'
         env:
           AUTHORIZATION_SCOPE: complete portfolio release
-          AUTHORIZATION_OPERATIONS: Terraform workload and diagnostics plan/apply;backend package and deploy;Pages deploy;tag and GitHub Release;IndexNow;Web Push reconciliation
-          AUTHORIZATION_RISKS: Terraform deletes and replacements blocked;plans remain ephemeral and are applied exactly in their protected jobs;backend rollback only restores the package;all mutations are bound to this SHA and run
+          AUTHORIZATION_OPERATIONS: Terraform workload and diagnostics plan/review/apply;backend package and deploy;Pages deploy;tag and GitHub Release;IndexNow by approved mode;Web Push reconciliation
+          AUTHORIZATION_RISKS: Terraform deletes and replacements blocked;private binary plans require independent human review and digest-bound Apply;backend rollback only restores the package;all mutations are bound to this SHA and run
           WEB_PUSH_MODE: ${{ inputs.web_push_mode }}
+          INDEXNOW_MODE: ${{ steps.indexnow.outputs.mode }}
           WEB_PUSH_PUBLIC_ENABLED: ${{ steps.config.outputs.web_push_public_enabled }}
           ROLLBACK_RUN_ID: ${{ steps.rollback.outputs.rollback_run_id }}
           ROLLBACK_SHA: ${{ steps.rollback.outputs.rollback_sha }}
@@ -138,23 +152,23 @@ jobs:
           [[ "$RELEASE_SHA" =~ ^[0-9a-f]{40}$ ]]
           printf '## Autorização da release\n\n- SHA: %s\n- Run: %s\n- Attempt: %s\n- Event: %s\n- Ref: %s\n' "$RELEASE_SHA" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$GITHUB_EVENT_NAME" "$GITHUB_REF" >>"$GITHUB_STEP_SUMMARY"
 
-  terraform_apply:
-    name: Plan and apply workload infrastructure
+  terraform_plan:
+    name: Plan workload infrastructure
     if: ${{ !cancelled() && needs.preflight.result == 'success' && needs.release_approval.result == 'success' }}
     needs: [preflight, release_approval]
     runs-on: ${{ vars.RUNNER_OS || 'ubuntu-26.04' }}
     timeout-minutes: 30
-    environment: terraform-dev
+    environment: terraform-plan-dev
     permissions:
       actions: read
       contents: read
       deployments: read
       id-token: write
     outputs:
-      function_app_name: ${{ steps.coordinates.outputs.function_app_name }}
-      health_url: ${{ steps.coordinates.outputs.health_url }}
-      site_public_origin: ${{ steps.coordinates.outputs.site_public_origin }}
-      site_additional_origins: ${{ steps.coordinates.outputs.site_additional_origins }}
+      plan_digest: ${{ steps.custody.outputs.plan_digest }}
+      plan_version: ${{ steps.custody.outputs.plan_version }}
+      manifest_digest: ${{ steps.custody.outputs.manifest_digest }}
+      manifest_version: ${{ steps.custody.outputs.manifest_version }}
     defaults:
       run:
         shell: bash
@@ -163,7 +177,7 @@ jobs:
       ARM_USE_OIDC: 'true'
       ARM_USE_AZUREAD: 'true'
       ARM_USE_CLI: 'false'
-      ARM_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
+      ARM_CLIENT_ID: ${{ vars.AZURE_TERRAFORM_PLAN_CLIENT_ID }}
       ARM_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
       ARM_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
       TF_VAR_subscription_id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
@@ -178,6 +192,8 @@ jobs:
       WEB_PUSH_SENDER_ENABLED: ${{ vars.WEB_PUSH_SENDER_ENABLED }}
       MANUAL_WEB_PUSH_TEST_ENABLED: ${{ vars.MANUAL_WEB_PUSH_TEST_ENABLED }}
       WEB_PUSH_MODE: ${{ inputs.web_push_mode }}
+      TF_PLAN_STORAGE_ACCOUNT: ${{ vars.TF_PLAN_STORAGE_ACCOUNT }}
+      TF_PLAN_STORAGE_CONTAINER: ${{ vars.TF_PLAN_STORAGE_CONTAINER }}
       TF_VAR_manual_test_api_audience: ${{ vars.MANUAL_TEST_API_AUDIENCE || 'disabled' }}
       TF_VAR_manual_test_api_client_id: ${{ vars.MANUAL_TEST_API_CLIENT_ID || 'disabled' }}
       TF_VAR_manual_test_api_issuer: ${{ vars.MANUAL_TEST_API_ISSUER || 'disabled' }}
@@ -219,7 +235,7 @@ jobs:
           if [ "$WEB_PUSH_PUBLIC_ENABLED" = true ]; then python3 .github/scripts/web-push-authorization.py; fi
       - uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
         with:
-          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          client-id: ${{ vars.AZURE_TERRAFORM_PLAN_CLIENT_ID }}
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
           subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
       - name: Recheck immutable main revision
@@ -232,16 +248,17 @@ jobs:
         run: python3 ../../.github/scripts/verify-runtime-iam.py
       - name: Verify foundation diagnostic settings before Function
         run: python3 ../../.github/scripts/verify-diagnostics.py
-      - name: Plan, validate and apply workload infrastructure
+      - name: Plan and validate workload infrastructure
+        id: custody
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_SHA: ${{ needs.preflight.outputs.sha }}
           WORKLOAD_MODE: full
         run: |
           set -euo pipefail
-          plan_file="$RUNNER_TEMP/workload.tfplan"; plan_json="$RUNNER_TEMP/workload.json"; plan_log="$RUNNER_TEMP/workload-plan.log"; apply_log="$RUNNER_TEMP/workload-apply.log"; state_addresses="$RUNNER_TEMP/workload-state-addresses"; manifest_output="$RUNNER_TEMP/manifest-output"
-          trap 'rm -f "$plan_file" "$plan_json" "$plan_log" "$apply_log" "$state_addresses" "$manifest_output"' EXIT
-          terraform init -backend-config=backend.hcl.example -input=false -lockfile=readonly -no-color
+          plan_file="$RUNNER_TEMP/workload.tfplan"; plan_json="$RUNNER_TEMP/workload.json"; plan_log="$RUNNER_TEMP/workload-plan.log"; state_addresses="$RUNNER_TEMP/workload-state-addresses"; init_log="$RUNNER_TEMP/workload-init.log"; show_log="$RUNNER_TEMP/workload-show.log"
+          trap 'rm -f "$plan_file" "$plan_json" "$plan_log" "$state_addresses" "$init_log" "$show_log"' EXIT
+          terraform init -backend-config=backend.hcl.example -input=false -lockfile=readonly -no-color >"$init_log" 2>&1 || { echo 'Terraform init failed; raw output withheld.' >&2; exit 1; }
           if ! terraform state list >"$state_addresses" 2>&1; then
             echo 'Terraform State address verification failed; raw output withheld.' >&2
             exit 1
@@ -261,30 +278,133 @@ jobs:
             fi
             exit "$plan_status"
           fi
-          terraform show -json "$plan_file" >"$plan_json"
+          terraform show -json "$plan_file" >"$plan_json" 2>"$show_log" || { echo 'Terraform plan JSON failed; raw output withheld.' >&2; exit 1; }
           args=(--workload-mode "$WORKLOAD_MODE")
-          GITHUB_OUTPUT="$manifest_output" python3 ../../.github/scripts/terraform-release-plan.py "$plan_json" "${args[@]}"
-          if [ "$(sed -n 's/^has_changes=//p' "$manifest_output")" = false ]; then
-            echo 'No workload changes; no Apply executed.' >>"$GITHUB_STEP_SUMMARY"
-            exit 0
-          fi
+          python3 ../../.github/scripts/terraform-release-plan.py "$plan_json" "${args[@]}"
           test "$(git rev-parse HEAD)" = "$RELEASE_SHA"
           test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$RELEASE_SHA"
-          cd "$GITHUB_WORKSPACE"
+          python3 ../../.github/scripts/terraform-plan-custody.py seal --scope workload --plan "$plan_file"
+
+  terraform_plan_approval:
+    name: Authorize workload plan
+    needs: [preflight, terraform_plan]
+    if: ${{ !cancelled() && needs.preflight.result == 'success' && needs.terraform_plan.result == 'success' }}
+    runs-on: ${{ vars.RUNNER_OS || 'ubuntu-26.04' }}
+    timeout-minutes: 5
+    environment: terraform-workload-review-dev
+    permissions: {}
+    steps:
+      - name: Record reviewed binary digest
+        env:
+          PLAN_DIGEST: ${{ needs.terraform_plan.outputs.plan_digest }}
+          PLAN_VERSION: ${{ needs.terraform_plan.outputs.plan_version }}
+          MANIFEST_DIGEST: ${{ needs.terraform_plan.outputs.manifest_digest }}
+          MANIFEST_VERSION: ${{ needs.terraform_plan.outputs.manifest_version }}
+        run: |
+          test -n "$PLAN_DIGEST"
+          test -n "$PLAN_VERSION"
+          test -n "$MANIFEST_DIGEST"
+          test -n "$MANIFEST_VERSION"
+          printf '## Aprovação do plano workload\n\n- Binário SHA-256: `%s`\n- Versão do binário: `%s`\n- Manifesto SHA-256: `%s`\n- Versão do manifesto: `%s`\n- Run/tentativa: `%s` / `%s`\n' "$PLAN_DIGEST" "$PLAN_VERSION" "$MANIFEST_DIGEST" "$MANIFEST_VERSION" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" >>"$GITHUB_STEP_SUMMARY"
+
+  terraform_apply:
+    name: Apply reviewed workload plan
+    needs: [preflight, release_approval, terraform_plan, terraform_plan_approval]
+    if: ${{ !cancelled() && needs.terraform_plan_approval.result == 'success' }}
+    runs-on: ${{ vars.RUNNER_OS || 'ubuntu-26.04' }}
+    timeout-minutes: 30
+    environment: terraform-dev
+    permissions:
+      actions: read
+      contents: read
+      deployments: read
+      id-token: write
+    outputs:
+      function_app_name: ${{ steps.coordinates.outputs.function_app_name }}
+      health_url: ${{ steps.coordinates.outputs.health_url }}
+      site_public_origin: ${{ steps.coordinates.outputs.site_public_origin }}
+      site_additional_origins: ${{ steps.coordinates.outputs.site_additional_origins }}
+    defaults:
+      run:
+        shell: bash
+        working-directory: infra/terraform
+    env:
+      ARM_USE_OIDC: 'true'
+      ARM_USE_AZUREAD: 'true'
+      ARM_USE_CLI: 'false'
+      ARM_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
+      ARM_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+      ARM_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      TF_VAR_subscription_id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      TF_VAR_tenant_id: ${{ vars.AZURE_TENANT_ID }}
+      TF_VAR_site_public_origin: ${{ vars.SITE_PUBLIC_ORIGIN }}
+      TF_VAR_site_additional_origins: ${{ vars.SITE_ADDITIONAL_ORIGINS }}
+      TF_VAR_create_function_app: 'true'
+      TF_VAR_enable_manual_web_push_test: ${{ needs.preflight.outputs.manual_test_enabled }}
+      TF_VAR_enable_public_web_push: ${{ needs.preflight.outputs.public_enabled }}
+      TF_VAR_manual_test_api_audience: ${{ vars.MANUAL_TEST_API_AUDIENCE || 'disabled' }}
+      TF_VAR_manual_test_api_client_id: ${{ vars.MANUAL_TEST_API_CLIENT_ID || 'disabled' }}
+      TF_VAR_manual_test_api_issuer: ${{ vars.MANUAL_TEST_API_ISSUER || 'disabled' }}
+      TF_VAR_manual_test_caller_object_id: ${{ vars.MANUAL_TEST_CALLER_OBJECT_ID || 'disabled' }}
+      WEB_PUSH_PUBLIC_ENABLED: ${{ vars.WEB_PUSH_PUBLIC_ENABLED }}
+      WEB_PUSH_REAL_PROCESSING_ENABLED: ${{ vars.WEB_PUSH_REAL_PROCESSING_ENABLED }}
+      WEB_PUSH_SENDER_ENABLED: ${{ vars.WEB_PUSH_SENDER_ENABLED }}
+      MANUAL_WEB_PUSH_TEST_ENABLED: ${{ vars.MANUAL_WEB_PUSH_TEST_ENABLED }}
+      WEB_PUSH_MODE: ${{ inputs.web_push_mode }}
+      TF_PLAN_STORAGE_ACCOUNT: ${{ vars.TF_PLAN_STORAGE_ACCOUNT }}
+      TF_PLAN_STORAGE_CONTAINER: ${{ vars.TF_PLAN_STORAGE_CONTAINER }}
+      APPROVED_PLAN_DIGEST: ${{ needs.terraform_plan.outputs.plan_digest }}
+      APPROVED_PLAN_VERSION: ${{ needs.terraform_plan.outputs.plan_version }}
+      APPROVED_MANIFEST_DIGEST: ${{ needs.terraform_plan.outputs.manifest_digest }}
+      APPROVED_MANIFEST_VERSION: ${{ needs.terraform_plan.outputs.manifest_version }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+          ref: ${{ needs.preflight.outputs.sha }}
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: ${{ env.TERRAFORM_VERSION }}
+          terraform_wrapper: false
+      - name: Verify release and current plan approvals
+        working-directory: ${{ github.workspace }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 .github/scripts/release-authorization.py verify --revision "${{ needs.preflight.outputs.sha }}"
+          python3 .github/scripts/terraform-plan-custody.py verify-approval --scope workload --digest "$APPROVED_PLAN_DIGEST"
           python3 .github/scripts/release-config.py verify
+          test "$WEB_PUSH_PUBLIC_ENABLED" = "${{ needs.preflight.outputs.public_enabled }}"
+          test "$WEB_PUSH_REAL_PROCESSING_ENABLED" = "${{ needs.preflight.outputs.real_enabled }}"
+          test "$WEB_PUSH_SENDER_ENABLED" = "${{ needs.preflight.outputs.sender_enabled }}"
+          test "$MANUAL_WEB_PUSH_TEST_ENABLED" = "${{ needs.preflight.outputs.manual_test_enabled }}"
           if [ "$WEB_PUSH_PUBLIC_ENABLED" = true ]; then python3 .github/scripts/web-push-authorization.py; fi
-          cd infra/terraform
-          if terraform apply -json -auto-approve -input=false -lock-timeout=5m -no-color "$plan_file" >"$apply_log" 2>&1; then
-            :
-          else
-            apply_status=$?
+      - uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Restore and apply only the reviewed workload plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_SHA: ${{ needs.preflight.outputs.sha }}
+        run: |
+          set -euo pipefail
+          plan_file="$RUNNER_TEMP/workload-reviewed.tfplan"; apply_log="$RUNNER_TEMP/workload-apply.log"; init_log="$RUNNER_TEMP/workload-init.log"
+          trap 'rm -f "$plan_file" "$apply_log" "$init_log"' EXIT
+          test "$(git rev-parse HEAD)" = "$RELEASE_SHA"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$RELEASE_SHA"
+          terraform init -backend-config=backend.hcl.example -input=false -lockfile=readonly -no-color >"$init_log" 2>&1 || { echo 'Terraform init failed; raw output withheld.' >&2; exit 1; }
+          python3 ../../.github/scripts/terraform-plan-custody.py restore --scope workload --destination "$plan_file"
+          python3 ../../.github/scripts/terraform-plan-custody.py verify-approval --scope workload --digest "$APPROVED_PLAN_DIGEST"
+          status=0
+          terraform apply -json -auto-approve -input=false -lock-timeout=5m -no-color "$plan_file" >"$apply_log" 2>&1 || status=$?
+          if [ "$status" -ne 0 ]; then
             echo 'Terraform apply failed; sensitive log withheld.' >&2
-            if ! python3 ../../.github/scripts/terraform-plan-diagnostics.py "$apply_log" --phase apply --exit-code "$apply_status" --summary "$GITHUB_STEP_SUMMARY" 2>/dev/null; then
-              echo 'Safe apply diagnostic extraction failed; raw output withheld.' >&2
-            fi
-            exit "$apply_status"
+            python3 ../../.github/scripts/terraform-plan-diagnostics.py "$apply_log" --phase apply --exit-code "$status" --summary "$GITHUB_STEP_SUMMARY" 2>/dev/null || true
+            exit 1
           fi
-          echo 'Applied the validated ephemeral workload plan from this protected job; no plan, log, or State artifact was retained.' >>"$GITHUB_STEP_SUMMARY"
+          echo 'Applied only the private binary plan reviewed for this run and attempt.' >>"$GITHUB_STEP_SUMMARY"
       - name: Verify deployed Easy Auth contract
         env:
           EXPECTED_EASY_AUTH_AUDIENCE: ${{ vars.MANUAL_TEST_API_AUDIENCE }}
@@ -607,11 +727,14 @@ jobs:
 
   indexnow:
     name: Notify search engines
-    needs: release
+    needs: [preflight, release]
     if: ${{ !cancelled() && needs.release.result == 'success' }}
     permissions:
       contents: read
     uses: ./.github/workflows/indexnow.yml
+    with:
+      mode: ${{ needs.preflight.outputs.indexnow_mode }}
+      revision: ${{ needs.preflight.outputs.sha }}
 
   web_push:
     name: Reconcile Web Push after release
@@ -625,6 +748,7 @@ jobs:
     uses: ./.github/workflows/web-push-post-release.yml
     with:
       revision: ${{ needs.preflight.outputs.sha }}
+      release_tag: ${{ needs.preflight.outputs.tag }}
       mode: ${{ inputs.web_push_mode }}
       public_enabled: ${{ needs.preflight.outputs.public_enabled }}
       real_enabled: ${{ needs.preflight.outputs.real_enabled }}
@@ -632,13 +756,15 @@ jobs:
 
   release_result:
     name: Verify complete release
-    needs: [preflight, release_approval, terraform_apply, diagnostics_apply, backend_package, backend_deploy, build, pages_deploy, pages_smoke, tag, release, indexnow, web_push]
+    needs: [preflight, release_approval, terraform_plan, terraform_plan_approval, terraform_apply, diagnostics_apply, backend_package, backend_deploy, build, pages_deploy, pages_smoke, tag, release, indexnow, web_push]
     if: always() && github.event_name == 'workflow_dispatch' && inputs.validation_only != true
     runs-on: ${{ vars.RUNNER_OS || 'ubuntu-26.04' }}
     timeout-minutes: 5
     env:
       PREFLIGHT_RESULT: ${{ needs.preflight.result }}
       APPROVAL_RESULT: ${{ needs.release_approval.result }}
+      TERRAFORM_PLAN_RESULT: ${{ needs.terraform_plan.result }}
+      TERRAFORM_PLAN_APPROVAL_RESULT: ${{ needs.terraform_plan_approval.result }}
       TERRAFORM_RESULT: ${{ needs.terraform_apply.result }}
       DIAGNOSTICS_RESULT: ${{ needs.diagnostics_apply.result }}
       BACKEND_PACKAGE_RESULT: ${{ needs.backend_package.result }}
@@ -654,7 +780,7 @@ jobs:
       - name: Reject incomplete release
         run: |
           set -euo pipefail
-          for name in PREFLIGHT APPROVAL TERRAFORM DIAGNOSTICS BACKEND_PACKAGE BACKEND_DEPLOY BUILD PAGES_DEPLOY PAGES_SMOKE TAG RELEASE INDEXNOW WEB_PUSH; do
+          for name in PREFLIGHT APPROVAL TERRAFORM_PLAN TERRAFORM_PLAN_APPROVAL TERRAFORM DIAGNOSTICS BACKEND_PACKAGE BACKEND_DEPLOY BUILD PAGES_DEPLOY PAGES_SMOKE TAG RELEASE INDEXNOW WEB_PUSH; do
             key="${name}_RESULT"
             test "${!key}" = success || { echo "Incomplete release job: $name" >&2; exit 1; }
           done

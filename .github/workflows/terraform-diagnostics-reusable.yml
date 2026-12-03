@@ -76,13 +76,20 @@ jobs:
   plan:
     name: Plan diagnostic settings
     needs: preflight
-    if: inputs.operation == 'plan'
+    if: inputs.operation == 'plan' || inputs.operation == 'apply'
     runs-on: ${{ vars.RUNNER_OS || 'ubuntu-26.04' }}
     timeout-minutes: 20
-    environment: diagnostics-dev
+    environment: diagnostics-plan-dev
     permissions:
       contents: read
+      actions: read
+      deployments: read
       id-token: write
+    outputs:
+      plan_digest: ${{ steps.manifest.outputs.plan_digest }}
+      plan_version: ${{ steps.manifest.outputs.plan_version }}
+      manifest_digest: ${{ steps.manifest.outputs.manifest_digest }}
+      manifest_version: ${{ steps.manifest.outputs.manifest_version }}
     defaults:
       run:
         shell: bash
@@ -91,7 +98,7 @@ jobs:
       ARM_USE_OIDC: 'true'
       ARM_USE_AZUREAD: 'true'
       ARM_USE_CLI: 'false'
-      ARM_CLIENT_ID: ${{ vars.AZURE_DIAGNOSTICS_CLIENT_ID }}
+      ARM_CLIENT_ID: ${{ vars.AZURE_DIAGNOSTICS_PLAN_CLIENT_ID }}
       ARM_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
       ARM_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
       TF_VAR_subscription_id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
@@ -101,6 +108,8 @@ jobs:
       TF_INPUT: 'false'
       GH_TOKEN: ${{ github.token }}
       DIAGNOSTICS_SHA: ${{ inputs.revision }}
+      TF_PLAN_STORAGE_ACCOUNT: ${{ vars.TF_PLAN_STORAGE_ACCOUNT }}
+      TF_PLAN_STORAGE_CONTAINER: ${{ vars.TF_PLAN_STORAGE_CONTAINER }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -117,22 +126,53 @@ jobs:
           test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$DIAGNOSTICS_SHA"
       - uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
         with:
-          client-id: ${{ vars.AZURE_DIAGNOSTICS_CLIENT_ID }}
+          client-id: ${{ vars.AZURE_DIAGNOSTICS_PLAN_CLIENT_ID }}
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
           subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
       - name: Create sanitized diagnostic action manifest
         id: manifest
-        run: bash ../../../.github/scripts/run-diagnostics-terraform.sh plan
+        env:
+          OPERATION: ${{ inputs.operation }}
+        run: |
+          if [ "$OPERATION" = apply ]; then
+            bash ../../../.github/scripts/run-diagnostics-terraform.sh plan-seal
+          else
+            bash ../../../.github/scripts/run-diagnostics-terraform.sh plan
+          fi
+
+  plan_approval:
+    name: Authorize diagnostics plan
+    needs: [preflight, plan]
+    if: ${{ !cancelled() && inputs.operation == 'apply' && needs.plan.result == 'success' }}
+    runs-on: ${{ vars.RUNNER_OS || 'ubuntu-26.04' }}
+    timeout-minutes: 5
+    environment: terraform-diagnostics-review-dev
+    permissions: {}
+    steps:
+      - name: Record reviewed binary digest
+        env:
+          PLAN_DIGEST: ${{ needs.plan.outputs.plan_digest }}
+          PLAN_VERSION: ${{ needs.plan.outputs.plan_version }}
+          MANIFEST_DIGEST: ${{ needs.plan.outputs.manifest_digest }}
+          MANIFEST_VERSION: ${{ needs.plan.outputs.manifest_version }}
+        run: |
+          test -n "$PLAN_DIGEST"
+          test -n "$PLAN_VERSION"
+          test -n "$MANIFEST_DIGEST"
+          test -n "$MANIFEST_VERSION"
+          printf '## Aprovação do plano diagnostics\n\n- Binário SHA-256: `%s`\n- Versão do binário: `%s`\n- Manifesto SHA-256: `%s`\n- Versão do manifesto: `%s`\n- Run/tentativa: `%s` / `%s`\n' "$PLAN_DIGEST" "$PLAN_VERSION" "$MANIFEST_DIGEST" "$MANIFEST_VERSION" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" >>"$GITHUB_STEP_SUMMARY"
 
   apply:
-    name: Plan and apply diagnostic settings
-    needs: preflight
-    if: inputs.operation == 'apply'
+    name: Apply reviewed diagnostic settings
+    needs: [preflight, plan, plan_approval]
+    if: ${{ !cancelled() && inputs.operation == 'apply' && needs.plan_approval.result == 'success' }}
     runs-on: ${{ vars.RUNNER_OS || 'ubuntu-26.04' }}
     timeout-minutes: 20
     environment: diagnostics-dev
     permissions:
       contents: read
+      actions: read
+      deployments: read
       id-token: write
     defaults:
       run:
@@ -152,6 +192,12 @@ jobs:
       TF_INPUT: 'false'
       GH_TOKEN: ${{ github.token }}
       DIAGNOSTICS_SHA: ${{ inputs.revision }}
+      TF_PLAN_STORAGE_ACCOUNT: ${{ vars.TF_PLAN_STORAGE_ACCOUNT }}
+      TF_PLAN_STORAGE_CONTAINER: ${{ vars.TF_PLAN_STORAGE_CONTAINER }}
+      APPROVED_PLAN_DIGEST: ${{ needs.plan.outputs.plan_digest }}
+      APPROVED_PLAN_VERSION: ${{ needs.plan.outputs.plan_version }}
+      APPROVED_MANIFEST_DIGEST: ${{ needs.plan.outputs.manifest_digest }}
+      APPROVED_MANIFEST_VERSION: ${{ needs.plan.outputs.manifest_version }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -172,7 +218,7 @@ jobs:
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
           subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
       - name: Plan, validate and apply diagnostic settings
-        run: bash ../../../.github/scripts/run-diagnostics-terraform.sh plan-apply
+        run: bash ../../../.github/scripts/run-diagnostics-terraform.sh apply-reviewed
       - name: Verify diagnostic settings via ARM GET
         run: |
           args=()

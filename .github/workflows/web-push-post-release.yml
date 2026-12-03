@@ -7,6 +7,11 @@ on:
         description: Full SHA already published by GitHub Pages and GitHub Release
         required: true
         type: string
+      release_tag:
+        description: Exact release tag from the publishing job; empty only for recovery
+        required: false
+        default: ''
+        type: string
       mode:
         description: dry-run is side-effect free; enqueue remains fail-closed behind later gates
         required: false
@@ -45,13 +50,17 @@ jobs:
         env:
           MODE: ${{ inputs.mode }}
           REVISION: ${{ inputs.revision }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           [[ "$MODE" == dry-run || "$MODE" == enqueue ]]
+          tag_args=()
+          if [ -n "$RELEASE_TAG" ]; then tag_args+=(--expected-tag "$RELEASE_TAG"); fi
           python3 .github/scripts/web-push-release.py evidence \
             --repo "$GITHUB_REPOSITORY" \
             --expected-sha "$REVISION" \
+            "${tag_args[@]}" \
             --mode "$MODE" \
             --output "$RUNNER_TEMP/publication-evidence.json" \
             --summary "$RUNNER_TEMP/web-push-summary.md"
@@ -137,6 +146,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           REVISION: ${{ inputs.revision }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
           WEB_PUSH_REAL_PROCESSING_ENABLED: ${{ vars.WEB_PUSH_REAL_PROCESSING_ENABLED }}
           WEB_PUSH_SENDER_ENABLED: ${{ vars.WEB_PUSH_SENDER_ENABLED }}
           WEB_PUSH_PUBLIC_ENABLED: ${{ vars.WEB_PUSH_PUBLIC_ENABLED }}
@@ -150,9 +160,12 @@ jobs:
           python3 .authorization-source/.github/scripts/release-authorization.py verify --revision "$REVISION"
           python3 .authorization-source/.github/scripts/web-push-release.py gate --repo "$GITHUB_REPOSITORY"
           python3 .authorization-source/.github/scripts/web-push-authorization.py
+          tag_args=()
+          if [ -n "$RELEASE_TAG" ]; then tag_args+=(--expected-tag "$RELEASE_TAG"); fi
           python3 .github/scripts/web-push-release.py evidence \
             --repo "$GITHUB_REPOSITORY" \
             --expected-sha "$REVISION" \
+            "${tag_args[@]}" \
             --mode enqueue \
             --output "$RUNNER_TEMP/revalidated-evidence.json" \
             --summary "$RUNNER_TEMP/revalidated-summary.md"

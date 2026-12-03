@@ -1,0 +1,304 @@
+#!/usr/bin/env python3
+"""Keep reviewed Terraform binary plans private and bind Apply to exact bytes."""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import urllib.parse
+import urllib.request
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+SHA = re.compile(r"[0-9a-f]{40}")
+DIGEST = re.compile(r"[0-9a-f]{64}")
+VERSION = re.compile(r"[0-9TZ:.+-]{15,50}")
+SCOPE = {"workload", "diagnostics"}
+MAX_AGE = timedelta(hours=2)
+
+
+def required(name: str) -> str:
+    value = os.environ.get(name, "")
+    if not value:
+        raise ValueError(f"Missing plan custody setting: {name}")
+    return value
+
+
+def context(scope: str) -> dict:
+    if scope not in SCOPE:
+        raise ValueError("Invalid Terraform root")
+    result = {key: required(key) for key in (
+        "GITHUB_REPOSITORY", "GITHUB_SHA", "GITHUB_RUN_ID", "GITHUB_RUN_ATTEMPT")}
+    if not SHA.fullmatch(result["GITHUB_SHA"]):
+        raise ValueError("Invalid release SHA")
+    for key in ("GITHUB_RUN_ID", "GITHUB_RUN_ATTEMPT"):
+        if not re.fullmatch(r"[1-9][0-9]*", result[key]):
+            raise ValueError("Invalid run identity")
+    result["scope"] = scope
+    return result
+
+
+def blob_name(ctx: dict, suffix: str) -> str:
+    return f"{ctx['GITHUB_RUN_ID']}/{ctx['GITHUB_RUN_ATTEMPT']}/{ctx['scope']}/{suffix}"
+
+
+def sha256(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def run_private(*args: str) -> dict:
+    process = subprocess.run(args, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                             check=False, text=True, encoding="utf-8")
+    if process.returncode != 0:
+        raise RuntimeError("Private plan storage operation failed; raw output withheld")
+    try:
+        result = json.loads(process.stdout)
+    except json.JSONDecodeError:
+        raise RuntimeError("Private plan storage response is invalid") from None
+    if not isinstance(result, dict):
+        raise RuntimeError("Private plan storage response is invalid")
+    return result
+
+
+def storage() -> tuple[str, str]:
+    account, container = required("TF_PLAN_STORAGE_ACCOUNT"), required("TF_PLAN_STORAGE_CONTAINER")
+    if not re.fullmatch(r"[a-z0-9]{3,24}", account) or not re.fullmatch(r"[a-z0-9-]{3,63}", container):
+        raise ValueError("Invalid private plan storage coordinates")
+    details = run_private("az", "storage", "container", "show", "--account-name", account,
+                          "--name", container, "--auth-mode", "login", "-o", "json")
+    properties = details.get("properties")
+    if not isinstance(properties, dict) or "publicAccess" not in properties or properties["publicAccess"] not in (None, ""):
+        raise RuntimeError("Plan container must be private")
+    return account, container
+
+
+def blob_args(account: str, container: str, name: str) -> list[str]:
+    return ["--account-name", account, "--container-name", container,
+            "--name", name, "--auth-mode", "login", "-o", "json"]
+
+
+def upload(account: str, container: str, name: str, path: Path) -> str:
+    run_private("az", "storage", "blob", "upload", *blob_args(account, container, name),
+                "--file", str(path), "--overwrite", "false", "--no-progress")
+    details = run_private("az", "storage", "blob", "show", *blob_args(account, container, name))
+    version = details.get("versionId")
+    if not isinstance(version, str) or not VERSION.fullmatch(version):
+        raise RuntimeError("Plan storage must return a blob version; enable versioning before use")
+    return version
+
+
+def download(account: str, container: str, name: str, version: str, path: Path) -> None:
+    if not VERSION.fullmatch(version):
+        raise ValueError("Invalid approved blob version")
+    run_private("az", "storage", "blob", "download", *blob_args(account, container, name),
+                "--version-id", version, "--file", str(path), "--overwrite", "false", "--no-progress")
+
+
+def state_identity() -> dict:
+    process = subprocess.run(["terraform", "state", "pull"], capture_output=True, check=False)
+    if process.returncode != 0:
+        raise RuntimeError("Terraform State read failed; raw output withheld")
+    try:
+        state = json.loads(process.stdout)
+    except json.JSONDecodeError:
+        raise RuntimeError("Terraform State is invalid; raw output withheld") from None
+    if not isinstance(state.get("lineage"), str) or not isinstance(state.get("serial"), int):
+        raise RuntimeError("Terraform State identity is unavailable")
+    return {"lineage": state["lineage"], "serial": state["serial"]}
+
+
+def configuration_digest() -> str:
+    root = Path.cwd()
+    paths = sorted(path for path in root.iterdir() if path.is_file() and
+                   (path.suffix == ".tf" or path.name.endswith(".tf.json") or
+                    path.name in (".terraform.lock.hcl", "backend.hcl.example")))
+    if not paths or not (root / ".terraform.lock.hcl").exists():
+        raise RuntimeError("Terraform configuration or provider lockfile is missing")
+    content = [(path.name, sha256(path.read_bytes())) for path in paths]
+    variables = {key: value for key, value in os.environ.items() if key.startswith("TF_VAR_")}
+    return sha256(json.dumps({"files": content, "variables": variables},
+                             sort_keys=True, separators=(",", ":")).encode())
+
+
+def output(values: dict) -> None:
+    target = Path(required("GITHUB_OUTPUT"))
+    with target.open("a", encoding="utf-8") as stream:
+        for key, value in values.items():
+            stream.write(f"{key}={value}\n")
+
+
+def summary(ctx: dict, plan_digest: str, plan_version: str,
+            manifest_digest: str, manifest_version: str, expires: str) -> None:
+    path = Path(required("GITHUB_STEP_SUMMARY"))
+    with path.open("a", encoding="utf-8") as stream:
+        stream.write("## Revisão privada do plano Terraform\n\n")
+        stream.write(f"- Root: `{ctx['scope']}`; SHA: `{ctx['GITHUB_SHA']}`\n")
+        stream.write(f"- Run/tentativa: `{ctx['GITHUB_RUN_ID']}` / `{ctx['GITHUB_RUN_ATTEMPT']}`\n")
+        stream.write(f"- SHA-256 do binário: `{plan_digest}`\n")
+        stream.write(f"- Versão do binário: `{plan_version}`\n")
+        stream.write(f"- SHA-256 do manifesto privado: `{manifest_digest}`\n")
+        stream.write(f"- Versão do manifesto: `{manifest_version}`\n")
+        stream.write(f"- Validade UTC: `{expires}`\n")
+        stream.write("- Plano integral: somente no contêiner privado; usar o procedimento PowerShell do runbook.\n")
+        stream.write("- Aprovação do Environment vincula estes digests e esta tentativa; divergência bloqueia Apply.\n")
+
+
+def seal(scope: str, plan_path: Path) -> None:
+    ctx = context(scope)
+    if os.environ.get("GITHUB_EVENT_NAME") != "workflow_dispatch" or os.environ.get("GITHUB_REF") != "refs/heads/main":
+        raise RuntimeError("Plan custody is limited to manual main releases")
+    account, container = storage()
+    binary = plan_path.read_bytes()
+    if not binary:
+        raise RuntimeError("Empty Terraform plan")
+    plan_digest = sha256(binary)
+    version = upload(account, container, blob_name(ctx, "plan.tfplan"), plan_path)
+    now = datetime.now(timezone.utc)
+    manifest = {**ctx, "plan_sha256": plan_digest, "plan_version": version,
+                "state": state_identity(), "configuration_sha256": configuration_digest(),
+                "terraform_version": "1.17.2", "created_at": now.isoformat(),
+                "expires_at": (now + MAX_AGE).isoformat()}
+    encoded = (json.dumps(manifest, sort_keys=True, separators=(",", ":")) + "\n").encode()
+    with tempfile.TemporaryDirectory() as temporary:
+        path = Path(temporary) / "manifest.json"
+        path.write_bytes(encoded)
+        manifest_version = upload(account, container, blob_name(ctx, "manifest.json"), path)
+    digest = sha256(encoded)
+    output({"plan_digest": plan_digest, "plan_version": version,
+            "manifest_digest": digest, "manifest_version": manifest_version})
+    summary(ctx, plan_digest, version, digest, manifest_version, manifest["expires_at"])
+
+
+def validate_manifest(manifest: dict, ctx: dict, expected: dict, current_state: dict,
+                      current_config: str, now: datetime) -> None:
+    for key in ("GITHUB_REPOSITORY", "GITHUB_SHA", "GITHUB_RUN_ID", "GITHUB_RUN_ATTEMPT", "scope"):
+        if manifest.get(key) != ctx[key]:
+            raise RuntimeError("Approved plan context changed")
+    if manifest.get("plan_sha256") != expected["plan_digest"] or manifest.get("plan_version") != expected["plan_version"]:
+        raise RuntimeError("Approved plan identity changed")
+    if manifest.get("state") != current_state or manifest.get("configuration_sha256") != current_config:
+        raise RuntimeError("State or Terraform configuration changed after plan review")
+    if manifest.get("terraform_version") != "1.17.2":
+        raise RuntimeError("Terraform version changed after plan review")
+    created = datetime.fromisoformat(manifest["created_at"])
+    expires = datetime.fromisoformat(manifest["expires_at"])
+    if created.tzinfo is None or expires.tzinfo is None or now < created or now >= expires or expires - created != MAX_AGE:
+        raise RuntimeError("Approved plan expired or has invalid time bounds")
+
+
+def restore(scope: str, destination: Path) -> None:
+    ctx = context(scope)
+    expected = {name: required("APPROVED_" + name.upper()) for name in
+                ("plan_digest", "plan_version", "manifest_digest", "manifest_version")}
+    if not DIGEST.fullmatch(expected["plan_digest"]) or not DIGEST.fullmatch(expected["manifest_digest"]):
+        raise ValueError("Invalid approved digest")
+    account, container = storage()
+    with tempfile.TemporaryDirectory() as temporary:
+        manifest_path = Path(temporary) / "manifest.json"
+        download(account, container, blob_name(ctx, "manifest.json"), expected["manifest_version"], manifest_path)
+        encoded = manifest_path.read_bytes()
+        if sha256(encoded) != expected["manifest_digest"]:
+            raise RuntimeError("Approved manifest digest changed")
+        manifest = json.loads(encoded)
+        validate_manifest(manifest, ctx, expected, state_identity(), configuration_digest(),
+                          datetime.now(timezone.utc))
+        download(account, container, blob_name(ctx, "plan.tfplan"), expected["plan_version"], destination)
+    if sha256(destination.read_bytes()) != expected["plan_digest"]:
+        destination.unlink(missing_ok=True)
+        raise RuntimeError("Approved Terraform binary plan digest changed")
+    print("Approved private Terraform plan restored and verified for this run attempt.")
+
+
+def github_api(path: str) -> object:
+    token = required("GH_TOKEN")
+    request = urllib.request.Request(f"https://api.github.com/{path.lstrip('/')}", headers={
+        "Accept": "application/vnd.github+json", "Authorization": f"Bearer {token}",
+        "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "portfolio-terraform-plan-custody"})
+    with urllib.request.urlopen(request, timeout=20) as response:
+        return json.load(response)
+
+
+def verify_approval(scope: str, digest: str) -> None:
+    ctx = context(scope)
+    if not DIGEST.fullmatch(digest):
+        raise ValueError("Invalid approved plan digest")
+    environment = f"terraform-{scope}-review-dev"
+    repo = ctx["GITHUB_REPOSITORY"]
+    run = github_api(f"repos/{repo}/actions/runs/{ctx['GITHUB_RUN_ID']}")
+    if (run.get("head_sha") != ctx["GITHUB_SHA"] or str(run.get("run_attempt")) != ctx["GITHUB_RUN_ATTEMPT"]
+            or run.get("event") != "workflow_dispatch" or run.get("head_branch") != "main"
+            or run.get("repository", {}).get("full_name") != repo):
+        raise RuntimeError("Plan approval run context changed")
+    approvals = github_api(f"repos/{repo}/actions/runs/{ctx['GITHUB_RUN_ID']}/approvals")
+    if not isinstance(approvals, list):
+        raise RuntimeError("Invalid plan approval response")
+    reviewers = {item.get("user", {}).get("id") for item in approvals
+                 if item.get("state") == "approved" and item.get("user", {}).get("type") == "User"
+                 and isinstance(item.get("user", {}).get("id"), int)
+                 and any(env.get("name") == environment for env in item.get("environments", []))}
+    release_reviewers = {item.get("user", {}).get("id") for item in approvals
+                         if item.get("state") == "approved" and item.get("user", {}).get("type") == "User"
+                         and isinstance(item.get("user", {}).get("id"), int)
+                         and any(env.get("name") == "release-dev" for env in item.get("environments", []))}
+    if not reviewers or not release_reviewers or reviewers & release_reviewers:
+        raise RuntimeError("Independent human plan approval is missing")
+    jobs = github_api(f"repos/{repo}/actions/runs/{ctx['GITHUB_RUN_ID']}/jobs?filter=all&per_page=100")
+    if jobs.get("total_count") != len(jobs.get("jobs", [])):
+        raise RuntimeError("Incomplete plan approval job evidence")
+    name = f"Authorize {scope} plan"
+    matches = [job for job in jobs["jobs"] if (job.get("name") == name
+               or (scope == "diagnostics" and job.get("name", "").endswith(" / " + name)))
+               and job.get("conclusion") == "success"
+               and str(job.get("run_attempt")) == ctx["GITHUB_RUN_ATTEMPT"]]
+    if len(matches) != 1:
+        raise RuntimeError("Current attempt has no completed plan approval job")
+    query = urllib.parse.urlencode({"environment": environment, "sha": ctx["GITHUB_SHA"], "per_page": "100"})
+    deployments = github_api(f"repos/{repo}/deployments?{query}")
+    found = 0
+    for item in deployments:
+        if (item.get("environment") != environment or item.get("sha") != ctx["GITHUB_SHA"]
+                or item.get("ref") != "main" or item.get("task") != "deploy"
+                or (item.get("performed_via_github_app") or {}).get("slug") != "github-actions"):
+            continue
+        statuses = github_api(f"repos/{repo}/deployments/{item['id']}/statuses?per_page=100")
+        url = f"https://github.com/{repo}/actions/runs/{ctx['GITHUB_RUN_ID']}/job/{matches[0]['id']}"
+        if any(status.get("state") == "success" and status.get("log_url") == url for status in statuses):
+            found += 1
+    if found != 1:
+        raise RuntimeError("Plan review deployment is absent or ambiguous")
+    print(f"Independent {scope} plan approval verified for digest {digest}.")
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser()
+    sub = parser.add_subparsers(dest="command", required=True)
+    for name in ("seal", "restore", "verify-approval"):
+        child = sub.add_parser(name)
+        child.add_argument("--scope", choices=sorted(SCOPE), required=True)
+        if name == "seal":
+            child.add_argument("--plan", type=Path, required=True)
+        elif name == "restore":
+            child.add_argument("--destination", type=Path, required=True)
+        else:
+            child.add_argument("--digest", required=True)
+    args = parser.parse_args()
+    if args.command == "seal":
+        seal(args.scope, args.plan)
+    elif args.command == "restore":
+        restore(args.scope, args.destination)
+    else:
+        verify_approval(args.scope, args.digest)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (ValueError, RuntimeError, KeyError, OSError, json.JSONDecodeError) as exc:
+        print(f"Terraform plan custody rejected the operation: {exc}", file=sys.stderr)
+        raise SystemExit(1) from None
