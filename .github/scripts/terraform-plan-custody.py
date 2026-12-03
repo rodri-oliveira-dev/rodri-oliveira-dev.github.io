@@ -178,6 +178,8 @@ def seal(scope: str, plan_path: Path) -> None:
 
 def validate_manifest(manifest: dict, ctx: dict, expected: dict, current_state: dict,
                       current_config: str, now: datetime) -> None:
+    if not isinstance(manifest, dict):
+        raise RuntimeError("Approved plan manifest is invalid")
     for key in ("GITHUB_REPOSITORY", "GITHUB_SHA", "GITHUB_RUN_ID", "GITHUB_RUN_ATTEMPT", "scope"):
         if manifest.get(key) != ctx[key]:
             raise RuntimeError("Approved plan context changed")
@@ -215,6 +217,40 @@ def restore(scope: str, destination: Path) -> None:
         destination.unlink(missing_ok=True)
         raise RuntimeError("Approved Terraform binary plan digest changed")
     print("Approved private Terraform plan restored and verified for this run attempt.")
+
+
+def start_apply(scope: str, plan_path: Path, log_path: Path) -> int:
+    """Recheck the approved bytes and deadline immediately before spawning Terraform."""
+    ctx = context(scope)
+    expected = {name: required("APPROVED_" + name.upper()) for name in
+                ("plan_digest", "plan_version", "manifest_digest", "manifest_version")}
+    if not DIGEST.fullmatch(expected["plan_digest"]) or not DIGEST.fullmatch(expected["manifest_digest"]):
+        raise ValueError("Invalid approved digest")
+    if sha256(plan_path.read_bytes()) != expected["plan_digest"]:
+        raise RuntimeError("Approved Terraform binary plan digest changed")
+    account, container = storage()
+    with tempfile.TemporaryDirectory() as temporary:
+        path = Path(temporary) / "manifest.json"
+        download(account, container, blob_name(ctx, "manifest.json"), expected["manifest_version"], path)
+        encoded = path.read_bytes()
+        if sha256(encoded) != expected["manifest_digest"]:
+            raise RuntimeError("Approved manifest digest changed")
+        manifest = json.loads(encoded)
+    verify_approval(scope, expected["plan_digest"])
+    local_head = subprocess.run(["git", "rev-parse", "HEAD"], stdout=subprocess.PIPE,
+                                stderr=subprocess.DEVNULL, text=True, check=False)
+    remote_head = github_api(f"repos/{ctx['GITHUB_REPOSITORY']}/git/ref/heads/main")
+    if (local_head.returncode != 0 or local_head.stdout.strip() != ctx["GITHUB_SHA"]
+            or remote_head.get("object", {}).get("sha") != ctx["GITHUB_SHA"]):
+        raise RuntimeError("Main revision changed before Terraform Apply")
+    current_state = state_identity()
+    current_config = configuration_digest()
+    validate_manifest(manifest, ctx, expected, current_state, current_config, datetime.now(timezone.utc))
+    with log_path.open("wb") as stream:
+        result = subprocess.run(["terraform", "apply", "-json", "-auto-approve", "-input=false",
+                                 "-lock-timeout=0s", "-no-color", str(plan_path)],
+                                stdout=stream, stderr=subprocess.STDOUT, check=False)
+    return result.returncode
 
 
 def github_api(path: str) -> object:
@@ -280,13 +316,16 @@ def verify_approval(scope: str, digest: str) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser()
     sub = parser.add_subparsers(dest="command", required=True)
-    for name in ("seal", "restore", "verify-approval"):
+    for name in ("seal", "restore", "verify-approval", "start-apply"):
         child = sub.add_parser(name)
         child.add_argument("--scope", choices=sorted(SCOPE), required=True)
         if name == "seal":
             child.add_argument("--plan", type=Path, required=True)
         elif name == "restore":
             child.add_argument("--destination", type=Path, required=True)
+        elif name == "start-apply":
+            child.add_argument("--plan", type=Path, required=True)
+            child.add_argument("--log", type=Path, required=True)
         else:
             child.add_argument("--digest", required=True)
     args = parser.parse_args()
@@ -294,6 +333,8 @@ def main() -> None:
         seal(args.scope, args.plan)
     elif args.command == "restore":
         restore(args.scope, args.destination)
+    elif args.command == "start-apply":
+        raise SystemExit(start_apply(args.scope, args.plan, args.log))
     else:
         verify_approval(args.scope, args.digest)
 

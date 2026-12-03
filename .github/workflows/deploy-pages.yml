@@ -256,6 +256,7 @@ jobs:
           WORKLOAD_MODE: full
         run: |
           set -euo pipefail
+          umask 077
           plan_file="$RUNNER_TEMP/workload.tfplan"; plan_json="$RUNNER_TEMP/workload.json"; plan_log="$RUNNER_TEMP/workload-plan.log"; state_addresses="$RUNNER_TEMP/workload-state-addresses"; init_log="$RUNNER_TEMP/workload-init.log"; show_log="$RUNNER_TEMP/workload-show.log"
           trap 'rm -f "$plan_file" "$plan_json" "$plan_log" "$state_addresses" "$init_log" "$show_log"' EXIT
           terraform init -backend-config=backend.hcl.example -input=false -lockfile=readonly -no-color >"$init_log" 2>&1 || { echo 'Terraform init failed; raw output withheld.' >&2; exit 1; }
@@ -390,16 +391,17 @@ jobs:
           RELEASE_SHA: ${{ needs.preflight.outputs.sha }}
         run: |
           set -euo pipefail
+          umask 077
           plan_file="$RUNNER_TEMP/workload-reviewed.tfplan"; apply_log="$RUNNER_TEMP/workload-apply.log"; init_log="$RUNNER_TEMP/workload-init.log"
           trap 'rm -f "$plan_file" "$apply_log" "$init_log"' EXIT
           test "$(git rev-parse HEAD)" = "$RELEASE_SHA"
           test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$RELEASE_SHA"
           terraform init -backend-config=backend.hcl.example -input=false -lockfile=readonly -no-color >"$init_log" 2>&1 || { echo 'Terraform init failed; raw output withheld.' >&2; exit 1; }
           python3 ../../.github/scripts/terraform-plan-custody.py restore --scope workload --destination "$plan_file"
-          python3 ../../.github/scripts/terraform-plan-custody.py verify-approval --scope workload --digest "$APPROVED_PLAN_DIGEST"
           status=0
-          terraform apply -json -auto-approve -input=false -lock-timeout=0s -no-color "$plan_file" >"$apply_log" 2>&1 || status=$?
+          python3 ../../.github/scripts/terraform-plan-custody.py start-apply --scope workload --plan "$plan_file" --log "$apply_log" || status=$?
           if [ "$status" -ne 0 ]; then
+            if [ ! -f "$apply_log" ]; then echo 'Reviewed plan validation failed before Terraform Apply started.' >&2; exit 1; fi
             echo 'Terraform apply failed; sensitive log withheld.' >&2
             python3 ../../.github/scripts/terraform-plan-diagnostics.py "$apply_log" --phase apply --exit-code "$status" --summary "$GITHUB_STEP_SUMMARY" 2>/dev/null || true
             exit 1

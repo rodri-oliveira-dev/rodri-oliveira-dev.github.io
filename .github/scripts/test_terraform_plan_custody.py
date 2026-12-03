@@ -1,4 +1,5 @@
 import importlib.util
+import json
 import tempfile
 import unittest
 from datetime import datetime, timedelta, timezone
@@ -117,6 +118,63 @@ class TerraformPlanCustodyTests(unittest.TestCase):
             with patch.dict(CTX, {"GITHUB_RUN_ATTEMPT": "2"}):
                 with self.assertRaisesRegex(RuntimeError, "run context"):
                     custody.verify_approval("workload", PLAN_HASH)
+
+    def test_apply_starts_only_after_last_approval_and_freshness_check(self):
+        with tempfile.TemporaryDirectory() as directory:
+            plan = Path(directory) / "plan.tfplan"
+            log = Path(directory) / "apply.log"
+            plan.write_bytes(b"reviewed plan")
+            m = manifest()
+            m["plan_sha256"] = custody.sha256(plan.read_bytes())
+            encoded = json.dumps(m).encode()
+            env = {"APPROVED_PLAN_DIGEST": m["plan_sha256"], "APPROVED_PLAN_VERSION": VERSION_ID,
+                   "APPROVED_MANIFEST_DIGEST": custody.sha256(encoded), "APPROVED_MANIFEST_VERSION": VERSION_ID}
+            order = []
+
+            def download_manifest(account, container, name, version, path):
+                path.write_bytes(encoded)
+                order.append("download")
+
+            def approve(scope, digest):
+                order.append("approval")
+
+            def validate(*args):
+                order.append("freshness")
+                self.assertEqual(m, args[0])
+
+            def apply(*args, **kwargs):
+                if args[0][0] == "git":
+                    order.append("head")
+                    return type("Result", (), {"returncode": 0, "stdout": SHA + "\n"})()
+                order.append("apply")
+                self.assertIn("-lock-timeout=0s", args[0])
+                return type("Result", (), {"returncode": 0})()
+
+            with patch.dict(custody.os.environ, env), patch.object(custody, "context", return_value=CTX), \
+                    patch.object(custody, "storage", return_value=("account", "container")), \
+                    patch.object(custody, "download", side_effect=download_manifest), \
+                    patch.object(custody, "verify_approval", side_effect=approve), \
+                    patch.object(custody, "github_api", return_value={"object": {"sha": SHA}}), \
+                    patch.object(custody, "state_identity", return_value=m["state"]), \
+                    patch.object(custody, "configuration_digest", return_value=m["configuration_sha256"]), \
+                    patch.object(custody, "validate_manifest", side_effect=validate), \
+                    patch.object(custody.subprocess, "run", side_effect=apply):
+                self.assertEqual(0, custody.start_apply("workload", plan, log))
+            self.assertEqual(["download", "approval", "head", "freshness", "apply"], order)
+
+            order.clear()
+            with patch.dict(custody.os.environ, env), patch.object(custody, "context", return_value=CTX), \
+                    patch.object(custody, "storage", return_value=("account", "container")), \
+                    patch.object(custody, "download", side_effect=download_manifest), \
+                    patch.object(custody, "verify_approval", side_effect=approve), \
+                    patch.object(custody, "github_api", return_value={"object": {"sha": SHA}}), \
+                    patch.object(custody, "state_identity", return_value=m["state"]), \
+                    patch.object(custody, "configuration_digest", return_value=m["configuration_sha256"]), \
+                    patch.object(custody, "validate_manifest", side_effect=RuntimeError("expired")), \
+                    patch.object(custody.subprocess, "run", side_effect=apply):
+                with self.assertRaisesRegex(RuntimeError, "expired"):
+                    custody.start_apply("workload", plan, log)
+            self.assertEqual(["download", "approval", "head"], order)
 
 
 if __name__ == "__main__":

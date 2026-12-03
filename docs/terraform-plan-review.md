@@ -51,7 +51,7 @@ Configurar `TF_PLAN_STORAGE_ACCOUNT` e `TF_PLAN_STORAGE_CONTAINER` nos quatro En
 ## Recuperar e conferir o plano antes de aprovar
 
 1. Abrir o resumo do job `Plan workload infrastructure` ou `Reconcile diagnostic settings / Plan diagnostic settings`. Copiar run, tentativa, SHA da release, SHA-256 do binário e do manifesto e as duas versões dos blobs. Confirmar que o SHA da `main`, root e validade correspondem à operação aprovada em `release-dev`.
-2. No seu Windows, autenticar-se no Azure com identidade que tenha **somente leitura** do contêiner. Escolher diretório privado **novo, fora do repositório**. Executar o script abaixo com os digests copiados do resumo; nenhum arquivo de plano é enviado ao GitHub.
+2. No seu Windows, autenticar-se no Azure com identidade que tenha **somente leitura** do contêiner. Atualizar o checkout local com `git fetch origin main` para disponibilizar o commit aprovado; essa leitura não publica nem altera a `main`. Escolher diretório privado **novo, fora de qualquer checkout Git**. Executar o script abaixo com os digests copiados do resumo; nenhum arquivo de plano é enviado ao GitHub.
 
 ```powershell
 pwsh -File .github/scripts/review-terraform-plan.ps1 `
@@ -65,7 +65,7 @@ pwsh -File .github/scripts/review-terraform-plan.ps1 `
 ```
 
 3. Ler `plan-review.txt` no diretório privado e verificar recursos, ações e valores. O script baixa a versão exata do manifesto informada no resumo, compara o SHA-256 dos dois arquivos, baixa a versão exata do plano indicada no manifesto e confirma SHA, run/tentativa, versão Terraform e prazo. Ele extrai a configuração do commit aprovado para o diretório privado e executa `terraform init -backend=false -lockfile=readonly` para preparar os providers antes de renderizar o plano; a inicialização não acessa o State, mas pode baixar providers do registro. Comparar também a versão do plano com o resumo. Usar `-Scope diagnostics` para o segundo plano, depois do workload. Se a renderização local falhar por plataforma/provider, usar ambiente privado compatível com Terraform 1.17.2; **não aprovar apenas pelo manifesto sem valores**.
-4. Aprovar somente o Environment correspondente àquele run/tentativa enquanto o plano estiver válido. Rejeitar plano com delete/replacement, drift não explicado, SHA ou digest divergente. O Apply exige pelo menos cinco minutos de validade remanescente ao restaurar o plano e falha imediatamente se o lock do State estiver ocupado; não espera o prazo expirar. O Apply fará nova checagem de State/configuração e consumirá o binário versionado; mudança concorrente falha fechado. Remover a cópia privada conforme a retenção aprovada.
+4. Aprovar somente o Environment correspondente àquele run/tentativa enquanto o plano estiver válido. Rejeitar plano com delete/replacement, drift não explicado, SHA ou digest divergente. O processo que inicia o Apply repete digest, aprovação, State/configuração e prazo **depois** do download e imediatamente antes de chamar Terraform; exige pelo menos cinco minutos de validade remanescente e falha imediatamente se o lock estiver ocupado. Mudança concorrente falha fechado. Remover a cópia privada conforme a retenção aprovada.
 
 ## Interrupção, validação e rollback
 

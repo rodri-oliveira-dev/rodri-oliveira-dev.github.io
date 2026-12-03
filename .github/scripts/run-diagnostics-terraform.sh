@@ -25,11 +25,11 @@ if ! terraform init -backend-config=backend.hcl.example -input=false -lockfile=r
 fi
 if [ "$mode" = apply-reviewed ]; then
   python3 "$scripts/terraform-plan-custody.py" restore --scope diagnostics --destination "$scratch/plan.tfplan"
-  python3 "$scripts/terraform-plan-custody.py" verify-approval --scope diagnostics --digest "$APPROVED_PLAN_DIGEST"
   recheck_main
   status=0
-  terraform apply -json -auto-approve -input=false -lock-timeout=0s -no-color "$scratch/plan.tfplan" >"$scratch/apply.log" 2>&1 || status=$?
+  python3 "$scripts/terraform-plan-custody.py" start-apply --scope diagnostics --plan "$scratch/plan.tfplan" --log "$scratch/apply.log" || status=$?
   if [ "$status" -ne 0 ]; then
+    if [ ! -f "$scratch/apply.log" ]; then echo 'Reviewed diagnostic plan validation failed before Terraform Apply started.' >&2; exit 1; fi
     report_failure "$status" "$scratch/apply.log"
   fi
   echo 'Applied only the private diagnostic plan reviewed for this run and attempt.' >>"$GITHUB_STEP_SUMMARY"
