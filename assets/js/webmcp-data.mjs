@@ -1,6 +1,6 @@
 // Public information already presented in the portfolio homepages.
 // CI checks project descriptions, tags, links and skills against the visible PT/EN/ES HTML.
-export const SITE_URL = "https://rodrioliveira.com";
+export const SITE_URL = "https://rodri-oliveira-dev.github.io";
 
 export const PROJECTS = Object.freeze([
   {

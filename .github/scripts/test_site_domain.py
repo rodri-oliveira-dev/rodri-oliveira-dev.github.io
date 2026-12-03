@@ -25,9 +25,9 @@ class SiteDomainTests(unittest.TestCase):
         cls.config = load_domain_config()
         cls.schema = _read_json(SCHEMA_PATH)
 
-    def test_candidate_roles_preserve_legacy_hosting_and_target(self):
+    def test_checkpoint_roles_preserve_legacy_hosting_and_target(self):
         legacy = "https://rodri-oliveira-dev.github.io"
-        self.assertEqual(self.config["canonicalOrigin"], "https://rodrioliveira.com")
+        self.assertEqual(self.config["canonicalOrigin"], legacy)
         self.assertEqual(self.config["legacyOrigin"], legacy)
         self.assertEqual(self.config["hostingOrigin"], legacy)
         self.assertEqual(self.config["migrationTargetOrigin"], "https://rodrioliveira.com")
@@ -92,7 +92,7 @@ class SiteDomainTests(unittest.TestCase):
 
     def test_current_sitemap_html_and_derivatives_use_canonical_origin(self):
         canonical = self.config["canonicalOrigin"]
-        legacy = self.config["legacyOrigin"]
+        target = self.config["migrationTargetOrigin"]
         sitemap = ET.parse(ROOT / "sitemap.xml").getroot()
         namespace = "{http://www.sitemaps.org/schemas/sitemap/0.9}"
         alternate = "{http://www.w3.org/1999/xhtml}link"
@@ -101,7 +101,7 @@ class SiteDomainTests(unittest.TestCase):
         for entry in urls:
             loc = entry.findtext(namespace + "loc")
             self.assertTrue(loc.startswith(canonical + "/"), loc)
-            self.assertNotIn(legacy, ET.tostring(entry, encoding="unicode"))
+            self.assertNotIn(target, ET.tostring(entry, encoding="unicode"))
             for link in entry.findall(alternate):
                 self.assertTrue(link.attrib["href"].startswith(canonical + "/"))
             route = urlsplit(loc).path
@@ -123,9 +123,10 @@ class SiteDomainTests(unittest.TestCase):
         ):
             content = (ROOT / relative).read_text(encoding="utf-8")
             self.assertIn(canonical, content, relative)
-            self.assertNotIn(legacy, content, relative)
+            self.assertNotIn(target, content, relative)
 
-    def test_candidate_host_links_resolve_to_versioned_local_files(self):
+    def test_published_host_links_resolve_to_versioned_local_files(self):
+        canonical = self.config["canonicalOrigin"]
         sitemap = ET.parse(ROOT / "sitemap.xml").getroot()
         namespace = "{http://www.sitemaps.org/schemas/sitemap/0.9}"
         pages = [ROOT / urlsplit(entry.findtext(namespace + "loc")).path.lstrip("/") / "index.html"
@@ -133,16 +134,18 @@ class SiteDomainTests(unittest.TestCase):
         pages.append(ROOT / "pt-br/index.html")
         for page in pages:
             html = page.read_text(encoding="utf-8")
-            for raw in re.findall(r'https://rodrioliveira\.com[^\s"\'<>]*', html):
+            for raw in re.findall(re.escape(canonical) + r'[^\s"\'<>]*', html):
                 with self.subTest(page=page.relative_to(ROOT), url=raw):
                     parsed = urlsplit(raw)
-                    self.assertEqual("rodrioliveira.com", parsed.netloc)
+                    self.assertEqual(urlsplit(canonical).netloc, parsed.netloc)
                     self.assertFalse(parsed.query)
                     self.assertTrue(parsed.path.startswith("/"))
                     self.assertNotIn("//", parsed.path)
                     self.assertNotIn("%", parsed.path)
                     self.assertNotIn("\\", parsed.path)
                     self.assertFalse({".", ".."} & set(parsed.path.split("/")))
+                    if parsed.path.startswith(("/repo-status-dashboard/", "/dotnet-observability-lab/")):
+                        continue  # Independent GitHub Pages projects on the hosting origin.
                     target = ROOT / parsed.path.lstrip("/")
                     if parsed.path.endswith("/"):
                         target /= "index.html"
@@ -156,7 +159,7 @@ class SiteDomainTests(unittest.TestCase):
                 page = ROOT / locale / "case-studies" / slug / "index.html"
                 html = page.read_text(encoding="utf-8")
                 self.assertEqual(2, html.count(f'{legacy}/{project}/'), page)
-                self.assertNotIn(f'{self.config["canonicalOrigin"]}/{project}/', html)
+                self.assertNotIn(f'{self.config["migrationTargetOrigin"]}/{project}/', html)
 
 
 if __name__ == "__main__":

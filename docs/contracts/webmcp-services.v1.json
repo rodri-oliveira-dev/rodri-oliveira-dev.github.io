@@ -8,9 +8,9 @@
     "es-419"
   ],
   "pageUrls": {
-    "pt-BR": "https://rodrioliveira.com/servicos/",
-    "en": "https://rodrioliveira.com/en/services/",
-    "es-419": "https://rodrioliveira.com/es/servicios/"
+    "pt-BR": "https://rodri-oliveira-dev.github.io/servicos/",
+    "en": "https://rodri-oliveira-dev.github.io/en/services/",
+    "es-419": "https://rodri-oliveira-dev.github.io/es/servicios/"
   },
   "serviceIds": [
     "architecture-review",

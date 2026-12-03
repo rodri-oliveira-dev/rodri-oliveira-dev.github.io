@@ -60,16 +60,19 @@ class InventoryTests(unittest.TestCase):
         self.assertEqual(dast.BACKEND_PATHS, {dast.urllib.parse.urlsplit(item["url"]).path for item in requests})
 
     def test_explicit_domain_roles_keep_the_request_budgets(self):
-        self.assertNotEqual(dast.FRONTEND_ORIGIN, dast.frontend_origin("legacy"))
+        legacy = dast.frontend_origin("legacy")
         destination = dast.frontend_origin("destination")
-        self.assertEqual(dast.FRONTEND_ORIGIN, destination)
+        self.assertNotEqual(legacy, destination)
+        self.assertIn(dast.FRONTEND_ORIGIN, (legacy, destination))
         inventory = dast.frontend_inventory(destination)
         self.assertEqual(28, len(inventory))
         self.assertTrue(all(item["url"].startswith(destination + "/") for item in inventory))
-        allowed = dast.backend_allowed_origins("legacy")
+        second_role = "destination" if dast.FRONTEND_ORIGIN == legacy else "legacy"
+        duplicate_role = "legacy" if second_role == "destination" else "destination"
+        allowed = dast.backend_allowed_origins(second_role)
         self.assertEqual(12, len(dast.backend_inventory(allowed)))
         with self.assertRaises(dast.DastError):
-            dast.backend_allowed_origins("destination")
+            dast.backend_allowed_origins(duplicate_role)
         with self.assertRaises(dast.DastError):
             dast.backend_inventory((dast.FRONTEND_ORIGIN, "https://rodrioliveira.com.evil.test"))
         with self.assertRaises(dast.DastError):
@@ -163,7 +166,8 @@ class InventoryTests(unittest.TestCase):
 
     def test_dual_origin_backend_checks_only_the_explicit_phase_origins(self):
         origin = dast.backend_origin()
-        allowed = dast.backend_allowed_origins("legacy")
+        second_role = "destination" if dast.FRONTEND_ORIGIN == dast.frontend_origin("legacy") else "legacy"
+        allowed = dast.backend_allowed_origins(second_role)
         request = {"method": "GET", "url": origin + "/api/web-push/config", "headers": {"Origin": allowed[1]}}
         def response(cors):
             value = io.BytesIO(b"{}")

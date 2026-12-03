@@ -23,9 +23,12 @@ class SecurityTxtTests(unittest.TestCase):
 
         contact = f"https://github.com/{REPOSITORY}/security/advisories/new"
         self.assertEqual(fields["Contact"], [contact])
+        origins = load_domain_config()
+        expected = [origins["canonicalOrigin"]]
+        if origins["legacyOrigin"] != origins["canonicalOrigin"]:
+            expected.append(origins["legacyOrigin"])
         self.assertEqual(fields["Canonical"], [
-            load_domain_config()["canonicalOrigin"] + "/.well-known/security.txt",
-            load_domain_config()["legacyOrigin"] + "/.well-known/security.txt",
+            origin + "/.well-known/security.txt" for origin in expected
         ])
         self.assertEqual(fields["Policy"], [
             f"https://github.com/{REPOSITORY}/blob/main/SECURITY.md"
