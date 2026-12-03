@@ -14,7 +14,7 @@ O relatório pré-cutover aprovou preparar CSP, CORS e cache por classe e regist
 
 Propor uma política versionada em `.github/security-edge-policy.json`, desabilitada, com host exato, cabeçalhos básicos e candidatos de CSP Report-Only por classe de HTML. Os candidatos preservam cada diretiva da meta existente e acrescentam `frame-ancestors 'none'` somente no header. Os currículos recebem candidato mais completo em Report-Only para validação funcional antes de qualquer enforcement. A regra de CORS para HTML é apenas uma candidata após mapear consumidores; respostas de recursos legíveis por máquina não são removidas por uma regra global. Cache conserva Standard e Respect Existing Headers. HSTS fica para depois da estabilização.
 
-Testes de contrato impedem host ampliado, ativação prematura, CSP enfraquecida, rota sem classificação e HSTS antecipado. A fixture de navegador injeta os cabeçalhos candidatos localmente, sem alterar o site publicado. As ações efetivas da Cloudflare, a coleta pública de relatos CSP e o DAST estrito continuam sujeitos aos gates E07/E08.
+Testes de contrato impedem host ampliado, ativação prematura, diretivas CSP duplicadas ou adicionais fora das aprovadas por classe, rota sem classificação e HSTS antecipado. Comparam as diretivas da meta e os valores adicionais exatos do candidato. A fixture de navegador injeta os cabeçalhos candidatos localmente, sem alterar o site publicado. As ações efetivas da Cloudflare, a coleta pública de relatos CSP e o DAST estrito continuam sujeitos aos gates E07/E08.
 
 Alternativas consideradas:
 

@@ -23,7 +23,7 @@ A regra básica candidata para `http.host eq "rodrioliveira.com"` usa `Set stati
 
 Report-Only local é observado por eventos/console do navegador. Uma prova sintética verifica que CSP meta e HTTP enforcement se acumulam em ambas as direções, enquanto Report-Only registra violação sem bloquear o script. Não existe coletor CSP aprovado nesta etapa; ausência de relatórios públicos não demonstra ausência de violações. Nenhum valor proposto amplia `script-src` com `unsafe-inline`, `unsafe-eval` ou wildcard.
 
-Na fixture local, Firefox tenta buscar implicitamente `/favicon.ico` nas páginas offline. A meta existente com `default-src 'none'` já bloqueia esse pedido. O teste registra e tolera apenas essa combinação exata de classe, diretiva e URL; qualquer outra violação Report-Only reprova. A política não foi afrouxada para eliminar o aviso.
+Na fixture local, Firefox tenta buscar implicitamente `/favicon.ico` nas páginas offline. A meta existente com `default-src 'none'` já bloqueia esse pedido. O teste registra e tolera apenas essa combinação exata de classe, diretiva e URL; qualquer outra violação Report-Only observada até `load` mais 100 ms reprova. Eventos posteriores não são cobertos pela fixture e exigem homologação real. A política não foi afrouxada para eliminar o aviso.
 
 ## CORS, cache e origem direta
 

@@ -7,12 +7,30 @@ const ROOT = path.resolve(__dirname, "../..");
 const POLICY = JSON.parse(fs.readFileSync(path.join(ROOT, ".github/security-edge-policy.json"), "utf8"));
 const HTML_ROOTS = ["index.html", "offline.html", "pt-br/index.html"];
 const META = /<meta http-equiv="Content-Security-Policy" content="([^"]+)"/;
+const RESUME_ADDITIONS = {
+  "default-src": "'self'",
+  "base-uri": "'none'",
+  "object-src": "'none'",
+  "script-src": "'self'",
+  "style-src": "'self'",
+  "img-src": "'self'",
+  "font-src": "'none'",
+  "connect-src": "'none'",
+  "frame-src": "'none'",
+  "media-src": "'none'",
+  "form-action": "'none'"
+};
 
 function directives(value) {
-  return new Map(value.split(";").map((part) => part.trim()).filter(Boolean).map((part) => {
+  const parsed = new Map();
+  for (const part of value.split(";").map((item) => item.trim()).filter(Boolean)) {
     const [name, ...tokens] = part.split(/\s+/);
-    return [name, tokens.join(" ")];
-  }));
+    const normalized = name.toLowerCase();
+    assert.match(normalized, /^[a-z][a-z0-9-]*$/);
+    assert.ok(!parsed.has(normalized), `Duplicate CSP directive: ${normalized}`);
+    parsed.set(normalized, tokens.join(" "));
+  }
+  return parsed;
 }
 
 function routeFile(route) {
@@ -56,7 +74,7 @@ function validate(policy) {
   assert.ok(!Object.keys(policy.baselineRule.headers).some((key) =>
     /^(strict-transport-security|access-control-allow-origin|content-security-policy)$/i.test(key)));
   const routes = new Set();
-  for (const [index, group] of Object.values(policy.htmlClasses).entries()) {
+  for (const [index, [className, group]] of Object.entries(policy.htmlClasses).entries()) {
     assert.equal(group.order, index + 2);
     assert.equal(group.operation, "Set static");
     assert.ok(Array.isArray(group.paths) && group.paths.length);
@@ -71,9 +89,17 @@ function validate(policy) {
       const html = fs.readFileSync(routeFile(route), "utf8");
       const meta = META.exec(html)?.[1];
       assert.ok(meta, `Missing meta CSP: ${route}`);
-      assert.ok(!directives(meta).has("frame-ancestors"), `meta cannot set frame-ancestors: ${route}`);
-      for (const [name, value] of directives(meta)) {
+      const metaDirectives = directives(meta);
+      assert.ok(!metaDirectives.has("frame-ancestors"), `meta cannot set frame-ancestors: ${route}`);
+      const allowedAdditions = { "frame-ancestors": "'none'", ...(className === "resume" ? RESUME_ADDITIONS : {}) };
+      for (const [name, value] of metaDirectives) {
         assert.equal(candidate.get(name), value, `candidate must preserve meta ${name}: ${route}`);
+      }
+      for (const [name, value] of candidate) {
+        if (!metaDirectives.has(name)) assert.equal(allowedAdditions[name], value, `unapproved CSP directive ${name}: ${route}`);
+      }
+      for (const [name, value] of Object.entries(allowedAdditions)) {
+        assert.equal(candidate.get(name), value, `missing approved CSP directive ${name}: ${route}`);
       }
     }
   }
@@ -115,6 +141,10 @@ test("invalid origins, widened CSP and stale coverage fail closed", () => {
     (copy) => { copy.corsHtmlRule.match = "all-paths"; },
     (copy) => { copy.baselineRule.headers["Strict-Transport-Security"] = "max-age=31536000"; },
     (copy) => { copy.htmlClasses.resume.reportOnlyCsp += "; script-src 'unsafe-inline'"; },
+    (copy) => { copy.htmlClasses.resume.reportOnlyCsp += "; script-src 'self'"; },
+    (copy) => { copy.htmlClasses.institutional.reportOnlyCsp += "; SCRIPT-SRC 'self'"; },
+    (copy) => { copy.htmlClasses.institutional.reportOnlyCsp += "; script-src-elem 'self' https://example.org"; },
+    (copy) => { copy.htmlClasses.offline.reportOnlyCsp += "; img-src https://example.org"; },
     (copy) => { copy.htmlClasses.resume.paths.push("/"); },
     (copy) => { copy.htmlClasses.resume.paths.pop(); },
   ]) {
