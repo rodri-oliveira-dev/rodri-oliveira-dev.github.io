@@ -7,10 +7,10 @@ const { loadSiteDomain, validateSiteDomain } = require("./site-domain.cjs");
 const config = loadSiteDomain();
 const schema = require("../site-domain.schema.json");
 
-test("Node generator uses the checked migration candidate origin", () => {
+test("Node generator keeps the checked legacy canonical during preparation", () => {
   assert.equal(
     config.canonicalOrigin,
-    "https://rodrioliveira.com",
+    "https://rodri-oliveira-dev.github.io",
   );
   assert.equal(config.migrationTargetOrigin, "https://rodrioliveira.com");
   assert.equal(config.legacyOrigin, "https://rodri-oliveira-dev.github.io");
