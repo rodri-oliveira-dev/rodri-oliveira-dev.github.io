@@ -52,6 +52,7 @@ Para manutenção, edite as três traduções no mesmo PR e execute `python3 .gi
 | Terraform validation | [`terraform-validation.yml`](workflows/terraform-validation.yml) | Todo Pull Request, push em `main` e manual; operações autenticadas somente na `main` | Validar IaC sem credenciais e manter apenas OIDC/plano diagnóstico fora da release |
 | Azure OIDC Validation | [`azure-oidc-validation.yml`](workflows/azure-oidc-validation.yml) | Manual, somente `main` | Validar autenticação OIDC, acesso ao Resource Group, backend remoto e Blob Lease descartável |
 | Site validation | [`site-validation.yml`](workflows/site-validation.yml) | Pull Request, push em `main` e manual | Validar HTML, links, ortografia e workflows |
+| PWA cross-browser | [`pwa.yml`](workflows/pwa.yml) | PR/push quando o shell, worker, fixture ou política de headers mudar; manual | Validar offline e candidatos de headers em Chromium, Firefox e WebKit |
 | Release and Deploy | [`deploy-pages.yml`](workflows/deploy-pages.yml) | CI em PR/push; release manual em `main` | Coordenar workload, Function, Pages, tag, release e pós-release no mesmo SHA |
 | Release and Deploy (Site Only) | [`deploy-site.yml`](workflows/deploy-site.yml) | Despacho manual ou editorial na `main` | Publicar site/PDFs, tag, release, IndexNow e Web Push conforme autorização vigente, após provar ausência de mudanças protegidas |
 | SEO validation | [`seo-validation.yml`](workflows/seo-validation.yml) | Pull Request, push em `main` e manual | Validar JSON-LD, sitemap, RSS discovery e consistência dos artefatos SEO |

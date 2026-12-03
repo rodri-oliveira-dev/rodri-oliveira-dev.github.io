@@ -36,6 +36,7 @@ Este diretório registra escolhas que alteram responsabilidades, infraestrutura 
 | [0030](0030-orientar-compatibilidade-frontend-pela-web-platform-baseline.md) | Orientar adoção de recursos Web pela Baseline e por evidência de compatibilidade | Proposed |
 | [0031](0031-centralizar-identidade-publica-do-dominio.md) | Centralizar a identidade pública do domínio para a migração | Proposed |
 | [0032](0032-preparar-cliques-web-push-entre-origens.md) | Preparar cliques Web Push durante a transição de origem | Proposed |
+| [0033](0033-preparar-politicas-de-seguranca-por-classe-de-recurso.md) | Preparar políticas de segurança por classe de recurso | Proposed |
 
 ## Como manter
 

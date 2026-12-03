@@ -1,0 +1,72 @@
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const playwright = require("playwright");
+
+const ROOT = path.resolve(__dirname, "../..");
+const POLICY = JSON.parse(fs.readFileSync(path.join(ROOT, ".github/security-edge-policy.json"), "utf8"));
+const browserName = process.env.PWA_BROWSER || "chromium";
+const origin = "http://127.0.0.1:8765";
+const cases = [
+  ["/", "institutionalWithAzure"],
+  ["/notificacoes/", "institutionalWithAzure"],
+  ["/en/", "institutional"],
+  ["/es/", "institutional"],
+  ["/en/services/", "institutional"],
+  ["/curriculo/", "resume"],
+  ["/en/resume/", "resume"],
+  ["/es/curriculo/", "resume"],
+  ["/offline.html", "offline"],
+  ["/en/offline.html", "offline"],
+  ["/es/offline.html", "offline"]
+];
+
+(async () => {
+  const browser = await playwright[browserName].launch({ headless: true });
+  try {
+    const context = await browser.newContext({ serviceWorkers: "block" });
+    await context.route(`${origin}/**`, async (route) => {
+      if (route.request().resourceType() !== "document") return route.continue();
+      const url = new URL(route.request().url());
+      const group = Object.values(POLICY.htmlClasses).find((entry) => entry.paths.includes(url.pathname));
+      if (!group) return route.continue();
+      const response = await route.fetch();
+      const headers = {
+        ...response.headers(),
+        ...Object.fromEntries(Object.entries(POLICY.baselineRule.headers).map(([key, value]) => [key.toLowerCase(), value])),
+        "content-security-policy-report-only": group.reportOnlyCsp.replace("; upgrade-insecure-requests", "")
+      };
+      await route.fulfill({ response, headers });
+    });
+    const page = await context.newPage();
+    await page.addInitScript(() => {
+      window.__edgeCspViolations = [];
+      document.addEventListener("securitypolicyviolation", (event) => {
+        if (event.disposition === "report") {
+          window.__edgeCspViolations.push({ directive: event.effectiveDirective, blocked: event.blockedURI });
+        }
+      });
+    });
+    for (const [route, className] of cases) {
+      const response = await page.goto(origin + route, { waitUntil: "load" });
+      assert.equal(response.status(), 200, route);
+      assert.match(response.headers()["content-type"] || "", /^text\/html\b/, `HTML MIME: ${route}`);
+      assert.equal(response.headers()["x-content-type-options"], "nosniff", route);
+      assert.equal(response.headers()["x-frame-options"], "DENY", route);
+      assert.equal(response.headers()["referrer-policy"], "strict-origin-when-cross-origin", route);
+      assert.ok(response.headers()["content-security-policy-report-only"]?.includes("frame-ancestors 'none'"), route);
+      assert.ok(await page.locator("main").count(), `main landmark: ${route}`);
+      await page.waitForTimeout(100);
+      const violations = await page.evaluate(() => window.__edgeCspViolations);
+      // Firefox requests an implicit favicon on offline documents. Their existing
+      // default-src 'none' meta policy already blocks it; it is not a new header regression.
+      const unexpected = violations.filter((item) => !(className === "offline" &&
+        item.directive === "img-src" && item.blocked === `${origin}/favicon.ico`));
+      assert.deepEqual(unexpected, [], `${browserName} ${route} (${className}) candidate CSP violations`);
+    }
+    await context.close();
+    console.log(`Proposed header compatibility passed: ${browserName}, ${cases.length} routes`);
+  } finally {
+    await browser.close();
+  }
+})().catch((error) => { console.error(error); process.exitCode = 1; });

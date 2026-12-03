@@ -13,6 +13,9 @@ on:
       - 'assets/**'
       - '.github/scripts/test-pwa*.cjs'
       - '.github/scripts/test-pwa-web-push.mjs'
+      - '.github/security-edge-policy.json'
+      - '.github/scripts/test-security-edge-policy.cjs'
+      - '.github/scripts/test-security-edge-browser.cjs'
       - '.github/scripts/fixtures/web-push-manual.*'
       - '.github/scripts/serve-test-site.py'
       - '.github/workflows/pwa.yml'
@@ -30,6 +33,9 @@ on:
       - 'assets/**'
       - '.github/scripts/test-pwa*.cjs'
       - '.github/scripts/test-pwa-web-push.mjs'
+      - '.github/security-edge-policy.json'
+      - '.github/scripts/test-security-edge-policy.cjs'
+      - '.github/scripts/test-security-edge-browser.cjs'
       - '.github/scripts/fixtures/web-push-manual.*'
       - '.github/scripts/serve-test-site.py'
       - '.github/workflows/pwa.yml'
@@ -70,6 +76,7 @@ jobs:
           python3 .github/scripts/pwa_revision.py
           python3 -m unittest discover -s .github/scripts -p 'test_pwa_revision.py'
           node --test .github/scripts/test-pwa.cjs .github/scripts/test-pwa-web-push.mjs
+          node --test .github/scripts/test-security-edge-policy.cjs
 
       - name: Install pinned browser test runner
         run: |
@@ -105,6 +112,9 @@ jobs:
 
       - name: Verify installation, visited pages, offline fallback and reconnect
         run: node .github/scripts/test-pwa-browser.cjs
+
+      - name: Verify proposed security headers against site routes
+        run: node .github/scripts/test-security-edge-browser.cjs
 
       - name: Stop server
         if: always()
