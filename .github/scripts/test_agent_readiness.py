@@ -75,7 +75,8 @@ class AgentReadinessTests(unittest.TestCase):
         identifiers = set()
         for entry in entries:
             self.assertEqual(entry["@context"], "https://agenticresourcediscovery.org/context/v1")
-            self.assertRegex(entry["identifier"], r"^urn:air:rodri-oliveira-dev\.github\.io:skill:[a-z0-9-]+$")
+            canonical_host = urlparse(self.domain["canonicalOrigin"]).hostname
+            self.assertRegex(entry["identifier"], rf"^urn:air:{re.escape(canonical_host)}:skill:[a-z0-9-]+$")
             self.assertNotIn(entry["identifier"], identifiers)
             identifiers.add(entry["identifier"])
             self.assertEqual(entry["type"], "application/agent-skills+md")
@@ -116,7 +117,7 @@ class AgentReadinessTests(unittest.TestCase):
             self.assertTrue((ROOT / parsed.path.lstrip("/")).is_file())
             self.assertGreaterEqual(len(entry["representativeQueries"]), 2)
             self.assertLessEqual(len(entry["representativeQueries"]), 5)
-        self.assertNotIn(self.domain["migrationTargetOrigin"], json.dumps(self.catalog))
+        self.assertNotIn(self.domain["legacyOrigin"], json.dumps(self.catalog))
 
     def test_poppy_v1_is_website_only(self):
         self.assertEqual(self.poppy["protocol_version"], "1.0")

@@ -12,8 +12,6 @@ jobs:
     runs-on: ${{ vars.RUNNER_OS || 'ubuntu-26.04' }}
     timeout-minutes: 10
     env:
-      SITE_HOST: rodri-oliveira-dev.github.io
-      SITE_URL: https://rodri-oliveira-dev.github.io
       INDEXNOW_KEY: 1e7dfc65bd806e29edef5985f15cdb79
 
     steps:
@@ -29,11 +27,19 @@ jobs:
           python3 - <<'PY'
           import json
           import os
+          import sys
           import xml.etree.ElementTree as ET
           from pathlib import Path
+          from urllib.parse import urlsplit
 
-          site_url = os.environ["SITE_URL"].rstrip("/")
+          sys.path.insert(0, str(Path(".github/scripts").resolve()))
+          from site_domain import load_domain_config
+
+          site_url = load_domain_config()["canonicalOrigin"]
+          site_host = urlsplit(site_url).hostname
           key = os.environ["INDEXNOW_KEY"]
+          if Path(f"{key}.txt").read_text(encoding="utf-8").strip() != key:
+              raise SystemExit("IndexNow ownership key file differs from the configured key")
 
           def sitemap_urls() -> set[str]:
               sitemap = Path("sitemap.xml")
@@ -51,9 +57,11 @@ jobs:
           # The caller has successfully deployed this exact commit. Submit its full sitemap.
           urls = sitemap_urls()
           urls.add(f"{site_url}/newsletter/feed.xml")
+          if not urls or any(not url.startswith(site_url + "/") for url in urls):
+              raise SystemExit("IndexNow payload contains a URL outside the canonical host")
 
           payload = {
-              "host": os.environ["SITE_HOST"],
+              "host": site_host,
               "key": key,
               "keyLocation": f"{site_url}/{key}.txt",
               "urlList": sorted(urls),
@@ -66,6 +74,8 @@ jobs:
           output = Path(os.environ["GITHUB_OUTPUT"])
           with output.open("a", encoding="utf-8") as handle:
               handle.write(f"count={len(urls)}\n")
+          with Path(os.environ["GITHUB_ENV"]).open("a", encoding="utf-8") as handle:
+              handle.write(f"SITE_URL={site_url}\nSITE_HOST={site_host}\n")
 
           print(f"Prepared {len(urls)} URL(s) for IndexNow.")
           for url in sorted(urls):

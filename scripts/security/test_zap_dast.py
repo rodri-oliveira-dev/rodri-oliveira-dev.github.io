@@ -60,21 +60,23 @@ class InventoryTests(unittest.TestCase):
         self.assertEqual(dast.BACKEND_PATHS, {dast.urllib.parse.urlsplit(item["url"]).path for item in requests})
 
     def test_explicit_domain_roles_keep_the_request_budgets(self):
-        self.assertEqual(dast.FRONTEND_ORIGIN, dast.frontend_origin("legacy"))
+        self.assertNotEqual(dast.FRONTEND_ORIGIN, dast.frontend_origin("legacy"))
         destination = dast.frontend_origin("destination")
-        self.assertEqual("https://rodrioliveira.com", destination)
+        self.assertEqual(dast.FRONTEND_ORIGIN, destination)
         inventory = dast.frontend_inventory(destination)
         self.assertEqual(28, len(inventory))
         self.assertTrue(all(item["url"].startswith(destination + "/") for item in inventory))
-        allowed = dast.backend_allowed_origins("destination")
+        allowed = dast.backend_allowed_origins("legacy")
         self.assertEqual(12, len(dast.backend_inventory(allowed)))
+        with self.assertRaises(dast.DastError):
+            dast.backend_allowed_origins("destination")
         with self.assertRaises(dast.DastError):
             dast.backend_inventory((dast.FRONTEND_ORIGIN, "https://rodrioliveira.com.evil.test"))
         with self.assertRaises(dast.DastError):
             dast.frontend_inventory("https://rodrioliveira.com.evil.test")
 
     def test_redirect_contract_preserves_path_and_query_without_following(self):
-        source = dast.FRONTEND_ORIGIN + "/en/resume/?ref=public"
+        source = dast.frontend_origin("legacy") + "/en/resume/?ref=public"
         destination = dast.frontend_origin("destination")
         self.assertEqual(destination + "/en/resume/?ref=public",
                          dast.validate_redirect(source, destination + "/en/resume/?ref=public", destination))
@@ -161,7 +163,7 @@ class InventoryTests(unittest.TestCase):
 
     def test_dual_origin_backend_checks_only_the_explicit_phase_origins(self):
         origin = dast.backend_origin()
-        allowed = dast.backend_allowed_origins("destination")
+        allowed = dast.backend_allowed_origins("legacy")
         request = {"method": "GET", "url": origin + "/api/web-push/config", "headers": {"Origin": allowed[1]}}
         def response(cors):
             value = io.BytesIO(b"{}")

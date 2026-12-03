@@ -12,9 +12,9 @@ assert SPEC is not None and SPEC.loader is not None
 sync = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(sync)
 
-HOMEPAGE = """<!doctype html>
+HOMEPAGE = f"""<!doctype html>
 <html lang="es-419"><head>
-  <link rel="alternate" hreflang="x-default" href="https://rodri-oliveira-dev.github.io/">
+  <link rel="alternate" hreflang="x-default" href="{sync.SITE_ORIGIN}/">
 </head><body>
     <section class="section writing-section" id="writing">
       <div class="container writing-grid">

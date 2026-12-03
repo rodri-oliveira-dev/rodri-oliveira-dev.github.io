@@ -3,9 +3,10 @@ const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
 const { SITE_LANGUAGE_LABELS, resolveSiteLanguage } = require("../../assets/js/site.js");
+const { loadSiteDomain } = require("./site-domain.cjs");
 
 const ROOT = path.resolve(__dirname, "../..");
-const SITE_URL = "https://rodri-oliveira-dev.github.io";
+const SITE_URL = loadSiteDomain().canonicalOrigin;
 const variants = [
   {
     key: "pt-BR",
@@ -107,9 +108,14 @@ const validatePage = (variant, relative, slug = "") => {
     assert.ok(meta(html, "property", property), `${relative} ${property}`);
   }
   assert.equal(meta(html, "property", "og:url"), expectedUrl, `${relative} og:url`);
-  for (const name of ["twitter:card", "twitter:title", "twitter:description", "twitter:image"]) {
+  for (const name of ["twitter:card", "twitter:title", "twitter:description"]) {
     assert.ok(meta(html, "name", name), `${relative} ${name}`);
   }
+  const twitterImage = meta(html, "name", "twitter:image");
+  if (slug) assert.equal(twitterImage, undefined, `${relative} uses Open Graph image fallback`);
+  else assert.ok(twitterImage, `${relative} twitter:image`);
+  const socialImage = twitterImage || meta(html, "property", "og:image");
+  assert.equal(socialImage, meta(html, "property", "og:image"), `${relative} shared social image`);
 
   const switcher = html.match(/<div class="language-switcher"[^>]*aria-label="([^"]+)"[^>]*>([\s\S]*?)<\/div>/);
   assert.ok(switcher, `${relative} language switcher`);

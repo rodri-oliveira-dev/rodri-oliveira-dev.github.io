@@ -1,7 +1,7 @@
 [Português (Brasil)](README.md) | **English** | [Español (América Latina)](README.es.md)
 
 <p align="left">
-  <a href="https://rodri-oliveira-dev.github.io/en/">
+  <a href="https://rodrioliveira.com/en/">
     <img src="assets/brand/ro-architect-mark.svg" alt="Rodrigo de Oliveira's RO brand mark" width="64" />
   </a>
 </p>
@@ -20,9 +20,9 @@ That curiosity is one reason I still enjoy working in software engineering.
 
 ## More about my work
 
-My background, projects, and writing are on my [portfolio website](https://rodri-oliveira-dev.github.io/en/). You can also read my [resume](https://rodri-oliveira-dev.github.io/en/resume/) or explore my [open-source libraries and tools](https://github.com/rodri-oliveira-dev).
+My background, projects, and writing are on my [portfolio website](https://rodrioliveira.com/en/). You can also read my [resume](https://rodrioliveira.com/en/resume/) or explore my [open-source libraries and tools](https://github.com/rodri-oliveira-dev).
 
-The site is available in [Portuguese](https://rodri-oliveira-dev.github.io/), [English](https://rodri-oliveira-dev.github.io/en/), and [Spanish](https://rodri-oliveira-dev.github.io/es/).
+The site is available in [Portuguese](https://rodrioliveira.com/), [English](https://rodrioliveira.com/en/), and [Spanish](https://rodrioliveira.com/es/).
 
 [![WCAG 2.2 AA Target](https://img.shields.io/badge/WCAG%202.2-AA%20Target-blue)](docs/accessibility-audit.md)
 [![Automated accessibility checks](https://github.com/rodri-oliveira-dev/rodri-oliveira-dev.github.io/actions/workflows/accessibility.yml/badge.svg?branch=main)](https://github.com/rodri-oliveira-dev/rodri-oliveira-dev.github.io/actions/workflows/accessibility.yml)
