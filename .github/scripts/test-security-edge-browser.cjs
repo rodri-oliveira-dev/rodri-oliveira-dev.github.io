@@ -64,6 +64,27 @@ const cases = [
         item.directive === "img-src" && item.blocked === `${origin}/favicon.ico`));
       assert.deepEqual(unexpected, [], `${browserName} ${route} (${className}) candidate CSP violations`);
     }
+    await page.route(/\/__edge_probe__\//, async (route) => {
+      const mode = new URL(route.request().url()).pathname.split("/").at(-1);
+      const meta = mode === "meta" ? "script-src 'none'" : "script-src 'unsafe-inline'";
+      const header = mode === "meta" ? "script-src 'unsafe-inline'" : "script-src 'none'";
+      await route.fulfill({
+        status: 200,
+        contentType: "text/html; charset=utf-8",
+        headers: { [mode === "report" ? "Content-Security-Policy-Report-Only" : "Content-Security-Policy"]: header },
+        body: `<meta http-equiv="Content-Security-Policy" content="${meta}"><script>window.__edgeProbe = true</script>`
+      });
+    });
+    for (const mode of ["meta", "http", "report"]) {
+      await page.goto(`${origin}/__edge_probe__/${mode}`, { waitUntil: "load" });
+      const ran = await page.evaluate(() => window.__edgeProbe === true);
+      assert.equal(ran, mode === "report", `${browserName}: cumulative CSP ${mode}`);
+      if (mode === "report") {
+        await page.waitForTimeout(100);
+        const violations = await page.evaluate(() => window.__edgeCspViolations);
+        assert.ok(violations.some((item) => item.directive.startsWith("script-src")), `${browserName}: RO must report without blocking: ${JSON.stringify(violations)}`);
+      }
+    }
     await context.close();
     console.log(`Proposed header compatibility passed: ${browserName}, ${cases.length} routes`);
   } finally {

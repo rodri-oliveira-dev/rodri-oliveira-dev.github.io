@@ -36,6 +36,7 @@ function validate(policy) {
   assert.equal(policy.targetHost, "rodrioliveira.com");
   assert.equal(policy.enabled, false);
   assert.equal(policy.baselineRule.expression, 'http.host eq "rodrioliveira.com"');
+  assert.equal(policy.baselineRule.order, 1);
   assert.equal(policy.baselineRule.operation, "Set static");
   assert.deepEqual(policy.baselineRule.headers, {
     "Referrer-Policy": "strict-origin-when-cross-origin",
@@ -43,12 +44,21 @@ function validate(policy) {
     "X-Frame-Options": "DENY"
   });
   assert.equal(policy.corsHtmlAction, "proposed-remove-after-consumer-validation");
+  assert.deepEqual(policy.corsHtmlRule, {
+    order: 7,
+    operation: "Remove",
+    header: "Access-Control-Allow-Origin",
+    match: "targetHost-and-listed-html-paths-only",
+    enabled: false
+  });
   assert.equal(policy.cacheMode, "standard-respect-existing");
   assert.equal(policy.hsts, "deferred-post-stabilization");
   assert.ok(!Object.keys(policy.baselineRule.headers).some((key) =>
     /^(strict-transport-security|access-control-allow-origin|content-security-policy)$/i.test(key)));
   const routes = new Set();
-  for (const group of Object.values(policy.htmlClasses)) {
+  for (const [index, group] of Object.values(policy.htmlClasses).entries()) {
+    assert.equal(group.order, index + 2);
+    assert.equal(group.operation, "Set static");
     assert.ok(Array.isArray(group.paths) && group.paths.length);
     const candidate = directives(group.reportOnlyCsp);
     assert.equal(candidate.get("frame-ancestors"), "'none'");
@@ -100,6 +110,9 @@ test("invalid origins, widened CSP and stale coverage fail closed", () => {
     (copy) => { copy.targetHost = "www.rodrioliveira.com"; },
     (copy) => { copy.enabled = true; },
     (copy) => { copy.baselineRule.expression = 'http.host contains "rodrioliveira.com"'; },
+    (copy) => { copy.htmlClasses.offline.order = 2; },
+    (copy) => { copy.corsHtmlRule.enabled = true; },
+    (copy) => { copy.corsHtmlRule.match = "all-paths"; },
     (copy) => { copy.baselineRule.headers["Strict-Transport-Security"] = "max-age=31536000"; },
     (copy) => { copy.htmlClasses.resume.reportOnlyCsp += "; script-src 'unsafe-inline'"; },
     (copy) => { copy.htmlClasses.resume.paths.push("/"); },
