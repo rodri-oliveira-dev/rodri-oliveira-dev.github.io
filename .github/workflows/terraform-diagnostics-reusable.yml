@@ -160,7 +160,7 @@ jobs:
           test -n "$PLAN_VERSION"
           test -n "$MANIFEST_DIGEST"
           test -n "$MANIFEST_VERSION"
-          printf '## Aprovação do plano diagnostics\n\n- Binário SHA-256: `%s`\n- Versão do binário: `%s`\n- Manifesto SHA-256: `%s`\n- Versão do manifesto: `%s`\n- Run/tentativa: `%s` / `%s`\n' "$PLAN_DIGEST" "$PLAN_VERSION" "$MANIFEST_DIGEST" "$MANIFEST_VERSION" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" >>"$GITHUB_STEP_SUMMARY"
+          printf '## Aprovação do plano diagnostics\n\n- Binário SHA-256: %s\n- Versão do binário: %s\n- Manifesto SHA-256: %s\n- Versão do manifesto: %s\n- Run/tentativa: %s / %s\n' "$PLAN_DIGEST" "$PLAN_VERSION" "$MANIFEST_DIGEST" "$MANIFEST_VERSION" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" >>"$GITHUB_STEP_SUMMARY"
 
   apply:
     name: Apply reviewed diagnostic settings
