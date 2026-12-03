@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 import tempfile
 import unittest
 import xml.etree.ElementTree as ET
@@ -121,6 +122,39 @@ class SiteDomainTests(unittest.TestCase):
             content = (ROOT / relative).read_text(encoding="utf-8")
             self.assertIn(canonical, content, relative)
             self.assertNotIn(legacy, content, relative)
+
+    def test_candidate_host_links_resolve_to_versioned_local_files(self):
+        sitemap = ET.parse(ROOT / "sitemap.xml").getroot()
+        namespace = "{http://www.sitemaps.org/schemas/sitemap/0.9}"
+        pages = [ROOT / urlsplit(entry.findtext(namespace + "loc")).path.lstrip("/") / "index.html"
+                 for entry in sitemap.findall(namespace + "url")]
+        pages.append(ROOT / "pt-br/index.html")
+        for page in pages:
+            html = page.read_text(encoding="utf-8")
+            for raw in re.findall(r'https://rodrioliveira\.com[^\s"\'<>]*', html):
+                with self.subTest(page=page.relative_to(ROOT), url=raw):
+                    parsed = urlsplit(raw)
+                    self.assertEqual("rodrioliveira.com", parsed.netloc)
+                    self.assertFalse(parsed.query)
+                    self.assertTrue(parsed.path.startswith("/"))
+                    self.assertNotIn("//", parsed.path)
+                    self.assertNotIn("%", parsed.path)
+                    self.assertNotIn("\\", parsed.path)
+                    self.assertFalse({".", ".."} & set(parsed.path.split("/")))
+                    target = ROOT / parsed.path.lstrip("/")
+                    if parsed.path.endswith("/"):
+                        target /= "index.html"
+                    self.assertTrue(target.is_file(), raw)
+
+    def test_independent_project_pages_remain_on_their_existing_host(self):
+        legacy = self.config["hostingOrigin"]
+        for slug, project in (("repo-control-center", "repo-status-dashboard"),
+                              ("dotnet-observability-lab", "dotnet-observability-lab")):
+            for locale in ("", "en/", "es/"):
+                page = ROOT / locale / "case-studies" / slug / "index.html"
+                html = page.read_text(encoding="utf-8")
+                self.assertEqual(2, html.count(f'{legacy}/{project}/'), page)
+                self.assertNotIn(f'{self.config["canonicalOrigin"]}/{project}/', html)
 
 
 if __name__ == "__main__":
