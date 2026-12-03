@@ -24,9 +24,9 @@ class SiteDomainTests(unittest.TestCase):
         cls.config = load_domain_config()
         cls.schema = _read_json(SCHEMA_PATH)
 
-    def test_pre_cutover_roles_are_distinct_even_when_origins_match(self):
+    def test_candidate_roles_preserve_legacy_hosting_and_target(self):
         legacy = "https://rodri-oliveira-dev.github.io"
-        self.assertEqual(self.config["canonicalOrigin"], legacy)
+        self.assertEqual(self.config["canonicalOrigin"], "https://rodrioliveira.com")
         self.assertEqual(self.config["legacyOrigin"], legacy)
         self.assertEqual(self.config["hostingOrigin"], legacy)
         self.assertEqual(self.config["migrationTargetOrigin"], "https://rodrioliveira.com")
@@ -43,15 +43,15 @@ class SiteDomainTests(unittest.TestCase):
         attacks = [
             "",
             None,
-            "http://rodri-oliveira-dev.github.io",
-            "https://rodri-oliveira-dev.github.io/",
-            "https://rodri-oliveira-dev.github.io.attacker.example",
-            "https://user@rodri-oliveira-dev.github.io",
-            "https://rodri-oliveira-dev.github.io:443",
-            "https://rodri-oliveira-dev.github.io/path",
-            "https://rodri-oliveira-dev.github.io?x=1",
-            "https://rodri-oliveira-dev.github.io#fragment",
-            "https://RODRI-OLIVEIRA-DEV.GITHUB.IO",
+            "http://rodrioliveira.com",
+            "https://rodrioliveira.com/",
+            "https://rodrioliveira.com.attacker.example",
+            "https://user@rodrioliveira.com",
+            "https://rodrioliveira.com:443",
+            "https://rodrioliveira.com/path",
+            "https://rodrioliveira.com?x=1",
+            "https://rodrioliveira.com#fragment",
+            "https://RODRIOLIVEIRA.COM",
         ]
         for value in attacks:
             with self.subTest(value=value):
@@ -91,7 +91,7 @@ class SiteDomainTests(unittest.TestCase):
 
     def test_current_sitemap_html_and_derivatives_use_canonical_origin(self):
         canonical = self.config["canonicalOrigin"]
-        target = self.config["migrationTargetOrigin"]
+        legacy = self.config["legacyOrigin"]
         sitemap = ET.parse(ROOT / "sitemap.xml").getroot()
         namespace = "{http://www.sitemaps.org/schemas/sitemap/0.9}"
         alternate = "{http://www.w3.org/1999/xhtml}link"
@@ -100,7 +100,7 @@ class SiteDomainTests(unittest.TestCase):
         for entry in urls:
             loc = entry.findtext(namespace + "loc")
             self.assertTrue(loc.startswith(canonical + "/"), loc)
-            self.assertNotIn(target, ET.tostring(entry, encoding="unicode"))
+            self.assertNotIn(legacy, ET.tostring(entry, encoding="unicode"))
             for link in entry.findall(alternate):
                 self.assertTrue(link.attrib["href"].startswith(canonical + "/"))
             route = urlsplit(loc).path
@@ -120,7 +120,7 @@ class SiteDomainTests(unittest.TestCase):
         ):
             content = (ROOT / relative).read_text(encoding="utf-8")
             self.assertIn(canonical, content, relative)
-            self.assertNotIn(target, content, relative)
+            self.assertNotIn(legacy, content, relative)
 
 
 if __name__ == "__main__":

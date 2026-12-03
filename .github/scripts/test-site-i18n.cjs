@@ -3,9 +3,10 @@ const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
 const { SITE_LANGUAGE_LABELS, resolveSiteLanguage } = require("../../assets/js/site.js");
+const { loadSiteDomain } = require("./site-domain.cjs");
 
 const ROOT = path.resolve(__dirname, "../..");
-const SITE_URL = "https://rodri-oliveira-dev.github.io";
+const SITE_URL = loadSiteDomain().canonicalOrigin;
 const variants = [
   {
     key: "pt-BR",

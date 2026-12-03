@@ -51,8 +51,14 @@ jobs:
           python3 - <<'PY'
           import json
           import re
+          import sys
           import xml.etree.ElementTree as ET
           from pathlib import Path
+
+          sys.path.insert(0, str(Path(".github/scripts").resolve()))
+          from site_domain import load_domain_config
+
+          site_origin = load_domain_config()["canonicalOrigin"]
 
           home_pages = [Path("index.html"), Path("en/index.html"), Path("es/index.html")]
           for path in home_pages:
@@ -81,9 +87,9 @@ jobs:
                       raise SystemExit(f"{required} structured data missing in {page}")
 
           resume_pages = {
-              "pt-BR": (Path("curriculo/index.html"), "https://rodri-oliveira-dev.github.io/curriculo/"),
-              "en": (Path("en/resume/index.html"), "https://rodri-oliveira-dev.github.io/en/resume/"),
-              "es-419": (Path("es/curriculo/index.html"), "https://rodri-oliveira-dev.github.io/es/curriculo/"),
+              "pt-BR": (Path("curriculo/index.html"), f"{site_origin}/curriculo/"),
+              "en": (Path("en/resume/index.html"), f"{site_origin}/en/resume/"),
+              "es-419": (Path("es/curriculo/index.html"), f"{site_origin}/es/curriculo/"),
           }
           expected_resume_alternates = {
               "pt-BR": resume_pages["pt-BR"][1], "en": resume_pages["en"][1],
@@ -110,8 +116,8 @@ jobs:
               profile = next(node for node in resume_graph if node.get("@type") == "ProfilePage")
               person = next(node for node in resume_graph if node.get("@type") == "Person")
               if (profile.get("url") != resume_url or profile.get("inLanguage") != language or
-                      profile.get("mainEntity", {}).get("@id") != "https://rodri-oliveira-dev.github.io/#person" or
-                      person.get("@id") != "https://rodri-oliveira-dev.github.io/#person" or person.get("name") != "Rodrigo de Oliveira"):
+                      profile.get("mainEntity", {}).get("@id") != f"{site_origin}/#person" or
+                      person.get("@id") != f"{site_origin}/#person" or person.get("name") != "Rodrigo de Oliveira"):
                   raise SystemExit(f"Inconsistent resume Person entity: {path}")
 
 
@@ -123,9 +129,9 @@ jobs:
               "es-419": Path("es/servicios/index.html"),
           }
           service_urls = {
-              "pt-BR": "https://rodri-oliveira-dev.github.io/servicos/",
-              "en": "https://rodri-oliveira-dev.github.io/en/services/",
-              "es-419": "https://rodri-oliveira-dev.github.io/es/servicios/",
+              "pt-BR": f"{site_origin}/servicos/",
+              "en": f"{site_origin}/en/services/",
+              "es-419": f"{site_origin}/es/servicios/",
           }
           expected_service_alternates = {
               "pt-BR": service_urls["pt-BR"],
@@ -170,11 +176,11 @@ jobs:
                   or page_node.get("url") != url
                   or page_node.get("inLanguage") != language
                   or page_node.get("isPartOf", {}).get("@id") !=
-                     "https://rodri-oliveira-dev.github.io/#website"
+                     f"{site_origin}/#website"
                   or page_node.get("mainEntity", {}).get("@id") != f"{url}#service"
                   or service_node.get("@id") != f"{url}#service"
                   or service_node.get("provider", {}).get("@id") !=
-                     "https://rodri-oliveira-dev.github.io/#person"
+                     f"{site_origin}/#person"
                   or service_node.get("mainEntityOfPage", {}).get("@id") !=
                      f"{url}#webpage"
                   or len(service_node.get("serviceType", [])) != 4
@@ -191,17 +197,17 @@ jobs:
           }
           urls = root.findall("sm:url", namespace)
           expected_urls = {
-              "https://rodri-oliveira-dev.github.io/",
-              "https://rodri-oliveira-dev.github.io/en/",
-              "https://rodri-oliveira-dev.github.io/es/",
-              "https://rodri-oliveira-dev.github.io/curriculo/",
-              "https://rodri-oliveira-dev.github.io/en/resume/",
-              "https://rodri-oliveira-dev.github.io/es/curriculo/",
-              "https://rodri-oliveira-dev.github.io/servicos/",
-              "https://rodri-oliveira-dev.github.io/en/services/",
-              "https://rodri-oliveira-dev.github.io/es/servicios/",
-              "https://rodri-oliveira-dev.github.io/notificacoes/",
-              "https://rodri-oliveira-dev.github.io/privacidade-web-push/",
+              f"{site_origin}/",
+              f"{site_origin}/en/",
+              f"{site_origin}/es/",
+              f"{site_origin}/curriculo/",
+              f"{site_origin}/en/resume/",
+              f"{site_origin}/es/curriculo/",
+              f"{site_origin}/servicos/",
+              f"{site_origin}/en/services/",
+              f"{site_origin}/es/servicios/",
+              f"{site_origin}/notificacoes/",
+              f"{site_origin}/privacidade-web-push/",
           }
           case_pages = sorted(Path("case-studies").glob("*/index.html"))
           english_pages = sorted(Path("en/case-studies").glob("*/index.html"))
@@ -214,9 +220,9 @@ jobs:
           if pt_slugs != en_slugs or pt_slugs != es_slugs:
               raise SystemExit("Case-study translations are incomplete")
           for slug in pt_slugs:
-              expected_urls.add(f"https://rodri-oliveira-dev.github.io/case-studies/{slug}/")
-              expected_urls.add(f"https://rodri-oliveira-dev.github.io/en/case-studies/{slug}/")
-              expected_urls.add(f"https://rodri-oliveira-dev.github.io/es/case-studies/{slug}/")
+              expected_urls.add(f"{site_origin}/case-studies/{slug}/")
+              expected_urls.add(f"{site_origin}/en/case-studies/{slug}/")
+              expected_urls.add(f"{site_origin}/es/case-studies/{slug}/")
           actual_urls = {
               (entry.findtext("sm:loc", namespaces=namespace) or "").strip()
               for entry in urls
@@ -228,37 +234,37 @@ jobs:
                   raise SystemExit("Sitemap URL without lastmod")
               loc = (entry.findtext("sm:loc", namespaces=namespace) or "").strip()
               if loc in {
-                  "https://rodri-oliveira-dev.github.io/notificacoes/",
-                  "https://rodri-oliveira-dev.github.io/privacidade-web-push/",
+                  f"{site_origin}/notificacoes/",
+                  f"{site_origin}/privacidade-web-push/",
               }:
                   expected_sitemap_alternates = {}
               elif loc in {item[1] for item in resume_pages.values()}:
                   expected_sitemap_alternates = expected_resume_alternates
               elif loc in {
-                  "https://rodri-oliveira-dev.github.io/servicos/",
-                  "https://rodri-oliveira-dev.github.io/en/services/",
-                  "https://rodri-oliveira-dev.github.io/es/servicios/",
+                  f"{site_origin}/servicos/",
+                  f"{site_origin}/en/services/",
+                  f"{site_origin}/es/servicios/",
               }:
                   expected_sitemap_alternates = {
-                      "pt-BR": "https://rodri-oliveira-dev.github.io/servicos/",
-                      "en": "https://rodri-oliveira-dev.github.io/en/services/",
-                      "es": "https://rodri-oliveira-dev.github.io/es/servicios/",
-                      "x-default": "https://rodri-oliveira-dev.github.io/servicos/",
+                      "pt-BR": f"{site_origin}/servicos/",
+                      "en": f"{site_origin}/en/services/",
+                      "es": f"{site_origin}/es/servicios/",
+                      "x-default": f"{site_origin}/servicos/",
                   }
               elif "/case-studies/" in loc:
                   slug = loc.rstrip("/").split("/")[-1]
                   expected_sitemap_alternates = {
-                      "pt-BR": f"https://rodri-oliveira-dev.github.io/case-studies/{slug}/",
-                      "en": f"https://rodri-oliveira-dev.github.io/en/case-studies/{slug}/",
-                      "es": f"https://rodri-oliveira-dev.github.io/es/case-studies/{slug}/",
-                      "x-default": f"https://rodri-oliveira-dev.github.io/case-studies/{slug}/",
+                      "pt-BR": f"{site_origin}/case-studies/{slug}/",
+                      "en": f"{site_origin}/en/case-studies/{slug}/",
+                      "es": f"{site_origin}/es/case-studies/{slug}/",
+                      "x-default": f"{site_origin}/case-studies/{slug}/",
                   }
               else:
                   expected_sitemap_alternates = {
-                      "pt-BR": "https://rodri-oliveira-dev.github.io/",
-                      "en": "https://rodri-oliveira-dev.github.io/en/",
-                      "es": "https://rodri-oliveira-dev.github.io/es/",
-                      "x-default": "https://rodri-oliveira-dev.github.io/",
+                      "pt-BR": f"{site_origin}/",
+                      "en": f"{site_origin}/en/",
+                      "es": f"{site_origin}/es/",
+                      "x-default": f"{site_origin}/",
                   }
               sitemap_alternates = {
                   link.attrib.get("hreflang", ""): link.attrib.get("href", "")
@@ -303,12 +309,12 @@ jobs:
               if payload["@id"] != f"{page_url}#article":
                   raise SystemExit(f"Invalid Article @id in {page}")
               author = payload["author"]
-              if author.get("@id") != "https://rodri-oliveira-dev.github.io/#person":
+              if author.get("@id") != f"{site_origin}/#person":
                   raise SystemExit(f"Case study does not reuse canonical Person @id in {page}")
-              if author.get("url") != "https://rodri-oliveira-dev.github.io/":
+              if author.get("url") != f"{site_origin}/":
                   raise SystemExit(f"Case-study author profile URL is invalid in {page}")
               website = payload.get("isPartOf", {})
-              if website.get("@id") != "https://rodri-oliveira-dev.github.io/#website":
+              if website.get("@id") != f"{site_origin}/#website":
                   raise SystemExit(f"Case study does not reuse canonical WebSite @id in {page}")
               main_page = payload.get("mainEntityOfPage", {})
               if main_page.get("@id") != page_url:
@@ -325,9 +331,9 @@ jobs:
                   html,
               ))
               slug = path.parent.name
-              expected_pt = f"https://rodri-oliveira-dev.github.io/case-studies/{slug}/"
-              expected_en = f"https://rodri-oliveira-dev.github.io/en/case-studies/{slug}/"
-              expected_es = f"https://rodri-oliveira-dev.github.io/es/case-studies/{slug}/"
+              expected_pt = f"{site_origin}/case-studies/{slug}/"
+              expected_en = f"{site_origin}/en/case-studies/{slug}/"
+              expected_es = f"{site_origin}/es/case-studies/{slug}/"
               expected_self = (
                   expected_en if path.parts[0] == "en"
                   else expected_es if path.parts[0] == "es"

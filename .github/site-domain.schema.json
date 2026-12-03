@@ -12,7 +12,7 @@
   "properties": {
     "canonicalOrigin": {
       "type": "string",
-      "const": "https://rodri-oliveira-dev.github.io"
+      "const": "https://rodrioliveira.com"
     },
     "legacyOrigin": {
       "type": "string",

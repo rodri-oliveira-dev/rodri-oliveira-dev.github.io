@@ -2,4 +2,4 @@ User-agent: *
 Allow: /
 Content-Signal: search=yes, ai-input=yes, ai-train=no
 
-Sitemap: https://rodri-oliveira-dev.github.io/sitemap.xml
+Sitemap: https://rodrioliveira.com/sitemap.xml

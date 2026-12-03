@@ -6,6 +6,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
+from site_domain import load_domain_config
 
 
 SCRIPT = Path(__file__).with_name("sync-seo.py")
@@ -18,7 +19,7 @@ SPEC.loader.exec_module(sync)
 class SitemapLastModifiedTests(unittest.TestCase):
     def setUp(self):
         self.path = Path("case-studies/example/index.html")
-        self.url = "https://rodri-oliveira-dev.github.io/case-studies/example/"
+        self.url = load_domain_config()["canonicalOrigin"] + "/case-studies/example/"
         self.existing = {self.url: "2026-10-21"}
 
     @patch.object(sync, "git_last_modified", return_value="2026-10-22")

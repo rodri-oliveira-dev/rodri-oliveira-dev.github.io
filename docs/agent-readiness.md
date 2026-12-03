@@ -17,7 +17,7 @@ O audit `robots-txt` do Lighthouse 13.0.3 rejeita `Content-Signal` como diretiva
 
 Execute `python3 .github/scripts/sync-agent-readiness.py` após mudar a configuração ou uma skill pública. O modo `--check` detecta drift sem escrever. `test_agent_readiness.py` valida frontmatter, nomes, digests, URLs HTTPS, referências locais, consistência entre índice, ARD e AI Catalog, perfil Poppy e a política única em `robots.txt`. O assembly do Pages inclui `.well-known` por allowlist e continua excluindo os diretórios internos.
 
-O domínio canônico publicado continua sendo `rodri-oliveira-dev.github.io`. O domínio planejado `rodrioliveira.com` permanece somente na configuração interna para que uma migração futura altere uma fonte central; esta implementação não muda DNS, Cloudflare, canonical ou deploy.
+Nesta versão candidata da issue #202, a configuração e os contratos derivados anunciam `rodrioliveira.com` como domínio canônico. O domínio publicado continua sendo `rodri-oliveira-dev.github.io` até o cutover operacional aprovado. Este PR não altera DNS, Cloudflare ou deploy.
 
 ## Limites de validação
 

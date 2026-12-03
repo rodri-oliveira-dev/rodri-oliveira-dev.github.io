@@ -3,6 +3,7 @@
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 import unittest
+from site_domain import load_domain_config
 
 ROOT = Path(__file__).resolve().parents[2]
 SECURITY_TXT = ROOT / ".well-known" / "security.txt"
@@ -23,7 +24,7 @@ class SecurityTxtTests(unittest.TestCase):
         contact = f"https://github.com/{REPOSITORY}/security/advisories/new"
         self.assertEqual(fields["Contact"], [contact])
         self.assertEqual(fields["Canonical"], [
-            "https://rodri-oliveira-dev.github.io/.well-known/security.txt"
+            load_domain_config()["canonicalOrigin"] + "/.well-known/security.txt"
         ])
         self.assertEqual(fields["Policy"], [
             f"https://github.com/{REPOSITORY}/blob/main/SECURITY.md"

@@ -4,9 +4,10 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
+const { loadSiteDomain } = require("./site-domain.cjs");
 
 const ROOT = path.resolve(__dirname, "../..");
-const SITE = "https://rodri-oliveira-dev.github.io";
+const SITE = loadSiteDomain().canonicalOrigin;
 const PERSON_ID = SITE + "/#person";
 const WEBSITE_ID = SITE + "/#website";
 const languages = [

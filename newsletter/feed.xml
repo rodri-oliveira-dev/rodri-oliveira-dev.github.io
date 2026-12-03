@@ -4,7 +4,7 @@
     <title>Café com código — Rodrigo de Oliveira</title>
     <link>https://www.linkedin.com/newsletters/caf%C3%A9-com-c%C3%B3digo-6880618748047314945/</link>
     <description>Artigos sobre arquitetura de software, .NET, DDD, cloud e engenharia de software.</description>
-    <atom:link href="https://rodri-oliveira-dev.github.io/newsletter/feed.xml" rel="self" type="application/rss+xml" />
+    <atom:link href="https://rodrioliveira.com/newsletter/feed.xml" rel="self" type="application/rss+xml" />
     <language>pt-BR</language>
     <item>
       <title>Entity Framework Core 11 e Complex Types</title>
