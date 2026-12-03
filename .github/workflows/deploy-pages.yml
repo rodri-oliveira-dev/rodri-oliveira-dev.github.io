@@ -398,7 +398,7 @@ jobs:
           python3 ../../.github/scripts/terraform-plan-custody.py restore --scope workload --destination "$plan_file"
           python3 ../../.github/scripts/terraform-plan-custody.py verify-approval --scope workload --digest "$APPROVED_PLAN_DIGEST"
           status=0
-          terraform apply -json -auto-approve -input=false -lock-timeout=5m -no-color "$plan_file" >"$apply_log" 2>&1 || status=$?
+          terraform apply -json -auto-approve -input=false -lock-timeout=0s -no-color "$plan_file" >"$apply_log" 2>&1 || status=$?
           if [ "$status" -ne 0 ]; then
             echo 'Terraform apply failed; sensitive log withheld.' >&2
             python3 ../../.github/scripts/terraform-plan-diagnostics.py "$apply_log" --phase apply --exit-code "$status" --summary "$GITHUB_STEP_SUMMARY" 2>/dev/null || true

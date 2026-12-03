@@ -28,7 +28,7 @@ if [ "$mode" = apply-reviewed ]; then
   python3 "$scripts/terraform-plan-custody.py" verify-approval --scope diagnostics --digest "$APPROVED_PLAN_DIGEST"
   recheck_main
   status=0
-  terraform apply -json -auto-approve -input=false -lock-timeout=5m -no-color "$scratch/plan.tfplan" >"$scratch/apply.log" 2>&1 || status=$?
+  terraform apply -json -auto-approve -input=false -lock-timeout=0s -no-color "$scratch/plan.tfplan" >"$scratch/apply.log" 2>&1 || status=$?
   if [ "$status" -ne 0 ]; then
     report_failure "$status" "$scratch/apply.log"
   fi

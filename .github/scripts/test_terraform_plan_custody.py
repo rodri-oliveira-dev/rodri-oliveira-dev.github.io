@@ -35,6 +35,7 @@ class TerraformPlanCustodyTests(unittest.TestCase):
             ({**m, "plan_version": "2026-12-03T16:01:00Z"}, m["state"], m["configuration_sha256"], now),
             (m, {"lineage": "different", "serial": 3}, m["configuration_sha256"], now),
             (m, m["state"], "e" * 64, now),
+            (m, m["state"], m["configuration_sha256"], datetime(2026, 12, 3, 17, 55, tzinfo=timezone.utc)),
             (m, m["state"], m["configuration_sha256"], now + timedelta(hours=1)),
             ({**m, "GITHUB_RUN_ATTEMPT": "2"}, m["state"], m["configuration_sha256"], now),
         )

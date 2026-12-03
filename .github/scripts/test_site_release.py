@@ -86,7 +86,7 @@ class ReleaseWorkflowTests(unittest.TestCase):
         self.assertIn("needs: [preflight, terraform_apply, backend_package, diagnostics_apply]", workflow)
         self.assertEqual(workflow.count("terraform plan -json -input=false"), 1)
         self.assertEqual(workflow.count('terraform apply -json'), 1)
-        self.assertIn('terraform apply -json -auto-approve -input=false -lock-timeout=5m -no-color "$plan_file"', workflow)
+        self.assertIn('terraform apply -json -auto-approve -input=false -lock-timeout=0s -no-color "$plan_file"', workflow)
         self.assertIn("WORKLOAD_MODE: full", workflow)
         self.assertIn('args=(--workload-mode "$WORKLOAD_MODE")', workflow)
         self.assertIn("grep -Fxq 'azapi_resource.function_auth_settings[0]' \"$state_addresses\"", workflow)
@@ -123,7 +123,7 @@ class ReleaseWorkflowTests(unittest.TestCase):
         self.assertIn('case "$mode" in plan|plan-seal|apply-reviewed)', script)
         self.assertEqual(script.count("terraform plan -json -detailed-exitcode"), 1)
         self.assertEqual(script.count('terraform apply -json'), 1)
-        self.assertIn('terraform apply -json -auto-approve -input=false -lock-timeout=5m -no-color "$scratch/plan.tfplan"', script)
+        self.assertIn('terraform apply -json -auto-approve -input=false -lock-timeout=0s -no-color "$scratch/plan.tfplan"', script)
 
 
 class ReleaseTests(unittest.TestCase):

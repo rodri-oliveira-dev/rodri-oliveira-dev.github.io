@@ -19,12 +19,15 @@ param(
 $ErrorActionPreference = 'Stop'
 if (Test-Path -LiteralPath $Destination) { throw 'Destination must not exist.' }
 $full = [IO.Path]::GetFullPath($Destination)
-$repo = (git rev-parse --show-toplevel 2>$null)
-if ($LASTEXITCODE -eq 0 -and $repo) {
-    $repoFull = [IO.Path]::GetFullPath($repo).TrimEnd([IO.Path]::DirectorySeparatorChar) + [IO.Path]::DirectorySeparatorChar
-    if ($full.StartsWith($repoFull, [StringComparison]::OrdinalIgnoreCase)) {
+$probe = [IO.DirectoryInfo]::new($full)
+while ($null -ne $probe) {
+    if ($probe.Exists -and ($probe.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+        throw 'Destination ancestry must not contain links or junctions.'
+    }
+    if (Test-Path -LiteralPath (Join-Path $probe.FullName '.git')) {
         throw 'Destination must be outside the Git checkout.'
     }
+    $probe = $probe.Parent
 }
 New-Item -ItemType Directory -Path $full -ErrorAction Stop | Out-Null
 $identity = [Security.Principal.WindowsIdentity]::GetCurrent().Name
@@ -56,9 +59,26 @@ if ($LASTEXITCODE -ne 0) { throw 'Approved plan version could not be downloaded.
 $planDigest = (Get-FileHash -LiteralPath $planPath -Algorithm SHA256).Hash.ToLowerInvariant()
 if ($planDigest -ne $ExpectedPlanSha256) { throw 'Binary plan digest differs from the Plan job summary.' }
 
+$env:OTEL_TRACES_EXPORTER = 'none'
+$env:OTEL_METRICS_EXPORTER = 'none'
+$env:OTEL_LOGS_EXPORTER = 'none'
+$env:OTEL_EXPORTER_OTLP_PROTOCOL = 'http/protobuf'
 $version = (terraform version -json | ConvertFrom-Json).terraform_version
 if ($LASTEXITCODE -ne 0 -or $version -ne $manifest.terraform_version) { throw 'Install the Terraform version recorded in the manifest.' }
-terraform show -no-color $planPath | Out-File -LiteralPath $reviewPath -Encoding utf8
+$repoRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))
+$rootRelative = if ($Scope -eq 'workload') { 'infra/terraform' } else { 'infra/terraform/diagnostics' }
+$archivePath = Join-Path $full 'approved-source.zip'
+$sourcePath = Join-Path $full 'approved-source'
+git -C $repoRoot archive --format=zip --output=$archivePath $ExpectedSha -- $rootRelative 2>$null
+if ($LASTEXITCODE -ne 0) { throw 'Approved Git revision is unavailable locally.' }
+Expand-Archive -LiteralPath $archivePath -DestinationPath $sourcePath -ErrorAction Stop
+$terraformRoot = Join-Path $sourcePath $rootRelative
+if (-not (Test-Path -LiteralPath (Join-Path $terraformRoot '.terraform.lock.hcl'))) { throw 'Provider lockfile is missing.' }
+$initLog = Join-Path $full 'provider-init.log'
+terraform "-chdir=$terraformRoot" init -backend=false -lockfile=readonly -input=false -no-color *> $initLog
+if ($LASTEXITCODE -ne 0) { throw 'Private provider initialization failed; inspect the private log.' }
+$showLog = Join-Path $full 'show.log'
+terraform "-chdir=$terraformRoot" show -no-color $planPath > $reviewPath 2> $showLog
 if ($LASTEXITCODE -ne 0) { throw 'Terraform could not render the reviewed binary plan.' }
 Write-Host "Verified $Scope plan for SHA $($manifest.GITHUB_SHA), run $RunId/$Attempt."
 Write-Host "Binary SHA-256: $planDigest"

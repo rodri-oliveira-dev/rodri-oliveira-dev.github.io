@@ -21,7 +21,7 @@ O binário e um manifesto privado são gravados em nomes únicos por run, tentat
 ## Consequences
 
 - O revisor pode usar o procedimento PowerShell privado para baixar, conferir hashes e ler o plano integral fora do checkout. O plano pode conter segredos; não o copiar para issue, PR, artifact ou log.
-- Uma aprovação após duas horas, rerun, mudança de State/configuração ou blob indisponível exige novo plano e nova aprovação. O Terraform também rejeita planos salvos obsoletos quando o State muda após a última checagem.
+- O Apply precisa começar com pelo menos cinco minutos restantes na validade de duas horas e não aguarda lock ocupado; um lock indisponível exige novo ciclo. Rerun, mudança de State/configuração ou blob indisponível exige novo plano e nova aprovação. O Terraform também rejeita planos salvos obsoletos quando o State muda após a última checagem. Operações já iniciadas podem terminar depois do prazo, pois interromper um Apply em curso não é um rollback seguro.
 - O contêiner e as versões ocupam armazenamento e geram transações. A conta existente evita o custo fixo e a gestão de outra conta; uma política de retenção curta deve ser aprovada e validada antes da operação.
 - A segregação depende da configuração administrativa de OIDC, RBAC e Environments; sem ela, o workflow bloqueia antes do Apply. Esta ADR não autoriza criar recursos, conceder permissões, alterar State ou executar Apply.
 

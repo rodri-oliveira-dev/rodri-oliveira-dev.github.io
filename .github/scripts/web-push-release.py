@@ -59,15 +59,19 @@ def published_release_for(repo: str, sha: str, expected_tag: str | None = None) 
     releases = api(repo, "releases?per_page=100")
     if not isinstance(releases, list):
         raise RuntimeError("Resposta inválida ao consultar GitHub Releases")
+    invalid_tags = 0
     for release in releases:
         if release.get("draft") or release.get("prerelease"):
             continue
         tag = release.get("tag_name", "")
         if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", tag):
             continue
-        if tag_sha(repo, tag) == sha:
-            return release
-    raise RuntimeError("O SHA publicado ainda não possui GitHub Release válida")
+        try:
+            if tag_sha(repo, tag) == sha:
+                return release
+        except RuntimeError:
+            invalid_tags += 1
+    raise RuntimeError(f"O SHA publicado ainda não possui GitHub Release válida; {invalid_tags} tag(s) não resolveram para commit")
 
 
 def read_catalogs(root: Path) -> tuple[dict[str, str], dict[str, int]]:

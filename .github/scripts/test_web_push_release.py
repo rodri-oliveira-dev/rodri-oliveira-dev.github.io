@@ -80,6 +80,20 @@ class WebPushReleaseTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "não corresponde"):
                 release.published_release_for("owner/repo", SHA, "1.2.3")
 
+    def test_recovery_skips_an_unresolvable_unrelated_tag(self):
+        def api(repo, endpoint):
+            if endpoint == "releases?per_page=100":
+                return [{"tag_name": "1.2.4"}, {"tag_name": "1.2.3"}]
+            if endpoint == "git/ref/tags/1.2.4":
+                return {"object": {"type": "blob", "sha": "b" * 40}}
+            if endpoint == "releases/tags/1.2.4":
+                return {"tag_name": "1.2.4"}
+            return fixture_api()(repo, endpoint)
+        with patch.object(release, "api", side_effect=api):
+            self.assertEqual("1.2.3", release.published_release_for("owner/repo", SHA)["tag_name"])
+            with self.assertRaisesRegex(RuntimeError, "não resolve"):
+                release.published_release_for("owner/repo", SHA, "1.2.4")
+
     def test_wrong_or_superseded_sha_is_rejected(self):
         temporary, root = self.catalog_root()
         self.addCleanup(temporary.cleanup)

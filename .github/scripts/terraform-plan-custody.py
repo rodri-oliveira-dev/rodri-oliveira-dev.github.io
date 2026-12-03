@@ -21,6 +21,7 @@ DIGEST = re.compile(r"[0-9a-f]{64}")
 VERSION = re.compile(r"[0-9TZ:.+-]{15,50}")
 SCOPE = {"workload", "diagnostics"}
 MAX_AGE = timedelta(hours=2)
+MIN_APPLY_START_WINDOW = timedelta(minutes=5)
 
 
 def required(name: str) -> str:
@@ -188,7 +189,8 @@ def validate_manifest(manifest: dict, ctx: dict, expected: dict, current_state: 
         raise RuntimeError("Terraform version changed after plan review")
     created = datetime.fromisoformat(manifest["created_at"])
     expires = datetime.fromisoformat(manifest["expires_at"])
-    if created.tzinfo is None or expires.tzinfo is None or now < created or now >= expires or expires - created != MAX_AGE:
+    if (created.tzinfo is None or expires.tzinfo is None or now < created
+            or now + MIN_APPLY_START_WINDOW >= expires or expires - created != MAX_AGE):
         raise RuntimeError("Approved plan expired or has invalid time bounds")
 
 
