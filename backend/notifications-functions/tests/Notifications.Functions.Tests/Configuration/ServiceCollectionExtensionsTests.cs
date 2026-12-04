@@ -22,7 +22,7 @@ public sealed class ServiceCollectionExtensionsTests
                 ["Notifications:CosmosDatabaseName"] = "notifications",
                 ["Notifications:CosmosContainerName"] = "subscriptions",
                 ["Notifications:KeyVaultUri"] = "https://kv-example.vault.azure.net/",
-                ["Notifications:AllowedOriginsJson"] = "[\"https://rodri-oliveira-dev.github.io\"]"
+                ["Notifications:AllowedOriginsJson"] = "[\"https://rodrioliveira.com\"]"
             })
             .Build();
         var services = new ServiceCollection();
@@ -42,7 +42,7 @@ public sealed class ServiceCollectionExtensionsTests
         Assert.Equal("test", options.DeploymentEnvironment);
         Assert.Equal("https://cosmos.example.test/", cosmosOptions.CosmosEndpoint!.AbsoluteUri);
         Assert.Equal("https://kv-example.vault.azure.net/", webPushOptions.KeyVaultUri!.AbsoluteUri);
-        Assert.Equal(["https://rodri-oliveira-dev.github.io"], apiOptions.GetAllowedOrigins());
+        Assert.Equal(["https://rodrioliveira.com"], apiOptions.GetAllowedOrigins());
         Assert.NotNull(concurrencyLimiter);
         Assert.NotNull(publicationCoordinator);
         Assert.Equal(new HealthResponse("healthy", "test-notifications"), healthStatus.GetStatus());

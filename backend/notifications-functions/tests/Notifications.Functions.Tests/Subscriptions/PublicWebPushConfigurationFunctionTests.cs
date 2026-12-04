@@ -16,7 +16,7 @@ public sealed class PublicWebPushConfigurationFunctionTests
     [Fact]
     public async Task Get_ReturnsOnlyThePublicConfigurationAndSafeHeaders()
     {
-        var request = CreateRequest("GET", "https://rodri-oliveira-dev.github.io");
+        var request = CreateRequest("GET", "https://rodrioliveira.com");
         var result = await CreateFunction(new FixedProvider(new(true, PublicKey))).GetAsync(request);
 
         var ok = Assert.IsType<OkObjectResult>(result);
@@ -88,7 +88,7 @@ public sealed class PublicWebPushConfigurationFunctionTests
     private static PublicWebPushConfigurationFunction CreateFunction(
         IPublicWebPushConfigurationProvider provider,
         IApiConcurrencyLimiter? concurrency = null,
-        string allowedOriginsJson = "[\"https://rodri-oliveira-dev.github.io\"]") => new(
+        string allowedOriginsJson = "[\"https://rodrioliveira.com\"]") => new(
         provider,
         Options.Create(new PublicApiOptions { AllowedOriginsJson = allowedOriginsJson }),
         concurrency ?? new FixedConcurrencyLimiter(true),

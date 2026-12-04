@@ -169,7 +169,7 @@ public sealed class SubscriptionFunctionsTests
         FakeRepository repository,
         IAbuseProtection? abuse = null,
         ILogger<SubscriptionFunctions>? logger = null,
-        string allowedOriginsJson = "[\"https://rodri-oliveira-dev.github.io\"]") => new(
+        string allowedOriginsJson = "[\"https://rodrioliveira.com\"]") => new(
             repository,
             abuse ?? new FakeAbuseProtection(true),
             new FixedTimeProvider(Now),
