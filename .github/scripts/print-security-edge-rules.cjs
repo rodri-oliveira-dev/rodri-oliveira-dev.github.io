@@ -28,6 +28,7 @@ function rules() {
 }
 
 if (require.main === module) {
+  console.log(`Candidate policy enabled=${policy.enabled}; HTTP observation ${policy.observedHttp.dateUtc}; dashboardVerified=${policy.observedHttp.dashboardVerified}`);
   console.log(`${policy.baselineRule.order}. security-baseline-headers | ${policy.baselineRule.operation}`);
   console.log(`Expression: ${policy.baselineRule.expression}`);
   for (const [name, value] of Object.entries(policy.baselineRule.headers)) console.log(`${name}: ${value}`);
@@ -38,9 +39,11 @@ if (require.main === module) {
     console.log(`${rule.enforcementHeader} (after approval): ${rule.enforcementValue}`);
   }
   const htmlPaths = Object.values(policy.htmlClasses).flatMap((group) => group.paths);
-  console.log(`${policy.corsHtmlRule.order}. cors-html | ${policy.corsHtmlRule.operation} | enabled=${policy.corsHtmlRule.enabled}`);
+  console.log(`${policy.corsHtmlRule.order}. cors-html | ${policy.corsHtmlRule.operation} | candidateEnabled=${policy.corsHtmlRule.enabled} | observed=${policy.observedHttp.listedHtmlAcao}; variants=${policy.observedHttp.indexHtmlAcao}`);
   console.log(`Expression: ${expression(policy.targetHost, htmlPaths)}`);
   console.log(`Header: ${policy.corsHtmlRule.header}`);
+  const indexVariants = htmlPaths.filter((route) => route.endsWith("/")).map((route) => `${route}index.html`);
+  console.log(`CORS index.html variants (27; pending consumer review and approval): ${expression(policy.targetHost, indexVariants)}`);
   console.log(`${policy.permissionsPolicyRule.order}. permissions-policy | ${policy.permissionsPolicyRule.operation} | reportedActive=${policy.permissionsPolicyRule.reportedActive}`);
   console.log(`Expression: ${policy.permissionsPolicyRule.expression}`);
   console.log(`${policy.permissionsPolicyRule.header}: ${policy.permissionsPolicyRule.value}`);

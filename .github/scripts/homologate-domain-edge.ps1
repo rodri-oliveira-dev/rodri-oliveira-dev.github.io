@@ -13,6 +13,10 @@ if ($policy.targetHost -ne 'rodrioliveira.com' -or @($policy.htmlClasses.PSObjec
 }
 $rows = New-Object 'System.Collections.Generic.List[string]'
 function Add-Result([string]$message) { $script:rows.Add($message); Write-Output $message }
+function Add-Control([string]$state, [string]$control, [string]$route, [string]$detail) {
+    if ($state -notin @('PASS', 'FAIL', 'PENDENTE')) { throw 'Invalid control state.' }
+    Add-Result "$state | $control | $route | $detail"
+}
 function Normalize-Csp([string]$value) {
     if (-not $value) { return '' }
     return ((($value -split ';' | ForEach-Object { ($_ -replace '\s+', ' ').Trim() } | Where-Object { $_ }) -join '; '))
@@ -39,10 +43,13 @@ function Parse-HeaderBlock([string]$raw, [int]$exitCode) {
     }
     return [pscustomobject]@{ ExitCode=$exitCode; Status=$status; Headers=$headers }
 }
-function Request-Headers([string]$route, [string]$method) {
-    $uri = "https://$($policy.targetHost)$route"
+function Request-Headers([string]$route, [string]$method, [string]$scheme = 'https', [string]$hostName = 'rodrioliveira.com') {
+    if ($scheme -notin @('http', 'https') -or $hostName -notin @('rodrioliveira.com', 'www.rodrioliveira.com', 'rodri-oliveira-dev.github.io') -or $route -notmatch '^/[a-zA-Z0-9/._?=&-]*$' -or $route.Contains('..')) {
+        throw 'Unsafe probe URL.'
+    }
+    $uri = "${scheme}://${hostName}$route"
     $arguments = @('--silent', '--show-error', '--max-time', '20', '--connect-timeout', '8', '--max-redirs', '0',
-        '--dump-header', '-', '--output', 'NUL', '--write-out', 'EDGE_STATUS:%{http_code}',
+        '--dump-header', '-', '--output', 'NUL',
         '--header', 'Origin: https://example.org')
     if ($method -eq 'HEAD') { $arguments += '--head' }
     $arguments += $uri
@@ -61,50 +68,117 @@ function Compare-Csp($response, [string]$candidate) {
     if ((Normalize-Csp $actual) -ceq (Normalize-Csp $candidate)) { return 'match' }
     return 'different'
 }
+function Expected-Mime([string]$route) {
+    if ($route -match '\.js$|\.mjs$') { return 'javascript' }
+    if ($route -match '\.pdf$') { return 'application/pdf' }
+    if ($route -match '\.vcf$') { return 'vcard' }
+    if ($route -match '\.md$') { return 'markdown' }
+    if ($route -match '\.json$|\.webmanifest$') { return 'json' }
+    if ($route -match '\.xml$') { return 'xml' }
+    if ($route -match '\.txt$') { return 'text/plain' }
+    if ($route -match '\.png$') { return 'image/png' }
+    return 'text/html'
+}
+function Check-Redirect([string]$route, [string]$scheme = 'http', [string]$hostName = 'rodrioliveira.com') {
+    $response = Request-Headers $route 'GET' $scheme $hostName
+    $location = Header-Value $response 'location'
+    $expected = "https://$($policy.targetHost)$route"
+    $state = if ($response.ExitCode -eq 0 -and $response.Status -in @('301', '308') -and $location -ceq $expected) { 'PASS' } else { 'FAIL' }
+    Add-Control $state 'Canonical redirect' "${scheme}://$hostName$route" "status=$($response.Status); curlExit=$($response.ExitCode); exactLocation=$(if ($location -ceq $expected) {'yes'} else {'no'})"
+    if ($scheme -eq 'http') {
+        if (Header-Value $response 'strict-transport-security') {
+            Add-Control 'FAIL' 'HSTS HTTP scope' "$hostName$route" 'HSTS emitted on HTTP'
+        } else { Add-Control 'PASS' 'HSTS HTTP scope' "$hostName$route" 'HSTS absent on HTTP' }
+    }
+}
+function Check-Tls([string]$version) {
+    if ($version -notin @('1.2', '1.3')) { throw 'Unreviewed TLS version.' }
+    $arguments = @('--silent', '--show-error', '--max-time', '15', '--max-redirs', '0', '--head',
+        "--tlsv$version", '--tls-max', $version, '--output', 'NUL', '--write-out', '%{http_code} %{ssl_verify_result}',
+        "https://$($policy.targetHost)/")
+    $result = @(& curl.exe @arguments 2>$null) -join ''
+    $code = $LASTEXITCODE
+    Add-Control $(if ($code -eq 0 -and $result -eq '200 0') {'PASS'} else {'FAIL'}) "TLS $version" '/' "curlExit=$code; certificateVerified=$(if ($result -match ' 0$') {'yes'} else {'no'})"
+}
 function Check-Route([string]$route, [string]$className, [string]$method) {
     $response = Request-Headers $route $method
-    if ($response.ExitCode -ne 0) { Add-Result "$method $route | ERROR: request failed (curl exit $($response.ExitCode))"; return }
+    if ($response.ExitCode -ne 0 -or $response.Status -ne '200') {
+        Add-Control 'FAIL' 'HTTPS response' "$method $route" "status=$($response.Status); curlExit=$($response.ExitCode)"; return
+    }
+    Add-Control 'PASS' 'HTTPS response' "$method $route" 'status=200; TLS verified by curl'
     $baseline = @()
     foreach ($header in $policy.baselineRule.headers.PSObject.Properties) {
         $actual = Header-Value $response $header.Name.ToLowerInvariant()
-        $baseline += "$( $header.Name )=$(if ($actual -eq $header.Value) {'match'} elseif ($actual) {'different'} else {'absent'})"
+        Add-Control $(if ($actual -ceq $header.Value) {'PASS'} else {'FAIL'}) $header.Name "$method $route" $(if ($actual) {'observed'} else {'absent'})
     }
-    $permissions = if ((Header-Value $response 'permissions-policy') -eq $policy.permissionsPolicyRule.value) { 'match' } else { 'different/absent' }
-    $csp = 'n/a'
+    $permissions = Header-Value $response 'permissions-policy'
+    Add-Control $(if ($permissions -ceq $policy.permissionsPolicyRule.value) {'PASS'} else {'FAIL'}) 'Permissions-Policy' "$method $route" $(if ($permissions) {'observed'} else {'absent'})
     if ($className) {
         $candidate = $policy.htmlClasses.$className.reportOnlyCsp -replace '; upgrade-insecure-requests(?=;|$)', ''
         $csp = Compare-Csp $response $candidate
+        Add-Control $(if ($csp -eq 'match') {'PASS'} elseif ($csp -eq 'absent') {'PENDENTE'} else {'FAIL'}) "CSP Report-Only $className" "$method $route" $csp
+        $enforced = Header-Value $response 'content-security-policy'
+        $enforcementState = if (-not $enforced) {'PENDENTE'} elseif ($enforced -eq '[multiple]') {'FAIL'} elseif ((Normalize-Csp $enforced) -ceq (Normalize-Csp $policy.htmlClasses.$className.reportOnlyCsp)) {'PASS'} else {'FAIL'}
+        Add-Control $enforcementState "CSP enforcement $className" "$method $route" $(if ($enforced) {'observed value compared to policy; browser validation still required'} else {'absent; human promotion required'})
     }
-    $enforced = if (Header-Value $response 'content-security-policy') { 'present' } else { 'absent' }
-    $acao = if (Header-Value $response 'access-control-allow-origin') { 'present' } else { 'absent' }
-    $mime = (Header-Value $response 'content-type') -replace '[^a-zA-Z0-9;/+._= -]', ''
-    $hsts = if ((Header-Value $response 'strict-transport-security') -eq $policy.hsts.observed) { 'match' } else { 'different/absent' }
-    Add-Result "$method $route | HTTP=$($response.Status) MIME=$mime | $($baseline -join ', ') | Permissions=$permissions CSP-RO=$csp CSP-enforced=$enforced ACAO=$acao HSTS=$hsts"
+    $acao = Header-Value $response 'access-control-allow-origin'
+    if ($className) {
+        $corsState = if ($acao) {'PENDENTE'} else {'PASS'}
+        Add-Control $corsState 'CORS HTML candidate' "$method $route" $(if ($acao) {'ACAO present; consumer review required'} else {'ACAO absent'})
+    }
+    $mime = Header-Value $response 'content-type'
+    $expectedMime = Expected-Mime $route
+    Add-Control $(if ($mime -like "*$expectedMime*") {'PASS'} else {'FAIL'}) 'MIME' "$method $route" "expected=$expectedMime"
+    $hsts = Header-Value $response 'strict-transport-security'
+    Add-Control $(if ($hsts -ceq $policy.hsts.observed) {'PASS'} else {'FAIL'}) 'HSTS HTTPS' "$method $route" $(if ($hsts) {'observed value compared to policy'} else {'absent'})
+    $cache = Header-Value $response 'cache-control'
+    Add-Control $(if ($cache) {'PASS'} else {'PENDENTE'}) 'Cache-Control' "$method $route" $(if ($cache) {'present; resource-specific review required'} else {'absent'})
 }
 try {
     Add-Result "UTC=$([DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ')) policy=working-tree domain=$($policy.targetHost)"
     Add-Result 'Observations are HTTP samples, not proof of dashboard rule state or browser behavior.'
     if ($NoNetwork) { Add-Result 'NoNetwork: requests skipped.' }
     else {
+        foreach ($route in @('/', '/en/', '/es/', '/curriculo/', '/en/resume/', '/es/curriculo/', '/notificacoes/?check=1')) {
+            Check-Redirect $route
+        }
+        Check-Redirect '/en/?check=1' 'http' 'www.rodrioliveira.com'
+        Check-Redirect '/en/?check=1' 'https' 'www.rodrioliveira.com'
+        Check-Redirect '/en/resume/?check=1' 'https' 'rodri-oliveira-dev.github.io'
+        Check-Tls '1.2'
+        Check-Tls '1.3'
         foreach ($group in $policy.htmlClasses.PSObject.Properties) {
             $routes = @($group.Value.paths)
             if ($Sample) { $routes = @($routes[0]) }
             foreach ($route in $routes) {
                 Check-Route $route $group.Name 'GET'
                 Check-Route $route $group.Name 'HEAD'
-                if ($route.EndsWith('/')) { Check-Route ($route + 'index.html') '' 'GET' }
+                if ($route.EndsWith('/')) { Check-Route ($route + 'index.html') $group.Name 'GET' }
             }
         }
         $resources = @('/sw.js', '/site.webmanifest', '/sitemap.xml', '/robots.txt',
             '/.well-known/ard.json', '/.well-known/ai-catalog.json', '/newsletter/feed.xml',
-            '/assets/js/webmcp.js', '/assets/js/webmcp-tools.mjs', '/assets/brand/android-icon-192x192.png')
+            '/.well-known/agent-skills/discover-portfolio/SKILL.md',
+            '/assets/js/webmcp.js', '/assets/js/webmcp-tools.mjs', '/assets/brand/android-icon-192x192.png',
+            '/curriculo/rodrigo-de-oliveira.pdf', '/en/resume/rodrigo-de-oliveira.pdf',
+            '/es/curriculo/rodrigo-de-oliveira.pdf',
+            '/assets/contact/rodrigo-de-oliveira-pt-br.vcf', '/assets/contact/rodrigo-de-oliveira-en-us.vcf',
+            '/assets/contact/rodrigo-de-oliveira-es.vcf')
         if ($Sample) { $resources = @('/sw.js', '/sitemap.xml') }
         foreach ($route in $resources) {
             Check-Route $route '' 'GET'
         }
     }
-    Add-Result 'Manual gates: dashboard state and quota; browser CSP/Trusted Types/PWA/Push/WebMCP; CORS consumers; certificates; DAST after hardening.'
+    $rulesPath = "$ReportPath.rules.txt"
+    if (Get-Command node -ErrorAction SilentlyContinue) {
+        $generated = @(& node (Join-Path $root '.github/scripts/print-security-edge-rules.cjs') 2>$null)
+        if ($LASTEXITCODE -eq 0) {
+            $generated | Set-Content -LiteralPath $rulesPath -Encoding UTF8
+            Add-Control 'PENDENTE' 'Manual rule candidates' '-' 'Exact expressions, operations and values saved in companion .rules.txt; dashboard state still unverified'
+        } else { Add-Control 'FAIL' 'Manual rule candidates' '-' 'Policy generator failed' }
+    } else { Add-Control 'PENDENTE' 'Manual rule candidates' '-' 'Node unavailable; run print-security-edge-rules.cjs separately' }
+    Add-Control 'PENDENTE' 'Manual gates' '-' 'Cloudflare dashboard state/quota; browser CSP/Trusted Types/PWA/Push/WebMCP; CORS consumers; real devices; strict DAST after merge.'
 } finally {
     $rows | Set-Content -LiteralPath $ReportPath -Encoding UTF8
-    Write-Output "Sanitized report: $ReportPath"
+    Write-Output "Sanitized report: $(Split-Path -Leaf $ReportPath) (in the configured report directory)"
 }

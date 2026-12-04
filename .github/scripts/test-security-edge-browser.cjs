@@ -7,7 +7,8 @@ const ROOT = path.resolve(__dirname, "../..");
 const POLICY = JSON.parse(fs.readFileSync(path.join(ROOT, ".github/security-edge-policy.json"), "utf8"));
 const { rules } = require("./print-security-edge-rules.cjs");
 const browserName = process.env.PWA_BROWSER || "chromium";
-const origin = "http://127.0.0.1:8765";
+const origin = process.env.PWA_TEST_ORIGIN || "http://127.0.0.1:8765";
+assert.match(origin, /^http:\/\/127\.0\.0\.1:876[56]$/, "browser test origin must be a local fixture");
 const cases = [
   ["/", "institutionalWithAzure"],
   ["/notificacoes/", "institutionalWithAzure"],

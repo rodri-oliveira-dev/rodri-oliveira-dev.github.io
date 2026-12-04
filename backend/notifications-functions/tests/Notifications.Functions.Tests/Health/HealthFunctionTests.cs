@@ -18,6 +18,9 @@ public sealed class HealthFunctionTests
         var response = Assert.IsType<OkObjectResult>(result);
         Assert.Equal(StatusCodes.Status200OK, response.StatusCode);
         Assert.Equal(expected, Assert.IsType<HealthResponse>(response.Value));
+        Assert.Equal("no-store", request.HttpContext.Response.Headers.CacheControl.ToString());
+        Assert.Equal("nosniff", request.HttpContext.Response.Headers["X-Content-Type-Options"].ToString());
+        Assert.Equal("no-referrer", request.HttpContext.Response.Headers["Referrer-Policy"].ToString());
     }
 
     private sealed class StubHealthStatusService(HealthResponse response) : IHealthStatusService

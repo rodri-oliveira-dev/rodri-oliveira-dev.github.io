@@ -3,6 +3,14 @@
   "status": "proposed",
   "targetHost": "rodrioliveira.com",
   "enabled": false,
+  "observedHttp": {
+    "dateUtc": "2026-12-04",
+    "dashboardVerified": false,
+    "azureClassExtraConnectSource": "'self'",
+    "listedHtmlAcao": "absent-in-30-routes",
+    "indexHtmlAcao": "present-in-27-variants",
+    "cspEnforcement": "absent-in-30-routes"
+  },
   "baselineRule": {
     "order": 1,
     "expression": "http.host eq \"rodrioliveira.com\"",
@@ -68,7 +76,7 @@
   },
   "hsts": {
     "order": 9,
-    "expression": "http.host eq \"rodrioliveira.com\"",
+    "expression": "(http.host eq \"rodrioliveira.com\" and ssl)",
     "operation": "Set static",
     "header": "Strict-Transport-Security",
     "observed": "max-age=300",
