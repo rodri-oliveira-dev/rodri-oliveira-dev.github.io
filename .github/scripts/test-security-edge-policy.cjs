@@ -5,6 +5,7 @@ const path = require("node:path");
 
 const ROOT = path.resolve(__dirname, "../..");
 const POLICY = JSON.parse(fs.readFileSync(path.join(ROOT, ".github/security-edge-policy.json"), "utf8"));
+const { expression, rules } = require("./print-security-edge-rules.cjs");
 const HTML_ROOTS = ["index.html", "offline.html", "pt-br/index.html"];
 const META = /<meta http-equiv="Content-Security-Policy" content="([^"]+)"/;
 const RESUME_ADDITIONS = {
@@ -70,7 +71,19 @@ function validate(policy) {
     enabled: false
   });
   assert.equal(policy.cacheMode, "standard-respect-existing");
-  assert.equal(policy.hsts, "deferred-post-stabilization");
+  assert.deepEqual(policy.permissionsPolicyRule, {
+    order: 8, expression: 'http.host eq "rodrioliveira.com"', operation: "Set static",
+    header: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()",
+    reportedActive: true
+  });
+  assert.deepEqual(policy.referrerPolicyProposal, { value: "same-origin", approved: false });
+  assert.deepEqual(policy.hsts, {
+    order: 9, expression: 'http.host eq "rodrioliveira.com"', operation: "Set static",
+    header: "Strict-Transport-Security", observed: "max-age=300", reportedActive: true,
+    nativeEnabled: false, includeSubDomains: false,
+    preload: false, promotionSeconds: [300, 3600, 86400, 604800, 2592000, 31536000],
+    promotionApproved: false
+  });
   assert.ok(!Object.keys(policy.baselineRule.headers).some((key) =>
     /^(strict-transport-security|access-control-allow-origin|content-security-policy)$/i.test(key)));
   const routes = new Set();
@@ -131,15 +144,37 @@ test("candidate CORS removal is limited to reviewed HTML routes", () => {
   }
 });
 
+test("five exact Cloudflare expressions and report/enforcement values derive from policy", () => {
+  const generated = rules();
+  assert.equal(generated.length, 5);
+  for (const rule of generated) {
+    const group = POLICY.htmlClasses[rule.name.slice(4)];
+    assert.equal(rule.expression, expression(POLICY.targetHost, group.paths));
+    assert.equal(rule.enforcementValue, group.reportOnlyCsp);
+    assert.ok(!rule.reportOnlyValue.includes("upgrade-insecure-requests"));
+    assert.equal(rule.reportOnlyValue, group.reportOnlyCsp.replace(/; upgrade-insecure-requests(?=;|$)/, ""));
+    assert.match(rule.enforcementValue, /frame-ancestors 'none'/);
+  }
+  assert.equal(POLICY.htmlClasses.institutionalWithAzure.reportOnlyCsp.includes("connect-src 'self'"), false,
+    "local image probe is governed by img-src; keep connect-src narrow until a fetch violation is reproduced");
+  assert.equal(POLICY.htmlClasses.institutional.reportOnlyCsp.includes("connect-src 'none'"), true);
+  const corsPaths = Object.values(POLICY.htmlClasses).flatMap((group) => group.paths);
+  assert.equal(corsPaths.length, 30);
+  assert.ok(!expression(POLICY.targetHost, corsPaths).includes("index.html"));
+});
+
 test("invalid origins, widened CSP and stale coverage fail closed", () => {
   for (const mutation of [
     (copy) => { copy.targetHost = "www.rodrioliveira.com"; },
     (copy) => { copy.enabled = true; },
     (copy) => { copy.baselineRule.expression = 'http.host contains "rodrioliveira.com"'; },
+    (copy) => { copy.permissionsPolicyRule.value = "camera=()"; },
     (copy) => { copy.htmlClasses.offline.order = 2; },
     (copy) => { copy.corsHtmlRule.enabled = true; },
     (copy) => { copy.corsHtmlRule.match = "all-paths"; },
     (copy) => { copy.baselineRule.headers["Strict-Transport-Security"] = "max-age=31536000"; },
+    (copy) => { copy.hsts.promotionApproved = true; },
+    (copy) => { copy.referrerPolicyProposal.approved = true; },
     (copy) => { copy.htmlClasses.resume.reportOnlyCsp += "; script-src 'unsafe-inline'"; },
     (copy) => { copy.htmlClasses.resume.reportOnlyCsp += "; script-src 'self'"; },
     (copy) => { copy.htmlClasses.institutional.reportOnlyCsp += "; SCRIPT-SRC 'self'"; },

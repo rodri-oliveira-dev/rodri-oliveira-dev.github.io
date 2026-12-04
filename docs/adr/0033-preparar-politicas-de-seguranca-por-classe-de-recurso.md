@@ -26,3 +26,7 @@ Alternativas consideradas:
 ## Consequences
 
 A política e os testes deixam a proposta revisável, sem afirmar que os controles já protegem a origem publicada. A Cloudflare Free possui limite de regras e não oferece regex para Transform Rules; a expressão final, ordem e quota da conta precisam ser validadas no painel antes da ativação. A origem GitHub Pages direta continuará com cabeçalhos próprios. Alertas dependentes da borda só poderão receber disposição definitiva depois de testes reais, DAST estrito e aprovação humana. Esta ADR permanece Proposed até aceite arquitetural explícito.
+
+## Revisão operacional — 04/12/2026
+
+Após o cutover do PR #309, o proprietário informou a ativação dos cabeçalhos básicos, de `Permissions-Policy: camera=(), microphone=(), geolocation=()` e de HSTS gradual `max-age=300`, sem `includeSubDomains` nem preload. Uma amostra pública confirma esses valores nas rotas verificadas, mas não substitui inspeção das regras no painel. A política versionada registra os valores e o gerador de expressões exatas das cinco classes. A regra `cors-html` e o enforcement CSP continuam sem ativação comprovada. O candidato `same-origin` para Referrer-Policy e qualquer promoção de HSTS exigem aprovação separada. Nenhuma mudança de status da ADR decorre desta revisão.

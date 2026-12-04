@@ -46,7 +46,7 @@ Cada linha corresponde a uma entrada sanitizada do run. `M`, `L` e `I` são as g
 | Z16 | F | 10020 | M | `/en/` | dependente de infraestrutura |
 | Z17 | F | 10020 | M | `/es/` | dependente de infraestrutura |
 | Z18 | F | 10020 | M | `/es/curriculo/` | dependente de infraestrutura |
-| Z19 | T | 10106 | M | rota sintética omitida | harness isolado; aprovação pendente |
+| Z19 | T | 10106 | M | `/api/subscriptions` | harness isolado; aprovação pendente |
 | Z20 | F | 10035 | L | `/` | dependente de infraestrutura |
 | Z21 | F | 10035 | L | `/curriculo/` | dependente de infraestrutura |
 | Z22 | F | 10035 | L | `/en/` | dependente de infraestrutura |
