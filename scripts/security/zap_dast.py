@@ -55,7 +55,7 @@ def frontend_origin(role: str = "canonical") -> str:
         config = load_domain_config()
     except ValueError as error:
         raise DastError("Versioned site-domain contract invalid") from error
-    origin = config[DOMAIN_ROLES[role]]
+    origin = config.get(DOMAIN_ROLES[role])
     if origin not in {"https://rodri-oliveira-dev.github.io", "https://rodrioliveira.com"}:
         raise DastError("Frontend origin outside the DAST host allowlist")
     return origin
@@ -264,11 +264,13 @@ def verify_active_history(observed: list[dict]) -> None:
         raise DastError("Active ZAP did not reach a successful synthetic registration")
 
 
-def plan_text(origin: str, active: bool) -> str:
+def plan_text(origin: str, active: bool, *, site_origin: str | None = None) -> str:
     # Paths and contexts are fixed by target. No user-provided URL reaches a plan.
     if active:
         if origin != "http://dast-stack":
             raise DastError("Active ZAP target must be the isolated Functions host")
+        if site_origin != frontend_origin():
+            raise DastError("Active ZAP Origin differs from the canonical contract")
         from active_probe import AUTH, KEY
         seed = json.dumps({"endpoint": "https://fcm.googleapis.com/fcm/send/dast-zap-seed",
                            "keys": {"p256Dh": KEY, "auth": AUTH}, "locale": "pt-BR",
@@ -287,7 +289,7 @@ def plan_text(origin: str, active: bool) -> str:
         method: POST
         headers:
           - 'Content-Type: application/json'
-          - 'Origin: {FRONTEND_ORIGIN}'
+          - 'Origin: {site_origin}'
         data: '{seed}'
   - type: activeScan
     parameters:
@@ -702,6 +704,7 @@ def active(out: pathlib.Path, sha: str, strict: bool) -> int:
                                             "dast-zap-active-" + suffix)
     containers = [stack_name, functions_name, zap_name]
     try:
+        origin = frontend_origin()
         with DockerWork("portfolio-zap-active-", containers, network) as work:
             publish = work / "publish"
             source = ROOT / "backend/notifications-functions/tests/Notifications.DastHost/Notifications.DastHost.csproj"
@@ -727,11 +730,11 @@ def active(out: pathlib.Path, sha: str, strict: bool) -> int:
                 "Notifications__CosmosContainerName": "subscriptions",
                 "Notifications__SubscriptionRecoveryEpoch": "dast-synthetic",
                 "Notifications__KeyVaultUri": "https://localhost.invalid/",
-                "Notifications__VapidSubject": FRONTEND_ORIGIN + "/",
+                "Notifications__VapidSubject": origin + "/",
                 "Notifications__VapidPublicKeySecretName": "dast-public",
                 "Notifications__VapidPrivateKeySecretName": "dast-private",
                 "Notifications__PublicLaunchEnabled": "true",
-                "Notifications__AllowedOriginsJson": json.dumps([FRONTEND_ORIGIN]),
+                "Notifications__AllowedOriginsJson": json.dumps([origin]),
                 "Notifications__MaximumRequestBodyBytes": "8192",
                 "Notifications__MaximumConcurrentRequestsPerInstance": "2",
                 "Notifications__ManualTestEnabled": "false",
@@ -756,6 +759,7 @@ def active(out: pathlib.Path, sha: str, strict: bool) -> int:
             probe_mount = f"type=bind,source={probe_script.parent},target=/zap/wrk,readonly"
             for _ in range(60):
                 result = run(["docker", "run", "--rm", "--network", network, *zap_user_args(), "--mount", probe_mount,
+                              "--env", f"DAST_PROBE_ORIGIN={origin}", "--env", f"DAST_ALLOWED_ORIGIN={origin}",
                               ZAP, "python3", "/zap/wrk/active_probe.py"], timeout=35, check=False)
                 if result.returncode == 0:
                     probe = json.loads(result.stdout)
@@ -766,7 +770,7 @@ def active(out: pathlib.Path, sha: str, strict: bool) -> int:
                 time.sleep(2)
             else:
                 raise DastError("Ephemeral Functions host did not pass isolated business-route preflight")
-            (work / "plan.yaml").write_text(plan_text("http://dast-stack", True), encoding="utf-8")
+            (work / "plan.yaml").write_text(plan_text("http://dast-stack", True, site_origin=origin), encoding="utf-8")
             shutil.copyfile(pathlib.Path(__file__).with_name("zap_history.py"), work / "zap_history.py")
             run(["docker", "run", "-d", "--name", zap_name, "--network", network, *zap_user_args(),
                  "--mount", f"type=bind,source={work},target=/zap/wrk", ZAP,

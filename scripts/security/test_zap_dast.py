@@ -187,6 +187,10 @@ class InventoryTests(unittest.TestCase):
             dast.validate_request("backend", {"method": "POST", "url": dast.backend_origin() + "/api/subscriptions", "headers": {}}, 0, dast.backend_origin())
         with self.assertRaises(dast.DastError):
             dast.plan_text(dast.backend_origin(), True)
+        with self.assertRaises(dast.DastError):
+            dast.plan_text("http://dast-stack", True)
+        with self.assertRaises(dast.DastError):
+            dast.plan_text("http://dast-stack", True, site_origin="https://unauthorized.invalid")
 
     def test_active_history_requires_business_success(self):
         observed = [{"method": "GET", "path": "/api/health", "status": 200}] * 4
