@@ -1,4 +1,6 @@
 using System.Text.RegularExpressions;
+using Microsoft.Extensions.Options;
+using Notifications.Functions.Configuration;
 using Notifications.Functions.Push;
 
 namespace Notifications.Functions.Publications;
@@ -70,17 +72,20 @@ internal sealed partial class PublicationCampaignCoordinator : IPublicationCampa
     private readonly INotificationEligibilityPolicy _eligibility;
     private readonly IPublicationBaselineStore _baselineStore;
     private readonly ICampaignRepository _campaigns;
+    private readonly string _portfolioOrigin;
 
     public PublicationCampaignCoordinator(
         IArticleCatalogReader catalogReader,
         INotificationEligibilityPolicy eligibility,
         IPublicationBaselineStore baselineStore,
-        ICampaignRepository campaigns)
+        ICampaignRepository campaigns,
+        IOptions<PublicApiOptions> publicApiOptions)
     {
         _catalogReader = catalogReader;
         _eligibility = eligibility;
         _baselineStore = baselineStore;
         _campaigns = campaigns;
+        _portfolioOrigin = publicApiOptions.Value.GetAllowedOrigins()[0];
     }
 
     public async Task<PublicationProcessingResult> ProcessAsync(
@@ -138,7 +143,8 @@ internal sealed partial class PublicationCampaignCoordinator : IPublicationCampa
                         article,
                         revision.Sha,
                         revision.Sequence,
-                        revision.PublishedAtUtc),
+                        revision.PublishedAtUtc,
+                        _portfolioOrigin),
                     cancellationToken);
                 if (created.Status == CampaignWriteStatus.Duplicate)
                 {

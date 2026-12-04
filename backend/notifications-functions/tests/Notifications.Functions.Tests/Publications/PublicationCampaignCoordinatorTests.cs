@@ -57,6 +57,7 @@ public sealed class PublicationCampaignCoordinatorTests
         Assert.Equal(1, result.EligibleCampaigns);
         var campaign = Assert.Single(context.CampaignStore.Campaigns);
         Assert.Equal("pt-BR", campaign.Locale);
+        Assert.Equal("https://rodrioliveira.com/", campaign.Url);
         Assert.Equal("LinkedIn", campaign.Origin);
         Assert.Equal(new string('2', 40), campaign.PublicationSha);
     }
@@ -164,7 +165,11 @@ public sealed class PublicationCampaignCoordinatorTests
             new JsonArticleCatalogReader(),
             new PtBrNotificationEligibilityPolicy(),
             baseline,
-            campaigns);
+            campaigns,
+            Microsoft.Extensions.Options.Options.Create(new Notifications.Functions.Configuration.PublicApiOptions
+            {
+                AllowedOriginsJson = "[\"https://rodrioliveira.com\"]",
+            }));
 
     private static PublishedRevision Revision(long sequence, PublicationCatalogSnapshot snapshot) => new(
         new string((char)('0' + sequence), 40),

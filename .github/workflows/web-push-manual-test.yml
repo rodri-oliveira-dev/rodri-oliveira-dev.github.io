@@ -16,7 +16,7 @@ on:
       url:
         description: URL HTTPS permitida no portfólio
         required: true
-        default: https://rodri-oliveira-dev.github.io/
+        default: https://rodrioliveira.com/
         type: string
       confirmation:
         description: Digite SEND-TEST-PUSH

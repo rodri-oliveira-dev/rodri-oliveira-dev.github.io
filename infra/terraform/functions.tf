@@ -85,7 +85,7 @@ locals {
     Notifications__SubscriptionRecoveryEpoch            = var.subscription_recovery_epoch
     Notifications__KeyVaultUri                          = azurerm_key_vault.vapid.vault_uri
     Notifications__DeploymentEnvironment                = var.environment
-    Notifications__VapidSubject                         = "https://rodri-oliveira-dev.github.io/"
+    Notifications__VapidSubject                         = "${lower(var.site_public_origin)}/"
     Notifications__VapidPublicKeySecretName             = "vapid-public-key"
     Notifications__VapidPrivateKeySecretName            = "vapid-private-key"
     Notifications__PublicLaunchEnabled                  = tostring(var.enable_public_web_push)

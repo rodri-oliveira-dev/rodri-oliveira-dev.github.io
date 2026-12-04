@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Authorize the exceptional IndexNow suppression for the legacy checkpoint."""
+"""Validate that the protected release submits the canonical IndexNow payload."""
 
 from __future__ import annotations
 
@@ -12,21 +12,14 @@ from pathlib import Path
 from site_domain import load_domain_config
 
 SHA = re.compile(r"[0-9a-f]{40}")
-LEGACY = "https://rodri-oliveira-dev.github.io"
-TARGET = "https://rodrioliveira.com"
-MODES = {"submit", "skip-preparatory"}
+MODES = {"submit"}
 
 
 def authorize(mode: str, revision: str, *, event: str, ref: str, head: str, config: dict) -> str:
     if mode not in MODES or not SHA.fullmatch(revision) or head != revision:
         raise ValueError("Invalid IndexNow release context")
-    if mode == "skip-preparatory":
-        if (event != "workflow_dispatch" or ref != "refs/heads/main"
-                or config.get("canonicalOrigin") != LEGACY
-                or config.get("legacyOrigin") != LEGACY
-                or config.get("hostingOrigin") != LEGACY
-                or config.get("migrationTargetOrigin") != TARGET):
-            raise ValueError("IndexNow suppression is limited to the authorized legacy checkpoint")
+    if config.get("canonicalOrigin") != "https://rodrioliveira.com":
+        raise ValueError("IndexNow submission requires the canonical domain")
     return mode
 
 

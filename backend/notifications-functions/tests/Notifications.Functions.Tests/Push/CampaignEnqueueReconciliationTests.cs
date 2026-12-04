@@ -109,7 +109,7 @@ public sealed class CampaignEnqueueReconciliationTests
         foreach (var article in articles)
         {
             await repository.CreateAsync(
-                CampaignDefinition.FromArticle(article, new string('a', 40), 42, Now),
+                CampaignDefinition.FromArticle(article, new string('a', 40), 42, Now, "https://rodrioliveira.com"),
                 CancellationToken.None);
         }
 
@@ -184,7 +184,7 @@ public sealed class CampaignEnqueueReconciliationTests
             url,
             $"Artigo {slug}",
             "Descrição");
-        return CampaignDefinition.FromArticle(article, new string('a', 40), 1, Now);
+        return CampaignDefinition.FromArticle(article, new string('a', 40), 1, Now, "https://rodrioliveira.com");
     }
 
     private sealed class ReplayPublicationCoordinator(

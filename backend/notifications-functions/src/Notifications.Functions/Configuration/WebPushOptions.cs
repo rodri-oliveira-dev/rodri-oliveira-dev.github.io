@@ -10,7 +10,7 @@ public sealed class WebPushOptions : IValidatableObject
     public Uri? KeyVaultUri { get; init; }
 
     [Required]
-    public string VapidSubject { get; init; } = "https://rodri-oliveira-dev.github.io/";
+    public string VapidSubject { get; init; } = "https://rodrioliveira.com/";
 
     [Required]
     public string VapidPublicKeySecretName { get; init; } = "vapid-public-key";

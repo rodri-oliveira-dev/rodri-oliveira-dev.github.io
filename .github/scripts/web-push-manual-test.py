@@ -13,6 +13,8 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+from site_domain import load_domain_config
+
 
 def required(name: str) -> str:
     value = os.environ.get(name, "")
@@ -29,9 +31,13 @@ def validate_public_inputs() -> None:
     title, body, target = required("TITLE"), required("BODY"), required("TARGET_URL")
     if not 1 <= len(title) <= 80 or not 1 <= len(body) <= 160:
         raise ValueError("Title or body exceeds the contract limit.")
-    parsed = urllib.parse.urlparse(target)
+    parsed = urllib.parse.urlsplit(target)
+    domain = load_domain_config()
+    allowed_origins = {domain["canonicalOrigin"], domain["legacyOrigin"]}
     allowed_path = parsed.path == "/" or re.fullmatch(r"/case-studies/[a-z0-9]+(?:-[a-z0-9]+)*/", parsed.path)
-    if len(target) > 512 or parsed.scheme != "https" or parsed.hostname != "rodri-oliveira-dev.github.io" or parsed.port or parsed.query or parsed.fragment or not allowed_path:
+    if (len(target) > 512 or parsed.scheme != "https" or
+            f"{parsed.scheme}://{parsed.netloc}" not in allowed_origins or
+            parsed.query or parsed.fragment or not allowed_path):
         raise ValueError("URL is outside the published-site allowlist.")
 
 

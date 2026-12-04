@@ -1,9 +1,10 @@
+const CANONICAL_SITE_ORIGIN = "https://rodrioliveira.com";
 const LEGACY_SITE_ORIGIN = "https://rodri-oliveira-dev.github.io";
-const MIGRATION_SITE_ORIGIN = "https://rodrioliveira.com";
 
 export const privacyNoticeUrlForOrigin = (origin) =>
-  (origin === LEGACY_SITE_ORIGIN || origin === MIGRATION_SITE_ORIGIN
-    ? origin : LEGACY_SITE_ORIGIN) + "/privacidade-web-push/";
+  origin === CANONICAL_SITE_ORIGIN || origin === LEGACY_SITE_ORIGIN
+    ? origin + "/privacidade-web-push/"
+    : null;
 
 export const WEB_PUSH_CONFIG = Object.freeze({
   enabled: false,

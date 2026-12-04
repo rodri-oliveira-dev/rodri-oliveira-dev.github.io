@@ -139,11 +139,7 @@ jobs:
             echo "# IndexNow"
             echo
             echo "- **Modo:** \`${MODE}\`"
-            if [ "$MODE" = skip-preparatory ]; then
-              echo '- **POST realizado:** não; supressão preparatória autorizada.'
-            else
-              echo "- **URLs submetidas:** ${URL_COUNT:-0}"
-              echo "- **Host:** \`${SITE_HOST}\`"
-              echo "- **Endpoint:** \`https://api.indexnow.org/indexnow\`"
-            fi
+            echo "- **URLs submetidas:** ${URL_COUNT:-0}"
+            echo "- **Host:** \`${SITE_HOST}\`"
+            echo "- **Endpoint:** \`https://api.indexnow.org/indexnow\`"
           } >> "$GITHUB_STEP_SUMMARY"

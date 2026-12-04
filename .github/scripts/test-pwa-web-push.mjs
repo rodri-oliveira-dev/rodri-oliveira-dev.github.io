@@ -132,7 +132,7 @@ test("privacy notice follows only the reviewed site origins", () => {
   assert.equal(privacyNoticeUrlForOrigin(domain.legacyOrigin), domain.legacyOrigin + "/privacidade-web-push/");
   assert.equal(privacyNoticeUrlForOrigin(domain.migrationTargetOrigin), domain.migrationTargetOrigin + "/privacidade-web-push/");
   for (const value of ["https://www.rodrioliveira.com", "https://rodrioliveira.com.evil.test", "http://rodrioliveira.com"]) {
-    assert.equal(privacyNoticeUrlForOrigin(value), domain.legacyOrigin + "/privacidade-web-push/");
+    assert.equal(privacyNoticeUrlForOrigin(value), null);
   }
 });
 

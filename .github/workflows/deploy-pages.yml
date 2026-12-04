@@ -19,11 +19,11 @@ on:
         type: choice
         options: [dry-run, enqueue]
       indexnow_mode:
-        description: IndexNow submission; exceptional suppression requires the legacy checkpoint
+        description: Submit canonical URLs to IndexNow after the protected release
         required: false
         default: submit
         type: choice
-        options: [submit, skip-preparatory]
+        options: [submit]
       validation_only:
         description: Run CI for an automation merge without starting a release
         required: false

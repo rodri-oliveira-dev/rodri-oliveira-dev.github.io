@@ -25,3 +25,7 @@ Uma alteração de configuração CORS no filho existente e do app setting da Fu
 Durante a transição de #202, as duas origens somente serão autorizadas por alteração explícita do Environment. Permissões Web Push, inscrições, armazenamento local e Service Workers pertencem à origem do navegador; nenhuma transferência de inscrições ou capacidades é presumida. O VAPID Subject é uma identidade de contato do remetente e não a allowlist CORS; permanece no domínio atual nesta entrega, sem rotação de chaves. DNS, canonical, CSP, PWA e URLs de notificação são decisões posteriores da #202.
 
 Esta proposta não altera o status das ADRs 0009, 0012, 0016 ou 0020 e não autoriza apply ou deploy.
+
+## Revisão da consolidação operacional — 04/12/2026
+
+O alvo passa a ser origem primária `https://rodrioliveira.com` sem origens adicionais. A allowlist dual efetiva permanece até homologação e aprovação do Plan; os validadores Terraform e runtime ainda aceitam os dois hosts exatos para rollback e compatibilidade, sem fallback automático. A origem principal também determina o destino das novas campanhas e o VAPID Subject de contato. A troca esperada é in-place em CORS nativo e app settings, sujeita a inspeção do plano binário. Esta revisão não altera o status Proposed nem autoriza Apply.

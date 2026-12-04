@@ -22,7 +22,7 @@ class ManualWebPushWorkflowTests(unittest.TestCase):
             "WEB_PUSH_MANUAL_TEST_ENABLED": "true",
             "TITLE": "Teste de notificação",
             "BODY": "Validando o Web Push do meu portfólio.",
-            "TARGET_URL": "https://rodri-oliveira-dev.github.io/",
+            "TARGET_URL": "https://rodrioliveira.com/",
             "WEB_PUSH_TEST_SUBSCRIPTION_ID": "sub_" + "A" * 43,
             "WEB_PUSH_MANUAL_TEST_API_URL": "https://function.azurewebsites.net",
             "WEB_PUSH_MANUAL_TEST_AUDIENCE": "22222222-2222-2222-2222-222222222222",
@@ -47,7 +47,7 @@ class ManualWebPushWorkflowTests(unittest.TestCase):
             "CONFIRMATION": "SEND-TEST-PUSH",
             "TITLE": "Teste",
             "BODY": "Validando.",
-            "TARGET_URL": "https://rodri-oliveira-dev.github.io/",
+            "TARGET_URL": "https://rodrioliveira.com/",
         }
         with patch.dict(os.environ, values, clear=True):
             MODULE.validate_public_inputs()
@@ -59,9 +59,16 @@ class ManualWebPushWorkflowTests(unittest.TestCase):
                 MODULE.validate()
 
     def test_rejects_destination_outside_the_allowlist(self):
-        with patch.dict(os.environ, self.environment() | {"TARGET_URL": "https://example.com/"}, clear=True):
-            with self.assertRaises(ValueError):
-                MODULE.validate()
+        for target in ("https://example.com/", "https://rodrioliveira.com.evil.test/",
+                       "https://user@rodrioliveira.com/", "https://rodrioliveira.com:443/",
+                       "https://rodrioliveira.com/case-studies/../admin/"):
+            with self.subTest(target=target), patch.dict(os.environ, self.environment() | {"TARGET_URL": target}, clear=True):
+                with self.assertRaises(ValueError):
+                    MODULE.validate()
+
+    def test_legacy_destination_remains_an_explicit_compatibility_target(self):
+        with patch.dict(os.environ, self.environment() | {"TARGET_URL": "https://rodri-oliveira-dev.github.io/"}, clear=True):
+            MODULE.validate()
 
     def test_server_error_is_reported_as_uncertain_instead_of_rejected(self):
         with tempfile.TemporaryDirectory() as temporary:
