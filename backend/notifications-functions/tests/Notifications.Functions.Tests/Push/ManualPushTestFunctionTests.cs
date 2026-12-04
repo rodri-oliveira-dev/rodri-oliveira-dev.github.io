@@ -40,6 +40,20 @@ public sealed class ManualPushTestFunctionTests
     }
 
     [Fact]
+    public async Task Create_AcceptsTheExplicitLegacyCompatibilityTarget()
+    {
+        var service = new FakeService();
+        var function = new ManualPushTestFunction(service, new FixedIdentity(true), NullLogger<ManualPushTestFunction>.Instance);
+        var request = Request(ValidJson.Replace("https://rodrioliveira.com/", "https://rodri-oliveira-dev.github.io/", StringComparison.Ordinal));
+        request.Headers["X-Idempotency-Key"] = "gh-12345678-1";
+
+        var result = Assert.IsType<ObjectResult>(await function.CreateAsync(request));
+
+        Assert.Equal(202, result.StatusCode);
+        Assert.Equal(1, service.Calls);
+    }
+
+    [Fact]
     public async Task Create_RejectsUnknownFieldsBeforeCallingTheService()
     {
         var service = new FakeService();
@@ -72,7 +86,7 @@ public sealed class ManualPushTestFunctionTests
     }
 
     private const string ValidJson = """
-        {"title":"Teste de notificação","body":"Validando o Web Push do meu portfólio.","url":"https://rodri-oliveira-dev.github.io/","subscriptionId":"sub_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"}
+        {"title":"Teste de notificação","body":"Validando o Web Push do meu portfólio.","url":"https://rodrioliveira.com/","subscriptionId":"sub_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"}
         """;
 
     private static HttpRequest Request(string json)

@@ -249,7 +249,7 @@ public sealed class CampaignProcessorTests
             "generation-test", created, created, "etag-test");
     }
 
-    private sealed class FakeCampaignCatalog(string url = "https://rodri-oliveira-dev.github.io/case-studies/adr-guard/") : ICampaignCatalog
+    private sealed class FakeCampaignCatalog(string url = "https://rodrioliveira.com/case-studies/adr-guard/") : ICampaignCatalog
     {
         public bool TryGet(string campaignId, out CampaignDefinition? campaign)
         {
