@@ -1771,6 +1771,15 @@ h1 {
 
 /* Personal portfolio homepage */
 
+.hero {
+  min-height: 0;
+  padding-block: 76px 68px;
+}
+
+.hero-grid {
+  gap: 52px;
+}
+
 .hero-content {
   max-width: 780px;
 }
@@ -1790,7 +1799,7 @@ h1 {
 }
 
 .hero-role {
-  margin-bottom: 28px;
+  margin-bottom: 20px;
   color: var(--accent);
   font-size: clamp(18px, 2vw, 24px);
   font-weight: 700;
@@ -1803,21 +1812,46 @@ h1 {
 }
 
 .hero-content .hero-positioning {
-  margin-bottom: 14px;
+  margin-bottom: 22px;
   color: var(--text);
   font-size: clamp(18px, 2vw, 21px);
 }
 
 .hero-content .hero-bridge {
-  margin-bottom: 26px;
+  margin-bottom: 20px;
   font-size: 16px;
+}
+
+.hero-content .hero-actions {
+  margin-bottom: 24px;
+}
+
+.hero-contact-link {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.hero-contact-link a {
+  color: var(--accent);
+  text-underline-offset: .24em;
+}
+
+.hero-content > .mobile-contact-action {
+  width: max-content;
+  margin-top: 8px;
+  padding: 0;
+  border: 0;
+  color: var(--muted);
+  background: none;
+  font-weight: 600;
 }
 
 .hero-focus {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 0;
-  margin: 0 0 30px;
+  margin: 0 0 18px;
   padding: 0;
   border-block: 1px solid var(--line);
   list-style: none;

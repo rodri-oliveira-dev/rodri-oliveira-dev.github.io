@@ -103,21 +103,72 @@
         <div class="hero-content">
           <p class="hero-kicker">Senior Software Architect · 20+ years in software engineering</p>
           <h1>Rodrigo de Oliveira</h1>
-          <p class="hero-role">From software engineering to architecture decisions.</p>
+          <p class="hero-role">Senior Software Architect · .NET and distributed systems</p>
           <p class="hero-copy hero-positioning">I've worked in software development for more than 20 years, mostly with .NET. Today I focus on solution architecture for credit and lending systems.</p>
+          <div class="hero-actions">
+            <a class="button primary" href="#projects">View open-source projects</a>
+            <a class="button secondary" href="/en/resume/">View resume</a>
+          </div>
           <p class="hero-copy hero-bridge">My experience spans legacy modernization, integrations, and distributed systems on AWS and Google Cloud. I like working through options with engineering teams and seeing how decisions hold up in production.</p>
           <ul class="hero-focus" aria-label="Areas of expertise">
             <li><strong>Modernization</strong><span>Evolving legacy systems and enterprise platforms</span></li>
             <li><strong>Architecture</strong><span>Integrations, distributed systems, and cloud</span></li>
             <li><strong>Engineering</strong><span>Standards, technical assessments, and governance</span></li>
           </ul>
-          <div class="hero-actions">
-            <a class="button primary" href="#projects">View open-source projects</a>
-            <a class="button secondary" href="mailto:rodrigodotnet@outlook.com">Get in touch ↗</a>
-            <a class="button secondary mobile-contact-action" href="/assets/contact/rodrigo-de-oliveira-en-us.vcf" download>Save contact ↓</a>
-          </div>
+          <p class="hero-contact-link"><a href="#contact">How to get in touch <span aria-hidden="true">↗</span></a></p>
+          <a class="button secondary mobile-contact-action" href="/assets/contact/rodrigo-de-oliveira-en-us.vcf" download>Save contact ↓</a>
         </div>
         <img class="hero-artwork" src="/assets/brand/ro-architect-brand.webp" alt="" width="720" height="720" fetchpriority="high">
+      </div>
+    </section>
+
+    <section class="section projects-section" id="projects">
+      <div class="container">
+        <div class="section-heading">
+          <p class="eyebrow">Open source</p>
+          <h2>Open-source projects</h2>
+          <p>Three projects focused on architectural decisions, long-term software maintenance, and reliable delivery.</p>
+        </div>
+        <div class="project-grid selected-projects">
+          <article class="project-card">
+            <h3>ADR Guard</h3>
+            <p>A tool for creating, validating, and organizing Architecture Decision Records (ADRs). It includes a CLI, GitHub Actions integration, and a VS Code extension.</p>
+            <div class="tags"><span>.NET</span><span>GitHub Actions</span><span>VS Code</span></div>
+            <div class="project-links"><a href="https://github.com/rodri-oliveira-dev/adr-guard" target="_blank" rel="noreferrer">Repository ↗</a><a href="/en/case-studies/adr-guard/">Case study →</a></div>
+          </article>
+          <article class="project-card">
+            <h3>Dapper.<wbr>FluentMap</h3>
+            <p>A fluent mapping library for Dapper, originally created by Henk Mollema. I now maintain the project, focusing on compatibility, testing, and versioning.</p>
+            <div class="tags"><span>.NET</span><span>Dapper</span><span>NuGet</span></div>
+            <div class="project-links"><a href="https://github.com/rodri-oliveira-dev/Dapper-FluentMap" target="_blank" rel="noreferrer">Repository ↗</a><a href="/en/case-studies/dapper-fluentmap/">Case study →</a></div>
+          </article>
+          <article class="project-card">
+            <h3>Reliable<wbr>Webhooks</h3>
+            <p>A .NET library for reliable webhook delivery with retry policies, bounded concurrency, leases, HMAC signing, and observability. Designed for at-least-once delivery and extensible persistence.</p>
+            <div class="tags"><span>.NET</span><span>Webhooks</span><span>Resilience</span></div>
+            <div class="project-links"><a href="https://github.com/rodri-oliveira-dev/ReliableWebhooks" target="_blank" rel="noreferrer">Repository ↗</a><a href="/en/case-studies/reliable-webhooks/">Case study →</a></div>
+          </article>
+        </div>
+        <div class="supporting-projects-heading">
+          <p class="eyebrow">Technical exploration</p>
+          <h3>Architecture labs and tools</h3>
+          <p>Hands-on projects exploring operational reliability, observability, and developer workflow automation.</p>
+        </div>
+        <div class="project-grid supporting-projects">
+          <article class="project-card">
+            <h3>Repo Control Center</h3>
+            <p>An Angular dashboard for monitoring my GitHub repositories, bringing together information about pipelines, security, releases, activity, and technology versions.</p>
+            <div class="tags"><span>Angular</span><span>TypeScript</span><span>GitHub API</span></div>
+            <div class="project-links"><a href="https://github.com/rodri-oliveira-dev/repo-status-dashboard" target="_blank" rel="noreferrer">Repository ↗</a><a href="/en/case-studies/repo-control-center/">Case study →</a></div>
+          </article>
+          <article class="project-card">
+            <h3>dotnet-<wbr>observability-<wbr>lab</h3>
+            <p>A .NET lab for exploring asynchronous processing, messaging, idempotency, observability, and failure recovery using patterns such as Outbox and Inbox.</p>
+            <div class="tags"><span>.NET</span><span>RabbitMQ</span><span>OpenTelemetry</span></div>
+            <div class="project-links"><a href="https://github.com/rodri-oliveira-dev/dotnet-observability-lab" target="_blank" rel="noreferrer">Repository ↗</a><a href="/en/case-studies/dotnet-observability-lab/">Case study →</a></div>
+          </article>
+        </div>
+        <p class="section-action"><a class="text-link" href="https://github.com/rodri-oliveira-dev?tab=repositories" target="_blank" rel="noreferrer">View all repositories on GitHub ↗</a></p>
       </div>
     </section>
 
@@ -229,56 +280,6 @@
             <li><strong>Novo Nordisk</strong><p>I developed and maintained management support systems, expanding my exposure to different corporate environments.</p></li>
           </ul>
         </section>
-      </div>
-    </section>
-
-    <section class="section projects-section" id="projects">
-      <div class="container">
-        <div class="section-heading">
-          <p class="eyebrow">Open source</p>
-          <h2>Open-source projects</h2>
-          <p>Three projects focused on architectural decisions, long-term software maintenance, and reliable delivery.</p>
-        </div>
-        <div class="project-grid selected-projects">
-          <article class="project-card">
-            <h3>ADR Guard</h3>
-            <p>A tool for creating, validating, and organizing Architecture Decision Records (ADRs). It includes a CLI, GitHub Actions integration, and a VS Code extension.</p>
-            <div class="tags"><span>.NET</span><span>GitHub Actions</span><span>VS Code</span></div>
-            <div class="project-links"><a href="https://github.com/rodri-oliveira-dev/adr-guard" target="_blank" rel="noreferrer">Repository ↗</a><a href="/en/case-studies/adr-guard/">Case study →</a></div>
-          </article>
-          <article class="project-card">
-            <h3>Dapper.<wbr>FluentMap</h3>
-            <p>A fluent mapping library for Dapper, originally created by Henk Mollema. I now maintain the project, focusing on compatibility, testing, and versioning.</p>
-            <div class="tags"><span>.NET</span><span>Dapper</span><span>NuGet</span></div>
-            <div class="project-links"><a href="https://github.com/rodri-oliveira-dev/Dapper-FluentMap" target="_blank" rel="noreferrer">Repository ↗</a><a href="/en/case-studies/dapper-fluentmap/">Case study →</a></div>
-          </article>
-          <article class="project-card">
-            <h3>Reliable<wbr>Webhooks</h3>
-            <p>A .NET library for reliable webhook delivery with retry policies, bounded concurrency, leases, HMAC signing, and observability. Designed for at-least-once delivery and extensible persistence.</p>
-            <div class="tags"><span>.NET</span><span>Webhooks</span><span>Resilience</span></div>
-            <div class="project-links"><a href="https://github.com/rodri-oliveira-dev/ReliableWebhooks" target="_blank" rel="noreferrer">Repository ↗</a><a href="/en/case-studies/reliable-webhooks/">Case study →</a></div>
-          </article>
-        </div>
-        <div class="supporting-projects-heading">
-          <p class="eyebrow">Technical exploration</p>
-          <h3>Architecture labs and tools</h3>
-          <p>Hands-on projects exploring operational reliability, observability, and developer workflow automation.</p>
-        </div>
-        <div class="project-grid supporting-projects">
-          <article class="project-card">
-            <h3>Repo Control Center</h3>
-            <p>An Angular dashboard for monitoring my GitHub repositories, bringing together information about pipelines, security, releases, activity, and technology versions.</p>
-            <div class="tags"><span>Angular</span><span>TypeScript</span><span>GitHub API</span></div>
-            <div class="project-links"><a href="https://github.com/rodri-oliveira-dev/repo-status-dashboard" target="_blank" rel="noreferrer">Repository ↗</a><a href="/en/case-studies/repo-control-center/">Case study →</a></div>
-          </article>
-          <article class="project-card">
-            <h3>dotnet-<wbr>observability-<wbr>lab</h3>
-            <p>A .NET lab for exploring asynchronous processing, messaging, idempotency, observability, and failure recovery using patterns such as Outbox and Inbox.</p>
-            <div class="tags"><span>.NET</span><span>RabbitMQ</span><span>OpenTelemetry</span></div>
-            <div class="project-links"><a href="https://github.com/rodri-oliveira-dev/dotnet-observability-lab" target="_blank" rel="noreferrer">Repository ↗</a><a href="/en/case-studies/dotnet-observability-lab/">Case study →</a></div>
-          </article>
-        </div>
-        <p class="section-action"><a class="text-link" href="https://github.com/rodri-oliveira-dev?tab=repositories" target="_blank" rel="noreferrer">View all repositories on GitHub ↗</a></p>
       </div>
     </section>
 
