@@ -210,8 +210,8 @@ for (const [index, variant] of variants.entries()) {
   const freelancer = home.match(/<section class="freelance-projects"[\s\S]*?<\/section>/)?.[0] ?? "";
   assert.ok(nav.includes(`href="${route}">${label}</a>`),
     `${variant.key} services link missing from desktop/mobile source nav`);
-  assert.equal((nav.match(/<a /g) ?? []).length, 8,
-    `${variant.key} expected seven section links and one notification action`);
+  assert.equal((nav.match(/<a /g) ?? []).length, 7,
+    `${variant.key} expected six priority links and one notification action`);
   assert.match(nav, /class="nav-notifications" href="\/notificacoes\/"/,
     `${variant.key} notification action missing from desktop/mobile source nav`);
   assert.ok(nav.includes(`<span>${variant.notificationLabel}</span>`),
