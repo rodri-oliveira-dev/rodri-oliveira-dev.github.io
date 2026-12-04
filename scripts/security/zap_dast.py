@@ -198,7 +198,8 @@ def verify_http_upgrade() -> dict:
     canonical = frontend_origin()
     if canonical != "https://rodrioliveira.com":
         raise DastError("HTTP upgrade requires the reviewed canonical origin")
-    source = "http://rodrioliveira.com/"
+    # Derive the one permitted HTTP entry point from the validated HTTPS host.
+    source = urllib.parse.urlunsplit(urllib.parse.urlsplit(canonical)._replace(scheme="http", path="/"))
     opener = urllib.request.build_opener(NoRedirect())
     try:
         response = opener.open(urllib.request.Request(source, method="GET", headers={
