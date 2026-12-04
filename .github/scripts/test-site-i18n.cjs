@@ -569,7 +569,8 @@ assert.deepEqual(jpegDimensions(contactPortrait), { width: 400, height: 400, bas
 for (const [home, suffix, title, route, noteWord, country] of contactLocales) {
   const name = "rodrigo-de-oliveira-" + suffix + ".vcf";
   const relative = "assets/contact/" + name;
-  assert.ok(read(home).includes('class="button secondary mobile-contact-action" href="/' + relative + '" download>'), home + " localized vCard CTA");
+  const contact = read(home).match(/<div class="contact-block"[\s\S]*?<\/div>/)?.[0] ?? "";
+  assert.ok(contact.includes('href="/' + relative + '" download>'), home + " localized contact vCard");
   const raw = fs.readFileSync(path.join(ROOT, relative));
   const card = new TextDecoder("utf-8", { fatal: true }).decode(raw);
   assert.ok(!raw.subarray(0, 3).equals(Buffer.from([0xef, 0xbb, 0xbf])), name + " no UTF-8 BOM");

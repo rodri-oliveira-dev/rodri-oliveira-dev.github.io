@@ -252,10 +252,6 @@ h1 {
   background: rgba(255,255,255,.025);
 }
 
-.mobile-contact-action {
-  display: none;
-}
-
 .signal-card {
   border: 1px solid var(--line);
   border-radius: var(--radius);
@@ -676,8 +672,6 @@ h1 {
 }
 
 @media (max-width: 640px) {
-  .mobile-contact-action { display: inline-flex; }
-
   .container { width: min(calc(100% - 28px), var(--max)); }
 
   .section { padding: 72px 0; }
@@ -1837,16 +1831,6 @@ h1 {
   text-underline-offset: .24em;
 }
 
-.hero-content > .mobile-contact-action {
-  width: max-content;
-  margin-top: 8px;
-  padding: 0;
-  border: 0;
-  color: var(--muted);
-  background: none;
-  font-weight: 600;
-}
-
 .hero-focus {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -1898,6 +1882,19 @@ h1 {
   border-top: 1px solid var(--line);
   border-bottom: 1px solid var(--line);
   background: var(--surface-soft);
+}
+
+.services-preview {
+  border-block: 1px solid var(--line);
+  background: var(--surface-soft);
+}
+
+.services-preview .section-heading {
+  margin-bottom: 24px;
+}
+
+.services-preview .section-action {
+  margin-top: 18px;
 }
 
 .career-timeline-frame {
@@ -2253,6 +2250,10 @@ h1 {
 .contact-block h3 {
   margin-bottom: 18px;
   font-size: 22px;
+}
+
+.contact-block > p {
+  color: var(--muted);
 }
 
 .contact-block .contact-links {

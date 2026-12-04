@@ -42,3 +42,23 @@ test("services retain local anchors and expose the localized resume", () => {
     }
   }
 });
+
+test("collaboration and contact give each audience a clear next step", () => {
+  for (const { home, services, resume, serviceRoute } of locales) {
+    const html = read(home);
+    const preview = html.match(/<section class="section services-preview"[\s\S]*?<\/section>/)?.[0];
+    const contact = html.match(/<div class="contact-block"[\s\S]*?<\/div>/)?.[0];
+    assert.ok(preview && contact, `${home}: collaboration and contact`);
+    assert.ok(hrefs(preview).includes(serviceRoute), `${home}: services discovery`);
+    assert.ok(hrefs(preview).includes("#contact"), `${home}: direct contact`);
+    assert.ok(contact.includes('class="contact-primary" href="mailto:'), `${home}: primary contact`);
+    assert.ok(hrefs(contact).includes(resume), `${home}: recruiter path`);
+    assert.ok(hrefs(contact).some((link) => link.endsWith(".vcf")), `${home}: vCard preserved`);
+    const servicesHtml = read(services);
+    assert.ok(servicesHtml.includes('class="button primary" href="mailto:'), `${services}: email action`);
+    assert.ok(servicesHtml.includes('class="text-link" href="/'), `${services}: portfolio return`);
+    for (const page of [html, servicesHtml]) {
+      assert.ok(!/<form\b/i.test(page), `${home}: no data collection`);
+    }
+  }
+});
