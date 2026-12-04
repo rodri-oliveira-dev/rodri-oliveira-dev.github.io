@@ -40,7 +40,7 @@ Se a configuração ARM estiver correta e o HTTP divergir, registrar status e no
 | Categoria | Referências atuais e tratamento futuro |
 | --- | --- |
 | CORS e origem no backend | `infra/terraform/functions.tf`, `variables.tf`, `NotificationsOptions.cs`, funções públicas, smoke e workflows passam a usar as variables do Environment nesta entrega. |
-| VAPID Subject | `Notifications__VapidSubject` e `WebPushOptions.cs` ainda apontam ao domínio atual. É identificador de contato do servidor para provedores Web Push, distinto da origem CORS; avaliar separadamente na #202. Não rotacionar as chaves por causa do domínio. |
+| VAPID Subject | `Notifications__VapidSubject` e `WebPushOptions.cs` mantêm o host legado como contato HTTPS estável do remetente. Segundo a [RFC 8292](https://www.rfc-editor.org/rfc/rfc8292.html), o `sub` é uma URI de contato, distinta da origem canônica e da allowlist CORS. O host legado redireciona ao novo; alterar esse app setting exige Plan protegido e não é condição do cutover. Não rotacionar as chaves por causa do domínio. |
 | Destino de notificações e testes | `CampaignCatalog.cs`, `CampaignPersistence.cs` e `ManualPushTests.cs` validam URLs atuais; revisar antes de mudar destinos, sem redirecionamento implícito ou envio de teste real nesta entrega. |
 | URLs de artigos | `ArticleCatalog.cs` aceita hosts de plataformas editoriais e tem contratos próprios; revisar se links próprios mudarem, sem aceitar host novo por inferência. |
 | SEO e identidade pública | HTML trilíngue, canonical, hreflang, Open Graph/Twitter, JSON-LD, `robots.txt`, `sitemap.xml`, RSS, `llms.txt`, contratos Agent Readiness e vCards contêm URLs atuais; atualizar em conjunto com SEO e lastmod no cutover. |
