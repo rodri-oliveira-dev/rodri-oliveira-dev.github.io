@@ -161,20 +161,23 @@ class SiteDomainTests(unittest.TestCase):
                     self.assertNotIn("%", parsed.path)
                     self.assertNotIn("\\", parsed.path)
                     self.assertFalse({".", ".."} & set(parsed.path.split("/")))
+                    if parsed.path in {"/repo-status-dashboard/", "/dotnet-observability-lab/"}:
+                        continue  # Separate project sites inherit this Pages custom domain.
                     target = ROOT / parsed.path.lstrip("/")
                     if parsed.path.endswith("/"):
                         target /= "index.html"
                     self.assertTrue(target.is_file(), raw)
 
-    def test_independent_project_pages_remain_on_their_existing_host(self):
+    def test_project_pages_link_to_inherited_custom_domain(self):
+        canonical = self.config["canonicalOrigin"]
         legacy = self.config["hostingOrigin"]
         for slug, project in (("repo-control-center", "repo-status-dashboard"),
                               ("dotnet-observability-lab", "dotnet-observability-lab")):
             for locale in ("", "en/", "es/"):
                 page = ROOT / locale / "case-studies" / slug / "index.html"
                 html = page.read_text(encoding="utf-8")
-                self.assertEqual(2, html.count(f'{legacy}/{project}/'), page)
-                self.assertNotIn(f'{self.config["migrationTargetOrigin"]}/{project}/', html)
+                self.assertEqual(2, html.count(f'href="{canonical}/{project}/"'), page)
+                self.assertNotIn(f'href="{legacy}/{project}/"', html)
 
 
 if __name__ == "__main__":
