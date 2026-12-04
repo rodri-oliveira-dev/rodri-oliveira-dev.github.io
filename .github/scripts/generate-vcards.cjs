@@ -67,7 +67,7 @@ const locales = [
 ];
 const identity = {
   "uid": "urn:uuid:3ec4c6ea-07c3-4bf2-8a9e-258ee9a8bed2",
-  "revision": "20261203T133836Z",
+  "revision": "20261203T110738Z",
   "name": "Rodrigo de Oliveira",
   "structuredName": "de Oliveira;Rodrigo;;;",
   "email": "rodrigodotnet@outlook.com",
