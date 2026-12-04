@@ -16,4 +16,10 @@ if ((Expected-Mime '/curriculo/rodrigo-de-oliveira.pdf') -ne 'application/pdf' -
 if ($policy.hsts.expression -ne '(http.host eq "rodrioliveira.com" and ssl)') {
     throw 'HSTS edge rule must be limited to the canonical HTTPS host.'
 }
+function Request-Headers { return [pscustomobject]@{ ExitCode=28; Status='000'; Headers=@{} } }
+$failure = @(Check-Redirect '/' 'http' 'rodrioliveira.com')
+if (-not ($failure -match '^FAIL \| Canonical redirect' -and $failure -match '^PENDENTE \| HSTS HTTP scope') -or
+    ($failure -match '^PASS \| HSTS HTTP scope')) {
+    throw 'A missing HTTP response must never prove the HSTS scope.'
+}
 Write-Output 'PowerShell header parser regressions passed.'

@@ -86,7 +86,9 @@ function Check-Redirect([string]$route, [string]$scheme = 'http', [string]$hostN
     $state = if ($response.ExitCode -eq 0 -and $response.Status -in @('301', '308') -and $location -ceq $expected) { 'PASS' } else { 'FAIL' }
     Add-Control $state 'Canonical redirect' "${scheme}://$hostName$route" "status=$($response.Status); curlExit=$($response.ExitCode); exactLocation=$(if ($location -ceq $expected) {'yes'} else {'no'})"
     if ($scheme -eq 'http') {
-        if (Header-Value $response 'strict-transport-security') {
+        if ($state -ne 'PASS') {
+            Add-Control 'PENDENTE' 'HSTS HTTP scope' "$hostName$route" 'No verified redirect response'
+        } elseif (Header-Value $response 'strict-transport-security') {
             Add-Control 'FAIL' 'HSTS HTTP scope' "$hostName$route" 'HSTS emitted on HTTP'
         } else { Add-Control 'PASS' 'HSTS HTTP scope' "$hostName$route" 'HSTS absent on HTTP' }
     }
@@ -96,8 +98,12 @@ function Check-Tls([string]$version) {
     $arguments = @('--silent', '--show-error', '--max-time', '15', '--max-redirs', '0', '--head',
         "--tlsv$version", '--tls-max', $version, '--output', 'NUL', '--write-out', '%{http_code} %{ssl_verify_result}',
         "https://$($policy.targetHost)/")
-    $result = @(& curl.exe @arguments 2>$null) -join ''
-    $code = $LASTEXITCODE
+    $oldPreference = $ErrorActionPreference
+    try {
+        $ErrorActionPreference = 'Continue'
+        $result = @(& curl.exe @arguments 2>$null) -join ''
+        $code = $LASTEXITCODE
+    } finally { $ErrorActionPreference = $oldPreference }
     Add-Control $(if ($code -eq 0 -and $result -eq '200 0') {'PASS'} else {'FAIL'}) "TLS $version" '/' "curlExit=$code; certificateVerified=$(if ($result -match ' 0$') {'yes'} else {'no'})"
 }
 function Check-Route([string]$route, [string]$className, [string]$method) {
@@ -171,8 +177,13 @@ try {
     }
     $rulesPath = "$ReportPath.rules.txt"
     if (Get-Command node -ErrorAction SilentlyContinue) {
-        $generated = @(& node (Join-Path $root '.github/scripts/print-security-edge-rules.cjs') 2>$null)
-        if ($LASTEXITCODE -eq 0) {
+        $oldPreference = $ErrorActionPreference
+        try {
+            $ErrorActionPreference = 'Continue'
+            $generated = @(& node (Join-Path $root '.github/scripts/print-security-edge-rules.cjs') 2>$null)
+            $generatorExitCode = $LASTEXITCODE
+        } finally { $ErrorActionPreference = $oldPreference }
+        if ($generatorExitCode -eq 0) {
             $generated | Set-Content -LiteralPath $rulesPath -Encoding UTF8
             Add-Control 'PENDENTE' 'Manual rule candidates' '-' 'Exact expressions, operations and values saved in companion .rules.txt; dashboard state still unverified'
         } else { Add-Control 'FAIL' 'Manual rule candidates' '-' 'Policy generator failed' }
