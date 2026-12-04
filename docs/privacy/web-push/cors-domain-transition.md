@@ -1,17 +1,17 @@
-# CORS do Web Push e futura transição de domínio
+# CORS do Web Push na transição de domínio
 
 ## Estado e fonte de configuração
 
-A origem pública atual é `https://rodri-oliveira-dev.github.io`. No GitHub Environment `terraform-dev`, as **variables** (não Secrets) são:
+O GitHub Pages já atende `https://rodrioliveira.com` por HTTPS. A origem principal do backend permanece no host legado para preservar a transição das inscrições Web Push. No GitHub Environment `terraform-dev`, as **variables** (não Secrets) são:
 
 | Variable | Valor atual | Uso |
 | --- | --- | --- |
 | `SITE_PUBLIC_ORIGIN` | `https://rodri-oliveira-dev.github.io` | Origem principal obrigatória |
-| `SITE_ADDITIONAL_ORIGINS` | `[]` | Array JSON de origens transitórias explicitamente aprovadas |
+| `SITE_ADDITIONAL_ORIGINS` | `["https://rodrioliveira.com"]` | Array JSON com a nova origem aprovada |
 
 `Release and Deploy` passa esses valores a `TF_VAR_site_public_origin` e `TF_VAR_site_additional_origins`. Terraform valida, normaliza caixa, ordena e elimina duplicatas. A lista única configura `Microsoft.Web/sites/config@2024-11-01` (`web.properties.cors.allowedOrigins`, `supportCredentials=false`) e o app setting `Notifications__AllowedOriginsJson`. O runtime valida a lista antes de executar funções públicas; nenhuma origem de produção é embutida como fallback. O tratamento `OPTIONS` e os cabeçalhos pertencem ao host da Azure. A aplicação rejeita um `Origin` não autorizado nas chamadas que chegam ao worker, mas não escreve cabeçalhos CORS.
 
-Na preparação da issue #202, Terraform e runtime aceitam na configuração somente os hosts exatos legado e `https://rodrioliveira.com`. Esta restrição não adiciona a nova origem ao Environment: o valor adicional continua `[]` até aprovação específica. Testes com provider mock e `command = plan` comprovam a lista dual e rejeitam `www`, host semelhante e valores fora do contrato, sem consultar State ou Azure. Após autorização futura, o plan protegido, GET ARM de `config/web` e smoke HTTP devem comprovar a configuração efetiva antes da publicação do frontend. O destino de clique Web Push tem allowlist própria; campanhas já persistidas conservam a URL antiga e o produtor permanece no legado nesta preparação.
+Terraform e runtime aceitam na configuração somente os hosts exatos legado e `https://rodrioliveira.com`. A release preparatória da issue #202 aplicou a lista dual após Plan protegido; GET ARM de `config/web` e smoke HTTP comprovaram as duas origens e a negativa de origem adversária, sem credenciais. Testes com provider mock e `command = plan` rejeitam `www`, host semelhante e valores fora do contrato. O destino de clique Web Push tem allowlist própria; campanhas já persistidas conservam a URL antiga e o produtor permanece no legado nesta transição.
 
 O `sw.js` publicado antes da preparação da Etapa 04 aceita notificações apenas quando a URL de clique tem a mesma origem do próprio Service Worker. Assim, aceitar um destino novo no backend não comprova entrega a uma inscrição legada: um payload com `rodrioliveira.com` seria descartado por esse worker. O código do worker atualizado prepara validação dos dois hosts e clique na própria origem, mas sua publicação prévia no legado e os testes reais exigem aprovações separadas, e instalações antigas podem não atualizar. Não configurar campanha ou executar teste manual real com destino novo antes dos gates do [runbook PWA](../../pwa-origin-transition-runbook.md); até lá, manter destinos emitidos no legado. CORS dual não prova compatibilidade de notificações.
 
@@ -47,9 +47,11 @@ Se a configuração ARM estiver correta e o HTTP divergir, registrar status e no
 | PWA e frontend | `manifest.webmanifest`, `sw.js`, scripts de notificações, CSP, caches e armazenamento local dependem da origem. Revisar escopo, instalação, `connect-src` e comportamento de revogação/recadastro. |
 | CI e contratos | `deploy-pages.yml`, `deploy-site.yml`, testes, fixtures e scripts de SEO/publicação contêm URLs e bloqueios deliberados. Ajustar depois de aprovar a estratégia de domínio, preservando release completa para alterações protegidas. |
 
-Nenhuma referência acima é motivo para substituição global antecipada. O domínio atual continua funcional em todas as páginas e fluxos desta entrega. `deploy-site.yml` permanece sem acesso Azure e conserva o bloqueio de mudanças protegidas.
+Nenhuma referência acima é motivo para substituição global. O host legado redireciona para o domínio canônico no Pages; os contratos operacionais legados permanecem para a coexistência das inscrições Web Push. `deploy-site.yml` permanece sem acesso Azure e conserva o bloqueio de mudanças protegidas.
 
-## Sequência futura, dependente da #202
+## Sequência original da issue #202 e estado atual
+
+Os passos abaixo registram o plano original. A etapa 1 e a configuração de DNS, Pages, TLS e redirecionamentos da etapa 2 foram concluídas na Etapa 07. As validações finais de SEO, PWA e CSP, assim como as etapas seguintes, dependem de seus gates próprios.
 
 1. Aprovar explicitamente uma janela de transição e adicionar `https://rodrioliveira.com` a `SITE_ADDITIONAL_ORIGINS`, mantendo a origem principal atual. Revisar plano e executar release completa protegida; confirmar CORS nas duas origens. Não adicionar a origem futura antes dessa decisão.
 2. Configurar e validar o novo domínio, DNS, GitHub Pages, TLS, redirecionamentos, CSP, PWA e SEO conforme plano próprio da #202. Antes de qualquer envio com URL nova, validar na Etapa 04 o comportamento de exibição e clique em Service Workers das duas origens; conferir também as políticas de artigos.
@@ -57,4 +59,4 @@ Nenhuma referência acima é motivo para substituição global antecipada. O dom
 4. Homologar navegação PT/EN/ES, instalação, consentimento, inscrição, cancelamento, recuperação, entrega visual e kill switches em navegadores reais sob controle do operador. Registros Web Push, permissões, armazenamento local e Service Workers são vinculados à origem. Usuários poderão precisar reinstalar e reinscrever; não transferir capacidades ou credenciais entre origens nem prometer migração transparente.
 5. Quando a antiga origem deixar de precisar do backend, removê-la da lista adicional em release protegida e validar novamente que o preflight antigo não recebe permissão. A remoção deve respeitar a estratégia de redirecionamento e comunicação aprovada na #202.
 
-Esta entrega não muda DNS, Cloudflare, CNAME, domínio customizado do Pages, canonical, VAPID keys ou URLs públicas.
+A implementação original deste contrato não mudou DNS, Cloudflare, CNAME, domínio customizado do Pages, canonical, VAPID keys ou URLs públicas. A migração da issue #202 executa essas mudanças em etapas protegidas; as chaves VAPID não foram rotacionadas.
