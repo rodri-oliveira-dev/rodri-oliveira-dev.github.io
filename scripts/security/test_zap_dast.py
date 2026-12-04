@@ -91,6 +91,24 @@ class InventoryTests(unittest.TestCase):
         with self.assertRaises(dast.DastError):
             dast.validate_redirect(source.replace("/en/resume/", "/en/../resume/"), destination + "/en/resume/?ref=public", destination)
 
+    def test_http_upgrade_is_one_exact_request_without_redirect_following(self):
+        source = "http://rodrioliveira.com/"
+        def redirect(status, location):
+            return dast.urllib.error.HTTPError(source, status, "Moved", {"Location": location}, io.BytesIO(b""))
+        opener = mock.MagicMock()
+        opener.open.side_effect = [redirect(301, dast.FRONTEND_ORIGIN + "/"),
+                                   redirect(301, "http://rodrioliveira.com/"),
+                                   redirect(302, dast.FRONTEND_ORIGIN + "/"),
+                                   redirect(301, "https://other.example/")]
+        with mock.patch.object(dast.urllib.request, "build_opener", return_value=opener):
+            self.assertEqual({"status": 301, "destinationRole": "canonical", "followed": False},
+                             dast.verify_http_upgrade())
+            for _ in range(3):
+                with self.assertRaises(dast.DastError):
+                    dast.verify_http_upgrade()
+        self.assertEqual(4, opener.open.call_count)
+        self.assertTrue(all(call.args[0].full_url == source for call in opener.open.call_args_list))
+
     def test_legacy_redirect_is_recorded_without_a_second_request(self):
         legacy = "https://rodri-oliveira-dev.github.io"
         canonical = "https://rodrioliveira.com"

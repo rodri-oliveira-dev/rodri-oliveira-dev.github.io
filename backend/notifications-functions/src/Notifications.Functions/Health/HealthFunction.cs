@@ -11,6 +11,10 @@ public sealed class HealthFunction(IHealthStatusService healthStatus)
         [HttpTrigger(AuthorizationLevel.Anonymous, "get", Route = "health")]
         HttpRequest request)
     {
+        ArgumentNullException.ThrowIfNull(request);
+        request.HttpContext.Response.Headers.CacheControl = "no-store";
+        request.HttpContext.Response.Headers.Append("X-Content-Type-Options", "nosniff");
+        request.HttpContext.Response.Headers.Append("Referrer-Policy", "no-referrer");
         return new OkObjectResult(healthStatus.GetStatus());
     }
 }

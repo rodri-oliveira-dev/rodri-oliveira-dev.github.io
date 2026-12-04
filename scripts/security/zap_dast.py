@@ -193,6 +193,28 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
+def verify_http_upgrade() -> dict:
+    """Check only the apex HTTP entry point; never follow its Location."""
+    canonical = frontend_origin()
+    if canonical != "https://rodrioliveira.com":
+        raise DastError("HTTP upgrade requires the reviewed canonical origin")
+    # Derive the one permitted HTTP entry point from the validated HTTPS host.
+    source = urllib.parse.urlunsplit(urllib.parse.urlsplit(canonical)._replace(scheme="http", path="/"))
+    opener = urllib.request.build_opener(NoRedirect())
+    try:
+        response = opener.open(urllib.request.Request(source, method="GET", headers={
+            "User-Agent": "Mozilla/5.0 (compatible; PortfolioDAST/1.0)"}), timeout=8)
+    except urllib.error.HTTPError as error:
+        response = error
+    with response:
+        status = response.status
+        location = response.headers.get("Location", "")
+        response.read(1)
+    if status not in {301, 308} or location != canonical + "/":
+        raise DastError("Canonical HTTP entry does not upgrade to the exact HTTPS origin")
+    return {"status": status, "destinationRole": "canonical", "followed": False}
+
+
 def guarded_fetch(request: dict, origin: str, proxy: str, target: str, used: int,
                   allowed_origins: tuple[str, ...] | None = None) -> dict:
     validate_request(target, request, used, origin, allowed_origins)
@@ -200,7 +222,10 @@ def guarded_fetch(request: dict, origin: str, proxy: str, target: str, used: int
         urllib.request.ProxyHandler({"http": proxy, "https": proxy}),
         NoRedirect(),
     )
-    req = urllib.request.Request(request["url"], method=request["method"], headers=request["headers"])
+    headers = dict(request["headers"])
+    if target == "frontend":
+        headers["User-Agent"] = "Mozilla/5.0 (compatible; PortfolioDAST/1.0)"
+    req = urllib.request.Request(request["url"], method=request["method"], headers=headers)
     try:
         response = opener.open(req, timeout=8)
     except urllib.error.HTTPError as error:
@@ -511,7 +536,7 @@ def operational_error_code(error: Exception) -> str:
     return "OPERATIONAL_FAILURE"
 
 
-def write_report(out: pathlib.Path, target: str, status: str, records: list[dict], alerts: list[dict], sha: str, mode: str, duration: float, error: str = "", zap_version: str = "unavailable", strict: bool = False, blocked_external_attempts: int = 0, error_code: str = "", site_role: str = "canonical", backend_second_role: str = "none") -> None:
+def write_report(out: pathlib.Path, target: str, status: str, records: list[dict], alerts: list[dict], sha: str, mode: str, duration: float, error: str = "", zap_version: str = "unavailable", strict: bool = False, blocked_external_attempts: int = 0, error_code: str = "", site_role: str = "canonical", backend_second_role: str = "none", http_upgrade: dict | None = None) -> None:
     out = checked_artifact_dir(out)
     out.mkdir(parents=True, exist_ok=True)
     manifest = {"target": target, "status": status, "sha": sha, "zapImage": ZAP, "zapVersion": zap_version,
@@ -523,6 +548,7 @@ def write_report(out: pathlib.Path, target: str, status: str, records: list[dict
                 "networkInternal": target == "active" and status != "ERROR"}
     if target == "frontend":
         manifest["siteRole"] = site_role
+        manifest["httpUpgrade"] = http_upgrade if site_role == "canonical" else None
     if target == "backend":
         manifest["backendSecondRole"] = backend_second_role
     manifest["statusReason"] = (error_code or "OPERATIONAL_FAILURE") if status == "ERROR" else ("UNACCEPTED_SECURITY_ALERTS" if status == "ALERTS" else "NO_BLOCKING_ALERTS")
@@ -627,12 +653,15 @@ def passive(target: str, out: pathlib.Path, sha: str, strict: bool,
     name = "dast-zap-" + secrets.token_hex(5)
     network = "dast-public-" + secrets.token_hex(5)
     status, error, error_code, version = "ERROR", "", "", "unavailable"
+    http_upgrade = None
     try:
         if (target == "frontend" and backend_second_role != "none") or (target == "backend" and site_role != "canonical"):
             raise DastError("Domain role option does not apply to the selected target")
         origin = frontend_origin(site_role) if target == "frontend" else backend_origin()
         allowed_origins = backend_allowed_origins(backend_second_role) if target == "backend" else None
         inventory = frontend_inventory(origin) if target == "frontend" else backend_inventory(allowed_origins)
+        if target == "frontend" and site_role == "canonical":
+            http_upgrade = verify_http_upgrade()
         with DockerWork("portfolio-zap-", [name], network) as work:
             (work / "plan.yaml").write_text(plan_text(origin, False), encoding="utf-8")
             shutil.copyfile(pathlib.Path(__file__).with_name("zap_history.py"), work / "zap_history.py")
@@ -668,6 +697,8 @@ def passive(target: str, out: pathlib.Path, sha: str, strict: bool,
                 raise DastError("Public probe did not produce valid coverage metadata") from exc
             if probe.returncode or not probe_data.get("complete") or len(records) != len(inventory):
                 raise DastError("Public probe did not complete the bounded inventory")
+            if target == "frontend" and site_role == "canonical" and http_upgrade != {"status": 301, "destinationRole": "canonical", "followed": False} and http_upgrade != {"status": 308, "destinationRole": "canonical", "followed": False}:
+                raise DastError("Canonical HTTP upgrade check missing or invalid")
             (work / "probe-complete.signal").touch(exist_ok=False)
             for _ in range(120):
                 if (work / "raw-report.json").is_file() and (work / "raw-report.html").is_file():
@@ -688,7 +719,7 @@ def passive(target: str, out: pathlib.Path, sha: str, strict: bool,
     except (DastError, OSError, ValueError, ET.ParseError, subprocess.TimeoutExpired) as exc:
         error, error_code = "Operational scanner failure", operational_error_code(exc)
     write_report(out, target, status, records, alerts, sha, "passive", time.monotonic() - start, error, version, strict,
-                 error_code=error_code, site_role=site_role, backend_second_role=backend_second_role)
+                 error_code=error_code, site_role=site_role, backend_second_role=backend_second_role, http_upgrade=http_upgrade)
     return 0 if status == "PASS" or (status == "ALERTS" and not strict) else 1
 
 

@@ -8,4 +8,18 @@ $differentCase = Parse-HeaderBlock "HTTP/1.1 200 OK`r`nContent-Security-Policy-R
 if ((Compare-Csp $differentCase $candidate) -ne 'different') { throw 'Trusted Types policy names must be case sensitive.' }
 $multiple = Parse-HeaderBlock "HTTP/1.1 200 OK`r`nContent-Security-Policy-Report-Only: default-src 'none'`r`nContent-Security-Policy-Report-Only: $candidate`r`n" 0
 if ((Compare-Csp $multiple $candidate) -ne 'multiple') { throw 'Repeated CSP headers must not be silently accepted.' }
+if ((Expected-Mime '/curriculo/rodrigo-de-oliveira.pdf') -ne 'application/pdf' -or
+    (Expected-Mime '/assets/contact/rodrigo-de-oliveira.vcf') -ne 'vcard' -or
+    (Expected-Mime '/.well-known/agent-skills/discover-portfolio/SKILL.md') -ne 'markdown') {
+    throw 'Public resource MIME classes changed unexpectedly.'
+}
+if ($policy.hsts.expression -ne '(http.host eq "rodrioliveira.com" and ssl)') {
+    throw 'HSTS edge rule must be limited to the canonical HTTPS host.'
+}
+function Request-Headers { return [pscustomobject]@{ ExitCode=28; Status='000'; Headers=@{} } }
+$failure = @(Check-Redirect '/' 'http' 'rodrioliveira.com')
+if (-not ($failure -match '^FAIL \| Canonical redirect' -and $failure -match '^PENDENTE \| HSTS HTTP scope') -or
+    ($failure -match '^PASS \| HSTS HTTP scope')) {
+    throw 'A missing HTTP response must never prove the HSTS scope.'
+}
 Write-Output 'PowerShell header parser regressions passed.'

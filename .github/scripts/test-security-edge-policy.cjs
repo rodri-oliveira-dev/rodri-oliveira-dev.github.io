@@ -54,6 +54,13 @@ function validate(policy) {
   assert.equal(policy.status, "proposed");
   assert.equal(policy.targetHost, "rodrioliveira.com");
   assert.equal(policy.enabled, false);
+  assert.deepEqual(policy.observedHttp, {
+    dateUtc: "2026-12-04", dashboardVerified: false,
+    azureClassExtraConnectSource: "'self'",
+    listedHtmlAcao: "absent-in-30-routes",
+    indexHtmlAcao: "present-in-27-variants",
+    cspEnforcement: "absent-in-30-routes"
+  });
   assert.equal(policy.baselineRule.expression, 'http.host eq "rodrioliveira.com"');
   assert.equal(policy.baselineRule.order, 1);
   assert.equal(policy.baselineRule.operation, "Set static");
@@ -78,7 +85,7 @@ function validate(policy) {
   });
   assert.deepEqual(policy.referrerPolicyProposal, { value: "same-origin", approved: false });
   assert.deepEqual(policy.hsts, {
-    order: 9, expression: 'http.host eq "rodrioliveira.com"', operation: "Set static",
+    order: 9, expression: '(http.host eq "rodrioliveira.com" and ssl)', operation: "Set static",
     header: "Strict-Transport-Security", observed: "max-age=300", reportedActive: true,
     nativeEnabled: false, includeSubDomains: false,
     preload: false, promotionSeconds: [300, 3600, 86400, 604800, 2592000, 31536000],
@@ -160,6 +167,7 @@ test("five exact Cloudflare expressions and report/enforcement values derive fro
   assert.equal(POLICY.htmlClasses.institutional.reportOnlyCsp.includes("connect-src 'none'"), true);
   const corsPaths = Object.values(POLICY.htmlClasses).flatMap((group) => group.paths);
   assert.equal(corsPaths.length, 30);
+  assert.equal(corsPaths.filter((route) => route.endsWith("/")).length, 27);
   assert.ok(!expression(POLICY.targetHost, corsPaths).includes("index.html"));
 });
 
