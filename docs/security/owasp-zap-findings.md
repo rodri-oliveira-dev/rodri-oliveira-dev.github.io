@@ -24,7 +24,7 @@ Os testes de backend da baseline e o preflight do DAST demonstram negação admi
 
 ## Ocorrências rastreadas
 
-Cada linha corresponde a uma entrada sanitizada do run. `M`, `L` e `I` são as gravidades originais. O estado e a decisão técnica vêm da matriz por regra acima; confiança, subregra, método exato e evidência HTTP permanecem **não verificados em todas as linhas**. `F` = frontend público, `B` = backend público, `T` = host de teste isolado. A rota de inscrição sintética é omitida conforme a política de minimização de informação; não há exceção que dependa de publicar seu caminho.
+Cada linha corresponde a uma entrada sanitizada do run. `M`, `L` e `I` são as gravidades originais. O estado e a decisão técnica vêm da matriz por regra acima; confiança, subregra, método exato e evidência HTTP permanecem **não verificados em todas as linhas**. `F` = frontend público, `B` = backend público, `T` = host de teste isolado. O artifact sanitizado permitiu confirmar o caminho `/api/subscriptions` do alerta 10106. Nenhuma exceção foi aprovada.
 
 | ID | Alvo | Regra | Gravidade | Caminho sanitizado | Estado |
 | --- | --- | --- | --- | --- | --- |

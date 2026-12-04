@@ -18,8 +18,26 @@ function Normalize-Csp([string]$value) {
     return ((($value -split ';' | ForEach-Object { ($_ -replace '\s+', ' ').Trim() } | Where-Object { $_ }) -join '; '))
 }
 function Header-Value($response, [string]$key) {
-    if ($response.Headers.ContainsKey($key)) { return [string]$response.Headers[$key] }
+    if ($response.Headers.ContainsKey($key)) {
+        $values = @($response.Headers[$key])
+        if ($values.Count -gt 1) { return '[multiple]' }
+        return [string]$values[0]
+    }
     return ''
+}
+function Parse-HeaderBlock([string]$raw, [int]$exitCode) {
+    $headers = @{}
+    $status = '000'
+    foreach ($line in ($raw -split "`r?`n")) {
+        if ($line -match '^HTTP/\S+\s+(\d{3})') { $status = $Matches[1]; $headers = @{} }
+        elseif ($line -match '^([A-Za-z0-9-]+):\s*(.*)$') {
+            $key = $Matches[1].ToLowerInvariant()
+            $value = $Matches[2].Trim()
+            if ($headers.ContainsKey($key)) { $headers[$key] = @($headers[$key]) + @($value) }
+            else { $headers[$key] = @($value) }
+        }
+    }
+    return [pscustomobject]@{ ExitCode=$exitCode; Status=$status; Headers=$headers }
 }
 function Request-Headers([string]$route, [string]$method) {
     $uri = "https://$($policy.targetHost)$route"
@@ -34,13 +52,14 @@ function Request-Headers([string]$route, [string]$method) {
         $raw = @(& curl.exe @arguments 2>$null) -join "`n"
         $exitCode = $LASTEXITCODE
     } finally { $ErrorActionPreference = $oldPreference }
-    $headers = @{}
-    $status = '000'
-    foreach ($line in ($raw -split "`r?`n")) {
-        if ($line -match '^HTTP/\S+\s+(\d{3})') { $status = $Matches[1]; $headers = @{} }
-        elseif ($line -match '^([A-Za-z0-9-]+):\s*(.*)$') { $headers[$Matches[1].ToLowerInvariant()] = $Matches[2].Trim() }
-    }
-    return [pscustomobject]@{ ExitCode=$exitCode; Status=$status; Headers=$headers }
+    return Parse-HeaderBlock $raw $exitCode
+}
+function Compare-Csp($response, [string]$candidate) {
+    $actual = Header-Value $response 'content-security-policy-report-only'
+    if (-not $actual) { return 'absent' }
+    if ($actual -eq '[multiple]') { return 'multiple' }
+    if ((Normalize-Csp $actual) -ceq (Normalize-Csp $candidate)) { return 'match' }
+    return 'different'
 }
 function Check-Route([string]$route, [string]$className, [string]$method) {
     $response = Request-Headers $route $method
@@ -54,8 +73,7 @@ function Check-Route([string]$route, [string]$className, [string]$method) {
     $csp = 'n/a'
     if ($className) {
         $candidate = $policy.htmlClasses.$className.reportOnlyCsp -replace '; upgrade-insecure-requests(?=;|$)', ''
-        $actual = Header-Value $response 'content-security-policy-report-only'
-        $csp = if (-not $actual) { 'absent' } elseif ((Normalize-Csp $actual) -eq (Normalize-Csp $candidate)) { 'match' } else { 'different' }
+        $csp = Compare-Csp $response $candidate
     }
     $enforced = if (Header-Value $response 'content-security-policy') { 'present' } else { 'absent' }
     $acao = if (Header-Value $response 'access-control-allow-origin') { 'present' } else { 'absent' }
