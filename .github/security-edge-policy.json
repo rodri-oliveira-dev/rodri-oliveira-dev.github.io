@@ -53,6 +53,30 @@
     "match": "targetHost-and-listed-html-paths-only",
     "enabled": false
   },
+  "permissionsPolicyRule": {
+    "order": 8,
+    "expression": "http.host eq \"rodrioliveira.com\"",
+    "operation": "Set static",
+    "header": "Permissions-Policy",
+    "value": "camera=(), microphone=(), geolocation=()",
+    "reportedActive": true
+  },
   "cacheMode": "standard-respect-existing",
-  "hsts": "deferred-post-stabilization"
+  "referrerPolicyProposal": {
+    "value": "same-origin",
+    "approved": false
+  },
+  "hsts": {
+    "order": 9,
+    "expression": "http.host eq \"rodrioliveira.com\"",
+    "operation": "Set static",
+    "header": "Strict-Transport-Security",
+    "observed": "max-age=300",
+    "reportedActive": true,
+    "nativeEnabled": false,
+    "includeSubDomains": false,
+    "preload": false,
+    "promotionSeconds": [300, 3600, 86400, 604800, 2592000, 31536000],
+    "promotionApproved": false
+  }
 }

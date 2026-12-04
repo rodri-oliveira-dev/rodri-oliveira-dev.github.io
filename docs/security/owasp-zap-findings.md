@@ -24,7 +24,7 @@ Os testes de backend da baseline e o preflight do DAST demonstram negação admi
 
 ## Ocorrências rastreadas
 
-Cada linha corresponde a uma entrada sanitizada do run. `M`, `L` e `I` são as gravidades originais. O estado e a decisão técnica vêm da matriz por regra acima; confiança, subregra, método exato e evidência HTTP permanecem **não verificados em todas as linhas**. `F` = frontend público, `B` = backend público, `T` = host de teste isolado. A rota de inscrição sintética é omitida conforme a política de minimização de informação; não há exceção que dependa de publicar seu caminho.
+Cada linha corresponde a uma entrada sanitizada do run. `M`, `L` e `I` são as gravidades originais. O estado e a decisão técnica vêm da matriz por regra acima; confiança, subregra, método exato e evidência HTTP permanecem **não verificados em todas as linhas**. `F` = frontend público, `B` = backend público, `T` = host de teste isolado. O artifact sanitizado permitiu confirmar o caminho `/api/subscriptions` do alerta 10106. Nenhuma exceção foi aprovada.
 
 | ID | Alvo | Regra | Gravidade | Caminho sanitizado | Estado |
 | --- | --- | --- | --- | --- | --- |
@@ -46,7 +46,7 @@ Cada linha corresponde a uma entrada sanitizada do run. `M`, `L` e `I` são as g
 | Z16 | F | 10020 | M | `/en/` | dependente de infraestrutura |
 | Z17 | F | 10020 | M | `/es/` | dependente de infraestrutura |
 | Z18 | F | 10020 | M | `/es/curriculo/` | dependente de infraestrutura |
-| Z19 | T | 10106 | M | rota sintética omitida | harness isolado; aprovação pendente |
+| Z19 | T | 10106 | M | `/api/subscriptions` | harness isolado; aprovação pendente |
 | Z20 | F | 10035 | L | `/` | dependente de infraestrutura |
 | Z21 | F | 10035 | L | `/curriculo/` | dependente de infraestrutura |
 | Z22 | F | 10035 | L | `/en/` | dependente de infraestrutura |

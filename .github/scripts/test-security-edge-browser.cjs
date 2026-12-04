@@ -5,6 +5,7 @@ const playwright = require("playwright");
 
 const ROOT = path.resolve(__dirname, "../..");
 const POLICY = JSON.parse(fs.readFileSync(path.join(ROOT, ".github/security-edge-policy.json"), "utf8"));
+const { rules } = require("./print-security-edge-rules.cjs");
 const browserName = process.env.PWA_BROWSER || "chromium";
 const origin = "http://127.0.0.1:8765";
 const cases = [
@@ -34,7 +35,9 @@ const cases = [
       const headers = {
         ...response.headers(),
         ...Object.fromEntries(Object.entries(POLICY.baselineRule.headers).map(([key, value]) => [key.toLowerCase(), value])),
-        "content-security-policy-report-only": group.reportOnlyCsp.replace("; upgrade-insecure-requests", "")
+        "permissions-policy": POLICY.permissionsPolicyRule.value,
+        "strict-transport-security": POLICY.hsts.observed,
+        "content-security-policy-report-only": rules().find((rule) => rule.order === group.order).reportOnlyValue
       };
       await route.fulfill({ response, headers });
     });
@@ -54,6 +57,8 @@ const cases = [
       assert.equal(response.headers()["x-content-type-options"], "nosniff", route);
       assert.equal(response.headers()["x-frame-options"], "DENY", route);
       assert.equal(response.headers()["referrer-policy"], "strict-origin-when-cross-origin", route);
+      assert.equal(response.headers()["permissions-policy"], "camera=(), microphone=(), geolocation=()", route);
+      assert.equal(response.headers()["strict-transport-security"], "max-age=300", route);
       assert.ok(response.headers()["content-security-policy-report-only"]?.includes("frame-ancestors 'none'"), route);
       assert.ok(await page.locator("main").count(), `main landmark: ${route}`);
       await page.waitForTimeout(100);
