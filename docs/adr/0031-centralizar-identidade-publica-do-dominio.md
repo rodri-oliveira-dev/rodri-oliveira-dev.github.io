@@ -30,3 +30,7 @@ O build poderá reproduzir a identidade pública apenas a partir do commit. Uma 
 Haverá dois leitores pequenos, Python e Node, para o mesmo JSON/schema; testes de contrato em CI deverão detectar divergência. A configuração não concede autorização de redirect, destino Web Push, CORS ou alvo DAST por si só. Nenhum recurso Azure/Cloudflare, IAM, State, secret, custo recorrente, deploy ou mudança de domínio efetivo decorre desta proposta.
 
 Esta ADR permanece Proposed até aprovação humana explícita. A integração do código e o ADR Guard não alteram seu status.
+
+## Revisão da consolidação operacional — 04/12/2026
+
+O domínio novo já está operacional no Pages. A identidade pública versionada em `.github/site-domain.json` passou a `https://rodrioliveira.com`; `legacyOrigin` e `hostingOrigin` identificam redirecionamento e hospedagem. A configuração efetiva do backend ainda tem origem principal legada e CORS dual. O alvo operacional é `SITE_PUBLIC_ORIGIN=https://rodrioliveira.com` e `SITE_ADDITIONAL_ORIGINS=[]`, sujeito a Plan protegido, homologação e aprovação humana. A fonte de identidade do build não substitui essas variables de segurança do runtime. Esta revisão preserva o status Proposed e o histórico preparatório acima.

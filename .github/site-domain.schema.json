@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "Portfolio public domain roles before cutover",
+  "title": "Portfolio public domain roles after canonical promotion",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -12,7 +12,7 @@
   "properties": {
     "canonicalOrigin": {
       "type": "string",
-      "const": "https://rodri-oliveira-dev.github.io"
+      "const": "https://rodrioliveira.com"
     },
     "legacyOrigin": {
       "type": "string",

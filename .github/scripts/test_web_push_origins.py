@@ -13,20 +13,24 @@ import web_push_origins
 SPEC = importlib.util.spec_from_file_location("verify_function_cors", Path(__file__).with_name("verify-function-cors.py"))
 VERIFY = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(VERIFY)
-ORIGIN = "https://rodri-oliveira-dev.github.io"
-DESTINATION = "https://rodrioliveira.com"
+ORIGIN = "https://rodrioliveira.com"
+LEGACY = "https://rodri-oliveira-dev.github.io"
 
 
 class PublicOriginTests(unittest.TestCase):
     def test_normalizes_and_removes_duplicates(self):
         with patch.dict(os.environ, {"SITE_PUBLIC_ORIGIN": ORIGIN.upper(),
-                                     "SITE_ADDITIONAL_ORIGINS": json.dumps([DESTINATION.upper(), ORIGIN, DESTINATION])}):
-            self.assertEqual([ORIGIN, DESTINATION], web_push_origins.expected_origins())
+                                     "SITE_ADDITIONAL_ORIGINS": json.dumps([LEGACY.upper(), ORIGIN, LEGACY])}):
+            self.assertEqual([ORIGIN, LEGACY], web_push_origins.expected_origins())
 
-    def test_new_primary_can_keep_legacy_as_explicit_additional_origin(self):
-        with patch.dict(os.environ, {"SITE_PUBLIC_ORIGIN": DESTINATION,
+    def test_legacy_primary_can_keep_canonical_as_explicit_additional_origin(self):
+        with patch.dict(os.environ, {"SITE_PUBLIC_ORIGIN": LEGACY,
                                      "SITE_ADDITIONAL_ORIGINS": json.dumps([ORIGIN])}):
-            self.assertEqual([DESTINATION, ORIGIN], web_push_origins.expected_origins())
+            self.assertEqual([LEGACY, ORIGIN], web_push_origins.expected_origins())
+
+    def test_canonical_primary_needs_no_additional_origin(self):
+        with patch.dict(os.environ, {"SITE_PUBLIC_ORIGIN": ORIGIN, "SITE_ADDITIONAL_ORIGINS": "[]"}):
+            self.assertEqual([ORIGIN], web_push_origins.expected_origins())
 
     def test_rejects_missing_and_unsafe_values(self):
         for primary, additional in (("", "[]"), (ORIGIN, ""), ("http://example.com", "[]"),

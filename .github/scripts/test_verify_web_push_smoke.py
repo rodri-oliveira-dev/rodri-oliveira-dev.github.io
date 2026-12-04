@@ -12,7 +12,8 @@ from unittest.mock import patch
 SPEC = importlib.util.spec_from_file_location("verify_web_push_smoke", Path(__file__).with_name("verify-web-push-smoke.py"))
 MODULE = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(MODULE)
-ORIGIN = "https://rodri-oliveira-dev.github.io"
+ORIGIN = "https://rodrioliveira.com"
+LEGACY_ORIGIN = "https://rodri-oliveira-dev.github.io"
 PUBLIC_KEY = "BNh4j9xq8HTjPVyUY7uwFZEE0J6LIVtTQRBfF1GdckdR2u8DLbE4RyP_tHEeN7YwY7r9ZVJd0B1N6lQv4Dq7Y8M"
 
 
@@ -64,8 +65,8 @@ class WebPushSmokeTests(unittest.TestCase):
         self.assertEqual("POST", options[0].args[2]["Access-Control-Request-Method"])
         self.assertEqual("DELETE", options[1].args[2]["Access-Control-Request-Method"])
 
-    def test_transitional_origin_is_checked_too(self):
-        second = "https://rodrioliveira.com"
+    def test_legacy_origin_is_checked_when_explicitly_configured(self):
+        second = LEGACY_ORIGIN
         samples = [fixtures(True)[0], *fixtures(True)[1:4],
                    response(200, json.dumps({"enabled": True, "vapidPublicKey": PUBLIC_KEY}).encode(), allowed(second)),
                    response(204, headers=allowed(second, "POST")),

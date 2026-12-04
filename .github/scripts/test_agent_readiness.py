@@ -117,7 +117,7 @@ class AgentReadinessTests(unittest.TestCase):
             self.assertTrue((ROOT / parsed.path.lstrip("/")).is_file())
             self.assertGreaterEqual(len(entry["representativeQueries"]), 2)
             self.assertLessEqual(len(entry["representativeQueries"]), 5)
-        self.assertNotIn(self.domain["migrationTargetOrigin"], json.dumps(self.catalog))
+        self.assertNotIn(self.domain["legacyOrigin"], json.dumps(self.catalog))
 
     def test_poppy_v1_is_website_only(self):
         self.assertEqual(self.poppy["protocol_version"], "1.0")

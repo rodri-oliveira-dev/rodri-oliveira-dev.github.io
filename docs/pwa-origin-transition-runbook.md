@@ -1,10 +1,10 @@
 # PWA e Web Push na transição de origem — runbook da issue #202
 
-Estado: preparação de código. Nenhuma publicação, mudança de configuração, inscrição real ou notificação é autorizada por este documento. A ADR 0032 está Proposed. A ADR 0024 permanece Proposed.
+Estado: domínio novo operacional no Pages; consolidação do código em revisão. Nenhuma mudança de configuração externa, inscrição real ou notificação é autorizada por este documento. As ADRs 0032 e 0024 permanecem Proposed.
 
 ## Contratos preservados
 
-- O domínio legado continua canônico até a entrega coordenada de SEO. O produtor de campanhas continua emitindo URLs legadas; campanhas persistidas não são reescritas.
+- `rodrioliveira.com` é a identidade pública no código. O produtor de campanhas usa a origem primária validada do backend; enquanto o Environment mantiver o legado como principal, envios reais continuariam com destino legado. A inversão exige homologação e aprovação. Campanhas persistidas não são reescritas.
 - O worker atualizado valida apenas os dois hosts HTTPS exatos e os caminhos de raiz ou estudo de caso. O clique usa o caminho validado na origem do próprio worker. Um worker antigo pode continuar rejeitando payload com host novo.
 - Manifest com id, start_url e scope relativos a / produz instalações separadas por origem. Cache Storage, IndexedDB, Local Storage, permissão e inscrição não atravessam domínios.
 - Consentimento 1.2.0, cancelamento, recuperação, kill switches e chaves VAPID continuam regidos pelos contratos existentes. O aviso de privacidade usa a origem aprovada em que a página de gerenciamento está aberta.
@@ -15,7 +15,7 @@ Estado: preparação de código. Nenhuma publicação, mudança de configuraçã
 Esta sequência requer aprovação operacional específica, separada do merge:
 
 1. Registrar SHA de main, artifact, versão/hash do worker, status dos gates e plano de rollback. Confirmar que o produtor ainda emite URLs legadas e que Web Push público não será ligado pela release.
-2. Aprovar release completa protegida para publicar o worker atualizado e a comunicação no domínio legado antes de associar o novo domínio ao Pages. Não usar Site Only para mudança executável do worker.
+2. Confirmar que o worker de compatibilidade foi publicado no domínio legado antes da associação já concluída ao Pages; se não houver evidência, classificar instalações legadas como potencialmente desatualizadas. Não usar Site Only para mudança executável do worker.
 3. Após publicação, validar GET de /sw.js, MIME, revisão/hash do shell, manifest, páginas offline PT/EN/ES e ausência de regressão na navegação. Verificar uma instalação legada atualizada e outra intencionalmente desatualizada em ambiente controlado; não afirmar que todas as instalações atualizaram.
 4. Manter URL de campanha legada e canais de cancelamento/recuperação. Se o worker ou shell falhar, pausar o cutover e executar rollback por release protegida; não apagar caches ou inscrições de terceiros.
 
@@ -46,8 +46,10 @@ Durante coexistência, a mesma pessoa pode manter inscrições distintas. Uma ca
 
 Não iniciar retirada de inscrições legadas sem todos estes critérios:
 
+Responsável pela decisão e pelas evidências: proprietário do portfólio. O contrato persistido não guarda origem; consultas agregadas de inscrições ativas não distinguem legado e novo. Uma decisão privada do proprietário aceita o risco de perda de compatibilidade para inscrições sob seu controle. O encerramento antecipado da coexistência exige, adicionalmente, revisão privada que exclua inscrições de terceiros e homologação de inscrição, recuperação e cancelamento na origem nova. Nesse caso, a aprovação da release pode autorizar `SITE_PUBLIC_ORIGIN=https://rodrioliveira.com` e `SITE_ADDITIONAL_ORIGINS=[]` sem aguardar 365 dias; a retenção normal continua e nada é excluído automaticamente. Se a ausência de terceiros não for demonstrável, manter o legado como exceção transitória até o critério conservador abaixo. Risco de retirada antecipada: perder gestão/cancelamento e rejeitar inscrições ainda válidas. Não usar endpoint, chave ou identificador para inferir origem.
+
 1. Um mecanismo aprovado impede **novos registros** do legado a partir de um marco T0 verificável, preservando cancelamento e recuperação. O backend atual não armazena origem da inscrição; sem esse mecanismo e sua evidência, o parecer é NO-GO. Não inferir origem por endpoint ou identificador.
-2. Desde T0 decorreram pelo menos os 365 dias de validade máxima do consentimento vigente, sem novos registros legados. Inscrições ainda válidas, filas ou campanhas pendentes impedem a retirada; registros são tratados pelo ciclo normal de expiração/revogação e retenção, sem limpeza em massa.
+2. Desde T0 decorreram pelo menos os 365 dias de validade máxima do consentimento vigente, sem novos registros legados; ou foi aprovada a exceção restrita às inscrições sob controle do proprietário descrita acima, com evidência privada da ausência de terceiros. Filas ou campanhas pendentes exigem decisão explícita; registros seguem o ciclo normal de retenção, sem limpeza em massa.
 3. Redirects, TLS, domínio novo e gerenciamento estão estáveis por janela aprovada; a comunicação de reinstalação/reinscrição foi publicada e canais de cancelamento/recuperação permanecem acessíveis. Validar em dispositivos reais e manter rollback praticável.
 4. Revisão de privacidade e aprovação humana específica confirmam evidência agregada sanitizada, retenção aplicável, ausência de pendências e plano de remoção gradual de origem autorizada. HSTS e exclusão de dados têm gates separados. Contagem zero observada não prova ausência de instalações offline.
 

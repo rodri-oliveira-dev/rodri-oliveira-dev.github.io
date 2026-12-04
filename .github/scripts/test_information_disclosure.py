@@ -32,7 +32,7 @@ class InformationDisclosureTests(unittest.TestCase):
             "subscription: <AZURE_SUBSCRIPTION_ID>\n"
             "Contact: owner@example.test\n"
             "API: https://example.test/api/subscriptions\n"
-            "Public URL: https://rodri-oliveira-dev.github.io/"
+            "Public URL: https://rodrioliveira.com/"
         )
         self.assertEqual(MODULE.findings("docs/example.md", content), [])
 

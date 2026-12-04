@@ -145,9 +145,43 @@ class RunnerTests(unittest.TestCase):
                 self.assertEqual(2, coverage["blockedExternalAttempts"])
                 self.assertIn(["docker", "network", "create", "--internal", "--driver", "bridge", "dast-net-synthetic"], calls)
                 self.assertFalse(any("--publish" in command or "-p" in command for command in calls))
+                function_run = next(command for command in calls if command[:3] == ["docker", "run", "-d"] and
+                                    any(item.startswith("Notifications__AllowedOriginsJson=") for item in command))
+                probe_run = next(command for command in calls if "/zap/wrk/active_probe.py" in command)
+                canonical = dast.frontend_origin()
+                self.assertIn(f"Notifications__AllowedOriginsJson={json.dumps([canonical])}", function_run)
+                self.assertIn(f"DAST_PROBE_ORIGIN={canonical}", probe_run)
+                self.assertIn(f"DAST_ALLOWED_ORIGIN={canonical}", probe_run)
+                self.assertIn("--network", probe_run)
+                self.assertNotIn("--publish", probe_run)
+                self.assertNotIn("-p", probe_run)
+                self.assertIn(f"Origin: {canonical}", (work / "plan.yaml").read_text(encoding="utf-8"))
+
+                legacy = "https://rodri-oliveira-dev.github.io"
+                calls.clear()
+                with mock.patch.object(dast, "load_domain_config", return_value={"canonicalOrigin": legacy}):
+                    self.assertEqual(0, dast.active(out, "synthetic-sha", False))
+                function_run = next(command for command in calls if command[:3] == ["docker", "run", "-d"] and
+                                    any(item.startswith("Notifications__AllowedOriginsJson=") for item in command))
+                probe_run = next(command for command in calls if "/zap/wrk/active_probe.py" in command)
+                self.assertIn(f"Notifications__AllowedOriginsJson={json.dumps([legacy])}", function_run)
+                self.assertIn(f"DAST_PROBE_ORIGIN={legacy}", probe_run)
+                self.assertIn(f"DAST_ALLOWED_ORIGIN={legacy}", probe_run)
+                self.assertIn(f"Origin: {legacy}", (work / "plan.yaml").read_text(encoding="utf-8"))
+
                 network_internal = "false"
                 self.assertEqual(1, dast.active(out, "synthetic-sha", False))
                 self.assertEqual("ISOLATION_FAILURE", json.loads((out / "manifest.json").read_text())["statusReason"])
+
+    def test_active_rejects_missing_or_unreviewed_canonical_before_docker(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            for canonical in (None, "https://unauthorized.invalid", "http://rodrioliveira.com"):
+                with self.subTest(canonical=canonical), mock.patch.object(dast, "load_domain_config",
+                    return_value={"canonicalOrigin": canonical}), mock.patch.object(dast, "DockerWork") as docker:
+                    out = pathlib.Path(temporary) / "dast-active"
+                    self.assertEqual(1, dast.active(out, "synthetic-sha", False))
+                    self.assertEqual("ERROR", json.loads((out / "manifest.json").read_text())["status"])
+                    docker.assert_not_called()
 
 
 if __name__ == "__main__":

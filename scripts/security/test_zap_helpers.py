@@ -87,26 +87,47 @@ class HelperTests(unittest.TestCase):
             zap_history.main(origin, "active")
 
     def test_active_probe_rejects_public_egress_and_checks_business_outcomes(self):
-        with mock.patch.object(active_probe.socket, "create_connection", return_value=mock.MagicMock()), \
-             self.assertRaisesRegex(RuntimeError, "public egress"):
-            active_probe.main()
-        calls = []
-        def fake_call(method, path, status, body=None, origin=active_probe.ORIGIN):
-            calls.append((method, path, status, origin))
-            if path == "/api/web-push/config":
-                return {"enabled": True, "vapidPublicKey": "synthetic"}
-            if method == "POST" and path == "/api/subscriptions" and status == 201:
-                return {"subscriptionId": "synthetic", "cancellationCapability": "synthetic"}
-            return {}
-        with mock.patch.object(active_probe.socket, "create_connection", side_effect=OSError("blocked")), \
-             mock.patch.object(active_probe, "call", side_effect=fake_call), contextlib.redirect_stdout(io.StringIO()) as output:
-            active_probe.main()
-        self.assertEqual(12, len(calls))
-        self.assertTrue(json.loads(output.getvalue())["egressBlocked"])
-        self.assertIn(("DELETE", "/api/subscriptions", 202, active_probe.ORIGIN), calls)
-        with mock.patch.object(active_probe.socket, "create_connection", side_effect=OSError("blocked")), \
-             mock.patch.object(active_probe, "call", return_value={}), self.assertRaisesRegex(RuntimeError, "enabled path"):
-            active_probe.main()
+        for origin in ("https://rodri-oliveira-dev.github.io", "https://rodrioliveira.com"):
+            with self.subTest(origin=origin), mock.patch.dict(active_probe.os.environ, {
+                "DAST_PROBE_ORIGIN": origin, "DAST_ALLOWED_ORIGIN": origin,
+            }):
+                with mock.patch.object(active_probe.socket, "create_connection", return_value=mock.MagicMock()), \
+                     self.assertRaisesRegex(RuntimeError, "public egress"):
+                    active_probe.main()
+                calls = []
+                def fake_call(method, path, status, body=None, *, origin, allowed_origin):
+                    calls.append((method, path, status, origin, allowed_origin))
+                    if path == "/api/web-push/config":
+                        return {"enabled": True, "vapidPublicKey": "synthetic"}
+                    if method == "POST" and path == "/api/subscriptions" and status == 201:
+                        return {"subscriptionId": "synthetic", "cancellationCapability": "synthetic"}
+                    return {}
+                with mock.patch.object(active_probe.socket, "create_connection", side_effect=OSError("blocked")), \
+                     mock.patch.object(active_probe, "call", side_effect=fake_call), contextlib.redirect_stdout(io.StringIO()) as output:
+                    active_probe.main()
+                self.assertEqual(12, len(calls))
+                self.assertTrue(json.loads(output.getvalue())["egressBlocked"])
+                self.assertIn(("DELETE", "/api/subscriptions", 202, origin, origin), calls)
+                self.assertIn(("POST", "/api/subscriptions", 403, "https://unauthorized.invalid", origin), calls)
+                with mock.patch.object(active_probe.socket, "create_connection", side_effect=OSError("blocked")), \
+                     mock.patch.object(active_probe, "call", return_value={}), self.assertRaisesRegex(RuntimeError, "enabled path"):
+                    active_probe.main()
+
+    def test_active_probe_rejects_missing_invalid_or_incompatible_origin_before_network(self):
+        valid = "https://rodrioliveira.com"
+        cases = ({}, {"DAST_PROBE_ORIGIN": valid}, {"DAST_ALLOWED_ORIGIN": valid},
+                 {"DAST_PROBE_ORIGIN": "http://rodrioliveira.com", "DAST_ALLOWED_ORIGIN": "http://rodrioliveira.com"},
+                 {"DAST_PROBE_ORIGIN": "https://user@rodrioliveira.com", "DAST_ALLOWED_ORIGIN": "https://user@rodrioliveira.com"},
+                 {"DAST_PROBE_ORIGIN": "https://rodrioliveira.com:443", "DAST_ALLOWED_ORIGIN": "https://rodrioliveira.com:443"},
+                 {"DAST_PROBE_ORIGIN": "https://rodrioliveira.com/", "DAST_ALLOWED_ORIGIN": "https://rodrioliveira.com/"},
+                 {"DAST_PROBE_ORIGIN": "https://unauthorized.invalid", "DAST_ALLOWED_ORIGIN": valid},
+                 {"DAST_PROBE_ORIGIN": "https://rodri-oliveira-dev.github.io", "DAST_ALLOWED_ORIGIN": valid})
+        for environment in cases:
+            with self.subTest(environment=environment), mock.patch.dict(active_probe.os.environ, environment, clear=True), \
+                 mock.patch.object(active_probe.socket, "create_connection") as network, \
+                 self.assertRaisesRegex(ValueError, "Invalid isolated probe origin contract"):
+                active_probe.main()
+            network.assert_not_called()
 
     def test_active_probe_call_keeps_response_data_out_of_records(self):
         active_probe.RECORDS.clear()
@@ -115,15 +136,18 @@ class HelperTests(unittest.TestCase):
         response.read.return_value = b'{"subscriptionId":"secret"}'
         response.__enter__.return_value = response
         with mock.patch.object(active_probe.OPENER, "open", return_value=response):
-            self.assertEqual({"subscriptionId": "secret"}, active_probe.call("POST", "/api/subscriptions", 201, {"synthetic": True}))
+            self.assertEqual({"subscriptionId": "secret"}, active_probe.call("POST", "/api/subscriptions", 201,
+                {"synthetic": True}, origin="https://rodrioliveira.com", allowed_origin="https://rodrioliveira.com"))
         self.assertEqual([{"method": "POST", "path": "/api/subscriptions", "status": 201,
                            "phase": "preflight", "case": "allowed"}], active_probe.RECORDS)
         error = urllib.error.HTTPError(active_probe.BASE, 403, "denied", {}, io.BytesIO(b"{}"))
         with mock.patch.object(active_probe.OPENER, "open", side_effect=error):
-            active_probe.call("POST", "/api/subscriptions", 403, b"{}", "https://unauthorized.invalid")
+            active_probe.call("POST", "/api/subscriptions", 403, b"{}",
+                origin="https://unauthorized.invalid", allowed_origin="https://rodrioliveira.com")
         self.assertEqual("denied", active_probe.RECORDS[-1]["case"])
         with mock.patch.object(active_probe.OPENER, "open", return_value=response), self.assertRaisesRegex(RuntimeError, "Unexpected status"):
-            active_probe.call("GET", "/api/health", 200)
+            active_probe.call("GET", "/api/health", 200,
+                origin="https://rodrioliveira.com", allowed_origin="https://rodrioliveira.com")
         active_probe.RECORDS.clear()
 
 

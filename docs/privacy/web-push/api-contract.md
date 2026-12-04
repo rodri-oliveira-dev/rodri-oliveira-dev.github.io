@@ -43,7 +43,7 @@ Sucesso, registro ausente, capacidade incorreta, registro já removido e identif
 
 ## CORS, segurança e erros
 
-- A origem principal atual é `https://rodri-oliveira-dev.github.io`. A allowlist CORS nativa é gerada pelas variables `SITE_PUBLIC_ORIGIN` e `SITE_ADDITIONAL_ORIGINS` do Environment `terraform-dev`, com `supportCredentials=false`; origens adicionais exigem autorização explícita de transição. O backend valida a mesma lista, sem escrever cabeçalhos CORS. Requisições sem `Origin` continuam permitidas para clientes diretos, mas revogação exige capacidade e inscrição preserva consentimento e controles antiabuso. CORS não é autenticação nem autorização.
+- A origem principal configurada permanece `https://rodri-oliveira-dev.github.io`; a origem adicional aprovada é `https://rodrioliveira.com`. A allowlist CORS nativa efetiva contém ambas e é gerada pelas variables `SITE_PUBLIC_ORIGIN` e `SITE_ADDITIONAL_ORIGINS` do Environment `terraform-dev`, com `supportCredentials=false`. O backend valida a mesma lista, sem escrever cabeçalhos CORS. Requisições sem `Origin` continuam permitidas para clientes diretos, mas revogação exige capacidade e inscrição preserva consentimento e controles antiabuso. CORS não é autenticação nem autorização.
 - A allowlist de destino aceita somente FCM, Mozilla, Apple e WNS conhecidos, em HTTPS/443, DNS, sem userinfo, fragmento ou redirect.
 - Respostas incluem `Cache-Control: no-store`, `X-Content-Type-Options: nosniff` e `Referrer-Policy: no-referrer`.
 - Nenhuma resposta reflete endpoint, chave, capacidade, IP, exceção, ETag ou metadado Cosmos.

@@ -43,7 +43,7 @@ mock_provider "azapi" {}
 variables {
   subscription_id    = "00000000-0000-0000-0000-000000000000"
   tenant_id          = "00000000-0000-0000-0000-000000000000"
-  site_public_origin = "https://rodri-oliveira-dev.github.io"
+  site_public_origin = "https://rodrioliveira.com"
 }
 
 run "default_cost_and_security_baseline" {
@@ -170,8 +170,13 @@ run "default_cost_and_security_baseline" {
   }
 
   assert {
-    condition     = jsonencode(azapi_update_resource.function_tls_config[0].body.properties.cors.allowedOrigins) == jsonencode(["https://rodri-oliveira-dev.github.io"]) && !azapi_update_resource.function_tls_config[0].body.properties.cors.supportCredentials && local.function_app_settings["Notifications__AllowedOriginsJson"] == jsonencode(["https://rodri-oliveira-dev.github.io"])
+    condition     = jsonencode(azapi_update_resource.function_tls_config[0].body.properties.cors.allowedOrigins) == jsonencode(["https://rodrioliveira.com"]) && !azapi_update_resource.function_tls_config[0].body.properties.cors.supportCredentials && local.function_app_settings["Notifications__AllowedOriginsJson"] == jsonencode(["https://rodrioliveira.com"])
     error_message = "CORS nativo e validação da aplicação devem usar a mesma origem, sem credenciais."
+  }
+
+  assert {
+    condition     = local.function_app_settings["Notifications__VapidSubject"] == "https://rodrioliveira.com/"
+    error_message = "O contato VAPID deve seguir a origem primária no alvo canônico."
   }
 
   assert {

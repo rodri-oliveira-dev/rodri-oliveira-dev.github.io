@@ -3,7 +3,9 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
+const { loadSiteDomain } = require("./site-domain.cjs");
 const ROOT = path.resolve(__dirname, "../..");
+const CANONICAL_ORIGIN = loadSiteDomain().canonicalOrigin;
 function execute(file, context) {
   const filename = path.join(ROOT, "assets/js", file);
   vm.runInNewContext(fs.readFileSync(filename, "utf8"), context, { filename });
@@ -340,7 +342,7 @@ test("offline reading saves, lists and removes only a local case study", async (
       if (selector === "main h1") return { textContent: "Local study" };
       return null;
     },
-    querySelectorAll(selector) { return selector === "main img[src]" ? [{ src: "https://rodri-oliveira-dev.github.io" + asset }] : []; }
+    querySelectorAll(selector) { return selector === "main img[src]" ? [{ src: CANONICAL_ORIGIN + asset }] : []; }
   };
   const cache = {
     async keys() { return [...responses.keys()]; },
@@ -363,7 +365,7 @@ test("offline reading saves, lists and removes only a local case study", async (
     }
   }
   const context = {
-    document, navigator, MessageChannel, location: { pathname, origin: "https://rodri-oliveira-dev.github.io" },
+    document, navigator, MessageChannel, location: { pathname, origin: CANONICAL_ORIGIN },
     window: { isSecureContext: true, caches: {} },
     caches: { open: async (name) => { assert.equal(name, "rodrigo-portfolio-pwa-saved-v1"); return cache; } },
     localStorage: { getItem() { return index; }, setItem(key, value) { assert.equal(key, "pwa-saved-pages-v1"); index = value; } },

@@ -20,10 +20,11 @@ internal sealed record CampaignDefinition(
         PublishedArticle article,
         string publicationSha,
         long publicationSequence,
-        DateTimeOffset audienceCutoffUtc) => new(
+        DateTimeOffset audienceCutoffUtc,
+        string portfolioOrigin) => new(
             Truncate(article.Title, 80),
             "Novo artigo em português publicado no portfólio.",
-            "https://rodri-oliveira-dev.github.io/",
+            portfolioOrigin + "/",
             CampaignIdentity.ForArticle(article.Id),
             article.Id,
             article.Origin,

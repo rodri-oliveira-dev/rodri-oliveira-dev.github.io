@@ -7,8 +7,7 @@ mode = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(mode)
 
 SHA = "a" * 40
-CONFIG = {"canonicalOrigin": mode.LEGACY, "legacyOrigin": mode.LEGACY,
-          "hostingOrigin": mode.LEGACY, "migrationTargetOrigin": mode.TARGET}
+CONFIG = {"canonicalOrigin": "https://rodrioliveira.com"}
 
 
 class IndexNowModeTests(unittest.TestCase):
@@ -16,17 +15,15 @@ class IndexNowModeTests(unittest.TestCase):
         self.assertEqual("submit", mode.authorize("submit", SHA, event="workflow_dispatch",
                          ref="refs/heads/main", head=SHA, config=CONFIG))
 
-    def test_preparatory_suppression_requires_exact_checkpoint(self):
-        self.assertEqual("skip-preparatory", mode.authorize("skip-preparatory", SHA,
-                         event="workflow_dispatch", ref="refs/heads/main", head=SHA, config=CONFIG))
-        for event, ref, head, config in (
-            ("push", "refs/heads/main", SHA, CONFIG),
-            ("workflow_dispatch", "refs/heads/other", SHA, CONFIG),
-            ("workflow_dispatch", "refs/heads/main", "b" * 40, CONFIG),
-            ("workflow_dispatch", "refs/heads/main", SHA, {**CONFIG, "canonicalOrigin": mode.TARGET}),
+    def test_preparatory_suppression_is_retired(self):
+        for selected_mode, head, config in (
+            ("skip-preparatory", SHA, CONFIG),
+            ("submit", "b" * 40, CONFIG),
+            ("submit", SHA, {"canonicalOrigin": "https://rodri-oliveira-dev.github.io"}),
         ):
-            with self.subTest(event=event, ref=ref, head=head, config=config), self.assertRaises(ValueError):
-                mode.authorize("skip-preparatory", SHA, event=event, ref=ref, head=head, config=config)
+            with self.subTest(selected_mode=selected_mode), self.assertRaises(ValueError):
+                mode.authorize(selected_mode, SHA, event="workflow_dispatch",
+                               ref="refs/heads/main", head=head, config=config)
 
     def test_invalid_mode_fails_closed(self):
         with self.assertRaises(ValueError):
@@ -41,7 +38,7 @@ class IndexNowModeTests(unittest.TestCase):
         for filename in ("deploy-pages.yml", "deploy-site.yml"):
             content = (workflows / filename).read_text(encoding="utf-8")
             self.assertIn("default: submit", content)
-            self.assertIn("options: [submit, skip-preparatory]", content)
+            self.assertIn("options: [submit]", content)
             self.assertIn("mode: ${{ needs.preflight.outputs.indexnow_mode }}", content)
             self.assertIn("mode: ${{ inputs.web_push_mode }}", content)
         editorial = (Path(__file__).with_name("editorial-publication.py")).read_text(encoding="utf-8")

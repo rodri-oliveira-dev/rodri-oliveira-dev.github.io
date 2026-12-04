@@ -7,8 +7,8 @@ const vm = require("node:vm");
 
 const ROOT = path.resolve(__dirname, "../..");
 const read = (file) => fs.readFileSync(path.join(ROOT, file), "utf8");
-const ORIGIN = "https://rodri-oliveira-dev.github.io";
-const NEW_ORIGIN = "https://rodrioliveira.com";
+const ORIGIN = "https://rodrioliveira.com";
+const LEGACY_ORIGIN = "https://rodri-oliveira-dev.github.io";
 const workerSource = read("sw.js");
 const workerVersion = workerSource.match(/^const CACHE_VERSION = "([^"]+)";$/m)?.[1];
 assert.ok(workerVersion, "sw.js must declare a literal CACHE_VERSION");
@@ -329,8 +329,8 @@ test("valid versioned PT-BR push payload displays a bounded notification", async
 });
 
 test("updated workers display all four origin and payload pairs with local click targets", async () => {
-  for (const workerOrigin of [ORIGIN, NEW_ORIGIN]) {
-    for (const payloadOrigin of [ORIGIN, NEW_ORIGIN]) {
+  for (const workerOrigin of [ORIGIN, LEGACY_ORIGIN]) {
+    for (const payloadOrigin of [ORIGIN, LEGACY_ORIGIN]) {
       const worker = createWorker(workerOrigin);
       const payloadUrl = payloadOrigin + "/case-studies/adr-guard/";
       const localUrl = workerOrigin + "/case-studies/adr-guard/";
@@ -460,8 +460,8 @@ test("installs localized shell and claims on activation, without deleting unrela
   assert.ok((await worker.caches.keys()).includes("unrelated-cache"));
 });
 
-test("the new origin installs its own shell and serves localized pages offline", async () => {
-  const worker = createWorker(NEW_ORIGIN);
+test("the legacy origin retains its own shell and serves localized pages offline", async () => {
+  const worker = createWorker(LEGACY_ORIGIN);
   await worker.dispatch("install");
   await worker.dispatch("activate");
   worker.setOffline(true);
@@ -470,7 +470,7 @@ test("the new origin installs its own shell and serves localized pages offline",
     assert.equal(await response.text(), "shell:" + pathname);
   }
   const shell = await worker.caches.open(SHELL_CACHE);
-  assert.ok(await shell.match(NEW_ORIGIN + "/"));
+  assert.ok(await shell.match(LEGACY_ORIGIN + "/"));
   assert.equal(await shell.match(ORIGIN + "/"), undefined);
 });
 
@@ -644,8 +644,8 @@ test("manifest keeps installed identity and references real shortcuts and screen
   assert.equal(manifest.start_url, "/");
   assert.equal(manifest.scope, "/");
   assert.equal(manifest.display, "standalone");
-  assert.notEqual(new URL(manifest.id, ORIGIN).href, new URL(manifest.id, NEW_ORIGIN).href);
-  for (const origin of [ORIGIN, NEW_ORIGIN]) {
+  assert.notEqual(new URL(manifest.id, ORIGIN).href, new URL(manifest.id, LEGACY_ORIGIN).href);
+  for (const origin of [ORIGIN, LEGACY_ORIGIN]) {
     assert.equal(new URL(manifest.start_url, origin).href, origin + "/");
     assert.equal(new URL(manifest.scope, origin).href, origin + "/");
   }

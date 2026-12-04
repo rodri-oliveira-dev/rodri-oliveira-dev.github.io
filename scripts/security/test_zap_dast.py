@@ -60,19 +60,16 @@ class InventoryTests(unittest.TestCase):
         self.assertEqual(dast.BACKEND_PATHS, {dast.urllib.parse.urlsplit(item["url"]).path for item in requests})
 
     def test_explicit_domain_roles_keep_the_request_budgets(self):
-        legacy = dast.frontend_origin("legacy")
+        self.assertNotEqual(dast.FRONTEND_ORIGIN, dast.frontend_origin("legacy"))
         destination = dast.frontend_origin("destination")
-        self.assertNotEqual(legacy, destination)
-        self.assertIn(dast.FRONTEND_ORIGIN, (legacy, destination))
+        self.assertEqual(dast.FRONTEND_ORIGIN, destination)
         inventory = dast.frontend_inventory(destination)
         self.assertEqual(28, len(inventory))
         self.assertTrue(all(item["url"].startswith(destination + "/") for item in inventory))
-        second_role = "destination" if dast.FRONTEND_ORIGIN == legacy else "legacy"
-        duplicate_role = "legacy" if second_role == "destination" else "destination"
-        allowed = dast.backend_allowed_origins(second_role)
+        allowed = dast.backend_allowed_origins("legacy")
         self.assertEqual(12, len(dast.backend_inventory(allowed)))
         with self.assertRaises(dast.DastError):
-            dast.backend_allowed_origins(duplicate_role)
+            dast.backend_allowed_origins("destination")
         with self.assertRaises(dast.DastError):
             dast.backend_inventory((dast.FRONTEND_ORIGIN, "https://rodrioliveira.com.evil.test"))
         with self.assertRaises(dast.DastError):
@@ -166,8 +163,7 @@ class InventoryTests(unittest.TestCase):
 
     def test_dual_origin_backend_checks_only_the_explicit_phase_origins(self):
         origin = dast.backend_origin()
-        second_role = "destination" if dast.FRONTEND_ORIGIN == dast.frontend_origin("legacy") else "legacy"
-        allowed = dast.backend_allowed_origins(second_role)
+        allowed = dast.backend_allowed_origins("legacy")
         request = {"method": "GET", "url": origin + "/api/web-push/config", "headers": {"Origin": allowed[1]}}
         def response(cors):
             value = io.BytesIO(b"{}")
@@ -191,6 +187,10 @@ class InventoryTests(unittest.TestCase):
             dast.validate_request("backend", {"method": "POST", "url": dast.backend_origin() + "/api/subscriptions", "headers": {}}, 0, dast.backend_origin())
         with self.assertRaises(dast.DastError):
             dast.plan_text(dast.backend_origin(), True)
+        with self.assertRaises(dast.DastError):
+            dast.plan_text("http://dast-stack", True)
+        with self.assertRaises(dast.DastError):
+            dast.plan_text("http://dast-stack", True, site_origin="https://unauthorized.invalid")
 
     def test_active_history_requires_business_success(self):
         observed = [{"method": "GET", "path": "/api/health", "status": 200}] * 4

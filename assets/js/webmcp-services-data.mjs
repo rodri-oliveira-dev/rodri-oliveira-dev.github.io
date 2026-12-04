@@ -18,9 +18,9 @@ const deepFreeze = (value) => {
 export const SERVICES_CONTRACT_VERSION = "1.0.0";
 export const SERVICES_SUPPORTED_LANGUAGES = deepFreeze(["pt-BR","en","es-419"]);
 export const SERVICES_PAGE_URLS = deepFreeze({
-  "pt-BR": "https://rodri-oliveira-dev.github.io/servicos/",
-  "en": "https://rodri-oliveira-dev.github.io/en/services/",
-  "es-419": "https://rodri-oliveira-dev.github.io/es/servicios/"
+  "pt-BR": "https://rodrioliveira.com/servicos/",
+  "en": "https://rodrioliveira.com/en/services/",
+  "es-419": "https://rodrioliveira.com/es/servicios/"
 });
 export const SERVICES_SERVICE_IDS = deepFreeze([
   "architecture-review",

@@ -51,7 +51,7 @@ A revogação substitui atomicamente o estado com ETag antes da tentativa de del
 ## API pública e antiabuso (#154)
 
 - JSON estrito, sem campos desconhecidos, corpo máximo de 8 KiB (512 bytes na revogação), profundidade limitada e respostas genéricas;
-- CORS efetivo atualmente apenas para `https://rodri-oliveira-dev.github.io`, sem credenciais; o contrato de transição permite configurar adicionalmente apenas `https://rodrioliveira.com` após aprovação operacional. Requisições sem `Origin` continuam possíveis porque CORS não é autenticação;
+- CORS efetivo para `https://rodri-oliveira-dev.github.io` e `https://rodrioliveira.com`, sem credenciais, após a release preparatória da issue #202. Requisições sem `Origin` continuam possíveis porque CORS não é autenticação;
 - deadline de 10 segundos, concorrência local máxima de oito e escala Flex já limitada a duas instâncias;
 - rate limiting global aproximado no Cosmos, em janelas de 60 segundos e 16 shards determinísticos, com create/patch atômico, TTL e falha fechada. O limite por shard é quatro registros e oito revogações; não se afirma limite global exato;
 - logs da API usam apenas eventos fixos e nunca anexam exceções, request, endpoint, chaves, capacidades, IDs, headers ou IP. Azure Monitor permanece configurado em 30 dias, mas exceções de tabelas gerenciadas ainda exigem comprovação antes de produção.

@@ -1,7 +1,7 @@
 **Português (Brasil)** | [English](README.en.md) | [Español (América Latina)](README.es.md)
 
 <p align="left">
-  <a href="https://rodri-oliveira-dev.github.io/">
+  <a href="https://rodrioliveira.com/">
     <img src="assets/brand/ro-architect-mark.svg" alt="Identidade visual RO, de Rodrigo de Oliveira" width="64" />
   </a>
 </p>
@@ -20,9 +20,9 @@ Não vejo arquitetura como uma coleção de respostas prontas. Prefiro fazer per
 
 ## Mais sobre meu trabalho
 
-Minha trajetória, meus projetos e publicações estão no [portfólio](https://rodri-oliveira-dev.github.io/). Também é possível consultar meu [currículo](https://rodri-oliveira-dev.github.io/curriculo/) e explorar minhas [bibliotecas e ferramentas públicas](https://github.com/rodri-oliveira-dev).
+Minha trajetória, meus projetos e publicações estão no [portfólio](https://rodrioliveira.com/). Também é possível consultar meu [currículo](https://rodrioliveira.com/curriculo/) e explorar minhas [bibliotecas e ferramentas públicas](https://github.com/rodri-oliveira-dev).
 
-O site está disponível em [português](https://rodri-oliveira-dev.github.io/), [inglês](https://rodri-oliveira-dev.github.io/en/) e [espanhol](https://rodri-oliveira-dev.github.io/es/).
+O site está disponível em [português](https://rodrioliveira.com/), [inglês](https://rodrioliveira.com/en/) e [espanhol](https://rodrioliveira.com/es/).
 
 [![WCAG 2.2 AA: objetivo de conformidade](https://img.shields.io/badge/WCAG%202.2-AA%20Target-blue)](docs/accessibility-audit.md)
 [![Testes automatizados de acessibilidade](https://github.com/rodri-oliveira-dev/rodri-oliveira-dev.github.io/actions/workflows/accessibility.yml/badge.svg?branch=main)](https://github.com/rodri-oliveira-dev/rodri-oliveira-dev.github.io/actions/workflows/accessibility.yml)
