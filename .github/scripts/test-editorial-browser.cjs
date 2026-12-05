@@ -32,7 +32,7 @@ function installHttpFixture(page) {
     catch (error) { console.log(`${name}: unavailable (${error.message.split("\n")[0]})`); continue; }
     try {
       for (const width of [320, 360, 375, 390, 393, 768, 1024, 1440, 1920]) {
-        const page = await browser.newPage({ viewport: { width, height: 900 } });
+        const page = await browser.newPage({ viewport: { width, height: 900 }, colorScheme: "dark", reducedMotion: "reduce" });
         await installHttpFixture(page);
         const errors = [];
         page.on("pageerror", (error) => errors.push(error.message));
