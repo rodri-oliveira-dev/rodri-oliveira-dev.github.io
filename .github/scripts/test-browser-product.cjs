@@ -340,8 +340,14 @@ test("assisted update announces a waiting worker and reloads only after visitor 
     installingEvents.statechange();
     const failure = body.children.at(-1);
     assert.ok(failure.children[0].textContent.includes(lang === "en" ? "failed" : lang === "es-419" ? "Falló" : "falhou"));
-    failure.children[1].events.click();
+    registration.installing.state = "installed";
+    registrationEvents.updatefound();
+    installingEvents.statechange();
     assert.equal(failure.removed, true);
+    const recovered = body.children.at(-1);
+    assert.equal(recovered.children[0].textContent, expected);
+    recovered.children[2].events.click();
+    assert.equal(recovered.removed, true);
   }
 });
 

@@ -75,6 +75,7 @@
 
   let requestedActivation = false;
   let notice = null;
+  let noticeIsFailure = false;
   const clearBadgeOnOpen = () => {
     if (document.visibilityState === "visible" && typeof navigator.clearAppBadge === "function") {
       Promise.resolve().then(() => navigator.clearAppBadge()).catch(() => {});
@@ -83,7 +84,9 @@
   window.addEventListener("pageshow", clearBadgeOnOpen);
   document.addEventListener("visibilitychange", clearBadgeOnOpen);
   const showUpdate = (registration) => {
-    if (!navigator.serviceWorker.controller || !registration.waiting || notice) return;
+    if (!navigator.serviceWorker.controller || !registration.waiting || notice && !noticeIsFailure) return;
+    if (notice) notice.remove();
+    noticeIsFailure = false;
     notice = document.createElement("aside");
     notice.className = "pwa-update-notice";
     notice.setAttribute("role", "status");
@@ -111,6 +114,7 @@
   };
   const showFailure = () => {
     if (!navigator.serviceWorker.controller) return;
+    noticeIsFailure = true;
     if (!notice) {
       notice = document.createElement("aside");
       notice.className = "pwa-update-notice";
