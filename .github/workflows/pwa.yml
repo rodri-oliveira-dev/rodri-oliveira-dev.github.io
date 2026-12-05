@@ -113,6 +113,11 @@ jobs:
       - name: Verify installation, visited pages, offline fallback and reconnect
         run: node .github/scripts/test-pwa-browser.cjs
 
+      - name: Verify installed navigation and language resume
+        env:
+          PWA_TEST_ENGINE: ${{ matrix.browser }}
+        run: node .github/scripts/test-pwa-installed.cjs
+
       - name: Verify offline library and actionable fallback
         if: matrix.browser == 'chromium'
         run: node .github/scripts/test-pwa-experience.cjs
