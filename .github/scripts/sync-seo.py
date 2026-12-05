@@ -23,6 +23,16 @@ PT_INDEX = ROOT / "index.html"
 EN_INDEX = ROOT / "en/index.html"
 ES_INDEX = ROOT / "es/index.html"
 SITEMAP_PATH = ROOT / "sitemap.xml"
+EDITORIAL_PAGES = {
+    "pt-BR": ROOT / "publicacoes/index.html",
+    "en": ROOT / "en/publications/index.html",
+    "es-419": ROOT / "es/publicaciones/index.html",
+}
+EDITORIAL_URLS = {
+    "pt-BR": load_domain_config()["canonicalOrigin"] + "/publicacoes/",
+    "en": load_domain_config()["canonicalOrigin"] + "/en/publications/",
+    "es-419": load_domain_config()["canonicalOrigin"] + "/es/publicaciones/",
+}
 PRIVACY_PAGE = ROOT / "privacidade-web-push/index.html"
 NOTIFICATIONS_PAGE = ROOT / "notificacoes/index.html"
 RESUME_PAGES = {
@@ -1023,6 +1033,21 @@ def write_sitemap(
     services_block = service_sitemap_blocks(
         existing_service_variants(), today, existing_lastmods
     )
+    editorial_alternates = "\n".join(
+        f'    <xhtml:link rel="alternate" hreflang="{LANGUAGE_VARIANTS[language]["hreflang"]}" href="{escape(url)}"/>'
+        for language, url in EDITORIAL_URLS.items()
+    )
+    editorial_alternates += (
+        f'\n    <xhtml:link rel="alternate" hreflang="x-default" href="{escape(EDITORIAL_URLS["pt-BR"])}"/>'
+    )
+    editorial_block = "\n".join(
+        f'''  <url>
+    <loc>{escape(EDITORIAL_URLS[language])}</loc>
+{editorial_alternates}
+    <lastmod>{page_lastmod(EDITORIAL_URLS[language], path, today, existing_lastmods)}</lastmod>
+  </url>'''
+        for language, path in EDITORIAL_PAGES.items() if path.is_file()
+    )
 
     resume_block = resume_sitemap_blocks(
         existing_resume_variants(), today, existing_lastmods
@@ -1055,6 +1080,7 @@ def write_sitemap(
         xmlns:xhtml="http://www.w3.org/1999/xhtml">
 {home_blocks}
 {resume_block}
+{editorial_block}
 {services_block}
 {case_blocks}{notifications_block}{privacy_block}
 </urlset>
@@ -1123,7 +1149,7 @@ def main() -> None:
     print("- case studies: canonical Article/Person/WebSite/SoftwareSourceCode entity relationships")
     print("- service pages: reciprocal hreflang + WebPage/Service/BreadcrumbList")
     print("- resume pages: reciprocal hreflang + localized ProfilePage/Person/BreadcrumbList")
-    print("- sitemap.xml: homepage, services, case studies, resumes + reliable lastmod")
+    print("- sitemap.xml: homepage, services, editorial library, case studies, resumes + reliable lastmod")
 
 
 if __name__ == "__main__":

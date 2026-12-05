@@ -25,6 +25,7 @@ PUBLIC_PATHS = (
     "offline.html",
     "pt-br",
     "privacidade-web-push",
+    "publicacoes",
     "robots.txt",
     "servicos",
     "site.webmanifest",

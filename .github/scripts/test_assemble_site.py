@@ -57,6 +57,7 @@ class AssembleSiteTests(unittest.TestCase):
             self.assertTrue((destination / "index.html").is_file())
             self.assertTrue((destination / "privacidade-web-push/index.html").is_file())
             self.assertTrue((destination / "notificacoes/index.html").is_file())
+            self.assertTrue((destination / "publicacoes/index.html").is_file())
             self.assertTrue((destination / ".well-known/ard.json").is_file())
             self.assertEqual((destination / ".well-known/ai-catalog.json").read_text(encoding="utf-8"), "catalog")
             self.assertTrue((destination / "docs/contracts/webmcp-services.v1.json").is_file())

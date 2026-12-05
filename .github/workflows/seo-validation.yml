@@ -40,9 +40,9 @@ jobs:
         run: |
           git diff --check
 
-          if ! git diff --quiet -- index.html en/index.html es/index.html curriculo/index.html en/resume/index.html es/curriculo/index.html case-studies en/case-studies es/case-studies servicos en/services es/servicios sitemap.xml; then
+          if ! git diff --quiet -- index.html en/index.html es/index.html curriculo/index.html en/resume/index.html es/curriculo/index.html case-studies en/case-studies es/case-studies servicos en/services es/servicios publicacoes en/publications es/publicaciones sitemap.xml; then
             echo "SEO artifacts are out of sync. Run: python3 .github/scripts/sync-seo.py"
-            git diff -- index.html en/index.html es/index.html curriculo/index.html en/resume/index.html es/curriculo/index.html case-studies en/case-studies es/case-studies servicos en/services es/servicios sitemap.xml
+            git diff -- index.html en/index.html es/index.html curriculo/index.html en/resume/index.html es/curriculo/index.html case-studies en/case-studies es/case-studies servicos en/services es/servicios publicacoes en/publications es/publicaciones sitemap.xml
             exit 1
           fi
 
@@ -208,6 +208,9 @@ jobs:
               f"{site_origin}/es/servicios/",
               f"{site_origin}/notificacoes/",
               f"{site_origin}/privacidade-web-push/",
+              f"{site_origin}/publicacoes/",
+              f"{site_origin}/en/publications/",
+              f"{site_origin}/es/publicaciones/",
           }
           case_pages = sorted(Path("case-studies").glob("*/index.html"))
           english_pages = sorted(Path("en/case-studies").glob("*/index.html"))
@@ -250,6 +253,17 @@ jobs:
                       "en": f"{site_origin}/en/services/",
                       "es": f"{site_origin}/es/servicios/",
                       "x-default": f"{site_origin}/servicos/",
+                  }
+              elif loc in {
+                  f"{site_origin}/publicacoes/",
+                  f"{site_origin}/en/publications/",
+                  f"{site_origin}/es/publicaciones/",
+              }:
+                  expected_sitemap_alternates = {
+                      "pt-BR": f"{site_origin}/publicacoes/",
+                      "en": f"{site_origin}/en/publications/",
+                      "es": f"{site_origin}/es/publicaciones/",
+                      "x-default": f"{site_origin}/publicacoes/",
                   }
               elif "/case-studies/" in loc:
                   slug = loc.rstrip("/").split("/")[-1]

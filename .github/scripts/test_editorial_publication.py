@@ -38,6 +38,8 @@ class EditorialWorkflowTests(unittest.TestCase):
             self.assertNotIn("rebuild_pages:", text)
             self.assertIn("editorial-rebase.py verify-main", text)
             self.assertIn("pwa_revision.py --write", text)
+            self.assertIn("render-editorial-library.py", text)
+            self.assertLess(text.index("render-editorial-library.py"), text.index("sync-seo.py"))
             self.assertRegex(text, r"(?m)^\s+git add [^\n]*sitemap\.xml sw\.js$")
         trigger = (workflows / "editorial-publication.yml").read_text(encoding="utf-8")
         shared = (workflows / "editorial-pr.yml").read_text(encoding="utf-8")
@@ -145,7 +147,10 @@ class EditorialWorkflowTests(unittest.TestCase):
     def test_shared_file_regeneration_restores_main_before_render(self):
         text = Path(rebase.__file__).read_text(encoding="utf-8")
         self.assertLess(text.index('subprocess.run(["git", "restore"'), text.index('if source == "newsletter":'))
-        self.assertIn('"index.html", "en/index.html", "es/index.html", "sitemap.xml"', text)
+        self.assertTrue({"index.html", "en/index.html", "es/index.html", "publicacoes/index.html",
+                         "en/publications/index.html", "es/publicaciones/index.html", "sitemap.xml"}
+                        .issubset(set(rebase.SHARED)))
+        self.assertLess(text.index('render-editorial-library.py'), text.index('sync-seo.py'))
         self.assertIn('subprocess.run(["python3", ".github/scripts/sync-seo.py"', text)
         self.assertIn('"newsletter/feed.xml", "sw.js"', text)
         self.assertIn('subprocess.run(["python3", ".github/scripts/pwa_revision.py", "--write"', text)

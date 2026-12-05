@@ -1,0 +1,67 @@
+"""Static editorial presentation contracts; no feeds or push endpoints are called."""
+
+import importlib.util
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+
+def load(name):
+    spec = importlib.util.spec_from_file_location(name.replace("-", "_"), Path(__file__).with_name(name))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+editorial = load("render-editorial-library.py")
+
+
+class EditorialLibraryTests(unittest.TestCase):
+    def test_catalogs_are_sorted_by_publication_utc_and_exact_url(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            fixtures = {
+                "assets/data/newsletter-articles.json": [
+                    {"title": "Same title", "url": "https://www.linkedin.com/pulse/one", "publishedAt": "2026-11-30", "description": "Resumo"},
+                    {"title": "Duplicate", "url": "https://www.linkedin.com/pulse/one", "publishedAt": "2026-12-01"},
+                    {"title": "No date", "url": "https://www.linkedin.com/pulse/old"},
+                    {"title": "Unsafe", "url": "javascript:alert(1)", "publishedAt": "2026-12-02"},
+                ],
+                "assets/data/devto-articles.json": [
+                    {"title": "Same title", "url": "https://dev.to/rodri-oliveira-dev/two", "publishedAt": "2026-11-30T01:00:00+02:00"},
+                    {"title": "No summary", "url": "https://dev.to/rodri-oliveira-dev/three", "publishedAt": "2026-11-30T01:00:00Z"},
+                ],
+                "assets/data/hashnode-articles.json": [
+                    {"title": "Spanish", "url": "https://rodri-oliveira-dev.hashnode.dev/four?ref=home", "publishedAt": "2026-11-29T23:00:00-02:00"},
+                ],
+            }
+            for filename, rows in fixtures.items():
+                path = root / filename
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(json.dumps(rows), encoding="utf-8")
+            rows = editorial.load_publications(root)
+            self.assertEqual(len(rows), 5)
+            self.assertEqual([row["source"] for row in rows], ["devto", "hashnode", "linkedin", "devto", "linkedin"])
+            self.assertIsNone(rows[-1]["published"])
+            self.assertTrue(rows[1]["url"].endswith("?ref=home"))
+            self.assertEqual(sum(row["title"] == "Same title" for row in rows), 2)
+
+    def test_external_metadata_is_escaped_and_missing_fields_are_omitted(self):
+        item = {"title": '<script>alert("x")</script>', "url": "https://dev.to/rodri-oliveira-dev/a?b=1&c=2",
+                "description": "", "platform": "DEV Community", "language": "en", "published": None}
+        card = editorial.render_card(item, "en")
+        self.assertNotIn("<script>", card)
+        self.assertIn("&lt;script&gt;", card)
+        self.assertIn("b=1&amp;c=2", card)
+        self.assertIn("Date unavailable", card)
+        self.assertNotIn("<p></p>", card)
+        self.assertNotIn("tags", card)
+
+    def test_reader_rejects_wrong_hosts_and_schemes(self):
+        self.assertEqual(editorial.valid_url("https://dev.to.evil.test/rodri-oliveira-dev/x", "devto"), "")
+        self.assertEqual(editorial.valid_url("http://dev.to/rodri-oliveira-dev/x", "devto"), "")
+        self.assertEqual(editorial.valid_url("https://dev.to/other/x", "devto"), "")
+
+if __name__ == "__main__":
+    unittest.main()
