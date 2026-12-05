@@ -2259,6 +2259,7 @@ h1 {
 .contact-block .contact-links {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 24px;
 }
 
 @media (max-width: 1150px) and (min-width: 901px) {

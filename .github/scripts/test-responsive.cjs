@@ -172,18 +172,24 @@ const assertMobileLinkNavigation = async (page, url, profileName) => {
     );
 
     if (href.startsWith("/")) {
-      // Services is a route, not an in-page anchor: wait for a full navigation.
+      // Page routes need a full navigation; resume pages have their own header.
       await Promise.all([
         page.waitForNavigation({ waitUntil: "load", timeout: 10000 }),
         page.$eval(`.mobile-nav-panel a[href="${href}"]`, (link) => link.click()),
       ]);
       assert.equal(new URL(page.url()).pathname, href,
         `${url} navigates to ${href} on ${profileName}`);
-      assert.equal(
-        await page.$eval(".mobile-nav-toggle", (toggle) => toggle.getAttribute("aria-expanded")),
-        "false",
-        `${url} loads ${href} with its mobile menu closed`,
-      );
+      if (await page.$(".mobile-nav-toggle")) {
+        assert.equal(
+          await page.$eval(".mobile-nav-toggle", (toggle) => toggle.getAttribute("aria-expanded")),
+          "false",
+          `${url} loads ${href} with its mobile menu closed`,
+        );
+      } else {
+        assert.ok(["/curriculo/", "/en/resume/", "/es/curriculo/"].includes(href),
+          `${url} only resume pages use a different header`);
+        assert.equal((await page.$$("h1")).length, 1, `${href} keeps a single heading`);
+      }
       continue;
     }
 
@@ -289,10 +295,11 @@ const assertMobileLinkNavigation = async (page, url, profileName) => {
           { timeout: 2000 },
         );
         await page.keyboard.press("Tab");
+        await page.keyboard.press("Tab");
         await page.keyboard.press("Enter");
-        await page.waitForFunction(() => window.location.hash === "#career");
+        await page.waitForFunction(() => window.location.hash === "#projects");
         assert.equal(await page.$eval(".mobile-nav-toggle", (toggle) => toggle.getAttribute("aria-expanded")), "false", `${url} keyboard selection closes menu`);
-        assert.equal(await page.evaluate(() => document.activeElement?.id), "career", `${url} keyboard selection focuses its section`);
+        assert.equal(await page.evaluate(() => document.activeElement?.id), "projects", `${url} keyboard selection focuses its section`);
         completed = true;
       } catch (error) {
         if (error instanceof assert.AssertionError) throw error;

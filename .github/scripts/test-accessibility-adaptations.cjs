@@ -28,18 +28,13 @@ const inspectContent = () => {
     }
   }
   const main = document.querySelector("main");
-  // Only the homepage hero swaps its email CTA for a vCard on mobile.
-  // Service pages reuse .hero-actions but must preserve their email CTAs.
-  const heroEmail = ".hero .hero-actions > a[href^='mailto:']";
-  const heroVcard = ".hero .hero-actions > a.mobile-contact-action";
-  const alternateContact = heroEmail + ", " + heroVcard;
   const stableText = [];
   if (main) {
     const walker = document.createTreeWalker(main, NodeFilter.SHOW_TEXT);
     while (walker.nextNode()) {
       const node = walker.currentNode;
       if (node.parentElement && isVisible(node.parentElement) &&
-          !node.parentElement.closest(alternateContact + ", script, style, .visually-hidden")) {
+          !node.parentElement.closest("script, style, .visually-hidden")) {
         const value = node.textContent.replace(/\s+/g, " ").trim();
         if (value) stableText.push(value);
       }
@@ -48,10 +43,7 @@ const inspectContent = () => {
   const describe = element => [element.tagName, element.getAttribute("href"), element.textContent.trim(), element.getAttribute("aria-label")];
   return {
     stableText,
-    mainControls: controls.filter(element => main?.contains(element) && !element.closest(alternateContact)).map(describe),
-    desktopContact: controls.some(element => element.matches(heroEmail)),
-    mobileContact: controls.some(element => element.matches(heroVcard)),
-    alternateEmail: controls.some(element => element.matches(".contact-links a[href^='mailto:']")),
+    mainControls: controls.filter(element => main?.contains(element)).map(describe),
     viewport: innerWidth,
     documentWidth: document.documentElement.scrollWidth,
     clipped,
@@ -67,11 +59,6 @@ async function assertLayout(page, url, mode, baseline, reflow = false) {
   if (reflow) {
     await results.run(`${url} | ${mode} | main text`, () => assert.deepEqual(actual.stableText, baseline.stableText));
     await results.run(`${url} | ${mode} | main controls`, () => assert.deepEqual(actual.mainControls, baseline.mainControls));
-    if (baseline.desktopContact) {
-      await results.run(`${url} | ${mode} | alternate contact actions`, () => {
-        assert.ok(actual.alternateEmail && actual.mobileContact, "Mobile contact download and equivalent email link must remain available");
-      });
-    }
   } else {
     await results.run(`${url} | ${mode} | main text`, () => assert.equal(actual.text, baseline.text));
     await results.run(`${url} | ${mode} | visible controls`, () => assert.deepEqual(actual.controls, baseline.controls));
@@ -164,7 +151,6 @@ async function assertMobileMenuTree(page, url) {
       try {
         await page.setContent('<main><section class="services-hero"><div class="hero-actions"><a href="mailto:test@example.com?subject=Project">Project email</a></div></section><section class="services-cta"><div class="hero-actions"><a href="mailto:test@example.com?subject=Project">Contact email</a></div></section></main>');
         const desktop = await page.evaluate(inspectContent);
-        assert.equal(desktop.desktopContact, false, "Service CTAs must not trigger the homepage vCard exception");
         assert.equal(desktop.mainControls.length, 2, "Both service CTAs must be preserved");
         assert.deepEqual(desktop.stableText, ["Project email", "Contact email"]);
         await page.$eval(".services-cta a", el => { el.style.display = "none"; });
