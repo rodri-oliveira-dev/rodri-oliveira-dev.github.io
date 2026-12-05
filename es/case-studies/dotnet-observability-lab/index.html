@@ -20,6 +20,7 @@
   <meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="Estudio de caso | Procesamiento asíncrono confiable"><meta name="twitter:description" content="Decisiones, trade-offs, fallas y evidencias públicas de dotnet-observability-lab.">
   <link rel="stylesheet" href="/assets/css/contrast.css">
   <script src="/assets/js/contrast.js" defer></script>
+  <link rel="stylesheet" href="/assets/css/editorial.css">
 </head>
 <body>
   <a class="skip-link" href="#main">Ir al contenido</a>
@@ -32,10 +33,12 @@
     <section class="case-study-hero" id="top"><div class="container">
       <p class="eyebrow">Estudio de caso arquitectónico · laboratorio público</p>
       <h1>Procesamiento asíncrono confiable con fallas y evidencia verificable.</h1>
+        <!-- READING_TIME:START --><p class="case-study-reading-time">Lectura estimada: 5 min</p><!-- READING_TIME:END -->
       <p class="case-study-lead"><strong>dotnet-observability-lab</strong> es una arquitectura de referencia educativa que utilizo para hacer verificable un proceso de razonamiento completo: problema → restricciones → atributos de calidad → decisiones → implementación → fallas → observabilidad → evidencias.</p>
       <div class="hero-actions"><a class="button primary" href="https://github.com/rodri-oliveira-dev/dotnet-observability-lab/blob/main/docs/case-study.md" target="_blank" rel="noreferrer">Abrir estudio canónico ↗</a><a class="button secondary" href="https://rodrioliveira.com/dotnet-observability-lab/" target="_blank" rel="noreferrer">Explorar LikeC4 ↗</a></div>
       <p class="case-study-note">Esta página ofrece una visión general para el portafolio. La documentación técnica canónica permanece en el repositorio del laboratorio.</p>
     </div></section>
+    <!-- CASE_TOC:START --><nav class="case-study-toc container" aria-label="En este estudio"><p>En este estudio</p><ul><li><a href="#decisions">Decisiones</a></li><li><a href="#failures">Fallas</a></li><li><a href="#evidence">Evidencias</a></li></ul></nav><!-- CASE_TOC:END -->
     <section class="section case-study-section"><div class="container case-study-two-column">
       <div><p class="eyebrow">Problema</p><h2>Aceptar una escritura, consolidarla después y preservar la integridad ante las fallas.</h2></div>
       <div class="case-study-copy"><p>Una API recibe un valor y debe almacenarlo de forma persistente e idempotente. Otro servicio debe consolidar ese valor de manera asíncrona, sin llamadas HTTP entre las API y sin que una nueva entrega del broker duplique los efectos de negocio.</p><p>La dificultad no está en el valor decimal, sino en coordinar la persistencia, publicación, recepción, confirmación y recuperación, incluso cuando no sabemos con certeza si una etapa terminó.</p></div>

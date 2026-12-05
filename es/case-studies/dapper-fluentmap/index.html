@@ -37,6 +37,7 @@
   <meta name="twitter:description" content="Dapper FluentMap, esquema heredado, dominio limpio y compatibilidad verificable.">
   <link rel="stylesheet" href="/assets/css/contrast.css">
   <script src="/assets/js/contrast.js" defer></script>
+  <link rel="stylesheet" href="/assets/css/editorial.css">
 </head>
 <body>
   <a class="skip-link" href="#main">Ir al contenido</a>
@@ -53,11 +54,13 @@
       <div class="container">
         <p class="eyebrow">Estudio de caso arquitectónico · biblioteca de código abierto</p>
         <h1>Evolución del acceso a datos sin acoplar el dominio a la base de datos heredada</h1>
+        <!-- READING_TIME:START --><p class="case-study-reading-time">Lectura estimada: 7 min</p><!-- READING_TIME:END -->
         <p class="case-study-lead">Una tabla <strong>CUSTOMER</strong> contiene las columnas <strong>CUST_NO</strong> y <strong>LEGAL_NM</strong>, mientras que el modelo de dominio utiliza <strong>Customer.Id</strong> y <strong>Customer.Name</strong>. FluentMap hace explícita esa traducción sin agregar atributos de persistencia a la entidad.</p>
         <div class="hero-actions"><a class="button primary" href="https://github.com/rodri-oliveira-dev/Dapper-FluentMap" target="_blank" rel="noreferrer">Abrir repositorio ↗</a><a class="button secondary" href="https://github.com/rodri-oliveira-dev/Dapper-FluentMap/blob/main/README.pt-BR.md" target="_blank" rel="noreferrer">Leer documentación ↗</a></div>
         <p class="case-study-note">El escenario empresarial es ilustrativo. Demuestra contratos públicos de la biblioteca; no corresponde a un cliente ni a una implementación real, y no demuestra mejoras de rendimiento en producción.</p>
       </div>
     </section>
+    <!-- CASE_TOC:START --><nav class="case-study-toc container" aria-label="En este estudio"><p>En este estudio</p><ul><li><a href="#decisions">Decisiones</a></li><li><a href="#scenario">Escenario</a></li><li><a href="#evidence">Evidencias</a></li></ul></nav><!-- CASE_TOC:END -->
 
     <section class="section case-study-section">
       <div class="container case-study-two-column">

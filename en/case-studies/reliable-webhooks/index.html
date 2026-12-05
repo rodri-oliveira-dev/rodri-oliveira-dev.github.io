@@ -36,6 +36,7 @@
   <meta name="twitter:description" content="ReliableWebhooks: at-least-once delivery, leases, retries, HMAC, and explicit limits.">
   <link rel="stylesheet" href="/assets/css/contrast.css">
   <script src="/assets/js/contrast.js" defer></script>
+  <link rel="stylesheet" href="/assets/css/editorial.css">
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
@@ -52,11 +53,13 @@
       <div class="container">
         <p class="eyebrow">Architecture case study · open-source library</p>
         <h1>Reliable Webhook Delivery in Distributed Systems</h1>
+        <!-- READING_TIME:START --><p class="case-study-reading-time">Estimated reading time: 7 min</p><!-- READING_TIME:END -->
         <p class="case-study-lead">An e-commerce platform must communicate order events even when receivers <strong>time out</strong>, return HTTP errors, become unavailable, or process the same delivery more than once.</p>
         <div class="hero-actions"><a class="button primary" href="https://github.com/rodri-oliveira-dev/ReliableWebhooks" target="_blank" rel="noreferrer">Open repository ↗</a><a class="button secondary" href="https://github.com/rodri-oliveira-dev/ReliableWebhooks/blob/main/docs/production-usage.md" target="_blank" rel="noreferrer">Production guide ↗</a></div>
         <p class="case-study-note">The e-commerce scenario is illustrative. The guarantees described here match the v1.0.0 API and tests; they are not claims of adoption, benchmarks, or production operation.</p>
       </div>
     </section>
+    <!-- CASE_TOC:START --><nav class="case-study-toc container" aria-label="In this case study"><p>In this case study</p><ul><li><a href="#architecture">Architecture</a></li><li><a href="#scenarios">Scenarios</a></li><li><a href="#tradeoffs">Trade-offs</a></li><li><a href="#evidence">Evidence</a></li></ul></nav><!-- CASE_TOC:END -->
 
     <section class="section case-study-section">
       <div class="container case-study-two-column">

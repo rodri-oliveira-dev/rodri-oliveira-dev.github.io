@@ -36,6 +36,7 @@
   <meta name="twitter:description" content="ReliableWebhooks: at-least-once, leases, retry, HMAC e limites explícitos.">
   <link rel="stylesheet" href="/assets/css/contrast.css">
   <script src="/assets/js/contrast.js" defer></script>
+  <link rel="stylesheet" href="/assets/css/editorial.css">
 </head>
 <body>
   <a class="skip-link" href="#main">Ir para o conteúdo</a>
@@ -52,11 +53,13 @@
       <div class="container">
         <p class="eyebrow">Estudo de caso arquitetural · biblioteca open source</p>
         <h1>Entrega confiável de webhooks em sistemas distribuídos</h1>
+        <!-- READING_TIME:START --><p class="case-study-reading-time">Leitura estimada: 8 min</p><!-- READING_TIME:END -->
         <p class="case-study-lead">Uma plataforma de comércio eletrônico precisa comunicar eventos de pedidos mesmo quando os destinatários estão indisponíveis, demoram a responder (<strong>timeout</strong>), retornam erros HTTP ou recebem o mesmo evento mais de uma vez.</p>
         <div class="hero-actions"><a class="button primary" href="https://github.com/rodri-oliveira-dev/ReliableWebhooks" target="_blank" rel="noreferrer">Abrir repositório ↗</a><a class="button secondary" href="https://github.com/rodri-oliveira-dev/ReliableWebhooks/blob/main/docs/production-usage.md" target="_blank" rel="noreferrer">Guia de produção ↗</a></div>
         <p class="case-study-note">O cenário de e-commerce é ilustrativo. As garantias descritas correspondem à API e aos testes da versão 1.0.0; não representam adoção, benchmark ou operação real em produção.</p>
       </div>
     </section>
+    <!-- CASE_TOC:START --><nav class="case-study-toc container" aria-label="Neste estudo"><p>Neste estudo</p><ul><li><a href="#architecture">Arquitetura</a></li><li><a href="#scenarios">Cenários</a></li><li><a href="#tradeoffs">Trade-offs</a></li><li><a href="#evidence">Evidências</a></li></ul></nav><!-- CASE_TOC:END -->
 
     <section class="section case-study-section">
       <div class="container case-study-two-column">

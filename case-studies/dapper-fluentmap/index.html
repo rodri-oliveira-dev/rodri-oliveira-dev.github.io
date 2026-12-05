@@ -36,6 +36,7 @@
   <meta name="twitter:description" content="Dapper FluentMap, schema legado, domínio limpo e compatibilidade verificável.">
   <link rel="stylesheet" href="/assets/css/contrast.css">
   <script src="/assets/js/contrast.js" defer></script>
+  <link rel="stylesheet" href="/assets/css/editorial.css">
 </head>
 <body>
   <a class="skip-link" href="#main">Ir para o conteúdo</a>
@@ -52,11 +53,13 @@
       <div class="container">
         <p class="eyebrow">Estudo de caso arquitetural · biblioteca open source</p>
         <h1>Evoluindo o acesso a dados sem acoplar o domínio ao banco legado</h1>
+        <!-- READING_TIME:START --><p class="case-study-reading-time">Leitura estimada: 6 min</p><!-- READING_TIME:END -->
         <p class="case-study-lead">Uma tabela <strong>CUSTOMER</strong> expõe <strong>CUST_NO</strong> e <strong>LEGAL_NM</strong>; o domínio precisa falar em <strong>Customer.Id</strong> e <strong>Customer.Name</strong>. O FluentMap torna essa tradução explícita sem colocar atributos de persistência na entidade.</p>
         <div class="hero-actions"><a class="button primary" href="https://github.com/rodri-oliveira-dev/Dapper-FluentMap" target="_blank" rel="noreferrer">Abrir repositório ↗</a><a class="button secondary" href="https://github.com/rodri-oliveira-dev/Dapper-FluentMap/blob/main/README.pt-BR.md" target="_blank" rel="noreferrer">Ler documentação ↗</a></div>
         <p class="case-study-note">O cenário corporativo é ilustrativo. Ele demonstra contratos públicos da biblioteca; não representa cliente, implantação ou ganho de desempenho em produção.</p>
       </div>
     </section>
+    <!-- CASE_TOC:START --><nav class="case-study-toc container" aria-label="Neste estudo"><p>Neste estudo</p><ul><li><a href="#decisions">Decisões</a></li><li><a href="#scenario">Cenário</a></li><li><a href="#evidence">Evidências</a></li></ul></nav><!-- CASE_TOC:END -->
 
     <section class="section case-study-section">
       <div class="container case-study-two-column">
