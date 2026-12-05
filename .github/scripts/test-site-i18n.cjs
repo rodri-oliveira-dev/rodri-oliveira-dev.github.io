@@ -175,6 +175,13 @@ assert.deepEqual(SITE_LANGUAGE_LABELS["es-419"], {
   notifications: "Notificaciones (portugués)",
   notificationsLabel: "Gestionar notificaciones de nuevos artículos en portugués",
   notificationsFooter: "Notificaciones de artículos en portugués",
+  installedNavigation: "Navegación de la aplicación",
+  home: "Inicio",
+  projects: "Proyectos",
+  articles: "Artículos",
+  offline: "Sin conexión",
+  more: "Más",
+  installHelp: "Ayuda de instalación",
 });
 for (const language of variants.map((variant) => variant.key)) {
   for (const label of Object.values(SITE_LANGUAGE_LABELS[language])) {
@@ -380,6 +387,23 @@ const { isAppleMobileDevice, isAndroidDevice, shouldOfferHomeScreenInstall } = r
 const homeScreenManifest = JSON.parse(read("site.webmanifest"));
 assert.equal(homeScreenManifest.display, "standalone", "Home Screen manifest uses standalone display mode");
 assert.ok(homeScreenManifest.icons.some((icon) => icon.sizes === "192x192"), "Home Screen manifest has a high-resolution icon");
+assert.equal(homeScreenManifest.id, "/");
+assert.equal(homeScreenManifest.scope, "/");
+assert.equal(homeScreenManifest.start_url, "/");
+assert.equal(new Set(homeScreenManifest.shortcuts.map((shortcut) => shortcut.icons[0].src)).size, 4,
+  "Shortcut destinations use distinct local icons");
+for (const shortcut of homeScreenManifest.shortcuts) {
+  assert.ok(shortcut.url.startsWith("/"), "Shortcut remains within app scope");
+  const [route, anchor] = shortcut.url.split("#");
+  const target = read((route === "/" ? "" : route.slice(1)) + "index.html");
+  if (anchor) assert.ok(target.includes(`id="${anchor}"`), `Shortcut anchor ${anchor} exists`);
+  assert.equal(shortcut.icons[0].type, "image/png");
+  assert.equal(shortcut.icons[0].sizes, "192x192");
+  const bytes = fs.readFileSync(path.join(ROOT, shortcut.icons[0].src.slice(1)));
+  assert.equal(bytes.subarray(0, 8).toString("hex"), "89504e470d0a1a0a", "Shortcut icon PNG signature");
+  assert.equal(bytes.readUInt32BE(16), 192, "Shortcut icon width");
+  assert.equal(bytes.readUInt32BE(20), 192, "Shortcut icon height");
+}
 
 for (const variant of variants) {
   const page = read(homePath(variant));
@@ -390,6 +414,8 @@ for (const variant of variants) {
   assert.ok(page.includes('sizes="192x192" href="/assets/brand/android-icon-192x192.png"'), "iOS high-resolution icon " + variant.key);
   assert.ok(page.includes('id="home-screen-install"') && page.includes('id="home-screen-install-steps" hidden'), "Localized iOS guide " + variant.key);
   assert.ok(page.includes('id="home-screen-install-android-steps" hidden') && page.includes('class="home-screen-install-native" type="button" hidden'), "Localized Android installation controls " + variant.key);
+  assert.ok(page.includes('id="install-help"') && page.includes('id="home-screen-install-desktop-steps" hidden'),
+    "Permanent installation help and desktop guidance " + variant.key);
   assert.ok(page.includes('src="/assets/js/home-screen-install.js" defer'), "iOS guide JavaScript " + variant.key);
   assert.ok(page.includes('href="/assets/css/home-screen-install.css"'), "iOS guide CSS " + variant.key);
 }
@@ -433,8 +459,9 @@ const makeHomeScreenPage = (storage, userAgent = "iPhone") => {
     textContent: "",
     focus() { doc.activeElement = this; },
   };
-  const steps = { hidden: true };
-  const androidSteps = { hidden: true };
+  const steps = { id: "home-screen-install-steps", hidden: true };
+  const androidSteps = { id: "home-screen-install-android-steps", hidden: true };
+  const desktopSteps = { id: "home-screen-install-desktop-steps", hidden: true };
   const nativeButton = {
     hidden: true, attributes: {},
     addEventListener(type, handler) { buttonListeners.set("native-" + type, handler); },
@@ -448,13 +475,15 @@ const makeHomeScreenPage = (storage, userAgent = "iPhone") => {
   };
   const prompt = {
     hidden: true,
-    contains(element) { return [closeButton, toggleButton, steps, androidSteps, nativeButton].includes(element); },
+    contains(element) { return [closeButton, toggleButton, steps, androidSteps, desktopSteps, nativeButton].includes(element); },
     querySelector(selector) {
       return {
         ".home-screen-install-dismiss": closeButton,
         ".home-screen-install-toggle": toggleButton,
         ".home-screen-install-steps": steps,
+        "#home-screen-install-steps": steps,
         "#home-screen-install-android-steps": androidSteps,
+        "#home-screen-install-desktop-steps": desktopSteps,
         ".home-screen-install-native": nativeButton,
       }[selector];
     },
@@ -463,6 +492,7 @@ const makeHomeScreenPage = (storage, userAgent = "iPhone") => {
     navigator: { userAgent },
     matchMedia() { return { matches: false }; },
     sessionStorage: storage,
+    localStorage: storage,
     addEventListener(type, handler) { windowListeners.set(type, handler); },
   };
   const doc = { activeElement: null, getElementById() { return prompt; }, querySelector(selector) { return selector === "footer.site-footer" ? footer : null; } };
@@ -470,7 +500,7 @@ const makeHomeScreenPage = (storage, userAgent = "iPhone") => {
     document: doc,
     window: win,
   }, { filename: path.join(ROOT, "assets/js/home-screen-install.js") });
-  return { prompt, windowListeners, buttonListeners, toggleButton, steps, androidSteps, nativeButton, closeButton, footer, doc };
+  return { prompt, windowListeners, buttonListeners, toggleButton, steps, androidSteps, desktopSteps, nativeButton, closeButton, footer, doc };
 };
 const savedDismissal = new Map();
 const sharedSession = {
@@ -545,6 +575,14 @@ assert.equal(blockedPage.prompt.hidden, true, "Dismissal persists on current pag
   await failed.buttonListeners.get("native-click")();
   assert.equal(failed.prompt.hidden, false);
   assert.equal(failed.nativeButton.hidden, true);
+  const desktop = makeHomeScreenPage(blockedSession, "Windows");
+  assert.equal(desktop.prompt.hidden, true, "Desktop has no contextual offer without an eligible event");
+  desktop.windowListeners.get("beforeinstallprompt")(deferred("dismissed"));
+  assert.equal(desktop.prompt.hidden, false, "Eligible desktop event reveals the offer");
+  assert.equal(desktop.nativeButton.hidden, false);
+  assert.equal(desktop.toggleButton.attributes["aria-controls"], "home-screen-install-desktop-steps");
+  await desktop.buttonListeners.get("native-click")();
+  assert.equal(desktop.prompt.hidden, true, "Consumed desktop event falls back to permanent help");
   const dismissed = makeHomeScreenPage(blockedSession, "Android");
   dismissed.buttonListeners.get("close-click")();
   prevented = false;
