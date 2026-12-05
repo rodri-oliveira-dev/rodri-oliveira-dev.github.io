@@ -95,6 +95,10 @@ jobs:
             if (!fs.existsSync(`${route}index.html`)) throw new Error(`Missing service page: ${route}`);
             expected.add(`${origin}/${route}`);
           }
+          for (const route of ["biblioteca-offline/", "en/offline-library/", "es/biblioteca-offline/"]) {
+            if (!fs.existsSync(`${route}index.html`)) throw new Error(`Missing offline library page: ${route}`);
+            expected.add(`${origin}/${route}`);
+          }
           if (!fs.existsSync("privacidade-web-push/index.html")) throw new Error("Missing privacy notice");
           expected.add(`${origin}/privacidade-web-push/`);
           if (!fs.existsSync("notificacoes/index.html")) throw new Error("Missing notifications page");

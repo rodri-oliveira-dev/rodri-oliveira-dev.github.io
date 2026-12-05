@@ -12,6 +12,7 @@ PUBLIC_PATHS = (
     "1e7dfc65bd806e29edef5985f15cdb79.txt",
     "BingSiteAuth.xml",
     "assets",
+    "biblioteca-offline",
     "case-studies",
     "curriculo",
     "en",

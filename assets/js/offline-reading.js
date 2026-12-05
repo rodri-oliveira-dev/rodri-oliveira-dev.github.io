@@ -1,7 +1,16 @@
 /* Explicit, same-origin reading list. Cache Storage remains best effort. */
 (() => {
   "use strict";
-  if (!("caches" in window) || !("serviceWorker" in navigator) || !window.isSecureContext) return;
+  const library = Boolean(document.querySelector("[data-pwa-library]"));
+  if (!("caches" in window) || !("serviceWorker" in navigator) || !window.isSecureContext) {
+    const status = document.querySelector("[data-pwa-saved-status]");
+    if (status) status.textContent = document.documentElement.lang.startsWith("en")
+      ? "Offline storage is unavailable in this browser."
+      : document.documentElement.lang.startsWith("es")
+        ? "El almacenamiento sin conexión no está disponible en este navegador."
+        : "O armazenamento offline não está disponível neste navegador.";
+    return;
+  }
 
   const CACHE = "rodrigo-portfolio-pwa-saved-v1";
   const INDEX = "pwa-saved-pages-v1";
@@ -16,19 +25,22 @@
     removed: "Removed from offline reading.", failed: "Could not complete the download. Try again while online.",
     limit: "Offline reading limit reached. Remove an item before saving another.",
     note: "Institutional pages are prepared automatically online. Case studies need to be saved here. Your browser may clear offline data.",
-    empty: "No saved case studies are available offline."
+    empty: "No saved case studies are available offline.", saving: "Saving case study…", removing: "Removing case study…",
+    storage: "Offline storage is unavailable. Try again later.", library: "Open offline library"
   } : lang.startsWith("es") ? {
     heading: "Estudios de caso guardados para leer sin conexión", save: "Guardar este estudio de caso", remove: "Quitar", saved: "Disponible para leer sin conexión.",
     removed: "Se quitó de la lectura sin conexión.", failed: "No se pudo completar la descarga. Inténtalo de nuevo con conexión.",
     limit: "Se alcanzó el límite de lectura sin conexión. Quita un elemento antes de guardar otro.",
     note: "Las páginas institucionales se preparan automáticamente con conexión. Los estudios de caso se guardan aquí. El navegador puede borrar los datos sin conexión.",
-    empty: "No hay estudios de caso guardados disponibles sin conexión."
+    empty: "No hay estudios de caso guardados disponibles sin conexión.", saving: "Guardando el estudio de caso…", removing: "Quitando el estudio de caso…",
+    storage: "El almacenamiento sin conexión no está disponible. Inténtalo más tarde.", library: "Abrir biblioteca sin conexión"
   } : {
     heading: "Estudos de caso salvos para leitura offline", save: "Salvar este estudo de caso", remove: "Remover", saved: "Disponível para leitura offline.",
     removed: "Removido da leitura offline.", failed: "Não foi possível concluir o download. Tente novamente com conexão.",
     limit: "Limite de leitura offline atingido. Remova um item antes de salvar outro.",
     note: "As páginas institucionais são preparadas automaticamente com internet. Estudos de caso precisam ser salvos aqui. O navegador pode apagar os dados offline.",
-    empty: "Nenhum estudo de caso salvo está disponível offline."
+    empty: "Nenhum estudo de caso salvo está disponível offline.", saving: "Salvando estudo de caso…", removing: "Removendo estudo de caso…",
+    storage: "O armazenamento offline está indisponível. Tente novamente mais tarde.", library: "Abrir biblioteca offline"
   };
 
   const validPath = (value) => typeof value === "string" &&
@@ -81,8 +93,8 @@
   summary.textContent = labels.heading;
   const note = document.createElement("p");
   note.textContent = labels.note;
-  const list = document.createElement("ul");
-  const status = document.createElement("p");
+  const list = library ? document.querySelector("[data-pwa-saved]") : document.createElement("ul");
+  const status = library ? document.querySelector("[data-pwa-saved-status]") : document.createElement("p");
   status.setAttribute("role", "status");
   status.setAttribute("aria-live", "polite");
   let saveButton;
@@ -91,13 +103,23 @@
     saveButton = document.createElement("button");
     saveButton.type = "button";
     saveButton.textContent = labels.save;
-    details.appendChild(saveButton);
+    saveButton.className = "button secondary pwa-save-action";
+    saveButton.hidden = false;
+    const hero = document.querySelector(".case-study-hero .container");
+    if (hero) hero.append(saveButton, status);
+    else document.querySelector("main")?.prepend(saveButton, status);
   }
-  details.append(note, list, status);
-  root.appendChild(details);
-  const footer = document.querySelector("footer");
-  if (footer) footer.before(root);
-  else document.body.appendChild(root);
+  if (!library) {
+    const libraryLink = document.createElement("a");
+    libraryLink.href = lang.startsWith("en") ? "/en/offline-library/" : lang.startsWith("es") ? "/es/biblioteca-offline/" : "/biblioteca-offline/";
+    libraryLink.textContent = labels.library;
+    details.append(note, list, libraryLink);
+    if (!eligible) details.appendChild(status);
+    root.appendChild(details);
+    const footer = document.querySelector("footer");
+    if (footer) footer.before(root);
+    else document.body.appendChild(root);
+  }
 
   const render = async () => {
     const cache = await caches.open(CACHE);
@@ -110,19 +132,26 @@
       if (url.origin !== location.origin || !validPath(url.pathname) || indexed.has(url.pathname)) continue;
       const response = await cache.match(request);
       if (!response?.headers.get("content-type")?.includes("text/html")) continue;
-      let assets = [];
+      let assets = null;
       try {
         const listed = JSON.parse(response.headers.get("x-pwa-saved-assets") || "[]");
         if (Array.isArray(listed) && listed.length <= 12 && listed.every((asset) =>
           typeof asset === "string" && /^\/assets\/[a-zA-Z0-9/_-]+\.(?:png|jpe?g|webp|svg|avif)$/.test(asset))) {
           assets = listed;
         }
-      } catch { /* Older saved pages may not include asset metadata. */ }
+      } catch { /* Damaged saved metadata is not evidence of availability. */ }
+      if (!assets) continue;
       let bytes = Number(response.headers.get("x-pwa-saved-size")) || 0;
       for (const asset of assets) {
         bytes += Number((await cache.match(asset))?.headers.get("x-pwa-saved-size")) || 0;
       }
-      items.push({ path: url.pathname, title: url.pathname, lang: url.pathname.startsWith("/en/") ? "en" :
+      let title = url.pathname;
+      try {
+        // Keep recovery safe under the page's Trusted Types CSP.
+        const match = /<h1\b[^>]*>([^<]{1,160})<\/h1>/i.exec(await response.text());
+        if (match) title = match[1].trim();
+      } catch { /* The path remains a safe, useful label. */ }
+      items.push({ path: url.pathname, title, lang: url.pathname.startsWith("/en/") ? "en" :
         url.pathname.startsWith("/es/") ? "es-419" : "pt-BR", assets, bytes });
     }
     list.replaceChildren();
@@ -130,10 +159,18 @@
     const present = [];
     for (const item of items) {
       const page = await cache.match(item.path);
-      if (!page || !(await Promise.all(item.assets.map((asset) => cache.match(asset)))).every(Boolean)) {
+      let actualAssets = null;
+      try {
+        const listed = JSON.parse(page?.headers.get("x-pwa-saved-assets") || "[]");
+        if (Array.isArray(listed) && listed.length <= 12 && listed.every((asset) =>
+          typeof asset === "string" && /^\/assets\/[a-zA-Z0-9/_-]+\.(?:png|jpe?g|webp|svg|avif)$/.test(asset))) actualAssets = listed;
+      } catch { /* A damaged page will not be presented as complete. */ }
+      if (!page || !actualAssets || !page.headers.get("content-type")?.includes("text/html") ||
+          !(await Promise.all(actualAssets.map((asset) => cache.match(asset)))).every(Boolean)) {
         if (page) await cache.delete(item.path);
         continue;
       }
+      item.assets = actualAssets;
       present.push(item);
       available += 1;
       const row = document.createElement("li");
@@ -146,12 +183,24 @@
       remove.textContent = labels.remove;
       remove.addEventListener("click", async () => {
         remove.disabled = true;
+        status.textContent = labels.removing;
         try {
           await cache.delete(item.path);
           const remaining = readIndex().filter((entry) => entry.path !== item.path);
           writeIndex(remaining);
           for (const asset of item.assets) {
-            if (!remaining.some((entry) => entry.assets.includes(asset))) await cache.delete(asset);
+            let shared = false;
+            for (const request of await cache.keys()) {
+              const response = await cache.match(request);
+              if (!response?.headers.get("content-type")?.includes("text/html")) continue;
+              try {
+                if (JSON.parse(response.headers.get("x-pwa-saved-assets") || "[]").includes(asset)) {
+                  shared = true;
+                  break;
+                }
+              } catch { shared = true; break; }
+            }
+            if (!shared) await cache.delete(asset);
           }
           status.textContent = labels.removed;
           await render();
@@ -167,11 +216,12 @@
       list.appendChild(empty);
     }
     if (saveButton) saveButton.hidden = Boolean(await cache.match(path));
-    root.hidden = !available && !eligible;
+    if (!library) root.hidden = !available && !eligible;
   };
 
   saveButton?.addEventListener("click", async () => {
     saveButton.disabled = true;
+    status.textContent = labels.saving;
     const items = readIndex();
     if (items.length >= MAX_PAGES || items.reduce((sum, item) => sum + item.bytes, 0) >= MAX_TOTAL_BYTES) {
       status.textContent = labels.limit;
@@ -209,5 +259,8 @@
       status.textContent = labels.failed;
     } finally { saveButton.disabled = false; }
   });
-  render().catch(() => { root.remove(); });
+  render().catch(() => {
+    if (!library) root.hidden = true;
+    status.textContent = labels.storage;
+  });
 })();

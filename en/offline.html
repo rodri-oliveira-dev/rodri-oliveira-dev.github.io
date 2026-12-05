@@ -13,8 +13,13 @@
 <body>
   <main data-pwa-offline="true">
     <h1>You are offline</h1>
-    <p>This page is not yet available offline. Pages you visited previously may still be accessible.</p>
-    <p><a href="/en/">Return to portfolio</a></p>
+    <p>The requested page could not be loaded. The connection may have failed, or this content is not stored on this device. If the browser removed the cache, prepare pages again while online.</p>
+    <p>External links, PDFs, and notifications need a connection.</p>
+    <h2>Keep browsing</h2>
+    <ul data-pwa-institutional></ul>
+    <p data-pwa-availability-status role="status">Checking pages available on this device…</p>
+    <button type="button" data-pwa-retry>Try again</button>
   </main>
+  <script src="/assets/js/offline-availability.js" defer></script>
 </body>
 </html>

@@ -298,7 +298,7 @@ class SiteOnlyReleaseTests(unittest.TestCase):
 
     def test_guard_allows_root_agents_with_site_changes_but_not_protected_paths(self):
         run, _ = self.full_evidence()
-        paths = ["AGENTS.md", "index.html", "sw.js"]
+        paths = ["AGENTS.md", "index.html", "biblioteca-offline/index.html", "sw.js"]
         with patch.object(site_only.release, "command", return_value="b" * 40), patch.object(
             site_only.release, "require_main"
         ), patch.object(site_only.release, "api", return_value="workflow"), patch.object(
