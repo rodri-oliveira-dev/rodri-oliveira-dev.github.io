@@ -4,24 +4,32 @@
   const lang = document.documentElement.lang;
   const en = lang.startsWith("en");
   const es = lang.startsWith("es");
-  const routes = en ? [
-    ["/en/", "Home"], ["/en/resume/", "Résumé"],
-    ["/en/services/", "Services"], ["/en/offline-library/", "Offline library"]
-  ] : es ? [
-    ["/es/", "Inicio"], ["/es/curriculo/", "Currículum"],
-    ["/es/servicios/", "Servicios"], ["/es/biblioteca-offline/", "Biblioteca sin conexión"]
-  ] : [
-    ["/", "Início"], ["/curriculo/", "Currículo"],
-    ["/servicos/", "Serviços"], ["/biblioteca-offline/", "Biblioteca offline"]
-  ];
+  let routes;
+  let unavailable;
+  let availableLabel;
+  if (en) {
+    routes = [["/en/", "Home"], ["/en/resume/", "Resume"],
+      ["/en/services/", "Services"], ["/en/offline-library/", "Offline library"]];
+    unavailable = "No prepared pages could be verified on this device.";
+    availableLabel = "Available offline";
+  } else if (es) {
+    routes = [["/es/", "Inicio"], ["/es/curriculo/", "Currículum"],
+      ["/es/servicios/", "Servicios"], ["/es/biblioteca-offline/", "Biblioteca sin conexión"]];
+    unavailable = "No se pudieron verificar páginas preparadas en este dispositivo.";
+    availableLabel = "Disponible sin conexión";
+  } else {
+    routes = [["/", "Início"], ["/curriculo/", "Currículo"],
+      ["/servicos/", "Serviços"], ["/biblioteca-offline/", "Biblioteca offline"]];
+    unavailable = "Não foi possível verificar páginas preparadas neste dispositivo.";
+    availableLabel = "Disponível offline";
+  }
   const list = document.querySelector("[data-pwa-institutional]");
   if (!list) return;
   document.querySelector("[data-pwa-retry]")?.addEventListener("click", () => location.reload());
   const status = document.querySelector("[data-pwa-availability-status]");
-  const unavailable = en ? "No prepared pages could be verified on this device."
-    : es ? "No se pudieron verificar páginas preparadas en este dispositivo."
-      : "Não foi possível verificar páginas preparadas neste dispositivo.";
-  const availableLabel = en ? "Available offline" : es ? "Disponible sin conexión" : "Disponível offline";
+  const allowedRoute = (path) => routes.some(([route]) => route === path);
+  const verifiedRoutes = (data) => data?.type === "PWA_AVAILABILITY_RESULT" && Array.isArray(data.available)
+    ? data.available.filter(allowedRoute) : [];
   const render = (available) => {
     list.replaceChildren();
     for (const [path, title] of routes) {
@@ -45,14 +53,13 @@
     channel.port1.onmessage = (event) => {
       clearTimeout(timer);
       channel.port1.close();
-      resolve(event.data?.type === "PWA_AVAILABILITY_RESULT" && Array.isArray(event.data.available)
-        ? event.data.available.filter((path) => routes.some(([route]) => route === path)) : []);
+      resolve(verifiedRoutes(event.data));
     };
     worker.postMessage({ type: "PWA_AVAILABILITY", paths: routes.map(([path]) => path) }, [channel.port2]);
   });
   const refresh = () => check().then(render).catch(() => render([]));
   render([]);
-  refresh();
+  void refresh();
   navigator.serviceWorker?.addEventListener("controllerchange", refresh);
   window.addEventListener("pageshow", refresh);
 })();

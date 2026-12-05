@@ -15,6 +15,7 @@ node --test --experimental-test-coverage \
   .github/scripts/test-webmcp.mjs \
   .github/scripts/test-webmcp-services.mjs \
   .github/scripts/test-browser-product.cjs \
+  .github/scripts/test-pwa-client-states.cjs \
   .github/scripts/test-security-edge-policy.cjs
 
 node --input-type=commonjs - <<'NODE'
