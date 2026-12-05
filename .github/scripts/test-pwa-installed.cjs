@@ -70,6 +70,8 @@ const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
         assert.equal(await page.locator("#mobile-navigation").getAttribute("aria-hidden"), "false");
         await page.keyboard.press("Escape");
         assert.equal(await page.locator("#mobile-navigation").getAttribute("aria-hidden"), "true");
+        assert.equal(await page.evaluate(() => document.activeElement?.matches(".installed-nav button")), true,
+          "Escape restores focus to the More button that opened the menu");
         await page.goto(origin + articles);
         assert.equal(await page.locator(".installed-nav").count(), 1,
           `${articles} nav created; page errors: ${errors.join(" | ")}`);
@@ -79,6 +81,12 @@ const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
         if (home === "/") {
           await page.goto(origin + "/servicos/");
           assert.equal(await page.locator(".installed-nav button.has-current-page").count(), 1);
+          await page.locator(".installed-nav button").click();
+          await page.locator('#mobile-navigation a[href="#atuacao"]').click();
+          await page.waitForURL(origin + "/servicos/#atuacao");
+          assert.equal(new URL(page.url()).hash, "#atuacao", "mobile anchor updates the URL");
+          assert.equal(await page.locator('#mobile-navigation a[href="#atuacao"][aria-current="page"]').count(), 1,
+            "mobile anchor updates the active destination");
           await page.goto(origin + "/servicos/#atuacao");
           assert.equal(await page.locator('#mobile-navigation a[href="#atuacao"][aria-current="page"]').count(), 1);
         }
@@ -86,8 +94,20 @@ const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
       await page.goto(origin + "/");
       await page.locator('.language-switcher a[lang="en"]').click();
       assert.equal(await page.evaluate(() => localStorage.getItem("pwa-explicit-language-v1")), "en");
+      // Headless WebKit drops a synthetic Cache Storage response on navigation;
+      // its route/UI checks remain valid, while real Safari needs device testing.
+      if (engineName !== "webkit") {
+        await page.evaluate(async () => {
+          const cache = await caches.open("installed-language-fixture");
+          await cache.put("/en/", new Response("cached localized home", { headers: { "Content-Type": "text/html" } }));
+        });
+        await page.goto(origin + "/");
+        await page.waitForURL(origin + "/en/");
+        await page.evaluate(() => caches.delete("installed-language-fixture"));
+      }
       await page.goto(origin + "/");
-      await page.waitForURL(origin + "/en/");
+      await page.waitForTimeout(350);
+      assert.equal(new URL(page.url()).pathname, "/", "uncached preferred home leaves the current page available");
       await page.goto(origin + "/#projects");
       assert.equal(new URL(page.url()).hash, "#projects", "deep link keeps its destination");
       assert.equal(await page.locator('.installed-nav a[aria-current="page"]').getAttribute("data-destination"), "projects");
@@ -147,7 +167,7 @@ const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
         assert.equal(await offlinePage.locator("html").getAttribute("lang"), "en", "offline launch uses cached preferred language");
         await offlineContext.close();
       }
-      process.stdout.write(`Installed navigation, localized routes and explicit language passed in ${engineName} simulation\n`);
+      process.stdout.write(`Installed navigation and localized routes passed in ${engineName} simulation; cached language redirect ${engineName === "webkit" ? "requires physical validation" : "passed"}\n`);
     } finally { await browser.close(); }
   } finally { server.kill(); }
 })().catch((error) => { process.stderr.write(String(error.stack || error) + "\n"); process.exitCode = 1; });

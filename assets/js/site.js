@@ -68,7 +68,6 @@ const restoreInstalledLanguage = (languageKey, isInstalledContext) => {
   const destination = SITE_LANGUAGE_PATHS[preferred]?.home;
   if (!destination || destination === "/") return;
   const openPreferred = async () => {
-    if (window.navigator.onLine) return true;
     try { return Boolean(await window.caches?.match(destination)); } catch { return false; }
   };
   openPreferred().then((available) => {
@@ -122,7 +121,7 @@ const createInstalledNavigation = (labels, paths, mobileNav) => {
   window.addEventListener("hashchange", syncActive);
   window.addEventListener("popstate", syncActive);
   window.addEventListener("pageshow", syncActive);
-  return { installedNav, moreButton };
+  return { installedNav, moreButton, syncActive };
 };
 
 const addSiteLinks = (desktopNav, labels, language, homePath) => {
@@ -248,7 +247,7 @@ if (typeof document !== "undefined" && typeof window !== "undefined") (() => {
   headerInner.insertBefore(mobileNav, languageSwitcher || null);
   document.documentElement.classList.add("mobile-nav-ready");
 
-  const { installedNav, moreButton } = createInstalledNavigation(labels, paths, mobileNav);
+  const { installedNav, moreButton, syncActive } = createInstalledNavigation(labels, paths, mobileNav);
 
   const visualViewport = window.visualViewport;
   const syncKeyboard = () => {
@@ -263,10 +262,12 @@ if (typeof document !== "undefined" && typeof window !== "undefined") (() => {
   const firstMenuLink = mobileNav.querySelector("a");
   let menuFocusTimer;
   let menuBlurTimer;
+  let menuOpener = toggle;
 
-  const setMenuOpen = (open, { focusFirst = false, restoreToggle = false } = {}) => {
+  const setMenuOpen = (open, { focusFirst = false, restoreToggle = false, opener = toggle } = {}) => {
     window.clearTimeout(menuFocusTimer);
     window.clearTimeout(menuBlurTimer);
+    if (open) menuOpener = opener;
     toggle.setAttribute("aria-expanded", String(open));
     toggle.setAttribute("aria-label", open ? labels.closeNavigation : labels.openNavigation);
     mobileNav.setAttribute("aria-hidden", String(!open));
@@ -280,7 +281,7 @@ if (typeof document !== "undefined" && typeof window !== "undefined") (() => {
         }
       }, 180);
     } else if (!open && restoreToggle) {
-      toggle.focus();
+      menuOpener.focus();
     }
   };
 
@@ -314,6 +315,7 @@ if (typeof document !== "undefined" && typeof window !== "undefined") (() => {
 
       if (window.location.hash !== href) {
         window.history.pushState(null, "", href);
+        syncActive();
       }
 
       if (focusTarget) {
@@ -331,7 +333,7 @@ if (typeof document !== "undefined" && typeof window !== "undefined") (() => {
   });
   moreButton.addEventListener("click", () => {
     const shouldOpen = toggle.getAttribute("aria-expanded") !== "true";
-    setMenuOpen(shouldOpen, { focusFirst: shouldOpen, restoreToggle: false });
+    setMenuOpen(shouldOpen, { focusFirst: shouldOpen, restoreToggle: false, opener: moreButton });
     if (!shouldOpen) moreButton.focus();
   });
 
