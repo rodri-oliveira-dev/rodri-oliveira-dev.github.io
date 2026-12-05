@@ -16,10 +16,10 @@
 
   const language = document.documentElement.lang;
   const labels = language.startsWith("en")
-    ? { available: "A new version is available.", action: "Update now", close: "Dismiss update notice", deferred: "Close other portfolio tabs, then try again.", integrity: "This update could not be verified. Try again while online." }
+    ? { available: "A new version is available.", action: "Update now", updating: "Updating…", close: "Dismiss update notice", deferred: "Close other portfolio tabs, then try again.", integrity: "This update could not be verified. The current version remains available; try again while online.", failed: "The update failed. The current version remains available." }
     : language.startsWith("es")
-      ? { available: "Hay una nueva versión disponible.", action: "Actualizar ahora", close: "Cerrar aviso de actualización", deferred: "Cierra las otras pestañas del portafolio y vuelve a intentarlo.", integrity: "No se pudo verificar esta actualización. Inténtalo de nuevo con conexión." }
-      : { available: "Uma nova versão está disponível.", action: "Atualizar agora", close: "Fechar aviso de atualização", deferred: "Feche as outras abas do portfólio e tente novamente.", integrity: "Não foi possível verificar esta atualização. Tente novamente com conexão." };
+      ? { available: "Hay una nueva versión disponible.", action: "Actualizar ahora", updating: "Actualizando…", close: "Cerrar aviso de actualización", deferred: "Cierra las otras pestañas del portafolio y vuelve a intentarlo.", integrity: "No se pudo verificar esta actualización. La versión actual sigue disponible; inténtalo con conexión.", failed: "Falló la actualización. La versión actual sigue disponible." }
+      : { available: "Uma nova versão está disponível.", action: "Atualizar agora", updating: "Atualizando…", close: "Fechar aviso de atualização", deferred: "Feche as outras abas do portfólio e tente novamente.", integrity: "Não foi possível verificar esta atualização. A versão atual continua disponível; tente novamente com conexão.", failed: "A atualização falhou. A versão atual continua disponível." };
   const connectionLabels = language.startsWith("en")
     ? { online: "Connected", offline: "Connection unavailable. Prepared institutional pages and saved case studies may open offline. External links, PDF downloads and notifications need a connection." }
     : language.startsWith("es")
@@ -29,8 +29,10 @@
   connection.className = "pwa-connection";
   connection.setAttribute("role", "status");
   connection.setAttribute("aria-live", "polite");
+  connection.hidden = true;
   document.querySelector("footer")?.before(connection);
   let connectionState = "";
+  let onlineNoticeTimer;
   let probeSequence = 0;
   const checkConnection = async () => {
     const sequence = ++probeSequence;
@@ -54,8 +56,14 @@
     if (sequence !== probeSequence) return;
     const state = reachable ? "online" : "offline";
     if (state !== connectionState) {
+      const wasOffline = connectionState === "offline";
       connectionState = state;
-      connection.textContent = connectionLabels[state];
+      clearTimeout(onlineNoticeTimer);
+      connection.hidden = state === "online" && !wasOffline;
+      connection.textContent = connection.hidden ? "" : connectionLabels[state];
+      if (state === "online" && wasOffline) {
+        onlineNoticeTimer = setTimeout(() => { connection.hidden = true; connection.textContent = ""; }, 3500);
+      }
     }
   };
   window.addEventListener("pageshow", checkConnection);
@@ -86,8 +94,11 @@
     action.type = "button";
     action.textContent = labels.action;
     action.addEventListener("click", () => {
-      registration.waiting?.postMessage({ type: "PWA_ACTIVATE" });
+      if (!registration.waiting) return;
       requestedActivation = true;
+      action.disabled = true;
+      message.textContent = labels.updating;
+      registration.waiting.postMessage({ type: "PWA_ACTIVATE" });
     });
     const dismiss = document.createElement("button");
     dismiss.type = "button";
@@ -97,6 +108,30 @@
     dismiss.addEventListener("click", () => { notice.remove(); notice = null; });
     notice.append(message, action, dismiss);
     document.body.appendChild(notice);
+  };
+  const showFailure = () => {
+    if (!navigator.serviceWorker.controller) return;
+    if (!notice) {
+      notice = document.createElement("aside");
+      notice.className = "pwa-update-notice";
+      notice.setAttribute("role", "status");
+      notice.setAttribute("aria-live", "polite");
+      const message = document.createElement("span");
+      message.textContent = labels.failed;
+      const dismiss = document.createElement("button");
+      dismiss.type = "button";
+      dismiss.className = "pwa-update-dismiss";
+      dismiss.setAttribute("aria-label", labels.close);
+      dismiss.textContent = "×";
+      dismiss.addEventListener("click", () => { notice.remove(); notice = null; });
+      notice.append(message, dismiss);
+      document.body.appendChild(notice);
+    } else {
+      notice.querySelector("span").textContent = labels.failed;
+      const action = notice.querySelector("button:not(.pwa-update-dismiss)");
+      action?.remove();
+    }
+    requestedActivation = false;
   };
 
   window.addEventListener("load", () => {
@@ -109,11 +144,14 @@
         const installing = registration.installing;
         installing?.addEventListener("statechange", () => {
           if (installing.state === "installed") showUpdate(registration);
+          if (installing.state === "redundant") showFailure();
         });
       });
       navigator.serviceWorker.addEventListener("message", (event) => {
         if (event.data?.type === "PWA_ACTIVATION_DEFERRED" && notice) {
           notice.querySelector("span").textContent = event.data.reason === "tabs" ? labels.deferred : labels.integrity;
+          const action = notice.querySelector("button");
+          if (action) action.disabled = false;
           requestedActivation = false;
         }
       });

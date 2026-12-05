@@ -1,0 +1,58 @@
+/* Offline route availability is reported by the active worker's complete shell. */
+(() => {
+  "use strict";
+  const lang = document.documentElement.lang;
+  const en = lang.startsWith("en");
+  const es = lang.startsWith("es");
+  const routes = en ? [
+    ["/en/", "Home"], ["/en/resume/", "Résumé"],
+    ["/en/services/", "Services"], ["/en/offline-library/", "Offline library"]
+  ] : es ? [
+    ["/es/", "Inicio"], ["/es/curriculo/", "Currículum"],
+    ["/es/servicios/", "Servicios"], ["/es/biblioteca-offline/", "Biblioteca sin conexión"]
+  ] : [
+    ["/", "Início"], ["/curriculo/", "Currículo"],
+    ["/servicos/", "Serviços"], ["/biblioteca-offline/", "Biblioteca offline"]
+  ];
+  const list = document.querySelector("[data-pwa-institutional]");
+  if (!list) return;
+  document.querySelector("[data-pwa-retry]")?.addEventListener("click", () => location.reload());
+  const status = document.querySelector("[data-pwa-availability-status]");
+  const unavailable = en ? "No prepared pages could be verified on this device."
+    : es ? "No se pudieron verificar páginas preparadas en este dispositivo."
+      : "Não foi possível verificar páginas preparadas neste dispositivo.";
+  const availableLabel = en ? "Available offline" : es ? "Disponible sin conexión" : "Disponível offline";
+  const render = (available) => {
+    list.replaceChildren();
+    for (const [path, title] of routes) {
+      if (!available.includes(path)) continue;
+      const row = document.createElement("li");
+      const link = document.createElement("a");
+      link.href = path;
+      link.textContent = title;
+      const state = document.createElement("span");
+      state.textContent = " — " + availableLabel;
+      row.append(link, state);
+      list.appendChild(row);
+    }
+    if (status) status.textContent = available.length ? "" : unavailable;
+  };
+  const check = () => new Promise((resolve) => {
+    const worker = navigator.serviceWorker?.controller;
+    if (!worker) { resolve([]); return; }
+    const channel = new MessageChannel();
+    const timer = setTimeout(() => { channel.port1.close(); resolve([]); }, 3000);
+    channel.port1.onmessage = (event) => {
+      clearTimeout(timer);
+      channel.port1.close();
+      resolve(event.data?.type === "PWA_AVAILABILITY_RESULT" && Array.isArray(event.data.available)
+        ? event.data.available.filter((path) => routes.some(([route]) => route === path)) : []);
+    };
+    worker.postMessage({ type: "PWA_AVAILABILITY", paths: routes.map(([path]) => path) }, [channel.port2]);
+  });
+  const refresh = () => check().then(render).catch(() => render([]));
+  render([]);
+  refresh();
+  navigator.serviceWorker?.addEventListener("controllerchange", refresh);
+  window.addEventListener("pageshow", refresh);
+})();

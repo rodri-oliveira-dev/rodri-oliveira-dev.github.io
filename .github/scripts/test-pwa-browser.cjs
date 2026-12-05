@@ -66,12 +66,13 @@ const restartServer = async () => {
       const first = await institutional.newPage();
       await first.goto(origin + "/", { waitUntil: "load" });
       await first.waitForFunction(() => Boolean(navigator.serviceWorker.controller), null, { timeout: 20000 });
-      await first.waitForFunction(() => document.querySelector(".pwa-connection")?.textContent === "Conectado");
+      await first.waitForFunction(() => document.querySelector(".pwa-connection")?.hidden === true);
       await first.locator(".pwa-reading").waitFor({ state: "attached" });
       assert.equal(await first.locator(".pwa-reading").isHidden(), true,
         "empty reading list must be hidden on the home");
       const routes = ["/", "/en/", "/es/", "/curriculo/", "/en/resume/", "/es/curriculo/",
-        "/servicos/", "/en/services/", "/es/servicios/", "/notificacoes/", "/privacidade-web-push/"];
+        "/servicos/", "/en/services/", "/es/servicios/", "/biblioteca-offline/",
+        "/en/offline-library/", "/es/biblioteca-offline/", "/notificacoes/", "/privacidade-web-push/"];
       const shellRoutes = await first.evaluate(async () => {
         const name = (await caches.keys()).find((value) => value.startsWith("rodrigo-portfolio-pwa-shell-"));
         return name ? {

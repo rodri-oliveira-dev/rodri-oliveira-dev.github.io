@@ -55,17 +55,36 @@ test("browser scripts avoid HTML injection sinks and register only a fixed trust
   assert.match(registration, /value !== "\/sw\.js"/);
 });
 
-test("fallbacks have matching languages, noindex and accessible return links", () => {
-  for (const [file, lang, home] of [
-    ["offline.html", "pt-BR", "/"],
-    ["en/offline.html", "en", "/en/"],
-    ["es/offline.html", "es-419", "/es/"]
+test("fallbacks have matching languages and verified local escape routes", () => {
+  for (const [file, lang] of [
+    ["offline.html", "pt-BR"],
+    ["en/offline.html", "en"],
+    ["es/offline.html", "es-419"]
   ]) {
     const html = read(file);
     assert.ok(html.includes('lang="' + lang + '"'));
     assert.ok(html.includes('name="robots" content="noindex,nofollow"'));
-    assert.ok(html.includes('href="' + home + '"'));
+    assert.ok(html.includes('data-pwa-institutional'));
+    assert.ok(html.includes('data-pwa-retry'));
+    assert.ok(html.includes('/assets/js/offline-availability.js'));
     assert.ok(html.includes('data-pwa-offline="true"'));
+  }
+});
+
+test("offline libraries have reciprocal routes and do not claim availability before verification", () => {
+  for (const [file, lang] of [
+    ["biblioteca-offline/index.html", "pt-BR"],
+    ["en/offline-library/index.html", "en"],
+    ["es/biblioteca-offline/index.html", "es-419"]
+  ]) {
+    const html = read(file);
+    assert.ok(html.includes('lang="' + lang + '"'));
+    assert.ok(html.includes('data-pwa-library="true"'));
+    assert.ok(html.includes('data-pwa-institutional'));
+    assert.ok(html.includes('data-pwa-saved'));
+    assert.ok(html.includes('name="robots" content="noindex,follow"'));
+    for (const route of ["/biblioteca-offline/", "/en/offline-library/", "/es/biblioteca-offline/"])
+      assert.ok(html.includes(route));
   }
 });
 
@@ -460,6 +479,23 @@ test("installs localized shell and claims on activation, without deleting unrela
   assert.ok((await worker.caches.keys()).includes("unrelated-cache"));
 });
 
+test("offline availability reports only routes in a complete active shell", async () => {
+  const worker = createWorker();
+  await worker.dispatch("install");
+  const messages = [];
+  const query = async () => worker.dispatch("message", undefined, {
+    source: { url: ORIGIN + "/biblioteca-offline/" },
+    data: { type: "PWA_AVAILABILITY", paths: ["/", "/biblioteca-offline/"] },
+    ports: [{ postMessage(value) { messages.push(value); } }]
+  });
+  await query();
+  assert.equal(messages.at(-1).type, "PWA_AVAILABILITY_RESULT");
+  assert.deepEqual(Array.from(messages.at(-1).available), ["/", "/biblioteca-offline/"]);
+  await (await worker.caches.open(SHELL_CACHE)).delete("/assets/css/site.css");
+  await query();
+  assert.deepEqual(Array.from(messages.at(-1).available), []);
+});
+
 test("the legacy origin retains its own shell and serves localized pages offline", async () => {
   const worker = createWorker(LEGACY_ORIGIN);
   await worker.dispatch("install");
@@ -636,6 +672,54 @@ test("PWA and Apple touch icons are PNGs with the declared dimensions", () => {
     assert.equal(png.readUInt32BE(16) + "x" + png.readUInt32BE(20), size, file);
   }
   assert.equal(manifest.icons.find(icon => icon.purpose === "maskable")?.sizes, "512x512");
+});
+
+test("selected Apple startup images use the existing mark with exact portrait dimensions", () => {
+  const targets = [
+    ["iphone-14-pro-portrait.png", 1179, 2556, "device-width: 393px", "device-height: 852px", "pixel-ratio: 3"],
+    ["ipad-pro-12-9-portrait.png", 2048, 2732, "device-width: 1024px", "device-height: 1366px", "pixel-ratio: 2"]
+  ];
+  for (const [file, width, height, deviceWidth, deviceHeight, ratio] of targets) {
+    const png = fs.readFileSync(path.join(ROOT, "assets/brand", file));
+    assert.deepEqual([...png.subarray(0, 8)], [137, 80, 78, 71, 13, 10, 26, 10]);
+    assert.equal(png.readUInt32BE(16), width);
+    assert.equal(png.readUInt32BE(20), height);
+    for (const html of ["index.html", "en/index.html", "es/index.html"]) {
+      const source = read(html);
+      assert.ok(source.includes(file));
+      assert.ok(source.includes(deviceWidth) && source.includes(deviceHeight) && source.includes(ratio));
+    }
+  }
+  const generator = read(".github/scripts/generate-pwa-startup.cjs");
+  assert.ok(generator.includes("ro-architect-mark.svg"));
+  assert.ok(read("assets/js/pwa-startup.js").includes("prefers-reduced-motion: reduce"));
+});
+
+test("startup mark is decorative only on a new standalone home navigation", () => {
+  const script = read("assets/js/pwa-startup.js");
+  const run = ({ standalone = true, reduced = false, path = "/", type = "navigate", referrer = "" } = {}) => {
+    let animated = false;
+    const symbol = {
+      classList: { add() { animated = true; }, remove() {} },
+      addEventListener() {}
+    };
+    const matchMedia = (query) => ({ matches: query.includes("display-mode") ? standalone : reduced });
+    vm.runInNewContext(script, {
+      window: { matchMedia }, matchMedia,
+      navigator: { standalone: false },
+      document: { referrer, querySelector() { return symbol; } },
+      location: { pathname: path, origin: ORIGIN },
+      performance: { getEntriesByType() { return [{ type }]; } },
+      URL, setTimeout() {}
+    });
+    return animated;
+  };
+  assert.equal(run(), true);
+  assert.equal(run({ standalone: false }), false);
+  assert.equal(run({ reduced: true }), false);
+  assert.equal(run({ type: "reload" }), false);
+  assert.equal(run({ path: "/curriculo/" }), false);
+  assert.equal(run({ referrer: ORIGIN + "/servicos/" }), false);
 });
 
 test("manifest keeps installed identity and references real shortcuts and screenshots", () => {

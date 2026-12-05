@@ -31,6 +31,9 @@ module.exports = {
   urls: [
     ...pageUrls,
     ...servicePageUrls,
+    `${localOrigin}/biblioteca-offline/`,
+    `${localOrigin}/en/offline-library/`,
+    `${localOrigin}/es/biblioteca-offline/`,
     `${localOrigin}/notificacoes/`,
     `${localOrigin}/privacidade-web-push/`,
     ...[

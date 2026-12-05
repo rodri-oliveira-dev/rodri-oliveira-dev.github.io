@@ -30,7 +30,7 @@ const urls = roots.flatMap((root) => {
     .map((entry) => entry.name)
     .sort();
   return [`${prefix}/`, ...slugs.map((slug) => `${prefix}/case-studies/${slug}/`)];
-}).concat(servicePaths, resumePaths, ["/notificacoes/"]);
+}).concat(servicePaths, resumePaths, ["/notificacoes/", "/biblioteca-offline/", "/en/offline-library/", "/es/biblioteca-offline/"]);
 
 const launchBrowser = () => puppeteer.launch({
   headless: true,

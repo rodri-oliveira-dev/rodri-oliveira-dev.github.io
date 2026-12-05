@@ -158,6 +158,7 @@ html:not([data-contrast="normal"]):not([data-contrast="high"]) main[data-pwa-off
 }
 .pwa-update-notice .pwa-update-dismiss { margin-inline-start: auto; }
 .pwa-update-notice button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+.pwa-update-notice button:disabled { cursor: default; opacity: .7; }
 @media (forced-colors: active) {
   .pwa-update-notice { border-color: CanvasText; background: Canvas; color: CanvasText; }
   .pwa-update-notice button { border-color: ButtonText; background: ButtonFace; color: ButtonText; }
@@ -191,6 +192,11 @@ html:not([data-contrast="normal"]):not([data-contrast="high"]) main[data-pwa-off
 .pwa-reading li { margin-block: .4rem; }
 .pwa-reading a { color: #a8e5ff; }
 .pwa-reading button { margin-inline-start: .35rem; min-height: 2.75rem; padding: .3rem .55rem; font: inherit; cursor: pointer; }
+.pwa-save-action { margin-block: .75rem; }
+[data-pwa-library] section { margin-block: 2rem; }
+[data-pwa-library] li { margin-block: .5rem; }
+[data-pwa-library] button { margin-inline-start: .6rem; min-height: 2.75rem; padding: .3rem .6rem; font: inherit; cursor: pointer; }
+[data-pwa-library] :focus-visible { outline: 3px solid #a8e5ff; outline-offset: 2px; }
 .pwa-reading :focus-visible { outline: 3px solid #a8e5ff; outline-offset: 2px; }
 @media (forced-colors: active) {
   .pwa-reading { border-color: CanvasText; background: Canvas; color: CanvasText; }

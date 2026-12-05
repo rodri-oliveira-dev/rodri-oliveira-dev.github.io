@@ -2411,3 +2411,15 @@ h1 {
     transition: none;
   }
 }
+@keyframes pwa-mark-appear {
+  from { opacity: .35; transform: scale(.94); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+.brand-symbol-image.pwa-startup-mark {
+  animation: pwa-mark-appear .38s ease-out both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .brand-symbol-image.pwa-startup-mark { animation: none; }
+}

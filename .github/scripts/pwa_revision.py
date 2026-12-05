@@ -46,7 +46,7 @@ def policy_paths(root: Path, policy_root: Path | None = None) -> list[str]:
     if set(policy) != {"schema_version", "institutional", "fallbacks", "excluded_redirects", "assets"} or policy["schema_version"] != 1:
         raise ValueError("Invalid PWA policy categories")
     groups = policy["institutional"]
-    if set(groups) != {"home", "resume", "services", "web_push"}:
+    if set(groups) != {"home", "resume", "services", "library", "web_push"}:
         raise ValueError("Invalid institutional page groups")
     if any(not isinstance(value, list) for value in [*groups.values(), policy["fallbacks"],
                                                        policy["excluded_redirects"], policy["assets"]]):
