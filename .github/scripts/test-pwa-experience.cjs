@@ -63,6 +63,10 @@ const ready = () => new Promise((resolve) => {
         assert.equal(await save.evaluate((node) => Boolean(node.closest(".case-study-hero"))), true);
         await save.click();
         await page.waitForFunction(() => document.querySelector(".case-study-hero p[role='status']")?.textContent.includes("Disponível"), null, { timeout: 20000 });
+        assert.equal(await page.locator(".case-study-hero .pwa-save-action").isVisible(), false);
+        await page.emulateMedia({ media: "print" });
+        assert.equal(await page.locator(".case-study-hero [role=status]").isVisible(), false);
+        await page.emulateMedia({ media: "screen" });
         await page.goto(origin + "/biblioteca-offline/");
         await page.waitForFunction(() => document.querySelector("[data-pwa-saved]")?.textContent.includes("Da decisão"));
         if (evidenceDir) await page.screenshot({ path: path.join(evidenceDir, name + "-library-saved.png"), fullPage: true });

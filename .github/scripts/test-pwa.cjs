@@ -701,13 +701,13 @@ test("startup mark is decorative only on a new standalone home navigation", () =
     let animated = false;
     const symbol = {
       classList: { add() { animated = true; }, remove() {} },
-      addEventListener() {}
+      addEventListener() {}, getClientRects() { return [{}]; }
     };
     const matchMedia = (query) => ({ matches: query.includes("display-mode") ? standalone : reduced });
     vm.runInNewContext(script, {
       window: { matchMedia }, matchMedia,
       navigator: { standalone: false },
-      document: { referrer, querySelector() { return symbol; } },
+      document: { referrer, querySelector(selector) { return selector === ".brand-symbol-image" ? symbol : null; } },
       location: { pathname: path, origin: ORIGIN },
       performance: { getEntriesByType() { return [{ type }]; } },
       URL, setTimeout() {}
@@ -835,6 +835,20 @@ test("activation reports a damaged shell without suggesting nonexistent tabs", a
   await worker.dispatch("install");
   const client = worker.addWindow(ORIGIN + "/");
   await (await worker.caches.open(SHELL_CACHE)).delete(ORIGIN + "/");
+  await worker.dispatch("message", undefined, { source: client, data: { type: "PWA_ACTIVATE" } });
+  assert.equal(client.messages[0].reason, "integrity");
+  assert.equal(worker.skippedWaiting, false);
+});
+
+test("activation restores the update action when shell storage cannot open", async () => {
+  const worker = createWorker();
+  await worker.dispatch("install");
+  const client = worker.addWindow(ORIGIN + "/");
+  const open = worker.caches.open;
+  worker.caches.open = async (name) => {
+    if (name === SHELL_CACHE) throw new Error("Storage unavailable");
+    return open(name);
+  };
   await worker.dispatch("message", undefined, { source: client, data: { type: "PWA_ACTIVATE" } });
   assert.equal(client.messages[0].reason, "integrity");
   assert.equal(worker.skippedWaiting, false);

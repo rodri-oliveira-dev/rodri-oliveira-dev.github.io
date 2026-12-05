@@ -148,7 +148,10 @@
         const installing = registration.installing;
         installing?.addEventListener("statechange", () => {
           if (installing.state === "installed") showUpdate(registration);
-          if (installing.state === "redundant") showFailure();
+          if (installing.state === "redundant") {
+            if (registration.waiting) showUpdate(registration);
+            else showFailure();
+          }
         });
       });
       navigator.serviceWorker.addEventListener("message", (event) => {

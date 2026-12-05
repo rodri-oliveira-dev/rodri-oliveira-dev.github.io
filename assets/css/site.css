@@ -2416,10 +2416,21 @@ h1 {
   to { opacity: 1; transform: scale(1); }
 }
 
-.brand-symbol-image.pwa-startup-mark {
+.brand-symbol-image.pwa-startup-mark,
+.mobile-nav-toggle.pwa-startup-mark {
   animation: pwa-mark-appear .38s ease-out both;
 }
 
+.mobile-nav-toggle.pwa-startup-mark {
+  background-image: url("/assets/brand/ro-architect-brand.webp");
+  background-size: 250%;
+  background-position: 50% 34%;
+  background-repeat: no-repeat;
+}
+
+.mobile-nav-toggle.pwa-startup-mark .mobile-nav-toggle-line { opacity: 0; }
+
 @media (prefers-reduced-motion: reduce) {
-  .brand-symbol-image.pwa-startup-mark { animation: none; }
+  .brand-symbol-image.pwa-startup-mark,
+  .mobile-nav-toggle.pwa-startup-mark { animation: none; }
 }

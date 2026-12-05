@@ -87,26 +87,58 @@ test("offline fallback stays empty when the worker does not reply before the dea
   assert.match(status.textContent, /No prepared pages/);
 });
 
+test("a stale worker reply cannot erase a newer availability result", async () => {
+  const pending = [];
+  const listeners = {};
+  const list = { rows: [], replaceChildren() { this.rows = []; }, appendChild(row) { this.rows.push(row); } };
+  const status = { textContent: "" };
+  run("offline-availability.js", {
+    document: { documentElement: { lang: "en" }, querySelector(selector) {
+      return selector === "[data-pwa-institutional]" ? list
+        : selector === "[data-pwa-availability-status]" ? status : null;
+    }, createElement() { return { children: [], append(...children) { this.children.push(...children); } }; } },
+    navigator: { serviceWorker: { controller: { postMessage(_message, ports) { pending.push(ports[0]); } },
+      addEventListener() {} } },
+    window: { addEventListener(name, callback) { listeners[name] = callback; } },
+    MessageChannel: class { constructor() { this.port1 = { close() {} }; this.port2 = this.port1; } },
+    setTimeout() { return 1; }, clearTimeout() {}
+  });
+  assert.match(status.textContent, /Checking pages/);
+  assert.equal(list.rows.length, 0);
+  listeners.pageshow();
+  pending[1].onmessage({ data: { type: "PWA_AVAILABILITY_RESULT", available: ["/en/offline-library/"] } });
+  await tick();
+  assert.equal(list.rows[0].children[0].href, "/en/offline-library/");
+  pending[0].onmessage({ data: { type: "PWA_AVAILABILITY_RESULT", available: [] } });
+  await tick();
+  assert.equal(list.rows[0].children[0].href, "/en/offline-library/");
+});
+
 test("startup animation runs only on a new standalone home navigation", () => {
   const scenario = ({ pathname = "/en/", mode = true, reduce = false,
-    navigation = "navigate", referrer = "", symbol = true } = {}) => {
+    navigation = "navigate", referrer = "", symbol = true, mobile = false } = {}) => {
     const classes = new Set();
+    const mobileClasses = new Set();
     let animationEnd;
     let deadline;
-    const mark = { classList: {
-      add(name) { classes.add(name); }, remove(name) { classes.delete(name); }
-    }, addEventListener(name, callback, options) {
+    const mark = (set, visible) => ({ classList: {
+      add(name) { set.add(name); }, remove(name) { set.delete(name); }
+    }, getClientRects() { return visible ? [{}] : []; }, addEventListener(name, callback, options) {
       assert.equal(name, "animationend"); assert.equal(options.once, true); animationEnd = callback;
-    } };
+    } });
+    const brandMark = symbol ? mark(classes, !mobile) : null;
+    const mobileMark = mobile ? mark(mobileClasses, true) : null;
     const matchMedia = (query) => ({ matches: query.includes("display-mode") ? mode : reduce });
     run("pwa-startup.js", {
-      document: { referrer, querySelector() { return symbol ? mark : null; } },
+      document: { referrer, querySelector(selector) {
+        return selector === ".brand-symbol-image" ? brandMark : mobileMark;
+      } },
       window: { matchMedia }, matchMedia, navigator: { standalone: false },
       location: { pathname, origin: "https://rodrioliveira.com" },
       performance: { getEntriesByType() { return [{ type: navigation }]; } },
       URL, setTimeout(callback, ms) { assert.equal(ms, 700); deadline = callback; }
     });
-    return { classes, animationEnd, deadline };
+    return { classes, mobileClasses, animationEnd, deadline };
   };
   const launch = scenario();
   assert.ok(launch.classes.has("pwa-startup-mark"));
@@ -114,6 +146,11 @@ test("startup animation runs only on a new standalone home navigation", () => {
   assert.equal(launch.classes.size, 0);
   launch.deadline();
   assert.equal(launch.classes.size, 0);
+  const mobileLaunch = scenario({ mobile: true });
+  assert.ok(mobileLaunch.mobileClasses.has("pwa-startup-mark"));
+  assert.equal(mobileLaunch.classes.size, 0);
+  mobileLaunch.animationEnd();
+  assert.equal(mobileLaunch.mobileClasses.size, 0);
   for (const options of [
     { pathname: "/case-studies/adr-guard/" }, { mode: false }, { reduce: true },
     { navigation: "reload" }, { referrer: "https://rodrioliveira.com/en/" },

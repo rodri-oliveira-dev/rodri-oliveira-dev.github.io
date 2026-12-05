@@ -336,16 +336,23 @@ test("assisted update announces a waiting worker and reloads only after visitor 
     registration.installing = { state: "redundant", addEventListener(name, handler) {
       installingEvents[name] = handler;
     } };
+    registration.waiting = null;
     registrationEvents.updatefound();
     installingEvents.statechange();
     const failure = body.children.at(-1);
     assert.ok(failure.children[0].textContent.includes(lang === "en" ? "failed" : lang === "es-419" ? "Falló" : "falhou"));
+    registration.waiting = waiting;
     registration.installing.state = "installed";
     registrationEvents.updatefound();
     installingEvents.statechange();
     assert.equal(failure.removed, true);
     const recovered = body.children.at(-1);
     assert.equal(recovered.children[0].textContent, expected);
+    registration.installing.state = "redundant";
+    registrationEvents.updatefound();
+    installingEvents.statechange();
+    assert.equal(recovered.removed, undefined, "a later failed install preserves a valid waiting update");
+    assert.equal(recovered.children[1].removed, undefined);
     recovered.children[2].events.click();
     assert.equal(recovered.removed, true);
   }

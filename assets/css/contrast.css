@@ -193,6 +193,7 @@ html:not([data-contrast="normal"]):not([data-contrast="high"]) main[data-pwa-off
 .pwa-reading a { color: #a8e5ff; }
 .pwa-reading button { margin-inline-start: .35rem; min-height: 2.75rem; padding: .3rem .55rem; font: inherit; cursor: pointer; }
 .pwa-save-action { margin-block: .75rem; }
+.pwa-save-action[hidden] { display: none; }
 [data-pwa-library] section { margin-block: 2rem; }
 [data-pwa-library] li { margin-block: .5rem; }
 [data-pwa-library] button { margin-inline-start: .6rem; min-height: 2.75rem; padding: .3rem .6rem; font: inherit; cursor: pointer; }
@@ -203,4 +204,4 @@ html:not([data-contrast="normal"]):not([data-contrast="high"]) main[data-pwa-off
   .pwa-reading a { color: LinkText; }
   .pwa-reading :focus-visible { outline-color: Highlight; }
 }
-@media print { .pwa-reading, .pwa-connection { display: none !important; } }
+@media print { .pwa-reading, .pwa-connection, .pwa-save-action, .case-study-hero [role=status] { display: none !important; } }

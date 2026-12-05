@@ -34,7 +34,7 @@ FULL_JOBS = {
     "Deploy and verify notifications backend",
 }
 PUBLIC_PREFIXES = (
-    ".well-known/", "assets/", "case-studies/", "curriculo/", "en/", "es/",
+    ".well-known/", "assets/", "biblioteca-offline/", "case-studies/", "curriculo/", "en/", "es/",
     "newsletter/", "notificacoes/", "pt-br/", "servicos/", "privacidade-web-push/", "docs/",
 )
 SITE_FILES = {
