@@ -67,8 +67,7 @@
       <div class="container">
         <p class="eyebrow">Novos artigos</p>
         <h1 id="notifications-title">Gerencie suas notificações</h1>
-        <p>As notificações são opcionais e avisam exclusivamente sobre novas publicações em português. Não é necessário criar uma conta.</p>
-        <p>A mudança para rodrioliveira.com não transfere esta inscrição nem a permissão do navegador. Quando o novo site estiver disponível, a instalação e a inscrição serão escolhas separadas. Você pode cancelar ou recuperar a inscrição deste endereço pelos controles abaixo; não é necessário inscrever-se no novo domínio para cancelar a antiga.</p>
+        <p>As notificações são opcionais e avisam exclusivamente sobre novos artigos em português brasileiro. Você não precisa criar uma conta. Consulte seu estado abaixo antes de escolher uma ação.</p>
       </div>
     </section>
 
@@ -77,7 +76,7 @@
         <div class="web-push-heading">
           <p class="eyebrow">Neste navegador</p>
           <h2 id="web-push-status-title">Status da inscrição</h2>
-          <p>O status e os controles abaixo se referem somente a este navegador ou PWA instalado.</p>
+          <p>O status e os controles se referem somente a este navegador ou PWA instalado.</p>
         </div>
         <div class="web-push-content">
           <output class="web-push-status" data-web-push-status aria-live="polite" aria-atomic="true">Verificando disponibilidade</output>
@@ -109,12 +108,16 @@
           </div>
           <p class="web-push-copy-note" data-web-push-copy-note hidden>Este identificador opaco não é uma senha e, isoladamente, não autoriza notificações administrativas. Não compartilhe endpoints, chaves ou credenciais.</p>
           <output class="web-push-copy-feedback" data-web-push-copy-feedback aria-live="polite" aria-atomic="true"></output>
-          <fieldset class="web-push-recovery" data-web-push-recovery hidden>
-            <legend>Recuperar e cancelar inscrição</legend>
-            <label>Identificador da inscrição<input type="text" inputmode="text" autocomplete="off" spellcheck="false" data-web-push-recovery-id></label>
-            <label>Credencial de recuperação<input type="password" autocomplete="one-time-code" spellcheck="false" data-web-push-recovery-capability></label>
-            <button type="button" data-web-push-recover>Recuperar e cancelar</button>
-          </fieldset>
+          <details class="web-push-recovery-disclosure" data-web-push-recovery-disclosure hidden>
+            <summary>Recuperar e cancelar com uma credencial salva</summary>
+            <p>Use esta opção se não houver uma inscrição local gerenciável neste navegador. O serviço precisa confirmar a revogação.</p>
+            <fieldset class="web-push-recovery" data-web-push-recovery hidden>
+              <legend>Dados para recuperação</legend>
+              <label>Identificador da inscrição<input type="text" inputmode="text" autocomplete="off" spellcheck="false" data-web-push-recovery-id></label>
+              <label>Credencial de recuperação<input type="password" autocomplete="one-time-code" spellcheck="false" data-web-push-recovery-capability></label>
+              <button type="button" data-web-push-recover>Recuperar e cancelar</button>
+            </fieldset>
+          </details>
           <p class="web-push-contact">Se o serviço estiver temporariamente indisponível, você ainda pode consultar o aviso de privacidade e as orientações abaixo. Não envie identificadores ou credenciais por e-mail.</p>
         </div>
       </div>
@@ -127,9 +130,12 @@
           <h2 id="cancel-help-title">Cancelamento e recuperação</h2>
         </div>
         <div>
-          <p>Use <strong>Cancelar notificações</strong> quando houver uma inscrição ativa. O cancelamento é concluído primeiro no serviço e depois neste navegador, sem reinscrição automática.</p>
-          <p>Se você salvou uma credencial de recuperação, use o formulário exibido no status da inscrição. Se perdeu o acesso ao navegador e à credencial, <a href="mailto:rodrigodotnet@outlook.com">entre em contato</a> sem enviar endpoint, chaves ou credenciais.</p>
-          <p>Bloquear notificações nas configurações do navegador impede novos avisos nesse contexto, mas não substitui a solicitação de cancelamento no serviço.</p>
+          <details class="web-push-help-details">
+            <summary>Entenda as opções de cancelamento</summary>
+            <p>Use <strong>Cancelar notificações</strong> quando houver uma inscrição ativa. O cancelamento é concluído primeiro no serviço e depois neste navegador, sem reinscrição automática.</p>
+            <p>Se você salvou uma credencial de recuperação, use o formulário exibido no status da inscrição. Se perdeu o acesso ao navegador e à credencial, <a href="mailto:rodrigodotnet@outlook.com">entre em contato</a> sem enviar endpoint, chaves ou credenciais.</p>
+            <p>Bloquear notificações nas configurações do navegador impede novos avisos nesse contexto, mas não substitui a solicitação de cancelamento no serviço.</p>
+          </details>
         </div>
       </div>
     </section>

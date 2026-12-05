@@ -1,20 +1,20 @@
 const CONTENT = Object.freeze({
-  disabled: ["Notificações indisponíveis", "A ativação e o cancelamento ainda não estão disponíveis."],
+  disabled: ["Notificações desabilitadas", "Este serviço está desabilitado no momento. Nenhuma permissão será solicitada."],
   checking: ["Verificando disponibilidade", "Aguarde enquanto verificamos os recursos deste navegador."],
   "install-required": ["Instalação necessária no iPhone ou iPad", "Adicione este site à Tela de Início e abra-o pelo novo ícone antes de ativar notificações."],
-  unsupported: ["Notificações não disponíveis", "Este navegador ou contexto não oferece os recursos necessários."],
-  inactive: ["Notificações desativadas", "Você decide se quer receber avisos de novos artigos em português."],
-  "permission-denied": ["Permissão bloqueada", "As notificações estão bloqueadas nas configurações do navegador. Nenhuma nova solicitação será exibida automaticamente."],
+  unsupported: ["Navegador incompatível", "Este navegador ou contexto não oferece os recursos necessários. Você pode continuar lendo os artigos sem notificações."],
+  inactive: ["Você não está inscrito", "Se quiser receber avisos de novos artigos em português brasileiro, revise os consentimentos e ative por escolha própria. O navegador poderá pedir permissão depois do seu clique."],
+  "permission-denied": ["Permissão bloqueada", "O navegador ou sistema bloqueou as notificações. Revise a permissão nas configurações para poder ativar depois; esta página não fará outra solicitação automaticamente."],
   activating: ["Ativando notificações", "Conclua a solicitação do navegador. Não feche esta página."],
-  active: ["Notificações ativadas", "Este navegador pode receber avisos de novos artigos em português até a data informada."],
+  active: ["Inscrição confirmada", "Este navegador está inscrito para receber avisos de novos artigos em português brasileiro até a data informada."],
   "capability-lost": ["Notificações sem suporte neste contexto", "A inscrição ainda pode ser cancelada no serviço, mesmo que este navegador tenha perdido a capacidade local."],
   "canceling-remote": ["Cancelando notificações", "Primeiro estamos revogando a inscrição no serviço."],
   "canceling-local": ["Finalizando cancelamento", "A revogação foi aceita. Agora estamos removendo a inscrição deste navegador."],
-  "cancel-pending-remote": ["Cancelamento pendente", "Não foi possível confirmar a revogação no serviço. Seus dados de cancelamento foram preservados para tentar novamente."],
-  "cancel-pending-local": ["Revogação concluída", "O serviço não enviará novos avisos, mas este navegador ainda precisa concluir a limpeza local."],
+  "cancel-pending-remote": ["Cancelamento não confirmado", "Não foi possível confirmar a revogação no serviço. Seus dados de cancelamento foram preservados para tentar novamente."],
+  "cancel-pending-local": ["Revogação confirmada no serviço", "O serviço aceitou o cancelamento, mas este navegador ainda precisa concluir a limpeza local. Tente novamente."],
   expired: ["Consentimento expirado", "A inscrição não será renovada automaticamente. Você ainda pode finalizar o cancelamento."],
   "recovery-required": ["Recuperação necessária", "A inscrição local não possui os dados necessários para gerenciamento. Use sua credencial de recuperação ou o canal de contato."],
-  error: ["Não foi possível concluir", "Ocorreu uma falha recuperável. Nenhuma reinscrição será feita automaticamente."],
+  error: ["Não foi possível verificar a inscrição", "O estado da inscrição não foi confirmado. Tente verificar novamente; nenhuma reinscrição será feita automaticamente."],
 });
 
 const BUSY_STATES = new Set(["checking", "activating", "canceling-remote", "canceling-local"]);
@@ -43,6 +43,7 @@ export class WebPushView {
     this.retryButton = root.querySelector("[data-web-push-retry]");
     this.exportButton = root.querySelector("[data-web-push-export]");
     this.recovery = root.querySelector("[data-web-push-recovery]");
+    this.recoveryDisclosure = root.querySelector("[data-web-push-recovery-disclosure]");
     this.recoveryId = root.querySelector("[data-web-push-recovery-id]");
     this.recoveryCapability = root.querySelector("[data-web-push-recovery-capability]");
     this.recoveryButton = root.querySelector("[data-web-push-recover]");
@@ -90,13 +91,29 @@ export class WebPushView {
   render(state, { recoveryAvailable = false, subscriptionId = null } = {}) {
     let [status, defaultDescription] = CONTENT[state.name] || CONTENT.error;
     if (state.name === "disabled" && this.availability === "unreachable") {
-      status = "Serviço temporariamente indisponível";
-      defaultDescription = "Não foi possível confirmar a disponibilidade agora. Nenhuma permissão será solicitada; tente novamente mais tarde.";
+      const offline = this.navigator?.onLine === false;
+      status = offline ? "Sem conexão para verificar" : "Serviço temporariamente indisponível";
+      defaultDescription = offline
+        ? "Este dispositivo informa que está sem conexão. O estado da inscrição não foi confirmado; reconecte-se e tente novamente."
+        : "Não foi possível confirmar a disponibilidade agora. Nenhuma permissão será solicitada; tente novamente mais tarde.";
+    }
+    if (state.name === "inactive" && state.detail?.permission === "granted") {
+      defaultDescription = "A permissão do navegador já foi concedida, mas não há inscrição confirmada neste dispositivo. Revise os consentimentos e ative se quiser avisos de novos artigos em português brasileiro.";
+    }
+    if (state.name === "inactive" && state.detail?.canceled === true) {
+      status = "Cancelamento concluído";
+      defaultDescription = "O serviço aceitou a revogação e a inscrição local foi removida. Você não está inscrito neste navegador.";
     }
     const description = state.name === "recovery-required" && state.detail === "retry-recovery"
       ? "Não foi possível confirmar a revogação. Por segurança, informe novamente o identificador e a credencial de recuperação."
+      : state.name === "recovery-required" && state.detail === "local-storage-failed"
+        ? "O serviço confirmou a inscrição, mas este navegador não conseguiu guardar os dados de gerenciamento. Salve a credencial de recuperação e use-a para cancelar."
       : state.name === "error" && state.detail === "activation-uncertain"
-        ? "Houve uma falha de comunicação durante a ativação. Nenhuma nova tentativa será feita automaticamente."
+        ? "Houve uma falha de comunicação durante a ativação. A inscrição não foi confirmada; nenhuma nova tentativa será feita automaticamente."
+        : state.name === "error" && state.detail === "permission-request-failed"
+          ? "O navegador não concluiu o pedido de permissão. Verifique suas configurações e tente novamente quando quiser."
+          : state.name === "error" && state.detail === "storage-unavailable"
+            ? "Não foi possível ler os dados locais para cancelar. Tente verificar novamente quando o armazenamento estiver disponível."
         : defaultDescription;
     this.status.textContent = status;
     this.description.textContent = description;
@@ -113,6 +130,7 @@ export class WebPushView {
     }
     this.activateButton.disabled = !inactive || !(this.consentInput.checked && this.transferConsentInput.checked);
     this.cancelButton.hidden = !cancelable;
+    this.cancelButton.textContent = state.name === "cancel-pending-remote" ? "Tentar cancelar novamente" : "Cancelar notificações";
     if (this.installHelp) this.installHelp.hidden = state.name !== "install-required";
     const canCopy = state.name === "active" && /^sub_[A-Za-z0-9_-]{43}$/.test(subscriptionId || "");
     if (this.copyIdButton) this.copyIdButton.hidden = !canCopy;
@@ -123,9 +141,13 @@ export class WebPushView {
       if (this.copyFeedback) this.copyFeedback.textContent = "";
     }
     this.retryButton.hidden = !(state.name === "disabled" && this.availability === "unreachable") &&
-      !["cancel-pending-remote", "cancel-pending-local", "error"].includes(state.name);
+      !["cancel-pending-local", "error"].includes(state.name);
     this.exportButton.hidden = !recoveryAvailable;
     this.recovery.hidden = !["inactive", "recovery-required"].includes(state.name);
+    if (this.recoveryDisclosure) {
+      this.recoveryDisclosure.hidden = this.recovery.hidden;
+      this.recoveryDisclosure.open = state.name === "recovery-required";
+    }
     const expiration = this.root.querySelector("[data-web-push-expiration]");
     expiration.hidden = true;
     expiration.textContent = "";

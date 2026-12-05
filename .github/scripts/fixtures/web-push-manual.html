@@ -21,6 +21,7 @@
         <option value="install-required">Instalação iOS necessária</option>
         <option value="unsupported">Navegador incompatível</option>
         <option value="permission-denied">Permissão negada</option>
+        <option value="permission-granted">Permissão concedida sem inscrição</option>
         <option value="recovery-required">Recuperação necessária</option>
         <option value="backend-unavailable">Backend indisponível no cancelamento</option>
         <option value="activation-error">Falha na ativação</option>
@@ -52,13 +53,16 @@
           <div data-web-push-copy-fallback hidden><label>Identificador da inscrição<input type="text" readonly data-web-push-copy-value></label><p>Copie manualmente.</p></div>
           <p data-web-push-copy-note hidden>Este identificador não é uma senha.</p>
           <output data-web-push-copy-feedback aria-live="polite"></output>
-          <fieldset class="web-push-recovery" data-web-push-recovery hidden>
-            <legend>Recuperar e cancelar inscrição</legend>
-            <label>Identificador da inscrição<input type="text" inputmode="text" autocomplete="off" spellcheck="false" data-web-push-recovery-id></label>
-            <label>Credencial de recuperação<input type="password" autocomplete="one-time-code" spellcheck="false" data-web-push-recovery-capability></label>
-            <button type="button" data-web-push-recover>Recuperar e cancelar</button>
-          </fieldset>
-          <p class="web-push-contact">Valores aceitos pelo fixture: <code>sub_RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR</code> e uma credencial com 43 letras <code>S</code>.</p>
+          <details class="web-push-recovery-disclosure" data-web-push-recovery-disclosure hidden>
+            <summary>Recuperar e cancelar com uma credencial salva</summary>
+            <fieldset class="web-push-recovery" data-web-push-recovery hidden>
+              <legend>Dados para recuperação</legend>
+              <label>Identificador da inscrição<input type="text" inputmode="text" autocomplete="off" spellcheck="false" data-web-push-recovery-id></label>
+              <label>Credencial de recuperação<input type="password" autocomplete="one-time-code" spellcheck="false" data-web-push-recovery-capability></label>
+              <button type="button" data-web-push-recover>Recuperar e cancelar</button>
+            </fieldset>
+          </details>
+          <p class="web-push-contact">Este fixture usa apenas dados sintéticos e respostas HTTP controladas.</p>
         </div>
       </div>
     </section>
