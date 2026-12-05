@@ -37,7 +37,7 @@ const stopServer = async () => {
   throw new Error("Local fixture server did not stop");
 };
 const restartServer = async () => {
-  const server = spawn(pythonCommand, [".github/scripts/serve-test-site.py", "--port", "8765", "--bind", "127.0.0.1", "--directory", testRoot], {
+  const server = spawn(pythonCommand, [".github/scripts/serve-test-site.py", "--port", new URL(origin).port, "--bind", "127.0.0.1", "--directory", testRoot], {
     detached: true,
     stdio: "ignore"
   });
@@ -420,7 +420,16 @@ const restartServer = async () => {
         await page.evaluate(async () => (await navigator.serviceWorker.getRegistration()).update());
         await page.locator(".pwa-update-notice").waitFor({ state: "visible", timeout: 20000 });
         await page.locator(".pwa-update-notice button").first().click();
-        await page.waitForFunction(() => document.querySelector(".pwa-update-notice span")?.textContent.includes("Feche as outras abas"));
+        try {
+          await page.waitForFunction(() => document.querySelector(".pwa-update-notice span")?.textContent.includes("Feche as outras abas"),
+            null, { timeout: 7000 });
+        } catch (error) {
+          const state = await page.evaluate(async () => ({
+            notice: document.querySelector(".pwa-update-notice span")?.textContent || null,
+            waiting: (await navigator.serviceWorker.getRegistration())?.waiting?.state || null
+          }));
+          throw new Error("Expected multi-tab deferral: " + JSON.stringify(state), { cause: error });
+        }
         await secondTab.close();
         await page.waitForTimeout(300);
         await Promise.all([
