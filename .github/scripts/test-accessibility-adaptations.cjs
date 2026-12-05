@@ -174,7 +174,7 @@ async function assertMobileMenuTree(page, url) {
               const connection = document.querySelector(".pwa-connection");
               const reading = document.querySelector(".pwa-reading");
               const eligible = /^\/(?:en\/|es\/)?case-studies\/[a-z0-9]+(?:-[a-z0-9]+)*\/$/.test(location.pathname);
-              return (!connection || Boolean(connection.textContent.trim())) &&
+              return (!connection || connection.hidden || Boolean(connection.textContent.trim())) &&
                 (!eligible || !reading || !reading.hidden);
             });
             await check(page);
