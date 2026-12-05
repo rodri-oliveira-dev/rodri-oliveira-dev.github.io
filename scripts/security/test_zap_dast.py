@@ -37,8 +37,8 @@ class InventoryTests(unittest.TestCase):
 
     def test_frontend_inventory_covers_sitemap_and_pwa(self):
         requests = dast.frontend_inventory()
-        self.assertEqual(28, len(requests))
-        self.assertTrue({"/", "/en/", "/es/", "/curriculo/", "/en/resume/", "/es/curriculo/", "/site.webmanifest", "/sw.js"}.issubset(
+        self.assertEqual(31, len(requests))
+        self.assertTrue({"/", "/en/", "/es/", "/curriculo/", "/en/resume/", "/es/curriculo/", "/publicacoes/", "/en/publications/", "/es/publicaciones/", "/site.webmanifest", "/sw.js"}.issubset(
             {dast.urllib.parse.urlsplit(item["url"]).path for item in requests}))
         self.assertTrue(all(item["method"] == "GET" for item in requests))
 
@@ -64,7 +64,7 @@ class InventoryTests(unittest.TestCase):
         destination = dast.frontend_origin("destination")
         self.assertEqual(dast.FRONTEND_ORIGIN, destination)
         inventory = dast.frontend_inventory(destination)
-        self.assertEqual(28, len(inventory))
+        self.assertEqual(31, len(inventory))
         self.assertTrue(all(item["url"].startswith(destination + "/") for item in inventory))
         allowed = dast.backend_allowed_origins("legacy")
         self.assertEqual(12, len(dast.backend_inventory(allowed)))
