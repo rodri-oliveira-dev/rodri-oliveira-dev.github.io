@@ -86,6 +86,12 @@ jobs:
       - name: Test external article synchronization boundaries
         run: python3 -m unittest discover -s .github/scripts -p 'test_sync_*articles.py'
 
+      - name: Test editorial library and case study presentation
+        run: |
+          python3 -m unittest discover -s .github/scripts -p 'test_editorial_library.py'
+          python3 -m unittest discover -s .github/scripts -p 'test_editorial_html.py'
+          python3 -m unittest discover -s .github/scripts -p 'test_case_study_reading.py'
+
       - name: Test manual release planning
         run: |
           python3 -m unittest discover -s .github/scripts -p 'test_site_release.py'

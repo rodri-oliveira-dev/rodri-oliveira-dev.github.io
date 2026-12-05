@@ -50,6 +50,30 @@
     <lastmod>2026-12-05</lastmod>
   </url>
   <url>
+    <loc>https://rodrioliveira.com/publicacoes/</loc>
+    <xhtml:link rel="alternate" hreflang="pt-BR" href="https://rodrioliveira.com/publicacoes/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://rodrioliveira.com/en/publications/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://rodrioliveira.com/es/publicaciones/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://rodrioliveira.com/publicacoes/"/>
+    <lastmod>2026-12-05</lastmod>
+  </url>
+  <url>
+    <loc>https://rodrioliveira.com/en/publications/</loc>
+    <xhtml:link rel="alternate" hreflang="pt-BR" href="https://rodrioliveira.com/publicacoes/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://rodrioliveira.com/en/publications/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://rodrioliveira.com/es/publicaciones/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://rodrioliveira.com/publicacoes/"/>
+    <lastmod>2026-12-05</lastmod>
+  </url>
+  <url>
+    <loc>https://rodrioliveira.com/es/publicaciones/</loc>
+    <xhtml:link rel="alternate" hreflang="pt-BR" href="https://rodrioliveira.com/publicacoes/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://rodrioliveira.com/en/publications/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://rodrioliveira.com/es/publicaciones/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://rodrioliveira.com/publicacoes/"/>
+    <lastmod>2026-12-05</lastmod>
+  </url>
+  <url>
     <loc>https://rodrioliveira.com/servicos/</loc>
     <xhtml:link rel="alternate" hreflang="pt-BR" href="https://rodrioliveira.com/servicos/"/>
     <xhtml:link rel="alternate" hreflang="en" href="https://rodrioliveira.com/en/services/"/>

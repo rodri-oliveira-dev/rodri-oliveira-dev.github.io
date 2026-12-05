@@ -39,6 +39,7 @@
 
   <link rel="stylesheet" href="/assets/css/contrast.css">
   <script src="/assets/js/contrast.js" defer></script>
+  <link rel="stylesheet" href="/assets/css/editorial.css">
 </head>
 <body>
   <a class="skip-link" href="#main">Ir para o conteúdo</a>
@@ -68,6 +69,7 @@
       <div class="container">
         <p class="eyebrow">Estudo de caso arquitetural · inteligência de engenharia</p>
         <h1>Transformar dezenas de repositórios em um portfólio observável sem criar outro backend para operar.</h1>
+        <!-- READING_TIME:START --><p class="case-study-reading-time">Leitura estimada: 5 min</p><!-- READING_TIME:END -->
         <p class="case-study-lead">
           O <strong>Repo Control Center</strong> nasceu de um problema operacional simples: conforme o número de repositórios cresce, CI, entregas, versões, segurança, pacotes e atividade ficam espalhados demais para formar uma visão confiável do conjunto. A solução coleta essas evidências fora do navegador, explicita quando a informação está incompleta e publica um snapshot estático para consulta.
         </p>
@@ -78,6 +80,7 @@
         <p class="case-study-note">O dashboard é somente leitura. Tokens usados na coleta permanecem no GitHub Actions e nunca são enviados para a SPA publicada.</p>
       </div>
     </section>
+    <!-- CASE_TOC:START --><nav class="case-study-toc container" aria-label="Neste estudo"><p>Neste estudo</p><ul><li><a href="#decisions">Decisões</a></li><li><a href="#tradeoffs">Trade-offs</a></li><li><a href="#evidence">Evidências</a></li></ul></nav><!-- CASE_TOC:END -->
 
     <section class="section case-study-section">
       <div class="container case-study-two-column">

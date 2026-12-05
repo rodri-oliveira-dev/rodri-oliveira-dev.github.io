@@ -135,7 +135,7 @@ test("every published HTML class has a CSP candidate without weakening its meta 
   const expected = siteHtmlFiles().filter((file) => file !== "google03f812d1021f07e7.html")
     .map((file) => file.endsWith("index.html") ? `/${file.slice(0, -"index.html".length)}` : `/${file}`);
   assert.deepEqual([...routes].sort(), expected.sort());
-  assert.equal(routes.size, 33);
+  assert.equal(routes.size, 36);
   for (const file of HTML_ROOTS) assert.ok(expected.includes(`/${file.replace(/index\.html$/, "")}`));
 });
 
@@ -166,8 +166,8 @@ test("five exact Cloudflare expressions and report/enforcement values derive fro
     "local image probe is governed by img-src; keep connect-src narrow until a fetch violation is reproduced");
   assert.equal(POLICY.htmlClasses.institutional.reportOnlyCsp.includes("connect-src 'none'"), true);
   const corsPaths = Object.values(POLICY.htmlClasses).flatMap((group) => group.paths);
-  assert.equal(corsPaths.length, 33);
-  assert.equal(corsPaths.filter((route) => route.endsWith("/")).length, 30);
+  assert.equal(corsPaths.length, 36);
+  assert.equal(corsPaths.filter((route) => route.endsWith("/")).length, 33);
   assert.ok(!expression(POLICY.targetHost, corsPaths).includes("index.html"));
 });
 
@@ -195,7 +195,7 @@ test("invalid origins, widened CSP and stale coverage fail closed", () => {
     mutation(copy);
     assert.throws(() => {
       const routes = validate(copy);
-      assert.equal(routes.size, 33);
+      assert.equal(routes.size, 36);
     });
   }
 });

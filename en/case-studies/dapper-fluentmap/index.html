@@ -36,6 +36,7 @@
   <meta name="twitter:description" content="Dapper FluentMap, legacy schemas, clean domain models, and verifiable compatibility.">
   <link rel="stylesheet" href="/assets/css/contrast.css">
   <script src="/assets/js/contrast.js" defer></script>
+  <link rel="stylesheet" href="/assets/css/editorial.css">
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
@@ -52,11 +53,13 @@
       <div class="container">
         <p class="eyebrow">Architecture case study · open-source library</p>
         <h1>Evolving Data Access Without Coupling the Domain to a Legacy Database</h1>
+        <!-- READING_TIME:START --><p class="case-study-reading-time">Estimated reading time: 5 min</p><!-- READING_TIME:END -->
         <p class="case-study-lead">A <strong>CUSTOMER</strong> table exposes <strong>CUST_NO</strong> and <strong>LEGAL_NM</strong>; the domain model should use <strong>Customer.Id</strong> and <strong>Customer.Name</strong>. FluentMap makes that translation explicit without persistence attributes on the entity.</p>
         <div class="hero-actions"><a class="button primary" href="https://github.com/rodri-oliveira-dev/Dapper-FluentMap" target="_blank" rel="noreferrer">Open repository ↗</a><a class="button secondary" href="https://github.com/rodri-oliveira-dev/Dapper-FluentMap/blob/main/README.md" target="_blank" rel="noreferrer">Read documentation ↗</a></div>
         <p class="case-study-note">The enterprise scenario is illustrative. It demonstrates public library contracts; it is not a customer, deployment, or production performance claim.</p>
       </div>
     </section>
+    <!-- CASE_TOC:START --><nav class="case-study-toc container" aria-label="In this case study"><p>In this case study</p><ul><li><a href="#decisions">Decisions</a></li><li><a href="#scenario">Scenario</a></li><li><a href="#evidence">Evidence</a></li></ul></nav><!-- CASE_TOC:END -->
 
     <section class="section case-study-section">
       <div class="container case-study-two-column">

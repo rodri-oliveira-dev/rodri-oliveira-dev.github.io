@@ -320,9 +320,24 @@ const serviceUrls = [
   `${SITE_URL}/es/servicios/`,
 ];
 const resumeUrls = [`${SITE_URL}/curriculo/`, `${SITE_URL}/en/resume/`, `${SITE_URL}/es/curriculo/`];
+const editorialUrls = [`${SITE_URL}/publicacoes/`, `${SITE_URL}/en/publications/`, `${SITE_URL}/es/publicaciones/`];
+const editorialPages = ["publicacoes/index.html", "en/publications/index.html", "es/publicaciones/index.html"];
+const editorialUrlsFromCatalog = ["newsletter", "devto", "hashnode"].flatMap((source) => {
+  const catalog = source === "newsletter" ? "newsletter-articles" : source === "devto" ? "devto-articles" : "hashnode-articles";
+  return JSON.parse(read(`assets/data/${catalog}.json`)).map((item) => item.finalUrl || item.url);
+});
+const editorialCount = new Set(editorialUrlsFromCatalog).size;
+for (const [index, page] of editorialPages.entries()) {
+  const markup = read(page);
+  assert.ok(markup.includes(`rel="canonical" href="${editorialUrls[index]}"`), `${page} canonical`);
+  assert.equal((markup.match(/class="editorial-entry"/g) || []).length, editorialCount, `${page} publication count`);
+  assert.ok(markup.includes('src="/assets/js/editorial-search.js"'), `${page} progressive search`);
+  assert.ok(!markup.includes('data-tag=') && !markup.includes('class="tag-filter"'), `${page} has no thematic UI`);
+  assert.ok(read(["index.html", "en/index.html", "es/index.html"][index]).includes(`href="${new URL(editorialUrls[index]).pathname}"`));
+}
 const privacyUrl = `${SITE_URL}/privacidade-web-push/`;
 const notificationsUrl = `${SITE_URL}/notificacoes/`;
-expectedPages.push(...serviceUrls, ...resumeUrls, notificationsUrl, privacyUrl);
+expectedPages.push(...serviceUrls, ...resumeUrls, ...editorialUrls, notificationsUrl, privacyUrl);
 for (const [file, language, route] of [
   ["curriculo/index.html", "pt-BR", "/curriculo/"],
   ["en/resume/index.html", "en", "/en/resume/"],
@@ -348,12 +363,15 @@ for (const entry of sitemapEntries) {
   const slug = entry.loc.includes("/case-studies/") ? entry.loc.split("/case-studies/")[1].replace(/\/$/, "") : "";
   const isResume = resumeUrls.includes(entry.loc);
   const isServices = serviceUrls.includes(entry.loc);
+  const isEditorial = editorialUrls.includes(entry.loc);
   const expectedAlternates = isResume
     ? { "pt-BR": resumeUrls[0], en: resumeUrls[1], es: resumeUrls[2] }
     : isServices
       ? { "pt-BR": serviceUrls[0], en: serviceUrls[1], es: serviceUrls[2] }
+      : isEditorial
+        ? { "pt-BR": editorialUrls[0], en: editorialUrls[1], es: editorialUrls[2] }
       : Object.fromEntries(variants.map((variant) => [variant.hreflang, pageUrl(variant, slug)]));
-  expectedAlternates["x-default"] = isResume ? resumeUrls[0] : isServices ? serviceUrls[0] : pageUrl(variants[0], slug);
+  expectedAlternates["x-default"] = isResume ? resumeUrls[0] : isServices ? serviceUrls[0] : isEditorial ? editorialUrls[0] : pageUrl(variants[0], slug);
   assert.deepEqual(entry.alternates, expectedAlternates, `${entry.loc} sitemap alternates`);
 }
 

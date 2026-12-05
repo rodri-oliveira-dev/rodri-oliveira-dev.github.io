@@ -35,7 +35,7 @@ FULL_JOBS = {
 }
 PUBLIC_PREFIXES = (
     ".well-known/", "assets/", "biblioteca-offline/", "case-studies/", "curriculo/", "en/", "es/",
-    "newsletter/", "notificacoes/", "pt-br/", "servicos/", "privacidade-web-push/", "docs/",
+    "newsletter/", "notificacoes/", "pt-br/", "servicos/", "publicacoes/", "privacidade-web-push/", "docs/",
 )
 SITE_FILES = {
     ".nojekyll", "1e7dfc65bd806e29edef5985f15cdb79.txt", "BingSiteAuth.xml",
@@ -78,6 +78,9 @@ SITE_FILES = {
     ".github/scripts/fixtures/web-push-manual.html",
     ".github/scripts/fixtures/web-push-manual.mjs",
     ".github/scripts/render-newsletter.py", ".github/scripts/generate-newsletter-feed.py",
+    ".github/scripts/render-editorial-library.py", ".github/scripts/render-case-study-reading.py",
+    ".github/scripts/test_editorial_library.py", ".github/scripts/test_case_study_reading.py",
+    ".github/scripts/test-editorial-browser.cjs",
     ".github/scripts/sync-devto-articles.py", ".github/scripts/sync-hashnode-articles.py",
     ".github/scripts/test_sync_devto_articles.py", ".github/scripts/test_sync_hashnode_articles.py",
 }

@@ -36,6 +36,7 @@
   <meta name="twitter:description" content="ADR Guard, regras de fitness e detecção verificável de architectural drift.">
   <link rel="stylesheet" href="/assets/css/contrast.css">
   <script src="/assets/js/contrast.js" defer></script>
+  <link rel="stylesheet" href="/assets/css/editorial.css">
 </head>
 <body>
   <a class="skip-link" href="#main">Ir para o conteúdo</a>
@@ -52,11 +53,13 @@
       <div class="container">
         <p class="eyebrow">Estudo de caso arquitetural · projeto open source</p>
         <h1>Da decisão arquitetural à verificação contínua</h1>
+        <!-- READING_TIME:START --><p class="case-study-reading-time">Leitura estimada: 6 min</p><!-- READING_TIME:END -->
         <p class="case-study-lead">Um ADR pode explicar por que <strong>Domain não deve depender de Infrastructure</strong>. O desafio seguinte é detectar, com evidência verificável, quando a implementação deixa de respeitar essa decisão.</p>
         <div class="hero-actions"><a class="button primary" href="https://github.com/rodri-oliveira-dev/adr-guard" target="_blank" rel="noreferrer">Abrir repositório ↗</a><a class="button secondary" href="https://github.com/rodri-oliveira-dev/adr-guard/tree/main/docs/examples/architectural-drift" target="_blank" rel="noreferrer">Executar o exemplo ↗</a></div>
         <p class="case-study-note">Este é um cenário reproduzível do repositório, não uma alegação de adoção em produção ou de certificação completa da arquitetura.</p>
       </div>
     </section>
+    <!-- CASE_TOC:START --><nav class="case-study-toc container" aria-label="Neste estudo"><p>Neste estudo</p><ul><li><a href="#decisions">Decisões</a></li><li><a href="#scenario">Cenário</a></li><li><a href="#evidence">Evidências</a></li></ul></nav><!-- CASE_TOC:END -->
 
     <section class="section case-study-section">
       <div class="container case-study-two-column">

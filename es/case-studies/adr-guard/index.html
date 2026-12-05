@@ -37,6 +37,7 @@
   <meta name="twitter:description" content="ADR Guard, reglas verificables y detección de desviaciones arquitectónicas.">
   <link rel="stylesheet" href="/assets/css/contrast.css">
   <script src="/assets/js/contrast.js" defer></script>
+  <link rel="stylesheet" href="/assets/css/editorial.css">
 </head>
 <body>
   <a class="skip-link" href="#main">Ir al contenido</a>
@@ -53,11 +54,13 @@
       <div class="container">
         <p class="eyebrow">Estudio de caso arquitectónico · proyecto de código abierto</p>
         <h1>De la decisión arquitectónica a la verificación continua</h1>
+        <!-- READING_TIME:START --><p class="case-study-reading-time">Lectura estimada: 7 min</p><!-- READING_TIME:END -->
         <p class="case-study-lead">Un ADR puede explicar por qué <strong>el dominio no debe depender de la infraestructura</strong>. El siguiente desafío es detectar, mediante evidencia verificable, cuándo la implementación deja de respetar esa decisión.</p>
         <div class="hero-actions"><a class="button primary" href="https://github.com/rodri-oliveira-dev/adr-guard" target="_blank" rel="noreferrer">Abrir repositorio ↗</a><a class="button secondary" href="https://github.com/rodri-oliveira-dev/adr-guard/tree/main/docs/examples/architectural-drift" target="_blank" rel="noreferrer">Ejecutar el ejemplo ↗</a></div>
         <p class="case-study-note">Este escenario es reproducible en el repositorio. No implica que se haya adoptado en producción ni certifica toda la arquitectura.</p>
       </div>
     </section>
+    <!-- CASE_TOC:START --><nav class="case-study-toc container" aria-label="En este estudio"><p>En este estudio</p><ul><li><a href="#decisions">Decisiones</a></li><li><a href="#scenario">Escenario</a></li><li><a href="#evidence">Evidencias</a></li></ul></nav><!-- CASE_TOC:END -->
 
     <section class="section case-study-section">
       <div class="container case-study-two-column">

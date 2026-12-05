@@ -37,6 +37,7 @@
   <meta name="twitter:description" content="ReliableWebhooks: at-least-once, leases, reintentos, HMAC y límites explícitos.">
   <link rel="stylesheet" href="/assets/css/contrast.css">
   <script src="/assets/js/contrast.js" defer></script>
+  <link rel="stylesheet" href="/assets/css/editorial.css">
 </head>
 <body>
   <a class="skip-link" href="#main">Ir al contenido</a>
@@ -49,10 +50,12 @@
     <section class="case-study-hero"><div class="container">
       <p class="eyebrow">Estudio de caso arquitectónico · biblioteca de código abierto</p>
       <h1>Entrega confiable de webhooks en sistemas distribuidos</h1>
+        <!-- READING_TIME:START --><p class="case-study-reading-time">Lectura estimada: 8 min</p><!-- READING_TIME:END -->
       <p class="case-study-lead">Una plataforma de comercio electrónico necesita comunicar eventos de pedidos incluso cuando los destinatarios presentan <strong>timeout</strong>, errores HTTP, indisponibilidad o reciben la misma entrega más de una vez.</p>
       <div class="hero-actions"><a class="button primary" href="https://github.com/rodri-oliveira-dev/ReliableWebhooks" target="_blank" rel="noreferrer">Abrir repositorio ↗</a><a class="button secondary" href="https://github.com/rodri-oliveira-dev/ReliableWebhooks/blob/main/docs/production-usage.md" target="_blank" rel="noreferrer">Guía de producción ↗</a></div>
       <p class="case-study-note">El escenario de comercio electrónico es ilustrativo. Las garantías descritas corresponden a la API y a las pruebas de la versión 1.0.0; no demuestran adopción, resultados de rendimiento ni operación real en producción.</p>
     </div></section>
+    <!-- CASE_TOC:START --><nav class="case-study-toc container" aria-label="En este estudio"><p>En este estudio</p><ul><li><a href="#architecture">Arquitectura</a></li><li><a href="#scenarios">Escenarios</a></li><li><a href="#tradeoffs">Trade-offs</a></li><li><a href="#evidence">Evidencias</a></li></ul></nav><!-- CASE_TOC:END -->
     <section class="section case-study-section"><div class="container case-study-two-column">
       <div><p class="eyebrow">Contexto y problema</p><h2>Un envío HTTP directo no garantiza la entrega cuando falla la comunicación.</h2></div>
       <div class="case-study-copy"><p>Después de registrar un pedido, enviar HTTP una sola vez mezcla la decisión de negocio con una dependencia remota. Un tiempo de espera agotado no permite saber si el destinatario procesó la solicitud; las respuestas <code>5xx</code> pueden ser temporales; un <code>4xx</code> normalmente exige corrección, no repetición infinita.</p><p>Si el proceso se interrumpe después de que el destinatario acepta el mensaje y antes de persistir el éxito, un intento posterior puede duplicar el evento. La solución necesita hacer observables la cola, los intentos, la propiedad temporal del trabajo y los estados finales, sin transformar la incertidumbre distribuida en una promesa de exactly-once.</p></div>

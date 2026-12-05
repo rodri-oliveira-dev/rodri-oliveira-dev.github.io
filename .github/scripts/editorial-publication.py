@@ -17,7 +17,8 @@ FIXED_BRANCHES = {
 EDITORIAL_FILES = {
     "assets/data/newsletter-articles.json", "assets/data/devto-articles.json",
     "assets/data/hashnode-articles.json", "newsletter/feed.xml",
-    "index.html", "en/index.html", "es/index.html",
+    "index.html", "en/index.html", "es/index.html", "publicacoes/index.html",
+    "en/publications/index.html", "es/publicaciones/index.html",
 }
 VALIDATION_WORKFLOWS = (
     "site-validation.yml", "seo-validation.yml", "accessibility.yml",
