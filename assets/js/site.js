@@ -82,7 +82,7 @@ if (typeof document !== "undefined" && typeof window !== "undefined") (() => {
   const labels = SITE_LANGUAGE_LABELS[language];
   const homePath = language === "en" ? "/en/" : language === "es-419" ? "/es/" : "/";
 
-  const installedMedia = window.matchMedia("(display-mode: standalone), (display-mode: fullscreen)");
+  const installedMedia = window.matchMedia("(display-mode: standalone)");
   const isInstalledContext = () => installedMedia.matches || window.navigator.standalone === true;
   const syncInstalledContext = () => {
     document.documentElement.classList.toggle("pwa-standalone", isInstalledContext());
