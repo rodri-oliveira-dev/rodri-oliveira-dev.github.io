@@ -58,6 +58,17 @@ class EditorialLibraryTests(unittest.TestCase):
         self.assertNotIn("<p></p>", card)
         self.assertNotIn("tags", card)
 
+    def test_truncated_excerpt_ends_on_a_word_boundary(self):
+        self.assertEqual(editorial.display_summary("previously required custom integratio…"),
+                         "previously required custom…")
+        self.assertEqual(editorial.display_summary("A complete summary."), "A complete summary.")
+        item = {"title": "Shouldn't fail", "url": "https://dev.to/rodri-oliveira-dev/a",
+                "description": "It doesn't require custom integratio…", "platform": "DEV Community",
+                "language": "en", "published": None}
+        card = editorial.render_card(item, "en")
+        self.assertIn("Shouldn't fail", card)
+        self.assertIn("doesn't require custom…", card)
+
     def test_reader_rejects_wrong_hosts_and_schemes(self):
         self.assertEqual(editorial.valid_url("https://dev.to.evil.test/rodri-oliveira-dev/x", "devto"), "")
         self.assertEqual(editorial.valid_url("http://dev.to/rodri-oliveira-dev/x", "devto"), "")

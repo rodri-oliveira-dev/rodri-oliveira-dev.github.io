@@ -113,10 +113,15 @@ def date_label(value: datetime | None, locale: str) -> str:
     return f"{value.day} {MONTHS[locale][value.month - 1]} {value.year}" if locale != "en" else f"{MONTHS[locale][value.month - 1]} {value.day}, {value.year}"
 
 
+def display_summary(value: str) -> str:
+    # Imported excerpts may end halfway through a word before the ellipsis.
+    return re.sub(r"\s+\S+…$", "…", value)
+
+
 def render_card(item: dict, locale: str, heading: str = "h2") -> str:
-    title = html.escape(item["title"], quote=True)
+    title = html.escape(item["title"], quote=False)
     url = html.escape(item["url"], quote=True)
-    summary = html.escape(item["description"], quote=True)
+    summary = html.escape(display_summary(item["description"]), quote=False)
     date = item["published"]
     date_markup = (f'<time datetime="{date.date().isoformat()}">{date_label(date, locale)}</time>'
                    if date else f'<span>{LABELS[locale][0]}</span>')
