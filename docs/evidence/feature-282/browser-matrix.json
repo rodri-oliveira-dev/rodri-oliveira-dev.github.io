@@ -1,0 +1,695 @@
+[
+  {
+    "engine": "chromium",
+    "lang": "pt",
+    "width": 320,
+    "scrollWidth": 320,
+    "jsErrors": 0,
+    "status": 200
+  },
+  {
+    "engine": "chromium",
+    "lang": "pt",
+    "width": 375,
+    "scrollWidth": 375,
+    "jsErrors": 0,
+    "status": 200
+  },
+  {
+    "engine": "chromium",
+    "lang": "pt",
+    "width": 393,
+    "scrollWidth": 393,
+    "jsErrors": 0,
+    "status": 200
+  },
+  {
+    "engine": "chromium",
+    "lang": "pt",
+    "width": 768,
+    "scrollWidth": 768,
+    "jsErrors": 0,
+    "status": 200
+  },
+  {
+    "engine": "chromium",
+    "lang": "pt",
+    "width": 1024,
+    "scrollWidth": 1024,
+    "jsErrors": 0,
+    "status": 200
+  },
+  {
+    "engine": "chromium",
+    "lang": "pt",
+    "width": 1440,
+    "scrollWidth": 1440,
+    "jsErrors": 0,
+    "status": 200
+  },
+  {
+    "engine": "chromium",
+    "lang": "pt",
+    "width": 1920,
+    "scrollWidth": 1920,
+    "jsErrors": 0,
+    "status": 200
+  },
+  {
+    "engine": "chromium",
+    "lang": "en",
+    "width": 320,
+    "scrollWidth": 320,
+    "jsErrors": 0,
+    "status": 200
+  },
+  {
+    "engine": "chromium",
+    "lang": "en",
+    "width": 375,
+    "scrollWidth": 375,
+    "jsErrors": 0,
+    "status": 200
+  },
+  {
+    "engine": "chromium",
+    "lang": "en",
+    "width": 393,
+    "scrollWidth": 393,
+    "jsErrors": 0,
+    "status": 200
+  },
+  {
+    "engine": "chromium",
+    "lang": "en",
+    "width": 768,
+    "scrollWidth": 768,
+    "jsErrors": 0,
+    "status": 200
+  },
+  {
+    "engine": "chromium",
+    "lang": "en",
+    "width": 1024,
+    "scrollWidth": 1024,
+    "jsErrors": 0,
+    "status": 200
+  },
+  {
+    "engine": "chromium",
+    "lang": "en",
+    "width": 1440,
+    "scrollWidth": 1440,
+    "jsErrors": 0,
+    "status": 200
+  },
+  {
+    "engine": "chromium",
+    "lang": "en",
+    "width": 1920,
+    "scrollWidth": 1920,
+    "jsErrors": 0,
+    "status": 200
+  },
+  {
+    "engine": "chromium",
+    "lang": "es",
+    "width": 320,
+    "scrollWidth": 320,
+    "jsErrors": 0,
+    "status": 200
+  },
+  {
+    "engine": "chromium",
+    "lang": "es",
+    "width": 375,
+    "scrollWidth": 375,
+    "jsErrors": 0,
+    "status": 200
+  },
+  {
+    "engine": "chromium",
+    "lang": "es",
+    "width": 393,
+    "scrollWidth": 393,
+    "jsErrors": 0,
+    "status": 200
+  },
+  {
+    "engine": "chromium",
+    "lang": "es",
+    "width": 768,
+    "scrollWidth": 768,
+    "jsErrors": 0,
+    "status": 200
+  },
+  {
+    "engine": "chromium",
+    "lang": "es",
+    "width": 1024,
+    "scrollWidth": 1024,
+    "jsErrors": 0,
+    "status": 200
+  },
+  {
+    "engine": "chromium",
+    "lang": "es",
+    "width": 1440,
+    "scrollWidth": 1440,
+    "jsErrors": 0,
+    "status": 200
+  },
+  {
+    "engine": "chromium",
+    "lang": "es",
+    "width": 1920,
+    "scrollWidth": 1920,
+    "jsErrors": 0,
+    "status": 200
+  },
+  {
+    "engine": "chromium",
+    "lang": "pt",
+    "serviceResume": true
+  },
+  {
+    "engine": "chromium",
+    "lang": "en",
+    "serviceResume": true
+  },
+  {
+    "engine": "chromium",
+    "lang": "es",
+    "serviceResume": true
+  },
+  {
+    "engine": "firefox",
+    "lang": "pt",
+    "width": 320,
+    "scrollWidth": 320,
+    "jsErrors": 0,
+    "status": 200
+  },
+  {
+    "engine": "firefox",
+    "lang": "pt",
+    "width": 375,
+    "scrollWidth": 375,
+    "jsErrors": 0,
+    "status": 200
+  },
+  {
+    "engine": "firefox",
+    "lang": "pt",
+    "width": 393,
+    "scrollWidth": 393,
+    "jsErrors": 0,
+    "status": 200
+  },
+  {
+    "engine": "firefox",
+    "lang": "pt",
+    "width": 768,
+    "scrollWidth": 768,
+    "jsErrors": 0,
+    "status": 200
+  },
+  {
+    "engine": "firefox",
+    "lang": "pt",
+    "width": 1024,
+    "scrollWidth": 1024,
+    "jsErrors": 0,
+    "status": 200
+  },
+  {
+    "engine": "firefox",
+    "lang": "pt",
+    "width": 1440,
+    "scrollWidth": 1440,
+    "jsErrors": 0,
+    "status": 200
+  },
+  {
+    "engine": "firefox",
+    "lang": "pt",
+    "width": 1920,
+    "scrollWidth": 1920,
+    "jsErrors": 0,
+    "status": 200
+  },
+  {
+    "engine": "firefox",
+    "lang": "en",
+    "width": 320,
+    "scrollWidth": 320,
+    "jsErrors": 0,
+    "status": 200
+  },
+  {
+    "engine": "firefox",
+    "lang": "en",
+    "width": 375,
+    "scrollWidth": 375,
+    "jsErrors": 0,
+    "status": 200
+  },
+  {
+    "engine": "firefox",
+    "lang": "en",
+    "width": 393,
+    "scrollWidth": 393,
+    "jsErrors": 0,
+    "status": 200
+  },
+  {
+    "engine": "firefox",
+    "lang": "en",
+    "width": 768,
+    "scrollWidth": 768,
+    "jsErrors": 0,
+    "status": 200
+  },
+  {
+    "engine": "firefox",
+    "lang": "en",
+    "width": 1024,
+    "scrollWidth": 1024,
+    "jsErrors": 0,
+    "status": 200
+  },
+  {
+    "engine": "firefox",
+    "lang": "en",
+    "width": 1440,
+    "scrollWidth": 1440,
+    "jsErrors": 0,
+    "status": 200
+  },
+  {
+    "engine": "firefox",
+    "lang": "en",
+    "width": 1920,
+    "scrollWidth": 1920,
+    "jsErrors": 0,
+    "status": 200
+  },
+  {
+    "engine": "firefox",
+    "lang": "es",
+    "width": 320,
+    "scrollWidth": 320,
+    "jsErrors": 0,
+    "status": 200
+  },
+  {
+    "engine": "firefox",
+    "lang": "es",
+    "width": 375,
+    "scrollWidth": 375,
+    "jsErrors": 0,
+    "status": 200
+  },
+  {
+    "engine": "firefox",
+    "lang": "es",
+    "width": 393,
+    "scrollWidth": 393,
+    "jsErrors": 0,
+    "status": 200
+  },
+  {
+    "engine": "firefox",
+    "lang": "es",
+    "width": 768,
+    "scrollWidth": 768,
+    "jsErrors": 0,
+    "status": 200
+  },
+  {
+    "engine": "firefox",
+    "lang": "es",
+    "width": 1024,
+    "scrollWidth": 1024,
+    "jsErrors": 0,
+    "status": 200
+  },
+  {
+    "engine": "firefox",
+    "lang": "es",
+    "width": 1440,
+    "scrollWidth": 1440,
+    "jsErrors": 0,
+    "status": 200
+  },
+  {
+    "engine": "firefox",
+    "lang": "es",
+    "width": 1920,
+    "scrollWidth": 1920,
+    "jsErrors": 0,
+    "status": 200
+  },
+  {
+    "engine": "firefox",
+    "lang": "pt",
+    "serviceResume": true
+  },
+  {
+    "engine": "firefox",
+    "lang": "en",
+    "serviceResume": true
+  },
+  {
+    "engine": "firefox",
+    "lang": "es",
+    "serviceResume": true
+  },
+  {
+    "engine": "webkit",
+    "lang": "pt",
+    "width": 320,
+    "scrollWidth": 320,
+    "jsErrors": 0,
+    "status": 200
+  },
+  {
+    "engine": "webkit",
+    "lang": "pt",
+    "width": 375,
+    "scrollWidth": 375,
+    "jsErrors": 0,
+    "status": 200
+  },
+  {
+    "engine": "webkit",
+    "lang": "pt",
+    "width": 393,
+    "scrollWidth": 393,
+    "jsErrors": 0,
+    "status": 200
+  },
+  {
+    "engine": "webkit",
+    "lang": "pt",
+    "width": 768,
+    "scrollWidth": 768,
+    "jsErrors": 0,
+    "status": 200
+  },
+  {
+    "engine": "webkit",
+    "lang": "pt",
+    "width": 1024,
+    "scrollWidth": 1024,
+    "jsErrors": 0,
+    "status": 200
+  },
+  {
+    "engine": "webkit",
+    "lang": "pt",
+    "width": 1440,
+    "scrollWidth": 1440,
+    "jsErrors": 0,
+    "status": 200
+  },
+  {
+    "engine": "webkit",
+    "lang": "pt",
+    "width": 1920,
+    "scrollWidth": 1920,
+    "jsErrors": 0,
+    "status": 200
+  },
+  {
+    "engine": "webkit",
+    "lang": "en",
+    "width": 320,
+    "scrollWidth": 320,
+    "jsErrors": 0,
+    "status": 200
+  },
+  {
+    "engine": "webkit",
+    "lang": "en",
+    "width": 375,
+    "scrollWidth": 375,
+    "jsErrors": 0,
+    "status": 200
+  },
+  {
+    "engine": "webkit",
+    "lang": "en",
+    "width": 393,
+    "scrollWidth": 393,
+    "jsErrors": 0,
+    "status": 200
+  },
+  {
+    "engine": "webkit",
+    "lang": "en",
+    "width": 768,
+    "scrollWidth": 768,
+    "jsErrors": 0,
+    "status": 200
+  },
+  {
+    "engine": "webkit",
+    "lang": "en",
+    "width": 1024,
+    "scrollWidth": 1024,
+    "jsErrors": 0,
+    "status": 200
+  },
+  {
+    "engine": "webkit",
+    "lang": "en",
+    "width": 1440,
+    "scrollWidth": 1440,
+    "jsErrors": 0,
+    "status": 200
+  },
+  {
+    "engine": "webkit",
+    "lang": "en",
+    "width": 1920,
+    "scrollWidth": 1920,
+    "jsErrors": 0,
+    "status": 200
+  },
+  {
+    "engine": "webkit",
+    "lang": "es",
+    "width": 320,
+    "scrollWidth": 320,
+    "jsErrors": 0,
+    "status": 200
+  },
+  {
+    "engine": "webkit",
+    "lang": "es",
+    "width": 375,
+    "scrollWidth": 375,
+    "jsErrors": 0,
+    "status": 200
+  },
+  {
+    "engine": "webkit",
+    "lang": "es",
+    "width": 393,
+    "scrollWidth": 393,
+    "jsErrors": 0,
+    "status": 200
+  },
+  {
+    "engine": "webkit",
+    "lang": "es",
+    "width": 768,
+    "scrollWidth": 768,
+    "jsErrors": 0,
+    "status": 200
+  },
+  {
+    "engine": "webkit",
+    "lang": "es",
+    "width": 1024,
+    "scrollWidth": 1024,
+    "jsErrors": 0,
+    "status": 200
+  },
+  {
+    "engine": "webkit",
+    "lang": "es",
+    "width": 1440,
+    "scrollWidth": 1440,
+    "jsErrors": 0,
+    "status": 200
+  },
+  {
+    "engine": "webkit",
+    "lang": "es",
+    "width": 1920,
+    "scrollWidth": 1920,
+    "jsErrors": 0,
+    "status": 200
+  },
+  {
+    "engine": "webkit",
+    "lang": "pt",
+    "serviceResume": true
+  },
+  {
+    "engine": "webkit",
+    "lang": "en",
+    "serviceResume": true
+  },
+  {
+    "engine": "webkit",
+    "lang": "es",
+    "serviceResume": true
+  },
+  {
+    "engine": "chromium",
+    "lang": "pt",
+    "width": 360,
+    "scrollWidth": 360,
+    "jsErrors": 0,
+    "status": 200
+  },
+  {
+    "engine": "chromium",
+    "lang": "pt",
+    "width": 390,
+    "scrollWidth": 390,
+    "jsErrors": 0,
+    "status": 200
+  },
+  {
+    "engine": "chromium",
+    "lang": "en",
+    "width": 360,
+    "scrollWidth": 360,
+    "jsErrors": 0,
+    "status": 200
+  },
+  {
+    "engine": "chromium",
+    "lang": "en",
+    "width": 390,
+    "scrollWidth": 390,
+    "jsErrors": 0,
+    "status": 200
+  },
+  {
+    "engine": "chromium",
+    "lang": "es",
+    "width": 360,
+    "scrollWidth": 360,
+    "jsErrors": 0,
+    "status": 200
+  },
+  {
+    "engine": "chromium",
+    "lang": "es",
+    "width": 390,
+    "scrollWidth": 390,
+    "jsErrors": 0,
+    "status": 200
+  },
+  {
+    "engine": "firefox",
+    "lang": "pt",
+    "width": 360,
+    "scrollWidth": 360,
+    "jsErrors": 0,
+    "status": 200
+  },
+  {
+    "engine": "firefox",
+    "lang": "pt",
+    "width": 390,
+    "scrollWidth": 390,
+    "jsErrors": 0,
+    "status": 200
+  },
+  {
+    "engine": "firefox",
+    "lang": "en",
+    "width": 360,
+    "scrollWidth": 360,
+    "jsErrors": 0,
+    "status": 200
+  },
+  {
+    "engine": "firefox",
+    "lang": "en",
+    "width": 390,
+    "scrollWidth": 390,
+    "jsErrors": 0,
+    "status": 200
+  },
+  {
+    "engine": "firefox",
+    "lang": "es",
+    "width": 360,
+    "scrollWidth": 360,
+    "jsErrors": 0,
+    "status": 200
+  },
+  {
+    "engine": "firefox",
+    "lang": "es",
+    "width": 390,
+    "scrollWidth": 390,
+    "jsErrors": 0,
+    "status": 200
+  },
+  {
+    "engine": "webkit",
+    "lang": "pt",
+    "width": 360,
+    "scrollWidth": 360,
+    "jsErrors": 0,
+    "status": 200
+  },
+  {
+    "engine": "webkit",
+    "lang": "pt",
+    "width": 390,
+    "scrollWidth": 390,
+    "jsErrors": 0,
+    "status": 200
+  },
+  {
+    "engine": "webkit",
+    "lang": "en",
+    "width": 360,
+    "scrollWidth": 360,
+    "jsErrors": 0,
+    "status": 200
+  },
+  {
+    "engine": "webkit",
+    "lang": "en",
+    "width": 390,
+    "scrollWidth": 390,
+    "jsErrors": 0,
+    "status": 200
+  },
+  {
+    "engine": "webkit",
+    "lang": "es",
+    "width": 360,
+    "scrollWidth": 360,
+    "jsErrors": 0,
+    "status": 200
+  },
+  {
+    "engine": "webkit",
+    "lang": "es",
+    "width": 390,
+    "scrollWidth": 390,
+    "jsErrors": 0,
+    "status": 200
+  }
+]

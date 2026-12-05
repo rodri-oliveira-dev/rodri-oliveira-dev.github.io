@@ -210,8 +210,8 @@ for (const [index, variant] of variants.entries()) {
   const freelancer = home.match(/<section class="freelance-projects"[\s\S]*?<\/section>/)?.[0] ?? "";
   assert.ok(nav.includes(`href="${route}">${label}</a>`),
     `${variant.key} services link missing from desktop/mobile source nav`);
-  assert.equal((nav.match(/<a /g) ?? []).length, 8,
-    `${variant.key} expected seven section links and one notification action`);
+  assert.equal((nav.match(/<a /g) ?? []).length, 7,
+    `${variant.key} expected six priority links and one notification action`);
   assert.match(nav, /class="nav-notifications" href="\/notificacoes\/"/,
     `${variant.key} notification action missing from desktop/mobile source nav`);
   assert.ok(nav.includes(`<span>${variant.notificationLabel}</span>`),
@@ -569,7 +569,8 @@ assert.deepEqual(jpegDimensions(contactPortrait), { width: 400, height: 400, bas
 for (const [home, suffix, title, route, noteWord, country] of contactLocales) {
   const name = "rodrigo-de-oliveira-" + suffix + ".vcf";
   const relative = "assets/contact/" + name;
-  assert.ok(read(home).includes('class="button secondary mobile-contact-action" href="/' + relative + '" download>'), home + " localized vCard CTA");
+  const contact = read(home).match(/<div class="contact-block"[\s\S]*?<\/div>/)?.[0] ?? "";
+  assert.ok(contact.includes('href="/' + relative + '" download>'), home + " localized contact vCard");
   const raw = fs.readFileSync(path.join(ROOT, relative));
   const card = new TextDecoder("utf-8", { fatal: true }).decode(raw);
   assert.ok(!raw.subarray(0, 3).equals(Buffer.from([0xef, 0xbb, 0xbf])), name + " no UTF-8 BOM");

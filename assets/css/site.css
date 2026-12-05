@@ -252,10 +252,6 @@ h1 {
   background: rgba(255,255,255,.025);
 }
 
-.mobile-contact-action {
-  display: none;
-}
-
 .signal-card {
   border: 1px solid var(--line);
   border-radius: var(--radius);
@@ -676,8 +672,6 @@ h1 {
 }
 
 @media (max-width: 640px) {
-  .mobile-contact-action { display: inline-flex; }
-
   .container { width: min(calc(100% - 28px), var(--max)); }
 
   .section { padding: 72px 0; }
@@ -1771,6 +1765,15 @@ h1 {
 
 /* Personal portfolio homepage */
 
+.hero {
+  min-height: 0;
+  padding-block: 76px 68px;
+}
+
+.hero-grid {
+  gap: 52px;
+}
+
 .hero-content {
   max-width: 780px;
 }
@@ -1790,7 +1793,7 @@ h1 {
 }
 
 .hero-role {
-  margin-bottom: 28px;
+  margin-bottom: 20px;
   color: var(--accent);
   font-size: clamp(18px, 2vw, 24px);
   font-weight: 700;
@@ -1803,21 +1806,36 @@ h1 {
 }
 
 .hero-content .hero-positioning {
-  margin-bottom: 14px;
+  margin-bottom: 22px;
   color: var(--text);
   font-size: clamp(18px, 2vw, 21px);
 }
 
 .hero-content .hero-bridge {
-  margin-bottom: 26px;
+  margin-bottom: 20px;
   font-size: 16px;
+}
+
+.hero-content .hero-actions {
+  margin-bottom: 24px;
+}
+
+.hero-contact-link {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.hero-contact-link a {
+  color: var(--accent);
+  text-underline-offset: .24em;
 }
 
 .hero-focus {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 0;
-  margin: 0 0 30px;
+  margin: 0 0 18px;
   padding: 0;
   border-block: 1px solid var(--line);
   list-style: none;
@@ -1864,6 +1882,19 @@ h1 {
   border-top: 1px solid var(--line);
   border-bottom: 1px solid var(--line);
   background: var(--surface-soft);
+}
+
+.services-preview {
+  border-block: 1px solid var(--line);
+  background: var(--surface-soft);
+}
+
+.services-preview .section-heading {
+  margin-bottom: 24px;
+}
+
+.services-preview .section-action {
+  margin-top: 18px;
 }
 
 .career-timeline-frame {
@@ -2221,9 +2252,14 @@ h1 {
   font-size: 22px;
 }
 
+.contact-block > p {
+  color: var(--muted);
+}
+
 .contact-block .contact-links {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 24px;
 }
 
 @media (max-width: 1150px) and (min-width: 901px) {

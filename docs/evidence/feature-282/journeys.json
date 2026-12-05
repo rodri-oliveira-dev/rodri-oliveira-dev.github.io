@@ -1,0 +1,26 @@
+[
+  {
+    "engine": "chromium",
+    "keyboardMenu": true,
+    "anchorHistory": true,
+    "language": true,
+    "contrastPersistence": true,
+    "localizedResume": true
+  },
+  {
+    "engine": "firefox",
+    "keyboardMenu": true,
+    "anchorHistory": true,
+    "language": true,
+    "contrastPersistence": true,
+    "localizedResume": true
+  },
+  {
+    "engine": "webkit",
+    "keyboardMenu": true,
+    "anchorHistory": true,
+    "language": true,
+    "contrastPersistence": true,
+    "localizedResume": true
+  }
+]
