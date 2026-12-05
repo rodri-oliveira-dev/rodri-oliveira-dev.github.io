@@ -87,7 +87,7 @@
 
   const root = document.createElement("aside");
   root.className = "pwa-reading";
-  root.hidden = true;
+  root.hidden = false;
   const details = document.createElement("details");
   const summary = document.createElement("summary");
   summary.textContent = labels.heading;
@@ -104,6 +104,7 @@
     saveButton.type = "button";
     saveButton.textContent = labels.save;
     saveButton.className = "button secondary pwa-save-action";
+    saveButton.hidden = false;
     const hero = document.querySelector(".case-study-hero .container");
     if (hero) hero.append(saveButton, status);
     else document.querySelector("main")?.prepend(saveButton, status);
@@ -215,7 +216,7 @@
       list.appendChild(empty);
     }
     if (saveButton) saveButton.hidden = Boolean(await cache.match(path));
-    if (!library) root.hidden = !available;
+    if (!library) root.hidden = false;
   };
 
   saveButton?.addEventListener("click", async () => {

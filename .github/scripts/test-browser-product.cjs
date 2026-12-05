@@ -237,9 +237,9 @@ test("service worker registration is optional, secure and failure tolerant", asy
 
 test("assisted update announces a waiting worker and reloads only after visitor action", async () => {
   for (const [lang, expected, tabs, integrity] of [
-    ["pt-BR", "Uma nova versão está disponível.", "Feche as outras abas do portfólio e tente novamente.", "Não foi possível verificar esta atualização. Tente novamente com conexão."],
-    ["en", "A new version is available.", "Close other portfolio tabs, then try again.", "This update could not be verified. Try again while online."],
-    ["es-419", "Hay una nueva versión disponible.", "Cierra las otras pestañas del portafolio y vuelve a intentarlo.", "No se pudo verificar esta actualización. Inténtalo de nuevo con conexión."]
+    ["pt-BR", "Uma nova versão está disponível.", "Feche as outras abas do portfólio e tente novamente.", "Não foi possível verificar esta atualização. A versão atual continua disponível; tente novamente com conexão."],
+    ["en", "A new version is available.", "Close other portfolio tabs, then try again.", "This update could not be verified. The current version remains available; try again while online."],
+    ["es-419", "Hay una nueva versión disponible.", "Cierra las otras pestañas del portafolio y vuelve a intentarlo.", "No se pudo verificar esta actualización. La versión actual sigue disponible; inténtalo con conexión."]
   ]) {
     const windowEvents = {}, workerEvents = {}, registrationEvents = {}, created = [];
     let reloads = 0, badgeClears = 0, policy;
@@ -314,8 +314,8 @@ test("assisted update announces a waiting worker and reloads only after visitor 
     assert.equal(badgeClears, 2);
     assert.ok(probes.length >= 2);
     assert.ok(probes.every((value) => value.startsWith("/favicon.svg?pwa-network-check=")));
-    assert.equal(created.find((node) => node.className === "pwa-connection").textContent,
-      lang === "en" || lang === "es-419" ? (lang === "en" ? "Connected" : "Conectado") : "Conectado");
+    assert.equal(created.find((node) => node.className === "pwa-connection").textContent, "");
+    assert.equal(created.find((node) => node.className === "pwa-connection").hidden, true);
   }
 });
 
@@ -334,11 +334,13 @@ test("offline reading saves, lists and removes only a local case study", async (
     before(node) { root = node; }
   });
   const footer = makeNode("footer");
+  const hero = makeNode("div");
   const document = {
     documentElement: { lang: "pt-BR" }, body: makeNode("body"), title: "Local study",
     createElement: makeNode,
     querySelector(selector) {
       if (selector === "footer") return footer;
+      if (selector === ".case-study-hero .container") return hero;
       if (selector === "main h1") return { textContent: "Local study" };
       return null;
     },
@@ -346,8 +348,9 @@ test("offline reading saves, lists and removes only a local case study", async (
   };
   const cache = {
     async keys() { return [...responses.keys()]; },
-    async match(path) { return responses.has(path) ? new Response("saved", {
-      headers: { "content-type": path.includes("/case-studies/") ? "text/html" : "image/png" }
+    async match(path) { return responses.has(path) ? new Response("<h1>Local study</h1>", {
+      headers: { "content-type": path.includes("/case-studies/") ? "text/html" : "image/png",
+        "x-pwa-saved-assets": path.includes("/case-studies/") ? JSON.stringify([asset]) : "[]" }
     }) : undefined; },
     async delete(path) { return responses.delete(path); }
   };
@@ -374,9 +377,9 @@ test("offline reading saves, lists and removes only a local case study", async (
   execute("offline-reading.js", context);
   await new Promise(resolve => setImmediate(resolve));
   const details = root.children[0];
-  const save = details.children[1];
-  const list = details.children[3];
-  const status = details.children[4];
+  const save = hero.children[0];
+  const list = details.children[2];
+  const status = hero.children[1];
   assert.equal(details.children[0].textContent, "Estudos de caso salvos para leitura offline");
   assert.equal(save.hidden, false);
   await save.events.click();
@@ -392,6 +395,7 @@ test("offline reading saves, lists and removes only a local case study", async (
 
   const orphan = "/case-studies/reliable-webhooks/";
   responses.set(orphan, true);
+  responses.set(asset, true);
   context.location.pathname = "/";
   execute("offline-reading.js", context);
   await new Promise(resolve => setImmediate(resolve));
@@ -402,6 +406,7 @@ test("offline reading saves, lists and removes only a local case study", async (
 
   // A blocked localStorage write must not hide a complete saved page.
   responses.set(orphan, true);
+  responses.set(asset, true);
   context.localStorage.setItem = () => { throw new Error("storage unavailable"); };
   execute("offline-reading.js", context);
   await new Promise(resolve => setImmediate(resolve));
