@@ -87,7 +87,7 @@
 
   const root = document.createElement("aside");
   root.className = "pwa-reading";
-  root.hidden = false;
+  root.hidden = true;
   const details = document.createElement("details");
   const summary = document.createElement("summary");
   summary.textContent = labels.heading;
@@ -216,7 +216,7 @@
       list.appendChild(empty);
     }
     if (saveButton) saveButton.hidden = Boolean(await cache.match(path));
-    if (!library) root.hidden = false;
+    if (!library) root.hidden = !available && !eligible;
   };
 
   saveButton?.addEventListener("click", async () => {
