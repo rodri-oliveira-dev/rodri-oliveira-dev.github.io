@@ -6,6 +6,9 @@ const SITE_LANGUAGE_LABELS = Object.freeze({
     notifications: "Notificações",
     notificationsLabel: "Gerenciar notificações de novos artigos em português",
     notificationsFooter: "Gerenciar notificações",
+    installedNavigation: "Navegação do aplicativo",
+    home: "Início", projects: "Projetos", articles: "Artigos", offline: "Offline", more: "Mais",
+    installHelp: "Ajuda de instalação",
   }),
   en: Object.freeze({
     openNavigation: "Open navigation",
@@ -14,6 +17,9 @@ const SITE_LANGUAGE_LABELS = Object.freeze({
     notifications: "Notifications (Portuguese)",
     notificationsLabel: "Manage notifications for new articles in Portuguese",
     notificationsFooter: "Notifications for articles in Portuguese",
+    installedNavigation: "App navigation",
+    home: "Home", projects: "Projects", articles: "Articles", offline: "Offline", more: "More",
+    installHelp: "Installation help",
   }),
   "es-419": Object.freeze({
     openNavigation: "Abrir navegación",
@@ -22,6 +28,9 @@ const SITE_LANGUAGE_LABELS = Object.freeze({
     notifications: "Notificaciones (portugués)",
     notificationsLabel: "Gestionar notificaciones de nuevos artículos en portugués",
     notificationsFooter: "Notificaciones de artículos en portugués",
+    installedNavigation: "Navegación de la aplicación",
+    home: "Inicio", projects: "Proyectos", articles: "Artículos", offline: "Sin conexión", more: "Más",
+    installHelp: "Ayuda de instalación",
   }),
 });
 
@@ -47,6 +56,12 @@ if (typeof document !== "undefined" && typeof window !== "undefined") (() => {
   const headerInner = document.querySelector(".header-inner");
   const desktopNav = document.querySelector(".nav");
   const languageSwitcher = document.querySelector(".language-switcher");
+  const languageKey = "pwa-explicit-language-v1";
+  document.querySelectorAll(".language-switcher a[lang], .language-nav a[lang]").forEach((link) =>
+    link.addEventListener("click", () => {
+      try { window.localStorage.setItem(languageKey, resolveSiteLanguage(link.lang)); }
+      catch { /* Navigation still works. */ }
+    }));
 
   if (!siteHeader || !headerInner || !desktopNav) return;
 
@@ -65,6 +80,33 @@ if (typeof document !== "undefined" && typeof window !== "undefined") (() => {
 
   const language = resolveSiteLanguage(document.documentElement.lang);
   const labels = SITE_LANGUAGE_LABELS[language];
+  const homePath = language === "en" ? "/en/" : language === "es-419" ? "/es/" : "/";
+
+  const installedMedia = window.matchMedia("(display-mode: standalone), (display-mode: fullscreen)");
+  const isInstalledContext = () => installedMedia.matches || window.navigator.standalone === true;
+  const syncInstalledContext = () => {
+    document.documentElement.classList.toggle("pwa-standalone", isInstalledContext());
+  };
+  syncInstalledContext();
+  installedMedia.addEventListener?.("change", syncInstalledContext);
+
+  // The manifest's stable start_url is /. Only an unqualified app launch may
+  // resume an explicitly selected language; deep links and shortcuts keep their URL.
+  if (window.location.pathname === "/" && !window.location.search && !window.location.hash && isInstalledContext()) {
+    let preferred;
+    try { preferred = window.localStorage.getItem(languageKey); } catch { /* Use PT-BR. */ }
+    const destination = preferred === "en" ? "/en/" : preferred === "es-419" ? "/es/" : null;
+    if (destination) {
+      const openPreferred = async () => {
+        if (window.navigator.onLine) return true;
+        try { return Boolean(await window.caches?.match(destination)); } catch { return false; }
+      };
+      openPreferred().then((available) => {
+        if (available && window.location.pathname === "/" && !window.location.hash && !window.location.search)
+          window.location.replace(destination);
+      });
+    }
+  }
 
   if (!desktopNav.querySelector('a[href="/notificacoes/"]')) {
     const notificationLink = document.createElement("a");
@@ -95,6 +137,12 @@ if (typeof document !== "undefined" && typeof window !== "undefined") (() => {
     footerLink.textContent = labels.notificationsFooter;
     if (language !== "pt-BR") footerLink.hreflang = "pt-BR";
     footer.appendChild(footerLink);
+  }
+  if (footer && !footer.querySelector('a[href$="#install-help"]')) {
+    const helpLink = document.createElement("a");
+    helpLink.href = homePath + "#install-help";
+    helpLink.textContent = labels.installHelp;
+    footer.appendChild(helpLink);
   }
 
   const toggle = document.createElement("button");
@@ -128,6 +176,65 @@ if (typeof document !== "undefined" && typeof window !== "undefined") (() => {
   headerInner.insertBefore(mobileNav, languageSwitcher || null);
   document.documentElement.classList.add("mobile-nav-ready");
 
+  const installedNav = document.createElement("nav");
+  installedNav.className = "installed-nav";
+  installedNav.setAttribute("aria-label", labels.installedNavigation);
+  const installedLinks = [
+    [labels.home, homePath, "home"],
+    [labels.projects, homePath + "#projects", "projects"],
+    [labels.articles, language === "en" ? "/en/publications/" : language === "es-419" ? "/es/publicaciones/" : "/publicacoes/", "articles"],
+    [labels.offline, language === "en" ? "/en/offline-library/" : language === "es-419" ? "/es/biblioteca-offline/" : "/biblioteca-offline/", "offline"],
+  ];
+  for (const [label, href, key] of installedLinks) {
+    const link = document.createElement("a");
+    link.href = href;
+    link.textContent = label;
+    link.dataset.destination = key;
+    installedNav.appendChild(link);
+  }
+  const moreButton = document.createElement("button");
+  moreButton.type = "button";
+  moreButton.textContent = labels.more;
+  moreButton.setAttribute("aria-controls", "mobile-navigation");
+  moreButton.setAttribute("aria-expanded", "false");
+  installedNav.appendChild(moreButton);
+  document.body.insertBefore(installedNav, document.querySelector(".site-footer"));
+
+  const syncInstalledActive = () => {
+    const pathname = window.location.pathname;
+    const hash = window.location.hash;
+    const current = pathname === homePath
+      ? hash === "#projects" ? "projects" : hash === "#writing" ? "articles" : "home"
+      : pathname.includes("/case-studies/") ? "projects"
+      : pathname.endsWith("/publicacoes/") || pathname.endsWith("/publications/") || pathname.endsWith("/publicaciones/") ? "articles"
+      : pathname.endsWith("/biblioteca-offline/") || pathname.endsWith("/offline-library/") ? "offline" : "";
+    installedNav.querySelectorAll("a").forEach((link) => {
+      if (link.dataset.destination === current) link.setAttribute("aria-current", "page");
+      else link.removeAttribute("aria-current");
+    });
+    moreButton.classList.toggle("has-current-page", !current);
+    mobileNav.querySelectorAll("a").forEach((link) => {
+      const target = new URL(link.href, window.location.href);
+      if (!current && target.pathname === pathname && target.hash === hash)
+        link.setAttribute("aria-current", "page");
+      else link.removeAttribute("aria-current");
+    });
+  };
+  syncInstalledActive();
+  window.addEventListener("hashchange", syncInstalledActive);
+  window.addEventListener("popstate", syncInstalledActive);
+  window.addEventListener("pageshow", syncInstalledActive);
+
+  const visualViewport = window.visualViewport;
+  const syncKeyboard = () => {
+    const editable = document.activeElement?.matches?.("input, textarea, select, [contenteditable='true']");
+    document.documentElement.classList.toggle("pwa-keyboard-open",
+      Boolean(editable && visualViewport && visualViewport.height < window.innerHeight * 0.75));
+  };
+  visualViewport?.addEventListener("resize", syncKeyboard);
+  document.addEventListener("focusin", syncKeyboard);
+  document.addEventListener("focusout", () => window.setTimeout(syncKeyboard, 0));
+
   const firstMenuLink = mobileNav.querySelector("a");
   let menuFocusTimer;
   let menuBlurTimer;
@@ -139,6 +246,7 @@ if (typeof document !== "undefined" && typeof window !== "undefined") (() => {
     toggle.setAttribute("aria-label", open ? labels.closeNavigation : labels.openNavigation);
     mobileNav.setAttribute("aria-hidden", String(!open));
     mobileNav.classList.toggle("is-open", open);
+    moreButton.setAttribute("aria-expanded", String(open));
 
     if (open && focusFirst && firstMenuLink) {
       menuFocusTimer = window.setTimeout(() => {
@@ -196,6 +304,11 @@ if (typeof document !== "undefined" && typeof window !== "undefined") (() => {
     const shouldOpen = toggle.getAttribute("aria-expanded") !== "true";
     setMenuOpen(shouldOpen, { focusFirst: shouldOpen });
   });
+  moreButton.addEventListener("click", () => {
+    const shouldOpen = toggle.getAttribute("aria-expanded") !== "true";
+    setMenuOpen(shouldOpen, { focusFirst: shouldOpen, restoreToggle: false });
+    if (!shouldOpen) moreButton.focus();
+  });
 
   mobileNav.addEventListener("click", (event) => {
     const link = event.target.closest("a");
@@ -232,7 +345,7 @@ if (typeof document !== "undefined" && typeof window !== "undefined") (() => {
   toggle.addEventListener("focusout", closeMenuAfterFocusLeaves);
 
   document.addEventListener("click", (event) => {
-    if (toggle.getAttribute("aria-expanded") === "true" && !siteHeader.contains(event.target)) {
+    if (toggle.getAttribute("aria-expanded") === "true" && !siteHeader.contains(event.target) && !installedNav.contains(event.target)) {
       setMenuOpen(false);
     }
   });
