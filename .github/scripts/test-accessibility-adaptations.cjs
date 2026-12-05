@@ -173,9 +173,11 @@ async function assertMobileMenuTree(page, url) {
             await page.waitForFunction(() => {
               const connection = document.querySelector(".pwa-connection");
               const reading = document.querySelector(".pwa-reading");
+              const availability = document.querySelector("[data-pwa-availability-status]");
               const eligible = /^\/(?:en\/|es\/)?case-studies\/[a-z0-9]+(?:-[a-z0-9]+)*\/$/.test(location.pathname);
               return (!connection || connection.hidden || Boolean(connection.textContent.trim())) &&
-                (!eligible || !reading || !reading.hidden);
+                (!eligible || !reading || !reading.hidden) &&
+                (!availability || !/^(Checking|Verificando)\b/.test(availability.textContent.trim()));
             });
             await check(page);
           } finally {
