@@ -42,6 +42,128 @@ const resolveSiteLanguage = (language = "") => {
   return "pt-BR";
 };
 
+const SITE_LANGUAGE_PATHS = Object.freeze({
+  "pt-BR": Object.freeze({ home: "/", articles: "/publicacoes/", offline: "/biblioteca-offline/" }),
+  en: Object.freeze({ home: "/en/", articles: "/en/publications/", offline: "/en/offline-library/" }),
+  "es-419": Object.freeze({ home: "/es/", articles: "/es/publicaciones/", offline: "/es/biblioteca-offline/" }),
+});
+
+const currentInstalledDestination = (pathname, hash, paths) => {
+  if (pathname === paths.home) {
+    if (hash === "#projects") return "projects";
+    if (hash === "#writing") return "articles";
+    return "home";
+  }
+  if (pathname.includes("/case-studies/")) return "projects";
+  if (Object.values(SITE_LANGUAGE_PATHS).some((entry) => pathname === entry.articles)) return "articles";
+  if (Object.values(SITE_LANGUAGE_PATHS).some((entry) => pathname === entry.offline)) return "offline";
+  return "";
+};
+
+const restoreInstalledLanguage = (languageKey, isInstalledContext) => {
+  // The manifest starts at /. Explicit language choices affect only a clean app launch.
+  if (window.location.pathname !== "/" || window.location.search || window.location.hash || !isInstalledContext()) return;
+  let preferred;
+  try { preferred = window.localStorage.getItem(languageKey); } catch { return; }
+  const destination = SITE_LANGUAGE_PATHS[preferred]?.home;
+  if (!destination || destination === "/") return;
+  const openPreferred = async () => {
+    if (window.navigator.onLine) return true;
+    try { return Boolean(await window.caches?.match(destination)); } catch { return false; }
+  };
+  openPreferred().then((available) => {
+    if (available && window.location.pathname === "/" && !window.location.hash && !window.location.search)
+      window.location.replace(destination);
+  }).catch(() => { /* Keep the Portuguese start page if availability cannot be checked. */ });
+};
+
+const createInstalledNavigation = (labels, paths, mobileNav) => {
+  const installedNav = document.createElement("nav");
+  installedNav.className = "installed-nav";
+  installedNav.setAttribute("aria-label", labels.installedNavigation);
+  const installedLinks = [
+    [labels.home, paths.home, "home"],
+    [labels.projects, paths.home + "#projects", "projects"],
+    [labels.articles, paths.articles, "articles"],
+    [labels.offline, paths.offline, "offline"],
+  ];
+  for (const [label, href, key] of installedLinks) {
+    const link = document.createElement("a");
+    link.href = href;
+    link.textContent = label;
+    link.dataset.destination = key;
+    installedNav.appendChild(link);
+  }
+  const moreButton = document.createElement("button");
+  moreButton.type = "button";
+  moreButton.textContent = labels.more;
+  moreButton.setAttribute("aria-controls", "mobile-navigation");
+  moreButton.setAttribute("aria-expanded", "false");
+  installedNav.appendChild(moreButton);
+  document.body.insertBefore(installedNav, document.querySelector(".site-footer"));
+
+  const syncActive = () => {
+    const pathname = window.location.pathname;
+    const hash = window.location.hash;
+    const current = currentInstalledDestination(pathname, hash, paths);
+    installedNav.querySelectorAll("a").forEach((link) => {
+      if (link.dataset.destination === current) link.setAttribute("aria-current", "page");
+      else link.removeAttribute("aria-current");
+    });
+    moreButton.classList.toggle("has-current-page", !current);
+    mobileNav.querySelectorAll("a").forEach((link) => {
+      const target = new URL(link.href, window.location.href);
+      if (!current && target.pathname === pathname && target.hash === hash)
+        link.setAttribute("aria-current", "page");
+      else link.removeAttribute("aria-current");
+    });
+  };
+  syncActive();
+  window.addEventListener("hashchange", syncActive);
+  window.addEventListener("popstate", syncActive);
+  window.addEventListener("pageshow", syncActive);
+  return { installedNav, moreButton };
+};
+
+const addSiteLinks = (desktopNav, labels, language, homePath) => {
+  if (!desktopNav.querySelector('a[href="/notificacoes/"]')) {
+    const notificationLink = document.createElement("a");
+    notificationLink.className = "nav-notifications";
+    notificationLink.href = "/notificacoes/";
+    notificationLink.setAttribute("aria-label", labels.notificationsLabel);
+    if (language !== "pt-BR") notificationLink.hreflang = "pt-BR";
+
+    const svgNamespace = "http://www.w3.org/2000/svg";
+    const icon = document.createElementNS(svgNamespace, "svg");
+    icon.setAttribute("viewBox", "0 0 24 24");
+    icon.setAttribute("aria-hidden", "true");
+    icon.setAttribute("focusable", "false");
+    const path = document.createElementNS(svgNamespace, "path");
+    path.setAttribute("d", "M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4");
+    icon.appendChild(path);
+
+    const text = document.createElement("span");
+    text.textContent = labels.notifications;
+    notificationLink.append(icon, text);
+    desktopNav.appendChild(notificationLink);
+  }
+
+  const footer = document.querySelector(".site-footer .footer-inner");
+  if (footer && !footer.querySelector('a[href="/notificacoes/"]')) {
+    const footerLink = document.createElement("a");
+    footerLink.href = "/notificacoes/";
+    footerLink.textContent = labels.notificationsFooter;
+    if (language !== "pt-BR") footerLink.hreflang = "pt-BR";
+    footer.appendChild(footerLink);
+  }
+  if (footer && !footer.querySelector('a[href$="#install-help"]')) {
+    const helpLink = document.createElement("a");
+    helpLink.href = homePath + "#install-help";
+    helpLink.textContent = labels.installHelp;
+    footer.appendChild(helpLink);
+  }
+};
+
 if (typeof module !== "undefined" && module.exports) {
   module.exports = { SITE_LANGUAGE_LABELS, resolveSiteLanguage };
 }
@@ -80,7 +202,8 @@ if (typeof document !== "undefined" && typeof window !== "undefined") (() => {
 
   const language = resolveSiteLanguage(document.documentElement.lang);
   const labels = SITE_LANGUAGE_LABELS[language];
-  const homePath = language === "en" ? "/en/" : language === "es-419" ? "/es/" : "/";
+  const paths = SITE_LANGUAGE_PATHS[language];
+  const homePath = paths.home;
 
   const installedMedia = window.matchMedia("(display-mode: standalone)");
   const isInstalledContext = () => installedMedia.matches || window.navigator.standalone === true;
@@ -90,60 +213,9 @@ if (typeof document !== "undefined" && typeof window !== "undefined") (() => {
   syncInstalledContext();
   installedMedia.addEventListener?.("change", syncInstalledContext);
 
-  // The manifest's stable start_url is /. Only an unqualified app launch may
-  // resume an explicitly selected language; deep links and shortcuts keep their URL.
-  if (window.location.pathname === "/" && !window.location.search && !window.location.hash && isInstalledContext()) {
-    let preferred;
-    try { preferred = window.localStorage.getItem(languageKey); } catch { /* Use PT-BR. */ }
-    const destination = preferred === "en" ? "/en/" : preferred === "es-419" ? "/es/" : null;
-    if (destination) {
-      const openPreferred = async () => {
-        if (window.navigator.onLine) return true;
-        try { return Boolean(await window.caches?.match(destination)); } catch { return false; }
-      };
-      openPreferred().then((available) => {
-        if (available && window.location.pathname === "/" && !window.location.hash && !window.location.search)
-          window.location.replace(destination);
-      });
-    }
-  }
+  restoreInstalledLanguage(languageKey, isInstalledContext);
 
-  if (!desktopNav.querySelector('a[href="/notificacoes/"]')) {
-    const notificationLink = document.createElement("a");
-    notificationLink.className = "nav-notifications";
-    notificationLink.href = "/notificacoes/";
-    notificationLink.setAttribute("aria-label", labels.notificationsLabel);
-    if (language !== "pt-BR") notificationLink.hreflang = "pt-BR";
-
-    const svgNamespace = "http://www.w3.org/2000/svg";
-    const icon = document.createElementNS(svgNamespace, "svg");
-    icon.setAttribute("viewBox", "0 0 24 24");
-    icon.setAttribute("aria-hidden", "true");
-    icon.setAttribute("focusable", "false");
-    const path = document.createElementNS(svgNamespace, "path");
-    path.setAttribute("d", "M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4");
-    icon.appendChild(path);
-
-    const text = document.createElement("span");
-    text.textContent = labels.notifications;
-    notificationLink.append(icon, text);
-    desktopNav.appendChild(notificationLink);
-  }
-
-  const footer = document.querySelector(".site-footer .footer-inner");
-  if (footer && !footer.querySelector('a[href="/notificacoes/"]')) {
-    const footerLink = document.createElement("a");
-    footerLink.href = "/notificacoes/";
-    footerLink.textContent = labels.notificationsFooter;
-    if (language !== "pt-BR") footerLink.hreflang = "pt-BR";
-    footer.appendChild(footerLink);
-  }
-  if (footer && !footer.querySelector('a[href$="#install-help"]')) {
-    const helpLink = document.createElement("a");
-    helpLink.href = homePath + "#install-help";
-    helpLink.textContent = labels.installHelp;
-    footer.appendChild(helpLink);
-  }
+  addSiteLinks(desktopNav, labels, language, homePath);
 
   const toggle = document.createElement("button");
   toggle.type = "button";
@@ -176,54 +248,7 @@ if (typeof document !== "undefined" && typeof window !== "undefined") (() => {
   headerInner.insertBefore(mobileNav, languageSwitcher || null);
   document.documentElement.classList.add("mobile-nav-ready");
 
-  const installedNav = document.createElement("nav");
-  installedNav.className = "installed-nav";
-  installedNav.setAttribute("aria-label", labels.installedNavigation);
-  const installedLinks = [
-    [labels.home, homePath, "home"],
-    [labels.projects, homePath + "#projects", "projects"],
-    [labels.articles, language === "en" ? "/en/publications/" : language === "es-419" ? "/es/publicaciones/" : "/publicacoes/", "articles"],
-    [labels.offline, language === "en" ? "/en/offline-library/" : language === "es-419" ? "/es/biblioteca-offline/" : "/biblioteca-offline/", "offline"],
-  ];
-  for (const [label, href, key] of installedLinks) {
-    const link = document.createElement("a");
-    link.href = href;
-    link.textContent = label;
-    link.dataset.destination = key;
-    installedNav.appendChild(link);
-  }
-  const moreButton = document.createElement("button");
-  moreButton.type = "button";
-  moreButton.textContent = labels.more;
-  moreButton.setAttribute("aria-controls", "mobile-navigation");
-  moreButton.setAttribute("aria-expanded", "false");
-  installedNav.appendChild(moreButton);
-  document.body.insertBefore(installedNav, document.querySelector(".site-footer"));
-
-  const syncInstalledActive = () => {
-    const pathname = window.location.pathname;
-    const hash = window.location.hash;
-    const current = pathname === homePath
-      ? hash === "#projects" ? "projects" : hash === "#writing" ? "articles" : "home"
-      : pathname.includes("/case-studies/") ? "projects"
-      : pathname.endsWith("/publicacoes/") || pathname.endsWith("/publications/") || pathname.endsWith("/publicaciones/") ? "articles"
-      : pathname.endsWith("/biblioteca-offline/") || pathname.endsWith("/offline-library/") ? "offline" : "";
-    installedNav.querySelectorAll("a").forEach((link) => {
-      if (link.dataset.destination === current) link.setAttribute("aria-current", "page");
-      else link.removeAttribute("aria-current");
-    });
-    moreButton.classList.toggle("has-current-page", !current);
-    mobileNav.querySelectorAll("a").forEach((link) => {
-      const target = new URL(link.href, window.location.href);
-      if (!current && target.pathname === pathname && target.hash === hash)
-        link.setAttribute("aria-current", "page");
-      else link.removeAttribute("aria-current");
-    });
-  };
-  syncInstalledActive();
-  window.addEventListener("hashchange", syncInstalledActive);
-  window.addEventListener("popstate", syncInstalledActive);
-  window.addEventListener("pageshow", syncInstalledActive);
+  const { installedNav, moreButton } = createInstalledNavigation(labels, paths, mobileNav);
 
   const visualViewport = window.visualViewport;
   const syncKeyboard = () => {

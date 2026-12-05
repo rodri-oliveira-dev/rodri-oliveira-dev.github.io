@@ -48,8 +48,10 @@ if (typeof document !== "undefined" && typeof window !== "undefined") (() => {
 
   const close = prompt.querySelector(".home-screen-install-dismiss");
   const toggle = prompt.querySelector(".home-screen-install-toggle");
-  const steps = prompt.querySelector(android ? "#home-screen-install-android-steps"
-    : apple ? "#home-screen-install-steps" : "#home-screen-install-desktop-steps");
+  let stepsSelector = "#home-screen-install-desktop-steps";
+  if (android) stepsSelector = "#home-screen-install-android-steps";
+  else if (apple) stepsSelector = "#home-screen-install-steps";
+  const steps = prompt.querySelector(stepsSelector);
   const nativeButton = prompt.querySelector(".home-screen-install-native");
   if (!close || !toggle || !steps || !nativeButton) return;
   toggle.setAttribute("aria-controls", steps.id);
