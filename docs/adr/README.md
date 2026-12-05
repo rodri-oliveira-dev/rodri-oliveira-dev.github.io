@@ -38,7 +38,7 @@ Este diretório registra escolhas que alteram responsabilidades, infraestrutura 
 | [0032](0032-preparar-cliques-web-push-entre-origens.md) | Preparar cliques Web Push durante a transição de origem | Proposed |
 | [0033](0033-preparar-politicas-de-seguranca-por-classe-de-recurso.md) | Preparar políticas de segurança por classe de recurso; revisão HTTP pós-cutover em 04/12/2026 | Proposed |
 | [0034](0034-aprovar-plano-terraform-binario-antes-do-apply.md) | Aprovar plano Terraform binário antes do Apply | Proposed |
-| [0035](0035-expor-biblioteca-offline-no-shell-institucional.md) | Expor biblioteca offline no shell institucional com disponibilidade verificada | Proposed |
+| [0035](0035-expor-biblioteca-offline-no-shell-institucional.md) | Expor biblioteca offline no shell institucional com disponibilidade verificada | Accepted |
 
 ## Como manter
 
