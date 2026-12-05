@@ -399,6 +399,7 @@ const restartServer = async () => {
           return state;
         });
         assert.equal(failedState, "redundant", "integrity mismatch must reject the new worker");
+        await page.waitForFunction(() => document.querySelector(".pwa-update-notice span")?.textContent.includes("A atualização falhou"));
         let cacheNames = [];
         for (let attempt = 0; attempt < 100; attempt += 1) {
           cacheNames = await page.evaluate(() => caches.keys());
@@ -418,7 +419,8 @@ const restartServer = async () => {
           `const CACHE_VERSION = "${revision}-fixture";`
         ), "utf8");
         await page.evaluate(async () => (await navigator.serviceWorker.getRegistration()).update());
-        await page.locator(".pwa-update-notice").waitFor({ state: "visible", timeout: 20000 });
+        await page.waitForFunction(() => document.querySelector(".pwa-update-notice span")?.textContent === "Uma nova versão está disponível.",
+          null, { timeout: 20000 });
         await page.locator(".pwa-update-notice button").first().click();
         try {
           await page.waitForFunction(() => document.querySelector(".pwa-update-notice span")?.textContent.includes("Feche as outras abas"),
