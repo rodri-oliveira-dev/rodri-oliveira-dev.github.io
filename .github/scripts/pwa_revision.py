@@ -148,6 +148,9 @@ def verify_dependencies(root: Path, paths: list[str], groups: dict, fallbacks: l
                             if (dependency := local_dependency(path, module)) is not None)
     manifest = json.loads((root / "site.webmanifest").read_text(encoding="utf-8"))
     required.update(icon["src"] for icon in manifest.get("icons", []) if icon.get("src", "").startswith("/"))
+    for shortcut in manifest.get("shortcuts", []):
+        required.update(icon["src"] for icon in shortcut.get("icons", [])
+                        if icon.get("src", "").startswith("/"))
     missing = required - shell
     if missing:
         raise ValueError(f"Essential dependency absent from PWA shell: {sorted(missing)}")
