@@ -333,8 +333,8 @@ const restartServer = async () => {
         await readingTab.goto(origin + "/case-studies/dapper-fluentmap/", { waitUntil: "load" });
         await readingTab.locator(".pwa-reading summary").click();
         await Promise.all([
-          page.locator(".pwa-reading > details > button").click(),
-          readingTab.locator(".pwa-reading > details > button").click()
+          page.locator(".case-study-hero .pwa-save-action").click(),
+          readingTab.locator(".case-study-hero .pwa-save-action").click()
         ]);
         await page.waitForFunction(() => JSON.parse(localStorage.getItem("pwa-saved-pages-v1") || "[]").length === 2);
         await readingTab.reload({ waitUntil: "load" });
@@ -342,7 +342,7 @@ const restartServer = async () => {
         await readingTab.locator('.pwa-reading li:has(a[href="/case-studies/dapper-fluentmap/"]) button').click();
         await readingTab.waitForFunction(() => JSON.parse(localStorage.getItem("pwa-saved-pages-v1") || "[]").length === 1);
       } finally { await readingTab.close(); }
-      await page.waitForFunction(() => document.querySelector(".pwa-reading [role=status]")?.textContent.includes("Disponível"));
+      await page.waitForFunction(() => document.querySelector(".case-study-hero [role=status]")?.textContent.includes("Disponível"));
       assert.equal(await page.evaluate(async () => Boolean(await (await caches.open("rodrigo-portfolio-pwa-saved-v1")).match("/case-studies/adr-guard/"))), true);
       await page.evaluate(() => localStorage.removeItem("pwa-saved-pages-v1"));
       await page.reload({ waitUntil: "load" });
@@ -364,8 +364,8 @@ const restartServer = async () => {
       }
       await page.goto(origin + "/case-studies/adr-guard/", { waitUntil: "load" });
       await page.locator(".pwa-reading summary").click();
-      await page.locator(".pwa-reading > details > button").click();
-      await page.waitForFunction(() => document.querySelector(".pwa-reading [role=status]")?.textContent.includes("Disponível"));
+      await page.locator(".case-study-hero .pwa-save-action").click();
+      await page.waitForFunction(() => document.querySelector(".case-study-hero [role=status]")?.textContent.includes("Disponível"));
       const secondTab = await context.newPage();
       const workerPath = path.resolve(testRoot, "sw.js");
       const originalWorker = fs.readFileSync(workerPath, "utf8");
@@ -447,8 +447,8 @@ const restartServer = async () => {
         await page.reload({ waitUntil: "load" });
         await page.waitForFunction(() => JSON.parse(localStorage.getItem("pwa-saved-pages-v1") || "[]").length === 0);
         await page.locator(".pwa-reading summary").click();
-        await page.locator(".pwa-reading > details > button").waitFor({ state: "visible" });
-        assert.equal(await page.locator(".pwa-reading > details > button").isVisible(), true,
+        await page.locator(".case-study-hero .pwa-save-action").waitFor({ state: "visible" });
+        assert.equal(await page.locator(".case-study-hero .pwa-save-action").isVisible(), true,
           "evicted saved image must restore the save action and remove the invalid entry");
       } finally {
         if (!secondTab.isClosed()) await secondTab.close();
