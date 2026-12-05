@@ -42,9 +42,13 @@ const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
       if (engineName === "webkit") {
         await context.route("**/*", async (route) => {
           if (route.request().resourceType() !== "document") return route.continue();
-          const response = await route.fetch();
-          const body = (await response.text()).replace(/; upgrade-insecure-requests/g, "");
-          await route.fulfill({ response, body });
+          try {
+            const response = await route.fetch();
+            const body = (await response.text()).replace(/; upgrade-insecure-requests/g, "");
+            await route.fulfill({ response, body });
+          } catch {
+            await route.abort().catch(() => {});
+          }
         });
       }
       await context.addInitScript(() => Object.defineProperty(navigator, "standalone", { value: true, configurable: true }));
@@ -87,6 +91,12 @@ const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
       await page.goto(origin + "/#projects");
       assert.equal(new URL(page.url()).hash, "#projects", "deep link keeps its destination");
       assert.equal(await page.locator('.installed-nav a[aria-current="page"]').getAttribute("data-destination"), "projects");
+      await page.goto(origin + "/publicacoes/");
+      await page.goBack();
+      assert.equal(new URL(page.url()).hash, "#projects", "back restores the deep link");
+      assert.equal(await page.locator('.installed-nav a[aria-current="page"]').getAttribute("data-destination"), "projects");
+      await page.goForward();
+      assert.equal(await page.locator('.installed-nav a[aria-current="page"]').getAttribute("data-destination"), "articles");
       for (const [width, height] of [[320, 700], [360, 760], [375, 812], [390, 844], [393, 852], [430, 932], [640, 400], [768, 900], [1024, 768], [1440, 900], [1920, 1080]]) {
         await page.setViewportSize({ width, height });
         const visible = width <= 700 && height >= 480;
