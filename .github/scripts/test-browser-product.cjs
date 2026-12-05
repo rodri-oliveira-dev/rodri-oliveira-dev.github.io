@@ -242,7 +242,7 @@ test("assisted update announces a waiting worker and reloads only after visitor 
     ["es-419", "Hay una nueva versión disponible.", "Cierra las otras pestañas del portafolio y vuelve a intentarlo.", "No se pudo verificar esta actualización. La versión actual sigue disponible; inténtalo con conexión."]
   ]) {
     const windowEvents = {}, workerEvents = {}, registrationEvents = {}, created = [];
-    let reloads = 0, badgeClears = 0, policy;
+    let reloads = 0, badgeClears = 0, policy, probeOutcome = true;
     const probes = [];
     const makeNode = (tag) => ({
       tag, children: [], events: {}, attrs: {},
@@ -260,7 +260,8 @@ test("assisted update announces a waiting worker and reloads only after visitor 
         const node = makeNode(tag);
         if (tag === "img") Object.defineProperty(node, "src", { set(value) {
           probes.push(value);
-          setImmediate(() => node.onload?.());
+          const outcome = probeOutcome;
+          setImmediate(() => outcome ? node.onload?.() : node.onerror?.());
         } });
         created.push(node);
         return node;
@@ -316,6 +317,31 @@ test("assisted update announces a waiting worker and reloads only after visitor 
     assert.ok(probes.every((value) => value.startsWith("/favicon.svg?pwa-network-check=")));
     assert.equal(created.find((node) => node.className === "pwa-connection").textContent, "");
     assert.equal(created.find((node) => node.className === "pwa-connection").hidden, true);
+    const connection = created.find((node) => node.className === "pwa-connection");
+    probeOutcome = false;
+    windowEvents.offline();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(connection.hidden, false);
+    assert.ok(connection.textContent.length > 20);
+    probeOutcome = true;
+    windowEvents.online();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(connection.hidden, false, "reconnection remains briefly visible");
+    assert.equal(connection.textContent, lang === "en" ? "Connected" : "Conectado");
+    probeOutcome = false;
+    windowEvents.offline();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(connection.hidden, false);
+    const installingEvents = {};
+    registration.installing = { state: "redundant", addEventListener(name, handler) {
+      installingEvents[name] = handler;
+    } };
+    registrationEvents.updatefound();
+    installingEvents.statechange();
+    const failure = body.children.at(-1);
+    assert.ok(failure.children[0].textContent.includes(lang === "en" ? "failed" : lang === "es-419" ? "Falló" : "falhou"));
+    failure.children[1].events.click();
+    assert.equal(failure.removed, true);
   }
 });
 
