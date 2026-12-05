@@ -61,6 +61,9 @@ jobs:
           read -r article_count rendered_count < <(python3 - <<'PY'
           import json
           from pathlib import Path
+          import sys
+          sys.path.insert(0, str(Path(".github/scripts").resolve()))
+          from editorial_html import count_articles
           from urllib.parse import urlsplit
 
           data = json.loads(Path("assets/data/devto-articles.json").read_text(encoding="utf-8"))
@@ -89,7 +92,7 @@ jobs:
           start = html.index(start_marker)
           end = html.index(end_marker, start)
           block = html[start:end]
-          rendered = block.count("<article>")
+          rendered = count_articles(block)
           if rendered < 1 or rendered > 4:
               raise SystemExit(f"Unexpected number of rendered DEV articles: {rendered}")
           if block.count('target="_blank"') != rendered:

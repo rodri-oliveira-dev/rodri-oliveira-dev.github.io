@@ -68,6 +68,11 @@ class EditorialLibraryTests(unittest.TestCase):
         card = editorial.render_card(item, "en")
         self.assertIn("Shouldn't fail", card)
         self.assertIn("doesn't require custom…", card)
+        self.assertIn('article class="editorial-entry" lang="en"', card)
+        self.assertIn('<h2 lang="en">', card)
+        self.assertIn('<p lang="en">', card)
+        self.assertIn('<span class="visually-hidden" lang="en">', card)
+        self.assertIn('article class="editorial-entry" lang="pt-BR"', editorial.render_card(item, "pt-BR"))
 
     def test_reader_rejects_wrong_hosts_and_schemes(self):
         self.assertEqual(editorial.valid_url("https://dev.to.evil.test/rodri-oliveira-dev/x", "devto"), "")

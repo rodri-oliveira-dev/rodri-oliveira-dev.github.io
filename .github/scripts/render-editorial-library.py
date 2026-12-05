@@ -125,12 +125,12 @@ def render_card(item: dict, locale: str, heading: str = "h2") -> str:
     date = item["published"]
     date_markup = (f'<time datetime="{date.date().isoformat()}">{date_label(date, locale)}</time>'
                    if date else f'<span>{LABELS[locale][0]}</span>')
-    return (f'<article class="editorial-entry" lang="{item["language"]}">'
+    return (f'<article class="editorial-entry" lang="{locale}">'
             f'<p class="editorial-meta"><span>{item["platform"]}</span> · {date_markup}</p>'
-            f'<{heading}>{title}</{heading}>'
-            + (f'<p>{summary}</p>' if summary else "")
+            f'<{heading} lang="{item["language"]}">{title}</{heading}>'
+            + (f'<p lang="{item["language"]}">{summary}</p>' if summary else "")
             + f'<a class="text-link" href="{url}" target="_blank" rel="noreferrer">{LABELS[locale][1]}'
-            + f'<span class="visually-hidden">: {title}</span></a></article>')
+            + f'<span class="visually-hidden" lang="{item["language"]}">: {title}</span></a></article>')
 
 
 def replace_block(path: Path, marker: str, rendered: str) -> None:

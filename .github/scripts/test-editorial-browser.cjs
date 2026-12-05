@@ -77,5 +77,6 @@ function installHttpFixture(page) {
     } finally { await browser.close(); }
     console.log(`${name}: editorial checks passed`);
   }
+  if (checks === 0) throw new Error("No editorial browser scenarios ran.");
   console.log(`Editorial browser route scenarios: ${checks}`);
 })().catch((error) => { console.error(error); process.exitCode = 1; });

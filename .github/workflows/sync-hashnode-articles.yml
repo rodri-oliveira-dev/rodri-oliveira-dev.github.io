@@ -63,6 +63,9 @@ jobs:
           import re
           from datetime import datetime
           from pathlib import Path
+          import sys
+          sys.path.insert(0, str(Path(".github/scripts").resolve()))
+          from editorial_html import count_articles
           from urllib.parse import urlsplit
 
           data = json.loads(Path("assets/data/hashnode-articles.json").read_text(encoding="utf-8"))
@@ -96,7 +99,7 @@ jobs:
           if html.count(start_marker) != 1 or html.count(end_marker) != 1:
               raise SystemExit("Hashnode article markers are missing or duplicated.")
           block = html[html.index(start_marker):html.index(end_marker)]
-          rendered = block.count("<article>")
+          rendered = count_articles(block)
           if rendered != min(4, len(data)):
               raise SystemExit(f"Unexpected number of rendered Hashnode articles: {rendered}")
           if block.count('target="_blank"') != rendered:
