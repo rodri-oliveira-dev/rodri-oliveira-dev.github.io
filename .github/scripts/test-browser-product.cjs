@@ -27,6 +27,9 @@ function siteNavigation({ withLanguageSwitcher }) {
     node.tagName = tagName.toUpperCase();
     node.appendChild = (child) => { node.children.push(child); return child; };
     node.getAttribute = (key) => node.attrs[key] ?? null;
+    node.removeAttribute = (key) => { delete node.attrs[key]; };
+    node.querySelectorAll = (selector) => selector === "a"
+      ? node.children.filter((child) => child.tagName === "A") : [];
     node.querySelector = (selector) => selector === "a"
       ? node.children.find((child) => child.tagName === "A") ?? null
       : null;
@@ -85,7 +88,8 @@ function siteNavigation({ withLanguageSwitcher }) {
   siteHeader.contains = (target) => headerInner.children.includes(target);
   const document = {
     activeElement: null,
-    documentElement: { lang: "pt-BR", classList: { add() {} } },
+    body: { insertBefore() {} },
+    documentElement: { lang: "pt-BR", classList: { add() {}, toggle() {} }, style: {} },
     getElementById() { return null; },
     createElement(tagName) { const node = makeElement(tagName); created.push(node); return node; },
     createElementNS(namespaceURI, tagName) {
@@ -103,17 +107,20 @@ function siteNavigation({ withLanguageSwitcher }) {
         ".site-footer .footer-inner": footer,
       }[selector] ?? null;
     },
+    querySelectorAll() { return []; },
     addEventListener() {},
   };
   const media = { matches: false, addEventListener() {} };
   const window = {
     matchMedia: () => media,
+    navigator: {},
+    location: { pathname: "/test/", search: "", hash: "", href: "https://example.test/test/" },
     clearTimeout() {},
     setTimeout() { return 1; },
     requestAnimationFrame() {},
     addEventListener() {},
   };
-  execute("site.js", { document, window });
+  execute("site.js", { document, window, URL });
   return { created, desktopNav, headerInner, languageSwitcher, footer };
 }
 test("mobile navigation initializes with and without a language switcher", () => {
@@ -125,8 +132,9 @@ test("mobile navigation initializes with and without a language switcher", () =>
     assert.ok(panel);
     assert.equal(panel.children.length, 3);
     assert.equal(panel.children.at(-1).className, "nav-notifications");
-    assert.equal(app.footer.children.length, 1);
+    assert.equal(app.footer.children.length, 2);
     assert.equal(app.footer.children[0].href, "/notificacoes/");
+    assert.equal(app.footer.children[1].href, "/#install-help");
     const notificationLink = app.desktopNav.children.at(-1);
     const icon = notificationLink.children[0];
     assert.equal(icon.namespaceURI, "http://www.w3.org/2000/svg");

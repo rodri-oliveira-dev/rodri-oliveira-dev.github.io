@@ -99,7 +99,8 @@ class RevisionPolicyTests(unittest.TestCase):
             pwa.verify(self.root)
 
     def test_rejects_missing_indirect_dependency(self):
-        for missing in ["/assets/js/webmcp-services.mjs", "/curriculo/curriculo.css"]:
+        for missing in ["/assets/js/webmcp-services.mjs", "/curriculo/curriculo.css",
+                        "/assets/brand/shortcut-resume-192.png"]:
             with self.subTest(missing=missing):
                 policy = self.policy()
                 policy["assets"].remove(missing)

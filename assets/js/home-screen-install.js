@@ -22,8 +22,8 @@ if (typeof document !== "undefined" && typeof window !== "undefined") (() => {
     ? window.matchMedia("(display-mode: standalone)") : null;
   const isStandalone = () => device.standalone === true || standaloneMedia?.matches === true;
   const android = isAndroidDevice(device);
-
-  if (!shouldOfferHomeScreenInstall({
+  const apple = isAppleMobileDevice(device);
+  const offerMobileGuide = shouldOfferHomeScreenInstall({
     device: {
       userAgent: device.userAgent,
       platform: device.platform,
@@ -31,7 +31,7 @@ if (typeof document !== "undefined" && typeof window !== "undefined") (() => {
       userAgentData: device.userAgentData,
     },
     standalone: isStandalone(),
-  })) return;
+  });
 
   const storageKey = "home-screen-install-dismissed";
   let dismissedOnThisPage = false;
@@ -40,25 +40,24 @@ if (typeof document !== "undefined" && typeof window !== "undefined") (() => {
   let installing = false;
   const isDismissed = () => {
     if (dismissedOnThisPage) return true;
-    try {
-      return window.sessionStorage.getItem(storageKey) === "true";
-    } catch {
-      // The guide still works when private browsing blocks storage.
-      return false;
-    }
+    try { if (window.localStorage.getItem(storageKey) === "true") return true; }
+    catch { /* Local storage may be blocked. */ }
+    try { return window.sessionStorage.getItem(storageKey) === "true"; }
+    catch { return false; }
   };
 
   const close = prompt.querySelector(".home-screen-install-dismiss");
   const toggle = prompt.querySelector(".home-screen-install-toggle");
-  const steps = android
-    ? prompt.querySelector("#home-screen-install-android-steps")
-    : prompt.querySelector(".home-screen-install-steps");
+  let stepsSelector = "#home-screen-install-desktop-steps";
+  if (android) stepsSelector = "#home-screen-install-android-steps";
+  else if (apple) stepsSelector = "#home-screen-install-steps";
+  const steps = prompt.querySelector(stepsSelector);
   const nativeButton = prompt.querySelector(".home-screen-install-native");
   if (!close || !toggle || !steps || !nativeButton) return;
-  if (android) toggle.setAttribute("aria-controls", "home-screen-install-android-steps");
+  toggle.setAttribute("aria-controls", steps.id);
 
   const syncVisibility = () => {
-    const hidden = isDismissed() || installedOnThisPage || isStandalone();
+    const hidden = isDismissed() || installedOnThisPage || isStandalone() || (!offerMobileGuide && !pendingInstall && !installing);
     if (hidden) pendingInstall = null;
     // Move focus before hiding a focused descendant (including BFCache restores).
     if (hidden && prompt.contains(document.activeElement)) {
@@ -79,39 +78,37 @@ if (typeof document !== "undefined" && typeof window !== "undefined") (() => {
   window.addEventListener("pageshow", syncVisibility);
   standaloneMedia?.addEventListener?.("change", syncVisibility);
 
-  if (android) {
-    window.addEventListener("beforeinstallprompt", (event) => {
-      // Do not suppress the browser's own UI when the visitor dismissed ours.
-      if (isDismissed() || installedOnThisPage || isStandalone() || installing || typeof event.prompt !== "function") return;
-      event.preventDefault();
-      pendingInstall = event;
+  window.addEventListener("beforeinstallprompt", (event) => {
+    // Do not suppress the browser's own UI when the visitor dismissed ours.
+    if (isDismissed() || installedOnThisPage || isStandalone() || installing || typeof event.prompt !== "function") return;
+    event.preventDefault();
+    pendingInstall = event;
+    syncVisibility();
+  });
+  window.addEventListener("appinstalled", () => {
+    installedOnThisPage = true;
+    pendingInstall = null;
+    syncVisibility();
+  });
+  nativeButton.addEventListener("click", async () => {
+    if (!pendingInstall || installing || isDismissed() || isStandalone() || installedOnThisPage) return;
+    const event = pendingInstall;
+    pendingInstall = null; // The browser event is single-use.
+    installing = true;
+    nativeButton.setAttribute("aria-disabled", "true");
+    try {
+      // Call prompt synchronously inside the user gesture, before awaiting.
+      await event.prompt();
+      const choice = await event.userChoice;
+      if (choice?.outcome === "accepted") dismissedOnThisPage = true;
+    } catch {
+      // An unavailable or rejected native prompt leaves manual help usable.
+    } finally {
+      installing = false;
+      nativeButton.removeAttribute("aria-disabled");
       syncVisibility();
-    });
-    window.addEventListener("appinstalled", () => {
-      installedOnThisPage = true;
-      pendingInstall = null;
-      syncVisibility();
-    });
-    nativeButton.addEventListener("click", async () => {
-      if (!pendingInstall || installing || isDismissed() || isStandalone() || installedOnThisPage) return;
-      const event = pendingInstall;
-      pendingInstall = null; // The browser event is single-use.
-      installing = true;
-      nativeButton.setAttribute("aria-disabled", "true");
-      try {
-        // Call prompt synchronously inside the user gesture, before awaiting.
-        await event.prompt();
-        const choice = await event.userChoice;
-        if (choice?.outcome === "accepted") dismissedOnThisPage = true;
-      } catch {
-        // An unavailable or rejected native prompt leaves manual help usable.
-      } finally {
-        installing = false;
-        nativeButton.removeAttribute("aria-disabled");
-        syncVisibility();
-      }
-    });
-  }
+    }
+  });
 
   toggle.addEventListener("click", () => {
     const expanded = toggle.getAttribute("aria-expanded") !== "true";
@@ -123,10 +120,11 @@ if (typeof document !== "undefined" && typeof window !== "undefined") (() => {
   close.addEventListener("click", () => {
     dismissedOnThisPage = true;
     syncVisibility();
-    try {
-      window.sessionStorage.setItem(storageKey, "true");
-    } catch {
-      // Dismissal works for this page even when storage is unavailable.
-    }
+    try { window.localStorage.setItem(storageKey, "true"); } catch { /* Optional storage. */ }
+    try { window.sessionStorage.setItem(storageKey, "true"); } catch { /* Optional storage. */ }
+  });
+  prompt.querySelector('a[href="#install-help"]')?.addEventListener("click", () => {
+    dismissedOnThisPage = true;
+    syncVisibility();
   });
 })();

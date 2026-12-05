@@ -358,6 +358,15 @@
         </div>
       </div>
     </section>
+    <section class="section install-help" id="install-help" aria-labelledby="install-help-title">
+      <div class="container">
+        <h2 id="install-help-title">Usar como aplicativo</h2>
+        <p>Instalar facilita o retorno ao portfólio e abre a navegação em uma janela própria quando a plataforma permite. A biblioteca offline reúne páginas institucionais preparadas e estudos de caso que você salvar; o navegador pode remover esses dados. Avisos de novos artigos em português são opcionais e exigem consentimento separado.</p>
+        <details><summary>iPhone e iPad — Safari</summary><p>No Safari, abra Compartilhar, escolha Adicionar à Tela de Início e, se disponível, ative Abrir como app. Confirme em Adicionar. Outros navegadores podem oferecer apenas um atalho.</p></details>
+        <details><summary>Android — Chrome ou Edge</summary><p>Abra o menu do navegador e procure Instalar aplicativo. Se aparecer apenas Adicionar à tela inicial, o resultado pode ser um atalho. A opção depende do navegador e do dispositivo.</p></details>
+        <details><summary>Windows e macOS</summary><p>No Chrome ou Edge, procure a opção de instalar aplicativo no menu do navegador. No Safari para macOS Sonoma ou posterior, use Compartilhar → Adicionar ao Dock. Firefox e outros navegadores podem oferecer somente atalhos ou favoritos.</p></details>
+      </div>
+    </section>
   </main>
 
   <aside class="home-screen-install" id="home-screen-install" aria-labelledby="home-screen-install-title" hidden>
@@ -369,7 +378,7 @@
       </div>
       <button class="home-screen-install-dismiss" type="button" aria-label="Fechar sugestão de instalação">×</button>
     </div>
-    <p class="home-screen-install-description">Acesse este portfólio por um ícone na tela inicial do seu dispositivo.</p>
+    <p class="home-screen-install-description">Acesso rápido ao portfólio e à biblioteca offline, conforme as páginas preparadas ou salvas. <a href="#install-help">Veja como instalar</a>.</p>
     <button class="home-screen-install-native" type="button" hidden>Instalar aplicativo</button>
     <button class="home-screen-install-toggle" type="button" aria-controls="home-screen-install-steps" aria-expanded="false" data-open-label="Como adicionar" data-close-label="Ocultar instruções">Como adicionar</button>
     <ol class="home-screen-install-steps" id="home-screen-install-steps" hidden>
@@ -383,6 +392,10 @@
       <li>Procure <strong>Instalar aplicativo</strong> ou <strong>Adicionar à tela inicial</strong> e confirme.</li>
       <li>Se a opção não aparecer, abra o site no <strong>Chrome</strong> e verifique o menu novamente.</li>
     </ol>
+    <ol class="home-screen-install-steps" id="home-screen-install-desktop-steps" hidden>
+      <li>No Chrome ou Edge, procure a opção de instalar aplicativo no menu.</li>
+      <li>Se a opção não aparecer, consulte a ajuda de instalação ao fim da página.</li>
+    </ol>
   </aside>
 
   <footer class="site-footer">
@@ -390,6 +403,7 @@
       <span>© <span id="year"></span> Rodrigo de Oliveira</span>
       <a href="/notificacoes/">Gerenciar notificações</a>
       <a href="/biblioteca-offline/">Biblioteca offline</a>
+      <a href="#install-help">Ajuda de instalação</a>
       <a href="/privacidade-web-push/">Privacidade das notificações</a>
       <span>Arquiteto de Software · São Paulo, Brasil</span>
     </div>

@@ -118,3 +118,4 @@ telemetría
 entregables
 hablarlo
 modernizarlas
+Sonoma

@@ -463,6 +463,9 @@ const assertMobileLinkNavigation = async (page, url, profileName) => {
           await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 1 });
           await page.evaluateOnNewDocument(() => {
             Object.defineProperty(navigator, "userAgent", { get: () => "iPhone" });
+            // Independent cases share Puppeteer's default browser context.
+            localStorage.removeItem("home-screen-install-dismissed");
+            sessionStorage.removeItem("home-screen-install-dismissed");
           });
           await page.goto(`${ORIGIN}${url}`, { waitUntil: "load" });
           await page.waitForSelector("#home-screen-install", { visible: true });
@@ -480,6 +483,8 @@ const assertMobileLinkNavigation = async (page, url, profileName) => {
             await page.setViewport({ width: 390, height: 844 });
             await page.evaluateOnNewDocument(() => {
               Object.defineProperty(navigator, "userAgent", { get: () => "Android" });
+              localStorage.removeItem("home-screen-install-dismissed");
+              sessionStorage.removeItem("home-screen-install-dismissed");
               // Keep the scenario deterministic when Chromium also emits its
               // own installability event after the synthetic fixture event.
               window.addEventListener("beforeinstallprompt", (event) => {

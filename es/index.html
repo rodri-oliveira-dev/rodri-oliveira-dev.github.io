@@ -358,6 +358,15 @@
         </div>
       </div>
     </section>
+    <section class="section install-help" id="install-help" aria-labelledby="install-help-title">
+      <div class="container">
+        <h2 id="install-help-title">Usar como aplicación</h2>
+        <p>La instalación facilita volver al portafolio y puede abrirlo en una ventana propia. La biblioteca sin conexión incluye páginas preparadas y estudios de caso que guardes; el navegador puede borrar esos datos. Los avisos de artículos nuevos en portugués de Brasil son opcionales y requieren un consentimiento aparte.</p>
+        <details><summary>iPhone y iPad — Safari</summary><p>En Safari, abre Compartir, elige Añadir a la pantalla de inicio y, si aparece, activa Abrir como app. Confirma con Añadir. Otros navegadores pueden crear solo un acceso directo.</p></details>
+        <details><summary>Android — Chrome o Edge</summary><p>Abre el menú del navegador y busca Instalar aplicación. Si solo aparece Añadir a la pantalla de inicio, es posible que se cree un acceso directo. La opción depende del navegador y del dispositivo.</p></details>
+        <details><summary>Windows y macOS</summary><p>En Chrome o Edge, busca la opción de instalación en el menú. En Safari para macOS Sonoma o posterior, usa Compartir → Añadir al Dock. Firefox y otros navegadores pueden ofrecer solo accesos directos o marcadores.</p></details>
+      </div>
+    </section>
   </main>
 
   <aside class="home-screen-install" id="home-screen-install" aria-labelledby="home-screen-install-title" hidden>
@@ -369,7 +378,7 @@
       </div>
       <button class="home-screen-install-dismiss" type="button" aria-label="Cerrar sugerencia de instalación">×</button>
     </div>
-    <p class="home-screen-install-description">Accede a este portafolio desde un ícono en la pantalla de inicio de tu dispositivo.</p>
+    <p class="home-screen-install-description">Acceso rápido al portafolio y al contenido sin conexión que guardes. <a href="#install-help">Consulta cómo instalarlo</a>.</p>
     <button class="home-screen-install-native" type="button" hidden>Instalar aplicación</button>
     <button class="home-screen-install-toggle" type="button" aria-controls="home-screen-install-steps" aria-expanded="false" data-open-label="Cómo añadirlo" data-close-label="Ocultar instrucciones">Cómo añadirlo</button>
     <ol class="home-screen-install-steps" id="home-screen-install-steps" hidden>
@@ -383,6 +392,10 @@
       <li>Busca <strong>Instalar aplicación</strong> o <strong>Añadir a la pantalla de inicio</strong> y confirma.</li>
       <li>Si la opción no aparece, abre el sitio en <strong>Chrome</strong> y vuelve a revisar el menú.</li>
     </ol>
+    <ol class="home-screen-install-steps" id="home-screen-install-desktop-steps" hidden>
+      <li>En Chrome o Edge, busca la opción de instalación en el menú.</li>
+      <li>Si no aparece, consulta la ayuda de instalación al final de esta página.</li>
+    </ol>
   </aside>
 
   <footer class="site-footer">
@@ -390,6 +403,7 @@
       <span>© <span id="year"></span> Rodrigo de Oliveira</span>
       <a href="/notificacoes/" hreflang="pt-BR">Notificaciones de artículos en portugués</a>
       <a href="/es/biblioteca-offline/">Biblioteca sin conexión</a>
+      <a href="#install-help">Ayuda de instalación</a>
       <span>Arquitecto de Software · São Paulo, Brasil</span>
     </div>
   </footer>

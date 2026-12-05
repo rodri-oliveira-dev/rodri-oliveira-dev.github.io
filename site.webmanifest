@@ -10,10 +10,10 @@
   "background_color": "#070b14",
   "theme_color": "#000000",
   "shortcuts": [
-    { "name": "Currículo", "short_name": "Currículo", "url": "/curriculo/", "icons": [{ "src": "/assets/brand/android-icon-192x192.png", "sizes": "192x192", "type": "image/png" }] },
-    { "name": "Projetos", "short_name": "Projetos", "url": "/#projects", "icons": [{ "src": "/assets/brand/android-icon-192x192.png", "sizes": "192x192", "type": "image/png" }] },
-    { "name": "Serviços", "short_name": "Serviços", "url": "/servicos/", "icons": [{ "src": "/assets/brand/android-icon-192x192.png", "sizes": "192x192", "type": "image/png" }] },
-    { "name": "Artigos", "short_name": "Artigos", "url": "/#writing", "icons": [{ "src": "/assets/brand/android-icon-192x192.png", "sizes": "192x192", "type": "image/png" }] }
+    { "name": "Currículo", "short_name": "Currículo", "url": "/curriculo/", "icons": [{ "src": "/assets/brand/shortcut-resume-192.png", "sizes": "192x192", "type": "image/png" }] },
+    { "name": "Projetos", "short_name": "Projetos", "url": "/#projects", "icons": [{ "src": "/assets/brand/shortcut-projects-192.png", "sizes": "192x192", "type": "image/png" }] },
+    { "name": "Serviços", "short_name": "Serviços", "url": "/servicos/", "icons": [{ "src": "/assets/brand/shortcut-services-192.png", "sizes": "192x192", "type": "image/png" }] },
+    { "name": "Artigos", "short_name": "Artigos", "url": "/#writing", "icons": [{ "src": "/assets/brand/shortcut-articles-192.png", "sizes": "192x192", "type": "image/png" }] }
   ],
   "screenshots": [
     { "src": "/assets/screenshots/home-mobile.jpg", "sizes": "390x844", "type": "image/jpeg", "form_factor": "narrow", "label": "Página inicial do portfólio em celular, com apresentação e acesso aos projetos" },

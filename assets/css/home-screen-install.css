@@ -23,6 +23,10 @@
   line-height: 1.5;
 }
 
+@media (max-width: 700px) and (min-height: 480px) {
+  .pwa-standalone .home-screen-install { bottom: calc(76px + env(safe-area-inset-bottom)); }
+}
+
 .home-screen-install-header {
   display: flex;
   align-items: flex-start;
@@ -109,3 +113,12 @@
 .home-screen-install-steps li + li {
   margin-top: 8px;
 }
+
+.install-help { scroll-margin-top: 96px; }
+.install-help .container { max-width: 900px; }
+.install-help h2 { margin-top: 0; }
+.install-help details { border-top: 1px solid var(--line); padding: 14px 0; }
+.install-help details:last-child { border-bottom: 1px solid var(--line); }
+.install-help summary { cursor: pointer; font-weight: 700; }
+.install-help summary:focus-visible { outline: 3px solid var(--accent); outline-offset: 4px; }
+.install-help details p { margin-bottom: 0; }

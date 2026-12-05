@@ -357,6 +357,15 @@
         </div>
       </div>
     </section>
+    <section class="section install-help" id="install-help" aria-labelledby="install-help-title">
+      <div class="container">
+        <h2 id="install-help-title">Use as an app</h2>
+        <p>Installing makes it easier to return to this portfolio and can open it in its own window. The offline library includes prepared site pages and case studies you save; your browser may remove that data. Alerts for new articles in Brazilian Portuguese are optional and require separate consent.</p>
+        <details><summary>iPhone and iPad — Safari</summary><p>In Safari, open Share, choose Add to Home Screen and, if available, enable Open as Web App. Confirm with Add. Other browsers may create only a shortcut.</p></details>
+        <details><summary>Android — Chrome or Edge</summary><p>Open the browser menu and look for Install app. If you only see Add to Home screen, it may create a shortcut. Availability depends on the browser and device.</p></details>
+        <details><summary>Windows and macOS</summary><p>In Chrome or Edge, look for the install option in the browser menu. In Safari on macOS Sonoma or later, use Share → Add to Dock. Firefox and other browsers may offer only shortcuts or bookmarks.</p></details>
+      </div>
+    </section>
   </main>
 
   <aside class="home-screen-install" id="home-screen-install" aria-labelledby="home-screen-install-title" hidden>
@@ -368,7 +377,7 @@
       </div>
       <button class="home-screen-install-dismiss" type="button" aria-label="Dismiss installation suggestion">×</button>
     </div>
-    <p class="home-screen-install-description">Access this portfolio from an icon on your device's home screen.</p>
+    <p class="home-screen-install-description">Quick access to this portfolio and eligible offline content you save. <a href="#install-help">See installation help</a>.</p>
     <button class="home-screen-install-native" type="button" hidden>Install app</button>
     <button class="home-screen-install-toggle" type="button" aria-controls="home-screen-install-steps" aria-expanded="false" data-open-label="How to add" data-close-label="Hide instructions">How to add</button>
     <ol class="home-screen-install-steps" id="home-screen-install-steps" hidden>
@@ -382,6 +391,10 @@
       <li>Look for <strong>Install app</strong> or <strong>Add to Home screen</strong> and confirm.</li>
       <li>If the option is unavailable, open the site in <strong>Chrome</strong> and check the menu again.</li>
     </ol>
+    <ol class="home-screen-install-steps" id="home-screen-install-desktop-steps" hidden>
+      <li>In Chrome or Edge, look for the install option in the browser menu.</li>
+      <li>If it is unavailable, see the installation help at the end of this page.</li>
+    </ol>
   </aside>
 
   <footer class="site-footer">
@@ -389,6 +402,7 @@
       <span>© <span id="year"></span> Rodrigo de Oliveira</span>
       <a href="/notificacoes/" hreflang="pt-BR">Notifications for articles in Portuguese</a>
       <a href="/en/offline-library/">Offline library</a>
+      <a href="#install-help">Installation help</a>
       <span>Software Architect · São Paulo, Brazil</span>
     </div>
   </footer>
