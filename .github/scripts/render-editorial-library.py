@@ -191,6 +191,7 @@ def page_html(locale: str, publications: list[dict]) -> str:
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="{c['title']} | Rodrigo de Oliveira">
   <meta name="twitter:description" content="{c['description']}">
+  <meta name="twitter:image" content="https://rodrioliveira.com/assets/social/rodrigo-de-oliveira-og-pt-br.png">
   <script type="application/ld+json">{structured_data}</script>
   <script src="/assets/js/contrast.js" defer></script>
 </head>
