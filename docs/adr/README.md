@@ -39,6 +39,7 @@ Este diretório registra escolhas que alteram responsabilidades, infraestrutura 
 | [0033](0033-preparar-politicas-de-seguranca-por-classe-de-recurso.md) | Preparar políticas de segurança por classe de recurso; revisão HTTP pós-cutover em 04/12/2026 | Proposed |
 | [0034](0034-aprovar-plano-terraform-binario-antes-do-apply.md) | Aprovar plano Terraform binário antes do Apply | Proposed |
 | [0035](0035-expor-biblioteca-offline-no-shell-institucional.md) | Expor biblioteca offline no shell institucional com disponibilidade verificada | Accepted |
+| [0036](0036-gerar-acervo-editorial-estatico-a-partir-dos-catalogos.md) | Gerar acervo editorial estático dos catálogos existentes | Proposed |
 
 ## Como manter
 
