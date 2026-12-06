@@ -42,7 +42,7 @@ const browser = {
   getCapabilities: () => ({
     supported: !["install-required", "unsupported"].includes(scenario),
     installRequired: scenario === "install-required",
-    permission: scenario === "permission-denied" ? "denied" : "default",
+    permission: scenario === "permission-denied" ? "denied" : scenario === "permission-granted" ? "granted" : "default",
   }),
   requestPermission: async () => "granted",
   getSubscription: async () => subscription,

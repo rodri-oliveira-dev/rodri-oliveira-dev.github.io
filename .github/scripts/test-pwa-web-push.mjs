@@ -109,6 +109,14 @@ test("dedicated PT-BR page owns Web Push controls and localized homes expose onl
   assert.doesNotMatch(en, /data-web-push|web-push\.mjs/);
   assert.doesNotMatch(es, /data-web-push|web-push\.mjs/);
   for (const home of [pt, en, es]) assert.match(home, /href="\/notificacoes\/"/);
+  assert.match(pt, /avisos de novos artigos em português brasileiro/);
+  assert.match(en, /new articles in Brazilian Portuguese/);
+  assert.match(es, /nuevos artículos en portugués brasileño/);
+  assert.doesNotMatch(notifications, /Quando o novo site estiver disponível/);
+  assert.ok(notifications.indexOf("data-web-push-status") < notifications.indexOf("data-web-push-consent-input"));
+  assert.ok(notifications.indexOf("data-web-push-consent-input") < notifications.indexOf("data-web-push-activate"));
+  assert.ok(notifications.indexOf("data-web-push-cancel") < notifications.indexOf("data-web-push-recovery-disclosure"));
+  assert.match(notifications, /<details class="web-push-recovery-disclosure"/);
   assert.match(config, /enabled: false/);
   assert.match(config, /apiBaseUrl: "https:\/\/func-portpush-dev-1350159615\.azurewebsites\.net\/api\/"/);
   assert.match(config, /vapidPublicKey: null/);
@@ -185,6 +193,14 @@ test("initialization reports install, unsupported and denied states without prom
   }
 });
 
+test("permission granted without an inscription remains inactive and does not request permission", async () => {
+  const harness = createHarness({ permission: "granted" });
+  await harness.lifecycle.initialize();
+  assert.deepEqual(harness.lifecycle.state, { name: STATES.INACTIVE, detail: { permission: "granted" } });
+  assert.equal(harness.calls.permission, 0);
+  assert.equal(harness.calls.register, 0);
+});
+
 test("activation requires affirmative consent and requests permission only from the action", async () => {
   const harness = createHarness();
   await harness.lifecycle.initialize();
@@ -248,6 +264,7 @@ test("remote cancellation is retried idempotently before local unsubscribe", asy
   await harness.lifecycle.initialize();
   await harness.lifecycle.cancel();
   assert.equal(harness.lifecycle.state.name, STATES.INACTIVE);
+  assert.deepEqual(harness.lifecycle.state.detail, { canceled: true });
   assert.equal(harness.calls.revoke, 3);
   assert.deepEqual(harness.calls.waits, [10, 20]);
   assert.equal(harness.calls.unsubscribe, 1);
@@ -267,6 +284,7 @@ test("backend failure preserves capability and never performs local unsubscribe"
   await harness.lifecycle.initialize();
   await harness.lifecycle.cancel();
   assert.equal(harness.lifecycle.state.name, STATES.CANCEL_PENDING_REMOTE);
+  assert.notEqual(harness.lifecycle.state.detail?.canceled, true);
   assert.equal(harness.calls.unsubscribe, 0);
   assert.equal(harness.getStored().cancellationCapability, ACTIVE_RECORD.cancellationCapability);
 });
@@ -637,7 +655,7 @@ const createViewFixture = () => {
     "status", "description", "consent", "consent-input", "transfer-consent-input", "consent-text", "privacy", "activate",
     "cancel", "copy-id", "copy-fallback", "copy-value", "copy-note", "copy-feedback",
     "retry", "export", "recovery", "recovery-id", "recovery-capability", "recover", "expiration",
-    "install-help",
+    "install-help", "recovery-disclosure",
   ];
   const elements = new Map(selectors.map((name) => [`[data-web-push-${name}]`, {
     hidden: false, disabled: false, checked: false, value: "", textContent: "", href: "", dataset: {},
@@ -717,6 +735,36 @@ test("view explains a failed availability check without exposing activation cont
   assert.match(fixture.elements.get("[data-web-push-status]").textContent, /temporariamente indisponível/);
   assert.equal(fixture.elements.get("[data-web-push-activate]").hidden, true);
   assert.equal(fixture.elements.get("[data-web-push-retry]").hidden, false);
+});
+
+test("view distinguishes permission, offline, revocation, recovery and unconfirmed errors", () => {
+  const fixture = createViewFixture();
+  const view = new WebPushView(fixture.root, {
+    documentLike: fixture.documentLike, urlLike: fixture.urlLike,
+    navigatorLike: { onLine: false }, config: { ...CONFIG, enabled: false, availability: "unreachable" },
+  });
+  const element = (name) => fixture.elements.get(`[data-web-push-${name}]`);
+  view.render({ name: STATES.DISABLED });
+  assert.match(element("status").textContent, /Sem conexão/);
+  assert.equal(element("retry").hidden, false);
+  assert.equal(element("activate").hidden, true);
+  view.render({ name: STATES.INACTIVE, detail: { permission: "granted" } });
+  assert.match(element("description").textContent, /já foi concedida/);
+  assert.equal(element("recovery-disclosure").hidden, false);
+  assert.equal(element("recovery-disclosure").open, false);
+  view.render({ name: STATES.RECOVERY_REQUIRED, detail: "retry-recovery" });
+  assert.equal(element("recovery-disclosure").open, true);
+  assert.match(element("description").textContent, /Não foi possível confirmar/);
+  view.render({ name: STATES.CANCEL_PENDING_REMOTE });
+  assert.match(element("status").textContent, /não confirmado/);
+  assert.equal(element("cancel").hidden, false);
+  view.render({ name: STATES.CANCEL_PENDING_LOCAL });
+  assert.match(element("status").textContent, /confirmada no serviço/);
+  view.render({ name: STATES.ERROR, detail: "activation-uncertain" });
+  assert.doesNotMatch(element("status").textContent, /confirmada|ativadas/);
+  assert.match(element("description").textContent, /não foi confirmada/);
+  view.render({ name: STATES.INACTIVE, detail: { canceled: true } });
+  assert.match(element("status").textContent, /Cancelamento concluído/);
 });
 
 test("view exports the one-time recovery bundle without logging or navigation", () => {

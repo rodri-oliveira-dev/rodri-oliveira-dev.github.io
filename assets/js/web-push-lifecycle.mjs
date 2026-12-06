@@ -214,7 +214,7 @@ export class WebPushLifecycle {
         } else if (capabilities.permission === "denied") {
           this.#move(EVENTS.DENY_PERMISSION);
         } else {
-          this.#move(EVENTS.READY);
+          this.#move(EVENTS.READY, { permission: capabilities.permission });
         }
       } catch {
         this.#move(EVENTS.FAIL, "capability-check-failed");
@@ -371,7 +371,7 @@ export class WebPushLifecycle {
       if (!removed) throw new Error("Local subscription remains");
       await this.storage.clear();
       this.#recoveryBundle = null;
-      this.#move(EVENTS.CANCEL_OK);
+      this.#move(EVENTS.CANCEL_OK, { canceled: true });
     } catch {
       try { await this.storage.write(record); } catch { /* retain in memory for this page */ }
       this.#move(EVENTS.CANCEL_LOCAL_PENDING, "remote-revoked");

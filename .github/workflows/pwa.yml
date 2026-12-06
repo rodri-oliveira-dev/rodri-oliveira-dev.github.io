@@ -13,6 +13,7 @@ on:
       - 'assets/**'
       - '.github/scripts/test-pwa*.cjs'
       - '.github/scripts/test-pwa-web-push.mjs'
+      - '.github/scripts/test-notification-experience.cjs'
       - '.github/security-edge-policy.json'
       - '.github/scripts/test-security-edge-policy.cjs'
       - '.github/scripts/test-security-edge-browser.cjs'
@@ -33,6 +34,7 @@ on:
       - 'assets/**'
       - '.github/scripts/test-pwa*.cjs'
       - '.github/scripts/test-pwa-web-push.mjs'
+      - '.github/scripts/test-notification-experience.cjs'
       - '.github/security-edge-policy.json'
       - '.github/scripts/test-security-edge-policy.cjs'
       - '.github/scripts/test-security-edge-browser.cjs'
@@ -117,6 +119,11 @@ jobs:
         env:
           PWA_TEST_ENGINE: ${{ matrix.browser }}
         run: node .github/scripts/test-pwa-installed.cjs
+
+      - name: Verify notification management states and responsive layout
+        env:
+          NOTIFICATION_TEST_ENGINE: ${{ matrix.browser }}
+        run: node .github/scripts/test-notification-experience.cjs
 
       - name: Verify offline library and actionable fallback
         if: matrix.browser == 'chromium'

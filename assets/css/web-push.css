@@ -121,6 +121,37 @@
   border: 0;
 }
 
+.web-push-recovery-disclosure {
+  margin-top: 24px;
+  padding: 14px 18px;
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+}
+
+.web-push-recovery-disclosure > p {
+  color: var(--muted);
+}
+
+.web-push-recovery-disclosure summary,
+.web-push-help-details summary {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  color: var(--text);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.web-push-recovery-disclosure summary:focus-visible,
+.web-push-help-details summary:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 3px;
+}
+
+.web-push-help-details {
+  max-width: 65ch;
+}
+
 .web-push-recovery legend {
   margin-bottom: 14px;
   padding: 0;
