@@ -171,12 +171,16 @@ test("five exact Cloudflare expressions and report/enforcement values derive fro
   assert.ok(expression(POLICY.targetHost, corsPaths).includes("/publicacoes/index.html"));
 });
 
-test("manual runbook contains the complete current literal generator output", () => {
+test("manual runbook matches generated literals while keeping the cloud resource in the generator", () => {
   const runbook = fs.readFileSync(path.join(ROOT, "docs/security/cloudflare-final-runbook.md"), "utf8");
   const snapshot = runbook.match(/## Literais gerados para copiar no painel[\s\S]*?```text\r?\n([\s\S]*?)\r?\n```/);
   assert.ok(snapshot, "literal output block missing");
   const generated = execFileSync(process.execPath, [path.join(__dirname, "print-security-edge-rules.cjs")],
-    { encoding: "utf8" });
+    { encoding: "utf8" })
+    .replace(/^Content-Security-Policy-Report-Only: [^\r\n]+/m,
+      "Content-Security-Policy-Report-Only: [copiar o valor literal completo do gerador no SHA publicado]")
+    .replace(/^Content-Security-Policy \(after approval\): [^\r\n]+/m,
+      "Content-Security-Policy (after approval): [copiar o valor literal completo do gerador no SHA publicado]");
   assert.equal(snapshot[1].replaceAll("\r\n", "\n").trimEnd(), generated.replaceAll("\r\n", "\n").trimEnd());
 });
 
