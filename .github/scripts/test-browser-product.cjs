@@ -130,8 +130,8 @@ test("mobile navigation initializes with and without a language switcher", () =>
     const panel = app.created.find((node) => node.className === "mobile-nav-panel");
     assert.ok(toggle);
     assert.ok(panel);
-    assert.equal(panel.children.length, 3);
-    assert.equal(panel.children.at(-1).className, "nav-notifications");
+    assert.equal(panel.children.length, 4);
+    assert.equal(panel.children.at(-1).className, "installed-more-offline");
     assert.equal(app.footer.children.length, 2);
     assert.equal(app.footer.children[0].href, "/notificacoes/");
     assert.equal(app.footer.children[1].href, "/#install-help");

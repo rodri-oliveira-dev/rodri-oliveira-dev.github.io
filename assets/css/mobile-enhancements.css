@@ -181,6 +181,11 @@ html {
     font-weight: 700;
   }
 
+  .mobile-nav-panel .installed-more-offline { display: none; }
+
+  .pwa-standalone .mobile-nav-panel .installed-more-resume { display: none; }
+  .pwa-standalone .mobile-nav-panel .installed-more-offline { display: flex; }
+
   .mobile-nav-panel .nav-notifications {
     gap: 12px;
   }

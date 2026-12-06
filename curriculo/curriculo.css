@@ -33,6 +33,62 @@ a:focus-visible {
   border-radius: 2px;
 }
 
+.installed-nav, .resume-more-panel { display: none; }
+@media screen and (max-width: 700px) and (min-height: 480px) {
+  .pwa-standalone body { padding-bottom: calc(72px + env(safe-area-inset-bottom)); }
+  .pwa-standalone .installed-nav {
+    position: fixed;
+    z-index: 90;
+    inset: auto 0 0;
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    min-height: calc(64px + env(safe-area-inset-bottom));
+    padding: 4px max(4px, env(safe-area-inset-right)) env(safe-area-inset-bottom) max(4px, env(safe-area-inset-left));
+    border-top: 1px solid var(--line);
+    background: var(--paper);
+  }
+  .installed-nav a, .installed-nav button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 56px;
+    min-width: 0;
+    padding: 4px;
+    border: 0;
+    border-radius: 10px;
+    color: var(--ink);
+    background: transparent;
+    font: inherit;
+    font-size: 11px;
+    font-weight: 700;
+    text-align: center;
+    text-decoration: none;
+    overflow-wrap: anywhere;
+    cursor: pointer;
+  }
+  .installed-nav [aria-current="page"], .installed-nav button[aria-expanded="true"] {
+    color: var(--accent-dark);
+    background: #e3edf7;
+  }
+  .pwa-standalone .resume-more-panel {
+    position: fixed;
+    z-index: 91;
+    right: 0;
+    bottom: calc(64px + env(safe-area-inset-bottom));
+    left: 0;
+    display: grid;
+    max-height: 60dvh;
+    overflow-y: auto;
+    padding: 12px max(14px, env(safe-area-inset-right)) 12px max(14px, env(safe-area-inset-left));
+    border-top: 1px solid var(--line);
+    background: var(--paper);
+    visibility: hidden;
+    pointer-events: none;
+  }
+  .pwa-standalone .resume-more-panel.is-open { visibility: visible; pointer-events: auto; }
+  .resume-more-panel a { display: block; min-height: 48px; padding: 12px; }
+}
+
 .skip-link {
   position: absolute;
   top: -80px;

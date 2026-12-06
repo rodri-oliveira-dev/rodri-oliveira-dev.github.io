@@ -55,19 +55,23 @@ const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
       const page = await context.newPage();
       const errors = [];
       page.on("pageerror", (error) => errors.push(error.message));
-      for (const [home, articles, offline] of [
-        ["/", "/publicacoes/", "/biblioteca-offline/"],
-        ["/en/", "/en/publications/", "/en/offline-library/"],
-        ["/es/", "/es/publicaciones/", "/es/biblioteca-offline/"],
+      for (const [home, articles, offline, resume] of [
+        ["/", "/publicacoes/", "/biblioteca-offline/", "/curriculo/"],
+        ["/en/", "/en/publications/", "/en/offline-library/", "/en/resume/"],
+        ["/es/", "/es/publicaciones/", "/es/biblioteca-offline/", "/es/curriculo/"],
       ]) {
         await page.goto(origin + home);
         assert.equal(await page.locator(".installed-nav").isVisible(), true,
           `${home} standalone navigation; class=${await page.locator("html").getAttribute("class")}; errors=${errors.join(" | ")}`);
         assert.equal(await page.locator('.installed-nav a[aria-current="page"]').count(), 1);
         assert.equal(await page.locator('.installed-nav a[data-destination="articles"]').getAttribute("href"), articles);
-        assert.equal(await page.locator('.installed-nav a[data-destination="offline"]').getAttribute("href"), offline);
+        assert.equal(await page.locator('.installed-nav a').count(), 4);
+        assert.equal(await page.locator('.installed-nav a[data-destination="offline"]').count(), 0);
+        assert.equal(await page.locator('.installed-nav a[data-destination="resume"]').getAttribute("href"), resume);
         await page.locator(".installed-nav button").click();
         assert.equal(await page.locator("#mobile-navigation").getAttribute("aria-hidden"), "false");
+        await page.locator(`#mobile-navigation a[href="${offline}"]`).waitFor({ state: "visible" });
+        assert.equal(await page.locator(`#mobile-navigation a[href="${resume}"]`).isVisible(), false);
         await page.keyboard.press("Escape");
         assert.equal(await page.locator("#mobile-navigation").getAttribute("aria-hidden"), "true");
         assert.equal(await page.evaluate(() => document.activeElement?.matches(".installed-nav button")), true,
@@ -78,6 +82,20 @@ const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
         assert.equal(await page.locator('.installed-nav a[aria-current="page"]').count(), 1,
           `${articles} active state; page errors: ${errors.join(" | ")}`);
         assert.equal(await page.locator('.installed-nav a[aria-current="page"]').getAttribute("data-destination"), "articles");
+        await page.goto(origin + resume);
+        assert.equal(await page.locator('.installed-nav a[aria-current="page"]').getAttribute("data-destination"), "resume");
+        if (process.env.PWA_EVIDENCE_DIR && home === "/") {
+          fs.mkdirSync(process.env.PWA_EVIDENCE_DIR, { recursive: true });
+          await page.screenshot({ path: path.join(process.env.PWA_EVIDENCE_DIR, "resume-standalone.png") });
+        }
+        await page.locator(".installed-nav button").click();
+        assert.equal(await page.locator(`#mobile-navigation a[href="${offline}"]`).isVisible(), true);
+        await page.keyboard.press("Escape");
+        assert.equal(await page.evaluate(() => document.activeElement?.matches(".installed-nav button")), true);
+        await page.goto(origin + offline);
+        assert.equal(await page.locator('.installed-nav button[aria-current="page"]').count(), 1);
+        await page.locator(".installed-nav button").click();
+        assert.equal(await page.locator(`#mobile-navigation a[href="${offline}"][aria-current="page"]`).count(), 1);
         if (home === "/") {
           await page.goto(origin + "/servicos/");
           assert.equal(await page.locator(".installed-nav button.has-current-page").count(), 1);
@@ -143,15 +161,59 @@ const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
         await page.locator(".installed-nav button").click();
         await page.waitForTimeout(250);
         await page.screenshot({ path: path.join(evidence, "standalone-more.png"), fullPage: false });
-        await page.goto(origin + "/#install-help");
-        await page.screenshot({ path: path.join(evidence, "install-help.png"), fullPage: false });
+        await page.goto(origin + "/");
       }
       assert.deepEqual(errors, []);
       await context.close();
 
       const normal = await browser.newPage({ viewport: { width: 390, height: 844 }, serviceWorkers: "block" });
+      if (engineName === "webkit") {
+        await normal.route("**/*", async (route) => {
+          if (route.request().resourceType() !== "document") return route.continue();
+          const response = await route.fetch();
+          await route.fulfill({ response, body: (await response.text()).replace(/; upgrade-insecure-requests/g, "") });
+        });
+      }
       await normal.goto(origin + "/");
       assert.equal(await normal.locator(".installed-nav").isVisible(), false, "browser keeps conventional navigation");
+      assert.equal(await normal.locator("#home-screen-install").evaluate((dialog) => dialog.open), false,
+        "installation dialog never opens automatically");
+      await normal.locator("#install-help").click();
+      assert.equal(await normal.locator("#home-screen-install").evaluate((dialog) => dialog.open), true);
+      assert.equal(await normal.locator('[data-guide]:not([hidden])').count(), 1,
+        "only one environment guide is visible");
+      await normal.locator("#install-environment").selectOption("ios-safari");
+      assert.equal(await normal.locator('[data-guide="ios-safari"]:not([hidden])').count(), 1);
+      if (process.env.PWA_EVIDENCE_DIR) {
+        fs.mkdirSync(process.env.PWA_EVIDENCE_DIR, { recursive: true });
+        await normal.screenshot({ path: path.join(process.env.PWA_EVIDENCE_DIR, "install-dialog.png") });
+      }
+      for (const [width, height] of [[320, 700], [360, 760], [390, 844], [768, 900], [1024, 768], [1440, 900], [640, 400]]) {
+        await normal.setViewportSize({ width, height });
+        const bounds = await normal.locator("#home-screen-install").boundingBox();
+        assert.ok(bounds && bounds.x >= 0 && bounds.x + bounds.width <= width + 1,
+          `${width}x${height} installation dialog remains in viewport`);
+      }
+      await normal.keyboard.press("Escape");
+      assert.equal(await normal.locator("#home-screen-install").evaluate((dialog) => dialog.open), false);
+      assert.equal(await normal.evaluate(() => document.activeElement?.id), "install-help");
+      await normal.evaluate(() => {
+        window.syntheticInstallCalls = 0;
+        const event = new Event("beforeinstallprompt", { cancelable: true });
+        event.prompt = () => { window.syntheticInstallCalls++; return Promise.resolve(); };
+        event.userChoice = Promise.resolve({ outcome: "dismissed" });
+        window.dispatchEvent(event);
+      });
+      await normal.locator("#install-help").click();
+      assert.equal(await normal.locator(".home-screen-install-native").isVisible(), true);
+      await normal.locator(".home-screen-install-native").click();
+      await normal.waitForFunction(() => document.querySelector(".home-screen-install-native").hidden);
+      assert.equal(await normal.evaluate(() => window.syntheticInstallCalls), 1);
+      assert.equal(await normal.locator("#home-screen-install").evaluate((dialog) => dialog.open), true,
+        "manual instructions remain after prompt dismissal");
+      await normal.evaluate(() => window.dispatchEvent(new Event("appinstalled")));
+      assert.equal(await normal.locator("#home-screen-install").evaluate((dialog) => dialog.open), false);
+      assert.equal(await normal.locator("#install-help").isVisible(), false);
       await normal.close();
 
       if (engineName === "chromium") {
@@ -165,6 +227,11 @@ const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
         await offlinePage.goto(origin + "/");
         await offlinePage.waitForURL(origin + "/en/");
         assert.equal(await offlinePage.locator("html").getAttribute("lang"), "en", "offline launch uses cached preferred language");
+        await offlinePage.locator(".installed-nav button").click();
+        await offlinePage.locator('#mobile-navigation a[href="/en/offline-library/"]').click();
+        await offlinePage.waitForURL(origin + "/en/offline-library/");
+        assert.equal(await offlinePage.locator("h1").textContent(), "Offline library",
+          "offline library remains reachable through More without network");
         await offlineContext.close();
       }
       process.stdout.write(`Installed navigation and localized routes passed in ${engineName} simulation; cached language redirect ${engineName === "webkit" ? "requires physical validation" : "passed"}\n`);
