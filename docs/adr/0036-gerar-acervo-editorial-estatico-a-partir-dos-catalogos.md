@@ -2,7 +2,7 @@
 
 ## Status
 
-Proposed
+Accepted
 
 ## Context
 
@@ -10,11 +10,11 @@ Os importadores de LinkedIn, DEV Community e Hashnode já mantêm catálogos ver
 
 ## Decision
 
-Propor três rotas indexáveis e localizadas: `/publicacoes/`, `/en/publications/` e `/es/publicaciones/`. Um gerador sem rede lê os três catálogos existentes, valida URLs por plataforma, escapa metadados e renderiza a lista cronológica e os destaques das homepages. A busca opcional filtra o HTML já presente, no navegador. Os importadores continuam responsáveis por descoberta, identidade operacional e Web Push; o gerador só produz HTML. A biblioteca editorial entra no shell institucional do PWA, mas os artigos externos permanecem links online e não são oferecidos como conteúdo salvo offline. O processo de geração é chamado antes de SEO e da revisão do shell nos quatro workflows editoriais.
+Adotar três rotas indexáveis e localizadas: `/publicacoes/`, `/en/publications/` e `/es/publicaciones/`. Um gerador sem rede lê os três catálogos existentes, valida URLs por plataforma, escapa metadados e renderiza a lista cronológica e os destaques das homepages. A busca opcional filtra o HTML já presente, no navegador. Os importadores continuam responsáveis por descoberta, identidade operacional e Web Push; o gerador só produz HTML. A biblioteca editorial entra no shell institucional do PWA, mas os artigos externos permanecem links online e não são oferecidos como conteúdo salvo offline. O processo de geração é chamado antes de SEO e da revisão do shell nos quatro workflows editoriais.
 
 ## Consequences
 
 - Cada nova publicação pode alterar as três páginas de biblioteca e a homepage da sua fonte. O sitemap e a revisão do shell precisam acompanhar o HTML gerado.
 - Uma publicação em plataformas diferentes permanece como entrada distinta, com atribuição explícita. Somente a mesma URL validada é deduplicada na apresentação.
 - Não há backend, chamada externa no navegador, taxonomia temática ou nova dependência. O volume do shell aumenta pelas três páginas e pelos dois recursos editoriais; o orçamento existente continua obrigatório.
-- A decisão de adotar este fluxo depende de revisão humana. O status desta ADR não significa aceitação.
+- Decisão aceita explicitamente pelo mantenedor em 06/12/2026, após a integração do PR #315 e confirmação da implementação na `main`. O aceite arquitetural não equivale a nova homologação física, autorização de deploy ou aprovação automática de outras ADRs.
