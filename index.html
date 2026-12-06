@@ -86,7 +86,7 @@
         <a href="#writing">Artigos</a>
         <a href="/servicos/">Serviços</a>
         <a href="#contact">Contato</a>
-        <a class="nav-notifications" href="/notificacoes/" aria-label="Gerenciar notificações de novos artigos em português brasileiro">
+        <a class="nav-notifications" href="/notificacoes/" aria-label="Gerenciar avisos de novos artigos">
           <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg>
           <span>Notificações</span>
         </a>
@@ -282,7 +282,6 @@
             <li><strong>Novo Nordisk</strong><p>Desenvolvi e mantive sistemas de apoio à gestão, ampliando meu contato com diferentes contextos empresariais.</p></li>
           </ul>
         </section>
-        <p class="section-action"><a class="text-link" href="#contributions">Ver contribuições open source →</a></p>
       </div>
     </section>
 
@@ -304,7 +303,7 @@
           <h2>Artigos e publicações</h2>
           <p>Na newsletter Café com código, publico artigos sobre arquitetura de software, desenvolvimento .NET, sistemas distribuídos, Domain-Driven Design e práticas de engenharia.</p>
           <a class="text-link" href="https://www.linkedin.com/newsletters/caf%C3%A9-com-c%C3%B3digo-6880618748047314945" target="_blank" rel="noreferrer">Acompanhar Café com código no LinkedIn ↗</a>
-          <p class="notification-article-callout"><a href="/notificacoes/">Gerenciar avisos de novos artigos em português brasileiro</a></p>
+          <p class="notification-article-callout"><a href="/notificacoes/">Gerenciar avisos de novos artigos</a></p>
         </div>
         <div class="writing-cards article-list">
         <!-- NEWSLETTER_ARTICLES:START -->
@@ -357,52 +356,50 @@
         </div>
       </div>
     </section>
-    <section class="section install-help" id="install-help" aria-labelledby="install-help-title">
-      <div class="container">
-        <h2 id="install-help-title">Usar como aplicativo</h2>
-        <p>Instalar facilita o retorno ao portfólio e abre a navegação em uma janela própria quando a plataforma permite. A biblioteca offline reúne páginas institucionais preparadas e estudos de caso que você salvar; o navegador pode remover esses dados. Avisos de novos artigos em português são opcionais e exigem consentimento separado.</p>
-        <details><summary>iPhone e iPad — Safari</summary><p>No Safari, abra Compartilhar, escolha Adicionar à Tela de Início e, se disponível, ative Abrir como app. Confirme em Adicionar. Outros navegadores podem oferecer apenas um atalho.</p></details>
-        <details><summary>Android — Chrome ou Edge</summary><p>Abra o menu do navegador e procure Instalar aplicativo. Se aparecer apenas Adicionar à tela inicial, o resultado pode ser um atalho. A opção depende do navegador e do dispositivo.</p></details>
-        <details><summary>Windows e macOS</summary><p>No Chrome ou Edge, procure a opção de instalar aplicativo no menu do navegador. No Safari para macOS Sonoma ou posterior, use Compartilhar → Adicionar ao Dock. Firefox e outros navegadores podem oferecer somente atalhos ou favoritos.</p></details>
-      </div>
-    </section>
   </main>
 
-  <aside class="home-screen-install" id="home-screen-install" aria-labelledby="home-screen-install-title" hidden>
+  <dialog class="home-screen-install" id="home-screen-install" aria-labelledby="home-screen-install-title">
     <div class="home-screen-install-header">
-      <img class="home-screen-install-icon" src="/assets/brand/android-icon-192x192.png" width="48" height="48" alt="">
-      <div class="home-screen-install-heading">
-        <p class="home-screen-install-eyebrow">Acesso rápido</p>
-        <h2 id="home-screen-install-title">Adicione à tela inicial</h2>
-      </div>
-      <button class="home-screen-install-dismiss" type="button" aria-label="Fechar sugestão de instalação">×</button>
+      <h2 id="home-screen-install-title">Instalar aplicativo</h2>
+      <button class="home-screen-install-dismiss" type="button" aria-label="Fechar instruções de instalação">×</button>
     </div>
-    <p class="home-screen-install-description">Acesso rápido ao portfólio e à biblioteca offline, conforme as páginas preparadas ou salvas. <a href="#install-help">Veja como instalar</a>.</p>
+    <p class="home-screen-install-description">Instale para voltar ao portfólio com facilidade. A biblioteca offline reúne páginas preparadas e estudos de caso que você salvar; o navegador pode remover esses dados. <a href="/biblioteca-offline/">Abrir biblioteca offline</a>.</p>
     <button class="home-screen-install-native" type="button" hidden>Instalar aplicativo</button>
-    <button class="home-screen-install-toggle" type="button" aria-controls="home-screen-install-steps" aria-expanded="false" data-open-label="Como adicionar" data-close-label="Ocultar instruções">Como adicionar</button>
-    <ol class="home-screen-install-steps" id="home-screen-install-steps" hidden>
-      <li>Abra o menu do navegador e toque em <strong>Compartilhar</strong>.</li>
-      <li>Se necessário, toque em <strong>Ver mais</strong> para encontrar outras ações.</li>
-      <li>Escolha <strong>Adicionar à Tela de Início</strong> e confirme.</li>
-      <li>Se essa opção não estiver disponível neste navegador ou aplicativo, abra o site no <strong>Safari</strong> e siga os mesmos passos.</li>
-    </ol>
-    <ol class="home-screen-install-steps" id="home-screen-install-android-steps" hidden>
-      <li>Abra o menu do navegador.</li>
-      <li>Procure <strong>Instalar aplicativo</strong> ou <strong>Adicionar à tela inicial</strong> e confirme.</li>
-      <li>Se a opção não aparecer, abra o site no <strong>Chrome</strong> e verifique o menu novamente.</li>
-    </ol>
-    <ol class="home-screen-install-steps" id="home-screen-install-desktop-steps" hidden>
-      <li>No Chrome ou Edge, procure a opção de instalar aplicativo no menu.</li>
-      <li>Se a opção não aparecer, consulte a ajuda de instalação ao fim da página.</li>
-    </ol>
-  </aside>
+    <label for="install-environment">Escolha seu dispositivo e navegador se a identificação estiver incorreta</label>
+    <select id="install-environment">
+      <option value="auto">Detectar automaticamente</option>
+      <option value="ios-safari">iPhone/iPad · Safari</option>
+      <option value="ios-other">iPhone/iPad · Chrome, Edge ou Firefox</option>
+      <option value="android-chrome">Android · Chrome</option>
+      <option value="android-other">Android · Edge, Firefox ou outro</option>
+      <option value="desktop-chromium">Windows/macOS · Chrome ou Edge</option>
+      <option value="mac-safari">macOS · Safari</option>
+      <option value="desktop-unsupported">Windows/macOS · Firefox</option>
+    </select>
+    <p class="install-guide" data-guide="unknown" hidden>Selecione seu dispositivo e navegador para ver instruções aplicáveis.</p>
+    <p class="install-guide" data-guide="ios-safari" hidden>No Safari, abra Compartilhar, escolha Adicionar à Tela de Início e confirme. Se aparecer, ative Abrir como app.</p>
+    <p class="install-guide" data-guide="ios-other" hidden>Abra o menu Compartilhar e procure Adicionar à Tela de Início. Essa opção depende da versão do iOS/iPadOS. Se não aparecer, abra o site no Safari.</p>
+    <p class="install-guide" data-guide="android-chrome" hidden>No menu do Chrome, escolha Instalar aplicativo, se disponível. Adicionar à tela inicial pode criar apenas um atalho em alguns dispositivos.</p>
+    <p class="install-guide" data-guide="android-other" hidden>Procure Adicionar à tela inicial no menu do navegador. O resultado pode ser um atalho que abre no navegador. Para verificar instalação como aplicativo, abra o site no Chrome.</p>
+    <p class="install-guide" data-guide="desktop-chromium" hidden>No menu do navegador ou na barra de endereço, procure Instalar aplicativo. Se a opção não aparecer, você ainda pode usar o site no navegador.</p>
+    <p class="install-guide" data-guide="mac-safari" hidden>No Safari 17 ou posterior, use Arquivo → Adicionar ao Dock. Em versões anteriores, continue pelo navegador ou atualize o Safari.</p>
+    <p class="install-guide" data-guide="desktop-unsupported" hidden>O Firefox desktop não oferece instalação de PWA pelo manifesto. Use um favorito ou abra este site em Chrome, Edge ou Safari no macOS.</p>
+  </dialog>
 
   <footer class="site-footer">
     <div class="container footer-inner">
       <span>© <span id="year"></span> Rodrigo de Oliveira</span>
-      <a href="/notificacoes/">Notificações de artigos em português brasileiro</a>
+      <a href="/notificacoes/">Notificações de artigos</a>
       <a href="/biblioteca-offline/">Biblioteca offline</a>
-      <a href="#install-help">Ajuda de instalação</a>
+      <button id="install-help" class="install-help-trigger" type="button" hidden>Como instalar</button>
+      <noscript><details class="install-help-fallback"><summary>Como instalar</summary>
+        <p>Escolha seu dispositivo para ver as instruções. A instalação depende do navegador e da versão do sistema.</p>
+        <details><summary>iPhone ou iPad</summary><p>No Safari, abra Compartilhar → Adicionar à Tela de Início. Em outros navegadores, procure essa ação no menu Compartilhar; se não aparecer, use o Safari.</p></details>
+        <details><summary>Android</summary><p>No Chrome, procure Instalar aplicativo no menu. Em outros navegadores, Adicionar à tela inicial pode criar apenas um atalho.</p></details>
+        <details><summary>Windows ou macOS · Chrome ou Edge</summary><p>Procure Instalar aplicativo no menu ou na barra de endereço.</p></details>
+        <details><summary>macOS · Safari</summary><p>No Safari 17 ou posterior, use Arquivo → Adicionar ao Dock.</p></details>
+        <details><summary>Windows ou macOS · Firefox</summary><p>O Firefox desktop não instala PWA pelo manifesto. Use um favorito ou outro navegador compatível.</p></details>
+      </details></noscript>
       <a href="/privacidade-web-push/">Privacidade das notificações</a>
       <span>Arquiteto de Software · São Paulo, Brasil</span>
     </div>

@@ -109,7 +109,8 @@ test("dedicated PT-BR page owns Web Push controls and localized homes expose onl
   assert.doesNotMatch(en, /data-web-push|web-push\.mjs/);
   assert.doesNotMatch(es, /data-web-push|web-push\.mjs/);
   for (const home of [pt, en, es]) assert.match(home, /href="\/notificacoes\/"/);
-  assert.match(pt, /avisos de novos artigos em português brasileiro/);
+  assert.match(pt, /Gerenciar avisos de novos artigos<\/a>/);
+  assert.match(notifications, /português brasileiro/);
   assert.match(en, /new articles in Brazilian Portuguese/);
   assert.match(es, /nuevos artículos en portugués brasileño/);
   assert.doesNotMatch(notifications, /Quando o novo site estiver disponível/);

@@ -4,10 +4,10 @@ const SITE_LANGUAGE_LABELS = Object.freeze({
     closeNavigation: "Fechar navegação",
     primaryNavigation: "Navegação principal",
     notifications: "Notificações",
-    notificationsLabel: "Gerenciar notificações de novos artigos em português brasileiro",
-    notificationsFooter: "Notificações de artigos em português brasileiro",
+    notificationsLabel: "Gerenciar avisos de novos artigos",
+    notificationsFooter: "Notificações de artigos",
     installedNavigation: "Navegação do aplicativo",
-    home: "Início", projects: "Projetos", articles: "Artigos", offline: "Offline", more: "Mais",
+    home: "Início", projects: "Projetos", articles: "Artigos", resume: "Currículo", offline: "Offline", more: "Mais", services: "Serviços", contact: "Contato",
     installHelp: "Ajuda de instalação",
   }),
   en: Object.freeze({
@@ -18,7 +18,7 @@ const SITE_LANGUAGE_LABELS = Object.freeze({
     notificationsLabel: "Manage notifications for new articles in Brazilian Portuguese",
     notificationsFooter: "Notifications for articles in Brazilian Portuguese",
     installedNavigation: "App navigation",
-    home: "Home", projects: "Projects", articles: "Articles", offline: "Offline", more: "More",
+    home: "Home", projects: "Projects", articles: "Articles", resume: "Resume", offline: "Offline", more: "More", services: "Services", contact: "Contact",
     installHelp: "Installation help",
   }),
   "es-419": Object.freeze({
@@ -29,7 +29,7 @@ const SITE_LANGUAGE_LABELS = Object.freeze({
     notificationsLabel: "Gestionar notificaciones de nuevos artículos en portugués brasileño",
     notificationsFooter: "Notificaciones de artículos en portugués brasileño",
     installedNavigation: "Navegación de la aplicación",
-    home: "Inicio", projects: "Proyectos", articles: "Artículos", offline: "Sin conexión", more: "Más",
+    home: "Inicio", projects: "Proyectos", articles: "Artículos", resume: "Currículum", offline: "Sin conexión", more: "Más", services: "Servicios", contact: "Contacto",
     installHelp: "Ayuda de instalación",
   }),
 });
@@ -43,9 +43,9 @@ const resolveSiteLanguage = (language = "") => {
 };
 
 const SITE_LANGUAGE_PATHS = Object.freeze({
-  "pt-BR": Object.freeze({ home: "/", articles: "/publicacoes/", offline: "/biblioteca-offline/" }),
-  en: Object.freeze({ home: "/en/", articles: "/en/publications/", offline: "/en/offline-library/" }),
-  "es-419": Object.freeze({ home: "/es/", articles: "/es/publicaciones/", offline: "/es/biblioteca-offline/" }),
+  "pt-BR": Object.freeze({ home: "/", articles: "/publicacoes/", resume: "/curriculo/", services: "/servicos/", offline: "/biblioteca-offline/" }),
+  en: Object.freeze({ home: "/en/", articles: "/en/publications/", resume: "/en/resume/", services: "/en/services/", offline: "/en/offline-library/" }),
+  "es-419": Object.freeze({ home: "/es/", articles: "/es/publicaciones/", resume: "/es/curriculo/", services: "/es/servicios/", offline: "/es/biblioteca-offline/" }),
 });
 
 const currentInstalledDestination = (pathname, hash, paths) => {
@@ -56,7 +56,7 @@ const currentInstalledDestination = (pathname, hash, paths) => {
   }
   if (pathname.includes("/case-studies/")) return "projects";
   if (Object.values(SITE_LANGUAGE_PATHS).some((entry) => pathname === entry.articles)) return "articles";
-  if (Object.values(SITE_LANGUAGE_PATHS).some((entry) => pathname === entry.offline)) return "offline";
+  if (Object.values(SITE_LANGUAGE_PATHS).some((entry) => pathname === entry.resume)) return "resume";
   return "";
 };
 
@@ -84,7 +84,7 @@ const createInstalledNavigation = (labels, paths, mobileNav) => {
     [labels.home, paths.home, "home"],
     [labels.projects, paths.home + "#projects", "projects"],
     [labels.articles, paths.articles, "articles"],
-    [labels.offline, paths.offline, "offline"],
+    [labels.resume, paths.resume, "resume"],
   ];
   for (const [label, href, key] of installedLinks) {
     const link = document.createElement("a");
@@ -110,9 +110,11 @@ const createInstalledNavigation = (labels, paths, mobileNav) => {
       else link.removeAttribute("aria-current");
     });
     moreButton.classList.toggle("has-current-page", !current);
+    if (!current) moreButton.setAttribute("aria-current", "page");
+    else moreButton.removeAttribute("aria-current");
     mobileNav.querySelectorAll("a").forEach((link) => {
       const target = new URL(link.href, window.location.href);
-      if (!current && target.pathname === pathname && target.hash === hash)
+      if ((!current || current === "resume") && target.pathname === pathname && target.hash === hash)
         link.setAttribute("aria-current", "page");
       else link.removeAttribute("aria-current");
     });
@@ -124,7 +126,7 @@ const createInstalledNavigation = (labels, paths, mobileNav) => {
   return { installedNav, moreButton, syncActive };
 };
 
-const addSiteLinks = (desktopNav, labels, language, homePath) => {
+const addSiteLinks = (desktopNav, labels, language, homePath, isInstalled) => {
   if (!desktopNav.querySelector('a[href="/notificacoes/"]')) {
     const notificationLink = document.createElement("a");
     notificationLink.className = "nav-notifications";
@@ -155,12 +157,45 @@ const addSiteLinks = (desktopNav, labels, language, homePath) => {
     if (language !== "pt-BR") footerLink.hreflang = "pt-BR";
     footer.appendChild(footerLink);
   }
-  if (footer && !footer.querySelector('a[href$="#install-help"]')) {
+  if (footer && !isInstalled && !footer.querySelector('.install-help-trigger, a[href$="#install-help"]')) {
     const helpLink = document.createElement("a");
     helpLink.href = homePath + "#install-help";
     helpLink.textContent = labels.installHelp;
     footer.appendChild(helpLink);
   }
+};
+
+const createResumeInstalledMenu = (labels, paths) => {
+  const menu = document.createElement("nav");
+  menu.id = "mobile-navigation";
+  menu.className = "mobile-nav-panel resume-more-panel";
+  menu.setAttribute("aria-label", labels.more);
+  menu.setAttribute("aria-hidden", "true");
+  for (const [label, href] of [
+    [labels.offline, paths.offline], [labels.services, paths.services],
+    [labels.contact, paths.home + "#contact"], [labels.notifications, "/notificacoes/"],
+  ]) {
+    const link = document.createElement("a");
+    link.href = href;
+    link.textContent = label;
+    menu.appendChild(link);
+  }
+  document.body.appendChild(menu);
+  const { moreButton } = createInstalledNavigation(labels, paths, menu);
+  const setOpen = (open) => {
+    menu.classList.toggle("is-open", open);
+    menu.setAttribute("aria-hidden", String(!open));
+    moreButton.setAttribute("aria-expanded", String(open));
+    if (open) menu.querySelector("a")?.focus();
+    else moreButton.focus();
+  };
+  moreButton.addEventListener("click", () => setOpen(moreButton.getAttribute("aria-expanded") !== "true"));
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && moreButton.getAttribute("aria-expanded") === "true") {
+      event.preventDefault();
+      setOpen(false);
+    }
+  });
 };
 
 if (typeof module !== "undefined" && module.exports) {
@@ -184,7 +219,23 @@ if (typeof document !== "undefined" && typeof window !== "undefined") (() => {
       catch { /* Navigation still works. */ }
     }));
 
-  if (!siteHeader || !headerInner || !desktopNav) return;
+  const language = resolveSiteLanguage(document.documentElement.lang);
+  const labels = SITE_LANGUAGE_LABELS[language];
+  const paths = SITE_LANGUAGE_PATHS[language];
+  const homePath = paths.home;
+
+  const installedMedia = window.matchMedia("(display-mode: standalone)");
+  const isInstalledContext = () => installedMedia.matches || window.navigator.standalone === true;
+  const syncInstalledContext = () => {
+    document.documentElement.classList.toggle("pwa-standalone", isInstalledContext());
+  };
+  syncInstalledContext();
+  installedMedia.addEventListener?.("change", syncInstalledContext);
+
+  if (!siteHeader || !headerInner || !desktopNav) {
+    if (window.location.pathname === paths.resume) createResumeInstalledMenu(labels, paths);
+    return;
+  }
 
   // Keep native anchor and focus scrolling aligned with a header that can wrap
   // under text enlargement or user-defined spacing. CSS retains its fallback.
@@ -199,22 +250,9 @@ if (typeof document !== "undefined" && typeof window !== "undefined") (() => {
     syncHeaderOffset();
   }
 
-  const language = resolveSiteLanguage(document.documentElement.lang);
-  const labels = SITE_LANGUAGE_LABELS[language];
-  const paths = SITE_LANGUAGE_PATHS[language];
-  const homePath = paths.home;
-
-  const installedMedia = window.matchMedia("(display-mode: standalone)");
-  const isInstalledContext = () => installedMedia.matches || window.navigator.standalone === true;
-  const syncInstalledContext = () => {
-    document.documentElement.classList.toggle("pwa-standalone", isInstalledContext());
-  };
-  syncInstalledContext();
-  installedMedia.addEventListener?.("change", syncInstalledContext);
-
   restoreInstalledLanguage(languageKey, isInstalledContext);
 
-  addSiteLinks(desktopNav, labels, language, homePath);
+  addSiteLinks(desktopNav, labels, language, homePath, isInstalledContext());
 
   const toggle = document.createElement("button");
   toggle.type = "button";
@@ -240,8 +278,16 @@ if (typeof document !== "undefined" && typeof window !== "undefined") (() => {
   );
 
   desktopNav.querySelectorAll("a").forEach((link) => {
-    mobileNav.appendChild(link.cloneNode(true));
+    const copy = link.cloneNode(true);
+    if (new URL(copy.href, window.location.href).pathname === paths.resume)
+      copy.classList.add("installed-more-resume");
+    mobileNav.appendChild(copy);
   });
+  const moreOffline = document.createElement("a");
+  moreOffline.href = paths.offline;
+  moreOffline.textContent = labels.offline;
+  moreOffline.className = "installed-more-offline";
+  mobileNav.appendChild(moreOffline);
 
   headerInner.insertBefore(toggle, headerInner.firstChild);
   headerInner.insertBefore(mobileNav, languageSwitcher || null);

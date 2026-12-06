@@ -2,6 +2,7 @@
 import { chromium } from 'playwright';
 import { stat, readFile, mkdir } from 'node:fs/promises';
 import { resolve, dirname } from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 const resumes = [
   { language: 'pt-BR', html: 'curriculo/index.html', pdf: 'curriculo/rodrigo-de-oliveira.pdf' },
@@ -11,16 +12,17 @@ const resumes = [
 
 const browser = await chromium.launch({ headless: true });
 try {
-  const css = await readFile(resolve('curriculo/curriculo.css'), 'utf8');
   for (const resume of resumes) {
     const htmlPath = resolve(resume.html);
     const pdfPath = resolve(resume.pdf);
     await mkdir(dirname(pdfPath), { recursive: true });
     const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
     try {
-      const html = await readFile(htmlPath, 'utf8');
-      await page.setContent(html, { waitUntil: 'domcontentloaded' });
-      await page.addStyleTag({ content: css });
+      // Load the linked stylesheet as a resource so the page's CSP stays enforced.
+      await page.goto(pathToFileURL(htmlPath).href, { waitUntil: 'domcontentloaded' });
+      const stylesheetLoaded = await page.evaluate(() =>
+        getComputedStyle(document.body).backgroundColor === 'rgb(239, 243, 248)');
+      if (!stylesheetLoaded) throw new Error(`CSS do currículo ${resume.language} não carregou.`);
       await page.evaluate(() => document.fonts.ready);
       await page.pdf({
         path: pdfPath,

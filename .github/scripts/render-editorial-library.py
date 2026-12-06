@@ -20,6 +20,8 @@ SOURCES = (
     ("hashnode", "Hashnode", "es-419", "assets/data/hashnode-articles.json", "es/index.html", "HASHNODE_ARTICLES"),
 )
 PAGES = {"pt-BR": "publicacoes/index.html", "en": "en/publications/index.html", "es-419": "es/publicaciones/index.html"}
+LANGUAGE_ORDER = json.loads((ROOT / ".github/site-language-order.json").read_text(encoding="utf-8"))
+LANGUAGE_LABELS = {"pt-BR": "PT", "en": "EN", "es-419": "ES"}
 COPY = {
     "pt-BR": {"title": "Publicações", "description": "Artigos sobre arquitetura de software e engenharia publicados no LinkedIn, DEV Community e Hashnode.",
               "eyebrow": "Acervo editorial", "lead": "Artigos publicados nas plataformas de origem, do mais recente ao mais antigo. Os títulos e resumos permanecem no idioma original.",
@@ -158,8 +160,8 @@ def page_html(locale: str, publications: list[dict]) -> str:
     offline = {"pt-BR": "/biblioteca-offline/", "en": "/en/offline-library/", "es-419": "/es/biblioteca-offline/"}[locale]
     languages = "".join(
         f'<a class="lang-link{" active" if code == locale else ""}" href="/{PAGES[code].removesuffix("index.html")}" lang="{code}"'
-        + (' aria-current="page"' if code == locale else "") + f'>{label}</a>'
-        for code, label in (("en", "EN"), ("pt-BR", "PT"), ("es-419", "ES"))
+        + (' aria-current="page"' if code == locale else "") + f'>{LANGUAGE_LABELS[code]}</a>'
+        for code in LANGUAGE_ORDER
     )
     cards = "\n".join(render_card(item, locale) for item in publications)
     skip = {"pt-BR": "Ir para o conteúdo", "en": "Skip to content", "es-419": "Ir al contenido"}[locale]
