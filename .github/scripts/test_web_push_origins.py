@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import sys
+import tempfile
 import unittest
 from unittest.mock import patch
 
@@ -43,6 +44,45 @@ class PublicOriginTests(unittest.TestCase):
                 with patch.dict(os.environ, {"SITE_PUBLIC_ORIGIN": primary, "SITE_ADDITIONAL_ORIGINS": additional}):
                     with self.assertRaises(ValueError):
                         web_push_origins.expected_origins()
+
+    def test_published_orchestration_origin_uses_published_contract_not_runtime_env(self):
+        root = Path(__file__).resolve().parents[2]
+        with tempfile.TemporaryDirectory() as directory:
+            published = Path(directory)
+            (published / ".github").mkdir()
+            config = json.loads((root / ".github/site-domain.json").read_text(encoding="utf-8"))
+            schema = json.loads((root / ".github/site-domain.schema.json").read_text(encoding="utf-8"))
+            env_file = published / "github-env"
+            for origin in (ORIGIN, LEGACY):
+                with self.subTest(origin=origin):
+                    config["canonicalOrigin"] = origin
+                    schema["properties"]["canonicalOrigin"]["const"] = origin
+                    (published / ".github/site-domain.json").write_text(json.dumps(config), encoding="utf-8")
+                    (published / ".github/site-domain.schema.json").write_text(json.dumps(schema), encoding="utf-8")
+                    env_file.write_text("", encoding="utf-8")
+                    with patch.dict(os.environ, {"SITE_PUBLIC_ORIGIN": "https://attacker.example"}):
+                        web_push_origins.write_orchestration_env(published, env_file)
+                    self.assertEqual(f'Notifications__AllowedOriginsJson=["{origin}"]\n',
+                                     env_file.read_text(encoding="utf-8"))
+
+    def test_published_orchestration_origin_fails_closed(self):
+        root = Path(__file__).resolve().parents[2]
+        with tempfile.TemporaryDirectory() as directory:
+            published = Path(directory)
+            (published / ".github").mkdir()
+            env_file = published / "github-env"
+            with self.assertRaises(ValueError):
+                web_push_origins.write_orchestration_env(published, env_file)
+            self.assertFalse(env_file.exists())
+            config = json.loads((root / ".github/site-domain.json").read_text(encoding="utf-8"))
+            schema = json.loads((root / ".github/site-domain.schema.json").read_text(encoding="utf-8"))
+            config["canonicalOrigin"] = "https://attacker.example"
+            schema["properties"]["canonicalOrigin"]["const"] = config["canonicalOrigin"]
+            (published / ".github/site-domain.json").write_text(json.dumps(config), encoding="utf-8")
+            (published / ".github/site-domain.schema.json").write_text(json.dumps(schema), encoding="utf-8")
+            with self.assertRaises(ValueError):
+                web_push_origins.write_orchestration_env(published, env_file)
+            self.assertFalse(env_file.exists())
 
     def test_arm_readback_rejects_missing_or_credentialed_cors(self):
         argv = ["verify-function-cors.py", "--resource-id",
