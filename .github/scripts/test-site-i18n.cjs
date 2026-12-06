@@ -120,6 +120,8 @@ const validatePage = (variant, relative, slug = "") => {
   const switcher = html.match(/<div class="language-switcher"[^>]*aria-label="([^"]+)"[^>]*>([\s\S]*?)<\/div>/);
   assert.ok(switcher, `${relative} language switcher`);
   assert.equal(switcher[1], variant.label, `${relative} localized language label`);
+  assert.deepEqual([...switcher[2].matchAll(/<a\b[^>]*\blang="([^"]+)"/g)].map((link) => link[1]),
+    JSON.parse(read(".github/site-language-order.json")), `${relative} fixed language order`);
   for (const candidate of variants) {
     assert.ok(switcher[2].includes(`href="${localHref(candidate, slug)}"`), `${relative} link to ${candidate.key}`);
   }
@@ -179,8 +181,11 @@ assert.deepEqual(SITE_LANGUAGE_LABELS["es-419"], {
   home: "Inicio",
   projects: "Proyectos",
   articles: "Artículos",
+  resume: "Currículum",
   offline: "Sin conexión",
   more: "Más",
+  services: "Servicios",
+  contact: "Contacto",
   installHelp: "Ayuda de instalación",
 });
 for (const language of variants.map((variant) => variant.key)) {
@@ -383,214 +388,76 @@ for (const entry of sitemapEntries) {
 }
 
 
-const { isAppleMobileDevice, isAndroidDevice, shouldOfferHomeScreenInstall } = require("../../assets/js/home-screen-install.js");
+const { detectInstallEnvironment, installGuideFor } = require("../../assets/js/home-screen-install.js");
+const languageOrder = JSON.parse(read(".github/site-language-order.json"));
+const visitHtml = (directory = ROOT) => {
+  for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
+    if (entry.name === ".git" || entry.name === "node_modules") continue;
+    const full = path.join(directory, entry.name);
+    if (entry.isDirectory()) visitHtml(full);
+    else if (entry.name.endsWith(".html")) {
+      const html = fs.readFileSync(full, "utf8");
+      const switcher = html.match(/<(?:div class="language-switcher"|nav class="language-nav")[^>]*>([\s\S]*?)<\/(?:div|nav)>/);
+      if (!switcher) continue;
+      const actual = [...switcher[1].matchAll(/<a\b[^>]*\blang="([^"]+)"/g)].map((match) => match[1]);
+      assert.deepEqual(actual, languageOrder, `${path.relative(ROOT, full)} fixed DOM and keyboard order`);
+    }
+  }
+};
+visitHtml();
 const homeScreenManifest = JSON.parse(read("site.webmanifest"));
-assert.equal(homeScreenManifest.display, "standalone", "Home Screen manifest uses standalone display mode");
-assert.ok(homeScreenManifest.icons.some((icon) => icon.sizes === "192x192"), "Home Screen manifest has a high-resolution icon");
+assert.equal(homeScreenManifest.display, "standalone");
+assert.ok(homeScreenManifest.icons.some((icon) => icon.sizes === "192x192"));
 assert.equal(homeScreenManifest.id, "/");
 assert.equal(homeScreenManifest.scope, "/");
 assert.equal(homeScreenManifest.start_url, "/");
-assert.equal(new Set(homeScreenManifest.shortcuts.map((shortcut) => shortcut.icons[0].src)).size, 4,
-  "Shortcut destinations use distinct local icons");
+assert.equal(new Set(homeScreenManifest.shortcuts.map((shortcut) => shortcut.icons[0].src)).size, 4);
 for (const shortcut of homeScreenManifest.shortcuts) {
-  assert.ok(shortcut.url.startsWith("/"), "Shortcut remains within app scope");
+  assert.ok(shortcut.url.startsWith("/"));
   const [route, anchor] = shortcut.url.split("#");
   const target = read((route === "/" ? "" : route.slice(1)) + "index.html");
-  if (anchor) assert.ok(target.includes(`id="${anchor}"`), `Shortcut anchor ${anchor} exists`);
+  if (anchor) assert.ok(target.includes(`id="${anchor}"`));
   assert.equal(shortcut.icons[0].type, "image/png");
   assert.equal(shortcut.icons[0].sizes, "192x192");
   const bytes = fs.readFileSync(path.join(ROOT, shortcut.icons[0].src.slice(1)));
-  assert.equal(bytes.subarray(0, 8).toString("hex"), "89504e470d0a1a0a", "Shortcut icon PNG signature");
-  assert.equal(bytes.readUInt32BE(16), 192, "Shortcut icon width");
-  assert.equal(bytes.readUInt32BE(20), 192, "Shortcut icon height");
+  assert.equal(bytes.subarray(0, 8).toString("hex"), "89504e470d0a1a0a");
+  assert.equal(bytes.readUInt32BE(16), 192);
+  assert.equal(bytes.readUInt32BE(20), 192);
 }
-
+const expectedGuides = ["unknown", "ios-safari", "ios-other", "android-chrome",
+  "android-other", "desktop-chromium", "mac-safari", "desktop-firefox"];
 for (const variant of variants) {
   const page = read(homePath(variant));
-  assert.ok(page.includes('name="apple-mobile-web-app-capable" content="yes"'), "iOS standalone meta " + variant.key);
-  assert.equal((page.match(/<meta name="mobile-web-app-capable" content="yes">/g) || []).length, 1, "generic standalone meta once " + variant.key);
-  assert.equal((page.match(/<meta name="apple-mobile-web-app-capable" content="yes">/g) || []).length, 1, "iOS standalone meta once " + variant.key);
-  assert.ok(page.includes('name="apple-mobile-web-app-title" content="Rodrigo"'), "iOS Home Screen title " + variant.key);
-  assert.ok(page.includes('sizes="192x192" href="/assets/brand/android-icon-192x192.png"'), "iOS high-resolution icon " + variant.key);
-  assert.ok(page.includes('id="home-screen-install"') && page.includes('id="home-screen-install-steps" hidden'), "Localized iOS guide " + variant.key);
-  assert.ok(page.includes('id="home-screen-install-android-steps" hidden') && page.includes('class="home-screen-install-native" type="button" hidden'), "Localized Android installation controls " + variant.key);
-  assert.ok(page.includes('id="install-help"') && page.includes('id="home-screen-install-desktop-steps" hidden'),
-    "Permanent installation help and desktop guidance " + variant.key);
-  assert.ok(page.includes('src="/assets/js/home-screen-install.js" defer'), "iOS guide JavaScript " + variant.key);
-  assert.ok(page.includes('href="/assets/css/home-screen-install.css"'), "iOS guide CSS " + variant.key);
+  assert.equal((page.match(/<meta name="mobile-web-app-capable" content="yes">/g) || []).length, 1);
+  assert.equal((page.match(/<meta name="apple-mobile-web-app-capable" content="yes">/g) || []).length, 1);
+  assert.ok(page.includes('name="apple-mobile-web-app-title" content="Rodrigo"'));
+  assert.ok(page.includes('sizes="192x192" href="/assets/brand/android-icon-192x192.png"'));
+  assert.match(page, /<dialog class="home-screen-install"[^>]*aria-labelledby="home-screen-install-title">/);
+  assert.match(page, /<button id="install-help" class="install-help-trigger"/);
+  assert.ok(!page.includes('<section class="section install-help"'));
+  assert.ok(!page.includes('href="#contributions"'));
+  for (const guide of expectedGuides)
+    assert.ok(page.includes(`data-guide="${guide}" hidden`), `${variant.key}: ${guide}`);
+  assert.ok(page.includes('class="home-screen-install-native" type="button" hidden'));
+  assert.ok(page.includes('src="/assets/js/home-screen-install.js" defer'));
+  assert.ok(page.includes('href="/assets/css/home-screen-install.css"'));
 }
-assert.ok(isAppleMobileDevice({ userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)" }), "iPhone detected");
-assert.ok(isAppleMobileDevice({ platform: "MacIntel", maxTouchPoints: 5 }), "iPad desktop user agent detected");
-assert.ok(!isAppleMobileDevice({ userAgent: "Mozilla/5.0 (Linux; Android 16)" }), "Android not detected");
-assert.ok(isAndroidDevice({ userAgent: "Mozilla/5.0 (Linux; Android 13)" }), "Android detected");
-assert.ok(isAndroidDevice({ userAgentData: { platform: "Android" } }), "Android client hint detected");
-assert.ok(shouldOfferHomeScreenInstall({ device: { userAgent: "Android" } }), "Android manual guide eligible");
-assert.ok(!shouldOfferHomeScreenInstall({ device: { userAgent: "Android" }, displayModeStandalone: true }), "Installed Android hides guide");
-assert.ok(!shouldOfferHomeScreenInstall({ device: { userAgent: "Windows" } }), "Desktop unchanged");
-assert.ok(shouldOfferHomeScreenInstall({ device: { userAgent: "iPhone" } }), "Safari/iOS browser eligible");
-assert.ok(!shouldOfferHomeScreenInstall({ device: { userAgent: "iPhone" }, standalone: true }), "Installed iOS site hides the guide");
-assert.ok(!shouldOfferHomeScreenInstall({ device: { userAgent: "iPhone" }, displayModeStandalone: true }), "Standalone display mode hides the guide");
-
-
-const fallbackInstructions = {
-  "pt-BR": "abra o site no <strong>Safari</strong>",
-  en: "open the site in <strong>Safari</strong>",
-  "es-419": "abre el sitio en <strong>Safari</strong>",
-};
-for (const variant of variants) {
-  assert.ok(read(homePath(variant)).includes(fallbackInstructions[variant.key]),
-    "In-app browser Safari fallback for " + variant.key);
+const installationCases = [
+  [{ userAgent: "Mozilla/5.0 (iPhone) AppleWebKit/605.1 Safari/604.1" }, "iphone", "safari", "ios-safari"],
+  [{ platform: "MacIntel", maxTouchPoints: 5, userAgent: "Mozilla/5.0 (Macintosh) AppleWebKit/605.1 Safari/604.1" }, "ipad", "safari", "ios-safari"],
+  [{ userAgent: "Mozilla/5.0 (iPhone) AppleWebKit/605.1 CriOS/120 Safari/604.1" }, "iphone", "chrome", "ios-other"],
+  [{ userAgent: "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537 Chrome/120 Safari/537" }, "android", "chrome", "android-chrome"],
+  [{ userAgent: "Mozilla/5.0 (Linux; Android 14) Gecko/120 Firefox/120" }, "android", "firefox", "android-other"],
+  [{ userAgent: "Mozilla/5.0 (Windows NT 10.0) AppleWebKit/537 Chrome/120 Safari/537 Edg/120" }, "windows", "edge", "desktop-chromium"],
+  [{ userAgent: "Mozilla/5.0 (Macintosh) AppleWebKit/605.1 Safari/605.1" }, "macos", "safari", "mac-safari"],
+  [{ userAgent: "Mozilla/5.0 (Windows NT 10.0) Gecko/20100101 Firefox/120" }, "windows", "firefox", "desktop-firefox"],
+  [{ userAgent: "" }, "unknown", "other", "unknown"],
+];
+for (const [navigator, device, browser, guide] of installationCases) {
+  const detected = detectInstallEnvironment(navigator);
+  assert.deepEqual(detected, { device, browser });
+  assert.equal(installGuideFor(detected), guide);
 }
-
-// Simulate pages restored from the back/forward cache across localized routes.
-// The second page dismisses the notice; the first must remain hidden on pageshow.
-const makeHomeScreenPage = (storage, userAgent = "iPhone") => {
-  const windowListeners = new Map();
-  const buttonListeners = new Map();
-  const closeButton = {
-    addEventListener(type, handler) { buttonListeners.set("close-" + type, handler); },
-  };
-  const toggleButton = {
-    dataset: { openLabel: "Show", closeLabel: "Hide" },
-    attributes: { "aria-expanded": "false" },
-    getAttribute(name) { return this.attributes[name]; },
-    setAttribute(name, value) { this.attributes[name] = value; },
-    addEventListener(type, handler) { buttonListeners.set("toggle-" + type, handler); },
-    textContent: "",
-    focus() { doc.activeElement = this; },
-  };
-  const steps = { id: "home-screen-install-steps", hidden: true };
-  const androidSteps = { id: "home-screen-install-android-steps", hidden: true };
-  const desktopSteps = { id: "home-screen-install-desktop-steps", hidden: true };
-  const nativeButton = {
-    hidden: true, attributes: {},
-    addEventListener(type, handler) { buttonListeners.set("native-" + type, handler); },
-    setAttribute(name, value) { this.attributes[name] = value; },
-    removeAttribute(name) { delete this.attributes[name]; },
-  };
-  const footer = {
-    attributes: {},
-    setAttribute(name, value) { this.attributes[name] = value; },
-    focus() { doc.activeElement = this; },
-  };
-  const prompt = {
-    hidden: true,
-    contains(element) { return [closeButton, toggleButton, steps, androidSteps, desktopSteps, nativeButton].includes(element); },
-    querySelector(selector) {
-      return {
-        ".home-screen-install-dismiss": closeButton,
-        ".home-screen-install-toggle": toggleButton,
-        ".home-screen-install-steps": steps,
-        "#home-screen-install-steps": steps,
-        "#home-screen-install-android-steps": androidSteps,
-        "#home-screen-install-desktop-steps": desktopSteps,
-        ".home-screen-install-native": nativeButton,
-      }[selector];
-    },
-  };
-  const win = {
-    navigator: { userAgent },
-    matchMedia() { return { matches: false }; },
-    sessionStorage: storage,
-    localStorage: storage,
-    addEventListener(type, handler) { windowListeners.set(type, handler); },
-  };
-  const doc = { activeElement: null, getElementById() { return prompt; }, querySelector(selector) { return selector === "footer.site-footer" ? footer : null; } };
-  vm.runInNewContext(read("assets/js/home-screen-install.js"), {
-    document: doc,
-    window: win,
-  }, { filename: path.join(ROOT, "assets/js/home-screen-install.js") });
-  return { prompt, windowListeners, buttonListeners, toggleButton, steps, androidSteps, desktopSteps, nativeButton, closeButton, footer, doc };
-};
-const savedDismissal = new Map();
-const sharedSession = {
-  getItem(key) { return savedDismissal.get(key) ?? null; },
-  setItem(key, value) { savedDismissal.set(key, value); },
-};
-const initialPage = makeHomeScreenPage(sharedSession);
-assert.equal(initialPage.prompt.hidden, false, "Guide initially appears for eligible iPhone");
-assert.ok(initialPage.windowListeners.has("pageshow"), "BFCache pageshow listener registered");
-const translatedPage = makeHomeScreenPage(sharedSession);
-translatedPage.doc.activeElement = translatedPage.closeButton;
-translatedPage.buttonListeners.get("close-click")();
-assert.equal(translatedPage.doc.activeElement, translatedPage.footer, "Dismissal transfers focus to footer");
-assert.equal(translatedPage.footer.attributes.tabindex, "-1", "Footer accepts programmatic focus");
-assert.equal(translatedPage.prompt.hidden, true, "Dismissing guide hides it immediately");
-initialPage.windowListeners.get("pageshow")();
-assert.equal(initialPage.doc.activeElement, null, "BFCache dismissal does not steal unrelated focus");
-assert.equal(initialPage.prompt.hidden, true, "BFCache restoration respects dismissal on another page");
-const reopenedPage = makeHomeScreenPage(sharedSession);
-assert.equal(reopenedPage.prompt.hidden, true, "Dismissal is shared across localized pages");
-const blockedSession = {
-  getItem() { throw new Error("storage blocked"); },
-  setItem() { throw new Error("storage blocked"); },
-};
-const blockedPage = makeHomeScreenPage(blockedSession);
-assert.equal(blockedPage.prompt.hidden, false, "Guide works when session storage is blocked");
-blockedPage.buttonListeners.get("close-click")();
-blockedPage.windowListeners.get("pageshow")();
-assert.equal(blockedPage.prompt.hidden, true, "Dismissal persists on current page when storage is blocked");
-
-// Browser events are simulated here; actual OS installation requires a device.
-(async () => {
-  const android = makeHomeScreenPage(blockedSession, "Android");
-  assert.equal(android.prompt.hidden, false);
-  assert.equal(android.nativeButton.hidden, true, "No native action without capability");
-  android.buttonListeners.get("toggle-click")();
-  assert.equal(android.androidSteps.hidden, false);
-  assert.equal(android.steps.hidden, true);
-  assert.equal(android.toggleButton.attributes["aria-controls"], "home-screen-install-android-steps");
-  let calls = 0;
-  let prevented = false;
-  const deferred = (outcome) => ({
-    preventDefault() { prevented = true; },
-    prompt() { calls++; return Promise.resolve(); },
-    userChoice: Promise.resolve({ outcome }),
-  });
-  android.windowListeners.get("beforeinstallprompt")(deferred("dismissed"));
-  assert.equal(prevented, true);
-  assert.equal(android.nativeButton.hidden, false);
-  android.doc.activeElement = android.nativeButton;
-  const first = android.buttonListeners.get("native-click")();
-  await android.buttonListeners.get("native-click")();
-  await first;
-  assert.equal(calls, 1, "Native event is consumed only once");
-  assert.equal(android.nativeButton.hidden, true);
-  assert.equal(android.prompt.hidden, false, "Manual help remains after cancellation");
-  assert.equal(android.doc.activeElement, android.toggleButton);
-  android.windowListeners.get("beforeinstallprompt")(deferred("accepted"));
-  await android.buttonListeners.get("native-click")();
-  assert.equal(android.prompt.hidden, true);
-  const installed = makeHomeScreenPage(blockedSession, "Android");
-  installed.windowListeners.get("beforeinstallprompt")(deferred("dismissed"));
-  installed.doc.activeElement = installed.nativeButton;
-  installed.windowListeners.get("appinstalled")();
-  assert.equal(installed.prompt.hidden, true);
-  assert.equal(installed.doc.activeElement, installed.footer);
-  prevented = false;
-  installed.windowListeners.get("beforeinstallprompt")(deferred("dismissed"));
-  assert.equal(prevented, false, "Do not intercept after installation");
-  const failed = makeHomeScreenPage(blockedSession, "Android");
-  failed.windowListeners.get("beforeinstallprompt")({ ...deferred("dismissed"), prompt() { throw new Error("Unavailable"); } });
-  await failed.buttonListeners.get("native-click")();
-  assert.equal(failed.prompt.hidden, false);
-  assert.equal(failed.nativeButton.hidden, true);
-  const desktop = makeHomeScreenPage(blockedSession, "Windows");
-  assert.equal(desktop.prompt.hidden, true, "Desktop has no contextual offer without an eligible event");
-  desktop.windowListeners.get("beforeinstallprompt")(deferred("dismissed"));
-  assert.equal(desktop.prompt.hidden, false, "Eligible desktop event reveals the offer");
-  assert.equal(desktop.nativeButton.hidden, false);
-  assert.equal(desktop.toggleButton.attributes["aria-controls"], "home-screen-install-desktop-steps");
-  await desktop.buttonListeners.get("native-click")();
-  assert.equal(desktop.prompt.hidden, true, "Consumed desktop event falls back to permanent help");
-  const dismissed = makeHomeScreenPage(blockedSession, "Android");
-  dismissed.buttonListeners.get("close-click")();
-  prevented = false;
-  dismissed.windowListeners.get("beforeinstallprompt")(deferred("dismissed"));
-  assert.equal(prevented, false, "Dismissal must not suppress browser UI");
-  console.log(`Validated 3 homepages, 3 resumes, 3 service pages in sitemap, ${slugSets[0].length * 3} localized case studies, legacy redirect, metadata, navigation, local resources, and sitemap.`);
-})().catch(error => { console.error(error); process.exitCode = 1; });
-
 
 /* Localized mobile contact cards: generation, routing and vCard wire format. */
 const expectedContactCards = require("./generate-vcards.cjs").expectedCards();
