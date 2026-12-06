@@ -451,82 +451,42 @@ const assertMobileLinkNavigation = async (page, url, profileName) => {
       await browser.close();
     }
   }
-  // Simulate Apple device detection; actual Safari/VoiceOver still needs manual validation.
+  // Browser emulation checks the voluntary modal; OS installation still needs devices.
   if (!navigationOnly) {
     const browser = await launchBrowser();
     try {
       for (const root of roots) {
-        const url = root ? `/${root}/` : "/";
-        await results.run(`${url} | install guide focus`, async () => {
-        const page = await browser.newPage();
-        try {
-          await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 1 });
-          await page.evaluateOnNewDocument(() => {
-            Object.defineProperty(navigator, "userAgent", { get: () => "iPhone" });
-            // Independent cases share Puppeteer's default browser context.
-            localStorage.removeItem("home-screen-install-dismissed");
-            sessionStorage.removeItem("home-screen-install-dismissed");
-          });
-          await page.goto(`${ORIGIN}${url}`, { waitUntil: "load" });
-          await page.waitForSelector("#home-screen-install", { visible: true });
-          await page.focus(".home-screen-install-dismiss");
-          await page.keyboard.press("Enter");
-          assert.equal(await page.$eval("#home-screen-install", (el) => el.hidden), true, `${url} dismisses install guide`);
-          assert.equal(await page.evaluate(() => document.activeElement === document.querySelector("footer.site-footer")), true, `${url} moves focus to the next landmark`);
-        } finally {
-          await page.close();
-        }
-        });
-        await results.run(`${url} | Android install guide`, async () => {
+        const url = root ? "/" + root + "/" : "/";
+        await results.run(url + " | installation dialog", async () => {
           const page = await browser.newPage();
           try {
             await page.setViewport({ width: 390, height: 844 });
             await page.evaluateOnNewDocument(() => {
-              Object.defineProperty(navigator, "userAgent", { get: () => "Android" });
-              localStorage.removeItem("home-screen-install-dismissed");
-              sessionStorage.removeItem("home-screen-install-dismissed");
-              // Keep the scenario deterministic when Chromium also emits its
-              // own installability event after the synthetic fixture event.
-              window.addEventListener("beforeinstallprompt", (event) => {
-                if (event.isTrusted) event.stopImmediatePropagation();
-              }, { capture: true });
+              Object.defineProperty(navigator, "userAgent", {
+                get: () => "Mozilla/5.0 (iPhone) AppleWebKit/605.1 Safari/604.1"
+              });
             });
             await page.goto(ORIGIN + url, { waitUntil: "load" });
-            await page.waitForSelector("#home-screen-install", { visible: true });
-            // Synthetic event verifies UI integration, not OS installation.
-            await page.evaluate(() => {
-              const event = new Event("beforeinstallprompt", { cancelable: true });
-              event.prompt = () => Promise.resolve();
-              event.userChoice = Promise.resolve({ outcome: "dismissed" });
-              window.dispatchEvent(event);
-            });
-            await page.waitForSelector(".home-screen-install-native", { visible: true });
-            await page.click(".home-screen-install-toggle");
-            assert.equal(await page.$eval("#home-screen-install-android-steps", el => el.hidden), false);
-            assert.equal(await page.$eval("#home-screen-install-steps", el => el.hidden), true);
+            assert.equal(await page.$eval("#home-screen-install", el => el.open), false);
+            await page.click("#install-help");
+            assert.equal(await page.$eval("#home-screen-install", el => el.open), true);
+            assert.equal(await page.$eval('[data-guide="ios-safari"]', el => el.hidden), false);
+            assert.equal(await page.$eval('[data-guide="android-chrome"]', el => el.hidden), true);
+            await page.select("#install-environment", "android-chrome");
+            assert.equal(await page.$eval('[data-guide="android-chrome"]', el => el.hidden), false);
             for (const width of widths) {
               await page.setViewport({ width, height: width < 768 ? 844 : 480 });
-              const rects = await page.$$eval("#home-screen-install, #home-screen-install button", els => els.map(el => {
-                const r = el.getBoundingClientRect();
-                return { left: r.left, right: r.right, width: r.width, height: r.height };
-              }));
-              assert.ok(rects.every(r => r.left >= 0 && r.right <= width + 1 && r.width >= 44 && r.height >= 44), `${url} Android guide at ${width}px`);
+              const bounds = await page.$eval("#home-screen-install", el => el.getBoundingClientRect().toJSON());
+              assert.ok(bounds.left >= 0 && bounds.right <= width + 1, url + " dialog fits " + width);
             }
-            await page.focus(".home-screen-install-native");
-            await page.keyboard.press("Enter");
-            await page.waitForFunction(() => document.querySelector(".home-screen-install-native").hidden);
-            assert.equal(await page.evaluate(() => document.activeElement === document.querySelector(".home-screen-install-toggle")), true);
-            await page.evaluate(() => window.dispatchEvent(new Event("appinstalled")));
-            assert.equal(await page.$eval("#home-screen-install", el => el.hidden), true);
-            assert.equal(await page.evaluate(() => document.activeElement === document.querySelector("footer.site-footer")), true);
+            await page.keyboard.press("Escape");
+            assert.equal(await page.$eval("#home-screen-install", el => el.open), false);
+            assert.equal(await page.evaluate(() => document.activeElement?.id), "install-help");
           } finally { await page.close(); }
         });
       }
-    } finally {
-      await browser.close();
-    }
-  }
-  // Check service-page anchor navigation through the mobile menu.
+    } finally { await browser.close(); }
+  }  // Check service-page anchor navigation through the mobile menu.
   if (!navigationOnly) {
     const browser = await launchBrowser();
     try {
