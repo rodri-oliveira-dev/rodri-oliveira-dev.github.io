@@ -157,9 +157,9 @@ jobs:
       # separately because GitHub may return intermittent 503s to CI crawlers.
       # Localized resume routes are checked as source files before publication;
       # generated PDFs are validated by deploy-pages.yml and are not versioned.
-      # A PR candidate can announce a canonical host before cutover. Its exact
-      # host links are checked against versioned files by test_site_domain.py;
-      # main still requires the published host to answer the external link gate.
+      # A commit can reach main before the manual Pages release publishes it.
+      # Exact canonical host links resolve against versioned files in
+      # test_site_domain.py; the external link gate checks other hosts.
       - name: Validate links (excluding GitHub)
         uses: lycheeverse/lychee-action@e7477775783ea5526144ba13e8db5eec57747ce8 # v2
         with:
@@ -176,7 +176,7 @@ jobs:
             --exclude '^https://github\.com/'
             --exclude 'https://(www\.)?linkedin\.com/'
             --exclude 'https://medium\.com/'
-            --exclude "${{ github.event_name == 'pull_request' && '^https://rodrioliveira\.com/' || '^$' }}"
+            --exclude '^https://rodrioliveira\.com/'
             --exclude 'rodrigo-de-oliveira\.pdf$'
             './index.html'
             './en/index.html'
