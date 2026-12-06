@@ -1,5 +1,7 @@
 # Política preparatória de segurança da borda — issue #202
 
+**Atualização de 06/12/2026:** a [SDD final](../specs/security-roadmap-finalization.md) e o [runbook operacional consolidado](cloudflare-final-runbook.md) substituem as propostas de filtro CORS amplo e de valores de painel nas seções históricas abaixo. O candidato atual usa a regra existente `cors-html` para oito caminhos exatos: as três publicações, suas variantes `index.html`, manifest e SW. O valor completo de cada CSP e o estado esperado por regra estão no novo runbook e no gerador. As observações de 04/12 e os exemplos de 30/27 rotas abaixo permanecem como histórico, não instrução de aplicação. Nenhuma regra Cloudflare foi alterada por esta revisão.
+
 Estado: proposta versionada sem automação de ativação. Os controles informados após o cutover e as amostras públicas estão na revisão operacional abaixo; o histórico preparatório das seções originais permanece. A configuração está em [`.github/security-edge-policy.json`](../../.github/security-edge-policy.json), sob a [ADR 0033](../adr/0033-preparar-politicas-de-seguranca-por-classe-de-recurso.md) Proposed; a [SDD](../specs/domain-edge-hardening-consolidation.md) contém requisitos e gates. Este documento não autoriza mudança no Cloudflare, no GitHub Pages, na Azure ou em produção.
 
 ## Revisão operacional pós-cutover — 04/12/2026
