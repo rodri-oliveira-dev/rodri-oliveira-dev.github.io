@@ -281,7 +281,6 @@
             <li><strong>Novo Nordisk</strong><p>I developed and maintained management support systems, expanding my exposure to different corporate environments.</p></li>
           </ul>
         </section>
-        <p class="section-action"><a class="text-link" href="#contributions">View open-source contributions →</a></p>
       </div>
     </section>
 
@@ -356,52 +355,50 @@
         </div>
       </div>
     </section>
-    <section class="section install-help" id="install-help" aria-labelledby="install-help-title">
-      <div class="container">
-        <h2 id="install-help-title">Use as an app</h2>
-        <p>Installing makes it easier to return to this portfolio and can open it in its own window. The offline library includes prepared site pages and case studies you save; your browser may remove that data. Alerts for new articles in Brazilian Portuguese are optional and require separate consent.</p>
-        <details><summary>iPhone and iPad — Safari</summary><p>In Safari, open Share, choose Add to Home Screen and, if available, enable Open as Web App. Confirm with Add. Other browsers may create only a shortcut.</p></details>
-        <details><summary>Android — Chrome or Edge</summary><p>Open the browser menu and look for Install app. If you only see Add to Home screen, it may create a shortcut. Availability depends on the browser and device.</p></details>
-        <details><summary>Windows and macOS</summary><p>In Chrome or Edge, look for the install option in the browser menu. In Safari on macOS Sonoma or later, use Share → Add to Dock. Firefox and other browsers may offer only shortcuts or bookmarks.</p></details>
-      </div>
-    </section>
   </main>
 
-  <aside class="home-screen-install" id="home-screen-install" aria-labelledby="home-screen-install-title" hidden>
+  <dialog class="home-screen-install" id="home-screen-install" aria-labelledby="home-screen-install-title">
     <div class="home-screen-install-header">
-      <img class="home-screen-install-icon" src="/assets/brand/android-icon-192x192.png" width="48" height="48" alt="">
-      <div class="home-screen-install-heading">
-        <p class="home-screen-install-eyebrow">Quick access</p>
-        <h2 id="home-screen-install-title">Add to Home Screen</h2>
-      </div>
-      <button class="home-screen-install-dismiss" type="button" aria-label="Dismiss installation suggestion">×</button>
+      <h2 id="home-screen-install-title">Install app</h2>
+      <button class="home-screen-install-dismiss" type="button" aria-label="Close installation instructions">×</button>
     </div>
-    <p class="home-screen-install-description">Quick access to this portfolio and eligible offline content you save. <a href="#install-help">See installation help</a>.</p>
+    <p class="home-screen-install-description">Install for easier access to this portfolio. The offline library includes prepared pages and case studies you save; your browser may remove that data. <a href="/en/offline-library/">Open offline library</a>.</p>
     <button class="home-screen-install-native" type="button" hidden>Install app</button>
-    <button class="home-screen-install-toggle" type="button" aria-controls="home-screen-install-steps" aria-expanded="false" data-open-label="How to add" data-close-label="Hide instructions">How to add</button>
-    <ol class="home-screen-install-steps" id="home-screen-install-steps" hidden>
-      <li>Open your browser menu and tap <strong>Share</strong>.</li>
-      <li>If needed, tap <strong>See more</strong> to find additional actions.</li>
-      <li>Choose <strong>Add to Home Screen</strong> and confirm.</li>
-      <li>If this option is not available in your browser or app, open the site in <strong>Safari</strong> and follow the same steps.</li>
-    </ol>
-    <ol class="home-screen-install-steps" id="home-screen-install-android-steps" hidden>
-      <li>Open your browser menu.</li>
-      <li>Look for <strong>Install app</strong> or <strong>Add to Home screen</strong> and confirm.</li>
-      <li>If the option is unavailable, open the site in <strong>Chrome</strong> and check the menu again.</li>
-    </ol>
-    <ol class="home-screen-install-steps" id="home-screen-install-desktop-steps" hidden>
-      <li>In Chrome or Edge, look for the install option in the browser menu.</li>
-      <li>If it is unavailable, see the installation help at the end of this page.</li>
-    </ol>
-  </aside>
+    <label for="install-environment">Choose your device and browser if detection is incorrect</label>
+    <select id="install-environment">
+      <option value="auto">Detect automatically</option>
+      <option value="ios-safari">iPhone/iPad · Safari</option>
+      <option value="ios-other">iPhone/iPad · Chrome, Edge or Firefox</option>
+      <option value="android-chrome">Android · Chrome</option>
+      <option value="android-other">Android · Edge, Firefox or another browser</option>
+      <option value="desktop-chromium">Windows/macOS · Chrome or Edge</option>
+      <option value="mac-safari">macOS · Safari</option>
+      <option value="desktop-unsupported">Windows/macOS · Firefox</option>
+    </select>
+    <p class="install-guide" data-guide="unknown" hidden>Choose your device and browser to see relevant instructions.</p>
+    <p class="install-guide" data-guide="ios-safari" hidden>In Safari, open Share, choose Add to Home Screen and confirm. Enable Open as Web App if offered.</p>
+    <p class="install-guide" data-guide="ios-other" hidden>Open Share and look for Add to Home Screen. Availability depends on the iOS/iPadOS version. If the option is absent, open the site in Safari.</p>
+    <p class="install-guide" data-guide="android-chrome" hidden>In Chrome's menu, choose Install app if available. Add to Home screen may create only a shortcut on some devices.</p>
+    <p class="install-guide" data-guide="android-other" hidden>Look for Add to Home screen in the browser menu. It may create a shortcut that opens in the browser. For app installation, open the site in Chrome.</p>
+    <p class="install-guide" data-guide="desktop-chromium" hidden>Look for Install app in the browser menu or address bar. If it is unavailable, you can still use the site in the browser.</p>
+    <p class="install-guide" data-guide="mac-safari" hidden>In Safari 17 or later, use File → Add to Dock. On older versions, continue in the browser or update Safari.</p>
+    <p class="install-guide" data-guide="desktop-unsupported" hidden>Firefox desktop does not install manifest-based PWAs. Use a bookmark or open this site in Chrome, Edge or Safari on macOS.</p>
+  </dialog>
 
   <footer class="site-footer">
     <div class="container footer-inner">
       <span>© <span id="year"></span> Rodrigo de Oliveira</span>
       <a href="/notificacoes/" hreflang="pt-BR">Notifications for articles in Brazilian Portuguese</a>
       <a href="/en/offline-library/">Offline library</a>
-      <a href="#install-help">Installation help</a>
+      <button id="install-help" class="install-help-trigger" type="button" hidden>How to install</button>
+      <noscript><details class="install-help-fallback"><summary>How to install</summary>
+        <p>Choose your device for instructions. Installation depends on the browser and operating system version.</p>
+        <details><summary>iPhone or iPad</summary><p>In Safari, open Share → Add to Home Screen. In other browsers, look for that action in the Share menu; if absent, use Safari.</p></details>
+        <details><summary>Android</summary><p>In Chrome, look for Install app in the menu. In other browsers, Add to Home screen may create only a shortcut.</p></details>
+        <details><summary>Windows or macOS · Chrome or Edge</summary><p>Look for Install app in the menu or address bar.</p></details>
+        <details><summary>macOS · Safari</summary><p>In Safari 17 or later, use File → Add to Dock.</p></details>
+        <details><summary>Windows or macOS · Firefox</summary><p>Firefox desktop does not install manifest-based PWAs. Use a bookmark or another supported browser.</p></details>
+      </details></noscript>
       <span>Software Architect · São Paulo, Brazil</span>
     </div>
   </footer>

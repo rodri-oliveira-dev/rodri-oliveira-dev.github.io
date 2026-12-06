@@ -281,7 +281,6 @@
             <li><strong>Novo Nordisk</strong><p>Desarrollé y mantuve sistemas de apoyo a la gestión, ampliando mi experiencia en distintos contextos empresariales.</p></li>
           </ul>
         </section>
-        <p class="section-action"><a class="text-link" href="#contributions">Ver contribuciones de código abierto →</a></p>
       </div>
     </section>
 
@@ -357,52 +356,50 @@
         </div>
       </div>
     </section>
-    <section class="section install-help" id="install-help" aria-labelledby="install-help-title">
-      <div class="container">
-        <h2 id="install-help-title">Usar como aplicación</h2>
-        <p>La instalación facilita volver al portafolio y puede abrirlo en una ventana propia. La biblioteca sin conexión incluye páginas preparadas y estudios de caso que guardes; el navegador puede borrar esos datos. Los avisos de artículos nuevos en portugués de Brasil son opcionales y requieren un consentimiento aparte.</p>
-        <details><summary>iPhone y iPad — Safari</summary><p>En Safari, abre Compartir, elige Añadir a la pantalla de inicio y, si aparece, activa Abrir como app. Confirma con Añadir. Otros navegadores pueden crear solo un acceso directo.</p></details>
-        <details><summary>Android — Chrome o Edge</summary><p>Abre el menú del navegador y busca Instalar aplicación. Si solo aparece Añadir a la pantalla de inicio, es posible que se cree un acceso directo. La opción depende del navegador y del dispositivo.</p></details>
-        <details><summary>Windows y macOS</summary><p>En Chrome o Edge, busca la opción de instalación en el menú. En Safari para macOS Sonoma o posterior, usa Compartir → Añadir al Dock. Firefox y otros navegadores pueden ofrecer solo accesos directos o marcadores.</p></details>
-      </div>
-    </section>
   </main>
 
-  <aside class="home-screen-install" id="home-screen-install" aria-labelledby="home-screen-install-title" hidden>
+  <dialog class="home-screen-install" id="home-screen-install" aria-labelledby="home-screen-install-title">
     <div class="home-screen-install-header">
-      <img class="home-screen-install-icon" src="/assets/brand/android-icon-192x192.png" width="48" height="48" alt="">
-      <div class="home-screen-install-heading">
-        <p class="home-screen-install-eyebrow">Acceso rápido</p>
-        <h2 id="home-screen-install-title">Añadir a la pantalla de inicio</h2>
-      </div>
-      <button class="home-screen-install-dismiss" type="button" aria-label="Cerrar sugerencia de instalación">×</button>
+      <h2 id="home-screen-install-title">Instalar aplicación</h2>
+      <button class="home-screen-install-dismiss" type="button" aria-label="Cerrar instrucciones de instalación">×</button>
     </div>
-    <p class="home-screen-install-description">Acceso rápido al portafolio y al contenido sin conexión que guardes. <a href="#install-help">Consulta cómo instalarlo</a>.</p>
+    <p class="home-screen-install-description">Instala la aplicación para volver al portafolio fácilmente. La biblioteca sin conexión incluye páginas preparadas y estudios de caso que guardes; el navegador puede borrar esos datos. <a href="/es/biblioteca-offline/">Abrir biblioteca sin conexión</a>.</p>
     <button class="home-screen-install-native" type="button" hidden>Instalar aplicación</button>
-    <button class="home-screen-install-toggle" type="button" aria-controls="home-screen-install-steps" aria-expanded="false" data-open-label="Cómo añadirlo" data-close-label="Ocultar instrucciones">Cómo añadirlo</button>
-    <ol class="home-screen-install-steps" id="home-screen-install-steps" hidden>
-      <li>Abre el menú del navegador y toca <strong>Compartir</strong>.</li>
-      <li>Si es necesario, toca <strong>Ver más</strong> para encontrar otras opciones.</li>
-      <li>Selecciona <strong>Añadir a la pantalla de inicio</strong> y confirma.</li>
-      <li>Si esta opción no está disponible en tu navegador o aplicación, abre el sitio en <strong>Safari</strong> y sigue los mismos pasos.</li>
-    </ol>
-    <ol class="home-screen-install-steps" id="home-screen-install-android-steps" hidden>
-      <li>Abre el menú del navegador.</li>
-      <li>Busca <strong>Instalar aplicación</strong> o <strong>Añadir a la pantalla de inicio</strong> y confirma.</li>
-      <li>Si la opción no aparece, abre el sitio en <strong>Chrome</strong> y vuelve a revisar el menú.</li>
-    </ol>
-    <ol class="home-screen-install-steps" id="home-screen-install-desktop-steps" hidden>
-      <li>En Chrome o Edge, busca la opción de instalación en el menú.</li>
-      <li>Si no aparece, consulta la ayuda de instalación al final de esta página.</li>
-    </ol>
-  </aside>
+    <label for="install-environment">Elige tu dispositivo y navegador si la detección es incorrecta</label>
+    <select id="install-environment">
+      <option value="auto">Detectar automáticamente</option>
+      <option value="ios-safari">iPhone/iPad · Safari</option>
+      <option value="ios-other">iPhone/iPad · Chrome, Edge o Firefox</option>
+      <option value="android-chrome">Android · Chrome</option>
+      <option value="android-other">Android · Edge, Firefox u otro navegador</option>
+      <option value="desktop-chromium">Windows/macOS · Chrome o Edge</option>
+      <option value="mac-safari">macOS · Safari</option>
+      <option value="desktop-unsupported">Windows/macOS · Firefox</option>
+    </select>
+    <p class="install-guide" data-guide="unknown" hidden>Elige tu dispositivo y navegador para ver instrucciones pertinentes.</p>
+    <p class="install-guide" data-guide="ios-safari" hidden>En Safari, abre Compartir, elige Añadir a la pantalla de inicio y confirma. Si aparece, activa Abrir como app.</p>
+    <p class="install-guide" data-guide="ios-other" hidden>Abre Compartir y busca Añadir a la pantalla de inicio. Depende de la versión de iOS/iPadOS. Si no aparece, abre el sitio en Safari.</p>
+    <p class="install-guide" data-guide="android-chrome" hidden>En el menú de Chrome, elige Instalar aplicación si aparece. Añadir a la pantalla de inicio puede crear solo un acceso directo en algunos dispositivos.</p>
+    <p class="install-guide" data-guide="android-other" hidden>Busca Añadir a la pantalla de inicio en el menú. Puede crear un acceso directo que se abre en el navegador. Para instalar como aplicación, abre el sitio en Chrome.</p>
+    <p class="install-guide" data-guide="desktop-chromium" hidden>Busca Instalar aplicación en el menú o la barra de direcciones. Si no aparece, puedes seguir usando el sitio en el navegador.</p>
+    <p class="install-guide" data-guide="mac-safari" hidden>En Safari 17 o posterior, usa Archivo → Añadir al Dock. En versiones anteriores, sigue en el navegador o actualiza Safari.</p>
+    <p class="install-guide" data-guide="desktop-unsupported" hidden>Firefox de escritorio no instala PWA mediante el manifiesto. Usa un marcador o abre este sitio en Chrome, Edge o Safari en macOS.</p>
+  </dialog>
 
   <footer class="site-footer">
     <div class="container footer-inner">
       <span>© <span id="year"></span> Rodrigo de Oliveira</span>
       <a href="/notificacoes/" hreflang="pt-BR">Notificaciones de artículos en portugués brasileño</a>
       <a href="/es/biblioteca-offline/">Biblioteca sin conexión</a>
-      <a href="#install-help">Ayuda de instalación</a>
+      <button id="install-help" class="install-help-trigger" type="button" hidden>Cómo instalar</button>
+      <noscript><details class="install-help-fallback"><summary>Cómo instalar</summary>
+        <p>Elige tu dispositivo para ver las instrucciones. La instalación depende del navegador y de la versión del sistema.</p>
+        <details><summary>iPhone o iPad</summary><p>En Safari, abre Compartir → Agregar a inicio. En otros navegadores, busca esa acción en Compartir; si no aparece, usa Safari.</p></details>
+        <details><summary>Android</summary><p>En Chrome, busca Instalar aplicación en el menú. En otros navegadores, Agregar a inicio puede crear solo un acceso directo.</p></details>
+        <details><summary>Windows o macOS · Chrome o Edge</summary><p>Busca Instalar aplicación en el menú o en la barra de direcciones.</p></details>
+        <details><summary>macOS · Safari</summary><p>En Safari 17 o posterior, usa Archivo → Agregar al Dock.</p></details>
+        <details><summary>Windows o macOS · Firefox</summary><p>Firefox de escritorio no instala PWA mediante el manifiesto. Usa un marcador u otro navegador compatible.</p></details>
+      </details></noscript>
       <span>Arquitecto de Software · São Paulo, Brasil</span>
     </div>
   </footer>

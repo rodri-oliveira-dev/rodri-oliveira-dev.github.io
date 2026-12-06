@@ -8,19 +8,6 @@ const POLICY = JSON.parse(fs.readFileSync(path.join(ROOT, ".github/security-edge
 const { expression, rules } = require("./print-security-edge-rules.cjs");
 const HTML_ROOTS = ["index.html", "offline.html", "pt-br/index.html", "biblioteca-offline/index.html", "en/offline-library/index.html", "es/biblioteca-offline/index.html"];
 const META = /<meta http-equiv="Content-Security-Policy" content="([^"]+)"/;
-const RESUME_ADDITIONS = {
-  "default-src": "'self'",
-  "base-uri": "'none'",
-  "object-src": "'none'",
-  "script-src": "'self'",
-  "style-src": "'self'",
-  "img-src": "'self'",
-  "font-src": "'none'",
-  "connect-src": "'none'",
-  "frame-src": "'none'",
-  "media-src": "'none'",
-  "form-action": "'none'"
-};
 
 function directives(value) {
   const parsed = new Map();
@@ -111,7 +98,7 @@ function validate(policy) {
       assert.ok(meta, `Missing meta CSP: ${route}`);
       const metaDirectives = directives(meta);
       assert.ok(!metaDirectives.has("frame-ancestors"), `meta cannot set frame-ancestors: ${route}`);
-      const allowedAdditions = { "frame-ancestors": "'none'", ...(className === "resume" ? RESUME_ADDITIONS : {}) };
+      const allowedAdditions = { "frame-ancestors": "'none'" };
       for (const [name, value] of metaDirectives) {
         assert.equal(candidate.get(name), value, `candidate must preserve meta ${name}: ${route}`);
       }
@@ -120,6 +107,14 @@ function validate(policy) {
       }
       for (const [name, value] of Object.entries(allowedAdditions)) {
         assert.equal(candidate.get(name), value, `missing approved CSP directive ${name}: ${route}`);
+      }
+      if (className === "resume") {
+        assert.equal(metaDirectives.get("script-src"), "'self'");
+        assert.equal(metaDirectives.get("style-src"), "'self'");
+        assert.equal(metaDirectives.get("connect-src"), "'none'");
+        assert.ok(!/\s(?:style|on[a-z]+)\s*=/i.test(html), `inline style or event handler: ${route}`);
+        assert.ok(!/<script(?![^>]*type="application\/ld\+json")[^>]*>(?!\s*<\/script>)/i.test(html),
+          `executable inline script: ${route}`);
       }
     }
   }
