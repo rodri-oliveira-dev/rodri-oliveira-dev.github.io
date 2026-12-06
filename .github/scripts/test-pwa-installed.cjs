@@ -141,6 +141,14 @@ const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
         assert.equal(await page.locator(".installed-nav").isVisible(), visible, `${width}x${height} contextual visibility`);
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true, `${width} no horizontal overflow`);
       }
+      await page.setViewportSize({ width: 800, height: 900 });
+      await page.locator(".mobile-nav-toggle").click();
+      await page.locator(".installed-more-resume").waitFor({ state: "visible" });
+      assert.equal(await page.locator(".installed-more-resume").isVisible(), true,
+        "resume remains in More when the installed bottom bar is hidden");
+      assert.equal(await page.locator(".installed-more-offline").isVisible(), true,
+        "offline remains in More at tablet width");
+      await page.keyboard.press("Escape");
       await page.setViewportSize({ width: 390, height: 844 });
       await page.goto(origin + "/en/");
       await page.evaluate(() => {
@@ -217,6 +225,18 @@ const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
       await normal.close();
 
       if (engineName === "chromium") {
+        const noScriptContext = await browser.newContext({ javaScriptEnabled: false, viewport: { width: 390, height: 844 } });
+        const noScriptPage = await noScriptContext.newPage();
+        await noScriptPage.goto(origin + "/");
+        assert.equal(await noScriptPage.locator("#install-help").isVisible(), false);
+        await noScriptPage.locator(".install-help-fallback > summary").click();
+        await noScriptPage.locator(".install-help-fallback details").first().locator("summary").click();
+        assert.equal(await noScriptPage.locator(".install-help-fallback details").first().locator("p").isVisible(), true,
+          "installation instructions remain available by manual platform choice without JavaScript");
+        await noScriptPage.setViewportSize({ width: 320, height: 700 });
+        assert.equal(await noScriptPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true,
+          "manual installation help fits a narrow screen without JavaScript");
+        await noScriptContext.close();
         const offlineContext = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: "allow" });
         await offlineContext.addInitScript(() => Object.defineProperty(navigator, "standalone", { value: true, configurable: true }));
         const offlinePage = await offlineContext.newPage();

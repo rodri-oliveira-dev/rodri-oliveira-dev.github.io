@@ -391,7 +391,15 @@
       <span>© <span id="year"></span> Rodrigo de Oliveira</span>
       <a href="/notificacoes/" hreflang="pt-BR">Notificaciones de artículos en portugués brasileño</a>
       <a href="/es/biblioteca-offline/">Biblioteca sin conexión</a>
-      <button id="install-help" class="install-help-trigger" type="button">Cómo instalar</button>
+      <button id="install-help" class="install-help-trigger" type="button" hidden>Cómo instalar</button>
+      <noscript><details class="install-help-fallback"><summary>Cómo instalar</summary>
+        <p>Elige tu dispositivo para ver las instrucciones. La instalación depende del navegador y de la versión del sistema.</p>
+        <details><summary>iPhone o iPad</summary><p>En Safari, abre Compartir → Agregar a inicio. En otros navegadores, busca esa acción en Compartir; si no aparece, usa Safari.</p></details>
+        <details><summary>Android</summary><p>En Chrome, busca Instalar aplicación en el menú. En otros navegadores, Agregar a inicio puede crear solo un acceso directo.</p></details>
+        <details><summary>Windows o macOS · Chrome o Edge</summary><p>Busca Instalar aplicación en el menú o en la barra de direcciones.</p></details>
+        <details><summary>macOS · Safari</summary><p>En Safari 17 o posterior, usa Archivo → Agregar al Dock.</p></details>
+        <details><summary>Windows o macOS · Firefox</summary><p>Firefox de escritorio no instala PWA mediante el manifiesto. Usa un marcador u otro navegador compatible.</p></details>
+      </details></noscript>
       <span>Arquitecto de Software · São Paulo, Brasil</span>
     </div>
   </footer>

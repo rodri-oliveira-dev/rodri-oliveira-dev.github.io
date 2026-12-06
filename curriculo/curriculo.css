@@ -110,7 +110,7 @@ a:focus-visible {
   max-width: 1080px;
   margin: 0 auto;
   min-height: 64px;
-  padding: 12px 28px;
+  padding: 12px max(28px, env(safe-area-inset-right)) 12px max(28px, env(safe-area-inset-left));
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -467,7 +467,7 @@ h2 {
 
 @media (max-width: 580px) {
   body { font-size: 14px; }
-  .topbar-inner { padding: 10px 20px; flex-direction: column; align-items: flex-start; gap: 7px; }
+  .topbar-inner { padding-block: 10px; flex-direction: column; align-items: flex-start; gap: 7px; }
   .topbar-label { font-size: 12px; }
   .topbar-actions { width: 100%; justify-content: flex-start; gap: 6px 12px; }
   .language-nav { order: 3; }

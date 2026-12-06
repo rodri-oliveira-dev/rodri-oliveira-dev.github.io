@@ -35,6 +35,8 @@ Mantidos de propósito: o idioma PT-BR nos CTAs EN/ES, rótulos acessíveis e p�
 
 O acionador fica no rodapé da homepage localizada. Links de ajuda de outras rotas apontam para ele. O modal nunca abre no carregamento e o prompt nativo só é acionado por clique. `display-mode: standalone`, `navigator.standalone` e `appinstalled` ocultam a oferta quando identificáveis; não existe detecção universal de instalação. O navegador detectado seleciona o guia, enquanto uma lista manual corrige User-Agent ambíguo. iPadOS com `MacIntel` e múltiplos pontos de toque é tratado como iPad. Browser não reconhecido recebe seleção manual. O evento `beforeinstallprompt` é detido somente quando elegível, armazenado para uso único e não é usado como teste de possibilidade de instalação.
 
+Após a revisão do CodeRabbit, o acionador passou a iniciar oculto até o script estar pronto. Sem JavaScript, um `<noscript>` no rodapé oferece instruções em `<details>` separados por ambiente, abertos somente pelo visitante. O menu Mais conserva Currículo entre 701 e 900 px ou quando a barra inferior está oculta; Offline continua disponível em Mais. O padding lateral da barra superior do currículo considera os recortes de tela nas três traduções.
+
 | Ambiente reconhecido | Orientação exibida |
 | --- | --- |
 | iPhone/iPad Safari | Compartilhar → Adicionar à Tela de Início; Abrir como app se oferecido |
@@ -52,6 +54,7 @@ Referências oficiais consultadas em 06/12/2026: [Modern Web Guidance — Dialog
 
 - Contratos estáticos: `test-site-i18n.cjs` verifica ordem em todo HTML que contém seletor, destino equivalente, guias localizados, manifesto e ausência do CTA redundante. `test-services.cjs` valida as páginas de serviços. SEO, WebMCP, revisão do shell, integridade de diff e testes PWA existentes são gates desta entrega.
 - Emulação de Chromium, Firefox e WebKit em `test-pwa-installed.cjs`: barra e estados PT/EN/ES, Mais, currículo, offline, foco, rotação e larguras representativas; diálogo voluntário, fechamento por Escape, seleção manual e evento nativo sintético. Isto não comprova instalação de SO ou uso em aparelhos físicos.
+- A revisão acrescentou regressão emulada para o Currículo em Mais a 800 px e instruções utilizáveis sem JavaScript em Chromium. O recorte lateral do currículo foi tratado em CSS; sua aparência em aparelho com notch permanece parte da homologação física.
 - O teste responsivo Puppeteer da CI cobre 320, 360, 390, 768, 1024 e 1440 px. Localmente, sua execução depende de `puppeteer`, não disponível neste checkout; cobertura equivalente de barra e modal foi acrescentada em Playwright. A homologação física em iPhone/iPad, Android, Windows e Safari macOS permanece para o mantenedor.
 - A baseline de `sitemap.xml` já registrava `2026-12-06` nas URLs indexáveis. O sincronizador foi executado com o diff detectável; como a granularidade de `<lastmod>` é diária, não há alteração textual do sitemap nesta mesma data. O ponto foi investigado, sem falsificar atualização inexistente.
 

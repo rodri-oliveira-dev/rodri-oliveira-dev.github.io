@@ -66,5 +66,8 @@
   cursor: pointer;
 }
 .install-help-trigger:hover { color: var(--accent); }
+.install-help-fallback { flex-basis: 100%; max-width: 52rem; }
+.install-help-fallback summary { cursor: pointer; text-decoration: underline; }
+.install-help-fallback details { margin: 8px 0; }
 .home-screen-install :focus-visible,
 .install-help-trigger:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }

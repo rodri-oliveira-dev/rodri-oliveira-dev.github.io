@@ -390,7 +390,15 @@
       <span>© <span id="year"></span> Rodrigo de Oliveira</span>
       <a href="/notificacoes/" hreflang="pt-BR">Notifications for articles in Brazilian Portuguese</a>
       <a href="/en/offline-library/">Offline library</a>
-      <button id="install-help" class="install-help-trigger" type="button">How to install</button>
+      <button id="install-help" class="install-help-trigger" type="button" hidden>How to install</button>
+      <noscript><details class="install-help-fallback"><summary>How to install</summary>
+        <p>Choose your device for instructions. Installation depends on the browser and operating system version.</p>
+        <details><summary>iPhone or iPad</summary><p>In Safari, open Share → Add to Home Screen. In other browsers, look for that action in the Share menu; if absent, use Safari.</p></details>
+        <details><summary>Android</summary><p>In Chrome, look for Install app in the menu. In other browsers, Add to Home screen may create only a shortcut.</p></details>
+        <details><summary>Windows or macOS · Chrome or Edge</summary><p>Look for Install app in the menu or address bar.</p></details>
+        <details><summary>macOS · Safari</summary><p>In Safari 17 or later, use File → Add to Dock.</p></details>
+        <details><summary>Windows or macOS · Firefox</summary><p>Firefox desktop does not install manifest-based PWAs. Use a bookmark or another supported browser.</p></details>
+      </details></noscript>
       <span>Software Architect · São Paulo, Brazil</span>
     </div>
   </footer>

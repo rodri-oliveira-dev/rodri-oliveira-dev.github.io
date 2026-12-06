@@ -63,6 +63,8 @@ html {
   .pwa-standalone .mobile-nav-panel {
     max-height: max(0px, calc(100dvh - var(--site-header-height, 65px) - 72px - env(safe-area-inset-bottom)));
   }
+
+  .pwa-standalone:not(.pwa-keyboard-open) .mobile-nav-panel .installed-more-resume { display: none; }
 }
 
 @media print {
@@ -183,7 +185,6 @@ html {
 
   .mobile-nav-panel .installed-more-offline { display: none; }
 
-  .pwa-standalone .mobile-nav-panel .installed-more-resume { display: none; }
   .pwa-standalone .mobile-nav-panel .installed-more-offline { display: flex; }
 
   .mobile-nav-panel .nav-notifications {

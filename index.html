@@ -391,7 +391,15 @@
       <span>© <span id="year"></span> Rodrigo de Oliveira</span>
       <a href="/notificacoes/">Notificações de artigos</a>
       <a href="/biblioteca-offline/">Biblioteca offline</a>
-      <button id="install-help" class="install-help-trigger" type="button">Como instalar</button>
+      <button id="install-help" class="install-help-trigger" type="button" hidden>Como instalar</button>
+      <noscript><details class="install-help-fallback"><summary>Como instalar</summary>
+        <p>Escolha seu dispositivo para ver as instruções. A instalação depende do navegador e da versão do sistema.</p>
+        <details><summary>iPhone ou iPad</summary><p>No Safari, abra Compartilhar → Adicionar à Tela de Início. Em outros navegadores, procure essa ação no menu Compartilhar; se não aparecer, use o Safari.</p></details>
+        <details><summary>Android</summary><p>No Chrome, procure Instalar aplicativo no menu. Em outros navegadores, Adicionar à tela inicial pode criar apenas um atalho.</p></details>
+        <details><summary>Windows ou macOS · Chrome ou Edge</summary><p>Procure Instalar aplicativo no menu ou na barra de endereço.</p></details>
+        <details><summary>macOS · Safari</summary><p>No Safari 17 ou posterior, use Arquivo → Adicionar ao Dock.</p></details>
+        <details><summary>Windows ou macOS · Firefox</summary><p>O Firefox desktop não instala PWA pelo manifesto. Use um favorito ou outro navegador compatível.</p></details>
+      </details></noscript>
       <a href="/privacidade-web-push/">Privacidade das notificações</a>
       <span>Arquiteto de Software · São Paulo, Brasil</span>
     </div>

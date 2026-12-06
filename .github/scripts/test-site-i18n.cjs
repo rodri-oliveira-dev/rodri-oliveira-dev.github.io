@@ -433,7 +433,8 @@ for (const variant of variants) {
   assert.ok(page.includes('name="apple-mobile-web-app-title" content="Rodrigo"'));
   assert.ok(page.includes('sizes="192x192" href="/assets/brand/android-icon-192x192.png"'));
   assert.match(page, /<dialog class="home-screen-install"[^>]*aria-labelledby="home-screen-install-title">/);
-  assert.match(page, /<button id="install-help" class="install-help-trigger"/);
+  assert.match(page, /<button id="install-help" class="install-help-trigger" type="button" hidden>/);
+  assert.match(page, /<noscript><details class="install-help-fallback"><summary>/);
   assert.ok(!page.includes('<section class="section install-help"'));
   assert.ok(!page.includes('href="#contributions"'));
   for (const guide of expectedGuides)
