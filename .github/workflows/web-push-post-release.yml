@@ -169,6 +169,10 @@ jobs:
             --mode enqueue \
             --output "$RUNNER_TEMP/revalidated-evidence.json" \
             --summary "$RUNNER_TEMP/revalidated-summary.md"
+      - name: Configure orchestration origin from published revision
+        run: |
+          python3 .authorization-source/.github/scripts/web_push_origins.py \
+            --published-root "$GITHUB_WORKSPACE" --github-env "$GITHUB_ENV"
       - uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
         with:
           client-id: ${{ vars.AZURE_WEB_PUSH_COORDINATOR_CLIENT_ID }}
@@ -329,6 +333,10 @@ jobs:
             --repo "$GITHUB_REPOSITORY" --expected-sha "$REVISION" --mode enqueue \
             --root "$GITHUB_WORKSPACE" --output "$RUNNER_TEMP/complete-evidence.json" \
             --summary "$RUNNER_TEMP/complete-evidence.md"
+      - name: Configure orchestration origin from published revision
+        run: |
+          python3 .authorization-source/.github/scripts/web_push_origins.py \
+            --published-root "$GITHUB_WORKSPACE" --github-env "$GITHUB_ENV"
       - uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
         with:
           client-id: ${{ vars.AZURE_WEB_PUSH_COORDINATOR_CLIENT_ID }}

@@ -26,6 +26,22 @@ class ReleaseWorkflowAuthorizationTests(unittest.TestCase):
         orchestration = (ROOT / "backend/notifications-functions/src/Notifications.Orchestration/Program.cs").read_text(encoding="utf-8")
         self.assertIn("new DefaultAzureCredential()", orchestration)
 
+    def test_orchestration_origin_is_configured_before_coordinator_login(self):
+        blocks = jobs(read("web-push-post-release.yml"))
+        command = 'python3 .authorization-source/.github/scripts/web_push_origins.py'
+        for job in ("prepare", "complete"):
+            with self.subTest(job=job):
+                block = blocks[job]
+                self.assertIn("ref: ${{ inputs.revision }}", block)
+                self.assertIn("ref: ${{ github.sha }}", block)
+                self.assertIn(command, block)
+                self.assertIn('--published-root "$GITHUB_WORKSPACE" --github-env "$GITHUB_ENV"', block)
+                self.assertLess(block.index("release-authorization.py verify"), block.index(command))
+                self.assertLess(block.index(command), block.index("uses: azure/login"))
+                self.assertLess(block.index(command), block.index("dotnet run"))
+        for job in ("evidence", "real_processing_gate", "enqueue"):
+            self.assertNotIn(command, blocks[job])
+
     def test_management_plane_logins_keep_subscription_context(self):
         self.assertGreaterEqual(read("deploy-pages.yml").count("subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}"), 2)
         self.assertEqual(read("terraform-diagnostics-reusable.yml").count("subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}"), 2)
