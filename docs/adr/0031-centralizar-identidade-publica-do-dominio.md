@@ -34,3 +34,7 @@ Esta ADR permanece Proposed até aprovação humana explícita. A integração d
 ## Revisão da consolidação operacional — 04/12/2026
 
 O domínio novo já está operacional no Pages. A identidade pública versionada em `.github/site-domain.json` passou a `https://rodrioliveira.com`; `legacyOrigin` e `hostingOrigin` identificam redirecionamento e hospedagem. A configuração efetiva do backend ainda tem origem principal legada e CORS dual. O alvo operacional é `SITE_PUBLIC_ORIGIN=https://rodrioliveira.com` e `SITE_ADDITIONAL_ORIGINS=[]`, sujeito a Plan protegido, homologação e aprovação humana. A fonte de identidade do build não substitui essas variables de segurança do runtime. Esta revisão preserva o status Proposed e o histórico preparatório acima.
+
+## Disposição operacional — 06/12/2026
+
+A migração foi concluída e a #202 encerrada. O mantenedor autorizou o encerramento do acompanhamento de indexação e mudança de endereço no Search Console como pendência da #311. O acompanhamento rotineiro de SEO permanece, sem afirmar indexação integral nem conclusão do processamento pelo Google sem evidência direta. A decisão não modifica os contratos de identidade e CORS nem equivale à aprovação arquitetural desta ADR, que permanece Proposed.

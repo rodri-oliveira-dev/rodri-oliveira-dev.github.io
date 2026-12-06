@@ -46,3 +46,7 @@ A implementação alterou o código executável do worker e a política de shell
 
 
 As evidências técnicas, os aceites humanos e suas limitações estão consolidados em [docs/pwa-offline-271-validation.md](../pwa-offline-271-validation.md). A validação não promete persistência permanente nem cobertura de cenários sem evidência direta.
+
+## Disposição operacional pós-cutover — 06/12/2026
+
+O mantenedor autorizou expressamente o encerramento do item de acompanhamento da atualização do Service Worker entre releases na #311. A decisão encerra a pendência operacional; não constitui nova evidência de teste físico nem altera os controles de integridade, ativação assistida, cache, rollback ou gates de publicação desta ADR.

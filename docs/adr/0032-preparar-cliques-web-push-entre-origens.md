@@ -32,3 +32,7 @@ O plano de publicação preparatória do worker legado, a matriz manual iOS/Andr
 ## Revisão da consolidação operacional — 04/12/2026
 
 Com o novo domínio operacional, o produtor passa a derivar a URL de novas campanhas da origem primária validada do backend. Enquanto a configuração efetiva mantiver o legado como primário, envios reais continuam com destino legado; a inversão para o canônico exige homologação e release aprovada. IDs, deduplicação e campanhas persistidas não mudam. O teste manual usa o canônico como padrão e preserva o legado apenas como destino explícito de compatibilidade. O proprietário aceitou privadamente o risco de perda de compatibilidade para inscrições sob seu controle. Como o documento persistido não contém origem, o runbook exige verificação privada da ausência de terceiros antes da retirada antecipada. O status permanece Proposed.
+
+## Disposição operacional — 06/12/2026
+
+A release 47592340195 registrou falha na preparação pós-release do Web Push; o PR #319 integrou a correção para a origem canônica e documentou a reconciliação idempotente sem redeploy. O mantenedor autorizou expressamente o encerramento do item de homologação Web Push e recuperação pós-release como pendência da #311. Não se declara nova execução bem-sucedida de reconciliação ou envio real sem evidência, nem transferência de inscrições legadas. Permanecem os controles de idempotência, consentimento, origem, rollback e autorização operacional. Esta disposição não altera o status Proposed desta ADR.
