@@ -323,8 +323,8 @@ const assertMobileLinkNavigation = async (page, url, profileName) => {
           "Privacy notice intentionally has no language switcher");
         assert.deepEqual(
           await page.$$eval(".mobile-nav-panel a", (links) => links.map((link) => link.textContent.trim())),
-          ["Notificações", "Contato"],
-          "Privacy notice exposes its header links in the mobile menu",
+          ["Notificações", "Contato", "Offline"],
+          "Privacy notice exposes its header links and offline library in the mobile menu",
         );
         await page.focus(".mobile-nav-toggle");
         await page.keyboard.press("Enter");
@@ -351,8 +351,8 @@ const assertMobileLinkNavigation = async (page, url, profileName) => {
           "Notifications page intentionally has no language switcher");
         assert.deepEqual(
           await page.$$eval(".mobile-nav-panel a", (links) => links.map((link) => link.textContent.trim())),
-          ["Artigos", "Contato", "Notificações"],
-          "Notifications page exposes its header links in the mobile menu",
+          ["Artigos", "Contato", "Notificações", "Offline"],
+          "Notifications page exposes its header links and offline library in the mobile menu",
         );
         await page.focus(".mobile-nav-toggle");
         await page.keyboard.press("Enter");
