@@ -425,7 +425,7 @@ for (const shortcut of homeScreenManifest.shortcuts) {
   assert.equal(bytes.readUInt32BE(20), 192);
 }
 const expectedGuides = ["unknown", "ios-safari", "ios-other", "android-chrome",
-  "android-other", "desktop-chromium", "mac-safari", "desktop-firefox"];
+  "android-other", "desktop-chromium", "mac-safari", "desktop-unsupported"];
 for (const variant of variants) {
   const page = read(homePath(variant));
   assert.equal((page.match(/<meta name="mobile-web-app-capable" content="yes">/g) || []).length, 1);
@@ -450,7 +450,7 @@ const installationCases = [
   [{ userAgent: "Mozilla/5.0 (Linux; Android 14) Gecko/120 Firefox/120" }, "android", "firefox", "android-other"],
   [{ userAgent: "Mozilla/5.0 (Windows NT 10.0) AppleWebKit/537 Chrome/120 Safari/537 Edg/120" }, "windows", "edge", "desktop-chromium"],
   [{ userAgent: "Mozilla/5.0 (Macintosh) AppleWebKit/605.1 Safari/605.1" }, "macos", "safari", "mac-safari"],
-  [{ userAgent: "Mozilla/5.0 (Windows NT 10.0) Gecko/20100101 Firefox/120" }, "windows", "firefox", "desktop-firefox"],
+  [{ userAgent: "Mozilla/5.0 (Windows NT 10.0) Gecko/20100101 Firefox/120" }, "windows", "firefox", "desktop-unsupported"],
   [{ userAgent: "" }, "unknown", "other", "unknown"],
 ];
 for (const [navigator, device, browser, guide] of installationCases) {

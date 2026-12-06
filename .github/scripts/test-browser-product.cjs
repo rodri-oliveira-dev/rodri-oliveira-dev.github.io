@@ -147,6 +147,149 @@ test("mobile navigation initializes with and without a language switcher", () =>
     }
   }
 });
+function installationDialog({ navigator = { userAgent: "" }, standalone = false } = {}) {
+  const events = {}, mediaEvents = {};
+  const document = { activeElement: null, getElementById(id) { return id === "home-screen-install" ? dialog : trigger; } };
+  const node = () => ({ hidden: false, attrs: {}, events: {},
+    addEventListener(name, callback) { this.events[name] = callback; },
+    setAttribute(name, value) { this.attrs[name] = value; },
+    removeAttribute(name) { delete this.attrs[name]; },
+    focus() { document.activeElement = this; },
+  });
+  const trigger = node(), close = node(), native = node(), environment = node();
+  environment.value = "auto";
+  const keys = ["unknown", "ios-safari", "ios-other", "android-chrome", "android-other",
+    "desktop-chromium", "mac-safari", "desktop-unsupported"];
+  const guides = keys.map((key) => ({ dataset: { guide: key }, hidden: true }));
+  const dialog = { open: false, events: {},
+    querySelector(selector) { return selector === ".home-screen-install-dismiss" ? close
+      : selector === ".home-screen-install-native" ? native : environment; },
+    querySelectorAll() { return guides; },
+    addEventListener(name, callback) { this.events[name] = callback; },
+    showModal() { this.open = true; },
+    close() { this.open = false; this.events.close(); },
+  };
+  const media = { matches: standalone, addEventListener(name, callback) { mediaEvents[name] = callback; } };
+  const window = { navigator, matchMedia() { return media; },
+    addEventListener(name, callback) { events[name] = callback; } };
+  execute("home-screen-install.js", { document, window });
+  return { document, dialog, trigger, close, native, environment, guides, events, media, mediaEvents };
+}
+test("installation dialog is voluntary, contextual, dismissible, and supports manual selection", () => {
+  const app = installationDialog({ navigator: { userAgent: "Mozilla/5.0 (iPhone) AppleWebKit/605.1 Safari/604.1" } });
+  assert.equal(app.dialog.open, false);
+  assert.equal(app.guides.find((guide) => !guide.hidden).dataset.guide, "ios-safari");
+  app.trigger.events.click();
+  assert.equal(app.dialog.open, true);
+  assert.equal(app.document.activeElement, app.close);
+  app.environment.value = "android-other";
+  app.environment.events.change();
+  assert.equal(app.guides.find((guide) => !guide.hidden).dataset.guide, "android-other");
+  app.close.events.click();
+  assert.equal(app.dialog.open, false);
+  assert.equal(app.document.activeElement, app.trigger);
+  const unknown = installationDialog();
+  assert.equal(unknown.guides.find((guide) => !guide.hidden).dataset.guide, "unknown");
+  unknown.trigger.events.click();
+  unknown.dialog.close();
+  assert.equal(unknown.document.activeElement, unknown.trigger);
+});
+test("native installation uses one visitor gesture and hides offers after installation", async () => {
+  const app = installationDialog({ navigator: { userAgent: "Mozilla/5.0 (Windows NT 10.0) Chrome/120 Safari/537" } });
+  let prompted = 0, prevented = 0;
+  const event = { preventDefault() { prevented++; }, prompt() { prompted++; return Promise.resolve(); },
+    userChoice: Promise.resolve({ outcome: "dismissed" }) };
+  app.events.beforeinstallprompt(event);
+  assert.equal(prevented, 1);
+  assert.equal(app.native.hidden, false);
+  app.trigger.events.click();
+  await app.native.events.click();
+  assert.equal(prompted, 1);
+  assert.equal(app.native.hidden, true);
+  await app.native.events.click();
+  assert.equal(prompted, 1);
+  app.events.appinstalled();
+  assert.equal(app.trigger.hidden, true);
+  assert.equal(app.dialog.open, false);
+  app.events.pageshow();
+  const installed = installationDialog({ standalone: true });
+  assert.equal(installed.trigger.hidden, true);
+  installed.trigger.events.click();
+  assert.equal(installed.dialog.open, false);
+  installed.events.beforeinstallprompt(event);
+  assert.equal(installed.native.hidden, true);
+  installed.media.matches = false;
+  installed.mediaEvents.change();
+  assert.equal(installed.trigger.hidden, false);
+});
+test("failed native installation leaves manual guidance and restores focus", async () => {
+  const app = installationDialog();
+  app.events.beforeinstallprompt({ preventDefault() {}, prompt() { return Promise.reject(Error("blocked")); },
+    userChoice: Promise.resolve() });
+  app.trigger.events.click();
+  app.native.focus();
+  await app.native.events.click();
+  assert.equal(app.native.hidden, true);
+  assert.equal(app.document.activeElement, app.environment);
+  assert.equal(app.native.attrs["aria-disabled"], undefined);
+});
+function resumeInstalledNavigation(pathname, language = "pt-BR") {
+  const events = {}, documentEvents = {}, bodyChildren = [];
+  const makeNode = (tagName) => {
+    const classes = new Set();
+    const node = { tagName: tagName.toUpperCase(), children: [], attrs: {}, dataset: {}, events: {},
+      classList: { toggle(name, enabled) { if (enabled) classes.add(name); else classes.delete(name); },
+        contains(name) { return classes.has(name); } },
+      setAttribute(name, value) { this.attrs[name] = value; },
+      getAttribute(name) { return this.attrs[name] ?? null; },
+      removeAttribute(name) { delete this.attrs[name]; },
+      appendChild(child) { this.children.push(child); return child; },
+      addEventListener(name, handler) { this.events[name] = handler; },
+      querySelectorAll(selector) { return selector === "a" ? this.children.filter((child) => child.tagName === "A") : []; },
+      querySelector(selector) { return selector === "a" ? this.querySelectorAll("a")[0] ?? null : null; },
+      focus() { document.activeElement = this; },
+    };
+    return node;
+  };
+  const document = { activeElement: null, documentElement: { lang: language, classList: { toggle() {} } },
+    body: { appendChild(node) { bodyChildren.push(node); }, insertBefore(node) { bodyChildren.push(node); } },
+    getElementById() { return null; }, createElement: makeNode,
+    querySelector() { return null; }, querySelectorAll() { return []; },
+    addEventListener(name, handler) { documentEvents[name] = handler; },
+  };
+  const media = { matches: true, addEventListener() {} };
+  const window = { navigator: { standalone: true }, matchMedia() { return media; },
+    location: { pathname, hash: "", search: "", href: "https://example.test" + pathname },
+    addEventListener(name, handler) { events[name] = handler; } };
+  execute("site.js", { document, window, URL });
+  return { document, window, events, documentEvents, panel: bodyChildren[0], nav: bodyChildren[1] };
+}
+test("resume shell has five installed destinations and an accessible More panel", () => {
+  for (const [route, language, offline] of [
+    ["/curriculo/", "pt-BR", "/biblioteca-offline/"],
+    ["/en/resume/", "en", "/en/offline-library/"],
+    ["/es/curriculo/", "es-419", "/es/biblioteca-offline/"],
+  ]) {
+    const app = resumeInstalledNavigation(route, language);
+    assert.equal(app.nav.children.length, 5);
+    assert.equal(app.nav.children[3].href, route);
+    assert.equal(app.nav.children[3].attrs["aria-current"], "page");
+    assert.equal(app.panel.children[0].href, offline);
+    assert.ok(!app.panel.children.some((link) => link.href === route));
+    const more = app.nav.children[4];
+    more.events.click();
+    assert.equal(more.attrs["aria-expanded"], "true");
+    assert.equal(app.panel.attrs["aria-hidden"], "false");
+    assert.equal(app.document.activeElement, app.panel.children[0]);
+    app.documentEvents.keydown({ key: "Escape", preventDefault() {} });
+    assert.equal(more.attrs["aria-expanded"], "false");
+    assert.equal(app.document.activeElement, more);
+    more.events.click();
+    more.events.click();
+    assert.equal(app.panel.attrs["aria-hidden"], "true");
+    app.events.pageshow();
+  }
+});
 function contrast({ lang = "en", stored = null, matches = false, placement = "language", blocked = false, noMedia = false } = {}) {
   const root = { lang, dataset: {} };
   const header = element(), language = element(), offline = element(), footer = element(), body = element();

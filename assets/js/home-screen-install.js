@@ -24,7 +24,7 @@ const installGuideFor = ({ device, browser }) => {
   if (device === "windows" || device === "macos") {
     if (browser === "chrome" || browser === "edge") return "desktop-chromium";
     if (device === "macos" && browser === "safari") return "mac-safari";
-    if (browser === "firefox") return "desktop-firefox";
+    if (browser === "firefox") return "desktop-unsupported";
   }
   return "unknown";
 };
