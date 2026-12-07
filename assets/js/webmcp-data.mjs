@@ -2,73 +2,53 @@
 // CI checks project descriptions, tags, links and skills against the visible PT/EN/ES HTML.
 export const SITE_URL = "https://rodrioliveira.com";
 
+function project(id, name, repository, technologies, pt, en, es) {
+  return { id, name, repository, technologies, descriptions: { "pt-BR": pt, en, "es-419": es } };
+}
+
 export const PROJECTS = Object.freeze([
-  {
-    id: "adr-guard",
-    name: "ADR Guard",
-    repository: "https://github.com/rodri-oliveira-dev/adr-guard",
-    technologies: [".NET", "GitHub Actions", "VS Code"],
-    descriptions: {
-      "pt-BR": "Ferramenta para criar, validar e organizar registros de decisões arquiteturais (ADRs). Inclui CLI, integração com GitHub Actions e extensão para VS Code.",
-      en: "A tool for creating, validating, and organizing Architecture Decision Records (ADRs). It includes a CLI, GitHub Actions integration, and a VS Code extension.",
-      "es-419": "Herramienta para crear, validar y organizar registros de decisiones de arquitectura (ADR). Incluye una CLI, integración con GitHub Actions y una extensión para VS Code.",
-    },
-  },
-  {
-    id: "dapper-fluentmap",
-    name: "Dapper.FluentMap",
-    repository: "https://github.com/rodri-oliveira-dev/Dapper-FluentMap",
-    technologies: [".NET", "Dapper", "NuGet"],
-    descriptions: {
-      "pt-BR": "Biblioteca de mapeamento fluente para Dapper, criada originalmente por Henk Mollema. Hoje sou responsável por sua manutenção, com foco em compatibilidade, testes e versionamento.",
-      en: "A fluent mapping library for Dapper, originally created by Henk Mollema. I now maintain the project, focusing on compatibility, testing, and versioning.",
-      "es-419": "Biblioteca de mapeo fluido para Dapper, creada originalmente por Henk Mollema. Actualmente mantengo el proyecto, con especial atención a la compatibilidad, las pruebas y la gestión de versiones.",
-    },
-  },
-  {
-    id: "reliable-webhooks",
-    name: "ReliableWebhooks",
-    repository: "https://github.com/rodri-oliveira-dev/ReliableWebhooks",
-    technologies: [".NET", "Webhooks", "Resiliência"],
-    descriptions: {
-      "pt-BR": "Biblioteca .NET para entrega confiável de webhooks, com políticas de retry, controle de concorrência, leases, assinatura HMAC e observabilidade. Projetada para cenários de entrega at-least-once e persistência extensível.",
-      en: "A .NET library for reliable webhook delivery with retry policies, bounded concurrency, leases, HMAC signing, and observability. Designed for at-least-once delivery and extensible persistence.",
-      "es-419": "Biblioteca .NET para la entrega confiable de webhooks, con políticas de reintento, control de concurrencia, leases, firma HMAC y observabilidad. Diseñada para entregas de al menos una vez (at-least-once) y mecanismos de persistencia extensibles.",
-    },
-  },
-  {
-    id: "repo-control-center",
-    name: "Repo Control Center",
-    repository: "https://github.com/rodri-oliveira-dev/repo-status-dashboard",
-    technologies: ["Angular", "TypeScript", "GitHub API"],
-    descriptions: {
-      "pt-BR": "Dashboard desenvolvido em Angular para acompanhar meus repositórios GitHub, reunindo informações sobre pipelines, segurança, releases, atividade e versões de tecnologias.",
-      en: "An Angular dashboard for monitoring my GitHub repositories, bringing together information about pipelines, security, releases, activity, and technology versions.",
-      "es-419": "Panel de control desarrollado en Angular para supervisar mis repositorios de GitHub. Reúne información sobre procesos de CI, seguridad, versiones publicadas, actividad y versiones de las tecnologías utilizadas.",
-    },
-  },
-  {
-    id: "dotnet-observability-lab",
-    name: "dotnet-observability-lab",
-    repository: "https://github.com/rodri-oliveira-dev/dotnet-observability-lab",
-    technologies: [".NET", "RabbitMQ", "OpenTelemetry"],
-    descriptions: {
-      "pt-BR": "Laboratório .NET para estudar processamento assíncrono, mensageria, idempotência, observabilidade e recuperação de falhas, utilizando padrões como Outbox e Inbox.",
-      en: "A .NET lab for exploring asynchronous processing, messaging, idempotency, observability, and failure recovery using patterns such as Outbox and Inbox.",
-      "es-419": "Laboratorio .NET para estudiar procesamiento asíncrono, mensajería, idempotencia, observabilidad y recuperación ante fallas, utilizando patrones como Outbox e Inbox.",
-    },
-  },
-  {
-    id: "engenharia-dotnet",
-    name: "Engenharia .NET",
-    repository: "https://github.com/rodri-oliveira-dev/engenharia-dotnet",
-    technologies: [".NET", "C#", "PDF / EPUB"],
-    descriptions: {
-      "pt-BR": "Uma iniciativa de compartilhamento de conhecimento sobre C#, .NET e engenharia de software que evoluiu de um repositório público para um livro digital gratuito, disponível em PDF e EPUB.",
-      en: "A knowledge-sharing initiative focused on C#, .NET, and software engineering that evolved from a public repository into a free digital book, available in PDF and EPUB (in Brazilian Portuguese).",
-      "es-419": "Una iniciativa para compartir conocimientos sobre C#, .NET e ingeniería de software que evolucionó de un repositorio público a un libro digital gratuito, disponible en PDF y EPUB (en portugués de Brasil).",
-    },
-  },
+  project(
+    "adr-guard", "ADR Guard", "https://github.com/rodri-oliveira-dev/adr-guard",
+    [".NET", "GitHub Actions", "VS Code"],
+    "Ferramenta para criar, validar e organizar registros de decisões arquiteturais (ADRs). Inclui CLI, integração com GitHub Actions e extensão para VS Code.",
+    "A tool for creating, validating, and organizing Architecture Decision Records (ADRs). It includes a CLI, GitHub Actions integration, and a VS Code extension.",
+    "Herramienta para crear, validar y organizar registros de decisiones de arquitectura (ADR). Incluye una CLI, integración con GitHub Actions y una extensión para VS Code."
+  ),
+  project(
+    "dapper-fluentmap", "Dapper.FluentMap", "https://github.com/rodri-oliveira-dev/Dapper-FluentMap",
+    [".NET", "Dapper", "NuGet"],
+    "Biblioteca de mapeamento fluente para Dapper, criada originalmente por Henk Mollema. Hoje sou responsável por sua manutenção, com foco em compatibilidade, testes e versionamento.",
+    "A fluent mapping library for Dapper, originally created by Henk Mollema. I now maintain the project, focusing on compatibility, testing, and versioning.",
+    "Biblioteca de mapeo fluido para Dapper, creada originalmente por Henk Mollema. Actualmente mantengo el proyecto, con especial atención a la compatibilidad, las pruebas y la gestión de versiones."
+  ),
+  project(
+    "reliable-webhooks", "ReliableWebhooks", "https://github.com/rodri-oliveira-dev/ReliableWebhooks",
+    [".NET", "Webhooks", "Resiliência"],
+    "Biblioteca .NET para entrega confiável de webhooks, com políticas de retry, controle de concorrência, leases, assinatura HMAC e observabilidade. Projetada para cenários de entrega at-least-once e persistência extensível.",
+    "A .NET library for reliable webhook delivery with retry policies, bounded concurrency, leases, HMAC signing, and observability. Designed for at-least-once delivery and extensible persistence.",
+    "Biblioteca .NET para la entrega confiable de webhooks, con políticas de reintento, control de concurrencia, leases, firma HMAC y observabilidad. Diseñada para entregas de al menos una vez (at-least-once) y mecanismos de persistencia extensibles."
+  ),
+  project(
+    "repo-control-center", "Repo Control Center", "https://github.com/rodri-oliveira-dev/repo-status-dashboard",
+    ["Angular", "TypeScript", "GitHub API"],
+    "Dashboard desenvolvido em Angular para acompanhar meus repositórios GitHub, reunindo informações sobre pipelines, segurança, releases, atividade e versões de tecnologias.",
+    "An Angular dashboard for monitoring my GitHub repositories, bringing together information about pipelines, security, releases, activity, and technology versions.",
+    "Panel de control desarrollado en Angular para supervisar mis repositorios de GitHub. Reúne información sobre procesos de CI, seguridad, versiones publicadas, actividad y versiones de las tecnologías utilizadas."
+  ),
+  project(
+    "dotnet-observability-lab", "dotnet-observability-lab", "https://github.com/rodri-oliveira-dev/dotnet-observability-lab",
+    [".NET", "RabbitMQ", "OpenTelemetry"],
+    "Laboratório .NET para estudar processamento assíncrono, mensageria, idempotência, observabilidade e recuperação de falhas, utilizando padrões como Outbox e Inbox.",
+    "A .NET lab for exploring asynchronous processing, messaging, idempotency, observability, and failure recovery using patterns such as Outbox and Inbox.",
+    "Laboratorio .NET para estudiar procesamiento asíncrono, mensajería, idempotencia, observabilidad y recuperación ante fallas, utilizando patrones como Outbox e Inbox."
+  ),
+  project(
+    "engenharia-dotnet", "Engenharia .NET", "https://github.com/rodri-oliveira-dev/engenharia-dotnet",
+    [".NET", "C#", "PDF / EPUB"],
+    "Uma iniciativa de compartilhamento de conhecimento sobre C#, .NET e engenharia de software que evoluiu de um repositório público para um livro digital gratuito, disponível em PDF e EPUB.",
+    "A knowledge-sharing initiative focused on C#, .NET, and software engineering that evolved from a public repository into a free digital book, available in PDF and EPUB (in Brazilian Portuguese).",
+    "Una iniciativa para compartir conocimientos sobre C#, .NET e ingeniería de software que evolucionó de un repositorio público a un libro digital gratuito, disponible en PDF y EPUB (en portugués de Brasil)."
+  ),
 ]);
 
 export const PROFILES = Object.freeze({
