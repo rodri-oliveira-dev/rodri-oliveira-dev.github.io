@@ -58,6 +58,17 @@ export const PROJECTS = Object.freeze([
       "es-419": "Laboratorio .NET para estudiar procesamiento asíncrono, mensajería, idempotencia, observabilidad y recuperación ante fallas, utilizando patrones como Outbox e Inbox.",
     },
   },
+  {
+    id: "engenharia-dotnet",
+    name: "Engenharia .NET",
+    repository: "https://github.com/rodri-oliveira-dev/engenharia-dotnet",
+    technologies: [".NET", "C#", "PDF / EPUB"],
+    descriptions: {
+      "pt-BR": "Uma iniciativa de compartilhamento de conhecimento sobre C#, .NET e engenharia de software que evoluiu de um repositório público para um livro digital gratuito, disponível em PDF e EPUB.",
+      en: "A knowledge-sharing initiative focused on C#, .NET, and software engineering that evolved from a public repository into a free digital book, available in PDF and EPUB (in Brazilian Portuguese).",
+      "es-419": "Una iniciativa para compartir conocimientos sobre C#, .NET e ingeniería de software que evolucionó de un repositorio público a un libro digital gratuito, disponible en PDF y EPUB (en portugués de Brasil).",
+    },
+  },
 ]);
 
 export const PROFILES = Object.freeze({

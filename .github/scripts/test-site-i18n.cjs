@@ -206,7 +206,7 @@ for (const variant of variants) {
   const home = read(homePath(variant));
   const featuredSlugs = [...home.matchAll(/href="\/(?:en\/|es\/)?case-studies\/([a-z0-9-]+)\/"/g)]
     .map((match) => match[1]);
-  assert.equal(featuredSlugs.length, 5, `${variant.key} keeps five project cards`);
+  assert.equal(featuredSlugs.length, 6, `${variant.key} features six project cards`);
   assert.ok(featuredSlugs.includes("engenharia-dotnet"), `${variant.key} features Engenharia .NET`);
   for (const slug of featuredSlugs) {
     assert.ok(slugSets[0].includes(slug), `${variant.key} links to a published case study: ${slug}`);
