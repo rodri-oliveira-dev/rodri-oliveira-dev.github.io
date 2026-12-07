@@ -14,6 +14,7 @@ Dapper
 Dommel
 DDD
 devto
+diagramación
 dotnet
 DotNetRepoInspector
 Engineering
@@ -50,6 +51,7 @@ microserviços
 Mollema
 microservicios
 MSBuild
+Multiformat
 materializers
 multipart
 Nestlé
@@ -65,6 +67,7 @@ OpenTelemetry
 Observabilidad
 observabilidad
 Outbox
+Pandoc
 Português
 PubSub
 Qube
@@ -92,6 +95,7 @@ TOML
 UNINTER
 UNIP
 WCAG
+WeasyPrint
 WebMCP
 weme
 YamlDotNet

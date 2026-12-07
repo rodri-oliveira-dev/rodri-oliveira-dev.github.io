@@ -195,7 +195,7 @@ for (const language of variants.map((variant) => variant.key)) {
 }
 
 const slugSets = variants.map(slugsFor);
-assert.equal(slugSets[0].length, 5, "Exactly five PT-BR case studies are expected");
+assert.equal(slugSets[0].length, 6, "Exactly six PT-BR case studies are expected");
 for (const [index, slugs] of slugSets.entries()) {
   assert.deepEqual(slugs, slugSets[0], `${variants[index].key} case-study coverage`);
 }
@@ -204,7 +204,12 @@ for (const variant of variants) {
   validatePage(variant, homePath(variant));
   for (const slug of slugSets[0]) validatePage(variant, casePath(variant, slug), slug);
   const home = read(homePath(variant));
-  for (const slug of slugSets[0]) {
+  const featuredSlugs = [...home.matchAll(/href="\/(?:en\/|es\/)?case-studies\/([a-z0-9-]+)\/"/g)]
+    .map((match) => match[1]);
+  assert.equal(featuredSlugs.length, 5, `${variant.key} keeps five project cards`);
+  assert.ok(featuredSlugs.includes("engenharia-dotnet"), `${variant.key} features Engenharia .NET`);
+  for (const slug of featuredSlugs) {
+    assert.ok(slugSets[0].includes(slug), `${variant.key} links to a published case study: ${slug}`);
     assert.ok(home.includes(`href="${localHref(variant, slug)}"`), `${variant.key} homepage link to ${slug}`);
   }
 }
