@@ -182,7 +182,7 @@ async function assertMobileMenuTree(page, url) {
             // The homepage may open the install invitation automatically.
             // Close its modal before inspecting the underlying page tree.
             const invitation = await page.$("#home-screen-install");
-            if (invitation && await invitation.evaluate((dialog) => dialog.open))
+            if (invitation && await invitation.evaluate((card) => !card.hidden))
               await page.click(".home-screen-install-dismiss");
             await check(page);
           } finally {

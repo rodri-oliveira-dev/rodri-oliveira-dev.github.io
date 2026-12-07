@@ -438,7 +438,12 @@ for (const variant of variants) {
   assert.equal((page.match(/<meta name="apple-mobile-web-app-capable" content="yes">/g) || []).length, 1);
   assert.ok(page.includes('name="apple-mobile-web-app-title" content="Rodrigo"'));
   assert.ok(page.includes('sizes="192x192" href="/assets/brand/android-icon-192x192.png"'));
-  assert.match(page, /<dialog class="home-screen-install"[^>]*aria-labelledby="home-screen-install-title">/);
+  assert.match(page, /<aside class="home-screen-install"[^>]*aria-labelledby="home-screen-install-title" hidden>/);
+  assert.ok(page.includes('class="home-screen-install-icon" src="/assets/brand/android-icon-192x192.png" width="48" height="48" alt=""'));
+  assert.ok(page.includes('class="home-screen-install-toggle" type="button" aria-controls="home-screen-install-help" aria-expanded="false"'));
+  assert.ok(page.includes('class="home-screen-install-help" id="home-screen-install-help" hidden'));
+  assert.ok(page.includes('class="home-screen-install-environment"'));
+  assert.ok(!page.includes('<dialog class="home-screen-install"'));
   assert.match(page, /<button id="install-help" class="install-help-trigger" type="button" hidden>/);
   assert.match(page, /<noscript><details class="install-help-fallback"><summary>/);
   assert.ok(!page.includes('<section class="section install-help"'));

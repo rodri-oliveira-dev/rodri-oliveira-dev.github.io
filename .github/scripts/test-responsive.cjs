@@ -38,7 +38,7 @@ const launchBrowser = () => puppeteer.launch({
 });
 
 const dismissInstallInvitation = async (page) => {
-  if (await page.$eval("#home-screen-install", (dialog) => dialog.open))
+  if (await page.$eval("#home-screen-install", (card) => !card.hidden))
     await page.click(".home-screen-install-dismiss");
 };
 
@@ -467,7 +467,7 @@ const assertMobileLinkNavigation = async (page, url, profileName) => {
     try {
       for (const root of roots) {
         const url = root ? "/" + root + "/" : "/";
-        await results.run(url + " | installation dialog", async () => {
+        await results.run(url + " | installation card", async () => {
           const page = await browser.newPage();
           try {
             await page.setViewport({ width: 390, height: 844 });
@@ -477,23 +477,25 @@ const assertMobileLinkNavigation = async (page, url, profileName) => {
               });
             });
             await page.goto(ORIGIN + url, { waitUntil: "load" });
-            assert.equal(await page.$eval("#home-screen-install", el => el.open), true);
+            assert.equal(await page.$eval("#home-screen-install", el => !el.hidden), true);
             assert.equal(await page.$eval('[data-guide="ios-safari"]', el => el.hidden), false);
             await page.click(".home-screen-install-dismiss");
-            assert.equal(await page.$eval("#home-screen-install", el => el.open), false);
+            assert.equal(await page.$eval("#home-screen-install", el => !el.hidden), false);
             await page.click("#install-help");
-            assert.equal(await page.$eval("#home-screen-install", el => el.open), true);
+            assert.equal(await page.$eval("#home-screen-install", el => !el.hidden), true);
             assert.equal(await page.$eval('[data-guide="ios-safari"]', el => el.hidden), false);
             assert.equal(await page.$eval('[data-guide="android-chrome"]', el => el.hidden), true);
+            await page.click(".home-screen-install-toggle");
+            await page.click(".home-screen-install-environment summary");
             await page.select("#install-environment", "android-chrome");
             assert.equal(await page.$eval('[data-guide="android-chrome"]', el => el.hidden), false);
             for (const width of widths) {
               await page.setViewport({ width, height: width < 768 ? 844 : 480 });
               const bounds = await page.$eval("#home-screen-install", el => el.getBoundingClientRect().toJSON());
-              assert.ok(bounds.left >= 0 && bounds.right <= width + 1, url + " dialog fits " + width);
+              assert.ok(bounds.left >= 0 && bounds.right <= width + 1, url + " card fits " + width);
             }
             await page.keyboard.press("Escape");
-            assert.equal(await page.$eval("#home-screen-install", el => el.open), false);
+            assert.equal(await page.$eval("#home-screen-install", el => !el.hidden), false);
             assert.equal(await page.evaluate(() => document.activeElement?.id), "install-help");
           } finally { await page.close(); }
         });
