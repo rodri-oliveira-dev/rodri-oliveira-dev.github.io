@@ -108,6 +108,16 @@
       "dictionaries": [
         "site-terms"
       ]
+    },
+    {
+      "filename": ".github/drafts/issue-171/arquitetura.pt-BR.md",
+      "language": "pt_BR,en-US",
+      "dictionaries": ["pt-br", "site-terms"]
+    },
+    {
+      "filename": ".github/drafts/issue-171/arquitectura.es-419.md",
+      "language": "es,en-US",
+      "dictionaries": ["es-es", "site-terms"]
     }
   ],
   "ignoreRegExpList": [

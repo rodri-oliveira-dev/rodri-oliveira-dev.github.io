@@ -123,3 +123,15 @@ entregables
 hablarlo
 modernizarlas
 Sonoma
+Firestore
+DNSSEC
+cutover
+deduplicadas
+deduplicación
+reconsideración
+síncronas
+minimización
+reprovisionar
+owasp
+arquitectura
+webmcp
