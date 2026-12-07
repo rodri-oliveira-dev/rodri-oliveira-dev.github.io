@@ -2,54 +2,50 @@
 // CI checks project descriptions, tags, links and skills against the visible PT/EN/ES HTML.
 export const SITE_URL = "https://rodrioliveira.com";
 
-function project(id, name, repository, technologies, pt, en, es) {
-  return { id, name, repository, technologies, descriptions: { "pt-BR": pt, en, "es-419": es } };
-}
+const PROJECT_META = [
+  ["adr-guard", "ADR Guard", "https://github.com/rodri-oliveira-dev/adr-guard", [".NET", "GitHub Actions", "VS Code"]],
+  ["dapper-fluentmap", "Dapper.FluentMap", "https://github.com/rodri-oliveira-dev/Dapper-FluentMap", [".NET", "Dapper", "NuGet"]],
+  ["reliable-webhooks", "ReliableWebhooks", "https://github.com/rodri-oliveira-dev/ReliableWebhooks", [".NET", "Webhooks", "Resiliência"]],
+  ["repo-control-center", "Repo Control Center", "https://github.com/rodri-oliveira-dev/repo-status-dashboard", ["Angular", "TypeScript", "GitHub API"]],
+  ["dotnet-observability-lab", "dotnet-observability-lab", "https://github.com/rodri-oliveira-dev/dotnet-observability-lab", [".NET", "RabbitMQ", "OpenTelemetry"]],
+  ["engenharia-dotnet", "Engenharia .NET", "https://github.com/rodri-oliveira-dev/engenharia-dotnet", [".NET", "C#", "PDF / EPUB"]],
+];
 
-export const PROJECTS = Object.freeze([
-  project(
-    "adr-guard", "ADR Guard", "https://github.com/rodri-oliveira-dev/adr-guard",
-    [".NET", "GitHub Actions", "VS Code"],
+const DESCRIPTIONS = {
+  "pt-BR": [
     "Ferramenta para criar, validar e organizar registros de decisões arquiteturais (ADRs). Inclui CLI, integração com GitHub Actions e extensão para VS Code.",
-    "A tool for creating, validating, and organizing Architecture Decision Records (ADRs). It includes a CLI, GitHub Actions integration, and a VS Code extension.",
-    "Herramienta para crear, validar y organizar registros de decisiones de arquitectura (ADR). Incluye una CLI, integración con GitHub Actions y una extensión para VS Code."
-  ),
-  project(
-    "dapper-fluentmap", "Dapper.FluentMap", "https://github.com/rodri-oliveira-dev/Dapper-FluentMap",
-    [".NET", "Dapper", "NuGet"],
     "Biblioteca de mapeamento fluente para Dapper, criada originalmente por Henk Mollema. Hoje sou responsável por sua manutenção, com foco em compatibilidade, testes e versionamento.",
-    "A fluent mapping library for Dapper, originally created by Henk Mollema. I now maintain the project, focusing on compatibility, testing, and versioning.",
-    "Biblioteca de mapeo fluido para Dapper, creada originalmente por Henk Mollema. Actualmente mantengo el proyecto, con especial atención a la compatibilidad, las pruebas y la gestión de versiones."
-  ),
-  project(
-    "reliable-webhooks", "ReliableWebhooks", "https://github.com/rodri-oliveira-dev/ReliableWebhooks",
-    [".NET", "Webhooks", "Resiliência"],
     "Biblioteca .NET para entrega confiável de webhooks, com políticas de retry, controle de concorrência, leases, assinatura HMAC e observabilidade. Projetada para cenários de entrega at-least-once e persistência extensível.",
-    "A .NET library for reliable webhook delivery with retry policies, bounded concurrency, leases, HMAC signing, and observability. Designed for at-least-once delivery and extensible persistence.",
-    "Biblioteca .NET para la entrega confiable de webhooks, con políticas de reintento, control de concurrencia, leases, firma HMAC y observabilidad. Diseñada para entregas de al menos una vez (at-least-once) y mecanismos de persistencia extensibles."
-  ),
-  project(
-    "repo-control-center", "Repo Control Center", "https://github.com/rodri-oliveira-dev/repo-status-dashboard",
-    ["Angular", "TypeScript", "GitHub API"],
     "Dashboard desenvolvido em Angular para acompanhar meus repositórios GitHub, reunindo informações sobre pipelines, segurança, releases, atividade e versões de tecnologias.",
-    "An Angular dashboard for monitoring my GitHub repositories, bringing together information about pipelines, security, releases, activity, and technology versions.",
-    "Panel de control desarrollado en Angular para supervisar mis repositorios de GitHub. Reúne información sobre procesos de CI, seguridad, versiones publicadas, actividad y versiones de las tecnologías utilizadas."
-  ),
-  project(
-    "dotnet-observability-lab", "dotnet-observability-lab", "https://github.com/rodri-oliveira-dev/dotnet-observability-lab",
-    [".NET", "RabbitMQ", "OpenTelemetry"],
     "Laboratório .NET para estudar processamento assíncrono, mensageria, idempotência, observabilidade e recuperação de falhas, utilizando padrões como Outbox e Inbox.",
-    "A .NET lab for exploring asynchronous processing, messaging, idempotency, observability, and failure recovery using patterns such as Outbox and Inbox.",
-    "Laboratorio .NET para estudiar procesamiento asíncrono, mensajería, idempotencia, observabilidad y recuperación ante fallas, utilizando patrones como Outbox e Inbox."
-  ),
-  project(
-    "engenharia-dotnet", "Engenharia .NET", "https://github.com/rodri-oliveira-dev/engenharia-dotnet",
-    [".NET", "C#", "PDF / EPUB"],
     "Uma iniciativa de compartilhamento de conhecimento sobre C#, .NET e engenharia de software que evoluiu de um repositório público para um livro digital gratuito, disponível em PDF e EPUB.",
+  ],
+  "en": [
+    "A tool for creating, validating, and organizing Architecture Decision Records (ADRs). It includes a CLI, GitHub Actions integration, and a VS Code extension.",
+    "A fluent mapping library for Dapper, originally created by Henk Mollema. I now maintain the project, focusing on compatibility, testing, and versioning.",
+    "A .NET library for reliable webhook delivery with retry policies, bounded concurrency, leases, HMAC signing, and observability. Designed for at-least-once delivery and extensible persistence.",
+    "An Angular dashboard for monitoring my GitHub repositories, bringing together information about pipelines, security, releases, activity, and technology versions.",
+    "A .NET lab for exploring asynchronous processing, messaging, idempotency, observability, and failure recovery using patterns such as Outbox and Inbox.",
     "A knowledge-sharing initiative focused on C#, .NET, and software engineering that evolved from a public repository into a free digital book, available in PDF and EPUB (in Brazilian Portuguese).",
-    "Una iniciativa para compartir conocimientos sobre C#, .NET e ingeniería de software que evolucionó de un repositorio público a un libro digital gratuito, disponible en PDF y EPUB (en portugués de Brasil)."
-  ),
-]);
+  ],
+  "es-419": [
+    "Herramienta para crear, validar y organizar registros de decisiones de arquitectura (ADR). Incluye una CLI, integración con GitHub Actions y una extensión para VS Code.",
+    "Biblioteca de mapeo fluido para Dapper, creada originalmente por Henk Mollema. Actualmente mantengo el proyecto, con especial atención a la compatibilidad, las pruebas y la gestión de versiones.",
+    "Biblioteca .NET para la entrega confiable de webhooks, con políticas de reintento, control de concurrencia, leases, firma HMAC y observabilidad. Diseñada para entregas de al menos una vez (at-least-once) y mecanismos de persistencia extensibles.",
+    "Panel de control desarrollado en Angular para supervisar mis repositorios de GitHub. Reúne información sobre procesos de CI, seguridad, versiones publicadas, actividad y versiones de las tecnologías utilizadas.",
+    "Laboratorio .NET para estudiar procesamiento asíncrono, mensajería, idempotencia, observabilidad y recuperación ante fallas, utilizando patrones como Outbox e Inbox.",
+    "Una iniciativa para compartir conocimientos sobre C#, .NET e ingeniería de software que evolucionó de un repositorio público a un libro digital gratuito, disponible en PDF y EPUB (en portugués de Brasil).",
+  ],
+};
+
+export const PROJECTS = Object.freeze(PROJECT_META.map(([id, name, repository, technologies], index) => ({
+  id, name, repository, technologies,
+  descriptions: {
+    "pt-BR": DESCRIPTIONS["pt-BR"][index],
+    en: DESCRIPTIONS.en[index],
+    "es-419": DESCRIPTIONS["es-419"][index],
+  },
+})));
 
 export const PROFILES = Object.freeze({
   "pt-BR": {
