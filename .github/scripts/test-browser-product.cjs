@@ -445,7 +445,11 @@ test("assisted update announces a waiting worker and reloads only after visitor 
         return node;
       },
       querySelector() { return null; },
-      addEventListener(name, handler) { assert.equal(name, "visibilitychange"); this.visibilityHandler = handler; }
+      addEventListener(name, handler) {
+        assert.equal(name, "visibilitychange");
+        const previous = this.visibilityHandler;
+        this.visibilityHandler = previous ? (...args) => { previous(...args); handler(...args); } : handler;
+      }
     };
     const waiting = { messages: [], postMessage(message) { this.messages.push(message); } };
     const registration = {
@@ -487,7 +491,7 @@ test("assisted update announces a waiting worker and reloads only after visitor 
     workerEvents.controllerchange();
     assert.equal(reloads, 1);
     assert.equal(notice.removed, true);
-    windowEvents.pageshow();
+    windowEvents.pageshow({ persisted: false });
     document.visibilityHandler();
     await new Promise(resolve => setImmediate(resolve));
     assert.equal(badgeClears, 2);
