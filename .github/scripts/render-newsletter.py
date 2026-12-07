@@ -8,6 +8,8 @@ import json
 from datetime import date
 from pathlib import Path
 
+from editorial_catalog import article_language
+
 ROOT = Path(__file__).resolve().parents[2]
 DATA_PATH = ROOT / "assets/data/newsletter-articles.json"
 INDEX_PATH = ROOT / "index.html"
@@ -63,6 +65,8 @@ def main() -> None:
         if not str(article.get("publishedAt") or "").strip():
             continue
         if not article_url(article):
+            continue
+        if article_language(article.get("language")) != "pt-BR":
             continue
 
         try:

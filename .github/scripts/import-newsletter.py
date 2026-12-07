@@ -14,6 +14,8 @@ from datetime import datetime, timezone
 from html.parser import HTMLParser
 from pathlib import Path
 
+from editorial_catalog import article_language, without_repeated_title
+
 ROOT = Path(__file__).resolve().parents[2]
 DATA_PATH = ROOT / "assets/data/newsletter-articles.json"
 SUMMARY_PATH = os.environ.get("GITHUB_STEP_SUMMARY", "")
@@ -332,16 +334,15 @@ def skip_existing_article(article: dict, url: str) -> None:
 
 def main() -> None:
     url = validate_url(os.environ.get("ARTICLE_URL", "").strip())
+    language = article_language(os.environ.get("ARTICLE_LANGUAGE", "pt-BR"))
+    if language == "und":
+        raise SystemExit("Idioma do artigo inválido. Use pt-BR, en ou es-419.")
     fallback_title = os.environ.get("FALLBACK_TITLE", "").strip()
     fallback_description = os.environ.get("FALLBACK_DESCRIPTION", "").strip()
     fallback_published_at = os.environ.get("FALLBACK_PUBLISHED_AT", "").strip()
 
-    # An unchanged URL is a successful no-op, even if the upstream page is offline.
     articles = load_articles()
     existing = find_existing_article(articles, url)
-    if existing is not None:
-        skip_existing_article(existing, url)
-        return
 
     request = urllib.request.Request(
         url,
@@ -397,6 +398,7 @@ def main() -> None:
         ],
         fallback_description,
     )
+    description = without_repeated_title(description, title)
 
     normalized_fallback_date = ""
     if fallback_published_at:
@@ -414,32 +416,36 @@ def main() -> None:
         normalized_fallback_date,
     )
 
-    if not title:
+    if not title and existing is None:
         raise SystemExit("Não foi possível obter o título e nenhum fallback manual foi informado.")
 
     # A redirect may resolve to an article already stored under another URL.
-    existing = find_existing_article(articles, url, final_url)
-    if existing is not None:
+    existing = existing or find_existing_article(articles, url, final_url)
+    if existing is not None and not body and not any((fallback_title, fallback_description, fallback_published_at)):
         skip_existing_article(existing, url)
         return
 
     DATA_PATH.parent.mkdir(parents=True, exist_ok=True)
 
-    articles.append(
-        {
-            "url": url,
-            "finalUrl": final_url,
-            "title": title,
-            "description": description,
-            "publishedAt": published_at,
-            "metadataSource": {
-                "title": title_source,
-                "description": description_source,
-                "publishedAt": published_at_source,
-            },
-            "addedAt": datetime.now(timezone.utc).replace(microsecond=0).isoformat(),
+    article = dict(existing) if existing is not None else {"url": url,
+        "addedAt": datetime.now(timezone.utc).replace(microsecond=0).isoformat()}
+    article.update({"finalUrl": final_url if body else article.get("finalUrl", url),
+                    "title": title or article.get("title", ""),
+                    "description": description or article.get("description", ""),
+                    "publishedAt": published_at or article.get("publishedAt", ""),
+                    "language": language})
+    if body or any((fallback_title, fallback_description, fallback_published_at)):
+        article["metadataSource"] = {
+            "title": title_source, "description": description_source,
+            "publishedAt": published_at_source, "language": "workflow input",
         }
-    )
+    if existing is not None:
+        if article == existing:
+            skip_existing_article(existing, url)
+            return
+        articles[articles.index(existing)] = article
+    else:
+        articles.append(article)
     articles.sort(
         key=lambda item: (
             item.get("publishedAt", "") if isinstance(item, dict) else "",
@@ -447,7 +453,6 @@ def main() -> None:
         ),
         reverse=True,
     )
-    articles = articles[:12]
     with DATA_PATH.open("w", encoding="utf-8") as data_file:
         data_file.write(json.dumps(articles, ensure_ascii=False, indent=2) + "\n")
 
@@ -473,23 +478,24 @@ def main() -> None:
             f"| Título | {title} | {title_source} |",
             f"| Descrição | {description or '—'} | {description_source} |",
             f"| Data da publicação | {published_at or '—'} | {published_at_source} |",
+            f"| Idioma | {language} | entrada do workflow |",
             "",
             "## Persistência",
             "",
             f"- **Arquivo:** `{DATA_PATH.relative_to(ROOT)}`",
-            "- **Ação no JSON:** novo registro adicionado",
-            f"- **Artigos armazenados:** {len(articles)} / 12",
+            f"- **Ação no JSON:** {'registro atualizado' if existing is not None else 'novo registro adicionado'}",
+            f"- **Artigos armazenados:** {len(articles)}",
             "- **Ordenação:** publishedAt decrescente (mais recente primeiro)",
         ]
     )
 
-    set_output("json_action", "inserted")
+    set_output("json_action", "updated" if existing is not None else "inserted")
     print(result)
     print(f"Title source: {title_source}")
     print(f"Description source: {description_source}")
     print(f"Published date source: {published_at_source}")
     print(f"Published date: {published_at or 'not available'}")
-    print("JSON action: inserted")
+    print(f"JSON action: {'updated' if existing is not None else 'inserted'}")
     if fetch_error:
         print(fetch_error)
 

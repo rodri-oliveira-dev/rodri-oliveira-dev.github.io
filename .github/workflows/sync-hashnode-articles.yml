@@ -100,7 +100,7 @@ jobs:
               raise SystemExit("Hashnode article markers are missing or duplicated.")
           block = html[html.index(start_marker):html.index(end_marker)]
           rendered = count_articles(block)
-          if rendered != min(4, len(data)):
+          if rendered != min(4, sum(article.get("language") == "es-419" for article in data)):
               raise SystemExit(f"Unexpected number of rendered Hashnode articles: {rendered}")
           if block.count('target="_blank"') != rendered:
               raise SystemExit("Not every Hashnode article has the expected external link.")

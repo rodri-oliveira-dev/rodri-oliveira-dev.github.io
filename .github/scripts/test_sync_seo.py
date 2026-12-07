@@ -67,6 +67,24 @@ class SitemapLastModifiedTests(unittest.TestCase):
         self.assertEqual(result, "2026-10-20")
 
 
+class ArticleLanguageSeoTests(unittest.TestCase):
+    def test_home_structured_data_uses_only_articles_in_the_home_language(self):
+        with tempfile.TemporaryDirectory() as directory:
+            pt_catalog = Path(directory) / "newsletter.json"
+            es_catalog = Path(directory) / "hashnode.json"
+            pt_catalog.write_text(json.dumps([
+                {"title": "Português", "url": "https://www.linkedin.com/pulse/pt", "publishedAt": "2026-11-01", "language": "pt-BR"},
+                {"title": "English", "url": "https://www.linkedin.com/pulse/en", "publishedAt": "2026-11-02", "language": "en"},
+            ]), encoding="utf-8")
+            es_catalog.write_text(json.dumps([
+                {"title": "Español", "url": "https://rodri-oliveira-dev.hashnode.dev/es", "publishedAt": "2026-11-01T00:00:00Z", "language": "es-419"},
+                {"title": "Unknown", "url": "https://rodri-oliveira-dev.hashnode.dev/unknown", "publishedAt": "2026-11-02T00:00:00Z", "language": "und"},
+            ]), encoding="utf-8")
+            with patch.object(sync, "DATA_PATH", pt_catalog), patch.object(sync, "HASHNODE_DATA_PATH", es_catalog):
+                self.assertEqual([item["title"] for item in sync.load_articles()], ["Português"])
+                self.assertEqual([item["title"] for item in sync.load_hashnode_articles()], ["Español"])
+
+
 class SpanishInfrastructureTests(unittest.TestCase):
     def test_person_uses_official_senior_role_in_every_language(self):
         senior_terms = {

@@ -23,17 +23,20 @@ class EditorialLibraryTests(unittest.TestCase):
             root = Path(temporary)
             fixtures = {
                 "assets/data/newsletter-articles.json": [
-                    {"title": "Same title", "url": "https://www.linkedin.com/pulse/one", "publishedAt": "2026-11-30", "description": "Resumo"},
-                    {"title": "Duplicate", "url": "https://www.linkedin.com/pulse/one", "publishedAt": "2026-12-01"},
-                    {"title": "No date", "url": "https://www.linkedin.com/pulse/old"},
-                    {"title": "Unsafe", "url": "javascript:alert(1)", "publishedAt": "2026-12-02"},
+                    {"title": "Same title", "url": "https://www.linkedin.com/pulse/one", "publishedAt": "2026-11-30", "description": "Resumo", "language": "pt-BR"},
+                    {"title": "Duplicate", "url": "https://www.linkedin.com/pulse/one", "publishedAt": "2026-12-01", "language": "pt-BR"},
+                    {"title": "No date", "url": "https://www.linkedin.com/pulse/old", "language": "pt-BR"},
+                    {"title": "English on LinkedIn", "url": "https://www.linkedin.com/pulse/english", "publishedAt": "2026-12-02", "language": "en"},
+                    {"title": "Unknown", "url": "https://www.linkedin.com/pulse/unknown", "language": "und"},
+                    {"title": "Unsafe", "url": "javascript:alert(1)", "publishedAt": "2026-12-02", "language": "pt-BR"},
                 ],
                 "assets/data/devto-articles.json": [
-                    {"title": "Same title", "url": "https://dev.to/rodri-oliveira-dev/two", "publishedAt": "2026-11-30T01:00:00+02:00"},
-                    {"title": "No summary", "url": "https://dev.to/rodri-oliveira-dev/three", "publishedAt": "2026-11-30T01:00:00Z"},
+                    {"title": "Same title", "url": "https://dev.to/rodri-oliveira-dev/two", "publishedAt": "2026-11-30T01:00:00+02:00", "language": "en"},
+                    {"title": "No summary", "url": "https://dev.to/rodri-oliveira-dev/three", "publishedAt": "2026-11-30T01:00:00Z", "language": "en"},
+                    {"title": "Portuguese on DEV", "url": "https://dev.to/rodri-oliveira-dev/pt", "publishedAt": "2026-11-28T01:00:00Z", "language": "pt"},
                 ],
                 "assets/data/hashnode-articles.json": [
-                    {"title": "Spanish", "url": "https://rodri-oliveira-dev.hashnode.dev/four?ref=home", "publishedAt": "2026-11-29T23:00:00-02:00"},
+                    {"title": "Spanish", "url": "https://rodri-oliveira-dev.hashnode.dev/four?ref=home", "publishedAt": "2026-11-29T23:00:00-02:00", "language": "es"},
                 ],
             }
             for filename, rows in fixtures.items():
@@ -41,11 +44,21 @@ class EditorialLibraryTests(unittest.TestCase):
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_text(json.dumps(rows), encoding="utf-8")
             rows = editorial.load_publications(root)
-            self.assertEqual(len(rows), 5)
-            self.assertEqual([row["source"] for row in rows], ["devto", "hashnode", "linkedin", "devto", "linkedin"])
+            self.assertEqual(len(rows), 7)
+            self.assertEqual([row["source"] for row in rows], ["linkedin", "devto", "hashnode", "linkedin", "devto", "devto", "linkedin"])
             self.assertIsNone(rows[-1]["published"])
-            self.assertTrue(rows[1]["url"].endswith("?ref=home"))
+            self.assertTrue(rows[2]["url"].endswith("?ref=home"))
             self.assertEqual(sum(row["title"] == "Same title" for row in rows), 2)
+            self.assertEqual([row["language"] for row in rows if row["source"] == "devto"], ["en", "en", "pt-BR"])
+            for locale, included, excluded in (("pt-BR", "Portuguese on DEV", "English on LinkedIn"),
+                                                ("en", "English on LinkedIn", "Portuguese on DEV"),
+                                                ("es-419", "Spanish", "English on LinkedIn")):
+                page = editorial.page_html(locale, rows)
+                self.assertIn('content="https://rodrioliveira.com/assets/social/' + editorial.SOCIAL_IMAGE[locale] + '"', page)
+                self.assertIn(included, page)
+                self.assertNotIn(excluded, page)
+                self.assertNotIn("Unknown", page)
+                self.assertEqual(page.count('class="editorial-entry"'), sum(row["language"] == locale for row in rows))
 
     def test_external_metadata_is_escaped_and_missing_fields_are_omitted(self):
         item = {"title": '<script>alert("x")</script>', "url": "https://dev.to/rodri-oliveira-dev/a?b=1&c=2",
@@ -73,6 +86,12 @@ class EditorialLibraryTests(unittest.TestCase):
         self.assertIn('<p lang="en">', card)
         self.assertIn('<span class="visually-hidden" lang="en">', card)
         self.assertIn('article class="editorial-entry" lang="pt-BR"', editorial.render_card(item, "pt-BR"))
+
+    def test_empty_language_has_a_visible_localized_message_without_javascript(self):
+        for language in ("pt-BR", "en", "es-419"):
+            page = editorial.page_html(language, [])
+            self.assertIn('<p class="editorial-no-results" role="status">', page)
+            self.assertEqual(page.count('class="editorial-entry"'), 0)
 
     def test_reader_rejects_wrong_hosts_and_schemes(self):
         self.assertEqual(editorial.valid_url("https://dev.to.evil.test/rodri-oliveira-dev/x", "devto"), "")

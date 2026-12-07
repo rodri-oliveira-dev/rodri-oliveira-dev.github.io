@@ -7,9 +7,9 @@ const { chromium, firefox, webkit } = require("playwright");
 const origin = process.env.EDITORIAL_ORIGIN || "http://127.0.0.1:8080";
 const evidence = process.env.EDITORIAL_EVIDENCE_DIR;
 const variants = [
-  ["pt", "/publicacoes/", "/", "Publicações"],
-  ["en", "/en/publications/", "/en/", "Publications"],
-  ["es", "/es/publicaciones/", "/es/", "Publicaciones"],
+  ["pt", "/publicacoes/", "/", "Artigos", "pt-BR", "newsletter", "LinkedIn", "Domain Events in Practice", "validacao"],
+  ["en", "/en/publications/", "/en/", "Articles", "en", "devto", "DEV Community", "Validação em aplicações DDD", "architecture"],
+  ["es", "/es/publicaciones/", "/es/", "Artículos", "es-419", "hashnode", "Hashnode", "Validation in DDD Applications", "que cambia"],
 ];
 async function localHttpFixture(route) {
   const response = await route.fetch();
@@ -36,23 +36,32 @@ function installHttpFixture(page) {
         await installHttpFixture(page);
         const errors = [];
         page.on("pageerror", (error) => errors.push(error.message));
-        for (const [locale, route, home, title] of variants) {
+        for (const [locale, route, home, title, language, catalog, platform, foreignTitle, accentQuery] of variants) {
+          const articles = JSON.parse(fs.readFileSync(path.join(__dirname, `../../assets/data/${catalog}-articles.json`), "utf8"))
+            .filter((article) => article.language === language);
+          const count = articles.length;
           const response = await page.goto(origin + route, { waitUntil: "domcontentloaded" });
           assert.equal(response.status(), 200, `${name} ${route}`);
-          assert.equal(await page.locator(".editorial-entry").count(), 30);
+          assert.equal(await page.locator(".editorial-entry").count(), count);
           assert.equal(await page.locator("h1").textContent(), title);
-          assert.equal(await page.locator(".editorial-entry a[target=_blank]").count(), 30);
+          assert.equal(await page.locator(".editorial-entry a[target=_blank]").count(), count);
+          assert.equal(await page.locator(`.editorial-entry:not([lang="${language}"])`).count(), 0);
+          assert.equal(await page.locator('main a[href*="offline"]').count(), 0);
           assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true,
             `${name} ${route} ${width}px overflow`);
           const field = page.locator("#publication-search");
-          await field.fill("hashnode");
-          assert.equal(await page.locator(".editorial-entry:visible").count(), 6);
-          await field.fill("validacao");
+          await field.fill(platform);
           assert.equal(await page.locator(".editorial-entry:visible").count() > 0, true);
+          await field.fill(accentQuery);
+          assert.equal(await page.locator(".editorial-entry:visible").count() > 0, true, `${name} ${route} accent-insensitive search`);
+          await field.fill(articles.at(-1).title);
+          assert.equal(await page.locator(".editorial-entry:visible").count() > 0, true, `${name} ${route} oldest article searchable`);
+          await field.fill(foreignTitle);
+          assert.equal(await page.locator(".editorial-entry:visible").count(), 0, `${name} ${route} excludes other languages`);
           await field.fill("NO MATCH 12345");
           assert.equal(await page.locator(".editorial-no-results:visible").count(), 1);
           await field.fill("");
-          assert.equal(await page.locator(".editorial-entry:visible").count(), 30);
+          assert.equal(await page.locator(".editorial-entry:visible").count(), count);
           if (name === "chromium" && evidence && [390, 1440].includes(width)) {
             await page.screenshot({ path: path.join(evidence, `${locale}-library-${width}.png`), fullPage: true });
           }
@@ -67,10 +76,28 @@ function installHttpFixture(page) {
           `${name} ${width}px page errors`);
         await page.close();
       }
+      const switchPage = await browser.newPage({ viewport: { width: 390, height: 844 } });
+      await installHttpFixture(switchPage);
+      await switchPage.goto(origin + "/publicacoes/");
+      for (const [language, route, catalog] of [
+        ["en", "/en/publications/", "devto"],
+        ["es-419", "/es/publicaciones/", "hashnode"],
+        ["pt-BR", "/publicacoes/", "newsletter"],
+      ]) {
+        await switchPage.locator(`.language-switcher a[lang="${language}"]`).click();
+        await switchPage.waitForURL(origin + route);
+        const expected = require(`../../assets/data/${catalog}-articles.json`)
+          .filter((article) => article.language === language).length;
+        assert.equal(await switchPage.locator(".editorial-entry").count(), expected,
+          `${name} language switch to ${language}`);
+      }
+      await switchPage.close();
+      checks += 1;
       const page = await browser.newPage({ javaScriptEnabled: false });
       await installHttpFixture(page);
       await page.goto(origin + "/publicacoes/");
-      assert.equal(await page.locator(".editorial-entry:visible").count(), 30);
+      assert.equal(await page.locator(".editorial-entry:visible").count(),
+        require("../../assets/data/newsletter-articles.json").filter((article) => article.language === "pt-BR").length);
       assert.equal(await page.locator(".editorial-search:visible").count(), 0);
       await page.close();
       checks += 1;

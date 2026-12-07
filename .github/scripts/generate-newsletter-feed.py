@@ -9,6 +9,8 @@ from datetime import date, datetime, time, timezone
 from email.utils import format_datetime
 from pathlib import Path
 
+from editorial_catalog import article_language
+
 from site_domain import load_domain_config
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -57,6 +59,8 @@ def load_articles() -> list[dict]:
         url = article_url(article)
 
         if not title or not published_at or not url:
+            continue
+        if article_language(article.get("language")) != "pt-BR":
             continue
 
         try:

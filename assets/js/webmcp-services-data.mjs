@@ -63,12 +63,12 @@ export const SERVICES_CATALOG = deepFreeze({
         "description": "Ajudo equipes a discutir padrões, organizar o código e registrar decisões arquiteturais, aproximando o desenho técnico da implementação."
       }
     ],
-    "engagementNote": "Se sua equipe precisa rever uma arquitetura, modernizar um sistema em uso ou integrar plataformas, posso contribuir em uma análise pontual ou em uma etapa do projeto. O trabalho pode resultar em recomendações priorizadas e decisões documentadas, conforme o escopo combinado.",
+    "engagementNote": "Se sua equipe precisa rever uma arquitetura, modernizar um sistema em uso ou integrar plataformas, posso contribuir em uma análise pontual ou em uma etapa do projeto. Conforme o escopo combinado, o trabalho pode entregar recomendações priorizadas, alternativas avaliadas e decisões documentadas.",
     "potentialOutputs": [
       "recomendações priorizadas",
       "decisões documentadas"
     ],
-    "scopeNote": "O trabalho pode resultar em recomendações priorizadas e decisões documentadas, conforme o escopo combinado.",
+    "scopeNote": "Conforme o escopo combinado, o trabalho pode entregar recomendações priorizadas, alternativas avaliadas e decisões documentadas.",
     "process": {
       "introduction": "Uma decisão técnica pode resolver um problema e criar outro. Por isso, considero o cenário atual e as restrições do projeto antes de comparar alternativas.",
       "steps": [
@@ -117,12 +117,12 @@ export const SERVICES_CATALOG = deepFreeze({
         "description": "I work with teams to assess patterns, organize code, and document architectural decisions, connecting technical design with implementation."
       }
     ],
-    "engagementNote": "Whether your team needs an architecture review, a path to modernize an existing application, or help designing an integration, I can contribute to a focused assessment or a phase of a larger project. Depending on the agreed scope, the work may include prioritized recommendations and documented decisions.",
+    "engagementNote": "Whether your team needs an architecture review, a path to modernize an existing application, or help designing an integration, I can contribute to a focused assessment or a phase of a larger project. Depending on the agreed scope, I can provide prioritized recommendations, an assessment of alternatives, and documented decisions.",
     "potentialOutputs": [
       "prioritized recommendations",
       "documented decisions"
     ],
-    "scopeNote": "Depending on the agreed scope, the work may include prioritized recommendations and documented decisions.",
+    "scopeNote": "Depending on the agreed scope, I can provide prioritized recommendations, an assessment of alternatives, and documented decisions.",
     "process": {
       "introduction": "A technical decision can solve one problem while creating another. That is why I look at the current system and project constraints before comparing possible approaches.",
       "steps": [
@@ -171,12 +171,12 @@ export const SERVICES_CATALOG = deepFreeze({
         "description": "Ayudo a los equipos a evaluar patrones, organizar el código y documentar decisiones de arquitectura para conectar el diseño técnico con la implementación."
       }
     ],
-    "engagementNote": "Si tu equipo necesita revisar una arquitectura, modernizar un sistema en uso o integrar plataformas, puedo colaborar en un análisis puntual o durante una etapa del proyecto. Según el alcance acordado, el trabajo puede incluir recomendaciones priorizadas y decisiones documentadas.",
+    "engagementNote": "Si tu equipo necesita revisar una arquitectura, modernizar un sistema en uso o integrar plataformas, puedo colaborar en un análisis puntual o durante una etapa del proyecto. Según el alcance acordado, puedo entregar recomendaciones priorizadas, una evaluación de alternativas y decisiones documentadas.",
     "potentialOutputs": [
       "recomendaciones priorizadas",
       "decisiones documentadas"
     ],
-    "scopeNote": "Según el alcance acordado, el trabajo puede incluir recomendaciones priorizadas y decisiones documentadas.",
+    "scopeNote": "Según el alcance acordado, puedo entregar recomendaciones priorizadas, una evaluación de alternativas y decisiones documentadas.",
     "process": {
       "introduction": "Una decisión técnica puede resolver un problema y crear otro. Por eso, antes de comparar alternativas, considero el estado actual del sistema y las restricciones del proyecto.",
       "steps": [
