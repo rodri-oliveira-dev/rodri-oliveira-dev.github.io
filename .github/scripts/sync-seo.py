@@ -13,6 +13,7 @@ from urllib.parse import urlsplit
 import xml.etree.ElementTree as ET
 from xml.sax.saxutils import escape
 
+from editorial_catalog import article_language
 from site_domain import load_domain_config
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -180,7 +181,7 @@ def load_articles() -> list[dict]:
         title = str(article.get("title") or "").strip()
         published_at = str(article.get("publishedAt") or "").strip()
         url = article_url(article)
-        if not title or not published_at or not url:
+        if not title or not published_at or not url or article_language(article.get("language")) != "pt-BR":
             continue
         try:
             date.fromisoformat(published_at)
@@ -221,6 +222,7 @@ def load_hashnode_articles() -> list[dict]:
             and url_parts.scheme == "https"
             and url_parts.hostname == "rodri-oliveira-dev.hashnode.dev"
             and parsed.tzinfo is not None
+            and article_language(article.get("language")) == "es-419"
         ):
             valid.append(article)
     valid.sort(

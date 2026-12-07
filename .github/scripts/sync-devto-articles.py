@@ -6,6 +6,7 @@ from __future__ import annotations
 import html
 import json
 import re
+import time
 import urllib.error
 import urllib.request
 import xml.etree.ElementTree as ET
@@ -14,6 +15,7 @@ from email.utils import parsedate_to_datetime
 from pathlib import Path
 from urllib.parse import urlsplit, urlunsplit
 
+from editorial_catalog import article_language, merge_articles, without_repeated_title
 from site_domain import load_domain_config
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -23,6 +25,9 @@ SITE_ORIGIN = load_domain_config()["canonicalOrigin"]
 SITE_HOST = urlsplit(SITE_ORIGIN).hostname
 
 FEED_URL = "https://dev.to/feed/rodri-oliveira-dev"
+API_URL = "https://dev.to/api/articles"
+API_PAGE_SIZE = 100  # Request size, not a retention limit.
+API_FETCH_DEADLINE_SECONDS = 300  # Operational bound; never truncate the stored catalog.
 ALLOWED_HOST = "dev.to"
 ALLOWED_PATH_PREFIX = "/rodri-oliveira-dev/"
 
@@ -41,8 +46,8 @@ SECTION_PATTERN = re.compile(
     re.MULTILINE | re.DOTALL,
 )
 
-START = "        <!-- COMMUNITY_ARTICLES:START -->"
-END = "        <!-- COMMUNITY_ARTICLES:END -->"
+START = "<!-- COMMUNITY_ARTICLES:START -->"
+END = "<!-- COMMUNITY_ARTICLES:END -->"
 
 MONTHS_EN = (
     "Jan", "Feb", "Mar", "Apr", "May", "Jun",
@@ -98,7 +103,7 @@ def clean_description(value: str, limit: int = 320) -> str:
     text = SPACE_PATTERN.sub(" ", text).strip()
     if len(text) <= limit:
         return text
-    return f"{text[: limit - 1].rstrip()}…"
+    return f"{text[: limit - 1].rsplit(' ', 1)[0].rstrip()}…"
 
 
 def parse_rss_date(value: str) -> datetime:
@@ -145,7 +150,7 @@ def parse_rss(root: ET.Element) -> list[dict]:
             {
                 "url": link,
                 "title": title,
-                "description": clean_description(description),
+                "description": without_repeated_title(clean_description(description), title),
                 "publishedAt": iso_utc(published_at),
                 "tags": tags,
             }
@@ -196,7 +201,7 @@ def parse_atom(root: ET.Element) -> list[dict]:
             {
                 "url": link,
                 "title": title,
-                "description": clean_description(summary),
+                "description": without_repeated_title(clean_description(summary), title),
                 "publishedAt": iso_utc(published_at),
                 "tags": tags,
             }
@@ -230,7 +235,76 @@ def parse_feed(payload: bytes) -> list[dict]:
     if not normalized:
         raise SystemExit("No valid DEV Community articles were found in the feed.")
 
-    return normalized[:50]
+    return normalized
+
+
+def parse_api_page(payload: bytes) -> list[dict]:
+    try:
+        rows = json.loads(payload)
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise SystemExit("DEV Community API returned invalid JSON.") from exc
+    if not isinstance(rows, list):
+        raise SystemExit("DEV Community API returned an invalid article page.")
+    articles = []
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        url = normalize_url(str(row.get("url") or ""))
+        title = str(row.get("title") or "").strip()
+        published = str(row.get("published_at") or row.get("published_timestamp") or "").strip()
+        if not url or not title or not published:
+            continue
+        try:
+            instant = parse_atom_date(published)
+        except ValueError:
+            continue
+        articles.append({
+            "url": url, "title": title,
+            "description": without_repeated_title(clean_description(str(row.get("description") or "")), title),
+            "publishedAt": iso_utc(instant),
+            "tags": row.get("tag_list") if isinstance(row.get("tag_list"), list) else [],
+            "language": article_language(row.get("language")),
+        })
+    return articles
+
+
+def fetch_api() -> list[dict]:
+    articles: list[dict] = []
+    seen_pages: set[tuple[str, ...]] = set()
+    page = 1
+    deadline = time.monotonic() + API_FETCH_DEADLINE_SECONDS
+    while True:
+        if time.monotonic() >= deadline:
+            raise SystemExit("DEV Community API pagination exceeded its time budget; existing catalog preserved.")
+        url = f"{API_URL}?username=rodri-oliveira-dev&page={page}&per_page={API_PAGE_SIZE}"
+        request = urllib.request.Request(url, headers={"Accept": "application/json", "User-Agent": f"{SITE_HOST}/1.0"})
+        try:
+            with urllib.request.urlopen(request, timeout=30) as response:
+                if getattr(response, "status", 200) != 200:
+                    raise SystemExit(f"DEV Community API page {page} returned an unexpected status.")
+                payload = response.read(5_000_000)
+        except (urllib.error.URLError, TimeoutError) as exc:
+            raise SystemExit(f"Could not download DEV Community API page {page}: {exc}") from exc
+        try:
+            raw = json.loads(payload)
+        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+            raise SystemExit("DEV Community API returned invalid JSON.") from exc
+        if not isinstance(raw, list):
+            raise SystemExit("DEV Community API returned an invalid article page.")
+        if not raw:
+            break
+        parsed = parse_api_page(payload)
+        signature = tuple(article["url"] for article in parsed)
+        if not signature or signature in seen_pages:
+            raise SystemExit("DEV Community API pagination did not advance; existing catalog preserved.")
+        seen_pages.add(signature)
+        articles.extend(parsed)
+        if len(raw) < API_PAGE_SIZE:
+            break
+        page += 1
+    if not articles:
+        raise SystemExit("DEV Community API returned no valid published articles; existing catalog preserved.")
+    return articles
 
 
 def write_catalog(articles: list[dict]) -> None:
@@ -302,14 +376,18 @@ def synchronize_homepage(articles: list[dict]) -> None:
 
 
 def main() -> None:
-    payload = fetch_feed()
-    articles = parse_feed(payload)
+    fetched = fetch_api()
+    existing = json.loads(DATA_PATH.read_text(encoding="utf-8")) if DATA_PATH.exists() else []
+    if not isinstance(existing, list):
+        raise SystemExit("DEV Community catalog must contain a list.")
+    articles = merge_articles(existing, fetched, lambda item: normalize_url(str(item.get("url") or "")))
     write_catalog(articles)
-    synchronize_homepage(articles)
+    english = [item for item in articles if item.get("language") == "en"]
+    synchronize_homepage(english)
 
     print(f"Synchronized {len(articles)} DEV Community article(s).")
-    print(f"Rendered {min(4, len(articles))} article(s) into en/index.html.")
-    for article in articles[:4]:
+    print(f"Rendered {min(4, len(english))} article(s) into en/index.html.")
+    for article in english[:4]:
         print(f"- {article['publishedAt']}: {article['title']}")
 
 

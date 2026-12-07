@@ -175,10 +175,13 @@ function installationDialog({ navigator = { userAgent: "" }, standalone = false 
   execute("home-screen-install.js", { document, window });
   return { document, dialog, trigger, close, native, environment, guides, events, media, mediaEvents };
 }
-test("installation dialog is voluntary, contextual, dismissible, and supports manual selection", () => {
+test("installation dialog offers contextual guidance and supports manual selection", () => {
   const app = installationDialog({ navigator: { userAgent: "Mozilla/5.0 (iPhone) AppleWebKit/605.1 Safari/604.1" } });
-  assert.equal(app.dialog.open, false);
+  assert.equal(app.dialog.open, true);
   assert.equal(app.guides.find((guide) => !guide.hidden).dataset.guide, "ios-safari");
+  assert.equal(app.document.activeElement, app.close);
+  app.close.events.click();
+  assert.equal(app.dialog.open, false);
   app.trigger.events.click();
   assert.equal(app.dialog.open, true);
   assert.equal(app.document.activeElement, app.close);

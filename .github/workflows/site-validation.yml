@@ -88,6 +88,7 @@ jobs:
 
       - name: Test editorial library and case study presentation
         run: |
+          python3 -m unittest discover -s .github/scripts -p 'test_editorial_catalog.py'
           python3 -m unittest discover -s .github/scripts -p 'test_editorial_library.py'
           python3 -m unittest discover -s .github/scripts -p 'test_editorial_html.py'
           python3 -m unittest discover -s .github/scripts -p 'test_case_study_reading.py'
@@ -244,7 +245,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Check spelling
-        uses: streetsidesoftware/cspell-action@ce1816e4ce36532956ac6e983737392774b6e169 # v9.2.0
+        uses: streetsidesoftware/cspell-action@6775881c37fa4d293f36b318316d59d03c839b39 # v9.3.0
         with:
           config: .cspell.json
           files: |

@@ -253,7 +253,7 @@ for (const [index, section] of careerSections.entries()) {
     assert.ok(section.includes('<h4>Mid-level Software Engineer</h4>'),
       "en uses the localized CI&T role title");
   } else if (index === 2) {
-    assert.ok(section.includes('<h4 lang="pt-BR">Engenheiro de Software Pleno</h4>'),
+    assert.ok(section.includes('<h4>Ingeniero de Software Intermedio</h4>'),
       "es-419 preserves the original CI&T role title");
   }
   assert.ok(section.includes("<h3>Comtel e Fernandez S/A</h3>"),
@@ -296,7 +296,7 @@ const englishWriting = read("en/index.html").match(/<section class="section writ
 const hashnodeCatalog = JSON.parse(read("assets/data/hashnode-articles.json"));
 const renderedHashnodeUrls = [...spanishHome.matchAll(/<a class="text-link" href="(https:\/\/rodri-oliveira-dev\.hashnode\.dev\/[^"]+)"/g)]
   .map((match) => match[1]);
-assert.deepEqual(renderedHashnodeUrls, hashnodeCatalog.slice(0, 4).map((article) => article.url),
+assert.deepEqual(renderedHashnodeUrls, hashnodeCatalog.filter((article) => article.language === "es-419").slice(0, 4).map((article) => article.url),
   "Spanish homepage must render only the latest Hashnode articles");
 assert.ok(spanishHome.includes('href="https://rodri-oliveira-dev.hashnode.dev/rss.xml"'),
   "Spanish RSS autodiscovery must point to Hashnode");
@@ -305,7 +305,7 @@ assert.ok(!spanishHome.includes("https://www.linkedin.com/pulse/"),
 assert.ok(!spanishHome.includes("https://dev.to/rodri-oliveira-dev/"),
   "Spanish homepage must not render English DEV Community articles");
 assert.equal(jsonLd(spanishHome)[0]["@graph"].filter((node) => node["@type"] === "Article").length,
-  Math.min(4, hashnodeCatalog.length), "Spanish JSON-LD must describe rendered Hashnode articles");
+  Math.min(4, hashnodeCatalog.filter((article) => article.language === "es-419").length), "Spanish JSON-LD must describe rendered Hashnode articles");
 assert.ok(portugueseWriting.includes("https://www.linkedin.com/pulse/"), "PT-BR writing source must remain LinkedIn");
 assert.ok(!portugueseWriting.includes("hashnode.dev/") && !portugueseWriting.includes("https://dev.to/"),
   "PT-BR writing section must remain isolated from EN and ES sources");
@@ -334,15 +334,21 @@ const serviceUrls = [
 const resumeUrls = [`${SITE_URL}/curriculo/`, `${SITE_URL}/en/resume/`, `${SITE_URL}/es/curriculo/`];
 const editorialUrls = [`${SITE_URL}/publicacoes/`, `${SITE_URL}/en/publications/`, `${SITE_URL}/es/publicaciones/`];
 const editorialPages = ["publicacoes/index.html", "en/publications/index.html", "es/publicaciones/index.html"];
-const editorialUrlsFromCatalog = ["newsletter", "devto", "hashnode"].flatMap((source) => {
+const editorialCatalog = ["newsletter", "devto", "hashnode"].flatMap((source) => {
   const catalog = source === "newsletter" ? "newsletter-articles" : source === "devto" ? "devto-articles" : "hashnode-articles";
-  return JSON.parse(read(`assets/data/${catalog}.json`)).map((item) => item.finalUrl || item.url);
+  return JSON.parse(read(`assets/data/${catalog}.json`));
 });
-const editorialCount = new Set(editorialUrlsFromCatalog).size;
+const editorialLanguages = ["pt-BR", "en", "es-419"];
 for (const [index, page] of editorialPages.entries()) {
   const markup = read(page);
+  const language = editorialLanguages[index];
+  const editorialCount = new Set(editorialCatalog.filter((item) => item.language === language)
+    .map((item) => item.finalUrl || item.url)).size;
   assert.ok(markup.includes(`rel="canonical" href="${editorialUrls[index]}"`), `${page} canonical`);
   assert.equal((markup.match(/class="editorial-entry"/g) || []).length, editorialCount, `${page} publication count`);
+  assert.equal((markup.match(new RegExp(`class="editorial-entry" lang="${language}"`, "g")) || []).length,
+    editorialCount, `${page} contains only ${language} articles`);
+  assert.ok(!/<main[\s\S]*?href="[^"]*offline[^\"]*"/.test(markup), `${page} article section has no offline link`);
   assert.ok(markup.includes('src="/assets/js/editorial-search.js"'), `${page} progressive search`);
   assert.ok(!markup.includes('data-tag=') && !markup.includes('class="tag-filter"'), `${page} has no thematic UI`);
   assert.ok(read(["index.html", "en/index.html", "es/index.html"][index]).includes(`href="${new URL(editorialUrls[index]).pathname}"`));

@@ -37,6 +37,11 @@ const launchBrowser = () => puppeteer.launch({
   args: ["--no-sandbox", "--disable-setuid-sandbox", "--disable-dev-shm-usage", "--disable-gpu"],
 });
 
+const dismissInstallInvitation = async (page) => {
+  if (await page.$eval("#home-screen-install", (dialog) => dialog.open))
+    await page.click(".home-screen-install-dismiss");
+};
+
 const inspectLayout = () => {
   const switcher = document.querySelector(".language-switcher, .language-nav");
   const rect = switcher?.getBoundingClientRect();
@@ -159,6 +164,7 @@ const assertMobileLinkNavigation = async (page, url, profileName) => {
 
   for (const [index, href] of links.entries()) {
     if (index > 0) await page.goto(`${ORIGIN}${url}`, { waitUntil: "load" });
+    await dismissInstallInvitation(page);
     if (href === "#top") await page.evaluate(() => window.scrollTo(0, 1000));
     await page.click(".mobile-nav-toggle");
     assert.equal(
@@ -269,6 +275,7 @@ const assertMobileLinkNavigation = async (page, url, profileName) => {
         const page = await browser.newPage();
         await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 1 });
         await page.goto(`${ORIGIN}${url}`, { waitUntil: "load" });
+        await dismissInstallInvitation(page);
         // These navigation controls use a 44px height and at least 24px width.
         const targets = await page.$$eval(".mobile-nav-toggle, .language-switcher .lang-link", (elements) =>
           elements.map((element) => ({ name: element.textContent.trim() || element.getAttribute("aria-label"), width: element.getBoundingClientRect().width, height: element.getBoundingClientRect().height })),
@@ -405,6 +412,7 @@ const assertMobileLinkNavigation = async (page, url, profileName) => {
       const page = await browser.newPage();
       await page.setViewport(mobileProfiles[0].viewport);
       await page.goto(`${ORIGIN}/`, { waitUntil: "load" });
+      await dismissInstallInvitation(page);
       await page.evaluate(() => {
         const toggle = document.querySelector(".mobile-nav-toggle");
         const link = document.querySelector('.mobile-nav-panel a[href="#projects"]');
@@ -440,6 +448,8 @@ const assertMobileLinkNavigation = async (page, url, profileName) => {
             await page.setViewport({ width, height: 844, deviceScaleFactor: 1 });
             await page.emulateMediaFeatures([{ name: "prefers-reduced-motion", value: "reduce" }]);
             await page.goto(`${ORIGIN}${url}`, { waitUntil: "load" });
+            if (roots.some((root) => url === (root ? `/${root}/` : "/")))
+              await dismissInstallInvitation(page);
             await assertHeaderDoesNotObscureFocus(page, url, width);
           } finally {
             await page.close();
@@ -451,7 +461,7 @@ const assertMobileLinkNavigation = async (page, url, profileName) => {
       await browser.close();
     }
   }
-  // Browser emulation checks the voluntary modal; OS installation still needs devices.
+  // Browser emulation checks the contextual modal; OS installation still needs devices.
   if (!navigationOnly) {
     const browser = await launchBrowser();
     try {
@@ -467,6 +477,9 @@ const assertMobileLinkNavigation = async (page, url, profileName) => {
               });
             });
             await page.goto(ORIGIN + url, { waitUntil: "load" });
+            assert.equal(await page.$eval("#home-screen-install", el => el.open), true);
+            assert.equal(await page.$eval('[data-guide="ios-safari"]', el => el.hidden), false);
+            await page.click(".home-screen-install-dismiss");
             assert.equal(await page.$eval("#home-screen-install", el => el.open), false);
             await page.click("#install-help");
             assert.equal(await page.$eval("#home-screen-install", el => el.open), true);

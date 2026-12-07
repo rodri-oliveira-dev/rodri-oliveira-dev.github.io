@@ -78,6 +78,7 @@ SITE_FILES = {
     ".github/scripts/fixtures/web-push-manual.html",
     ".github/scripts/fixtures/web-push-manual.mjs",
     ".github/scripts/render-newsletter.py", ".github/scripts/generate-newsletter-feed.py",
+    ".github/scripts/editorial_catalog.py", ".github/scripts/test_editorial_catalog.py",
     ".github/scripts/render-editorial-library.py", ".github/scripts/render-case-study-reading.py",
     ".github/scripts/test_editorial_library.py", ".github/scripts/test_case_study_reading.py",
     ".github/scripts/test-editorial-browser.cjs",

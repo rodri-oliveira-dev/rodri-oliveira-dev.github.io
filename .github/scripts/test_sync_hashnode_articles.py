@@ -1,6 +1,7 @@
 """Tests for deterministic and isolated Hashnode article synchronization."""
 
 import importlib.util
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -48,6 +49,24 @@ class HashnodeParsingTests(unittest.TestCase):
         ])
         self.assertEqual(articles[0]["title"], "¿Qué cambió & por qué?")
         self.assertEqual(articles[0]["tags"], ["Arquitectura"])
+
+    def test_new_feed_window_preserves_curated_history_and_quarantines_unknown_language(self):
+        incoming = rss_item("# Artículo nuevo", "https://rodri-oliveira-dev.hashnode.dev/nuevo", "Mon, 26 Oct 2026 10:00:00 GMT")
+        with tempfile.TemporaryDirectory() as directory:
+            catalog = Path(directory) / "catalog.json"
+            homepage = Path(directory) / "index.html"
+            catalog.write_text(json.dumps([{"title": "Artículo anterior", "url": "https://rodri-oliveira-dev.hashnode.dev/anterior",
+                "publishedAt": "2026-09-01T10:00:00Z", "language": "es-419"}]) + "\n", encoding="utf-8")
+            homepage.write_text(HOMEPAGE, encoding="utf-8")
+            with patch.object(sync, "DATA_PATH", catalog), patch.object(sync, "ES_INDEX", homepage), patch.object(sync, "fetch_feed",
+                    return_value=f"<rss><channel>{incoming}</channel></rss>".encode()):
+                sync.main()
+            rows = json.loads(catalog.read_text(encoding="utf-8"))
+            self.assertEqual(len(rows), 2)
+            self.assertEqual(rows[0]["title"], "Artículo nuevo")
+            self.assertEqual(rows[0]["language"], "und")
+            self.assertIn("Artículo anterior", homepage.read_text(encoding="utf-8"))
+            self.assertNotIn("Artículo nuevo", homepage.read_text(encoding="utf-8"))
 
     def test_supports_atom_and_rejects_invalid_dates_and_origins(self):
         atom = b"""<feed xmlns="http://www.w3.org/2005/Atom">

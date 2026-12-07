@@ -4,24 +4,27 @@
     "title": "Creé una biblioteca open source de skills para ingeniería de software asistida por IA",
     "description": "Conoce Agentic Engineering Skills: 10 skills gratuitas para code review, debugging, testing, APIs y seguridad con agentes de IA.",
     "publishedAt": "2026-11-23T17:46:57Z",
-    "tags": []
+    "tags": [],
+    "language": "es-419"
   },
   {
     "url": "https://rodri-oliveira-dev.hashnode.dev/lo-que-realmente-importa-cuando-mcp-deja-de-ser-una-demostraci-n-y-pasa-a-formar-parte-de-la-arquitectura-de-un-sistema",
     "title": "Lo que realmente importa cuando MCP deja de ser una demostración y pasa a formar parte de la arquitectura de un sistema",
     "description": "En los últimos meses, el Model Context Protocol (MCP) ha ganado protagonismo en las conversaciones sobre inteligencia artificial y desarrollo de software…",
     "publishedAt": "2026-11-18T14:18:04Z",
-    "tags": []
+    "tags": [],
+    "language": "es-419"
   },
   {
     "url": "https://rodri-oliveira-dev.hashnode.dev/net-11-y-c-15-qu-cambia-realmente-para-quienes-desarrollamos-software",
-    "title": "# .NET 11 y C# 15: ¿qué cambia realmente para quienes desarrollamos software?",
+    "title": ".NET 11 y C# 15: ¿qué cambia realmente para quienes desarrollamos software?",
     "description": "Conoce las novedades de .NET 11 y C# 15: Union Types, Runtime Async, ASP.NET Core, EF Core 11 y los riesgos que debes evaluar antes de migrar.",
     "publishedAt": "2026-11-10T13:57:44Z",
     "tags": [
       "dotnet",
       "ASP.NET"
-    ]
+    ],
+    "language": "es-419"
   },
   {
     "url": "https://rodri-oliveira-dev.hashnode.dev/el-modelo-c4-c-mo-comunicar-con-claridad-arquitecturas-de-software-complejas",
@@ -33,7 +36,8 @@
       "C4 Model",
       "System Design",
       "Software Engineering"
-    ]
+    ],
+    "language": "es-419"
   },
   {
     "url": "https://rodri-oliveira-dev.hashnode.dev/explorando-mcp-de-la-primera-integraci-n-a-las-decisiones-de-arquitectura",
@@ -44,7 +48,8 @@
       "mcp",
       "dotnet",
       "AI"
-    ]
+    ],
+    "language": "es-419"
   },
   {
     "url": "https://rodri-oliveira-dev.hashnode.dev/dapper-fluentmap-est-de-vuelta-qu-cambi-de-la-versi-n-2-0-a-la-3-6",
@@ -56,6 +61,7 @@
       "C#",
       "Open Source",
       "arquitectura de software"
-    ]
+    ],
+    "language": "es-419"
   }
 ]

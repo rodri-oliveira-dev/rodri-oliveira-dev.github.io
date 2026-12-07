@@ -38,12 +38,10 @@ if (require.main === module) {
     console.log(`${rule.reportOnlyHeader}: ${rule.reportOnlyValue}`);
     console.log(`${rule.enforcementHeader} (after approval): ${rule.enforcementValue}`);
   }
-  const htmlPaths = Object.values(policy.htmlClasses).flatMap((group) => group.paths);
   console.log(`${policy.corsHtmlRule.order}. cors-html | ${policy.corsHtmlRule.operation} | candidateEnabled=${policy.corsHtmlRule.enabled} | observed=${policy.observedHttp.listedHtmlAcao}; variants=${policy.observedHttp.indexHtmlAcao}`);
-  console.log(`Expression: ${expression(policy.targetHost, htmlPaths)}`);
+  console.log(`Expression: ${expression(policy.targetHost, policy.corsHtmlRule.paths)}`);
   console.log(`Header: ${policy.corsHtmlRule.header}`);
-  const indexVariants = htmlPaths.filter((route) => route.endsWith("/")).map((route) => `${route}index.html`);
-  console.log(`CORS index.html variants (27; pending consumer review and approval): ${expression(policy.targetHost, indexVariants)}`);
+  console.log(`CORS preserve: JSON, Markdown, feeds, scripts/modules, PDFs, vCards and the Azure backend`);
   console.log(`${policy.permissionsPolicyRule.order}. permissions-policy | ${policy.permissionsPolicyRule.operation} | reportedActive=${policy.permissionsPolicyRule.reportedActive}`);
   console.log(`Expression: ${policy.permissionsPolicyRule.expression}`);
   console.log(`${policy.permissionsPolicyRule.header}: ${policy.permissionsPolicyRule.value}`);

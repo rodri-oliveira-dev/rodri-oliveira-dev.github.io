@@ -1,142 +1,192 @@
 [
   {
+    "url": "https://dev.to/rodri-oliveira-dev/domain-events-in-practice-writing-code-that-speaks-the-language-of-the-business-4j3h",
+    "title": "Domain Events in Practice: Writing Code That Speaks the Language of the Business",
+    "description": "Imagine you are developing a loan management application. Whenever a loan is approved, the system...",
+    "publishedAt": "2026-12-07T10:00:00Z",
+    "tags": [
+      "eventdriven",
+      "dotnet",
+      "ddd"
+    ],
+    "language": "en"
+  },
+  {
     "url": "https://dev.to/rodri-oliveira-dev/entity-framework-core-11-and-complex-types-1ooe",
     "title": "Entity Framework Core 11 and Complex Types",
-    "description": "One of the most interesting challenges in software development is finding the balance between an expressive domain model and the limitations of the technologies used to persist data. Anyone who has worked with Domain-Driven Design (DDD) for some time has probably had to adapt a domain model to accommodate the peculiar…",
+    "description": "One of the most interesting challenges in software development is finding the balance between an...",
     "publishedAt": "2026-11-30T13:00:00Z",
     "tags": [
       "dotnet",
       "programming"
-    ]
+    ],
+    "language": "en"
   },
   {
     "url": "https://dev.to/rodri-oliveira-dev/i-built-an-open-source-skill-library-for-ai-assisted-software-engineering-43m5",
     "title": "I Built an Open-Source Skill Library for AI-Assisted Software Engineering",
-    "description": "A pull request can compile successfully, pass every automated test, and still introduce a serious production problem. Anyone who has worked on software long enough has seen some variation of this. The implementation looks reasonable, the tests are green, and the issue only becomes obvious when you consider something o…",
+    "description": "A pull request can compile successfully, pass every automated test, and still introduce a serious...",
     "publishedAt": "2026-11-23T17:36:31Z",
     "tags": [
       "opensource",
       "ai",
       "programming",
       "productivity"
-    ]
+    ],
+    "language": "en"
+  },
+  {
+    "url": "https://dev.to/rodri-oliveira-dev/mcp-beyond-the-basics-connecting-tools-is-easy-designing-trust-is-hard-37n5",
+    "title": "MCP Beyond the Basics: Connecting Tools Is Easy. Designing Trust Is Hard.",
+    "description": "The Model Context Protocol (MCP) has become an important topic in conversations about AI and software...",
+    "publishedAt": "2026-11-18T13:00:00Z",
+    "tags": [
+      "ai",
+      "mcp",
+      "software"
+    ],
+    "language": "en"
   },
   {
     "url": "https://dev.to/rodri-oliveira-dev/validation-in-ddd-applications-protecting-domain-rules-5e47",
     "title": "Validation in DDD Applications: Protecting Domain Rules",
-    "description": "Learn how to distribute validation responsibilities, preserve invariants, and build consistent domain models without turning your application into a collection of scattered checks. This article is part of our ongoing series on Domain-Driven Design (DDD). In the previous article, Aggregates and Aggregate Roots: Designi…",
+    "description": "Learn how to distribute validation responsibilities, preserve invariants, and build consistent domain...",
     "publishedAt": "2026-11-18T13:00:00Z",
     "tags": [
       "architecture",
       "backend",
       "softwaredevelopment",
       "softwareengineering"
-    ]
-  },
-  {
-    "url": "https://dev.to/rodri-oliveira-dev/mcp-beyond-the-basics-connecting-tools-is-easy-designing-trust-is-hard-37n5",
-    "title": "MCP Beyond the Basics: Connecting Tools Is Easy. Designing Trust Is Hard.",
-    "description": "The Model Context Protocol (MCP) has become an important topic in conversations about AI and software development. And it's easy to see why. The idea of connecting language models to external tools, systems, and data sources through a standardized protocol addresses a problem that previously required custom integratio…",
-    "publishedAt": "2026-11-18T13:00:00Z",
-    "tags": [
-      "ai",
-      "mcp",
-      "software"
-    ]
+    ],
+    "language": "en"
   },
   {
     "url": "https://dev.to/rodri-oliveira-dev/net-11-and-c-15-what-really-changes-for-developers-291m",
     "title": ".NET 11 and C# 15: What Really Changes for Developers?",
-    "description": "Every new .NET release brings a substantial number of improvements: performance optimizations, language features, new APIs, and changes to existing behavior. The challenge isn't keeping up with every announcement. It's understanding which changes actually make a difference when developing and maintaining applications.…",
+    "description": "Every new .NET release brings a substantial number of improvements: performance optimizations,...",
     "publishedAt": "2026-11-10T13:48:08Z",
     "tags": [
       "dotnet",
       "csharp",
       "aspnet"
-    ]
+    ],
+    "language": "en"
+  },
+  {
+    "url": "https://dev.to/rodri-oliveira-dev/exploring-mcp-from-my-first-integration-to-architectural-decisions-36gf",
+    "title": "Exploring MCP: From My First Integration to Architectural Decisions",
+    "description": "During my vacation, I decided to spend some time learning more about the Model Context Protocol, or...",
+    "publishedAt": "2026-11-04T13:00:00Z",
+    "tags": [
+      "ai",
+      "mcp",
+      "dotnet",
+      "opensource"
+    ],
+    "language": "en"
   },
   {
     "url": "https://dev.to/rodri-oliveira-dev/the-c4-model-how-to-communicate-complex-software-architectures-clearly-1lda",
     "title": "The C4 Model: How to Communicate Complex Software Architectures Clearly",
-    "description": "If you've worked with software architecture, you've probably experienced something interesting: after weeks of discussing technical decisions, integrations, and responsibilities, it's finally time to present the solution, and someone asks a seemingly simple question: \"But how does all of this work together?\" It's a fa…",
+    "description": "If you've worked with software architecture, you've probably experienced something interesting: after...",
     "publishedAt": "2026-11-04T13:00:00Z",
     "tags": [
       "architecture",
       "c4model",
       "softwareengineering",
       "systemdesign"
-    ]
-  },
-  {
-    "url": "https://dev.to/rodri-oliveira-dev/exploring-mcp-from-my-first-integration-to-architectural-decisions-36gf",
-    "title": "Exploring MCP: From My First Integration to Architectural Decisions",
-    "description": "During my vacation, I decided to spend some time learning more about the Model Context Protocol, or MCP for short. I had already been following the topic and had implemented MCP support in a few of my open-source projects. Still, I wanted to understand the protocol better, experiment with a few possibilities, and, mos…",
-    "publishedAt": "2026-11-04T13:00:00Z",
-    "tags": [
-      "ai",
-      "mcp",
-      "dotnet",
-      "opensource"
-    ]
+    ],
+    "language": "en"
   },
   {
     "url": "https://dev.to/rodri-oliveira-dev/dapper-fluentmap-is-back-what-changed-from-version-20-to-36-em8",
     "title": "Dapper FluentMap Is Back: What Changed from Version 2.0 to 3.6?",
-    "description": "After six years without a new stable release, Dapper FluentMap is actively maintained again. But bringing an existing library back to life involves more than updating dependencies. It means finding a way to move forward without breaking the contracts that existing applications rely on. Imagine a .NET application that…",
+    "description": "After six years without a new stable release, Dapper FluentMap is actively maintained again. But...",
     "publishedAt": "2026-10-28T13:00:00Z",
     "tags": [
       "dotnet",
       "dapper",
       "open",
       "opensource"
-    ]
+    ],
+    "language": "en"
   },
   {
     "url": "https://dev.to/rodri-oliveira-dev/architecture-decisions-shouldnt-get-lost-introducing-adr-guard-for-vs-code-3211",
     "title": "Architecture Decisions Shouldn't Get Lost: Introducing ADR Guard for VS Code",
-    "description": "There's a question almost every developer has asked while working on a mature codebase: \"Why was it built this way?\" Sometimes the answer is buried in an old GitHub discussion. Other times, it's hidden in a Slack thread, an outdated document, or, even worse, in the memory of someone who left the company two years ago.…",
+    "description": "There's a question almost every developer has asked while working on a mature codebase: \"Why was it...",
     "publishedAt": "2026-10-21T14:00:00Z",
     "tags": [
       "architecture",
       "vscode",
       "opensource",
       "adr"
-    ]
+    ],
+    "language": "en"
   },
   {
     "url": "https://dev.to/rodri-oliveira-dev/github-dotfiles-treating-your-development-environment-like-code-2a04",
     "title": "GitHub Dotfiles: Treating Your Development Environment Like Code",
-    "description": "Most developers eventually accumulate a collection of small configuration files, aliases, scripts, shell functions, and Git preferences that make their daily work a little more comfortable. At first, they usually live directly inside ~/.bashrc , ~/.gitconfig , random folders under ~/scripts , or maybe inside a note ca…",
+    "description": "Most developers eventually accumulate a collection of small configuration files, aliases, scripts,...",
     "publishedAt": "2026-10-14T14:00:00Z",
     "tags": [
       "dotfiles",
       "github",
       "dotnet",
       "devtools"
-    ]
+    ],
+    "language": "en"
   },
   {
     "url": "https://dev.to/rodri-oliveira-dev/what-happens-after-the-commit-1a4c",
     "title": "What Happens After the Commit?",
-    "description": "Saving a record to a database is relatively easy. We have mature tools for that problem. We open a transaction, change some state, commit it, and roll everything back if something fails before the commit. Things become much more interesting when the database commit is not the end of the operation . Imagine a financial…",
+    "description": "Saving a record to a database is relatively easy. We have mature tools for that problem. We open a...",
     "publishedAt": "2026-10-07T13:01:00Z",
     "tags": [
       "distributedsystems",
       "architecture",
       "dotnet",
       "kafka"
-    ]
+    ],
+    "language": "en"
   },
   {
     "url": "https://dev.to/rodri-oliveira-dev/how-i-organized-security-policies-reusable-workflows-net-maintenance-and-ai-agent-governance-4jgg",
     "title": "How I organized security policies, reusable workflows, .NET maintenance, and AI agent governance across my GitHub repositories.",
-    "description": "The challenge of maintaining multiple repositories When you maintain one or two repositories, duplicating a few configuration files doesn't seem like a big deal. A CONTRIBUTING.md here, a pull request template there, some security policies, and a few GitHub Actions workflows. Everything works, and development continue…",
+    "description": "The challenge of maintaining multiple repositories When you maintain one or two...",
     "publishedAt": "2026-09-29T14:30:00Z",
     "tags": [
       "github",
       "devops",
       "githubactions",
       "platformengineering"
-    ]
+    ],
+    "language": "en"
+  },
+  {
+    "url": "https://dev.to/rodri-oliveira-dev/adr-recording-the-why-behind-decisions-and-how-adr-guard-helps-keep-architectural-history-reliable-10cb",
+    "title": "ADR: Recording the Why Behind Decisions and How ADR Guard Helps Keep Architectural History Reliable",
+    "description": "In projects that live for more than a few years, there is one question that comes up surprisingly...",
+    "publishedAt": "2026-09-22T15:00:00Z",
+    "tags": [
+      "architecture",
+      "adr",
+      "documentation",
+      "dotnet"
+    ],
+    "language": "en"
+  },
+  {
+    "url": "https://dev.to/rodri-oliveira-dev/can-big-o-complexity-be-detected-at-compile-time-1nk1",
+    "title": "Can Big-O Complexity Be Detected at Compile Time?",
+    "description": "When we learn algorithm analysis, we usually practice by looking at a piece of code and asking...",
+    "publishedAt": "2026-09-17T20:08:02Z",
+    "tags": [
+      "csharp",
+      "roslyn",
+      "algorithms",
+      "dotnet"
+    ],
+    "language": "en"
   }
 ]

@@ -14,6 +14,7 @@ from email.utils import parsedate_to_datetime
 from pathlib import Path
 from urllib.parse import urlsplit, urlunsplit
 
+from editorial_catalog import merge_articles, without_repeated_title
 from site_domain import load_domain_config
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -40,8 +41,8 @@ SECTION_PATTERN = re.compile(
     r'^    <section class="section writing-section" id="writing">.*?^    </section>',
     re.MULTILINE | re.DOTALL,
 )
-START = "        <!-- HASHNODE_ARTICLES:START -->"
-END = "        <!-- HASHNODE_ARTICLES:END -->"
+START = "<!-- HASHNODE_ARTICLES:START -->"
+END = "<!-- HASHNODE_ARTICLES:END -->"
 MONTHS_ES = (
     "ene.", "feb.", "mar.", "abr.", "may.", "jun.",
     "jul.", "ago.", "sept.", "oct.", "nov.", "dic.",
@@ -93,7 +94,11 @@ def clean_description(value: str, limit: int = 320) -> str:
     text = SPACE_PATTERN.sub(" ", text).strip()
     if len(text) <= limit:
         return text
-    return f"{text[: limit - 1].rstrip()}…"
+    return f"{text[: limit - 1].rsplit(' ', 1)[0].rstrip()}…"
+
+
+def clean_title(value: str) -> str:
+    return re.sub(r"^#{1,6}\s+", "", html.unescape(value).strip())
 
 
 def parse_rss_date(value: str) -> datetime:
@@ -118,7 +123,7 @@ def iso_utc(value: datetime) -> str:
 def parse_rss(root: ET.Element) -> list[dict]:
     articles: list[dict] = []
     for item in root.findall("./channel/item"):
-        title = (item.findtext("title") or "").strip()
+        title = clean_title(item.findtext("title") or "")
         link = normalize_url(item.findtext("link") or item.findtext("guid") or "")
         published = (item.findtext("pubDate") or "").strip()
         if not title or not link or not published:
@@ -135,7 +140,7 @@ def parse_rss(root: ET.Element) -> list[dict]:
         articles.append({
             "url": link,
             "title": title,
-            "description": clean_description(item.findtext("description") or ""),
+            "description": without_repeated_title(clean_description(item.findtext("description") or ""), title),
             "publishedAt": iso_utc(published_at),
             "tags": tags,
         })
@@ -146,7 +151,7 @@ def parse_atom(root: ET.Element) -> list[dict]:
     namespace = "{http://www.w3.org/2005/Atom}"
     articles: list[dict] = []
     for entry in root.findall(f"{namespace}entry"):
-        title = (entry.findtext(f"{namespace}title") or "").strip()
+        title = clean_title(entry.findtext(f"{namespace}title") or "")
         published = (
             entry.findtext(f"{namespace}published")
             or entry.findtext(f"{namespace}updated")
@@ -177,7 +182,7 @@ def parse_atom(root: ET.Element) -> list[dict]:
         articles.append({
             "url": link,
             "title": title,
-            "description": clean_description(summary),
+            "description": without_repeated_title(clean_description(summary), title),
             "publishedAt": iso_utc(published_at),
             "tags": tags,
         })
@@ -204,7 +209,7 @@ def parse_feed(payload: bytes) -> list[dict]:
     )
     if not normalized:
         raise SystemExit("No valid Hashnode articles were found; existing data was preserved.")
-    return normalized[:50]
+    return normalized
 
 
 def write_catalog(articles: list[dict]) -> None:
@@ -266,13 +271,18 @@ def render_homepage(articles: list[dict]) -> str:
 
 def main() -> None:
     # Fetch, parse, and validate both outputs before replacing either valid artifact.
-    articles = parse_feed(fetch_feed())
-    homepage = render_homepage(articles)
+    fetched = parse_feed(fetch_feed())
+    existing = json.loads(DATA_PATH.read_text(encoding="utf-8")) if DATA_PATH.exists() else []
+    if not isinstance(existing, list):
+        raise SystemExit("Hashnode catalog must contain a list.")
+    articles = merge_articles(existing, fetched, lambda item: normalize_url(str(item.get("url") or "")))
+    spanish = [item for item in articles if item.get("language") == "es-419"]
+    homepage = render_homepage(spanish)
     write_catalog(articles)
     ES_INDEX.write_text(homepage, encoding="utf-8")
     print(f"Synchronized {len(articles)} Hashnode article(s).")
-    print(f"Rendered {min(4, len(articles))} article(s) into es/index.html.")
-    for article in articles[:4]:
+    print(f"Rendered {min(4, len(spanish))} article(s) into es/index.html.")
+    for article in spanish[:4]:
         print(f"- {article['publishedAt']}: {article['title']}")
 
 

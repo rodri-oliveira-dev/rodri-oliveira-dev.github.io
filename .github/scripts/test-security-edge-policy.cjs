@@ -2,6 +2,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
+const { execFileSync } = require("node:child_process");
 
 const ROOT = path.resolve(__dirname, "../..");
 const POLICY = JSON.parse(fs.readFileSync(path.join(ROOT, ".github/security-edge-policy.json"), "utf8"));
@@ -42,11 +43,11 @@ function validate(policy) {
   assert.equal(policy.targetHost, "rodrioliveira.com");
   assert.equal(policy.enabled, false);
   assert.deepEqual(policy.observedHttp, {
-    dateUtc: "2026-12-04", dashboardVerified: false,
+    dateUtc: "2026-12-06", dashboardVerified: false,
     azureClassExtraConnectSource: "'self'",
-    listedHtmlAcao: "absent-in-30-routes",
-    indexHtmlAcao: "present-in-27-variants",
-    cspEnforcement: "absent-in-30-routes"
+    listedHtmlAcao: "present-in-three-publication-routes",
+    indexHtmlAcao: "historically-present-in-27-variants",
+    cspEnforcement: "absent-in-sampled-routes"
   });
   assert.equal(policy.baselineRule.expression, 'http.host eq "rodrioliveira.com"');
   assert.equal(policy.baselineRule.order, 1);
@@ -56,12 +57,13 @@ function validate(policy) {
     "X-Content-Type-Options": "nosniff",
     "X-Frame-Options": "DENY"
   });
-  assert.equal(policy.corsHtmlAction, "proposed-remove-after-consumer-validation");
+  assert.equal(policy.corsHtmlAction, "proposed-remove-on-zap-10098-paths-after-consumer-validation");
   assert.deepEqual(policy.corsHtmlRule, {
     order: 7,
     operation: "Remove",
     header: "Access-Control-Allow-Origin",
-    match: "targetHost-and-listed-html-paths-only",
+    match: "targetHost-and-exact-zap-10098-paths-plus-publication-index-variants",
+    paths: ["/publicacoes/", "/publicacoes/index.html", "/en/publications/", "/en/publications/index.html", "/es/publicaciones/", "/es/publicaciones/index.html", "/site.webmanifest", "/sw.js"],
     enabled: false
   });
   assert.equal(policy.cacheMode, "standard-respect-existing");
@@ -135,15 +137,18 @@ test("every published HTML class has a CSP candidate without weakening its meta 
 });
 
 test("candidate CORS removal is limited to reviewed HTML routes", () => {
-  const htmlRoutes = validate(POLICY);
-  const wouldRemoveAcao = (route, enabled) => enabled && htmlRoutes.has(route);
-  for (const route of ["/", "/curriculo/", "/en/", "/offline.html"]) {
+  validate(POLICY);
+  const corsRoutes = new Set(POLICY.corsHtmlRule.paths);
+  const wouldRemoveAcao = (route, enabled) => enabled && corsRoutes.has(route);
+  for (const route of corsRoutes) {
     assert.equal(wouldRemoveAcao(route, false), false, "candidate is disabled");
     assert.equal(wouldRemoveAcao(route, true), true);
   }
-  for (const route of ["/sw.js", "/site.webmanifest", "/.well-known/ard.json", "/assets/js/webmcp.js", "/sitemap.xml"]) {
+  for (const route of ["/", "/curriculo/", "/en/", "/offline.html", "/.well-known/ard.json", "/assets/js/webmcp.js", "/sitemap.xml", "/newsletter/feed.xml", "/curriculo/rodrigo-de-oliveira.pdf"]) {
     assert.equal(wouldRemoveAcao(route, true), false, `preserve machine-readable CORS pending consumer review: ${route}`);
   }
+  assert.equal(corsRoutes.size, 8);
+  assert.equal(expression(POLICY.targetHost, [...corsRoutes]).includes("/sw.js"), true);
 });
 
 test("five exact Cloudflare expressions and report/enforcement values derive from policy", () => {
@@ -160,10 +165,23 @@ test("five exact Cloudflare expressions and report/enforcement values derive fro
   assert.equal(POLICY.htmlClasses.institutionalWithAzure.reportOnlyCsp.includes("connect-src 'self'"), false,
     "local image probe is governed by img-src; keep connect-src narrow until a fetch violation is reproduced");
   assert.equal(POLICY.htmlClasses.institutional.reportOnlyCsp.includes("connect-src 'none'"), true);
-  const corsPaths = Object.values(POLICY.htmlClasses).flatMap((group) => group.paths);
-  assert.equal(corsPaths.length, 36);
-  assert.equal(corsPaths.filter((route) => route.endsWith("/")).length, 33);
-  assert.ok(!expression(POLICY.targetHost, corsPaths).includes("index.html"));
+  const corsPaths = POLICY.corsHtmlRule.paths;
+  assert.equal(corsPaths.length, 8);
+  assert.equal(corsPaths.filter((route) => route.endsWith("/index.html")).length, 3);
+  assert.ok(expression(POLICY.targetHost, corsPaths).includes("/publicacoes/index.html"));
+});
+
+test("manual runbook matches generated literals while keeping the cloud resource in the generator", () => {
+  const runbook = fs.readFileSync(path.join(ROOT, "docs/security/cloudflare-final-runbook.md"), "utf8");
+  const snapshot = runbook.match(/## Literais gerados para copiar no painel[\s\S]*?```text\r?\n([\s\S]*?)\r?\n```/);
+  assert.ok(snapshot, "literal output block missing");
+  const generated = execFileSync(process.execPath, [path.join(__dirname, "print-security-edge-rules.cjs")],
+    { encoding: "utf8" })
+    .replace(/^Content-Security-Policy-Report-Only: [^\r\n]+/m,
+      "Content-Security-Policy-Report-Only: [copiar o valor literal completo do gerador no SHA publicado]")
+    .replace(/^Content-Security-Policy \(after approval\): [^\r\n]+/m,
+      "Content-Security-Policy (after approval): [copiar o valor literal completo do gerador no SHA publicado]");
+  assert.equal(snapshot[1].replaceAll("\r\n", "\n").trimEnd(), generated.replaceAll("\r\n", "\n").trimEnd());
 });
 
 test("invalid origins, widened CSP and stale coverage fail closed", () => {
@@ -175,6 +193,7 @@ test("invalid origins, widened CSP and stale coverage fail closed", () => {
     (copy) => { copy.htmlClasses.offline.order = 2; },
     (copy) => { copy.corsHtmlRule.enabled = true; },
     (copy) => { copy.corsHtmlRule.match = "all-paths"; },
+    (copy) => { copy.corsHtmlRule.paths.push("/assets/data/devto-articles.json"); },
     (copy) => { copy.baselineRule.headers["Strict-Transport-Security"] = "max-age=31536000"; },
     (copy) => { copy.hsts.promotionApproved = true; },
     (copy) => { copy.referrerPolicyProposal.approved = true; },

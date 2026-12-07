@@ -7,6 +7,8 @@ const ROOT = path.resolve(__dirname, "../..");
 const POLICY = JSON.parse(fs.readFileSync(path.join(ROOT, ".github/security-edge-policy.json"), "utf8"));
 const { rules } = require("./print-security-edge-rules.cjs");
 const browserName = process.env.PWA_BROWSER || "chromium";
+const cspMode = process.env.EDGE_CSP_MODE || "report";
+assert.ok(["report", "enforce"].includes(cspMode));
 const origin = process.env.PWA_TEST_ORIGIN || "http://127.0.0.1:8765";
 assert.match(origin, /^http:\/\/127\.0\.0\.1:876[56]$/, "browser test origin must be a local fixture");
 const cases = [
@@ -33,22 +35,30 @@ const cases = [
       const group = Object.values(POLICY.htmlClasses).find((entry) => entry.paths.includes(url.pathname));
       if (!group) return route.continue();
       const response = await route.fetch();
+      const candidate = rules().find((rule) => rule.order === group.order)[cspMode === "report" ? "reportOnlyValue" : "enforcementValue"];
       const headers = {
         ...response.headers(),
         ...Object.fromEntries(Object.entries(POLICY.baselineRule.headers).map(([key, value]) => [key.toLowerCase(), value])),
         "permissions-policy": POLICY.permissionsPolicyRule.value,
         "strict-transport-security": POLICY.hsts.observed,
-        "content-security-policy-report-only": rules().find((rule) => rule.order === group.order).reportOnlyValue
+        [cspMode === "report" ? "content-security-policy-report-only" : "content-security-policy"]:
+          candidate.replace(/; upgrade-insecure-requests(?=;|$)/, "")
       };
-      await route.fulfill({ response, headers });
+      // The fixture is HTTP localhost. In production HTTPS this upgrade directive
+      // has no navigation effect; WebKit otherwise upgrades the meta-refresh URL.
+      // Exercise the redirect page and its fallback link without the timed refresh.
+      const body = url.pathname === "/pt-br/"
+        ? (await response.text()).replace(/; upgrade-insecure-requests(?=[";])/, "")
+          .replace(/<meta http-equiv="refresh"[^>]*>/, "")
+        : undefined;
+      await route.fulfill({ response, headers, body });
     });
     const page = await context.newPage();
     await page.addInitScript(() => {
       window.__edgeCspViolations = [];
       document.addEventListener("securitypolicyviolation", (event) => {
-        if (event.disposition === "report") {
-          window.__edgeCspViolations.push({ directive: event.effectiveDirective, blocked: event.blockedURI });
-        }
+        window.__edgeCspViolations.push({ directive: event.effectiveDirective, blocked: event.blockedURI,
+          disposition: event.disposition });
       });
     });
     for (const [route, className] of cases) {
@@ -60,15 +70,28 @@ const cases = [
       assert.equal(response.headers()["referrer-policy"], "strict-origin-when-cross-origin", route);
       assert.equal(response.headers()["permissions-policy"], "camera=(), microphone=(), geolocation=()", route);
       assert.equal(response.headers()["strict-transport-security"], "max-age=300", route);
-      assert.ok(response.headers()["content-security-policy-report-only"]?.includes("frame-ancestors 'none'"), route);
+      const cspHeader = cspMode === "report" ? "content-security-policy-report-only" : "content-security-policy";
+      assert.ok(response.headers()[cspHeader]?.includes("frame-ancestors 'none'"), route);
       assert.ok(await page.locator("main").count(), `main landmark: ${route}`);
       await page.waitForTimeout(100);
       const violations = await page.evaluate(() => window.__edgeCspViolations);
       // Firefox requests an implicit favicon on offline documents. Their existing
       // default-src 'none' meta policy already blocks it; it is not a new header regression.
-      const unexpected = violations.filter((item) => !(className === "offline" &&
+      const unexpected = violations.filter((item) => item.disposition === cspMode && !(className === "offline" &&
         item.directive === "img-src" && item.blocked === `${origin}/favicon.ico`));
       assert.deepEqual(unexpected, [], `${browserName} ${route} (${className}) candidate CSP violations`);
+    }
+    const redirectResponses = [];
+    page.on("response", (response) => {
+      if (new URL(response.url()).pathname === "/pt-br/") redirectResponses.push(response);
+    });
+    await page.goto(origin + "/pt-br/", { waitUntil: "load" });
+    assert.equal(redirectResponses.length, 1, `${browserName}: redirect class response`);
+    assert.ok(redirectResponses[0].headers()[cspMode === "report" ? "content-security-policy-report-only" : "content-security-policy"]?.includes("frame-ancestors 'none'"));
+    assert.equal(await page.locator('a[href="/"]').count(), 1, `${browserName}: redirect fallback link`);
+    if (browserName !== "webkit") {
+      await page.locator('a[href="/"]').click();
+      await page.waitForURL(origin + "/");
     }
     await page.route(/\/__edge_probe__\//, async (route) => {
       const mode = new URL(route.request().url()).pathname.split("/").at(-1);
@@ -88,11 +111,11 @@ const cases = [
       if (mode === "report") {
         await page.waitForTimeout(100);
         const violations = await page.evaluate(() => window.__edgeCspViolations);
-        assert.ok(violations.some((item) => item.directive.startsWith("script-src")), `${browserName}: RO must report without blocking: ${JSON.stringify(violations)}`);
+        assert.ok(violations.some((item) => item.disposition === "report" && item.directive.startsWith("script-src")), `${browserName}: RO must report without blocking: ${JSON.stringify(violations)}`);
       }
     }
     await context.close();
-    console.log(`Proposed header compatibility passed: ${browserName}, ${cases.length} routes`);
+    console.log(`Proposed header compatibility passed: ${browserName}, ${cases.length} routes + redirect, ${cspMode}`);
   } finally {
     await browser.close();
   }

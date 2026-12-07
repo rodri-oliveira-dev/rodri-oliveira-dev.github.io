@@ -16,6 +16,13 @@ if ((Expected-Mime '/curriculo/rodrigo-de-oliveira.pdf') -ne 'application/pdf' -
 if ($policy.hsts.expression -ne '(http.host eq "rodrioliveira.com" and ssl)') {
     throw 'HSTS edge rule must be limited to the canonical HTTPS host.'
 }
+$expectedCors = @('/publicacoes/', '/publicacoes/index.html', '/en/publications/', '/en/publications/index.html',
+    '/es/publicaciones/', '/es/publicaciones/index.html', '/site.webmanifest', '/sw.js')
+if (@($policy.corsHtmlRule.paths).Count -ne $expectedCors.Count) { throw 'CORS route count changed.' }
+foreach ($route in $expectedCors) {
+    if (@($policy.corsHtmlRule.paths) -cnotcontains $route) { throw 'CORS exact route missing.' }
+}
+if (@($policy.corsHtmlRule.paths) -ccontains '/.well-known/ard.json') { throw 'Machine-readable CORS was widened.' }
 function Request-Headers { return [pscustomobject]@{ ExitCode=28; Status='000'; Headers=@{} } }
 $failure = @(Check-Redirect '/' 'http' 'rodrioliveira.com')
 if (-not ($failure -match '^FAIL \| Canonical redirect' -and $failure -match '^PENDENTE \| HSTS HTTP scope') -or
