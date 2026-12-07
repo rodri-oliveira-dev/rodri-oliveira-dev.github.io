@@ -421,7 +421,24 @@ def main() -> None:
 
     # A redirect may resolve to an article already stored under another URL.
     existing = existing or find_existing_article(articles, url, final_url)
-    if existing is not None and not body and not any((fallback_title, fallback_description, fallback_published_at)):
+    has_article_title = any((
+        clean(parser.meta.get("og:title")),
+        jsonld_value(parser.jsonld_blocks, "headline"),
+        clean(parser.meta.get("twitter:title")),
+    ))
+    use_response_metadata = bool(body and (existing is None or has_article_title))
+    if existing is not None and not use_response_metadata:
+        title = clean(fallback_title) or str(existing.get("title") or "")
+        description = (without_repeated_title(clean(fallback_description), title)
+                       if fallback_description else str(existing.get("description") or ""))
+        published_at = normalized_fallback_date or str(existing.get("publishedAt") or "")
+        title_source = "fallback manual informado" if fallback_title else "catálogo existente"
+        description_source = "fallback manual informado" if fallback_description else "catálogo existente"
+        published_at_source = "fallback manual informado" if fallback_published_at else "catálogo existente"
+        title_auto = description_auto = published_at_auto = False
+    if (existing is not None and not use_response_metadata
+            and not any((fallback_title, fallback_description, fallback_published_at))
+            and article_language(existing.get("language")) == language):
         skip_existing_article(existing, url)
         return
 
@@ -429,12 +446,12 @@ def main() -> None:
 
     article = dict(existing) if existing is not None else {"url": url,
         "addedAt": datetime.now(timezone.utc).replace(microsecond=0).isoformat()}
-    article.update({"finalUrl": final_url if body else article.get("finalUrl", url),
+    article.update({"finalUrl": final_url if use_response_metadata else article.get("finalUrl", url),
                     "title": title or article.get("title", ""),
                     "description": description or article.get("description", ""),
                     "publishedAt": published_at or article.get("publishedAt", ""),
                     "language": language})
-    if body or any((fallback_title, fallback_description, fallback_published_at)):
+    if use_response_metadata or any((fallback_title, fallback_description, fallback_published_at)):
         article["metadataSource"] = {
             "title": title_source, "description": description_source,
             "publishedAt": published_at_source, "language": "workflow input",
