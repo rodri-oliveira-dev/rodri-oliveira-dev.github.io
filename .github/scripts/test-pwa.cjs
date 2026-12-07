@@ -55,6 +55,74 @@ test("browser scripts avoid HTML injection sinks and register only a fixed trust
   assert.match(registration, /value !== "\/sw\.js"/);
 });
 
+test("PWA checks for updates on foreground, restored pages and reconnect without overlapping requests", async () => {
+  const events = () => {
+    const handlers = new Map();
+    return {
+      addEventListener(name, fn) {
+        if (!handlers.has(name)) handlers.set(name, []);
+        handlers.get(name).push(fn);
+      },
+      fire(name, event = {}) {
+        for (const fn of handlers.get(name) || []) fn(event);
+      }
+    };
+  };
+  const document = {
+    ...events(), documentElement: { lang: "pt-BR" }, visibilityState: "visible",
+    createElement: () => ({ setAttribute() {} }),
+    querySelector: () => null
+  };
+  let calls = 0;
+  let finish;
+  let now = 10000;
+  const registration = {
+    ...events(), active: {}, waiting: null, installing: null,
+    update() {
+      calls += 1;
+      return new Promise((resolve, reject) => { finish = { resolve, reject }; });
+    }
+  };
+  const serviceWorker = {
+    ...events(), controller: {}, register: async () => registration
+  };
+  const window = { ...events(), isSecureContext: true };
+  vm.runInNewContext(read("assets/js/pwa-register.js"), {
+    window, document, navigator: { serviceWorker },
+    Date: { now: () => now }, setTimeout: () => 0, clearTimeout() {}
+  });
+  const flush = () => new Promise((resolve) => setImmediate(resolve));
+  window.fire("load");
+  await flush();
+  assert.equal(calls, 0, "registration already performs the initial check");
+  document.visibilityState = "hidden";
+  document.fire("visibilitychange");
+  assert.equal(calls, 0);
+  document.visibilityState = "visible";
+  document.fire("visibilitychange");
+  window.fire("pageshow", { persisted: true });
+  window.fire("online");
+  assert.equal(calls, 1, "simultaneous lifecycle events must not overlap");
+  finish.resolve();
+  await flush();
+  window.fire("pageshow", { persisted: true });
+  assert.equal(calls, 1, "foreground events are coalesced for five seconds");
+  now += 6000;
+  window.fire("pageshow", { persisted: false });
+  assert.equal(calls, 1, "ordinary page load does not duplicate registration");
+  window.fire("pageshow", { persisted: true });
+  assert.equal(calls, 2);
+  finish.reject(new Error("offline"));
+  await flush();
+  window.fire("online");
+  assert.equal(calls, 3, "reconnect retries even during the foreground cooldown");
+  finish.resolve();
+  await flush();
+  registration.installing = {};
+  window.fire("online");
+  assert.equal(calls, 3, "an installation already in progress is not interrupted");
+});
+
 test("fallbacks have matching languages and verified local escape routes", () => {
   for (const [file, lang] of [
     ["offline.html", "pt-BR"],

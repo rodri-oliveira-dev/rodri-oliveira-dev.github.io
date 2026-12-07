@@ -147,58 +147,81 @@ test("mobile navigation initializes with and without a language switcher", () =>
     }
   }
 });
-function installationDialog({ navigator = { userAgent: "" }, standalone = false } = {}) {
+function installationCard({ navigator = { userAgent: "" }, standalone = false, session = new Map() } = {}) {
   const events = {}, mediaEvents = {};
-  const document = { activeElement: null, getElementById(id) { return id === "home-screen-install" ? dialog : trigger; } };
+  const document = { activeElement: null, getElementById(id) { return id === "home-screen-install" ? card : trigger; } };
   const node = () => ({ hidden: false, attrs: {}, events: {},
     addEventListener(name, callback) { this.events[name] = callback; },
     setAttribute(name, value) { this.attrs[name] = value; },
+    getAttribute(name) { return this.attrs[name]; },
     removeAttribute(name) { delete this.attrs[name]; },
     focus() { document.activeElement = this; },
+    blur() { document.activeElement = null; },
   });
-  const trigger = node(), close = node(), native = node(), environment = node();
+  const trigger = node(), close = node(), native = node(), toggle = node(), help = node();
+  const environment = node(), environmentFallback = node();
+  toggle.dataset = { openLabel: "How to install", closeLabel: "Hide instructions" };
+  toggle.attrs["aria-expanded"] = "false";
   environment.value = "auto";
   const keys = ["unknown", "ios-safari", "ios-other", "android-chrome", "android-other",
     "desktop-chromium", "mac-safari", "desktop-unsupported"];
   const guides = keys.map((key) => ({ dataset: { guide: key }, hidden: true }));
-  const dialog = { open: false, events: {},
-    querySelector(selector) { return selector === ".home-screen-install-dismiss" ? close
-      : selector === ".home-screen-install-native" ? native : environment; },
+  const controls = { ".home-screen-install-dismiss": close, ".home-screen-install-native": native,
+    ".home-screen-install-toggle": toggle, "#home-screen-install-help": help,
+    "#install-environment": environment, ".home-screen-install-environment": environmentFallback };
+  const card = { hidden: true, events: {},
+    querySelector(selector) { return controls[selector]; },
     querySelectorAll() { return guides; },
     addEventListener(name, callback) { this.events[name] = callback; },
-    showModal() { this.open = true; },
-    close() { this.open = false; this.events.close(); },
+    contains(value) { return Object.values(controls).includes(value); },
   };
+  help.hidden = true;
   const media = { matches: standalone, addEventListener(name, callback) { mediaEvents[name] = callback; } };
   const window = { navigator, matchMedia() { return media; },
+    sessionStorage: { getItem(key) { return session.get(key); }, setItem(key, value) { session.set(key, value); } },
     addEventListener(name, callback) { events[name] = callback; } };
   execute("home-screen-install.js", { document, window });
-  return { document, dialog, trigger, close, native, environment, guides, events, media, mediaEvents };
+  return { document, card, trigger, close, native, toggle, help, environment, environmentFallback,
+    guides, events, media, mediaEvents, session };
 }
-test("installation dialog offers contextual guidance and supports manual selection", () => {
-  const app = installationDialog({ navigator: { userAgent: "Mozilla/5.0 (iPhone) AppleWebKit/605.1 Safari/604.1" } });
-  assert.equal(app.dialog.open, true);
+test("installation card offers contextual guidance without moving focus and supports manual selection", () => {
+  const app = installationCard({ navigator: { userAgent: "Mozilla/5.0 (iPhone) AppleWebKit/605.1 Safari/604.1" } });
+  assert.equal(app.card.hidden, false);
+  assert.equal(app.help.hidden, true);
   assert.equal(app.guides.find((guide) => !guide.hidden).dataset.guide, "ios-safari");
-  assert.equal(app.document.activeElement, app.close);
+  assert.equal(app.document.activeElement, null);
+  app.toggle.events.click();
+  assert.equal(app.help.hidden, false);
+  assert.equal(app.toggle.attrs["aria-expanded"], "true");
   app.close.events.click();
-  assert.equal(app.dialog.open, false);
+  assert.equal(app.card.hidden, true);
   app.trigger.events.click();
-  assert.equal(app.dialog.open, true);
-  assert.equal(app.document.activeElement, app.close);
+  assert.equal(app.card.hidden, false);
+  assert.equal(app.help.hidden, true);
+  assert.equal(app.document.activeElement, app.toggle);
+  app.toggle.events.click();
   app.environment.value = "android-other";
   app.environment.events.change();
   assert.equal(app.guides.find((guide) => !guide.hidden).dataset.guide, "android-other");
   app.close.events.click();
-  assert.equal(app.dialog.open, false);
+  assert.equal(app.card.hidden, true);
   assert.equal(app.document.activeElement, app.trigger);
-  const unknown = installationDialog();
+  const translated = installationCard({ navigator: { userAgent: "Mozilla/5.0 (iPhone) Safari/604.1" }, session: app.session });
+  assert.equal(translated.card.hidden, true, "invitation stays closed after language navigation");
+  const restored = installationCard({ navigator: { userAgent: "Mozilla/5.0 (iPhone) Safari/604.1" } });
+  restored.events.pageshow({ persisted: true });
+  assert.equal(restored.card.hidden, true, "BFCache does not restore the invitation");
+  const unknown = installationCard();
   assert.equal(unknown.guides.find((guide) => !guide.hidden).dataset.guide, "unknown");
   unknown.trigger.events.click();
-  unknown.dialog.close();
+  unknown.toggle.events.click();
+  assert.equal(unknown.environmentFallback.open, true);
+  unknown.card.events.keydown({ key: "Escape", preventDefault() {} });
+  assert.equal(unknown.card.hidden, true);
   assert.equal(unknown.document.activeElement, unknown.trigger);
 });
 test("native installation uses one visitor gesture and hides offers after installation", async () => {
-  const app = installationDialog({ navigator: { userAgent: "Mozilla/5.0 (Windows NT 10.0) Chrome/120 Safari/537" } });
+  const app = installationCard({ navigator: { userAgent: "Mozilla/5.0 (Windows NT 10.0) Chrome/120 Safari/537" } });
   let prompted = 0, prevented = 0;
   const event = { preventDefault() { prevented++; }, prompt() { prompted++; return Promise.resolve(); },
     userChoice: Promise.resolve({ outcome: "dismissed" }) };
@@ -213,27 +236,28 @@ test("native installation uses one visitor gesture and hides offers after instal
   assert.equal(prompted, 1);
   app.events.appinstalled();
   assert.equal(app.trigger.hidden, true);
-  assert.equal(app.dialog.open, false);
+  assert.equal(app.card.hidden, true);
   app.events.pageshow();
-  const installed = installationDialog({ standalone: true });
+  const installed = installationCard({ standalone: true });
   assert.equal(installed.trigger.hidden, true);
   installed.trigger.events.click();
-  assert.equal(installed.dialog.open, false);
+  assert.equal(installed.card.hidden, true);
   installed.events.beforeinstallprompt(event);
   assert.equal(installed.native.hidden, true);
   installed.media.matches = false;
   installed.mediaEvents.change();
   assert.equal(installed.trigger.hidden, false);
+  const afterInstall = installationCard({ session: app.session });
+  assert.equal(afterInstall.trigger.hidden, true);
 });
 test("failed native installation leaves manual guidance and restores focus", async () => {
-  const app = installationDialog();
+  const app = installationCard();
   app.events.beforeinstallprompt({ preventDefault() {}, prompt() { return Promise.reject(Error("blocked")); },
     userChoice: Promise.resolve() });
-  app.trigger.events.click();
   app.native.focus();
   await app.native.events.click();
   assert.equal(app.native.hidden, true);
-  assert.equal(app.document.activeElement, app.environment);
+  assert.equal(app.document.activeElement, app.toggle);
   assert.equal(app.native.attrs["aria-disabled"], undefined);
 });
 function resumeInstalledNavigation(pathname, language = "pt-BR") {
@@ -421,7 +445,11 @@ test("assisted update announces a waiting worker and reloads only after visitor 
         return node;
       },
       querySelector() { return null; },
-      addEventListener(name, handler) { assert.equal(name, "visibilitychange"); this.visibilityHandler = handler; }
+      addEventListener(name, handler) {
+        assert.equal(name, "visibilitychange");
+        const previous = this.visibilityHandler;
+        this.visibilityHandler = previous ? (...args) => { previous(...args); handler(...args); } : handler;
+      }
     };
     const waiting = { messages: [], postMessage(message) { this.messages.push(message); } };
     const registration = {
@@ -463,7 +491,7 @@ test("assisted update announces a waiting worker and reloads only after visitor 
     workerEvents.controllerchange();
     assert.equal(reloads, 1);
     assert.equal(notice.removed, true);
-    windowEvents.pageshow();
+    windowEvents.pageshow({ persisted: false });
     document.visibilityHandler();
     await new Promise(resolve => setImmediate(resolve));
     assert.equal(badgeClears, 2);

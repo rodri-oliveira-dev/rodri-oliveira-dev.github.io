@@ -33,80 +33,118 @@ if (typeof module !== "undefined" && module.exports)
   module.exports = { detectInstallEnvironment, installGuideFor };
 
 if (typeof document !== "undefined" && typeof window !== "undefined") (() => {
-  const dialog = document.getElementById("home-screen-install");
+  const card = document.getElementById("home-screen-install");
   const trigger = document.getElementById("install-help");
-  if (!dialog || !trigger) return;
+  if (!card || !trigger) return;
 
-  const closeButton = dialog.querySelector(".home-screen-install-dismiss");
-  const nativeButton = dialog.querySelector(".home-screen-install-native");
-  const environment = dialog.querySelector("#install-environment");
-  const guides = [...dialog.querySelectorAll("[data-guide]")];
+  const closeButton = card.querySelector(".home-screen-install-dismiss");
+  const nativeButton = card.querySelector(".home-screen-install-native");
+  const toggle = card.querySelector(".home-screen-install-toggle");
+  const help = card.querySelector("#home-screen-install-help");
+  const environment = card.querySelector("#install-environment");
+  const environmentFallback = card.querySelector(".home-screen-install-environment");
+  const guides = [...card.querySelectorAll("[data-guide]")];
+  if (!closeButton || !nativeButton || !toggle || !help || !environment || !environmentFallback) return;
+
   const media = window.matchMedia?.("(display-mode: standalone)");
-  const isStandalone = () => window.navigator.standalone === true || media?.matches === true;
+  const invitationKey = "pwa-install-invitation-seen-v1";
+  const installedKey = "pwa-install-detected-v1";
   const detected = installGuideFor(detectInstallEnvironment(window.navigator));
   let pendingInstall = null;
   let installedOnPage = false;
   let installing = false;
-  const invitationKey = "pwa-install-invitation-seen-v1";
   let invitationSeen = false;
-  let openedManually = false;
-  const hasSeenInvitation = () => {
-    if (invitationSeen) return true;
-    try { return window.sessionStorage.getItem(invitationKey) === "true"; }
+  let cardOpen = false;
+
+  const stored = (key) => {
+    try { return window.sessionStorage.getItem(key) === "true"; }
     catch { return false; }
   };
-  const markInvitationSeen = () => {
-    invitationSeen = true;
-    try { window.sessionStorage.setItem(invitationKey, "true"); }
-    catch { /* Keep the page-local guard if storage is unavailable. */ }
+  const store = (key) => {
+    try { window.sessionStorage.setItem(key, "true"); }
+    catch { /* Keep page-local state when session storage is unavailable. */ }
   };
+  const isStandalone = () => window.navigator.standalone === true || media?.matches === true;
+  const isInstalled = () => installedOnPage || stored(installedKey) || isStandalone();
+  const hasSeenInvitation = () => invitationSeen || stored(invitationKey);
 
   const sync = () => {
-    const installed = installedOnPage || isStandalone();
+    const installed = isInstalled();
+    if (installed) {
+      cardOpen = false;
+      if (card.contains(document.activeElement)) document.activeElement.blur();
+    }
     trigger.hidden = installed;
-    if (installed && dialog.open) dialog.close();
+    card.hidden = !cardOpen;
     const selected = environment.value === "auto" ? detected : environment.value;
     guides.forEach((guide) => { guide.hidden = guide.dataset.guide !== selected; });
-    if (!installed && !pendingInstall && document.activeElement === nativeButton) environment.focus();
     nativeButton.hidden = installed || !pendingInstall;
+    if (nativeButton.hidden && document.activeElement === nativeButton && cardOpen)
+      toggle.focus({ preventScroll: true });
   };
 
-  const openDialog = (manual) => {
-    if (isStandalone() || installedOnPage || dialog.open || typeof dialog.showModal !== "function") return;
+  const closeCard = () => {
+    cardOpen = false;
+    help.hidden = true;
+    toggle.setAttribute("aria-expanded", "false");
+    toggle.textContent = toggle.dataset.openLabel;
+    environment.value = "auto";
+    environmentFallback.open = false;
+    if (card.contains(document.activeElement) && !trigger.hidden)
+      trigger.focus({ preventScroll: true });
     sync();
-    openedManually = manual;
-    dialog.showModal();
-    markInvitationSeen();
-    closeButton.focus();
+  };
+  const openCard = (manual) => {
+    if (isInstalled() || cardOpen) return;
+    cardOpen = true;
+    sync();
+    invitationSeen = true;
+    store(invitationKey);
+    if (manual) toggle.focus({ preventScroll: true });
   };
   const maybeOfferInstallation = () => {
     if (detected === "unknown" || detected === "desktop-unsupported" || hasSeenInvitation()) return;
-    openDialog(false);
+    openCard(false);
   };
 
-  trigger.addEventListener("click", () => openDialog(true));
-  closeButton.addEventListener("click", () => dialog.close());
-  dialog.addEventListener("close", () => {
-    if (openedManually && !trigger.hidden) trigger.focus({ preventScroll: true });
-    openedManually = false;
+  trigger.addEventListener("click", () => openCard(true));
+  closeButton.addEventListener("click", closeCard);
+  card.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      closeCard();
+    }
+  });
+  toggle.addEventListener("click", () => {
+    const expanded = toggle.getAttribute("aria-expanded") !== "true";
+    toggle.setAttribute("aria-expanded", String(expanded));
+    toggle.textContent = expanded ? toggle.dataset.closeLabel : toggle.dataset.openLabel;
+    help.hidden = !expanded;
+    if (expanded && detected === "unknown") environmentFallback.open = true;
   });
   environment.addEventListener("change", sync);
-  window.addEventListener("pageshow", sync);
+  window.addEventListener("pageshow", (event) => {
+    if (event?.persisted && cardOpen) closeCard();
+    else sync();
+  });
   media?.addEventListener?.("change", sync);
 
   window.addEventListener("beforeinstallprompt", (event) => {
-    if (isStandalone() || installedOnPage || typeof event.prompt !== "function") return;
+    if (isInstalled() || installing || typeof event.prompt !== "function") return;
     event.preventDefault();
     pendingInstall = event;
     sync();
+    // A browser-provided event is an additional reliable offer signal.
+    if (!hasSeenInvitation()) openCard(false);
   });
   window.addEventListener("appinstalled", () => {
     installedOnPage = true;
     pendingInstall = null;
+    store(installedKey);
     sync();
   });
   nativeButton.addEventListener("click", async () => {
-    if (!pendingInstall || installing || isStandalone() || installedOnPage) return;
+    if (!pendingInstall || installing || isInstalled()) return;
     const event = pendingInstall;
     pendingInstall = null; // Browser installation events are single use.
     installing = true;
@@ -114,7 +152,7 @@ if (typeof document !== "undefined" && typeof window !== "undefined") (() => {
     try {
       await event.prompt(); // Called within the visitor's click gesture.
       await event.userChoice;
-    } catch { /* Keep manual guidance available after a failed prompt. */ }
+    } catch { /* Manual guidance stays available after a failed prompt. */ }
     finally {
       installing = false;
       nativeButton.removeAttribute("aria-disabled");

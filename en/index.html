@@ -169,7 +169,6 @@
           </article>
         </div>
         <p class="section-action"><a class="text-link" href="https://github.com/rodri-oliveira-dev?tab=repositories" target="_blank" rel="noreferrer">View all repositories on GitHub ↗</a></p>
-        <p class="section-action"><a class="text-link" href="#career">Explore my professional background →</a></p>
       </div>
     </section>
 
@@ -357,33 +356,45 @@
     </section>
   </main>
 
-  <dialog class="home-screen-install" id="home-screen-install" aria-labelledby="home-screen-install-title">
+  <aside class="home-screen-install" id="home-screen-install" aria-labelledby="home-screen-install-title" hidden>
     <div class="home-screen-install-header">
-      <h2 id="home-screen-install-title">Install app</h2>
-      <button class="home-screen-install-dismiss" type="button" aria-label="Close installation instructions">×</button>
+      <img class="home-screen-install-icon" src="/assets/brand/android-icon-192x192.png" width="48" height="48" alt="">
+      <div class="home-screen-install-heading">
+        <p class="home-screen-install-eyebrow">Quick access</p>
+        <h2 id="home-screen-install-title">Install this portfolio</h2>
+      </div>
+      <button class="home-screen-install-dismiss" type="button" aria-label="Close installation invitation">×</button>
     </div>
-    <p class="home-screen-install-description">Install for easier access to this portfolio. The offline library includes prepared pages and case studies you save; your browser may remove that data. <a href="/en/offline-library/">Open offline library</a>.</p>
-    <button class="home-screen-install-native" type="button" hidden>Install app</button>
-    <label for="install-environment">Choose your device and browser if detection is incorrect</label>
-    <select id="install-environment">
-      <option value="auto">Detect automatically</option>
-      <option value="ios-safari">iPhone/iPad · Safari</option>
-      <option value="ios-other">iPhone/iPad · Chrome, Edge or Firefox</option>
-      <option value="android-chrome">Android · Chrome</option>
-      <option value="android-other">Android · Edge, Firefox or another browser</option>
-      <option value="desktop-chromium">Windows/macOS · Chrome or Edge</option>
-      <option value="mac-safari">macOS · Safari</option>
-      <option value="desktop-unsupported">Windows/macOS · Firefox</option>
-    </select>
-    <p class="install-guide" data-guide="unknown" hidden>Choose your device and browser to see relevant instructions.</p>
-    <p class="install-guide" data-guide="ios-safari" hidden>In Safari, open Share, choose Add to Home Screen and confirm. Enable Open as Web App if offered.</p>
-    <p class="install-guide" data-guide="ios-other" hidden>Open Share and look for Add to Home Screen. Availability depends on the iOS/iPadOS version. If the option is absent, open the site in Safari.</p>
-    <p class="install-guide" data-guide="android-chrome" hidden>In Chrome's menu, choose Install app if available. Add to Home screen may create only a shortcut on some devices.</p>
-    <p class="install-guide" data-guide="android-other" hidden>Look for Add to Home screen in the browser menu. It may create a shortcut that opens in the browser. For app installation, open the site in Chrome.</p>
-    <p class="install-guide" data-guide="desktop-chromium" hidden>Look for Install app in the browser menu or address bar. If it is unavailable, you can still use the site in the browser.</p>
-    <p class="install-guide" data-guide="mac-safari" hidden>In Safari 17 or later, use File → Add to Dock. On older versions, continue in the browser or update Safari.</p>
-    <p class="install-guide" data-guide="desktop-unsupported" hidden>Firefox desktop does not install manifest-based PWAs. Use a bookmark or open this site in Chrome, Edge or Safari on macOS.</p>
-  </dialog>
+    <p class="home-screen-install-description">Open projects and articles straight from your device.</p>
+    <div class="home-screen-install-actions">
+      <button class="home-screen-install-native" type="button" hidden>Install</button>
+      <button class="home-screen-install-toggle" type="button" aria-controls="home-screen-install-help" aria-expanded="false" data-open-label="How to install" data-close-label="Hide instructions">How to install</button>
+    </div>
+    <div class="home-screen-install-help" id="home-screen-install-help" hidden>
+      <p class="install-guide" data-guide="unknown" hidden>Choose your device and browser to see relevant instructions.</p>
+      <p class="install-guide" data-guide="ios-safari" hidden>In Safari, open Share, choose Add to Home Screen and confirm. Enable Open as Web App if offered.</p>
+      <p class="install-guide" data-guide="ios-other" hidden>Open Share and look for Add to Home Screen. Availability depends on the iOS/iPadOS version. If the option is absent, open the site in Safari.</p>
+      <p class="install-guide" data-guide="android-chrome" hidden>In Chrome's menu, choose Install app if available. Add to Home screen may create only a shortcut on some devices.</p>
+      <p class="install-guide" data-guide="android-other" hidden>Look for Add to Home screen in the browser menu. It may create a shortcut that opens in the browser. For app installation, open the site in Chrome.</p>
+      <p class="install-guide" data-guide="desktop-chromium" hidden>Look for Install app in the browser menu or address bar. If it is unavailable, you can still use the site in the browser.</p>
+      <p class="install-guide" data-guide="mac-safari" hidden>In Safari 17 or later, use File → Add to Dock. On older versions, continue in the browser or update Safari.</p>
+      <p class="install-guide" data-guide="desktop-unsupported" hidden>Firefox desktop does not install manifest-based PWAs. Use a bookmark or open this site in Chrome, Edge or Safari on macOS.</p>
+      <details class="home-screen-install-environment">
+        <summary>Another device or browser</summary>
+        <label for="install-environment">Choose an option if detection is incorrect</label>
+        <select id="install-environment">
+          <option value="auto">Detect automatically</option>
+          <option value="ios-safari">iPhone/iPad · Safari</option>
+          <option value="ios-other">iPhone/iPad · Chrome, Edge or Firefox</option>
+          <option value="android-chrome">Android · Chrome</option>
+          <option value="android-other">Android · Edge, Firefox or another browser</option>
+          <option value="desktop-chromium">Windows/macOS · Chrome or Edge</option>
+          <option value="mac-safari">macOS · Safari</option>
+          <option value="desktop-unsupported">Windows/macOS · Firefox</option>
+        </select>
+      </details>
+    </div>
+  </aside>
 
   <footer class="site-footer">
     <div class="container footer-inner">

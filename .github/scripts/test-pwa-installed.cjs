@@ -187,33 +187,55 @@ const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
       });
       await normal.goto(origin + "/");
       assert.equal(await normal.locator(".installed-nav").isVisible(), false, "browser keeps conventional navigation");
-      assert.equal(await normal.locator("#home-screen-install").evaluate((dialog) => dialog.open), true,
+      assert.equal(await normal.locator("#home-screen-install").evaluate((card) => !card.hidden), true,
         "recognized browser opens installation invitation automatically");
+      assert.equal(await normal.locator("#home-screen-install-help").isVisible(), false,
+        "automatic invitation keeps instructions collapsed");
+      assert.equal(await normal.evaluate(() => document.activeElement === document.body), true,
+        "automatic invitation does not capture focus");
+      await normal.keyboard.press("Tab");
+      assert.equal(await normal.evaluate(() => document.querySelector("#home-screen-install").contains(document.activeElement)), false,
+        "keyboard navigation does not jump into the invitation");
+      assert.equal(await normal.evaluate(() => getComputedStyle(document.body).overflowY !== "hidden"), true,
+        "page scrolling remains available");
+      assert.equal(await normal.locator("dialog:modal").count(), 0, "no modal or backdrop");
+      const normalSurface = await normal.locator("#home-screen-install").evaluate((card) => getComputedStyle(card).backgroundColor);
+      await normal.evaluate(() => { document.documentElement.dataset.contrast = "high"; });
+      const highContrastSurface = await normal.locator("#home-screen-install").evaluate((card) => getComputedStyle(card).backgroundColor);
+      assert.notEqual(highContrastSurface, normalSurface, "card follows the high-contrast site tokens");
+      await normal.evaluate(() => { document.documentElement.dataset.contrast = "normal"; });
+      await normal.locator(".home-screen-install-toggle").click();
+      assert.equal(await normal.locator("#home-screen-install-help").isVisible(), true);
       assert.equal(await normal.locator('[data-guide="ios-safari"]:not([hidden])').count(), 1);
       await normal.locator(".home-screen-install-dismiss").click();
       for (const route of ["/en/", "/es/", "/"]) {
         await normal.goto(origin + route);
-        assert.equal(await normal.locator("#home-screen-install").evaluate((dialog) => dialog.open), false,
+        assert.equal(await normal.locator("#home-screen-install").evaluate((card) => !card.hidden), false,
           "invitation does not repeat within the same tab session");
       }
       await normal.locator("#install-help").click();
-      assert.equal(await normal.locator("#home-screen-install").evaluate((dialog) => dialog.open), true);
+      assert.equal(await normal.locator("#home-screen-install").evaluate((card) => !card.hidden), true);
+      assert.equal(await normal.locator("#home-screen-install-help").isVisible(), false);
+      await normal.locator(".home-screen-install-toggle").click();
       assert.equal(await normal.locator('[data-guide]:not([hidden])').count(), 1,
         "only one environment guide is visible");
+      await normal.locator(".home-screen-install-environment summary").click();
       await normal.locator("#install-environment").selectOption("ios-safari");
       assert.equal(await normal.locator('[data-guide="ios-safari"]:not([hidden])').count(), 1);
       if (process.env.PWA_EVIDENCE_DIR) {
         fs.mkdirSync(process.env.PWA_EVIDENCE_DIR, { recursive: true });
-        await normal.screenshot({ path: path.join(process.env.PWA_EVIDENCE_DIR, "install-dialog.png") });
+        await normal.screenshot({ path: path.join(process.env.PWA_EVIDENCE_DIR, "install-card.png") });
       }
-      for (const [width, height] of [[320, 700], [360, 760], [390, 844], [768, 900], [1024, 768], [1440, 900], [640, 400]]) {
+      for (const [width, height] of [[320, 700], [360, 760], [390, 844], [768, 900], [1024, 768], [1440, 900], [1920, 1080], [640, 400]]) {
         await normal.setViewportSize({ width, height });
         const bounds = await normal.locator("#home-screen-install").boundingBox();
-        assert.ok(bounds && bounds.x >= 0 && bounds.x + bounds.width <= width + 1,
-          `${width}x${height} installation dialog remains in viewport`);
+        assert.ok(bounds && bounds.width <= 360 && bounds.x >= 0 && bounds.x + bounds.width <= width + 1,
+          `${width}x${height} installation card remains in viewport`);
+        assert.equal(await normal.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true,
+          `${width}x${height} installation card creates no horizontal overflow`);
       }
       await normal.keyboard.press("Escape");
-      assert.equal(await normal.locator("#home-screen-install").evaluate((dialog) => dialog.open), false);
+      assert.equal(await normal.locator("#home-screen-install").evaluate((card) => !card.hidden), false);
       assert.equal(await normal.evaluate(() => document.activeElement?.id), "install-help");
       await normal.evaluate(() => {
         window.syntheticInstallCalls = 0;
@@ -227,13 +249,14 @@ const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
       await normal.locator(".home-screen-install-native").click();
       await normal.waitForFunction(() => document.querySelector(".home-screen-install-native").hidden);
       assert.equal(await normal.evaluate(() => window.syntheticInstallCalls), 1);
-      assert.equal(await normal.locator("#home-screen-install").evaluate((dialog) => dialog.open), true,
+      assert.equal(await normal.locator("#home-screen-install").evaluate((card) => !card.hidden), true,
         "manual instructions remain after prompt dismissal");
       await normal.evaluate(() => window.dispatchEvent(new Event("appinstalled")));
-      assert.equal(await normal.locator("#home-screen-install").evaluate((dialog) => dialog.open), false);
+      assert.equal(await normal.locator("#home-screen-install").evaluate((card) => !card.hidden), false);
       assert.equal(await normal.locator("#install-help").isVisible(), false);
       // Fresh session, platform-specific automatic invitation, no native prompt.
       for (const [ua, guide, route, installed] of [
+        ["Mozilla/5.0 (iPad; CPU OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Version/18.0 Mobile/15E148 Safari/604.1", "ios-safari", "/", false],
         ["Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/130.0.0.0 Mobile Safari/537.36", "android-chrome", "/en/", false],
         ["Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/130.0.0.0 Safari/537.36", "desktop-chromium", "/es/", false],
         ["Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) AppleWebKit/605.1.15 Version/17.0 Safari/605.1.15", "mac-safari", "/", false],
@@ -251,20 +274,17 @@ const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
           }
           await candidate.addInitScript(({ ua, installed }) => {
             Object.defineProperty(navigator, "userAgent", { value: ua, configurable: true });
+            Object.defineProperty(navigator, "platform", { value: /Macintosh/.test(ua) ? "MacIntel" : /iPhone/.test(ua) ? "iPhone" : /Android/.test(ua) ? "Linux armv8l" : "Win32", configurable: true });
+            Object.defineProperty(navigator, "userAgentData", { value: undefined, configurable: true });
             Object.defineProperty(navigator, "standalone", { value: installed, configurable: true });
-            window.syntheticAutoPromptCalls = 0;
-            window.addEventListener("DOMContentLoaded", () => {
-              const event = new Event("beforeinstallprompt", { cancelable: true });
-              event.prompt = () => { window.syntheticAutoPromptCalls++; return Promise.resolve(); };
-              event.userChoice = Promise.resolve({ outcome: "dismissed" });
-              window.dispatchEvent(event);
-            });
           }, { ua, installed });
           await candidate.goto(origin + route);
-          assert.equal(await candidate.locator("#home-screen-install").evaluate((dialog) => dialog.open), Boolean(guide));
-          if (guide) assert.equal(await candidate.locator('[data-guide="' + guide + '"]:not([hidden])').count(), 1);
+          assert.equal(await candidate.locator("#home-screen-install").evaluate((card) => !card.hidden), Boolean(guide));
+          if (guide) assert.equal(await candidate.locator('[data-guide="' + guide + '"]:not([hidden])').count(), 1,
+            `${route} ${guide} ${ua}: ${JSON.stringify(await candidate.locator('[data-guide]').evaluateAll((nodes) => nodes.filter((node) => !node.hidden).map((node) => node.dataset.guide)))}`);
           if (installed) assert.equal(await candidate.locator("#install-help").isVisible(), false);
-          assert.equal(await candidate.evaluate(() => window.syntheticAutoPromptCalls), 0);
+          assert.equal(await candidate.locator(".home-screen-install-native").isVisible(), false,
+            "native action stays hidden without beforeinstallprompt");
         } finally { await candidate.close(); }
       }
       await normal.close();

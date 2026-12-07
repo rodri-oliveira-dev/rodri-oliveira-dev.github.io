@@ -169,7 +169,6 @@
           </article>
         </div>
         <p class="section-action"><a class="text-link" href="https://github.com/rodri-oliveira-dev?tab=repositories" target="_blank" rel="noreferrer">Ver todos los repositorios en GitHub ↗</a></p>
-        <p class="section-action"><a class="text-link" href="#career">Conocer mi trayectoria profesional →</a></p>
       </div>
     </section>
 
@@ -358,33 +357,45 @@
     </section>
   </main>
 
-  <dialog class="home-screen-install" id="home-screen-install" aria-labelledby="home-screen-install-title">
+  <aside class="home-screen-install" id="home-screen-install" aria-labelledby="home-screen-install-title" hidden>
     <div class="home-screen-install-header">
-      <h2 id="home-screen-install-title">Instalar aplicación</h2>
-      <button class="home-screen-install-dismiss" type="button" aria-label="Cerrar instrucciones de instalación">×</button>
+      <img class="home-screen-install-icon" src="/assets/brand/android-icon-192x192.png" width="48" height="48" alt="">
+      <div class="home-screen-install-heading">
+        <p class="home-screen-install-eyebrow">Acceso rápido</p>
+        <h2 id="home-screen-install-title">Instala el portafolio</h2>
+      </div>
+      <button class="home-screen-install-dismiss" type="button" aria-label="Cerrar invitación de instalación">×</button>
     </div>
-    <p class="home-screen-install-description">Instala la aplicación para volver al portafolio fácilmente. La biblioteca sin conexión incluye páginas preparadas y estudios de caso que guardes; el navegador puede borrar esos datos. <a href="/es/biblioteca-offline/">Abrir biblioteca sin conexión</a>.</p>
-    <button class="home-screen-install-native" type="button" hidden>Instalar aplicación</button>
-    <label for="install-environment">Elige tu dispositivo y navegador si la detección es incorrecta</label>
-    <select id="install-environment">
-      <option value="auto">Detectar automáticamente</option>
-      <option value="ios-safari">iPhone/iPad · Safari</option>
-      <option value="ios-other">iPhone/iPad · Chrome, Edge o Firefox</option>
-      <option value="android-chrome">Android · Chrome</option>
-      <option value="android-other">Android · Edge, Firefox u otro navegador</option>
-      <option value="desktop-chromium">Windows/macOS · Chrome o Edge</option>
-      <option value="mac-safari">macOS · Safari</option>
-      <option value="desktop-unsupported">Windows/macOS · Firefox</option>
-    </select>
-    <p class="install-guide" data-guide="unknown" hidden>Elige tu dispositivo y navegador para ver instrucciones pertinentes.</p>
-    <p class="install-guide" data-guide="ios-safari" hidden>En Safari, abre Compartir, elige Añadir a la pantalla de inicio y confirma. Si aparece, activa Abrir como app.</p>
-    <p class="install-guide" data-guide="ios-other" hidden>Abre Compartir y busca Añadir a la pantalla de inicio. Depende de la versión de iOS/iPadOS. Si no aparece, abre el sitio en Safari.</p>
-    <p class="install-guide" data-guide="android-chrome" hidden>En el menú de Chrome, elige Instalar aplicación si aparece. Añadir a la pantalla de inicio puede crear solo un acceso directo en algunos dispositivos.</p>
-    <p class="install-guide" data-guide="android-other" hidden>Busca Añadir a la pantalla de inicio en el menú. Puede crear un acceso directo que se abre en el navegador. Para instalar como aplicación, abre el sitio en Chrome.</p>
-    <p class="install-guide" data-guide="desktop-chromium" hidden>Busca Instalar aplicación en el menú o la barra de direcciones. Si no aparece, puedes seguir usando el sitio en el navegador.</p>
-    <p class="install-guide" data-guide="mac-safari" hidden>En Safari 17 o posterior, usa Archivo → Añadir al Dock. En versiones anteriores, sigue en el navegador o actualiza Safari.</p>
-    <p class="install-guide" data-guide="desktop-unsupported" hidden>Firefox de escritorio no instala PWA mediante el manifiesto. Usa un marcador o abre este sitio en Chrome, Edge o Safari en macOS.</p>
-  </dialog>
+    <p class="home-screen-install-description">Accede a proyectos y artículos desde tu dispositivo.</p>
+    <div class="home-screen-install-actions">
+      <button class="home-screen-install-native" type="button" hidden>Instalar</button>
+      <button class="home-screen-install-toggle" type="button" aria-controls="home-screen-install-help" aria-expanded="false" data-open-label="Cómo instalar" data-close-label="Ocultar instrucciones">Cómo instalar</button>
+    </div>
+    <div class="home-screen-install-help" id="home-screen-install-help" hidden>
+      <p class="install-guide" data-guide="unknown" hidden>Elige tu dispositivo y navegador para ver instrucciones pertinentes.</p>
+      <p class="install-guide" data-guide="ios-safari" hidden>En Safari, abre Compartir, elige Añadir a la pantalla de inicio y confirma. Si aparece, activa Abrir como app.</p>
+      <p class="install-guide" data-guide="ios-other" hidden>Abre Compartir y busca Añadir a la pantalla de inicio. Depende de la versión de iOS/iPadOS. Si no aparece, abre el sitio en Safari.</p>
+      <p class="install-guide" data-guide="android-chrome" hidden>En el menú de Chrome, elige Instalar aplicación si aparece. Añadir a la pantalla de inicio puede crear solo un acceso directo en algunos dispositivos.</p>
+      <p class="install-guide" data-guide="android-other" hidden>Busca Añadir a la pantalla de inicio en el menú. Puede crear un acceso directo que se abre en el navegador. Para instalar como aplicación, abre el sitio en Chrome.</p>
+      <p class="install-guide" data-guide="desktop-chromium" hidden>Busca Instalar aplicación en el menú o la barra de direcciones. Si no aparece, puedes seguir usando el sitio en el navegador.</p>
+      <p class="install-guide" data-guide="mac-safari" hidden>En Safari 17 o posterior, usa Archivo → Añadir al Dock. En versiones anteriores, sigue en el navegador o actualiza Safari.</p>
+      <p class="install-guide" data-guide="desktop-unsupported" hidden>Firefox de escritorio no instala PWA mediante el manifiesto. Usa un marcador o abre este sitio en Chrome, Edge o Safari en macOS.</p>
+      <details class="home-screen-install-environment">
+        <summary>Otro dispositivo o navegador</summary>
+        <label for="install-environment">Elige una opción si la detección es incorrecta</label>
+        <select id="install-environment">
+          <option value="auto">Detectar automáticamente</option>
+          <option value="ios-safari">iPhone/iPad · Safari</option>
+          <option value="ios-other">iPhone/iPad · Chrome, Edge o Firefox</option>
+          <option value="android-chrome">Android · Chrome</option>
+          <option value="android-other">Android · Edge, Firefox u otro navegador</option>
+          <option value="desktop-chromium">Windows/macOS · Chrome o Edge</option>
+          <option value="mac-safari">macOS · Safari</option>
+          <option value="desktop-unsupported">Windows/macOS · Firefox</option>
+        </select>
+      </details>
+    </div>
+  </aside>
 
   <footer class="site-footer">
     <div class="container footer-inner">

@@ -38,7 +38,7 @@ const launchBrowser = () => puppeteer.launch({
 });
 
 const dismissInstallInvitation = async (page) => {
-  if (await page.$eval("#home-screen-install", (dialog) => dialog.open))
+  if (await page.$eval("#home-screen-install", (card) => !card.hidden))
     await page.click(".home-screen-install-dismiss");
 };
 
@@ -133,7 +133,12 @@ const assertHeaderDoesNotObscureFocus = async (page, url, width) => {
   for (let i = 0; i < 500; i += 1) {
     await page.keyboard.press("Tab");
     const result = await check("Tab");
-    if (!result || visited.has(result.key)) { ended = true; break; }
+    // Closing a focused card can leave focus on the body for one Tab press.
+    if (!result) {
+      if (visited.size > 0) { ended = true; break; }
+      continue;
+    }
+    if (visited.has(result.key)) { ended = true; break; }
     visited.add(result.key);
   }
   assert.ok(ended && visited.size > 0, `${url} at ${width}px: incomplete forward focus traversal`);
@@ -144,7 +149,11 @@ const assertHeaderDoesNotObscureFocus = async (page, url, width) => {
     for (let i = 0; i < 500; i += 1) {
       await page.keyboard.press("Tab");
       const result = await check("Shift+Tab");
-      if (!result || backwards.has(result.key)) { ended = true; break; }
+      if (!result) {
+        if (backwards.size > 0) { ended = true; break; }
+        continue;
+      }
+      if (backwards.has(result.key)) { ended = true; break; }
       backwards.add(result.key);
     }
   } finally {
@@ -461,13 +470,13 @@ const assertMobileLinkNavigation = async (page, url, profileName) => {
       await browser.close();
     }
   }
-  // Browser emulation checks the contextual modal; OS installation still needs devices.
+  // Browser emulation checks the contextual card; OS installation still needs devices.
   if (!navigationOnly) {
     const browser = await launchBrowser();
     try {
       for (const root of roots) {
         const url = root ? "/" + root + "/" : "/";
-        await results.run(url + " | installation dialog", async () => {
+        await results.run(url + " | installation card", async () => {
           const page = await browser.newPage();
           try {
             await page.setViewport({ width: 390, height: 844 });
@@ -477,23 +486,25 @@ const assertMobileLinkNavigation = async (page, url, profileName) => {
               });
             });
             await page.goto(ORIGIN + url, { waitUntil: "load" });
-            assert.equal(await page.$eval("#home-screen-install", el => el.open), true);
+            assert.equal(await page.$eval("#home-screen-install", el => !el.hidden), true);
             assert.equal(await page.$eval('[data-guide="ios-safari"]', el => el.hidden), false);
             await page.click(".home-screen-install-dismiss");
-            assert.equal(await page.$eval("#home-screen-install", el => el.open), false);
+            assert.equal(await page.$eval("#home-screen-install", el => !el.hidden), false);
             await page.click("#install-help");
-            assert.equal(await page.$eval("#home-screen-install", el => el.open), true);
+            assert.equal(await page.$eval("#home-screen-install", el => !el.hidden), true);
             assert.equal(await page.$eval('[data-guide="ios-safari"]', el => el.hidden), false);
             assert.equal(await page.$eval('[data-guide="android-chrome"]', el => el.hidden), true);
+            await page.click(".home-screen-install-toggle");
+            await page.click(".home-screen-install-environment summary");
             await page.select("#install-environment", "android-chrome");
             assert.equal(await page.$eval('[data-guide="android-chrome"]', el => el.hidden), false);
             for (const width of widths) {
               await page.setViewport({ width, height: width < 768 ? 844 : 480 });
               const bounds = await page.$eval("#home-screen-install", el => el.getBoundingClientRect().toJSON());
-              assert.ok(bounds.left >= 0 && bounds.right <= width + 1, url + " dialog fits " + width);
+              assert.ok(bounds.left >= 0 && bounds.right <= width + 1, url + " card fits " + width);
             }
             await page.keyboard.press("Escape");
-            assert.equal(await page.$eval("#home-screen-install", el => el.open), false);
+            assert.equal(await page.$eval("#home-screen-install", el => !el.hidden), false);
             assert.equal(await page.evaluate(() => document.activeElement?.id), "install-help");
           } finally { await page.close(); }
         });
