@@ -182,10 +182,20 @@ const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
           await route.fulfill({ response, body: (await response.text()).replace(/; upgrade-insecure-requests/g, "") });
         });
       }
+      await normal.addInitScript(() => {
+        Object.defineProperty(navigator, "userAgent", { value: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Version/18.0 Mobile/15E148 Safari/604.1", configurable: true });
+      });
       await normal.goto(origin + "/");
       assert.equal(await normal.locator(".installed-nav").isVisible(), false, "browser keeps conventional navigation");
-      assert.equal(await normal.locator("#home-screen-install").evaluate((dialog) => dialog.open), false,
-        "installation dialog never opens automatically");
+      assert.equal(await normal.locator("#home-screen-install").evaluate((dialog) => dialog.open), true,
+        "recognized browser opens installation invitation automatically");
+      assert.equal(await normal.locator('[data-guide="ios-safari"]:not([hidden])').count(), 1);
+      await normal.locator(".home-screen-install-dismiss").click();
+      for (const route of ["/en/", "/es/", "/"]) {
+        await normal.goto(origin + route);
+        assert.equal(await normal.locator("#home-screen-install").evaluate((dialog) => dialog.open), false,
+          "invitation does not repeat within the same tab session");
+      }
       await normal.locator("#install-help").click();
       assert.equal(await normal.locator("#home-screen-install").evaluate((dialog) => dialog.open), true);
       assert.equal(await normal.locator('[data-guide]:not([hidden])').count(), 1,
@@ -222,6 +232,41 @@ const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
       await normal.evaluate(() => window.dispatchEvent(new Event("appinstalled")));
       assert.equal(await normal.locator("#home-screen-install").evaluate((dialog) => dialog.open), false);
       assert.equal(await normal.locator("#install-help").isVisible(), false);
+      // Fresh session, platform-specific automatic invitation, no native prompt.
+      for (const [ua, guide, route, installed] of [
+        ["Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/130.0.0.0 Mobile Safari/537.36", "android-chrome", "/en/", false],
+        ["Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/130.0.0.0 Safari/537.36", "desktop-chromium", "/es/", false],
+        ["Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) AppleWebKit/605.1.15 Version/17.0 Safari/605.1.15", "mac-safari", "/", false],
+        ["Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:130.0) Gecko/20100101 Firefox/130.0", null, "/", false],
+        ["Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Version/18.0 Mobile/15E148 Safari/604.1", null, "/", true],
+      ]) {
+        const candidate = await browser.newPage({ serviceWorkers: "block" });
+        try {
+          if (engineName === "webkit") {
+            await candidate.route("**/*", async (intercept) => {
+              if (intercept.request().resourceType() !== "document") return intercept.continue();
+              const response = await intercept.fetch();
+              await intercept.fulfill({ response, body: (await response.text()).replace(/; upgrade-insecure-requests/g, "") });
+            });
+          }
+          await candidate.addInitScript(({ ua, installed }) => {
+            Object.defineProperty(navigator, "userAgent", { value: ua, configurable: true });
+            Object.defineProperty(navigator, "standalone", { value: installed, configurable: true });
+            window.syntheticAutoPromptCalls = 0;
+            window.addEventListener("DOMContentLoaded", () => {
+              const event = new Event("beforeinstallprompt", { cancelable: true });
+              event.prompt = () => { window.syntheticAutoPromptCalls++; return Promise.resolve(); };
+              event.userChoice = Promise.resolve({ outcome: "dismissed" });
+              window.dispatchEvent(event);
+            });
+          }, { ua, installed });
+          await candidate.goto(origin + route);
+          assert.equal(await candidate.locator("#home-screen-install").evaluate((dialog) => dialog.open), Boolean(guide));
+          if (guide) assert.equal(await candidate.locator('[data-guide="' + guide + '"]:not([hidden])').count(), 1);
+          if (installed) assert.equal(await candidate.locator("#install-help").isVisible(), false);
+          assert.equal(await candidate.evaluate(() => window.syntheticAutoPromptCalls), 0);
+        } finally { await candidate.close(); }
+      }
       await normal.close();
 
       if (engineName === "chromium") {

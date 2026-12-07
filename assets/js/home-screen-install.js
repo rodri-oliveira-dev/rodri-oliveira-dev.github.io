@@ -1,4 +1,4 @@
-/* Installation is offered only after the visitor opens this dialog. */
+/* Contextual invitation once per tab session; native installation requires a click. */
 const detectInstallEnvironment = ({ userAgent = "", platform = "", maxTouchPoints = 0, userAgentData } = {}) => {
   const reported = userAgentData?.platform || platform;
   let device = "unknown";
@@ -47,6 +47,19 @@ if (typeof document !== "undefined" && typeof window !== "undefined") (() => {
   let pendingInstall = null;
   let installedOnPage = false;
   let installing = false;
+  const invitationKey = "pwa-install-invitation-seen-v1";
+  let invitationSeen = false;
+  let openedManually = false;
+  const hasSeenInvitation = () => {
+    if (invitationSeen) return true;
+    try { return window.sessionStorage.getItem(invitationKey) === "true"; }
+    catch { return false; }
+  };
+  const markInvitationSeen = () => {
+    invitationSeen = true;
+    try { window.sessionStorage.setItem(invitationKey, "true"); }
+    catch { /* Keep the page-local guard if storage is unavailable. */ }
+  };
 
   const sync = () => {
     const installed = installedOnPage || isStandalone();
@@ -58,14 +71,25 @@ if (typeof document !== "undefined" && typeof window !== "undefined") (() => {
     nativeButton.hidden = installed || !pendingInstall;
   };
 
-  trigger.addEventListener("click", () => {
-    if (isStandalone() || installedOnPage) return;
+  const openDialog = (manual) => {
+    if (isStandalone() || installedOnPage || dialog.open || typeof dialog.showModal !== "function") return;
     sync();
+    openedManually = manual;
     dialog.showModal();
+    markInvitationSeen();
     closeButton.focus();
-  });
+  };
+  const maybeOfferInstallation = () => {
+    if (detected === "unknown" || detected === "desktop-unsupported" || hasSeenInvitation()) return;
+    openDialog(false);
+  };
+
+  trigger.addEventListener("click", () => openDialog(true));
   closeButton.addEventListener("click", () => dialog.close());
-  dialog.addEventListener("close", () => { if (!trigger.hidden) trigger.focus(); });
+  dialog.addEventListener("close", () => {
+    if (openedManually && !trigger.hidden) trigger.focus({ preventScroll: true });
+    openedManually = false;
+  });
   environment.addEventListener("change", sync);
   window.addEventListener("pageshow", sync);
   media?.addEventListener?.("change", sync);
@@ -98,4 +122,5 @@ if (typeof document !== "undefined" && typeof window !== "undefined") (() => {
     }
   });
   sync();
+  maybeOfferInstallation();
 })();
