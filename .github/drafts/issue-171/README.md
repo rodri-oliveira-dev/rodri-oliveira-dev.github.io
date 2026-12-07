@@ -21,6 +21,6 @@ Este diretório contém as fontes editoriais e visuais do estudo de caso em revi
 | Domínio, Cloudflare e hardening | #202 fechada para cutover; #311 aberta com CSP Report-Only e homologação pendente; #269 aberta, 10 alertas Medium no frontend da última execução documentada. Não declarar enforcement geral nem DAST estrito aprovado. |
 | Releases e governança | ADRs 0003, 0012 e 0025 Accepted; `.github/workflows`, `docs/release-workflows.md`. ADR 0034 sobre aprovação de plano binário continua Proposed. |
 | Agent Readiness e WebMCP | ADR 0021 Accepted, `.well-known` e `assets/js/webmcp*.mjs`; WebMCP experimental, opcional e somente leitura. |
-| Estudo Engenharia .NET | Commits `4ee191f` e `2f019dc` da branch da #336; PR #337 em rascunho. A homepage e o catálogo WebMCP ainda não incluem esse projeto, conforme descrição atual do PR. |
+| Estudo Engenharia .NET | PR #337 em rascunho; páginas localizadas, cartões nas três homepages e catálogo WebMCP no mesmo branch. As URLs da #171 continuam fora do artefato público. |
 
 Não publicar dados brutos de cloud, State, IDs de inscritos, logs ou evidências de segurança não sanitizadas. A matriz acima usa apenas fontes públicas e estados verificáveis.
