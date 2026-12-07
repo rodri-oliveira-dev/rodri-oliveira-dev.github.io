@@ -133,7 +133,12 @@ const assertHeaderDoesNotObscureFocus = async (page, url, width) => {
   for (let i = 0; i < 500; i += 1) {
     await page.keyboard.press("Tab");
     const result = await check("Tab");
-    if (!result || visited.has(result.key)) { ended = true; break; }
+    // Closing a focused card can leave focus on the body for one Tab press.
+    if (!result) {
+      if (visited.size > 0) { ended = true; break; }
+      continue;
+    }
+    if (visited.has(result.key)) { ended = true; break; }
     visited.add(result.key);
   }
   assert.ok(ended && visited.size > 0, `${url} at ${width}px: incomplete forward focus traversal`);
@@ -144,7 +149,11 @@ const assertHeaderDoesNotObscureFocus = async (page, url, width) => {
     for (let i = 0; i < 500; i += 1) {
       await page.keyboard.press("Tab");
       const result = await check("Shift+Tab");
-      if (!result || backwards.has(result.key)) { ended = true; break; }
+      if (!result) {
+        if (backwards.size > 0) { ended = true; break; }
+        continue;
+      }
+      if (backwards.has(result.key)) { ended = true; break; }
       backwards.add(result.key);
     }
   } finally {
