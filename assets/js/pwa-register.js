@@ -76,6 +76,7 @@
   let requestedActivation = false;
   let notice = null;
   let noticeIsFailure = false;
+  let dismissedWorker = null;
   const clearBadgeOnOpen = () => {
     if (document.visibilityState === "visible" && typeof navigator.clearAppBadge === "function") {
       Promise.resolve().then(() => navigator.clearAppBadge()).catch(() => {});
@@ -84,7 +85,8 @@
   window.addEventListener("pageshow", clearBadgeOnOpen);
   document.addEventListener("visibilitychange", clearBadgeOnOpen);
   const showUpdate = (registration) => {
-    if (!navigator.serviceWorker.controller || !registration.waiting || notice && !noticeIsFailure) return;
+    if (!navigator.serviceWorker.controller || !registration.waiting ||
+        registration.waiting === dismissedWorker || notice && !noticeIsFailure) return;
     if (notice) notice.remove();
     noticeIsFailure = false;
     notice = document.createElement("aside");
@@ -108,7 +110,11 @@
     dismiss.className = "pwa-update-dismiss";
     dismiss.setAttribute("aria-label", labels.close);
     dismiss.textContent = "×";
-    dismiss.addEventListener("click", () => { notice.remove(); notice = null; });
+    dismiss.addEventListener("click", () => {
+      dismissedWorker = registration.waiting;
+      notice.remove();
+      notice = null;
+    });
     notice.append(message, action, dismiss);
     document.body.appendChild(notice);
   };
@@ -154,6 +160,32 @@
           }
         });
       });
+      // A standalone PWA may resume the same document without another load.
+      // Coalesce foreground events; reconnects may retry immediately.
+      let updateInFlight = false;
+      let lastUpdateCheck = -Infinity;
+      const checkForUpdate = async (reconnected = false) => {
+        if (document.visibilityState !== "visible" || !registration.active) return;
+        showUpdate(registration);
+        if (updateInFlight || registration.installing ||
+            (!reconnected && Date.now() - lastUpdateCheck < 5000)) return;
+        updateInFlight = true;
+        lastUpdateCheck = Date.now();
+        try {
+          await registration.update();
+          showUpdate(registration);
+        } catch {
+          // A failed network check must not discard the active worker or
+          // interrupt offline reading. Retry on the next lifecycle event.
+        } finally {
+          updateInFlight = false;
+        }
+      };
+      document.addEventListener("visibilitychange", () => { void checkForUpdate(); });
+      window.addEventListener("pageshow", (event) => {
+        if (event.persisted) void checkForUpdate();
+      });
+      window.addEventListener("online", () => { void checkForUpdate(true); });
       navigator.serviceWorker.addEventListener("message", (event) => {
         if (event.data?.type === "PWA_ACTIVATION_DEFERRED" && notice) {
           notice.querySelector("span").textContent = event.data.reason === "tabs" ? labels.deferred : labels.integrity;
