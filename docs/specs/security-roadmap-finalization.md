@@ -41,7 +41,7 @@ Este inventário cobre consumidores **versionados**, não demonstra ausência un
 | Gerador CORS antes amplo e sem PWA/variantes | Código | Restringir ao conjunto exato de oito caminhos; manter `enabled=false` como proposta até ação manual |
 | Comparação PS de CORS em todas as páginas HTML | Código | Comparar somente caminhos da regra candidata, incluindo manifest e SW |
 | Teste CSP sem enforcement e redirect | Código | Cobrir cinco classes em Report-Only e enforcement local; testar navegação de `/pt-br/` |
-| 10106 em HTTP interno | Aprovação humana | A regra identifica o transporte real do harness; não há vulnerabilidade pública de TLS. TLS artificial mascararia a superfície e acrescentaria CA/proxy. Manter Medium não aceito; exceção exata proposta na SDD anterior, sem inseri-la |
+| 10106 em HTTP interno | Aprovação humana | A regra identifica o transporte de `http://dast-stack:80` na rede isolada; esse teste não avalia o TLS do backend público e não demonstrou defeito público. TLS artificial mascararia a superfície e acrescentaria CA/proxy. Manter Medium não aceito; exceção exata proposta na SDD anterior, sem inseri-la |
 | 10055-13/10038-3 e `connect-src 'self'` extra | Cloudflare e homologação externa | Corrigir header RO para candidato versionado; testar e promover header enforcement com `frame-ancestors` por classe |
 | 10098 no Pages canônico | Cloudflare e homologação externa | `Remove` seletivo na regra existente; origem Pages direta continuará com ACAO |
 | HSTS, Referrer, Permissions, Rocket Loader, cache | Cloudflare e homologação externa | Preservar valores observados, inspecionar painel e promover HSTS só com aprovação; nenhuma inconsistência de código comprovada |
