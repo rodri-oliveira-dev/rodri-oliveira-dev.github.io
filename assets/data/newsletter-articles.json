@@ -10,20 +10,22 @@
       "description": "og:description",
       "publishedAt": "JSON-LD datePublished"
     },
-    "addedAt": "2026-12-01T19:08:06+00:00"
+    "addedAt": "2026-12-01T19:08:06+00:00",
+    "language": "pt-BR"
   },
   {
     "url": "https://www.linkedin.com/pulse/valida%C3%A7%C3%A3o-em-aplica%C3%A7%C3%B5es-ddd-protegendo-regras-do-rodrigo-de-oliveira-5shlf/",
     "finalUrl": "https://www.linkedin.com/pulse/valida%C3%A7%C3%A3o-em-aplica%C3%A7%C3%B5es-ddd-protegendo-regras-do-rodrigo-de-oliveira-5shlf/",
     "title": "Validação em aplicações DDD: protegendo as regras do domínio",
-    "description": "Validação em aplicações DDD: protegendo as regras do domínio Entenda como distribuir responsabilidades de validação, preservar invariantes e construir modelos de domínio consistentes sem transformar sua aplicação em uma coleção de verificações espalhadas pelo código. Este artigo faz parte da nossa…",
+    "description": "Entenda como distribuir responsabilidades de validação, preservar invariantes e construir modelos de domínio consistentes sem transformar sua aplicação em uma coleção de verificações espalhadas pelo código. Este artigo faz parte da nossa…",
     "publishedAt": "2026-11-23",
     "metadataSource": {
       "title": "og:title",
       "description": "og:description (prévia normalizada)",
       "publishedAt": "JSON-LD datePublished"
     },
-    "addedAt": "2026-11-23T10:54:46+00:00"
+    "addedAt": "2026-11-23T10:54:46+00:00",
+    "language": "pt-BR"
   },
   {
     "url": "https://www.linkedin.com/pulse/o-que-realmente-importa-quando-mcp-deixa-de-ser-uma-e-de-oliveira-zemsf/",
@@ -36,7 +38,8 @@
       "description": "og:description",
       "publishedAt": "JSON-LD datePublished"
     },
-    "addedAt": "2026-11-16T11:50:09+00:00"
+    "addedAt": "2026-11-16T11:50:09+00:00",
+    "language": "pt-BR"
   },
   {
     "url": "https://www.linkedin.com/pulse/net-11-e-c-15-o-que-realmente-muda-para-quem-rodrigo-de-oliveira-zngff/",
@@ -49,7 +52,8 @@
       "description": "og:description",
       "publishedAt": "JSON-LD datePublished"
     },
-    "addedAt": "2026-11-10T13:51:22+00:00"
+    "addedAt": "2026-11-10T13:51:22+00:00",
+    "language": "pt-BR"
   },
   {
     "url": "https://www.linkedin.com/pulse/modelo-c4-como-comunicar-arquiteturas-complexas-com-de-oliveira-drbkf/",
@@ -62,7 +66,8 @@
       "description": "og:description (prévia normalizada)",
       "publishedAt": "JSON-LD datePublished"
     },
-    "addedAt": "2026-11-09T18:07:18+00:00"
+    "addedAt": "2026-11-09T18:07:18+00:00",
+    "language": "pt-BR"
   },
   {
     "url": "https://www.linkedin.com/pulse/explorando-mcp-da-primeira-integra%C3%A7%C3%A3o-%C3%A0s-decis%C3%B5es-de-de-oliveira-bcqhf/",
@@ -75,7 +80,8 @@
       "description": "og:description (prévia normalizada)",
       "publishedAt": "JSON-LD datePublished"
     },
-    "addedAt": "2026-11-03T13:00:23+00:00"
+    "addedAt": "2026-11-03T13:00:23+00:00",
+    "language": "pt-BR"
   },
   {
     "url": "https://www.linkedin.com/pulse/dapper-fluentmap-est%C3%A1-de-volta-o-que-mudou-da-vers%C3%A3o-20-de-oliveira-npb9f/",
@@ -88,7 +94,8 @@
       "description": "og:description",
       "publishedAt": "JSON-LD datePublished"
     },
-    "addedAt": "2026-10-27T12:35:36+00:00"
+    "addedAt": "2026-10-27T12:35:36+00:00",
+    "language": "pt-BR"
   },
   {
     "url": "https://www.linkedin.com/pulse/dotfiles-rodrigo-de-oliveira-9hg6f/",
@@ -101,7 +108,8 @@
       "description": "og:description",
       "publishedAt": "JSON-LD datePublished"
     },
-    "addedAt": "2026-10-12T23:06:33+00:00"
+    "addedAt": "2026-10-12T23:06:33+00:00",
+    "language": "pt-BR"
   },
   {
     "url": "https://www.linkedin.com/pulse/ddd-e-cqrs-quando-complexidade-do-dom%C3%ADnio-realmente-de-oliveira-mngaf/",
@@ -114,7 +122,8 @@
       "description": "og:description",
       "publishedAt": "JSON-LD datePublished"
     },
-    "addedAt": "2026-10-12T22:40:08+00:00"
+    "addedAt": "2026-10-12T22:40:08+00:00",
+    "language": "pt-BR"
   },
   {
     "url": "https://www.linkedin.com/pulse/construindo-fluxos-event-driven-confi%C3%A1veis-com-net-e-de-oliveira-0a1ye/",
@@ -127,7 +136,8 @@
       "description": "og:description",
       "publishedAt": "JSON-LD datePublished"
     },
-    "addedAt": "2026-10-05T12:10:52+00:00"
+    "addedAt": "2026-10-05T12:10:52+00:00",
+    "language": "pt-BR"
   },
   {
     "url": "https://www.linkedin.com/pulse/um-reposit%C3%B3rio-github-como-camada-central-de-e-rodrigo-de-oliveira-slhjf/",
@@ -140,7 +150,8 @@
       "description": "og:description",
       "publishedAt": "JSON-LD datePublished"
     },
-    "addedAt": "2026-09-28T12:45:35+00:00"
+    "addedAt": "2026-09-28T12:45:35+00:00",
+    "language": "pt-BR"
   },
   {
     "url": "https://www.linkedin.com/pulse/adr-registrando-o-porqu%C3%AA-das-decis%C3%B5es-e-como-guard-esse-de-oliveira-zk1tf/",
@@ -153,6 +164,7 @@
       "description": "og:description",
       "publishedAt": "JSON-LD datePublished"
     },
-    "addedAt": "2026-09-21T19:28:45+00:00"
+    "addedAt": "2026-09-21T19:28:45+00:00",
+    "language": "pt-BR"
   }
 ]

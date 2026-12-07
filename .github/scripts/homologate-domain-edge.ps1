@@ -128,9 +128,9 @@ function Check-Route([string]$route, [string]$className, [string]$method) {
         Add-Control $enforcementState "CSP enforcement $className" "$method $route" $(if ($enforced) {'observed value compared to policy; browser validation still required'} else {'absent; human promotion required'})
     }
     $acao = Header-Value $response 'access-control-allow-origin'
-    if ($className) {
+    if (@($policy.corsHtmlRule.paths) -ccontains $route) {
         $corsState = if ($acao) {'PENDENTE'} else {'PASS'}
-        Add-Control $corsState 'CORS HTML candidate' "$method $route" $(if ($acao) {'ACAO present; consumer review required'} else {'ACAO absent'})
+        Add-Control $corsState 'CORS 10098 candidate' "$method $route" $(if ($acao) {'ACAO present; selective edge removal pending'} else {'ACAO absent'})
     }
     $mime = Header-Value $response 'content-type'
     $expectedMime = Expected-Mime $route
@@ -159,7 +159,9 @@ try {
             foreach ($route in $routes) {
                 Check-Route $route $group.Name 'GET'
                 Check-Route $route $group.Name 'HEAD'
-                if ($route.EndsWith('/')) { Check-Route ($route + 'index.html') $group.Name 'GET' }
+                if ($route.EndsWith('/') -and (@($policy.corsHtmlRule.paths) -ccontains ($route + 'index.html'))) {
+                    Check-Route ($route + 'index.html') '' 'GET'
+                }
             }
         }
         $resources = @('/sw.js', '/site.webmanifest', '/sitemap.xml', '/robots.txt',

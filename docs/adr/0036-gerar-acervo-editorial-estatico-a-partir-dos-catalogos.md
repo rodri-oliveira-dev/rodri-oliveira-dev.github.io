@@ -12,9 +12,12 @@ Os importadores de LinkedIn, DEV Community e Hashnode já mantêm catálogos ver
 
 Adotar três rotas indexáveis e localizadas: `/publicacoes/`, `/en/publications/` e `/es/publicaciones/`. Um gerador sem rede lê os três catálogos existentes, valida URLs por plataforma, escapa metadados e renderiza a lista cronológica e os destaques das homepages. A busca opcional filtra o HTML já presente, no navegador. Os importadores continuam responsáveis por descoberta, identidade operacional e Web Push; o gerador só produz HTML. A biblioteca editorial entra no shell institucional do PWA, mas os artigos externos permanecem links online e não são oferecidos como conteúdo salvo offline. O processo de geração é chamado antes de SEO e da revisão do shell nos quatro workflows editoriais.
 
+Na revisão editorial da issue #330, a apresentação passou a selecionar artigos pelo idioma real registrado em cada entrada, independentemente da plataforma. Entradas sem idioma comprovado permanecem no catálogo como `und` e aguardam curadoria antes de aparecer no site. Os importadores acumulam histórico por URL estável; o limite de quatro entradas vale apenas para o destaque da homepage, sem teto de retenção ou de busca na biblioteca.
+
 ## Consequences
 
-- Cada nova publicação pode alterar as três páginas de biblioteca e a homepage da sua fonte. O sitemap e a revisão do shell precisam acompanhar o HTML gerado.
+- Cada nova publicação classificada pode alterar a página de biblioteca do seu idioma e o destaque da homepage da sua fonte, quando os idiomas coincidirem. O sitemap e a revisão do shell precisam acompanhar o HTML gerado.
 - Uma publicação em plataformas diferentes permanece como entrada distinta, com atribuição explícita. Somente a mesma URL validada é deduplicada na apresentação.
 - Não há backend, chamada externa no navegador, taxonomia temática ou nova dependência. O volume do shell aumenta pelas três páginas e pelos dois recursos editoriais; o orçamento existente continua obrigatório.
 - Decisão aceita explicitamente pelo mantenedor em 06/12/2026, após a integração do PR #315 e confirmação da implementação na `main`. O aceite arquitetural não equivale a nova homologação física, autorização de deploy ou aprovação automática de outras ADRs.
+- A evolução da issue #330 preserva o status e o histórico desta ADR; ela especifica a classificação linguística e o acervo cumulativo da implementação, sem alterar a arquitetura estática nem o contrato de Web Push.

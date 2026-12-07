@@ -82,7 +82,7 @@ export const PROFILES = Object.freeze({
       "On a project in the insurance sector, I defined the architecture for moving business rules from stored procedures into microservices, including the boundaries between services.",
       "I also work with fellow architects and the Architecture Center of Excellence on shared API and integration standards.",
       "I've worked as a technical lead and Career Advisor, supporting engineers through mentoring, competency assessments, and Individual Development Plans (IDPs).",
-      "I've also taken part in adopting AI tools for the development of new systems, working with teams to follow their use and delivery indicators.",
+      "I also helped teams adopt AI tools while developing new systems, tracking their use and delivery metrics together.",
     ],
   },
   "es-419": {

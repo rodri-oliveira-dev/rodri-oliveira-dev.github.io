@@ -113,7 +113,7 @@ class DuplicateImportTests(unittest.TestCase):
             newsletter.find_existing_article([], "https://example.com/new")
         )
 
-    def test_duplicate_import_is_noop_without_fetching_external_page(self):
+    def test_existing_article_is_preserved_when_refresh_source_is_unavailable(self):
         import json
         import tempfile
         from unittest.mock import patch
@@ -122,6 +122,7 @@ class DuplicateImportTests(unittest.TestCase):
         catalog = [{
             "url": url, "finalUrl": url, "title": "Already imported",
             "description": "Existing description", "publishedAt": "2026-11-03",
+            "language": "pt-BR",
         }]
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -140,13 +141,123 @@ class DuplicateImportTests(unittest.TestCase):
                     "FALLBACK_DESCRIPTION": "",
                     "FALLBACK_PUBLISHED_AT": "",
                 }),
-                patch.object(newsletter.urllib.request, "urlopen", side_effect=AssertionError("Unexpected network access")),
+                patch.object(newsletter.urllib.request, "urlopen", side_effect=newsletter.urllib.error.URLError("temporary failure")),
             ):
                 newsletter.main()
 
             self.assertEqual(path.read_bytes(), initial_content)
             self.assertIn("json_action=duplicate", output_path.read_text(encoding="utf-8"))
             self.assertIn("sem alterações", summary_path.read_text(encoding="utf-8"))
+
+    def test_existing_article_can_change_only_its_language_when_source_is_unavailable(self):
+        import json
+        import tempfile
+        from unittest.mock import patch
+
+        url = "https://www.linkedin.com/pulse/reclassify/"
+        original = {"url": url, "finalUrl": url, "title": "Artigo existente",
+                    "description": "Resumo existente", "publishedAt": "2026-11-03", "language": "und"}
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            catalog = root / "catalog.json"
+            output = root / "output.txt"
+            catalog.write_text(json.dumps([original]), encoding="utf-8")
+            with (patch.object(newsletter, "ROOT", root), patch.object(newsletter, "DATA_PATH", catalog),
+                  patch.object(newsletter, "OUTPUT_PATH", str(output)), patch.object(newsletter, "SUMMARY_PATH", ""),
+                  patch.dict(newsletter.os.environ, {"ARTICLE_URL": url, "ARTICLE_LANGUAGE": "pt-BR",
+                  "FALLBACK_TITLE": "", "FALLBACK_DESCRIPTION": "", "FALLBACK_PUBLISHED_AT": ""}),
+                  patch.object(newsletter.urllib.request, "urlopen", side_effect=newsletter.urllib.error.URLError("unavailable"))):
+                newsletter.main()
+            self.assertEqual(json.loads(catalog.read_text(encoding="utf-8")), [{**original, "language": "pt-BR"}])
+            self.assertIn("json_action=updated", output.read_text(encoding="utf-8"))
+
+    def test_generic_html_preserves_existing_article_metadata_and_final_url(self):
+        import json
+        import tempfile
+        from unittest.mock import patch
+
+        url = "https://www.linkedin.com/pulse/existing-article/"
+        original = {"url": url, "finalUrl": url, "title": "Título do artigo",
+                    "description": "Resumo do artigo", "publishedAt": "2026-11-03", "language": "pt-BR"}
+
+        class Response:
+            status = 200
+            headers = type("Headers", (), {"get_content_charset": lambda self: "utf-8"})()
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_):
+                return False
+
+            def geturl(self):
+                return "https://www.linkedin.com/login"
+
+            def read(self, *_):
+                return ("<html><head><title>Sign In | LinkedIn</title>"
+                        "<meta name='description' content='Sign in to LinkedIn'></head></html>").encode()
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            catalog = root / "catalog.json"
+            output = root / "output.txt"
+            catalog.write_text(json.dumps([original]), encoding="utf-8")
+            with (patch.object(newsletter, "ROOT", root), patch.object(newsletter, "DATA_PATH", catalog),
+                  patch.object(newsletter, "OUTPUT_PATH", str(output)), patch.object(newsletter, "SUMMARY_PATH", ""),
+                  patch.dict(newsletter.os.environ, {"ARTICLE_URL": url, "ARTICLE_LANGUAGE": "en",
+                  "FALLBACK_TITLE": "", "FALLBACK_DESCRIPTION": "", "FALLBACK_PUBLISHED_AT": ""}),
+                  patch.object(newsletter.urllib.request, "urlopen", return_value=Response())):
+                newsletter.main()
+            self.assertEqual(json.loads(catalog.read_text(encoding="utf-8")), [{**original, "language": "en"}])
+            self.assertIn("json_action=updated", output.read_text(encoding="utf-8"))
+
+    def test_existing_article_updates_without_discarding_older_history(self):
+        import json
+        import tempfile
+        from unittest.mock import patch
+
+        url = "https://www.linkedin.com/pulse/revised/"
+        old = {"url": url, "finalUrl": url, "title": "Old title", "description": "Old summary",
+               "publishedAt": "2026-11-03", "language": "pt-BR", "addedAt": "2026-11-03T00:00:00Z"}
+        older = {"url": "https://www.linkedin.com/pulse/older/", "title": "Older", "language": "pt-BR",
+                 "publishedAt": "2025-01-01"}
+
+        class Response:
+            status = 200
+            headers = type("Headers", (), {"get_content_charset": lambda self: "utf-8"})()
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_):
+                return False
+
+            def geturl(self):
+                return url
+
+            def read(self, *_):
+                return ("<html><head><meta property='og:title' content='Revised title'>"
+                        "<meta property='og:description' content='Revised title: A useful summary'>"
+                        "<meta property='article:published_time' content='2026-11-03'></head></html>").encode()
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            catalog = root / "catalog.json"
+            output = root / "output.txt"
+            catalog.write_text(json.dumps([old, older]), encoding="utf-8")
+            with (patch.object(newsletter, "ROOT", root), patch.object(newsletter, "DATA_PATH", catalog), patch.object(newsletter, "OUTPUT_PATH", str(output)),
+                  patch.object(newsletter, "SUMMARY_PATH", ""), patch.dict(newsletter.os.environ, {"ARTICLE_URL": url,
+                  "ARTICLE_LANGUAGE": "en", "FALLBACK_TITLE": "", "FALLBACK_DESCRIPTION": "", "FALLBACK_PUBLISHED_AT": ""}),
+                  patch.object(newsletter.urllib.request, "urlopen", return_value=Response())):
+                newsletter.main()
+            rows = json.loads(catalog.read_text(encoding="utf-8"))
+            self.assertEqual(len(rows), 2)
+            self.assertEqual(rows[0]["title"], "Revised title")
+            self.assertEqual(rows[0]["description"], "A useful summary")
+            self.assertEqual(rows[0]["language"], "en")
+            self.assertEqual(rows[0]["addedAt"], old["addedAt"])
+            self.assertEqual(rows[1], older)
+            self.assertIn("json_action=updated", output.read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":

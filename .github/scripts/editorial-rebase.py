@@ -33,9 +33,11 @@ def main(source):
         subprocess.run(["python3", ".github/scripts/render-newsletter.py"], check=True)
         subprocess.run(["python3", ".github/scripts/generate-newsletter-feed.py"], check=True)
     elif source == "devto":
-        sibling("sync-devto-articles.py").synchronize_homepage(articles)
+        sibling("sync-devto-articles.py").synchronize_homepage(
+            [item for item in articles if item.get("language") == "en"])
     else:
-        page = sibling("sync-hashnode-articles.py").render_homepage(articles)
+        page = sibling("sync-hashnode-articles.py").render_homepage(
+            [item for item in articles if item.get("language") == "es-419"])
         Path("es/index.html").write_text(page, encoding="utf-8")
     subprocess.run(["python3", ".github/scripts/render-editorial-library.py"], check=True)
     subprocess.run(["python3", ".github/scripts/sync-seo.py"], check=True)

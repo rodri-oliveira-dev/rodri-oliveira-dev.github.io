@@ -13,6 +13,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from editorial_catalog import article_language
+
 ROOT = Path(__file__).resolve().parents[2]
 SOURCES = (
     ("linkedin", "LinkedIn", "pt-BR", "assets/data/newsletter-articles.json", "index.html", "NEWSLETTER_ARTICLES"),
@@ -22,22 +24,24 @@ SOURCES = (
 PAGES = {"pt-BR": "publicacoes/index.html", "en": "en/publications/index.html", "es-419": "es/publicaciones/index.html"}
 LANGUAGE_ORDER = json.loads((ROOT / ".github/site-language-order.json").read_text(encoding="utf-8"))
 LANGUAGE_LABELS = {"pt-BR": "PT", "en": "EN", "es-419": "ES"}
+SOCIAL_IMAGE = {
+    "pt-BR": "rodrigo-de-oliveira-og-pt-br.png",
+    "en": "rodrigo-de-oliveira-og-en.png",
+    "es-419": "rodrigo-de-oliveira-og.png",
+}
 COPY = {
-    "pt-BR": {"title": "Publicações", "description": "Artigos sobre arquitetura de software e engenharia publicados no LinkedIn, DEV Community e Hashnode.",
-              "eyebrow": "Acervo editorial", "lead": "Artigos publicados nas plataformas de origem, do mais recente ao mais antigo. Os títulos e resumos permanecem no idioma original.",
-              "search": "Buscar por título, resumo ou plataforma", "empty": "Nenhuma publicação corresponde à busca.",
-              "external": "Publicações externas exigem conexão. Estudos de caso deste site podem ser salvos na biblioteca offline.",
-              "home": "Início", "resume": "Currículo", "services": "Serviços", "offline": "Biblioteca offline", "back": "Voltar ao portfólio"},
-    "en": {"title": "Publications", "description": "Software architecture and engineering articles published on LinkedIn, DEV Community and Hashnode.",
-           "eyebrow": "Editorial archive", "lead": "Articles at their original sources, newest first. Titles and summaries remain in their original language.",
-           "search": "Search title, summary or platform", "empty": "No publications match your search.",
-           "external": "External publications require a connection. Case studies on this site can be saved to the offline library.",
-           "home": "Home", "resume": "Resume", "services": "Services", "offline": "Offline library", "back": "Back to portfolio"},
-    "es-419": {"title": "Publicaciones", "description": "Artículos de arquitectura de software e ingeniería publicados en LinkedIn, DEV Community y Hashnode.",
-               "eyebrow": "Archivo editorial", "lead": "Artículos en sus plataformas de origen, del más reciente al más antiguo. Los títulos y resúmenes conservan su idioma original.",
-               "search": "Buscar por título, resumen o plataforma", "empty": "Ninguna publicación coincide con la búsqueda.",
-               "external": "Las publicaciones externas necesitan conexión. Los estudios de caso de este sitio se pueden guardar en la biblioteca sin conexión.",
-               "home": "Inicio", "resume": "Currículo", "services": "Servicios", "offline": "Biblioteca sin conexión", "back": "Volver al portafolio"},
+    "pt-BR": {"title": "Artigos", "description": "Meus artigos sobre arquitetura de software, .NET, sistemas distribuídos e engenharia.",
+              "eyebrow": "Publicações", "lead": "Compartilho experiências, análises e reflexões sobre arquitetura de software, .NET, sistemas distribuídos e práticas de engenharia. Escrevo para explorar desafios técnicos, discutir alternativas e continuar aprendendo.",
+              "search": "Buscar artigos", "empty": "Nenhum artigo corresponde à busca.",
+              "home": "Início", "resume": "Currículo", "services": "Serviços", "back": "Voltar ao portfólio"},
+    "en": {"title": "Articles", "description": "My articles on software architecture, .NET, distributed systems, and engineering.",
+           "eyebrow": "Publications", "lead": "I share practical insights and reflections on software architecture, .NET, distributed systems, and engineering practices. I write about technical challenges, design decisions, and lessons learned along the way.",
+           "search": "Search articles", "empty": "No articles match your search.",
+           "home": "Home", "resume": "Resume", "services": "Services", "back": "Back to portfolio"},
+    "es-419": {"title": "Artículos", "description": "Mis artículos sobre arquitectura de software, .NET, sistemas distribuidos e ingeniería.",
+               "eyebrow": "Publicaciones", "lead": "Comparto experiencias, análisis y reflexiones sobre arquitectura de software, .NET, sistemas distribuidos y prácticas de ingeniería. Escribo para explorar desafíos técnicos, analizar alternativas y seguir aprendiendo.",
+               "search": "Buscar artículos", "empty": "Ningún artículo coincide con la búsqueda.",
+               "home": "Inicio", "resume": "Currículo", "services": "Servicios", "back": "Volver al portafolio"},
 }
 MONTHS = {
     "pt-BR": ("jan.", "fev.", "mar.", "abr.", "mai.", "jun.", "jul.", "ago.", "set.", "out.", "nov.", "dez."),
@@ -45,9 +49,9 @@ MONTHS = {
     "es-419": ("ene.", "feb.", "mar.", "abr.", "may.", "jun.", "jul.", "ago.", "sept.", "oct.", "nov.", "dic."),
 }
 LABELS = {
-    "pt-BR": ("Data não informada", "Ler na fonte ↗"),
-    "en": ("Date unavailable", "Read at source ↗"),
-    "es-419": ("Fecha no disponible", "Leer en la fuente ↗"),
+    "pt-BR": ("Data não informada", "Ler artigo ↗"),
+    "en": ("Date unavailable", "Read article ↗"),
+    "es-419": ("Fecha no disponible", "Leer artículo ↗"),
 }
 
 
@@ -88,7 +92,7 @@ def publication_date(value: object) -> datetime | None:
 def load_publications(root: Path = ROOT) -> list[dict]:
     publications = []
     seen = set()
-    for source, platform, language, catalog, _, _ in SOURCES:
+    for source, platform, _, catalog, _, _ in SOURCES:
         raw = json.loads((root / catalog).read_text(encoding="utf-8"))
         if not isinstance(raw, list):
             raise ValueError(f"Expected a list in {catalog}")
@@ -97,7 +101,8 @@ def load_publications(root: Path = ROOT) -> list[dict]:
                 continue
             title = str(item.get("title") or "").strip()
             url = valid_url(item.get("finalUrl"), source) or valid_url(item.get("url"), source)
-            if not title or not url or url in seen:
+            language = article_language(item.get("language"))
+            if not title or not url or url in seen or language == "und":
                 continue
             seen.add(url)  # Exact canonical destination only; cross-platform editions remain distinct.
             publications.append({"title": title, "url": url, "description": str(item.get("description") or "").strip(),
@@ -148,8 +153,10 @@ def replace_block(path: Path, marker: str, rendered: str) -> None:
 
 def page_html(locale: str, publications: list[dict]) -> str:
     c = COPY[locale]
+    publications = [item for item in publications if item["language"] == locale]
     route = "/" + PAGES[locale].removesuffix("index.html")
     canonical = "https://rodrioliveira.com" + route
+    social_image = "https://rodrioliveira.com/assets/social/" + SOCIAL_IMAGE[locale]
     alternates = "\n".join(
         f'  <link rel="alternate" hreflang="{language}" href="https://rodrioliveira.com/{PAGES[code].removesuffix("index.html")}">'
         for language, code in (("pt-BR", "pt-BR"), ("en", "en"), ("es", "es-419"), ("x-default", "pt-BR"))
@@ -157,13 +164,13 @@ def page_html(locale: str, publications: list[dict]) -> str:
     home = "/" if locale == "pt-BR" else "/" + locale.split("-")[0] + "/"
     resume = {"pt-BR": "/curriculo/", "en": "/en/resume/", "es-419": "/es/curriculo/"}[locale]
     services = {"pt-BR": "/servicos/", "en": "/en/services/", "es-419": "/es/servicios/"}[locale]
-    offline = {"pt-BR": "/biblioteca-offline/", "en": "/en/offline-library/", "es-419": "/es/biblioteca-offline/"}[locale]
     languages = "".join(
         f'<a class="lang-link{" active" if code == locale else ""}" href="/{PAGES[code].removesuffix("index.html")}" lang="{code}"'
         + (' aria-current="page"' if code == locale else "") + f'>{LANGUAGE_LABELS[code]}</a>'
         for code in LANGUAGE_ORDER
     )
     cards = "\n".join(render_card(item, locale) for item in publications)
+    empty_hidden = " hidden" if publications else ""
     skip = {"pt-BR": "Ir para o conteúdo", "en": "Skip to content", "es-419": "Ir al contenido"}[locale]
     language_label = {"pt-BR": "Idioma", "en": "Language", "es-419": "Idioma"}[locale]
     structured_data = json.dumps({"@context": "https://schema.org", "@type": "CollectionPage",
@@ -194,11 +201,11 @@ def page_html(locale: str, publications: list[dict]) -> str:
   <meta property="og:title" content="{c['title']} | Rodrigo de Oliveira">
   <meta property="og:description" content="{c['description']}">
   <meta property="og:url" content="{canonical}">
-  <meta property="og:image" content="https://rodrioliveira.com/assets/social/rodrigo-de-oliveira-og-pt-br.png">
+  <meta property="og:image" content="{social_image}">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="{c['title']} | Rodrigo de Oliveira">
   <meta name="twitter:description" content="{c['description']}">
-  <meta name="twitter:image" content="https://rodrioliveira.com/assets/social/rodrigo-de-oliveira-og-pt-br.png">
+  <meta name="twitter:image" content="{social_image}">
   <script type="application/ld+json">{structured_data}</script>
   <script src="/assets/js/contrast.js" defer></script>
 </head>
@@ -212,9 +219,8 @@ def page_html(locale: str, publications: list[dict]) -> str:
   <main id="main" class="section editorial-library"><div class="container">
     <p class="eyebrow">{c['eyebrow']}</p><h1>{c['title']}</h1>
     <p class="editorial-lead">{c['lead']}</p>
-    <p>{c['external']} <a href="{offline}">{c['offline']}</a></p>
     <div class="editorial-search" hidden><label for="publication-search">{c['search']}</label><input id="publication-search" type="search" autocomplete="off"></div>
-    <p class="editorial-no-results" hidden role="status">{c['empty']}</p>
+    <p class="editorial-no-results"{empty_hidden} role="status">{c['empty']}</p>
     <div class="editorial-list" id="publications">
 <!-- EDITORIAL_PUBLICATIONS:START -->
 {cards}
@@ -239,7 +245,7 @@ def main() -> None:
         if not path.exists() or path.read_text(encoding="utf-8") != rendered:
             path.write_text(rendered, encoding="utf-8")
     for source, _, locale, _, home, marker in SOURCES:
-        selection = [item for item in publications if item["source"] == source][:4]
+        selection = [item for item in publications if item["source"] == source and item["language"] == locale][:4]
         replace_block(ROOT / home, marker, "\n".join(render_card(item, locale, "h3") for item in selection))
     print(f"Rendered {len(publications)} distinct publication URLs in three library pages and three homepage selections.")
 

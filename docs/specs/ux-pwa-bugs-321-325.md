@@ -59,3 +59,9 @@ Referências oficiais consultadas em 06/12/2026: [Modern Web Guidance — Dialog
 - A baseline de `sitemap.xml` já registrava `2026-12-06` nas URLs indexáveis. O sincronizador foi executado com o diff detectável; como a granularidade de `<lastmod>` é diária, não há alteração textual do sitemap nesta mesma data. O ponto foi investigado, sem falsificar atualização inexistente.
 
 Rollback: reverter os commits desta entrega, executar novamente sincronização SEO e revisão do worker e publicar somente pelo fluxo manual existente. O roadmap #281 permanece aberto.
+
+## Ajuste de regressão — 07/12/2026 (PR #328, ref. #323)
+
+Por solicitação do mantenedor, a abertura exclusivamente voluntária foi substituída pela oferta contextual automática nas homepages PT/EN/ES quando o ambiente reconhecido dispõe de orientação de instalação e não está em standalone detectável. O diálogo permanece fechável e acessível pelo acionador manual; a oferta automática ocorre uma vez por sessão da aba (sessionStorage, com fallback em memória), sem solicitar permissão de notificações nem acionar a instalação nativa. Ambientes desconhecidos e desktop Firefox preservam a ajuda manual. A instalação nativa continua restrita ao clique e ao evento disponibilizado pelo navegador. Revisão do shell: somente hash do script e versão gerada; sitemap: três homepages com lastmod 2026-12-07.
+
+Referências consultadas em 07/12/2026: https://developer.chrome.com/docs/modern-web-guidance/guides/ui-components/dialog e https://developer.mozilla.org/en-US/docs/Web/API/Window/beforeinstallprompt_event. Testes Playwright ampliados para oferta automática, guias por plataforma, supressão entre idiomas na sessão, standalone, reabertura manual e ausência de prompt nativo automático. Execução integral do checkout/CI e homologação física pendentes.

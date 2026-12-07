@@ -7,6 +7,15 @@ on:
         description: "URL do artigo (LinkedIn ou outra página pública)"
         required: true
         type: string
+      article_language:
+        description: "Idioma real do artigo (não inferido do idioma da interface LinkedIn)"
+        required: true
+        default: pt-BR
+        type: choice
+        options:
+          - pt-BR
+          - en
+          - es-419
       fallback_title:
         description: "Título manual (opcional; usado apenas se a recuperação automática falhar)"
         required: false
@@ -50,13 +59,14 @@ jobs:
         id: metadata
         env:
           ARTICLE_URL: ${{ inputs.article_url }}
+          ARTICLE_LANGUAGE: ${{ inputs.article_language }}
           FALLBACK_TITLE: ${{ inputs.fallback_title }}
           FALLBACK_DESCRIPTION: ${{ inputs.fallback_description }}
           FALLBACK_PUBLISHED_AT: ${{ inputs.fallback_published_at }}
         run: python3 .github/scripts/import-newsletter.py
 
       - name: Upload imported catalog
-        if: steps.metadata.outputs.json_action == 'inserted'
+        if: steps.metadata.outputs.json_action == 'inserted' || steps.metadata.outputs.json_action == 'updated'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ env.WORKSPACE_ARTIFACT }}-catalog
@@ -66,7 +76,7 @@ jobs:
 
   render_validate:
     name: Render and validate newsletter content
-    if: needs.import_metadata.outputs.json_action == 'inserted'
+    if: needs.import_metadata.outputs.json_action == 'inserted' || needs.import_metadata.outputs.json_action == 'updated'
     runs-on: ${{ vars.RUNNER_OS || 'ubuntu-26.04' }}
     timeout-minutes: 10
     needs: import_metadata
@@ -275,7 +285,7 @@ jobs:
           ## Validação
 
           - duplicidade de URL verificada;
-          - catálogo limitado e ordenado pelo workflow de importação;
+          - catálogo histórico cumulativo, deduplicado e ordenado pelo workflow de importação;
           - homepage renderizada por \`.github/scripts/render-newsletter.py\`;
           - RSS regenerado por \`.github/scripts/generate-newsletter-feed.py\`;
           - JSON-LD e sitemap sincronizados por \`.github/scripts/sync-seo.py\`;

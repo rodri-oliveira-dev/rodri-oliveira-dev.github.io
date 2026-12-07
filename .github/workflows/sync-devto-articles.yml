@@ -93,7 +93,7 @@ jobs:
           end = html.index(end_marker, start)
           block = html[start:end]
           rendered = count_articles(block)
-          if rendered < 1 or rendered > 4:
+          if rendered != min(4, sum(article.get("language") == "en" for article in data)):
               raise SystemExit(f"Unexpected number of rendered DEV articles: {rendered}")
           if block.count('target="_blank"') != rendered:
               raise SystemExit("Not every DEV article has the expected external link.")

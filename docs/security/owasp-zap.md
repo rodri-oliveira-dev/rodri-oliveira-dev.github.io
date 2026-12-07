@@ -1,5 +1,7 @@
 # OWASP ZAP DAST
 
+**Revisão técnica de 06/12/2026:** o active DAST local do host isolado revalidou 10106 em `/api/subscriptions` com cobertura completa; o alerta permanece Medium não aceito por transporte HTTP interno. O filtro CORS definitivo e os cinco candidatos CSP estão na [SDD final](../specs/security-roadmap-finalization.md) e no [runbook Cloudflare](cloudflare-final-runbook.md). Só executar o DAST estrito final na `main` depois da homologação manual da borda e da decisão humana específica sobre 10106. Nenhuma exceção ou regra do scanner foi alterada nesta revisão.
+
 O workflow [OWASP ZAP](../../.github/workflows/owasp-zap.yml) roda somente por `workflow_dispatch` ou domingo às 05:00 UTC. Não participa de release, deploy ou checks obrigatórios de PR. O disparo manual precisa escolher ao menos um alvo e usar a branch `main`; a execução semanal seleciona os três alvos e falha em High/Medium não aceitos. O modo manual padrão informa alertas, mas falhas operacionais e de cobertura sempre falham.
 
 Os testes locais dos guardrails rodam no check existente **Site validation** em PRs, sem iniciar ZAP nem enviar tráfego aos alvos públicos.
