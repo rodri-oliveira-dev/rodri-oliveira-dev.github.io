@@ -272,26 +272,19 @@ const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
               await intercept.fulfill({ response, body: (await response.text()).replace(/; upgrade-insecure-requests/g, "") });
             });
           }
-          await candidate.addInitScript(({ ua, installed, eligible }) => {
+          await candidate.addInitScript(({ ua, installed }) => {
             Object.defineProperty(navigator, "userAgent", { value: ua, configurable: true });
             Object.defineProperty(navigator, "platform", { value: /Macintosh/.test(ua) ? "MacIntel" : /iPhone/.test(ua) ? "iPhone" : /Android/.test(ua) ? "Linux armv8l" : "Win32", configurable: true });
             Object.defineProperty(navigator, "userAgentData", { value: undefined, configurable: true });
             Object.defineProperty(navigator, "standalone", { value: installed, configurable: true });
-            window.syntheticAutoPromptCalls = 0;
-            window.addEventListener("DOMContentLoaded", () => {
-              if (!eligible) return;
-              const event = new Event("beforeinstallprompt", { cancelable: true });
-              event.prompt = () => { window.syntheticAutoPromptCalls++; return Promise.resolve(); };
-              event.userChoice = Promise.resolve({ outcome: "dismissed" });
-              window.dispatchEvent(event);
-            });
-          }, { ua, installed, eligible: Boolean(guide) });
+          }, { ua, installed });
           await candidate.goto(origin + route);
           assert.equal(await candidate.locator("#home-screen-install").evaluate((card) => !card.hidden), Boolean(guide));
           if (guide) assert.equal(await candidate.locator('[data-guide="' + guide + '"]:not([hidden])').count(), 1,
             `${route} ${guide} ${ua}: ${JSON.stringify(await candidate.locator('[data-guide]').evaluateAll((nodes) => nodes.filter((node) => !node.hidden).map((node) => node.dataset.guide)))}`);
           if (installed) assert.equal(await candidate.locator("#install-help").isVisible(), false);
-          assert.equal(await candidate.evaluate(() => window.syntheticAutoPromptCalls), 0);
+          assert.equal(await candidate.locator(".home-screen-install-native").isVisible(), false,
+            "native action stays hidden without beforeinstallprompt");
         } finally { await candidate.close(); }
       }
       await normal.close();

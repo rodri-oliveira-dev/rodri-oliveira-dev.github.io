@@ -470,7 +470,7 @@ const assertMobileLinkNavigation = async (page, url, profileName) => {
       await browser.close();
     }
   }
-  // Browser emulation checks the contextual modal; OS installation still needs devices.
+  // Browser emulation checks the contextual card; OS installation still needs devices.
   if (!navigationOnly) {
     const browser = await launchBrowser();
     try {

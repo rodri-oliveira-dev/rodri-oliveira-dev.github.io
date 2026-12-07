@@ -15,10 +15,11 @@ const types = { ".html": "text/html; charset=utf-8", ".css": "text/css; charset=
   ".json": "application/json" };
 
 const serve = async (root) => new Promise((resolve) => {
+  const base = path.resolve(root);
   const server = http.createServer((request, response) => {
     const pathname = decodeURIComponent(new URL(request.url, "http://localhost").pathname);
-    const target = path.resolve(root, pathname.replace(/^\/+/, "") || "index.html");
-    if (!target.startsWith(root + path.sep)) { response.writeHead(403).end(); return; }
+    const target = path.resolve(base, pathname.replace(/^\/+/, "") || "index.html");
+    if (!target.startsWith(base + path.sep)) { response.writeHead(403).end(); return; }
     const file = fs.existsSync(target) && fs.statSync(target).isDirectory()
       ? path.join(target, "index.html") : target;
     fs.readFile(file, (error, bytes) => {
