@@ -42,6 +42,7 @@ python3 -m unittest discover -s .github/scripts -p 'test_sync_seo.py'
 python3 -m unittest discover -s .github/scripts -p 'test_pwa_revision.py'
 node --test .github/scripts/test-select-lighthouse-pages.mjs
 node --test .github/scripts/test-select-accessibility-impact.cjs
+node --test .github/scripts/test-pa11y-editorial.cjs
 git diff --check
 actionlint
 zizmor .github/workflows

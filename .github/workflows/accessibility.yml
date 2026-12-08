@@ -54,7 +54,9 @@ jobs:
           package-manager-cache: false
 
       - name: Test impact selection
-        run: node --test .github/scripts/test-select-accessibility-impact.cjs
+        run: |
+          node --test .github/scripts/test-select-accessibility-impact.cjs
+          node --test .github/scripts/test-pa11y-editorial.cjs
 
       - name: Select accessibility audit scope
         id: plan
