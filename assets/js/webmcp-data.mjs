@@ -9,6 +9,7 @@ const PROJECT_META = [
   ["repo-control-center", "Repo Control Center", "https://github.com/rodri-oliveira-dev/repo-status-dashboard", ["Angular", "TypeScript", "GitHub API"]],
   ["dotnet-observability-lab", "dotnet-observability-lab", "https://github.com/rodri-oliveira-dev/dotnet-observability-lab", [".NET", "RabbitMQ", "OpenTelemetry"]],
   ["engenharia-dotnet", "Engenharia .NET", "https://github.com/rodri-oliveira-dev/engenharia-dotnet", [".NET", "C#", "PDF / EPUB"]],
+  ["portfolio", "Portfolio", "https://github.com/rodri-oliveira-dev/rodri-oliveira-dev.github.io", ["Arquitetura", "PWA", "Azure"]],
 ];
 
 const DESCRIPTIONS = {
@@ -19,6 +20,7 @@ const DESCRIPTIONS = {
     "Dashboard desenvolvido em Angular para acompanhar meus repositórios GitHub, reunindo informações sobre pipelines, segurança, releases, atividade e versões de tecnologias.",
     "Laboratório .NET para estudar processamento assíncrono, mensageria, idempotência, observabilidade e recuperação de falhas, utilizando padrões como Outbox e Inbox.",
     "Uma iniciativa de compartilhamento de conhecimento sobre C#, .NET e engenharia de software que evoluiu de um repositório público para um livro digital gratuito, disponível em PDF e EPUB.",
+    "Como este portfólio evoluiu de páginas estáticas para PWA, Web Push serverless e governança de releases, com decisões e limites verificáveis.",
   ],
   "en": [
     "A tool for creating, validating, and organizing Architecture Decision Records (ADRs). It includes a CLI, GitHub Actions integration, and a VS Code extension.",
@@ -27,6 +29,7 @@ const DESCRIPTIONS = {
     "An Angular dashboard for monitoring my GitHub repositories, bringing together information about pipelines, security, releases, activity, and technology versions.",
     "A .NET lab for exploring asynchronous processing, messaging, idempotency, observability, and failure recovery using patterns such as Outbox and Inbox.",
     "A knowledge-sharing initiative focused on C#, .NET, and software engineering that evolved from a public repository into a free digital book, available in PDF and EPUB (in Brazilian Portuguese).",
+    "How this portfolio evolved from static pages to a PWA, serverless Web Push, and release governance, with verifiable decisions and limits.",
   ],
   "es-419": [
     "Herramienta para crear, validar y organizar registros de decisiones de arquitectura (ADR). Incluye una CLI, integración con GitHub Actions y una extensión para VS Code.",
@@ -35,6 +38,7 @@ const DESCRIPTIONS = {
     "Panel de control desarrollado en Angular para supervisar mis repositorios de GitHub. Reúne información sobre procesos de CI, seguridad, versiones publicadas, actividad y versiones de las tecnologías utilizadas.",
     "Laboratorio .NET para estudiar procesamiento asíncrono, mensajería, idempotencia, observabilidad y recuperación ante fallas, utilizando patrones como Outbox e Inbox.",
     "Una iniciativa para compartir conocimientos sobre C#, .NET e ingeniería de software que evolucionó de un repositorio público a un libro digital gratuito, disponible en PDF y EPUB (en portugués de Brasil).",
+    "Cómo evolucionó este portafolio desde páginas estáticas hasta una PWA, Web Push serverless y control de publicaciones, con decisiones y límites verificables.",
   ],
 };
 
@@ -120,6 +124,9 @@ export function projectSummary(project, language) {
     name: project.name,
     description: project.descriptions[language],
     technologies: project.technologies.map((tag) => {
+      if (project.id === "portfolio" && tag === "Arquitetura") {
+        return language === "en" ? "Architecture" : language === "es-419" ? "Arquitectura" : tag;
+      }
       if (tag !== "Resiliência") return tag;
       return language === "en" ? "Resilience" : language === "es-419" ? "Resiliencia" : tag;
     }),

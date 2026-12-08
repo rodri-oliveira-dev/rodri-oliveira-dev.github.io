@@ -7,8 +7,8 @@
 El sitio ofrece seis herramientas generales **de solo lectura** y cuatro herramientas adicionales para servicios mediante la [API imperativa de WebMCP](https://developer.chrome.com/docs/ai/webmcp/imperative-api). Se registran dentro de una pestaña de un navegador compatible mediante `document.modelContext.registerTool`. No son endpoints REST ni un servidor MCP remoto. La apariencia del sitio no cambia.
 
 - Idiomas: `pt-BR`, `en` y `es-419`. Las descripciones de las herramientas siguen el idioma de la página, pero cada llamada puede solicitar otro idioma.
-- Páginas: inicio, seis estudios de caso y currículum en portugués, inglés y español; servicios en `/servicos/`, `/en/services/` y `/es/servicios/`.
-- Datos: información profesional pública, seis proyectos destacados y cuatro servicios de consultoría; sin credenciales, análisis de usuarios, peticiones externas ni operaciones de escritura.
+- Páginas: inicio, siete estudios de caso y currículum en portugués, inglés y español; servicios en `/servicos/`, `/en/services/` y `/es/servicios/`.
+- Datos: información profesional pública, siete proyectos destacados y cuatro servicios de consultoría; sin credenciales, análisis de usuarios, peticiones externas ni operaciones de escritura.
 - Compatibilidad: si la API no existe o el contexto no es seguro, el sitio continúa funcionando normalmente sin registrar herramientas.
 - Currículum: existen documentos HTML y PDF propios en `pt-BR`, `en` y `es-419`; `getResume` devuelve la versión correspondiente a `language`.
 
@@ -64,7 +64,7 @@ Los nombres de herramientas y propiedades JSON se conservan en inglés por estab
 - Un idioma explícito no admitido devuelve `UNSUPPORTED_LANGUAGE`. Los argumentos inválidos devuelven `INVALID_INPUT`.
 - Si `projectId` no existe, la herramienta devuelve `PROJECT_NOT_FOUND` y la lista `availableIds`.
 - La búsqueda ignora diferencias entre mayúsculas, minúsculas y tildes; consulta nombres, descripciones y tecnologías de los tres idiomas.
-- `limit` admite 1 a 5 resultados (valor predeterminado: 5); `query`, hasta 120 caracteres; `technology`, hasta 80.
+- `limit` admite 1 a 7 resultados (valor predeterminado: 7); `query`, hasta 120 caracteres; `technology`, hasta 80.
 
 Ejemplo:
 
@@ -147,6 +147,6 @@ Algunos navegadores no exponen `getTools()` y `executeTool()` directamente en De
 
 ## Mantenimiento
 
-Si cambias proyectos en `es/index.html`, actualiza sus descripciones en `assets/js/webmcp-data.mjs` dentro del mismo PR. El gate de CI compara los seis proyectos en los tres idiomas, incluidos los enlaces. Mantén las competencias y el perfil alineados con el JSON-LD correspondiente. Al cambiar las páginas de servicios, actualiza también `assets/js/webmcp-services-data.mjs` y ejecuta `node --test .github/scripts/test-webmcp-services.mjs`. Conserva el contrato versionado y actualiza `lastmod` en el sitemap cuando cambie el contenido del sitio. Las nuevas herramientas deben ser de solo lectura, contar con descripciones en los tres idiomas y tener pruebas de entrada, salida y errores.
+Si cambias proyectos en `es/index.html`, actualiza sus descripciones en `assets/js/webmcp-data.mjs` dentro del mismo PR. El gate de CI compara los siete proyectos en los tres idiomas, incluidos los enlaces. Mantén las competencias y el perfil alineados con el JSON-LD correspondiente. Al cambiar las páginas de servicios, actualiza también `assets/js/webmcp-services-data.mjs` y ejecuta `node --test .github/scripts/test-webmcp-services.mjs`. Conserva el contrato versionado y actualiza `lastmod` en el sitemap cuando cambie el contenido del sitio. Las nuevas herramientas deben ser de solo lectura, contar con descripciones en los tres idiomas y tener pruebas de entrada, salida y errores.
 
 Referencias: [visión general](https://developer.chrome.com/docs/ai/webmcp), [API imperativa](https://developer.chrome.com/docs/ai/webmcp/imperative-api), [borrador de la especificación](https://webmachinelearning.github.io/webmcp/).

@@ -126,8 +126,9 @@ test("every tool defaults to page language and accepts an explicit override", ()
 });
 
 test("search is multilingual, accent-insensitive and applies limits", () => {
-  assert.equal(PROJECTS.length, 6);
-  assert.equal(call("pt-BR", "searchProjects").total, 6);
+  assert.equal(PROJECTS.length, 7);
+  assert.equal(call("pt-BR", "searchProjects").total, 7);
+  assert.equal(call("pt-BR", "searchProjects").projects.length, 7);
   assert.equal(call("en", "searchProjects", { technology: ".NET" }).total, 5);
   assert.equal(call("en", "searchProjects", { technology: "Resiliência" }).total, 1);
   assert.equal(call("pt-BR", "searchProjects", { technology: "resilience" }).total, 1);
@@ -137,7 +138,7 @@ test("search is multilingual, accent-insensitive and applies limits", () => {
   assert.ok(call("en", "searchProjects", { query: "observabilidade" }).total >= 1);
   assert.ok(call("pt-BR", "searchProjects", { query: "observability" }).total >= 1);
   const limited = call("pt-BR", "searchProjects", { limit: 2 });
-  assert.equal(limited.total, 6);
+  assert.equal(limited.total, 7);
   assert.equal(limited.projects.length, 2);
   assert.equal(call("pt-BR", "getProjectDetails", { projectId: " ADR-GUARD " }).project.id, "adr-guard");
   const skills = call("en", "getSkills").skills;
@@ -156,7 +157,7 @@ test("invalid inputs always return actionable, localized errors", () => {
     }
     for (const input of [
       { query: "x".repeat(121) }, { technology: "x".repeat(81) },
-      { query: 7 }, { technology: [] }, { limit: 0 }, { limit: 7 },
+      { query: 7 }, { technology: [] }, { limit: 0 }, { limit: 8 },
       { limit: 1.1 }, { limit: "2" },
     ]) {
       expectError(call(language, "searchProjects", input), "INVALID_INPUT", language);
@@ -173,6 +174,7 @@ test("project catalog is synchronized with HTML content in all three languages",
     const cards = htmlCards(relative);
     assert.equal(cards.length, PROJECTS.length, relative + " project card count");
     const results = call(language, "searchProjects").projects;
+    assert.equal(results.length, PROJECTS.length, relative + " search result count");
     for (const [index, project] of PROJECTS.entries()) {
       const expected = projectSummary(project, language);
       const card = cards[index];
@@ -182,7 +184,10 @@ test("project catalog is synchronized with HTML content in all three languages",
       assert.ok(card.links.includes(expected.repositoryUrl), relative + " repository: " + project.id);
       assert.ok(card.links.includes(new URL(expected.caseStudyUrl).pathname), relative + " case study: " + project.id);
       assert.ok(existsSync(path.join(ROOT, new URL(expected.caseStudyUrl).pathname.slice(1), "index.html")));
-      assert.deepEqual(results[index], expected, relative + " tool output: " + project.id);
+      assert.deepEqual(call(language, "getProjectDetails", { projectId: project.id }).project, expected,
+        relative + " tool output: " + project.id);
+      assert.deepEqual(results[index], expected,
+        relative + " search output: " + project.id);
     }
   }
 });

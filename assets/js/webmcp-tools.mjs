@@ -72,7 +72,7 @@ function urlFor(language) {
 }
 
 /**
- * Read-only tools for the six featured open-source projects. Descriptions and
+ * Read-only tools for the seven featured open-source projects. Descriptions and
  * schemas use the page locale; each call may override the response locale.
  */
 export function createPortfolioTools(pageLocale = "pt-BR") {
@@ -112,13 +112,13 @@ export function createPortfolioTools(pageLocale = "pt-BR") {
       schema(text, {
         query: { type: "string", maxLength: 120, description: text.parameters.query },
         technology: { type: "string", maxLength: 80, description: text.parameters.technology },
-        limit: { type: "integer", minimum: 1, maximum: 6, description: text.parameters.limit },
+        limit: { type: "integer", minimum: 1, maximum: 7, description: text.parameters.limit },
       }),
       common("searchProjects", ["query", "technology", "limit"], (input, language) => {
         if (
           (input.query !== undefined && (typeof input.query !== "string" || input.query.length > 120)) ||
           (input.technology !== undefined && (typeof input.technology !== "string" || input.technology.length > 80)) ||
-          (input.limit !== undefined && (!Number.isInteger(input.limit) || input.limit < 1 || input.limit > 6))
+          (input.limit !== undefined && (!Number.isInteger(input.limit) || input.limit < 1 || input.limit > 7))
         ) {
           return inputError(language, "searchProjects");
         }
@@ -139,7 +139,7 @@ export function createPortfolioTools(pageLocale = "pt-BR") {
         return {
           language,
           total: matches.length,
-          projects: matches.slice(0, input.limit ?? 6).map((project) => projectSummary(project, language)),
+          projects: matches.slice(0, input.limit ?? 7).map((project) => projectSummary(project, language)),
         };
       })
     ),

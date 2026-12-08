@@ -125,8 +125,8 @@ def frontend_inventory(origin: str | None = None) -> list[dict]:
     if not separator or not namespace.startswith("{") or local_name != "urlset":
         raise DastError("Sitemap root is not a namespaced urlset")
     urls = [item.text or "" for item in tree.findall(f".//{namespace}}}loc")]
-    if len(urls) != len(set(urls)) or not urls or len(urls) > 34:
-        raise DastError("Sitemap inventory is duplicate, empty, or exceeds the 34-page budget")
+    if len(urls) != len(set(urls)) or not urls or len(urls) > 37:
+        raise DastError("Sitemap inventory is duplicate, empty, or exceeds the 37-page budget")
     required = {"/", "/en/", "/es/", "/curriculo/", "/en/resume/", "/es/curriculo/"}
     paths = {urllib.parse.urlsplit(exact_url(url, FRONTEND_ORIGIN)).path for url in urls}
     if not required.issubset(paths):
@@ -135,8 +135,8 @@ def frontend_inventory(origin: str | None = None) -> list[dict]:
         if not (ROOT / asset.lstrip("/")).is_file():
             raise DastError("Required PWA asset is absent")
         urls.append(FRONTEND_ORIGIN + asset)
-    if len(urls) > 36:
-        raise DastError("Frontend request inventory exceeds the 36-request budget")
+    if len(urls) > 39:
+        raise DastError("Frontend request inventory exceeds the 39-request budget")
     return [{"method": "GET", "url": origin + urllib.parse.urlsplit(url).path, "headers": {}} for url in urls]
 
 
@@ -163,7 +163,7 @@ def validate_request(target: str, request: dict, budget_used: int, origin: str,
         raise DastError("Frontend origin outside the DAST host allowlist")
     if target == "backend" and origin != backend_origin():
         raise DastError("Backend origin outside the versioned endpoint contract")
-    if budget_used >= (36 if target == "frontend" else 12):
+    if budget_used >= (39 if target == "frontend" else 12):
         raise DastError("Request budget exceeded")
     exact_url(request["url"], origin, None if target == "frontend" else BACKEND_PATHS)
     if target == "frontend" and request["headers"]:
@@ -543,7 +543,7 @@ def write_report(out: pathlib.Path, target: str, status: str, records: list[dict
                 "diagnosticSchemaVersion": 2,
                 "mode": mode, "strictAlerts": strict, "durationSeconds": round(duration, 1),
                 "requestCount": len(records), "alertCount": len(alerts),
-                "requestBudget": 36 if target == "frontend" else (12 if target == "backend" else None),
+                "requestBudget": 39 if target == "frontend" else (12 if target == "backend" else None),
                 "historyInspectionLimit": 10000 if target == "active" else None,
                 "networkInternal": target == "active" and status != "ERROR"}
     if target == "frontend":

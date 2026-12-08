@@ -16,6 +16,17 @@ sync = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(sync)
 
 
+class SeoWriterTests(unittest.TestCase):
+    def test_writer_uses_lf_and_preserves_unchanged_file_timestamp(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "page.html"
+            sync.write_utf8_lf_if_changed(path, "café\r\nnext\r\n")
+            self.assertEqual(path.read_bytes(), "café\nnext\n".encode("utf-8"))
+            timestamp = path.stat().st_mtime_ns
+            sync.write_utf8_lf_if_changed(path, "café\r\nnext\r\n")
+            self.assertEqual(path.stat().st_mtime_ns, timestamp)
+
+
 class SitemapLastModifiedTests(unittest.TestCase):
     def setUp(self):
         self.path = Path("case-studies/example/index.html")

@@ -26,7 +26,7 @@ class CaseStudyReadingTests(unittest.TestCase):
     def test_all_published_studies_keep_offline_action_and_stable_index(self):
         for prefix, locale in (("", "pt-BR"), ("en/", "en"), ("es/", "es-419")):
             pages = sorted((reading.ROOT / prefix / "case-studies").glob("*/index.html"))
-            self.assertEqual(len(pages), 6)
+            self.assertEqual(len(pages), 7)
             for page in pages:
                 source = page.read_text(encoding="utf-8")
                 with self.subTest(page=page):

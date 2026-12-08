@@ -4,6 +4,12 @@
 
 Proposed
 
+### Refinamento proposto em 08/12/2026 — elegibilidade acumulada
+
+A comparação do Site Only desde a última release Full bem-sucedida acumulou 63 caminhos de PRs diferentes e recusou 23 arquivos de rascunho, CSpell, testes e evidência do site. A baseline e a ancestralidade são controles necessários; o problema foi a classificação limitada por uma lista de arquivos. Propõe-se usar categorias explícitas do site, cadastro nominal de scripts revisados, precedência de backend, infraestrutura, workflows, operações de release e contratos Web Push protegidos, e bloqueio de desconhecidos. O reconciliador e o preflight usam o mesmo guard. A revisão gerada do Service Worker e o adaptador exato de CI da Full mantêm suas verificações especiais. A política declarativa de borda só é elegível enquanto permanecer proposta desabilitada. O diagnóstico deve mostrar SHA, baseline, categorias, caminhos e razões, sem dados sensíveis.
+
+Alternativas: manter a lista original perpetua bloqueios editoriais acumulados; permitir todo arquivo desconhecido por denylist arrisca publicar mudanças operacionais sem backend/infraestrutura; ignorar PRs anteriores quebra a prova da baseline. A classificação explícita exige revisão quando surgir um novo tipo de arquivo, mas permite Site Only como fluxo habitual para conteúdo e ferramentas do frontend. Este refinamento não altera a aprovação humana, o workflow Full ou o envio Web Push e permanece `Proposed` até decisão humana.
+
 ## Context
 
 A [ADR 0012](0012-controlar-publicacao-por-release-manual.md) separou merge e publicação: a `main` preserva CI, enquanto o Pages publica somente por GitHub Actions durante uma release aprovada. As quatro automações editoriais ainda pressupunham publicação por push ou por `POST repos/{repository}/pages/builds`, incompatível com o Pages configurado em modo `workflow`. Hashnode e a reconciliação manual da newsletter paravam no PR. O token dedicado propaga eventos de PR/push; `GITHUB_TOKEN` não propaga esses eventos após suas próprias escritas, embora permita `workflow_dispatch`.

@@ -43,25 +43,12 @@ SITE_FILES = {
     "robots.txt", "site.webmanifest", "sitemap.xml", "README.md", "README.en.md",
     "README.es.md", "ACCESSIBILITY.md", "AGENTS.md",
     ".github/agent-readiness.json", ".github/AUTOMATION.md",
-    ".github/workflows/deploy-site.yml",
-    ".github/workflows/editorial-pr.yml", ".github/workflows/editorial-publication.yml",
-    ".github/workflows/accessibility.yml", ".github/workflows/lighthouse.yml",
-    ".github/workflows/pwa.yml", ".github/workflows/seo-validation.yml",
-    ".github/workflows/site-validation.yml",
-    ".github/scripts/site-only-release.py", ".github/scripts/site-only-smoke.py",
-    ".github/scripts/site-release.py",
-    ".github/scripts/editorial-gates.py", ".github/scripts/editorial-merge.py",
-    ".github/scripts/editorial-publication.py", ".github/scripts/editorial-rebase.py",
     ".github/scripts/test_editorial_publication.py", ".github/scripts/test_release_policy.py",
-    ".github/scripts/wait-newsletter-checks.py", ".github/scripts/test_wait_newsletter_checks.py",
-    ".github/workflows/import-newsletter-article.yml",
-    ".github/workflows/sync-devto-articles.yml",
-    ".github/workflows/sync-hashnode-articles.yml",
-    ".github/workflows/sync-newsletter-articles.yml",
+    ".github/scripts/test_wait_newsletter_checks.py",
     ".github/scripts/test_site_only_smoke.py", ".github/scripts/test_site_release.py",
     ".github/scripts/generate-vcards.cjs", ".github/scripts/test-site-i18n.cjs",
     ".github/scripts/sync-agent-readiness.py", ".github/scripts/test_agent_readiness.py",
-    ".github/scripts/test_assemble_site.py", ".github/scripts/assemble-site.py",
+    ".github/scripts/test_assemble_site.py",
     ".github/scripts/generate-resume-pdf.mjs", ".github/scripts/test_resume_pdf_order.py",
     ".github/scripts/sync-seo.py", ".github/scripts/test_sync_seo.py",
     ".github/scripts/test-pwa.cjs", ".github/scripts/test-pwa-browser.cjs",
@@ -74,9 +61,6 @@ SITE_FILES = {
     ".github/scripts/check-contrast.mjs", ".github/scripts/product-coverage.sh",
     ".github/scripts/select-accessibility-impact.cjs",
     ".github/scripts/select-lighthouse-pages.cjs", ".github/scripts/serve-test-site.py",
-    ".github/scripts/prepare-web-push-manual-fixture.py",
-    ".github/scripts/fixtures/web-push-manual.html",
-    ".github/scripts/fixtures/web-push-manual.mjs",
     ".github/scripts/render-newsletter.py", ".github/scripts/generate-newsletter-feed.py",
     ".github/scripts/editorial_catalog.py", ".github/scripts/test_editorial_catalog.py",
     ".github/scripts/render-editorial-library.py", ".github/scripts/render-case-study-reading.py",
@@ -85,9 +69,55 @@ SITE_FILES = {
     ".github/scripts/sync-devto-articles.py", ".github/scripts/sync-hashnode-articles.py",
     ".github/scripts/test_sync_devto_articles.py", ".github/scripts/test_sync_hashnode_articles.py",
 }
-# Changes in these browser-side integration contracts also require a full release.
-PROTECTED_PREFIXES = ("assets/js/web-push", "docs/contracts/web-push")
-PROTECTED_FILES = {"sw.js", "docs/privacy/web-push/operational-go.json"}
+# A reviewed script must be named here; a test-* prefix does not confer eligibility.
+SITE_TOOLING = {
+    ".github/scripts/capture-issue-334-evidence.cjs",
+    ".github/scripts/capture-editorial-evidence.cjs",
+    ".github/scripts/capture-pwa-screenshots.cjs",
+    ".github/scripts/test-pwa-installed.cjs",
+    ".github/scripts/test-security-edge-policy.cjs",
+    ".github/scripts/test-security-edge-browser.cjs",
+    ".github/scripts/test_site_domain.py",
+    ".github/scripts/test_pwa_revision.py",
+    ".github/scripts/test_import_newsletter.py",
+    ".github/scripts/import-newsletter.py",
+    "scripts/security/test_zap_dast.py",
+    "scripts/security/test_zap_helpers.py",
+    "scripts/security/test_zap_runner.py",
+}
+# These take precedence over every eligible category, including docs and assets.
+PROTECTED_FILES = {
+    ".github/scripts/site-only-release.py", ".github/scripts/site-release.py",
+    ".github/scripts/site-only-smoke.py", ".github/scripts/assemble-site.py",
+    ".github/scripts/pwa_revision.py", ".github/scripts/wait-newsletter-checks.py",
+    ".github/scripts/print-security-edge-rules.cjs",
+    ".github/scripts/site_domain.py", ".github/scripts/site-domain.cjs",
+    ".github/scripts/homologate-domain-edge.ps1",
+    "scripts/security/zap_dast.py",
+    ".github/scripts/editorial-gates.py", ".github/scripts/editorial-merge.py",
+    ".github/scripts/editorial-publication.py", ".github/scripts/editorial-rebase.py",
+    ".github/scripts/function-release.py", ".github/scripts/backend-rollback.py",
+    ".github/scripts/web-push-release.py", ".github/scripts/web-push-authorization.py",
+    ".github/scripts/release-config.py", ".github/scripts/release-authorization.py",
+    ".github/scripts/prepare-web-push-manual-fixture.py",
+    ".github/scripts/fixtures/web-push-manual.html",
+    ".github/scripts/fixtures/web-push-manual.mjs",
+    ".github/scripts/fixtures/web-push-consent.json",
+    ".github/pwa-shell-policy.json", ".github/site-domain.json",
+    ".github/site-domain.schema.json",
+    "zizmor.yml", "sonar-project.properties",
+}
+SITE_ROOT_CONFIG = {".cspell.json", "lighthouserc.cjs"}
+SITE_GITHUB_CONFIG = {".github/agent-readiness.json", ".github/site-language-order.json"}
+DRAFT_SUFFIXES = {".md", ".svg", ".html"}
+PROTECTED_SCRIPT_PREFIXES = (
+    ".github/scripts/terraform-", ".github/scripts/test_terraform_",
+    ".github/scripts/verify-", ".github/scripts/test_verify_",
+    ".github/scripts/web_push_", ".github/scripts/web-push-",
+    ".github/scripts/test_web_push_", ".github/scripts/test_function_",
+    ".github/scripts/run-diagnostics-", ".github/scripts/review-terraform-",
+    ".github/scripts/validate-state-", ".github/scripts/test_validate_state_",
+)
 REQUIRED_RESULT_ENV = (
     "PREFLIGHT_RESULT", "APPROVAL_RESULT", "BUILD_RESULT", "PAGES_DEPLOY_RESULT",
     "PAGES_SMOKE_RESULT", "TAG_RESULT", "RELEASE_RESULT", "INDEXNOW_RESULT",
@@ -95,11 +125,58 @@ REQUIRED_RESULT_ENV = (
 )
 
 
+def classify_path(path):
+    """Return (decision, category, reason), with protected rules taking precedence."""
+    if (not path or path.startswith("/") or "\\" in path
+            or any(part in ("", ".", "..") for part in path.split("/"))
+            or any(ord(char) < 32 for char in path)):
+        return "unknown", "invalid path", "non-canonical Git path"
+    if path == "sw.js":
+        return "protected", "service worker", "executable worker code unless generated revision verifies"
+    if path == ".github/workflows/deploy-pages.yml":
+        return "protected", "release workflow", "Full release workflow; only exact validation adapter is exempt"
+    if path.startswith("backend/"):
+        return "protected", "backend", ".NET source, projects, dependencies and configuration"
+    if path.startswith("infra/"):
+        return "protected", "infrastructure", "Terraform, identity, RBAC or cloud configuration"
+    if path.startswith(".github/workflows/"):
+        return "protected", "workflow", "workflow execution or quality gate contract"
+    if path.startswith(("assets/js/web-push", "docs/contracts/web-push/")):
+        return "protected", "Web Push contract", "browser or documented Web Push integration contract"
+    if path.startswith("docs/privacy/web-push/"):
+        return "protected", "Web Push privacy", "privacy, consent or operational authorization contract"
+    if path == "docs/adr/0025-harmonizar-releases-e-autorizacao-operacional.md":
+        return "protected", "Web Push authorization", "versioned owner authorization is read by release preflight"
+    if path in PROTECTED_FILES:
+        return "protected", "release operation", "release, authorization or operational security code"
+    if path.startswith(PROTECTED_SCRIPT_PREFIXES):
+        return "protected", "backend/infrastructure tooling", "cloud, identity, Web Push or release validation code"
+    if path == ".github/security-edge-policy.json":
+        return "eligible", "edge validation proposal", "declarative frontend proposal; disabled state verified at preflight"
+    if path in SITE_GITHUB_CONFIG:
+        return "eligible", "site metadata", "static agent-readiness or language contract"
+    if path in SITE_ROOT_CONFIG or (path.startswith(".cspell/") and path.endswith(".txt")):
+        return "eligible", "frontend quality", "CSpell or Lighthouse site configuration"
+    if path.startswith(".github/drafts/"):
+        name = Path(path).name
+        if Path(path).suffix in DRAFT_SUFFIXES or name in ("render_diagrams.py", "render_previews.py"):
+            return "eligible", "editorial draft", "non-published editorial source or local renderer"
+        return "unknown", "editorial draft", "draft file type requires review"
+    if path in SITE_TOOLING:
+        return "eligible", "site tooling", "reviewed site content, evidence, validation or DAST script"
+    if path.startswith(".github/skills/portfolio-") and path.endswith(".md"):
+        return "eligible", "documentation", "portfolio maintenance skill"
+    if path.startswith("docs/"):
+        return "eligible", "documentation", "public documentation or evidence"
+    if path.startswith(PUBLIC_PREFIXES):
+        return "eligible", "site content", "static frontend, editorial content or site asset"
+    if path in SITE_FILES:
+        return "eligible", "site metadata/tooling", "reviewed static file or site utility"
+    return "unknown", "unclassified", "path has no reviewed Site Only category"
+
+
 def allowed_path(path):
-    if path in PROTECTED_FILES or path.startswith(PROTECTED_PREFIXES):
-        return False
-    return (path in SITE_FILES or path.startswith(PUBLIC_PREFIXES)
-            or (path.startswith(".github/skills/portfolio-") and path.endswith(".md")))
+    return classify_path(path)[0] == "eligible"
 
 
 def read_json(repo, endpoint):
@@ -208,27 +285,78 @@ def generated_worker_only(baseline):
         return False
 
 
+def declarative_edge_policy_only():
+    """The proposal may validate frontend headers, never enable an edge operation."""
+    try:
+        policy = json.loads(Path(".github/security-edge-policy.json").read_text(encoding="utf-8"))
+        return (type(policy.get("schemaVersion")) is int and policy["schemaVersion"] == 1
+                and policy.get("status") == "proposed"
+                and policy.get("enabled") is False)
+    except (OSError, ValueError, AttributeError):
+        return False
+
+
+def report_eligibility(sha, baseline, paths, classifications):
+    print(f"Site Only candidate: {sha}")
+    print(f"Last successful Full baseline: run {baseline['id']} at {baseline['head_sha']}")
+    print(f"Accumulated changed paths: {len(paths)}")
+    categories = sorted({category for decision, category, _ in classifications.values()
+                         if decision == "eligible"})
+    print("Eligible categories: " + (", ".join(categories) if categories else "none"))
+    protected = [(path, data) for path, data in classifications.items() if data[0] == "protected"]
+    unknown = [(path, data) for path, data in classifications.items() if data[0] == "unknown"]
+    print(f"Protected paths: {len(protected)}; unknown paths: {len(unknown)}")
+    for label, items in (("PROTECTED", protected), ("UNKNOWN", unknown)):
+        for path, (_, category, reason) in sorted(items):
+            print(f"{label} {path!r} [{category}]: {reason}")
+    if protected:
+        print("Required release: Full")
+    elif unknown:
+        print("Required release: blocked pending path classification")
+    else:
+        print("Required release: Site Only eligible")
+    return protected, unknown
+
+
 def guard(repo, sha, trusted_main_checkout=False):
     if not SHA.fullmatch(sha) or release.command("git", "rev-parse", "HEAD") != sha:
+        print(f"Site Only candidate: {sha!r}; SHA validation failed; required release: blocked")
         raise RuntimeError("Checkout does not match requested SHA")
     if trusted_main_checkout:
         if release.api(repo, "git/ref/heads/main", "--jq", ".object.sha") != sha:
+            print(f"Site Only candidate: {sha}; main SHA validation failed; required release: blocked")
             raise RuntimeError("main advanced during editorial reconciliation")
     else:
         release.require_main(repo, sha)
     if release.api(repo, "pages", "--jq", ".build_type") != "workflow":
+        print(f"Site Only candidate: {sha}; Pages source validation failed; required release: blocked")
         raise RuntimeError("Select GitHub Actions as the Pages source in Settings > Pages")
-    baseline = latest_full_release(repo)
-    paths = changed_paths(baseline["head_sha"], sha)
-    generated_worker = "sw.js" in paths and generated_worker_only(baseline["head_sha"])
-    blocked = sorted(path for path in paths if not allowed_path(path)
-                     and not (path == "sw.js" and generated_worker)
-                     and not (path == ".github/workflows/deploy-pages.yml"
-                              and validation_only_full_workflow_delta(baseline["head_sha"])))
-    if blocked:
-        # repr escapes control characters in untrusted repository paths.
-        raise RuntimeError("Full release required for changed paths: " + ", ".join(map(repr, blocked)))
-    print(f"Verified successful full release run {baseline['id']} at {baseline['head_sha']}; no protected code changes")
+    try:
+        baseline = latest_full_release(repo)
+        paths = changed_paths(baseline["head_sha"], sha)
+    except (RuntimeError, subprocess.CalledProcessError) as exc:
+        print(f"Site Only candidate: {sha}")
+        print("Last successful Full baseline: unavailable or invalid")
+        print("Baseline validation failed; required release: blocked")
+        raise RuntimeError(f"Full release baseline validation failed: {exc}") from exc
+    classifications = {path: classify_path(path) for path in paths}
+    if "sw.js" in classifications and generated_worker_only(baseline["head_sha"]):
+        classifications["sw.js"] = ("eligible", "generated service worker", "revision and worker template verified")
+    if (".github/workflows/deploy-pages.yml" in classifications
+            and validation_only_full_workflow_delta(baseline["head_sha"])):
+        classifications[".github/workflows/deploy-pages.yml"] = (
+            "eligible", "Full CI adapter", "exact validation-only delta verified")
+    if (".github/security-edge-policy.json" in classifications
+            and not declarative_edge_policy_only()):
+        classifications[".github/security-edge-policy.json"] = (
+            "protected", "edge operation", "policy is no longer a disabled frontend validation proposal")
+    protected, unknown = report_eligibility(sha, baseline, paths, classifications)
+    if protected:
+        raise RuntimeError("Full release required for changed paths: "
+                           + ", ".join(repr(path) for path, _ in protected))
+    if unknown:
+        raise RuntimeError("Site Only blocked by unknown paths: "
+                           + ", ".join(repr(path) for path, _ in unknown))
     return baseline
 
 
