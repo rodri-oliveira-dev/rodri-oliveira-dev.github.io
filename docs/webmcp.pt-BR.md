@@ -7,8 +7,8 @@
 O site expõe seis ferramentas gerais **somente de leitura** e quatro ferramentas adicionais nas páginas de serviços, por meio da [API imperativa WebMCP](https://developer.chrome.com/docs/ai/webmcp/imperative-api). A integração funciona no navegador quando `document.modelContext.registerTool` está disponível; não é uma API REST, não inicia servidor MCP nem altera as páginas para visitantes.
 
 - Idiomas suportados: `pt-BR`, `en` e `es-419`. A descrição das ferramentas acompanha o idioma da página; cada execução pode solicitar outro idioma.
-- Cobertura: homepages PT/EN/ES, seis estudos de caso em cada idioma, currículos nos três idiomas e páginas de serviços `/servicos/`, `/en/services/`, `/es/servicios/`.
-- Dados: informações **públicas** do portfólio, seis projetos em destaque e quatro serviços de consultoria, sem chamadas HTTP, credenciais, analytics ou alterações de estado.
+- Cobertura: homepages PT/EN/ES, sete estudos de caso em cada idioma, currículos nos três idiomas e páginas de serviços `/servicos/`, `/en/services/`, `/es/servicios/`.
+- Dados: informações **públicas** do portfólio, sete projetos em destaque e quatro serviços de consultoria, sem chamadas HTTP, credenciais, analytics ou alterações de estado.
 - Compatibilidade: sem WebMCP ou sem contexto seguro, o site funciona normalmente e não registra ferramentas.
 - Currículo: HTML e PDF próprios em `pt-BR`, `en` e `es-419`; `getResume` devolve a versão correspondente ao parâmetro `language`.
 
@@ -40,7 +40,7 @@ As páginas importam somente o módulo `/assets/js/webmcp.js`. Nas três rotas d
 | `getProfile` | `language?` | Nome, cargo, resumo, cinco destaques da trajetória profissional (`careerHighlights`), tempo mínimo de experiência e URL do portfólio |
 | `getSkills` | `language?` | Lista pública de competências técnicas |
 | `searchProjects` | `query?`, `technology?`, `limit?`, `language?` | Total de resultados e projetos com descrições, tecnologias e URLs |
-| `getProjectDetails` | `projectId`, `language?` | Detalhes de um dos seis projetos em destaque |
+| `getProjectDetails` | `projectId`, `language?` | Detalhes de um dos sete projetos em destaque |
 | `getResume` | `language?` | URLs HTML/PDF no idioma solicitado e `availableLanguages` com `pt-BR`, `en` e `es-419` |
 | `getContactInfo` | `language?` | E-mail, LinkedIn, GitHub e site públicos |
 
@@ -65,7 +65,7 @@ Todos os nomes das ferramentas e das propriedades JSON são estáveis em inglês
 - Parâmetros não permitidos, tipos incorretos e limites violados retornam `INVALID_INPUT`.
 - `getProjectDetails` retorna `PROJECT_NOT_FOUND` com `availableIds` quando o projeto não existe.
 - `searchProjects` é case-insensitive e ignora acentos; reconhece termos nos três idiomas, mesmo que a saída esteja em outro idioma.
-- `limit` varia de 1 a 5 (padrão 5); `query` tem no máximo 120 caracteres e `technology` 80.
+- `limit` varia de 1 a 7 (padrão 7); `query` tem no máximo 120 caracteres e `technology` 80.
 - Os retornos são objetos JSON serializáveis. Ao chamar `executeTool()`, alguns navegadores retornam sua representação serializada como string.
 
 Exemplo de entrada:

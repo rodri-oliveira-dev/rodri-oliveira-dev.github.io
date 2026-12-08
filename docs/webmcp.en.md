@@ -7,8 +7,8 @@
 The site exposes six general **read-only** tools plus four additional service-specific tools through the experimental [WebMCP Imperative API](https://developer.chrome.com/docs/ai/webmcp/imperative-api). Tools are registered inside a compatible browser tab using `document.modelContext.registerTool`. This is not a REST endpoint or a remote MCP server; the visual site remains unchanged.
 
 - Supported languages: `pt-BR`, `en`, and `es-419`. Tool descriptions follow the page locale, while individual calls may request any of the three response languages.
-- Pages: Portuguese, English and Spanish homepages, six case studies and a localized resume per language, plus `/servicos/`, `/en/services/`, `/es/servicios/`.
-- Data: published professional information, six featured projects and four consulting services; no external requests, credentials, analytics, or state changes.
+- Pages: Portuguese, English and Spanish homepages, seven case studies and a localized resume per language, plus `/servicos/`, `/en/services/`, `/es/servicios/`.
+- Data: published professional information, seven featured projects and four consulting services; no external requests, credentials, analytics, or state changes.
 - Compatibility: if the WebMCP API is missing, or the page lacks a secure context, no tools are registered and the regular site still works.
 - Resume: dedicated HTML and PDF documents are published in `pt-BR`, `en`, and `es-419`; `getResume` returns the document matching `language`.
 
@@ -65,7 +65,7 @@ Tool names and JSON property names are stable in English. Descriptions and human
 - Invalid types, unexpected arguments and out-of-range inputs return `INVALID_INPUT`.
 - An unknown project ID returns `PROJECT_NOT_FOUND` and a list of `availableIds`.
 - Project search is case-insensitive, accent-insensitive and searches descriptions and technology tags in all three languages.
-- `limit` is 1–5 (default 5); `query` is limited to 120 characters, and `technology` to 80.
+- `limit` is 1–7 (default 7); `query` is limited to 120 characters, and `technology` to 80.
 - Handlers produce serializable JSON objects. Browser `executeTool()` may expose the serialized result as a string.
 
 Sample tool request:
