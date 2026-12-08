@@ -111,6 +111,22 @@ class ClassificationTests(unittest.TestCase):
         with patch.object(release, "require_main"), patch.object(release, "policy", return_value=(fixture_policy(), "policy")), patch.object(release, "baseline", side_effect=ValueError("missing")):
             self.assertEqual(release.classify(REPO, HEAD, self.site, scope)["classification"], "blocked")
 
+    def test_rebase_replay_seam_preserves_normal_generation_order(self):
+        rebase = load("editorial-rebase")
+        expected = ["render-newsletter.py", "generate-newsletter-feed.py", "render-editorial-library.py", "sync-seo.py", "pwa_revision.py", "pwa_revision.py"]
+        with patch.object(Path, "read_text", return_value='[{"title":"fixture"}]'), patch.object(rebase.subprocess, "run") as normal:
+            rebase.main("newsletter")
+        def scripts(calls):
+            return [Path(call.args[0][1]).name for call in calls if call.args[0][0] == "python3"]
+        self.assertEqual(scripts(normal.call_args_list), expected)
+        callback = Mock()
+        with patch.object(Path, "read_text", return_value='[{"title":"fixture"}]'), patch.object(rebase.subprocess, "run") as replay:
+            rebase.main("newsletter", seo_runner=callback)
+        self.assertEqual(scripts(replay.call_args_list), [name for name in expected if name != "sync-seo.py"])
+        callback.assert_called_once_with()
+        self.assertEqual(normal.call_args_list[0], replay.call_args_list[0])
+        self.assertEqual(normal.call_args_list[-1], replay.call_args_list[-1])
+
     def test_policy_exact_paths_and_sources(self):
         with patch.object(release, "POLICY_PATH", str(ROOT / release.POLICY_PATH)):
             data, digest = release.policy(scope)
@@ -265,6 +281,32 @@ def main():
         head = self.edit({"devto"})
         with self.assertRaisesRegex(ValueError, "Non-editorial change"):
             self.prove(head, "automation/sync-rss-articles")
+
+    def test_two_accumulated_merges_must_each_have_provenance_and_replay(self):
+        first = self.edit({"devto"})
+        second = self.edit({"hashnode"})
+        calls = []
+        def api(repo, path):
+            for number, sha, parent in ((10, first, self.base), (11, second, first)):
+                pr = {"number": number, "state": "closed", "merged": True, "merged_at": "2026-12-08T10:00:01Z", "merge_commit_sha": sha,
+                      "head": {"repo": {"full_name": REPO}, "ref": "automation/sync-rss-articles", "sha": sha},
+                      "base": {"repo": {"full_name": REPO}, "ref": "main"}}
+                if path == f"commits/{sha}/pulls?per_page=100":
+                    calls.append(number)
+                    return [pr]
+                if path == f"pulls/{number}":
+                    return pr
+                if path == f"commits/{sha}":
+                    return {"sha": sha, "parents": [{"sha": parent}], "commit": {"tree": {"sha": self.git("rev-parse", sha + "^{tree}")}, "committer": {"date": "2026-12-08T10:00:00Z"}}}
+            raise AssertionError(path)
+        with patch.object(scope, "load", return_value=Mock(valid_url=valid_url)):
+            proof = release.editorial_history(REPO, self.base, second, self.data, scope, api)
+            self.assertEqual([row["number"] for row in proof], [10, 11])
+            self.assertEqual(calls, [10, 11])
+            def incomplete(repo, path):
+                return [] if path == f"commits/{second}/pulls?per_page=100" else api(repo, path)
+            with self.assertRaisesRegex(ValueError, "merged PR"):
+                release.editorial_history(REPO, self.base, second, self.data, scope, incomplete)
 
     def test_classification_proves_pure_and_blocks_malformed_editorial_modes(self):
         site = Mock()
