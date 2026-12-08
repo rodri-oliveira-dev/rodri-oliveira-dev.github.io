@@ -84,8 +84,19 @@ function gitReader(root, revision) {
   };
 }
 
+function hasDynamicResources(content, file) {
+  if (!/\.(?:[cm]?js|html|css)$/i.test(file)) return false;
+  // A literal graph cannot establish all consumers of a runtime-computed
+  // resource. Widen shared-resource changes if any page has such a consumer.
+  return /\b(?:fetch|import|new\s+Worker|new\s+SharedWorker|new\s+URL)\s*\(\s*(?!\s*["'])\S/i.test(content)
+    || /\.(?:src|srcset|href)\s*=\s*(?!\s*["'])\S/i.test(content)
+    || /\.setAttribute\(\s*["'](?:src|srcset|href)["']\s*,\s*(?!\s*["'])\S/i.test(content)
+    || /\bXMLHttpRequest\b|url\(\s*var\(/i.test(content);
+}
+
 function dependencyMap(pages, readFile) {
   const result = new Map();
+  const dynamic = new Set();
   for (const page of pages) {
     const seen = new Set();
     const pending = [page.file];
@@ -95,12 +106,14 @@ function dependencyMap(pages, readFile) {
       seen.add(file);
       const content = readFile(file);
       if (content === null) continue;
+      if (hasDynamicResources(content, file)) dynamic.add(page.file);
       for (const reference of extractReferences(content, file)) {
         if (!seen.has(reference)) pending.push(reference);
       }
     }
     result.set(page.file, seen);
   }
+  result.dynamic = dynamic;
   return result;
 }
 
@@ -164,6 +177,13 @@ function selectAffectedPages({ changes, root = process.cwd(), baseRevision = nul
           matched = true;
         }
       }
+      const editorial = Object.hasOwn(CATALOGS, changedFile)
+        || ["newsletter/feed.xml", "sitemap.xml", "sw.js"].includes(changedFile);
+      const sharedResource = !editorial && !pages.some((page) => page.file === changedFile)
+        && !internal(changedFile);
+      if (sharedResource && (headDependencies.dynamic.size || baseDependencies.dynamic.size)) {
+        return fullResult(pages, "Dynamic resource consumers cannot be mapped safely");
+      }
       if (!matched && !internal(changedFile)) uncertain = true;
     }
   }
@@ -210,6 +230,12 @@ function planForEvent({ eventName, root = process.cwd(), base, head, mode = "ful
       || eventSha !== head || checkout.status !== 0 || checkout.stdout.trim() !== head)) {
     throw new Error("Incremental Lighthouse must audit the exact dispatched main SHA");
   }
+  // Refuse incremental analysis of a modified checkout, even if HEAD is valid.
+  const dirty = git(root, ["status", "--porcelain", "--untracked-files=normal"]);
+  if (dirty.status !== 0 || dirty.stdout.trim()) {
+    if (incremental) throw new Error("Incremental Lighthouse checkout is not clean");
+    return fallback("Checkout is not clean");
+  }
   if (!SHA.test(base ?? "") || !SHA.test(head ?? "") || base === head) {
     return fallback("Comparison SHAs are missing, equal or invalid");
   }
@@ -229,12 +255,6 @@ function planForEvent({ eventName, root = process.cwd(), base, head, mode = "ful
   }
   if (!SHA.test(comparisonBase) || git(root, ["merge-base", "--is-ancestor", comparisonBase, actualHead]).status !== 0) {
     return fallback("Comparison base is not an ancestor");
-  }
-  // Refuse incremental analysis of a modified checkout, even if HEAD is valid.
-  const dirty = git(root, ["status", "--porcelain", "--untracked-files=normal"]);
-  if (dirty.status !== 0 || dirty.stdout.trim()) {
-    if (incremental) throw new Error("Incremental Lighthouse checkout is not clean");
-    return fallback("Checkout is not clean");
   }
   const diff = git(root, ["diff", "--name-status", "-z", "--find-renames", comparisonBase, actualHead, "--"]);
   if (diff.status !== 0) return fallback("Git comparison failed; complete audit required");

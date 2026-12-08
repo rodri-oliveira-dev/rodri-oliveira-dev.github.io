@@ -208,6 +208,7 @@ test("real Git comparison binds post-merge audit to exact checkout and verified 
     assert.throws(() => planForEvent({ ...input, ref: "refs/heads/feature" }), /exact dispatched main SHA/);
     fs.writeFileSync(path.join(root, "en/index.html"), "dirty");
     assert.throws(() => planForEvent(input), /checkout is not clean/);
+    assert.throws(() => planForEvent({ ...input, verifiedBase: "" }), /checkout is not clean/);
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
 });
 
@@ -221,4 +222,14 @@ test("workflow binds dispatch and keeps independent main audits out of PR cancel
   assert.match(workflow, /github\.event_name == 'pull_request' && github\.ref \|\| github\.run_id/);
   assert.match(workflow, /cancel-in-progress: \$\{\{ github\.event_name == 'pull_request' \}\}/);
   assert.match(workflow, /lighthouse-plan\.json/);
+});
+
+test("dynamic shared asset consumers force full even when a literal consumer is known", () => {
+  const dynamic = new Map(head);
+  dynamic.set("en/index.html", '<script src="../assets/dynamic.js"></script>');
+  dynamic.set("assets/dynamic.js", 'const asset = getPath(); fetch(asset);');
+  const result = selectAffectedPages({ changes: [{ status: "M", paths: ["assets/global.css"] }],
+    pages, headReader: reader(dynamic), baseReader: reader(dynamic) });
+  assert.equal(result.mode, "full");
+  assert.match(result.reason, /Dynamic resource consumers/);
 });
