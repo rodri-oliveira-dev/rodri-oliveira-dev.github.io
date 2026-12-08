@@ -207,13 +207,13 @@ class SiteOnlyReleaseTests(unittest.TestCase):
 
     def test_path_allowlist_blocks_unknown_and_backend_changes(self):
         for path in ("index.html", "assets/contact/contact.vcf", ".well-known/ai-catalog.json",
-                     ".github/scripts/generate-vcards.cjs", ".github/workflows/deploy-site.yml",
-                     ".github/workflows/pwa.yml", ".github/scripts/test-pwa-browser.cjs",
+                     ".github/scripts/generate-vcards.cjs", ".github/scripts/test-pwa-browser.cjs",
                      "notificacoes/index.html", "assets/css/web-push.css", "docs/adr/0012.md",
                      "AGENTS.md"):
             self.assertTrue(site_only.allowed_path(path), path)
         for path in ("backend/notifications-functions/Program.cs", "infra/terraform/main.tf",
-                     ".github/workflows/deploy-pages.yml", ".github/scripts/function-release.py",
+                     ".github/workflows/deploy-pages.yml", ".github/workflows/deploy-site.yml",
+                     ".github/workflows/pwa.yml", ".github/scripts/function-release.py",
                      ".github/scripts/verify-runtime-iam.py", "global.json",
                      "assets/js/web-push-platform.mjs", "assets/js/web-push-new-module.mjs",
                      "docs/contracts/web-push/new-contract.json", "docs/privacy/web-push/operational-go.json",

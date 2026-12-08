@@ -1,6 +1,9 @@
 import importlib.util
+import contextlib
+import io
 import json
 import os
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -17,7 +20,134 @@ def load(name, filename):
 config = load("release_config", "release-config.py")
 rollback = load("backend_rollback", "backend-rollback.py")
 go = load("web_push_authorization", "web-push-authorization.py")
+site_only = load("site_only_policy", "site-only-release.py")
 ROOT = Path(__file__).parents[2]
+
+
+class SiteOnlyEligibilityPolicyTests(unittest.TestCase):
+    def test_path_categories_are_fail_closed_and_protected_first(self):
+        cases = (
+            ("index.html", "eligible", "site metadata/tooling"),
+            ("assets/css/site.css", "eligible", "site content"),
+            ("assets/data/newsletter-articles.json", "eligible", "site content"),
+            ("case-studies/new-case/index.html", "eligible", "site content"),
+            ("en/case-studies/new-case/index.html", "eligible", "site content"),
+            ("es/case-studies/new-case/index.html", "eligible", "site content"),
+            (".cspell.json", "eligible", "frontend quality"),
+            (".cspell/site-terms.txt", "eligible", "frontend quality"),
+            (".github/drafts/issue-171/render_previews.py", "eligible", "editorial draft"),
+            (".github/scripts/test-pwa-installed.cjs", "eligible", "site tooling"),
+            ("scripts/security/test_zap_dast.py", "eligible", "site tooling"),
+            (".github/security-edge-policy.json", "eligible", "edge validation proposal"),
+            ("sw.js", "protected", "service worker"),
+            ("backend/notifications-functions/Program.cs", "protected", "backend"),
+            ("infra/terraform/main.tf", "protected", "infrastructure"),
+            ("infra/terraform/rbac/new-role.json", "protected", "infrastructure"),
+            (".github/workflows/functions-oidc-validation.yml", "protected", "workflow"),
+            ("assets/js/web-push-platform.mjs", "protected", "Web Push contract"),
+            ("docs/contracts/web-push/new.json", "protected", "Web Push contract"),
+            ("docs/privacy/web-push/operational-go.json", "protected", "Web Push privacy"),
+            ("docs/adr/0025-harmonizar-releases-e-autorizacao-operacional.md", "protected", "Web Push authorization"),
+            (".github/scripts/pwa_revision.py", "protected", "release operation"),
+            (".github/scripts/assemble-site.py", "protected", "release operation"),
+            (".github/workflows/deploy-site.yml", "protected", "workflow"),
+            (".github/scripts/test_terraform_release_plan.py", "protected", "backend/infrastructure tooling"),
+            (".github/site-domain.json", "protected", "release operation"),
+            (".github/site-language-order.json", "eligible", "site metadata"),
+            (".github/scripts/test-new-script.py", "unknown", "unclassified"),
+            ("scripts/new-helper.py", "unknown", "unclassified"),
+            ("unknown.txt", "unknown", "unclassified"),
+        )
+        for path, decision, category in cases:
+            with self.subTest(path=path):
+                self.assertEqual(site_only.classify_path(path)[:2], (decision, category))
+
+    def test_original_23_paths_are_eligible(self):
+        paths = [".cspell.json", ".cspell/site-terms.txt"]
+        paths += [f".github/drafts/issue-171/{name}" for name in (
+            "README.md", "architecture.en.md", "arquitectura.es-419.md", "arquitetura.pt-BR.md",
+            "containers.en.svg", "containers.es-419.svg", "containers.pt-BR.svg",
+            "context.en.svg", "context.es-419.svg", "context.pt-BR.svg",
+            "preview.en.html", "preview.es-419.html", "preview.pt-BR.html",
+            "render_diagrams.py", "render_previews.py",
+        )]
+        paths += [".github/scripts/capture-issue-334-evidence.cjs",
+                  ".github/scripts/test-pwa-installed.cjs",
+                  ".github/scripts/test-security-edge-policy.cjs",
+                  ".github/scripts/test_site_domain.py",
+                  ".github/security-edge-policy.json", "scripts/security/test_zap_dast.py"]
+        self.assertEqual(len(paths), 23)
+        self.assertEqual([path for path in paths if not site_only.allowed_path(path)], [])
+
+    def test_protected_precedence_and_combined_paths(self):
+        for paths, required in (
+            (["index.html", "backend/notifications-functions/Program.cs"], "Full"),
+            (["index.html", "infra/terraform/main.tf"], "Full"),
+            (["assets/js/web-push-future.mjs"], "Full"),
+            (["backend/old.cs", "backend/new.cs"], "Full"),
+            (["unknown/new-file.txt"], "blocked"),
+            (["index.html", "assets/css/site.css"], "Site Only eligible"),
+        ):
+            with self.subTest(paths=paths):
+                classes = {path: site_only.classify_path(path) for path in paths}
+                output = io.StringIO()
+                with contextlib.redirect_stdout(output):
+                    site_only.report_eligibility("b" * 40, {"id": 42, "head_sha": "a" * 40},
+                                                 paths, classes)
+                self.assertIn("Required release: " + required, output.getvalue())
+                self.assertIn("Accumulated changed paths: " + str(len(paths)), output.getvalue())
+
+    def test_invalid_baseline_and_stale_sha_block_before_classification(self):
+        sha = "b" * 40
+        with patch.object(site_only.release, "command", return_value=sha), patch.object(
+            site_only.release, "require_main"
+        ), patch.object(site_only.release, "api", return_value="workflow"), patch.object(
+            site_only, "latest_full_release", side_effect=RuntimeError("Latest full release is not successful")
+        ), self.assertRaisesRegex(RuntimeError, "baseline validation failed"):
+            site_only.guard("owner/repo", sha)
+        with patch.object(site_only.release, "command", return_value="a" * 40), patch.object(
+            site_only, "latest_full_release"
+        ) as baseline, self.assertRaisesRegex(RuntimeError, "Checkout does not match"):
+            site_only.guard("owner/repo", sha)
+        baseline.assert_not_called()
+
+    def test_edge_policy_requires_disabled_proposal(self):
+        self.assertTrue(site_only.declarative_edge_policy_only())
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            policy = root / ".github/security-edge-policy.json"
+            policy.parent.mkdir()
+            original = Path.cwd()
+            try:
+                os.chdir(root)
+                for value in ({"schemaVersion": 1, "status": "accepted", "enabled": False},
+                              {"schemaVersion": 1, "status": "proposed", "enabled": True},
+                              {"schemaVersion": True, "status": "proposed", "enabled": False}):
+                    with self.subTest(value=value):
+                        policy.write_text(json.dumps(value), encoding="utf-8")
+                        self.assertFalse(site_only.declarative_edge_policy_only())
+            finally:
+                os.chdir(original)
+
+    def test_guard_rejects_unknown_edge_activation_and_invalid_ancestry(self):
+        sha = "b" * 40
+        baseline = {"id": 42, "head_sha": "a" * 40}
+        with patch.object(site_only.release, "command", return_value=sha), patch.object(
+            site_only.release, "require_main"
+        ), patch.object(site_only.release, "api", return_value="workflow"), patch.object(
+            site_only, "latest_full_release", return_value=baseline
+        ):
+            with patch.object(site_only, "changed_paths", return_value=["new/ambiguous.txt"]):
+                with self.assertRaisesRegex(RuntimeError, "unknown paths"):
+                    site_only.guard("owner/repo", sha)
+            with patch.object(site_only, "changed_paths", return_value=[".github/security-edge-policy.json"]), patch.object(
+                site_only, "declarative_edge_policy_only", return_value=False
+            ):
+                with self.assertRaisesRegex(RuntimeError, "Full release required"):
+                    site_only.guard("owner/repo", sha)
+            with patch.object(site_only, "changed_paths", side_effect=subprocess.CalledProcessError(1, "merge-base")):
+                with self.assertRaisesRegex(RuntimeError, "baseline validation failed"):
+                    site_only.guard("owner/repo", sha)
 
 
 class ReleasePolicyTests(unittest.TestCase):
