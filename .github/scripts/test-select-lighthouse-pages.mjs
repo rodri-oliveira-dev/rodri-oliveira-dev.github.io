@@ -207,7 +207,7 @@ test("real Git comparison binds post-merge audit to exact checkout and verified 
     assert.throws(() => planForEvent({ ...input, eventSha: base }), /exact dispatched main SHA/);
     assert.throws(() => planForEvent({ ...input, ref: "refs/heads/feature" }), /exact dispatched main SHA/);
     fs.writeFileSync(path.join(root, "en/index.html"), "dirty");
-    assert.equal(planForEvent(input).mode, "full");
+    assert.throws(() => planForEvent(input), /checkout is not clean/);
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
 });
 

@@ -18,7 +18,7 @@ const PUBLIC_DOCS = new Set([
 
 function internal(file) {
   return /^(?:README(?:\.en|\.es)?\.md|AGENTS\.md|ACCESSIBILITY\.md|LICENSE)$/.test(file)
-    || (/^docs\/(?:adr|specs|evidence)\/.+\.(?:md|json)$/.test(file) && !PUBLIC_DOCS.has(file))
+    || (/^docs\/.+\.(?:md|json)$/.test(file) && !PUBLIC_DOCS.has(file))
     || /^\.github\/skills\/portfolio-[^/]+\/SKILL\.md$/.test(file)
     || file === ".github/AUTOMATION.md";
 }
@@ -31,7 +31,7 @@ function catalogPages(file, before, after) {
     const result = new Map();
     for (const row of list) {
       if (!row || typeof row.url !== "string" || !row.url || result.has(row.url)
-          || !Object.hasOwn({ ...LANGUAGE_PAGES, und: [] }, row.language)) throw Error("invalid catalog row");
+          || typeof row.language !== "string" || !Object.hasOwn({ ...LANGUAGE_PAGES, und: [] }, row.language)) throw Error("invalid catalog row");
       result.set(row.url, row);
     }
     return result;
@@ -79,8 +79,8 @@ function generatedWorkerOnly(root, base) {
     "root = Path.cwd()",
     "old = subprocess.check_output(['git','show',sys.argv[1]+':sw.js'], text=True)",
     "new = subprocess.check_output(['git','show','HEAD:sw.js'], text=True)",
-    "assert new == (root/'sw.js').read_text(encoding='utf-8')",
-    "assert p.worker_template(old) == p.worker_template(new)",
+    "if new != (root/'sw.js').read_text(encoding='utf-8'): raise ValueError('worker checkout mismatch')",
+    "if p.worker_template(old) != p.worker_template(new): raise ValueError('worker template changed')",
     "p.verify(root)",
   ].join("\n");
   return spawnSync("python3", ["-c", code, base], { cwd: root }).status === 0;

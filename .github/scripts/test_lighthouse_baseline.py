@@ -19,6 +19,11 @@ class LighthouseBaselineTests(unittest.TestCase):
         self.publication.latest_release.return_value = BASE
         self.publication.release.command.return_value = HEAD
         self.publication.release.api.return_value = HEAD
+        self.run = {"id": 42, "run_attempt": 1, "head_sha": BASE, "head_branch": "main",
+                    "event": "workflow_dispatch", "status": "completed", "conclusion": "success"}
+        self.publication.runs.return_value = [self.run]
+        self.publication.api.return_value = {"total_count": 1, "jobs": [
+            {"name": "Lighthouse quality", "conclusion": "success"}]}
 
     def verify(self, base=BASE, head=HEAD, event=HEAD, ref="refs/heads/main"):
         return baseline.verified_baseline("owner/repo", base, head, event, ref, self.publication)
@@ -27,12 +32,13 @@ class LighthouseBaselineTests(unittest.TestCase):
         with patch.object(baseline.subprocess, "run") as run:
             self.assertEqual(self.verify(), BASE)
         run.assert_called_once_with(["git", "merge-base", "--is-ancestor", BASE, HEAD], check=True)
-        self.publication.release.check_runs.assert_called_once_with("owner/repo", BASE)
+        self.publication.runs.assert_called_once_with("owner/repo", "lighthouse.yml", BASE)
+        self.publication.api.assert_called_once_with("owner/repo", "actions/runs/42/attempts/1/jobs?per_page=100")
 
     def test_unverified_or_equal_baseline_falls_back(self):
         for base in ("", "invalid", HEAD, "c" * 40):
             self.assertEqual(self.verify(base=base), "")
-        self.publication.release.check_runs.assert_not_called()
+        self.publication.runs.assert_not_called()
 
     def test_stale_or_wrong_checkout_blocks(self):
         with self.assertRaises(RuntimeError):
@@ -48,9 +54,16 @@ class LighthouseBaselineTests(unittest.TestCase):
             self.verify()
 
     def test_failed_baseline_checks_or_ancestry_falls_back(self):
-        self.publication.release.check_runs.side_effect = RuntimeError("missing evidence")
+        self.publication.runs.return_value = []
         self.assertEqual(self.verify(), "")
-        self.publication.release.check_runs.side_effect = None
+        self.publication.runs.return_value = [self.run]
+        self.publication.api.return_value = {"total_count": 2, "jobs": []}
+        self.assertEqual(self.verify(), "")
+        self.publication.api.return_value = {"total_count": 1, "jobs": [
+            {"name": "Lighthouse quality", "conclusion": "failure"}]}
+        self.assertEqual(self.verify(), "")
+        self.publication.api.return_value = {"total_count": 1, "jobs": [
+            {"name": "Lighthouse quality", "conclusion": "success"}]}
         with patch.object(baseline.subprocess, "run", side_effect=subprocess.CalledProcessError(1, "git")):
             self.assertEqual(self.verify(), "")
 

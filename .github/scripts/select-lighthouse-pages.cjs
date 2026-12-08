@@ -63,16 +63,24 @@ function extractReferences(content, file) {
 }
 
 function workingTreeReader(root) {
+  const cache = new Map();
   return (file) => {
-    try { return fs.readFileSync(path.join(root, file), "utf8"); } catch { return null; }
+    if (!cache.has(file)) {
+      try { cache.set(file, fs.readFileSync(path.join(root, file), "utf8")); } catch { cache.set(file, null); }
+    }
+    return cache.get(file);
   };
 }
 
 function gitReader(root, revision) {
+  const cache = new Map();
   return (file) => {
     if (!revision) return null;
-    const result = spawnSync("git", ["show", `${revision}:${file}`], { cwd: root, encoding: "utf8" });
-    return result.status === 0 ? result.stdout : null;
+    if (!cache.has(file)) {
+      const result = spawnSync("git", ["show", `${revision}:${file}`], { cwd: root, encoding: "utf8" });
+      cache.set(file, result.status === 0 ? result.stdout : null);
+    }
+    return cache.get(file);
   };
 }
 
@@ -125,7 +133,10 @@ function selectAffectedPages({ changes, root = process.cwd(), baseRevision = nul
         // still processed below; an explicit direct dependency is retained.
         matched = true;
       }
-      if (changedFile === "sitemap.xml" && sitemapMetadataOnly(readBase(changedFile), readHead(changedFile))) {
+      if (changedFile === "sitemap.xml") {
+        if (!sitemapMetadataOnly(readBase(changedFile), readHead(changedFile))) {
+          return fullResult(pages, "Sitemap inventory or structure changed");
+        }
         matched = true;
       }
       if (Object.hasOwn(CATALOGS, changedFile)) {
@@ -184,6 +195,7 @@ function git(root, args) {
 
 function planForEvent({ eventName, root = process.cwd(), base, head, mode = "full", verifiedBase, eventSha, ref }) {
   const pages = discoverLighthousePages(root);
+  if (!pages.length) throw new Error("No Lighthouse pages discovered");
   if (eventName === "schedule" || (eventName === "workflow_dispatch" && mode === "full")) {
     return fullResult(pages, "Scheduled or manual full audit", 3);
   }
@@ -220,7 +232,10 @@ function planForEvent({ eventName, root = process.cwd(), base, head, mode = "ful
   }
   // Refuse incremental analysis of a modified checkout, even if HEAD is valid.
   const dirty = git(root, ["status", "--porcelain", "--untracked-files=normal"]);
-  if (dirty.status !== 0 || dirty.stdout.trim()) return fallback("Checkout is not clean");
+  if (dirty.status !== 0 || dirty.stdout.trim()) {
+    if (incremental) throw new Error("Incremental Lighthouse checkout is not clean");
+    return fallback("Checkout is not clean");
+  }
   const diff = git(root, ["diff", "--name-status", "-z", "--find-renames", comparisonBase, actualHead, "--"]);
   if (diff.status !== 0) return fallback("Git comparison failed; complete audit required");
   try {

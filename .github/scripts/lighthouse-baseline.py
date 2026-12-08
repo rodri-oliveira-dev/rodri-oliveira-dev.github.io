@@ -30,11 +30,27 @@ def verified_baseline(repo, base, head, event_sha, ref, publication):
     try:
         if publication.latest_release(repo) != base:
             return ""
-        # The published revision must have passed the existing required checks.
-        # Missing historic evidence means a safe complete audit, never a no-op.
-        release.check_runs(repo, base)
+        # Confirm the Lighthouse workflow itself on the published main SHA.
+        # Other historical gates (especially Full release jobs) are not
+        # equivalent evidence of a Lighthouse audit.
+        candidates = publication.runs(repo, "lighthouse.yml", base)
+        candidates = [run for run in candidates if run.get("head_sha") == base
+                      and run.get("head_branch") == "main"
+                      and run.get("event") in {"push", "workflow_dispatch", "schedule"}]
+        if not candidates:
+            return ""
+        push = [run for run in candidates if run["event"] == "push"]
+        latest = max(push or candidates, key=lambda run: run["id"])
+        if latest.get("status") != "completed" or latest.get("conclusion") != "success":
+            return ""
+        jobs = publication.api(repo, f"actions/runs/{latest['id']}/attempts/{latest['run_attempt']}/jobs?per_page=100")
+        if jobs["total_count"] != len(jobs["jobs"]):
+            return ""
+        quality = [job for job in jobs["jobs"] if job.get("name") == "Lighthouse quality"]
+        if len(quality) != 1 or quality[0].get("conclusion") != "success":
+            return ""
         subprocess.run(["git", "merge-base", "--is-ancestor", base, head], check=True)
-    except (RuntimeError, OSError, ValueError, KeyError, subprocess.SubprocessError):
+    except (RuntimeError, OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
         return ""
     return base
 
