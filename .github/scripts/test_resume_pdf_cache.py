@@ -149,6 +149,38 @@ class PdfCacheTests(unittest.TestCase):
                 self.assertFalse(any((self.root / path).exists() for path in cache.PDFS.values()))
             self.populate()
 
+    def test_cache_trust_context(self):
+        for event, branch, protected, revision, eligible in (
+            ("push", "refs/heads/main", "true", "same", "true"),
+            ("workflow_dispatch", "refs/heads/main", "true", "same", "true"),
+            ("pull_request", "refs/pull/42/merge", "true", "same", "false"),
+            ("pull_request_target", "refs/heads/main", "true", "same", "false"),
+            ("push", "refs/heads/feature", "true", "same", "false"),
+            ("push", "refs/heads/main", "false", "same", "false"),
+            ("push", "refs/heads/main", "true", "stale", "false"),
+        ):
+            with self.subTest(event=event, branch=branch, protected=protected, revision=revision), patch.dict(cache.os.environ, {
+                "GITHUB_EVENT_NAME": event, "GITHUB_REF": branch,
+                "GITHUB_REF_PROTECTED": protected, "GITHUB_SHA": "same"
+            }), patch.object(cache, "command", return_value=revision), patch.object(
+                cache, "environment", return_value=self.env
+            ), patch.object(cache, "cache_dir", return_value=self.directory), patch.object(cache, "outputs") as out:
+                cache.plan(self.root)
+                self.assertEqual(out.call_args.kwargs["eligible"], eligible)
+
+    def test_generation_validity_and_environment_change_prevent_save(self):
+        self.populate()
+        expected = self.fingerprint()
+        with patch.dict(cache.os.environ, {"CACHE_ELIGIBLE": "true", "FINGERPRINT": expected}), patch.object(
+            cache, "environment", return_value={**self.env, "image": "changed"}
+        ), patch.object(cache, "outputs") as out:
+            cache.stage_generated(self.root)
+            self.assertEqual(out.call_args.kwargs["save"], "false")
+        (self.root / cache.PDFS["en.pdf"]).unlink()
+        with patch.object(cache, "outputs") as out, self.assertRaises(ValueError):
+            cache.stage_generated(self.root)
+        out.assert_not_called()
+
     def test_workflow_contract(self):
         root = Path(__file__).resolve().parents[2]
         action = (root / ".github/actions/resume-pdfs/action.yml").read_text()

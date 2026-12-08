@@ -236,6 +236,14 @@ def environment():
         raise Uncertain("Runner image identity unavailable")
     if platform.system() != "Linux":
         raise Uncertain("Unreviewed runner operating system")
+    if any(os.environ.get(name) for name in ("FONTCONFIG_FILE", "FONTCONFIG_PATH", "FONTCONFIG_SYSROOT")):
+        raise Uncertain("Custom font configuration is not reviewed")
+    config_files = {}
+    for path in sorted(Path("/etc/fonts").rglob("*")):
+        if path.is_file():
+            config_files[str(path.relative_to("/etc/fonts"))] = digest(path.read_bytes())
+    if not config_files:
+        raise Uncertain("Font configuration unavailable")
     fonts = {}
     for name in sorted(set(command("fc-list", "--format", "%{file}\n").splitlines())):
         path = Path(name)
@@ -252,8 +260,10 @@ def environment():
             "python": platform.python_version(), "playwright": PLAYWRIGHT,
             "chromium": CHROMIUM, "chromium_revision": CHROMIUM_REVISION,
             "pdftotext": command("pdftotext", "-v"), "pdfinfo": command("pdfinfo", "-v"),
-            "fonts": digest(canonical(fonts)), "packages": digest(canonical(packages)),
-            "locale": os.environ.get("LANG", ""), "timezone": os.environ.get("TZ", "")}
+            "fonts": digest(canonical(fonts)), "font_config": digest(canonical(config_files)),
+            "packages": digest(canonical(packages)),
+            "locale": {name: os.environ.get(name, "") for name in ("LANG", "LC_ALL", "LC_CTYPE")},
+            "timezone": os.environ.get("TZ", ""), "localtime": digest(Path("/etc/localtime").read_bytes())}
 
 
 def fingerprint(root, env):
