@@ -260,5 +260,57 @@ class DuplicateImportTests(unittest.TestCase):
             self.assertIn("json_action=updated", output.read_text(encoding="utf-8"))
 
 
+
+class NewsletterRenderingTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        spec = importlib.util.spec_from_file_location(
+            "render_newsletter", Path(__file__).with_name("render-newsletter.py")
+        )
+        assert spec is not None and spec.loader is not None
+        cls.renderer = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(cls.renderer)
+
+    def test_render_accepts_mixed_marker_indentation(self):
+        import json
+        import tempfile
+        from unittest.mock import patch
+
+        renderer = self.renderer
+        for start_indent, end_indent in (("        ", ""), ("", ""), ("\t", "  "), ("        ", "        ")):
+            with self.subTest(start_indent=start_indent, end_indent=end_indent), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                index = root / "index.html"
+                catalog = root / "newsletter-articles.json"
+                start = start_indent + renderer.START
+                end = end_indent + renderer.END
+                prefix = "<main>\n" + start + "\n"
+                suffix = "\n" + end + "\n</main>\n"
+                index.write_text(prefix + "old article" + suffix, encoding="utf-8")
+                catalog.write_text(json.dumps([
+                    {"title": "New & updated", "url": "https://www.linkedin.com/pulse/example/",
+                     "publishedAt": "2026-12-08", "language": "pt-BR"}
+                ]), encoding="utf-8")
+                with (patch.object(renderer, "ROOT", root),
+                      patch.object(renderer, "DATA_PATH", catalog),
+                      patch.object(renderer, "INDEX_PATH", index)):
+                    renderer.main()
+                    rendered = index.read_text(encoding="utf-8")
+                    self.assertTrue(rendered.startswith(prefix))
+                    self.assertTrue(rendered.endswith(suffix))
+                    self.assertIn("New &amp; updated", rendered)
+                    self.assertNotIn("old article", rendered)
+                    renderer.main()
+                    self.assertEqual(index.read_text(encoding="utf-8"), rendered)
+
+    def test_rejects_missing_duplicate_and_reversed_markers(self):
+        renderer = self.renderer
+        start, end = renderer.START, renderer.END
+        for document in (start, end, f"{end}\n{start}", f"{start}\n{start}\n{end}",
+                         f"{start}\n{end}\n{end}"):
+            with self.subTest(document=document), self.assertRaises(SystemExit):
+                renderer.replace_newsletter_block(document, "<article></article>")
+
+
 if __name__ == "__main__":
     unittest.main()
