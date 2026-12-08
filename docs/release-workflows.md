@@ -86,3 +86,7 @@ Os dois fluxos chamam `web-push-post-release.yml` depois do Pages, tag e GitHub 
 ### Lighthouse pós-merge incremental (#348)
 
 O reconciliador despacha `lighthouse.yml` na main com `mode=incremental`, `base_sha` da última release publicada e `head_sha` exato. O workflow confere a base pelo histórico de releases e evidência do run/job Lighthouse da tentativa correspondente e compara a árvore da revisão efetiva. Sem base comprovada, full; head divergente bloqueia. O modo manual padrão e o cron continuam full. O relatório do plano informa base, head, URLs, modo e medições; os budgets e o check `Lighthouse quality` permanecem. Consulte [spec #348](specs/issue-348-lighthouse-incremental.md).
+
+### Quality gates proporcionais (#349)
+
+Os gates preservam nomes e execução no candidato. Em push editorial comprovado da main, backend/Terraform reutilizam evidência integral recente e WCAG restringe somente Pa11y ao impacto provado. PR, validation_only e release continuam com seus contratos; fallback full se qualquer insumo ou evidência divergir. O [contrato #349](specs/issue-349-proportional-editorial-gates.md) registra política, retenção, matriz e limites.
