@@ -236,14 +236,14 @@ def prove_scope(base, head):
 
 def recent_baseline(repo, gate, head, current_id, now, runner):
     workflow, job_name, required = GATES[gate]
-    data = api(repo, f"actions/workflows/{workflow}/runs?branch=main&event=push&per_page=30")
+    data = api(repo, f"actions/workflows/{workflow}/runs?branch=main&per_page=30")
     runs = sorted(data["workflow_runs"], key=lambda run: run["id"], reverse=True)
     for run in runs:
         if run["id"] == current_id:
             continue
         sha = run.get("head_sha", "")
         if (run["id"] >= current_id or sha == head or not SHA.fullmatch(sha)
-                or run.get("head_branch") != "main" or run.get("event") != "push"
+                or run.get("head_branch") != "main" or run.get("event") not in {"push", "workflow_dispatch"}
                 or run.get("path", "").split("@", 1)[0] != ".github/workflows/" + workflow
                 or (run.get("head_repository") or {}).get("full_name") != repo
                 or run.get("status") != "completed" or run.get("conclusion") != "success"):
@@ -258,9 +258,19 @@ def recent_baseline(repo, gate, head, current_id, now, runner):
         if data["total_count"] != len(data["jobs"]):
             return None
         jobs = [job for job in data["jobs"] if job.get("name") == job_name]
-        if len(jobs) != 1 or jobs[0].get("conclusion") != "success" or jobs[0].get("head_sha") != sha:
+        if len(jobs) != 1 or jobs[0].get("head_sha") != sha:
             return None
         job = jobs[0]
+        # A completed production release is not backend CI evidence. It can be
+        # passed over only when its actual preflight and final result succeeded.
+        if gate == "backend" and run["event"] == "workflow_dispatch" and job.get("conclusion") == "skipped":
+            for name in ("Validate release candidate", "Verify complete release"):
+                matches = [item for item in data["jobs"] if item.get("name") == name]
+                if len(matches) != 1 or matches[0].get("head_sha") != sha or matches[0].get("conclusion") != "success":
+                    return None
+            continue
+        if job.get("conclusion") != "success":
+            return None
         if (job.get("run_id") != run["id"] or job.get("run_attempt") != attempt
                 or job.get("labels") != [runner] or job.get("runner_group_name") != "GitHub Actions"):
             return None
@@ -294,8 +304,15 @@ def plan(gate, env, now):
     head = env.get("GITHUB_SHA", "")
     result = {"policy": POLICY, "policy_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
               "gate": gate, "head": head, "mode": "full", "urls": [], "reason": "Full gate required"}
-    if (env.get("GITHUB_EVENT_NAME") != "push" or env.get("GITHUB_REF") != "refs/heads/main"
-            or env.get("GITHUB_REF_PROTECTED") != "true" or env.get("GITHUB_RUN_ATTEMPT") != "1"):
+    event = env.get("GITHUB_EVENT_NAME")
+    requested = env.get("EDITORIAL_SHA", "")
+    if event == "workflow_dispatch" and requested:
+        if not SHA.fullmatch(requested) or requested != head or env.get("GITHUB_REF") != "refs/heads/main":
+            raise RuntimeError("Explicit editorial validation SHA/ref mismatch")
+    elif event != "push":
+        return result
+    if (env.get("GITHUB_REF") != "refs/heads/main" or env.get("GITHUB_REF_PROTECTED") != "true"
+            or env.get("GITHUB_RUN_ATTEMPT") != "1"):
         return result
     if not SHA.fullmatch(head) or git("rev-parse", "HEAD").decode().strip() != head:
         raise RuntimeError("Gate checkout SHA mismatch")

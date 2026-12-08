@@ -122,6 +122,8 @@ def dispatch_validation(repo, workflow, base=None, sha=None):
         if not SHA.fullmatch(base) or not SHA.fullmatch(sha) or base == sha:
             raise RuntimeError("Invalid Lighthouse editorial comparison")
         args += ["-f", "mode=incremental", "-f", f"base_sha={base}", "-f", f"head_sha={sha}"]
+    if workflow in {"deploy-pages.yml", "terraform-validation.yml", "accessibility.yml"} and base is not None and sha is not None:
+        args += ["-f", f"editorial_sha={sha}"]
     subprocess.run(args, check=True)
 
 

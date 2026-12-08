@@ -85,7 +85,7 @@ As três versões são URLs canônicas indexáveis (`/curriculo/`, `/en/resume/`
 
 ## Quality gates proporcionais (#349)
 
-Em push da main protegida, build/test do backend e Terraform podem reutilizar somente evidência integral anterior de até sete dias com todos os insumos não editoriais idênticos e escopo gerado comprovado; backend mantém restore locked e audit de advisories atual. WCAG pode medir somente home/bibliotecas afetadas no Pa11y, mantendo os demais testes. Cada job mantém seu nome e publica evidência do plano; falha ou dúvida exige full, SHA divergente bloqueia. PR e validation_only preservam a validação integral anterior. Site validation valida também o schema e os artefatos editoriais determinísticos; SEO, Lighthouse #348, montagem e PDF #344 permanecem. Veja a [spec #349](../docs/specs/issue-349-proportional-editorial-gates.md).
+Em push da main protegida ou despacho editorial explícito com editorial_sha, build/test do backend e Terraform podem reutilizar somente evidência integral anterior de até sete dias com todos os insumos não editoriais idênticos e escopo gerado comprovado; backend mantém restore locked e audit de advisories atual. WCAG pode medir somente home/bibliotecas afetadas no Pa11y, mantendo os demais testes. Cada job mantém seu nome e publica evidência do plano; falha ou dúvida exige full, SHA divergente bloqueia. PR e validation_only padrão preservam a validação integral anterior. Fallback do reconciliador envia editorial_sha em CI, nunca em release real. Site validation valida também o schema e os artefatos editoriais determinísticos; SEO, Lighthouse #348, montagem e PDF #344 permanecem. Veja a [spec #349](../docs/specs/issue-349-proportional-editorial-gates.md).
 
 ## Release e publicação editorial
 

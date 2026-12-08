@@ -294,7 +294,7 @@ class EditorialDecisionTests(unittest.TestCase):
             publication.dispatch_missing_validations("owner/repo", SHA, BASE)
             dispatch.assert_called_once_with("owner/repo", "lighthouse.yml", BASE, SHA)
 
-    def test_missing_push_after_grace_uses_full_fallback(self):
+    def test_missing_push_after_grace_uses_explicit_editorial_fallback(self):
         visible = {"status": "in_progress", "conclusion": None}
         with patch.object(publication, "chosen_validation", side_effect=lambda repo, workflow, sha:
             None if workflow == "deploy-pages.yml" else visible
@@ -302,6 +302,17 @@ class EditorialDecisionTests(unittest.TestCase):
             publication.dispatch_missing_validations("owner/repo", SHA, BASE)
             self.assertEqual(sleep.call_count, 6)
             dispatch.assert_called_once_with("owner/repo", "deploy-pages.yml", BASE, SHA)
+
+    def test_editorial_fallback_dispatch_carries_sha_and_never_authorizes_release(self):
+        with patch.object(publication.release, "api", return_value=SHA), patch.object(publication.subprocess, "run") as run:
+            for workflow in ("deploy-pages.yml", "terraform-validation.yml", "accessibility.yml"):
+                publication.dispatch_validation("owner/repo", workflow, BASE, SHA)
+                args = run.call_args.args[0]
+                self.assertIn(f"editorial_sha={SHA}", args)
+                if workflow == "deploy-pages.yml":
+                    self.assertIn("validation_only=true", args)
+                elif workflow == "terraform-validation.yml":
+                    self.assertIn("operation=validate", args)
 
     def test_blocked_release_and_ineligible_revision_do_not_dispatch(self):
         mocks = self.decision(blocked="Release pending")

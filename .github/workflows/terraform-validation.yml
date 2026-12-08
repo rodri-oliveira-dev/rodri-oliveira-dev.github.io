@@ -13,6 +13,11 @@ on:
       - main
   workflow_dispatch:
     inputs:
+      editorial_sha:
+        description: Exact main SHA for explicit proportional editorial CI; empty means full
+        type: string
+        required: false
+        default: ""
       operation:
         description: Operation to run on main
         required: true
@@ -58,8 +63,11 @@ jobs:
 
       - name: Prove proportional editorial scope
         id: scope
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: >-
+          (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+          (github.event_name == 'workflow_dispatch' && inputs.editorial_sha != '' && inputs.operation == 'validate')
         env:
+          EDITORIAL_SHA: ${{ inputs.editorial_sha }}
           GH_TOKEN: ${{ github.token }}
           EXPECTED_RUNNER: ${{ vars.RUNNER_OS || 'ubuntu-26.04' }}
         run: python3 -B .github/scripts/editorial-validation.py terraform

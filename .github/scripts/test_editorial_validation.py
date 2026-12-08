@@ -142,7 +142,7 @@ class PolicyTests(unittest.TestCase):
     def test_failed_stale_foreign_and_ambiguous_runs_do_not_reuse(self):
         for override in ({"conclusion": "failure"}, {"status": "in_progress"}, {"head_branch": "feature"},
                          {"head_repository": {"full_name": "fork/repo"}}, {"updated_at": (NOW-timedelta(days=8)).isoformat()},
-                         {"head_sha": HEAD}, {"event": "workflow_dispatch"}, {"run_attempt": 0}):
+                         {"head_sha": HEAD}, {"event": "pull_request"}, {"run_attempt": 0}):
             with self.subTest(override=override), patch.object(policy, "api", return_value={"workflow_runs": [prior("backend", **override)]}):
                 self.assertIsNone(policy.recent_baseline(REPO, "backend", HEAD, 100, NOW, "ubuntu-26.04"))
         for data in (jobs("backend", head_sha=HEAD), jobs("backend", conclusion="failure"), jobs("backend", steps=[]), jobs("backend", labels=["self-hosted"]),
@@ -161,6 +161,30 @@ class PolicyTests(unittest.TestCase):
         with patch.object(policy, "api", side_effect=[response, partial, jobs(gate)]):
             self.assertEqual(policy.recent_baseline(REPO, gate, HEAD, 100, NOW, "ubuntu-26.04")["sha"], BASE)
         with patch.object(policy, "api", side_effect=[{"workflow_runs": [prior(gate, 95, intermediate)]}, partial]):
+            self.assertIsNone(policy.recent_baseline(REPO, gate, HEAD, 100, NOW, "ubuntu-26.04"))
+
+    def test_explicit_editorial_dispatch_and_production_run_is_not_ci_evidence(self):
+        with patch.object(policy, "git", side_effect=[HEAD.encode(), b""]), patch.object(
+                policy, "api", return_value={"object": {"sha": HEAD}}), patch.object(
+                policy, "recent_baseline", return_value={"sha": BASE}), patch.object(
+                policy, "prove_scope", return_value={"input_hash": "same"}):
+            result = policy.plan("backend", ENV | {"GITHUB_EVENT_NAME": "workflow_dispatch", "EDITORIAL_SHA": HEAD}, NOW)
+            self.assertEqual(result["mode"], "reuse")
+        for override in ({"EDITORIAL_SHA": BASE}, {"GITHUB_REF": "refs/heads/feature"}):
+            with self.assertRaisesRegex(RuntimeError, "SHA/ref mismatch"):
+                policy.plan("backend", ENV | {"GITHUB_EVENT_NAME": "workflow_dispatch", "EDITORIAL_SHA": HEAD} | override, NOW)
+        gate = "backend"
+        release_sha = "c" * 40
+        release_run = prior(gate, 95, release_sha, event="workflow_dispatch")
+        release_jobs = jobs(gate, sha=release_sha, run_id=95, conclusion="skipped")
+        release_jobs["jobs"] += [{"name": name, "head_sha": release_sha, "conclusion": "success"}
+                                 for name in ("Validate release candidate", "Verify complete release")]
+        release_jobs["total_count"] = 3
+        full_run = prior(gate, event="workflow_dispatch")
+        with patch.object(policy, "api", side_effect=[{"workflow_runs": [release_run, full_run]}, release_jobs, jobs(gate)]):
+            self.assertEqual(policy.recent_baseline(REPO, gate, HEAD, 100, NOW, "ubuntu-26.04")["sha"], BASE)
+        release_jobs["jobs"][2]["conclusion"] = "failure"
+        with patch.object(policy, "api", side_effect=[{"workflow_runs": [release_run, full_run]}, release_jobs]):
             self.assertIsNone(policy.recent_baseline(REPO, gate, HEAD, 100, NOW, "ubuntu-26.04"))
 
     def test_pr_manual_and_retry_preserve_full(self):
