@@ -96,6 +96,7 @@ jobs:
       - name: Test manual release planning
         run: |
           python3 -m unittest discover -s .github/scripts -p 'test_site_release.py'
+          python3 -m unittest discover -s .github/scripts -p 'test_resume_pdf_cache.py'
           python3 -m unittest discover -s .github/scripts -p 'test_tag_retention.py'
           python3 -m unittest discover -s .github/scripts -p 'test_release_policy.py'
           python3 -m unittest discover -s .github/scripts -p 'test_site_only_smoke.py'

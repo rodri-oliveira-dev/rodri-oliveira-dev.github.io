@@ -30,7 +30,7 @@ Consultar `.github/AUTOMATION.md` e `.github/workflows/`. Os gates principais in
 - Rodar testes unitários dos scripts modificados e `git diff --check`.
 - Para mudanças no PWA, testar respostas de rede enquanto a escrita do cache está lenta, recursos sem `Content-Length`, prazo vencido de mensagens assíncronas, duas abas salvando/removendo conteúdo e recuperação de páginas em cache sem índice local. Uma resposta HTTP 200 não deve virar fallback por demora de `cache.put`; uma operação expirada não deve aparecer como sucesso tardio.
 - Avaliar nomes de checks que branch protection exige e conferir jobs no PR.
-- Confirmar comportamento de `deploy-pages.yml`: geração de PDF em PR, publicação somente por `workflow_dispatch` na `main`, após os gates do SHA. Preservar a equivalência de build, Pages, tags e releases com `deploy-site.yml`; este último é manual, compartilha a concorrência de produção, exige baseline de release completa e falha fechada para mudanças protegidas, sem credenciais Azure.
+- Confirmar comportamento de `deploy-pages.yml`: geração de PDF em PR, publicação somente por `workflow_dispatch` na `main`, após os gates do SHA. Preservar a equivalência de build, Pages, tags e releases com `deploy-site.yml`, incluindo a Composite Action de PDFs com cache exato restrito à main protegida e fallback integral; este último é manual, compartilha a concorrência de produção, exige baseline de release completa e falha fechada para mudanças protegidas, sem credenciais Azure.
 - Em `indexnow.yml`, manter notificações alinhadas às URLs realmente públicas; IndexNow não substitui sitemap nem SEO.
 
 Documentar na descrição do PR os gatilhos afetados, checks executados e eventuais restrições de teste local.

@@ -1,0 +1,152 @@
+name: Generate and validate localized resume PDFs
+description: Restore an exact validated PDF set or generate all three resumes
+runs:
+  using: composite
+  steps:
+    - name: Start PDF timing
+      id: start
+      shell: bash
+      run: echo "time=$(date +%s)" >> "$GITHUB_OUTPUT"
+
+    - name: Set up Node.js
+      uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      with:
+        node-version: 24
+        package-manager-cache: false
+
+    - name: Prepare PDF validation tools
+      shell: bash
+      run: |
+        if ! command -v pdftotext >/dev/null || ! command -v pdfinfo >/dev/null; then
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends poppler-utils
+        fi
+
+    - name: Compute PDF input fingerprint
+      id: plan
+      shell: bash
+      run: python3 .github/scripts/resume-pdf-cache.py plan
+
+    - name: Start restoration timing
+      id: restore_start
+      shell: bash
+      run: echo "time=$(date +%s)" >> "$GITHUB_OUTPUT"
+
+    - name: Restore exact PDF cache
+      id: cache
+      if: steps.plan.outputs.eligible == 'true'
+      continue-on-error: true
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ runner.temp }}/resume-pdf-cache
+        key: ${{ steps.plan.outputs.key }}
+
+    - name: Verify restored PDFs and semantic content
+      id: restored
+      shell: bash
+      env:
+        CACHE_HIT: ${{ steps.cache.outputs.cache-hit }}
+        CACHE_OUTCOME: ${{ steps.cache.outcome }}
+        FINGERPRINT: ${{ steps.plan.outputs.fingerprint }}
+      run: python3 .github/scripts/resume-pdf-cache.py restore
+
+    - name: Record restoration and validation time
+      id: restore_end
+      shell: bash
+      run: echo "time=$(date +%s)" >> "$GITHUB_OUTPUT"
+
+    - name: Install pinned Playwright and Chromium
+      if: steps.restored.outputs.valid != 'true'
+      shell: bash
+      run: |
+        npm install --no-save --no-package-lock --ignore-scripts playwright@1.65.0
+        npx --no-install playwright install --with-deps chromium
+
+    - name: Record browser preparation time
+      id: browser_ready
+      shell: bash
+      run: echo "time=$(date +%s)" >> "$GITHUB_OUTPUT"
+
+    - name: Generate complete PDF set
+      if: steps.restored.outputs.valid != 'true'
+      shell: bash
+      run: node .github/scripts/generate-resume-pdf.mjs
+
+    - name: Record generation time
+      id: generated
+      shell: bash
+      run: echo "time=$(date +%s)" >> "$GITHUB_OUTPUT"
+
+    - name: Validate generated PDF content
+      if: steps.restored.outputs.valid != 'true'
+      shell: bash
+      run: python3 .github/scripts/test_resume_pdf_order.py
+
+    - name: Stage only validated PDFs
+      id: staged
+      if: steps.restored.outputs.valid != 'true'
+      shell: bash
+      env:
+        CACHE_ELIGIBLE: ${{ steps.plan.outputs.eligible }}
+        FINGERPRINT: ${{ steps.plan.outputs.fingerprint }}
+      run: python3 .github/scripts/resume-pdf-cache.py stage
+
+    - name: Record final validation time
+      id: validated
+      shell: bash
+      run: echo "time=$(date +%s)" >> "$GITHUB_OUTPUT"
+
+    - name: Save trusted exact-key PDF cache
+      id: saved
+      if: steps.plan.outputs.eligible == 'true' && steps.staged.outputs.save == 'true' && steps.cache.outputs.cache-hit != 'true'
+      continue-on-error: true
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ runner.temp }}/resume-pdf-cache
+        key: ${{ steps.plan.outputs.key }}
+
+    - name: Summarize PDF cache and timings
+      if: always()
+      shell: bash
+      env:
+        FINGERPRINT: ${{ steps.plan.outputs.fingerprint }}
+        ELIGIBLE: ${{ steps.plan.outputs.eligible }}
+        EXACT: ${{ steps.cache.outputs.cache-hit }}
+        CACHE_OUTCOME: ${{ steps.cache.outcome }}
+        VALID: ${{ steps.restored.outputs.valid }}
+        SAVE_OUTCOME: ${{ steps.saved.outcome }}
+        VALIDATION_SECONDS: ${{ steps.restored.outputs.validation_seconds }}
+        START: ${{ steps.start.outputs.time }}
+        RESTORE_START: ${{ steps.restore_start.outputs.time }}
+        RESTORE_END: ${{ steps.restore_end.outputs.time }}
+        BROWSER_READY: ${{ steps.browser_ready.outputs.time }}
+        GENERATED: ${{ steps.generated.outputs.time }}
+        VALIDATED: ${{ steps.validated.outputs.time }}
+      run: |
+        set -euo pipefail
+        duration() {
+          if [[ "$1" =~ ^[0-9]+$ && "$2" =~ ^[0-9]+$ ]]; then
+            echo "$(($2 - $1)) s"
+          else
+            echo "n/a"
+          fi
+        }
+        result=miss
+        if [[ "$VALID" == true ]]; then result=hit
+        elif [[ "$ELIGIBLE" != true ]]; then result=bypass
+        elif [[ "$EXACT" == true || "$CACHE_OUTCOME" != success ]]; then result=fallback
+        fi
+        {
+          echo "## Resume PDFs"
+          echo "- Cache: $result; save step: ${SAVE_OUTCOME:-not-run}"
+          echo "- Fingerprint: ${FINGERPRINT:0:12}"
+          echo "- Tools and fingerprint: $(duration "$START" "$RESTORE_START")"
+          echo "- Restore and validation: $(duration "$RESTORE_START" "$RESTORE_END") (validation: ${VALIDATION_SECONDS:-n/a} s)"
+          echo "- Browser preparation: $(duration "$RESTORE_END" "$BROWSER_READY")"
+          echo "- Generation: $(duration "$BROWSER_READY" "$GENERATED")"
+          echo "- Final validation and staging: $(duration "$GENERATED" "$VALIDATED")"
+          for pdf in curriculo/rodrigo-de-oliveira.pdf en/resume/rodrigo-de-oliveira.pdf es/curriculo/rodrigo-de-oliveira.pdf; do
+            if [[ -f "$pdf" && ! -L "$pdf" ]]; then echo "- $pdf: $(wc -c < "$pdf") bytes"; fi
+          done
+          if [[ -n "$VALIDATED" ]]; then echo "- Result: complete PDF set validated"; else echo "- Result: incomplete or failed"; fi
+        } >> "$GITHUB_STEP_SUMMARY"
