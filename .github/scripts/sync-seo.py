@@ -17,6 +17,15 @@ from editorial_catalog import article_language
 from site_domain import load_domain_config
 
 ROOT = Path(__file__).resolve().parents[2]
+
+
+def write_utf8_lf_if_changed(path: Path, content: str) -> None:
+    """Keep generated files stable across platforms and unchanged runs."""
+    data = content.replace("\r\n", "\n").replace("\r", "\n").encode("utf-8")
+    if not path.is_file() or path.read_bytes() != data:
+        path.write_bytes(data)
+
+
 DATA_PATH = ROOT / "assets/data/newsletter-articles.json"
 DEVTO_DATA_PATH = ROOT / "assets/data/devto-articles.json"
 HASHNODE_DATA_PATH = ROOT / "assets/data/hashnode-articles.json"
@@ -570,7 +579,7 @@ def synchronize_html(
         available_languages,
         hashnode_articles,
     )
-    path.write_text(html, encoding="utf-8")
+    write_utf8_lf_if_changed(path, html)
 
 
 
@@ -703,7 +712,7 @@ def synchronize_service_page(language: str, path: Path) -> None:
         html = before + block + after
     else:
         html = html.replace("</head>", block + "\n</head>", 1)
-    path.write_text(html, encoding="utf-8")
+    write_utf8_lf_if_changed(path, html)
 
 
 def service_sitemap_blocks(
@@ -926,7 +935,7 @@ def synchronize_case_study_hreflang(
     }
     for path in paths.values():
         html = path.read_text(encoding="utf-8")
-        path.write_text(synchronize_hreflang(html, urls), encoding="utf-8")
+        write_utf8_lf_if_changed(path, synchronize_hreflang(html, urls))
 
 
 def normalize_case_study_structured_data(payload: dict) -> dict:
@@ -971,9 +980,8 @@ def synchronize_case_study_structured_data(path: Path) -> None:
     payload = normalize_case_study_structured_data(json.loads(match.group("payload")))
     json_text = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c")
     replacement = f'{match.group("open")}{json_text}{match.group("close")}'
-    path.write_text(
-        f"{html[:match.start()]}{replacement}{html[match.end():]}",
-        encoding="utf-8",
+    write_utf8_lf_if_changed(
+        path, f"{html[:match.start()]}{replacement}{html[match.end():]}"
     )
 
 
@@ -1087,7 +1095,7 @@ def write_sitemap(
 {case_blocks}{notifications_block}{privacy_block}
 </urlset>
 '''
-    SITEMAP_PATH.write_text(sitemap, encoding="utf-8")
+    write_utf8_lf_if_changed(SITEMAP_PATH, sitemap)
 
 
 def validate_json_ld(path: Path) -> None:
