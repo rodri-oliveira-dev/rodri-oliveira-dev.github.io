@@ -17,6 +17,8 @@ from urllib.parse import unquote, urlsplit
 
 SCHEMA = "resume-pdfs-v1"
 PLAYWRIGHT = "1.65.0"
+CHROMIUM = "158.0.8127.18"
+CHROMIUM_REVISION = "1254"
 HTML = ("curriculo/index.html", "en/resume/index.html", "es/curriculo/index.html")
 PDFS = {language + ".pdf": str(Path(page).with_name("rodrigo-de-oliveira.pdf"))
         for language, page in zip(("pt-BR", "en", "es-419"), HTML)}
@@ -248,7 +250,7 @@ def environment():
             "os": digest(Path("/etc/os-release").read_bytes()),
             "node": command("node", "--version"), "npm": command("npm", "--version"),
             "python": platform.python_version(), "playwright": PLAYWRIGHT,
-            "chromium": "bundled revision of pinned playwright-core " + PLAYWRIGHT,
+            "chromium": CHROMIUM, "chromium_revision": CHROMIUM_REVISION,
             "pdftotext": command("pdftotext", "-v"), "pdfinfo": command("pdfinfo", "-v"),
             "fonts": digest(canonical(fonts)), "packages": digest(canonical(packages)),
             "locale": os.environ.get("LANG", ""), "timezone": os.environ.get("TZ", "")}
@@ -270,7 +272,7 @@ def cache_dir():
 
 
 def clear_cache(directory):
-    if directory.is_symlink() or directory.is_file():
+    if directory.is_symlink() or (directory.exists() and not directory.is_dir()):
         directory.unlink()
     elif directory.exists():
         shutil.rmtree(directory)
@@ -299,8 +301,7 @@ def inspect_cache(directory, expected):
     manifest = json.loads(manifest_path.read_bytes())
     if (not isinstance(manifest, dict) or set(manifest) != {"schema", "fingerprint", "playwright", "chromium", "pdfs"}
             or manifest["schema"] != SCHEMA or manifest["fingerprint"] != expected
-            or manifest["playwright"] != PLAYWRIGHT or not isinstance(manifest["chromium"], str)
-            or not re.fullmatch(r"\d+\.\d+\.\d+\.\d+", manifest["chromium"])):
+            or manifest["playwright"] != PLAYWRIGHT or manifest["chromium"] != CHROMIUM):
         raise ValueError("Cache identity mismatch")
     payload = {name: pdf_bytes(directory / name) for name in PDFS}
     if manifest["pdfs"] != {name: digest(data) for name, data in payload.items()}:
@@ -353,12 +354,12 @@ def stage(root, directory, expected, chromium):
 
 def plan(root):
     clear_outputs(root)
-    clear_cache(cache_dir())
     trusted = (os.environ.get("GITHUB_REF") == "refs/heads/main"
                and os.environ.get("GITHUB_REF_PROTECTED") == "true"
                and os.environ.get("GITHUB_EVENT_NAME") in {"push", "workflow_dispatch"}
                and command("git", "rev-parse", "HEAD") == os.environ.get("GITHUB_SHA"))
     try:
+        clear_cache(cache_dir())
         value = fingerprint(root, environment())
     except (Uncertain, OSError, ValueError, subprocess.SubprocessError):
         outputs(eligible="false", fingerprint="", key="")
@@ -380,7 +381,10 @@ def try_restore(root):
             print("::warning::PDF cache rejected; regenerating complete set")
     if not valid:
         clear_outputs(root)
-        clear_cache(cache_dir())
+        try:
+            clear_cache(cache_dir())
+        except OSError:
+            print("::warning::PDF cache directory unavailable; generating without reuse")
     outputs(valid=str(valid).lower(), validation_seconds=f"{time.monotonic()-start:.3f}")
 
 
@@ -396,10 +400,11 @@ def stage_generated(root):
         if fingerprint(root, environment()) != expected:
             raise Uncertain("Environment changed during browser installation")
         metadata = json.loads((Path(os.environ["RUNNER_TEMP"]) / "resume-browser.json").read_bytes())
-        if metadata["playwright"] != PLAYWRIGHT:
-            raise Uncertain("Playwright version changed")
+        if (metadata["playwright"] != PLAYWRIGHT or metadata["chromium"] != CHROMIUM
+                or metadata["revision"] != CHROMIUM_REVISION):
+            raise Uncertain("Browser toolchain version changed")
         stage(root, cache_dir(), expected, metadata["chromium"])
-    except (ValueError, OSError, KeyError, subprocess.SubprocessError):
+    except (ValueError, OSError, KeyError, TypeError, subprocess.SubprocessError):
         print("::warning::PDF cache not saved; generation remains valid")
         outputs(save="false")
         return

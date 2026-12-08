@@ -39,7 +39,7 @@ class PdfCacheTests(unittest.TestCase):
     def populate(self):
         for i, path in enumerate(cache.PDFS.values()):
             self.write(path, b"%PDF-" + bytes([65+i]) * 12_000)
-        cache.stage(self.root, self.directory, self.fingerprint(), "123.0.1.2")
+        cache.stage(self.root, self.directory, self.fingerprint(), cache.CHROMIUM)
 
     def test_unrelated_editorial_change_stable(self):
         first = self.fingerprint()
@@ -104,7 +104,7 @@ class PdfCacheTests(unittest.TestCase):
         self.assertEqual(len([p for p in cache.PDFS.values() if (self.root / p).exists()]), 3)
 
     def test_invalid_cache_variants(self):
-        for variant in ("missing", "extra", "tampered", "wrong-key", "symlink", "short"):
+        for variant in ("missing", "extra", "tampered", "wrong-key", "symlink", "short", "wrong-browser"):
             with self.subTest(variant=variant):
                 self.populate()
                 first = self.directory / "en.pdf"
@@ -117,6 +117,11 @@ class PdfCacheTests(unittest.TestCase):
                     first.write_bytes(b"%PDF-" + b"x" * 12_000)
                 elif variant == "wrong-key":
                     expected = "0" * 64
+                elif variant == "wrong-browser":
+                    path = self.directory / "manifest.json"
+                    manifest = json.loads(path.read_bytes())
+                    manifest["chromium"] = "123.0.1.2"
+                    path.write_text(json.dumps(manifest))
                 elif variant == "symlink":
                     first.unlink()
                     first.symlink_to(self.root / cache.PDFS["en.pdf"])

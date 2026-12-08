@@ -17,9 +17,15 @@ try {
   if (process.env.RUNNER_TEMP) {
     const version = require('playwright/package.json').version;
     const core = require('playwright-core/package.json').version;
-    if (version !== '1.65.0' || core !== version) throw new Error('Unexpected Playwright version');
+    const browserManifest = JSON.parse(await readFile(
+      resolve(dirname(require.resolve('playwright-core/package.json')), 'browsers.json'), 'utf8'));
+    const bundled = browserManifest.browsers.find(item => item.name === 'chromium-headless-shell');
+    if (version !== '1.65.0' || core !== version || bundled?.revision !== '1254'
+        || bundled?.browserVersion !== '158.0.8127.18' || browser.version() !== bundled.browserVersion) {
+      throw new Error('Unexpected Playwright/Chromium toolchain');
+    }
     await writeFile(resolve(process.env.RUNNER_TEMP, 'resume-browser.json'),
-      JSON.stringify({ playwright: version, chromium: browser.version() }));
+      JSON.stringify({ playwright: version, chromium: browser.version(), revision: bundled.revision }));
   }
   for (const resume of resumes) {
     const htmlPath = resolve(resume.html);
