@@ -22,6 +22,8 @@ That curiosity is one reason I still enjoy working in software engineering.
 
 My background, projects, and writing are on my [portfolio website](https://rodrioliveira.com/en/). You can also read my [resume](https://rodrioliveira.com/en/resume/) or explore my [open-source libraries and tools](https://github.com/rodri-oliveira-dev).
 
+The case study [The architecture behind this portfolio](https://rodrioliveira.com/en/case-studies/portfolio/) brings together the decisions, diagrams, and limits of the site.
+
 The site is available in [Portuguese](https://rodrioliveira.com/), [English](https://rodrioliveira.com/en/), and [Spanish](https://rodrioliveira.com/es/).
 
 [![WCAG 2.2 AA Target](https://img.shields.io/badge/WCAG%202.2-AA%20Target-blue)](docs/accessibility-audit.md)

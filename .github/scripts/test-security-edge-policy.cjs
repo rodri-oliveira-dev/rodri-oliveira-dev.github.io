@@ -132,7 +132,7 @@ test("every published HTML class has a CSP candidate without weakening its meta 
   const expected = siteHtmlFiles().filter((file) => file !== "google03f812d1021f07e7.html")
     .map((file) => file.endsWith("index.html") ? `/${file.slice(0, -"index.html".length)}` : `/${file}`);
   assert.deepEqual([...routes].sort(), expected.sort());
-  assert.equal(routes.size, 39);
+  assert.equal(routes.size, 42);
   for (const file of HTML_ROOTS) assert.ok(expected.includes(`/${file.replace(/index\.html$/, "")}`));
 });
 

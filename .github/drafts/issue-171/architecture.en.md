@@ -1,6 +1,6 @@
 # The architecture behind this portfolio
 
-**Case study · software architecture · editorial review: 2026-12-07 · estimated reading time: 8 min (1,590 visible words at 200 words/min in the local HTML preview)**
+**Case study · software architecture · editorial review: 2026-12-08 · published estimated reading time: 9 min at 200 words/min**
 
 I built this portfolio to present my work, the projects I can share, and the way I approach software engineering. At first, the site needed to make content in Portuguese, English and Spanish easy to find and read. Static pages met that need. Later, offline reading, updates to installed copies, optional notifications and structured information for agents raised new questions. Each addition came with its own maintenance cost and limits. The architecture is a record of those choices, rather than a design that was complete from day one.
 
@@ -46,7 +46,7 @@ Managed, serverless components avoid keeping a server running for a peripheral f
 
 Moving to `rodrioliveira.com` separated the canonical address from the hosting domain. Cloudflare now participates in DNS, DNSSEC, TLS and edge policies, while Pages still serves the static files. HTML CSP, Trusted Types where applicable, API-specific CORS, response headers and data-access restrictions protect different boundaries. No one control replaces the others. Versioned policy expresses intent; HTTP observations and browser testing show what is actually deployed.
 
-The distinction matters today. [Issue #202](https://github.com/rodri-oliveira-dev/rodri-oliveira-dev.github.io/issues/202) closed for the domain cutover, transferring remaining hardening work to [#311](https://github.com/rodri-oliveira-dev/rodri-oliveira-dev.github.io/issues/311). As of 7 December 2026, the record showed CSP classes prepared in Report-Only and some HTTP checks, but not full enforcement or functional sign-off. [Issue #269](https://github.com/rodri-oliveira-dev/rodri-oliveira-dev.github.io/issues/269) still required strict DAST and further triage, including the isolated backend harness. OWASP ZAP findings invite investigation: an alert alone is not a confirmed vulnerability, and a clean scan would not certify universal security. Data minimization, Dependabot, dependency analysis and human review remain part of the work, with residual risk.
+The distinction matters today. [Issue #202](https://github.com/rodri-oliveira-dev/rodri-oliveira-dev.github.io/issues/202) closed for the domain cutover, transferring remaining hardening work to [#311](https://github.com/rodri-oliveira-dev/rodri-oliveira-dev.github.io/issues/311). As of 7 December 2026, five CSP classes had been prepared in Report-Only and partial HTTP checks were recorded; general enforcement and functional sign-off remained open. [Issue #269](https://github.com/rodri-oliveira-dev/rodri-oliveira-dev.github.io/issues/269) still required strict DAST and further triage, including the isolated backend harness. In the documented frontend scan of 7 December at 22:13 BRT, there were 0 High, 5 Medium, 0 Low and 20 Informational alerts. These are occurrences to investigate, not confirmed vulnerabilities; a clean scan would not certify universal security. Data minimization, Dependabot, dependency analysis and human review remain part of the work, with residual risk.
 
 ## Delivery and architectural memory
 

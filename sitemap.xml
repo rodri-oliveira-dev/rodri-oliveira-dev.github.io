@@ -7,7 +7,7 @@
     <xhtml:link rel="alternate" hreflang="en" href="https://rodrioliveira.com/en/"/>
     <xhtml:link rel="alternate" hreflang="es" href="https://rodrioliveira.com/es/"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="https://rodrioliveira.com/"/>
-    <lastmod>2026-12-07</lastmod>
+    <lastmod>2026-12-08</lastmod>
   </url>
   <url>
     <loc>https://rodrioliveira.com/en/</loc>
@@ -15,7 +15,7 @@
     <xhtml:link rel="alternate" hreflang="en" href="https://rodrioliveira.com/en/"/>
     <xhtml:link rel="alternate" hreflang="es" href="https://rodrioliveira.com/es/"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="https://rodrioliveira.com/"/>
-    <lastmod>2026-12-07</lastmod>
+    <lastmod>2026-12-08</lastmod>
   </url>
   <url>
     <loc>https://rodrioliveira.com/es/</loc>
@@ -23,7 +23,7 @@
     <xhtml:link rel="alternate" hreflang="en" href="https://rodrioliveira.com/en/"/>
     <xhtml:link rel="alternate" hreflang="es" href="https://rodrioliveira.com/es/"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="https://rodrioliveira.com/"/>
-    <lastmod>2026-12-07</lastmod>
+    <lastmod>2026-12-08</lastmod>
   </url>
   <url>
     <loc>https://rodrioliveira.com/curriculo/</loc>
@@ -192,6 +192,30 @@
     <xhtml:link rel="alternate" hreflang="es" href="https://rodrioliveira.com/es/case-studies/engenharia-dotnet/"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="https://rodrioliveira.com/case-studies/engenharia-dotnet/"/>
     <lastmod>2026-12-07</lastmod>
+  </url>
+  <url>
+    <loc>https://rodrioliveira.com/case-studies/portfolio/</loc>
+    <xhtml:link rel="alternate" hreflang="pt-BR" href="https://rodrioliveira.com/case-studies/portfolio/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://rodrioliveira.com/en/case-studies/portfolio/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://rodrioliveira.com/es/case-studies/portfolio/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://rodrioliveira.com/case-studies/portfolio/"/>
+    <lastmod>2026-12-08</lastmod>
+  </url>
+  <url>
+    <loc>https://rodrioliveira.com/en/case-studies/portfolio/</loc>
+    <xhtml:link rel="alternate" hreflang="pt-BR" href="https://rodrioliveira.com/case-studies/portfolio/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://rodrioliveira.com/en/case-studies/portfolio/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://rodrioliveira.com/es/case-studies/portfolio/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://rodrioliveira.com/case-studies/portfolio/"/>
+    <lastmod>2026-12-08</lastmod>
+  </url>
+  <url>
+    <loc>https://rodrioliveira.com/es/case-studies/portfolio/</loc>
+    <xhtml:link rel="alternate" hreflang="pt-BR" href="https://rodrioliveira.com/case-studies/portfolio/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://rodrioliveira.com/en/case-studies/portfolio/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://rodrioliveira.com/es/case-studies/portfolio/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://rodrioliveira.com/case-studies/portfolio/"/>
+    <lastmod>2026-12-08</lastmod>
   </url>
   <url>
     <loc>https://rodrioliveira.com/case-studies/reliable-webhooks/</loc>

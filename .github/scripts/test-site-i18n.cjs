@@ -116,6 +116,8 @@ const validatePage = (variant, relative, slug = "") => {
   else assert.ok(twitterImage, `${relative} twitter:image`);
   const socialImage = twitterImage || meta(html, "property", "og:image");
   assert.equal(socialImage, meta(html, "property", "og:image"), `${relative} shared social image`);
+  assert.ok(fs.existsSync(path.join(ROOT, new URL(socialImage).pathname.slice(1))),
+    `${relative} social image exists in the Pages artifact`);
 
   const switcher = html.match(/<div class="language-switcher"[^>]*aria-label="([^"]+)"[^>]*>([\s\S]*?)<\/div>/);
   assert.ok(switcher, `${relative} language switcher`);
@@ -195,7 +197,7 @@ for (const language of variants.map((variant) => variant.key)) {
 }
 
 const slugSets = variants.map(slugsFor);
-assert.equal(slugSets[0].length, 6, "Exactly six PT-BR case studies are expected");
+assert.equal(slugSets[0].length, 7, "Exactly seven PT-BR case studies are expected");
 for (const [index, slugs] of slugSets.entries()) {
   assert.deepEqual(slugs, slugSets[0], `${variants[index].key} case-study coverage`);
 }
@@ -206,14 +208,27 @@ for (const variant of variants) {
   const home = read(homePath(variant));
   const featuredSlugs = [...home.matchAll(/href="\/(?:en\/|es\/)?case-studies\/([a-z0-9-]+)\/"/g)]
     .map((match) => match[1]);
-  assert.equal(featuredSlugs.length, 6, `${variant.key} features six project cards`);
+  assert.equal(featuredSlugs.length, 7, `${variant.key} features seven project cards`);
   assert.deepEqual([...featuredSlugs].sort(), [...slugSets[0]].sort(), `${variant.key} features each published case study once`);
   assert.ok(featuredSlugs.includes("engenharia-dotnet"), `${variant.key} features Engenharia .NET`);
+  assert.ok(featuredSlugs.includes("portfolio"), `${variant.key} features the portfolio architecture`);
   for (const slug of featuredSlugs) {
     assert.ok(slugSets[0].includes(slug), `${variant.key} links to a published case study: ${slug}`);
     assert.ok(home.includes(`href="${localHref(variant, slug)}"`), `${variant.key} homepage link to ${slug}`);
   }
 }
+
+for (const variant of variants) {
+  const page = read(path.join(variant.root, "case-studies", "portfolio", "index.html"));
+  assert.equal((page.match(/<section class="section (?:case-study-section|architecture-section)" id="section-[1-7]">/g) || []).length, 7,
+    `${variant.key} architecture story has seven sections`);
+  assert.equal((page.match(/<figure class="case-study-figure"><img src="\/assets\/case-studies\/portfolio\/(?:context|containers)-[^"]+\.svg"/g) || []).length, 2,
+    `${variant.key} provides both local C4 diagrams for offline saving`);
+  assert.match(page, /href="mailto:\?subject=[^\"]+&amp;body=[^\"]+"/, `${variant.key} share action`);
+  assert.ok(!page.includes(" — "), `${variant.key} editorial narrative does not use em dashes`);
+}
+const shell = read("sw.js");
+assert.ok(!shell.includes("/assets/case-studies/portfolio/"), "Portfolio diagrams stay outside the app shell");
 
 const serviceRoutes = [
   { route: "/servicos/", label: "Serviços", file: "servicos/index.html" },

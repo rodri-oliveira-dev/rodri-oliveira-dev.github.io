@@ -22,6 +22,8 @@ Não vejo arquitetura como uma coleção de respostas prontas. Prefiro fazer per
 
 Minha trajetória, meus projetos e publicações estão no [portfólio](https://rodrioliveira.com/). Também é possível consultar meu [currículo](https://rodrioliveira.com/curriculo/) e explorar minhas [bibliotecas e ferramentas públicas](https://github.com/rodri-oliveira-dev).
 
+O estudo de caso [A arquitetura por trás deste portfólio](https://rodrioliveira.com/case-studies/portfolio/) reúne as decisões, os diagramas e os limites da solução.
+
 O site está disponível em [português](https://rodrioliveira.com/), [inglês](https://rodrioliveira.com/en/) e [espanhol](https://rodrioliveira.com/es/).
 
 [![WCAG 2.2 AA: objetivo de conformidade](https://img.shields.io/badge/WCAG%202.2-AA%20Target-blue)](docs/accessibility-audit.md)

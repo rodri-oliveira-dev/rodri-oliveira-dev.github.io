@@ -22,6 +22,8 @@ Esa curiosidad es una de las razones por las que todavía disfruto la ingenierí
 
 Mi trayectoria, mis proyectos y publicaciones están en mi [portafolio](https://rodrioliveira.com/es/). También puedes consultar mi [currículum](https://rodrioliveira.com/es/curriculo/) o explorar mis [bibliotecas y herramientas de código abierto](https://github.com/rodri-oliveira-dev).
 
+El estudio de caso [La arquitectura detrás de este portafolio](https://rodrioliveira.com/es/case-studies/portfolio/) reúne las decisiones, los diagramas y los límites de la solución.
+
 El sitio está disponible en [portugués](https://rodrioliveira.com/), [inglés](https://rodrioliveira.com/en/) y [español](https://rodrioliveira.com/es/).
 
 [![WCAG 2.2 AA: objetivo de conformidad](https://img.shields.io/badge/WCAG%202.2-AA%20Target-blue)](docs/accessibility-audit.md)
