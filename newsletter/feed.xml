@@ -7,6 +7,13 @@
     <atom:link href="https://rodrioliveira.com/newsletter/feed.xml" rel="self" type="application/rss+xml" />
     <language>pt-BR</language>
     <item>
+      <title>Algumas decisões por trás do Agentic Engineering Skills</title>
+      <link>https://www.linkedin.com/pulse/algumas-decis%C3%B5es-por-tr%C3%A1s-do-agentic-engineering-rodrigo-de-oliveira-djogf/</link>
+      <guid isPermaLink="true">https://www.linkedin.com/pulse/algumas-decis%C3%B5es-por-tr%C3%A1s-do-agentic-engineering-rodrigo-de-oliveira-djogf/</guid>
+      <pubDate>Mon, 07 Dec 2026 00:00:00 GMT</pubDate>
+      <description>Conheça as decisões por trás do Agentic Engineering Skills: 10 skills open source para revisão de código, testes, debugging e arquitetura com agentes de IA.</description>
+    </item>
+    <item>
       <title>Entity Framework Core 11 e Complex Types</title>
       <link>https://www.linkedin.com/pulse/entity-framework-core-11-e-complex-types-rodrigo-de-oliveira-bs7bf/</link>
       <guid isPermaLink="true">https://www.linkedin.com/pulse/entity-framework-core-11-e-complex-types-rodrigo-de-oliveira-bs7bf/</guid>
@@ -18,7 +25,7 @@
       <link>https://www.linkedin.com/pulse/valida%C3%A7%C3%A3o-em-aplica%C3%A7%C3%B5es-ddd-protegendo-regras-do-rodrigo-de-oliveira-5shlf/</link>
       <guid isPermaLink="true">https://www.linkedin.com/pulse/valida%C3%A7%C3%A3o-em-aplica%C3%A7%C3%B5es-ddd-protegendo-regras-do-rodrigo-de-oliveira-5shlf/</guid>
       <pubDate>Mon, 23 Nov 2026 00:00:00 GMT</pubDate>
-      <description>Validação em aplicações DDD: protegendo as regras do domínio Entenda como distribuir responsabilidades de validação, preservar invariantes e construir modelos de domínio consistentes sem transformar sua aplicação em uma coleção de verificações espalhadas pelo código. Este artigo faz parte da nossa…</description>
+      <description>Entenda como distribuir responsabilidades de validação, preservar invariantes e construir modelos de domínio consistentes sem transformar sua aplicação em uma coleção de verificações espalhadas pelo código. Este artigo faz parte da nossa…</description>
     </item>
     <item>
       <title>O que realmente importa quando o MCP deixa de ser uma demonstração e passa a fazer parte da arquitetura de um sistema.</title>

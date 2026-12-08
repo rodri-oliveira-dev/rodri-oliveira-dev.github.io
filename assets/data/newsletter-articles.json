@@ -1,5 +1,20 @@
 [
   {
+    "url": "https://www.linkedin.com/pulse/algumas-decis%C3%B5es-por-tr%C3%A1s-do-agentic-engineering-rodrigo-de-oliveira-djogf/",
+    "addedAt": "2026-12-08T18:41:06+00:00",
+    "finalUrl": "https://www.linkedin.com/pulse/algumas-decis%C3%B5es-por-tr%C3%A1s-do-agentic-engineering-rodrigo-de-oliveira-djogf/",
+    "title": "Algumas decisões por trás do Agentic Engineering Skills",
+    "description": "Conheça as decisões por trás do Agentic Engineering Skills: 10 skills open source para revisão de código, testes, debugging e arquitetura com agentes de IA.",
+    "publishedAt": "2026-12-07",
+    "language": "pt-BR",
+    "metadataSource": {
+      "title": "og:title",
+      "description": "og:description",
+      "publishedAt": "JSON-LD datePublished",
+      "language": "workflow input"
+    }
+  },
+  {
     "url": "https://www.linkedin.com/pulse/entity-framework-core-11-e-complex-types-rodrigo-de-oliveira-bs7bf/",
     "finalUrl": "https://www.linkedin.com/pulse/entity-framework-core-11-e-complex-types-rodrigo-de-oliveira-bs7bf/",
     "title": "Entity Framework Core 11 e Complex Types",
