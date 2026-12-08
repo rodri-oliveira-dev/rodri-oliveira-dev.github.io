@@ -62,9 +62,8 @@ Para manutenção, edite as três traduções no mesmo PR e execute `python3 .gi
 | External link health | [`external-link-health.yml`](workflows/external-link-health.yml) | Semanal, manual e quando o próprio workflow muda em PR | Detectar link rot com uma verificação externa mais tolerante |
 | Import newsletter article | [`import-newsletter-article.yml`](workflows/import-newsletter-article.yml) | Manual | Importar metadados e atualizar catálogo, homepage, RSS, JSON-LD e sitemap via Pull Request |
 | Sync newsletter articles | [`sync-newsletter-articles.yml`](workflows/sync-newsletter-articles.yml) | Manual, somente fallback | Reconciliar manualmente os artefatos da newsletter caso necessário |
-| Sync DEV Community articles | [`sync-devto-articles.yml`](workflows/sync-devto-articles.yml) | Diário e manual | Sincronizar os artigos em inglês a partir do DEV Community |
-| Sync Hashnode articles | [`sync-hashnode-articles.yml`](workflows/sync-hashnode-articles.yml) | Diário e manual | Sincronizar os artigos em espanhol a partir do Hashnode |
-| Editorial PR gates and merge | [`editorial-pr.yml`](workflows/editorial-pr.yml) | Chamado pelas quatro automações editoriais | Exigir checks do SHA, merge ou auto-merge conforme branch protection |
+| Sync RSS articles | [`sync-rss-articles.yml`](workflows/sync-rss-articles.yml) | Diário 10:45 UTC, manual e push main relevante | Consultar DEV Community e Hashnode no mesmo lote |
+| Editorial PR gates and merge | [`editorial-pr.yml`](workflows/editorial-pr.yml) | Chamado pelas três automações editoriais | Exigir checks do SHA, merge ou auto-merge conforme branch protection |
 | Reconcile editorial publication | [`editorial-publication.yml`](workflows/editorial-publication.yml) | Despacho editorial, PR mesclado, horário e manual | Solicitar Site Only patch somente após merge, gates e elegibilidade comprovados |
 | Notify IndexNow | [`indexnow.yml`](workflows/indexnow.yml) | Chamado por Release and Deploy após sucesso | Notificar mecanismos compatíveis com IndexNow sobre URLs publicadas |
 | Reconcile Web Push notifications | [`reconcile-web-push.yml`](workflows/reconcile-web-push.yml) | Manual; dry-run padrão | Recuperar campanhas da última publicação efetiva sem repetir Terraform, backend ou Pages |
@@ -260,28 +259,15 @@ Cada execução usa uma branch derivada do `run-id`, evitando que uma nova impor
 
 O workflow não faz push direto para a `main`. Como ele já atualiza catálogo, homepage, RSS, JSON-LD e sitemap no mesmo ciclo da importação, o agendamento diário do `Sync newsletter articles` foi desativado por redundância.
 
-As automações preservam os idiomas de publicação: newsletter/LinkedIn renderiza PT-BR em `index.html`, DEV Community renderiza EN em `en/index.html` e Hashnode renderiza ES-419 em `es/index.html`. Cada fluxo valida que os catálogos e feeds dos outros idiomas não foram alterados; somente metadados SEO compartilhados e determinísticos podem ser atualizados. Não há tradução automática nem equivalência entre artigos externos. Como as três homepages integram o app shell, os quatro fluxos recalculam `sw.js` depois do SEO e incluem sua revisão gerada no PR. O rebase editorial restaura o worker da `main` antes desse cálculo. O Site Only admite essa revisão apenas quando o código do worker permanece idêntico ao da última release completa e os hashes validam; mudança de lógica continua bloqueada.
+As automações preservam os idiomas de publicação: newsletter/LinkedIn renderiza PT-BR em `index.html`, DEV Community renderiza EN em `en/index.html` e Hashnode renderiza ES-419 em `es/index.html`. Cada fluxo valida que os catálogos e feeds dos outros idiomas não foram alterados; somente metadados SEO compartilhados e determinísticos podem ser atualizados. Não há tradução automática nem equivalência entre artigos externos. Como as três homepages integram o app shell, os três fluxos recalculam `sw.js` depois do SEO e incluem sua revisão gerada no PR. O rebase editorial restaura o worker da `main` antes desse cálculo. O Site Only admite essa revisão apenas quando o código do worker permanece idêntico ao da última release completa e os hashes validam; mudança de lógica continua bloqueada.
 
-### Sync Hashnode articles
+### Sync RSS articles
 
-O [`sync-hashnode-articles.yml`](workflows/sync-hashnode-articles.yml) consulta diariamente o RSS público de **Arquitectura en Código**, na mesma frequência diária da integração DEV Community, e também aceita `workflow_dispatch`.
+O [workflow consolidado](workflows/sync-rss-articles.yml) consulta os RSS de DEV Community e Hashnode a cada execução, diariamente às 10:45 UTC e por despacho manual na main. Mantém a API paginada DEV para metadados de idioma e backfill, catálogos cumulativos separados e validação de origem. A coleta sem escrita gera um manifesto; o checkout atualizado da main aplica somente deltas, preservando alterações concorrentes e recusando colisões na mesma URL.
 
-O fluxo:
+Se uma fonte falhar, seu catálogo é preservado e a saudável pode publicar com status degradado; se ambas falharem, o lote falha. Sem mudanças, não há PR. O render compartilhado, SEO e revisão PWA ocorrem uma vez no rebase. Um único PR usa a branch `automation/sync-rss-articles`, os mesmos quality gates e reconciliação de publicação. PR pendente idêntico é reutilizado; divergente requer revisão para não descartar conteúdo. Os dois workflows antigos foram substituídos, e o reconciliador mantém reconhecimento das branches legadas para merges anteriores.
 
-1. baixa e valida RSS 2.0 ou Atom com a biblioteca padrão do Python;
-2. aceita somente URLs HTTPS de `rodri-oliveira-dev.hashnode.dev`;
-3. normaliza, deduplica e ordena título, URL, descrição, data e tags em `assets/data/hashnode-articles.json`;
-4. preserva o último catálogo válido se o feed estiver vazio, indisponível ou sem itens válidos;
-5. renderiza até quatro artigos entre os marcadores `HASHNODE_ARTICLES` de `es/index.html`;
-6. sincroniza RSS autodiscovery, JSON-LD e sitemap;
-7. encerra sem commit quando não existe diff;
-8. caso haja mudança, cria ou atualiza a branch e o único PR `automation/sync-hashnode-articles`, executa os quality gates e tenta merge automático conforme a proteção da `main`.
-
-Para executar manualmente, abra **Actions → Sync Hashnode articles → Run workflow**. Para investigar falhas, confira primeiro o passo de download/validação do RSS, depois o resumo do job e o diff do PR. HTTP 403 geralmente indica bloqueio ao cliente do feed; resposta vazia, XML inválido, data inválida ou URL de outra origem encerram a execução sem apagar o catálogo vigente.
-
-Ao adicionar outra fonte no futuro, mantenha um catálogo e marcadores exclusivos por idioma, valide esquema/host HTTPS antes de qualquer escrita, preserve o último estado válido e limite o workflow aos artefatos editoriais sob sua responsabilidade.
-
-O resultado detalhado da recuperação de metadados também é escrito no Job Summary.
+Consulte a [spec #347](../docs/specs/issue-347-unified-rss.md) para cenários e comandos de validação.
 
 ### Sync newsletter articles
 
@@ -308,7 +294,7 @@ O `GITHUB_TOKEN` não propaga eventos de PR e push disparados por suas próprias
 
 Quando `AUTOMATION_PR_TOKEN` existe, ele é preferido. Caso contrário, os workflows usam `github.token` como fallback e informam essa condição no Job Summary.
 
-O reconciliador [`editorial-publication.yml`](workflows/editorial-publication.yml) atende os quatro fluxos após merge efetivo, inclusive auto-merge posterior ou merge manual. Ele valida a HEAD, a última release completa, os checks da revisão, releases pendentes e a elegibilidade Site Only. O modo Web Push é `dry-run` se apenas EN/ES ou artefatos sem novo item PT-BR mudaram; alteração no catálogo PT-BR mantém `enqueue` sob os gates existentes. A aprovação em `release-dev` é a única aprovação humana de release. Veja [ADR 0026](../docs/adr/0026-reconciliar-publicacao-editorial-com-site-only.md) e o [runbook](../docs/release-workflows.md).
+O reconciliador [`editorial-publication.yml`](workflows/editorial-publication.yml) atende os três fluxos após merge efetivo, inclusive auto-merge posterior ou merge manual. Ele valida a HEAD, a última release completa, os checks da revisão, releases pendentes e a elegibilidade Site Only. O modo Web Push é `dry-run` se apenas EN/ES ou artefatos sem novo item PT-BR mudaram; alteração no catálogo PT-BR mantém `enqueue` sob os gates existentes. A aprovação em `release-dev` é a única aprovação humana de release. Veja [ADR 0026](../docs/adr/0026-reconciliar-publicacao-editorial-com-site-only.md) e o [runbook](../docs/release-workflows.md).
 
 ### IndexNow
 

@@ -1,0 +1,162 @@
+name: Sync RSS articles
+
+on:
+  schedule:
+    - cron: "45 10 * * *"
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/sync-rss-articles.yml"
+      - ".github/scripts/sync-rss-articles.py"
+      - ".github/scripts/sync-devto-articles.py"
+      - ".github/scripts/sync-hashnode-articles.py"
+      - ".github/scripts/editorial_catalog.py"
+      - ".github/scripts/editorial-rebase.py"
+      - ".github/scripts/render-editorial-library.py"
+      - ".github/scripts/sync-seo.py"
+      - ".github/scripts/pwa_revision.py"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sync-rss-articles-${{ github.repository }}
+  cancel-in-progress: false
+
+env:
+  AUTOMATION_BRANCH: automation/sync-rss-articles
+  WORKSPACE_ARTIFACT: rss-sync-batch
+
+jobs:
+  collect:
+    name: Collect and validate both RSS sources
+    if: github.ref == 'refs/heads/main'
+    runs-on: ${{ vars.RUNNER_OS || 'ubuntu-26.04' }}
+    timeout-minutes: 10
+    outputs:
+      changed: ${{ steps.batch.outputs.changed }}
+      status: ${{ steps.batch.outputs.status }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Collect RSS and DEV historical metadata
+        id: batch
+        run: python3 .github/scripts/sync-rss-articles.py collect "$RUNNER_TEMP/rss-batch.json"
+      - name: Upload validated source batch
+        if: steps.batch.outputs.changed == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ env.WORKSPACE_ARTIFACT }}
+          path: ${{ runner.temp }}/rss-batch.json
+          if-no-files-found: error
+          retention-days: 1
+
+  publish_pr:
+    name: Rebase, render and publish one editorial PR
+    needs: collect
+    if: github.ref == 'refs/heads/main' && needs.collect.outputs.changed == 'true'
+    runs-on: ${{ vars.RUNNER_OS || 'ubuntu-26.04' }}
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
+    outputs:
+      branch: ${{ steps.pull_request.outputs.branch }}
+      number: ${{ steps.pull_request.outputs.number }}
+      url: ${{ steps.pull_request.outputs.url }}
+      automation_token_configured: ${{ steps.pull_request.outputs.automation_token_configured }}
+    steps:
+      - name: Checkout current main
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Download validated source batch
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ env.WORKSPACE_ARTIFACT }}
+          path: ${{ runner.temp }}/rss-batch
+      - name: Rebase selected catalogs and render shared pages once
+        id: rebase
+        # The trusted script invokes editorial-rebase.py once, which runs
+        # render-editorial-library.py, sync-seo.py and pwa_revision.py --write.
+        run: python3 .github/scripts/sync-rss-articles.py apply "$RUNNER_TEMP/rss-batch/rss-batch.json"
+      - name: Publish automation branch and open or reuse PR
+        if: steps.rebase.outputs.changed == 'true'
+        id: pull_request
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.AUTOMATION_PR_TOKEN || github.token }}
+          GH_REPO: ${{ github.repository }}
+          AUTOMATION_TOKEN_CONFIGURED: ${{ secrets.AUTOMATION_PR_TOKEN != '' }}
+          BATCH_STATUS: ${{ needs.collect.outputs.status }}
+        run: |
+          set -euo pipefail
+          gh auth setup-git
+          remote_sha="$(git ls-remote --heads origin "refs/heads/${AUTOMATION_BRANCH}" | awk '{print $1}')"
+          pr_number="$(gh pr list --repo "$GH_REPO" --head "$AUTOMATION_BRANCH" --base main --state open --json number --jq '.[0].number // empty')"
+          git switch -c "$AUTOMATION_BRANCH"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add assets/data/devto-articles.json assets/data/hashnode-articles.json index.html en/index.html es/index.html publicacoes/index.html en/publications/index.html es/publicaciones/index.html sitemap.xml sw.js
+          git diff --cached --check
+          if git diff --cached --quiet; then
+            echo "RSS batch already applied; no PR required."
+            exit 0
+          fi
+          git commit -m "content: sync DEV Community and Hashnode articles"
+          python3 .github/scripts/editorial-rebase.py verify-main
+          if [[ -n "$pr_number" ]]; then
+            # Never overwrite a pending candidate with a different batch.
+            # Identical retries reuse the existing PR and rerun its normal gates.
+            if [[ -z "$remote_sha" ]] || ! git fetch --no-tags origin "refs/heads/${AUTOMATION_BRANCH}"; then
+              exit 1
+            fi
+            if [[ "$(git rev-parse FETCH_HEAD)" != "$remote_sha" ]] ||
+               [[ "$(git rev-parse HEAD^{tree})" != "$(git rev-parse FETCH_HEAD^{tree})" ]] ||
+               [[ "$(git rev-parse HEAD^)" != "$(git rev-parse FETCH_HEAD^)" ]]; then
+              echo "::error::Pending RSS PR differs from the new batch; review it before replacing its candidate."
+              exit 1
+            fi
+            pr_url="$(gh pr view "$pr_number" --repo "$GH_REPO" --json url --jq '.url')"
+          else
+            python3 .github/scripts/editorial-rebase.py verify-main
+            if [[ -n "$remote_sha" ]]; then
+              git push --force-with-lease="refs/heads/${AUTOMATION_BRANCH}:${remote_sha}" origin "HEAD:refs/heads/${AUTOMATION_BRANCH}"
+            else
+              git push --set-upstream origin "HEAD:refs/heads/${AUTOMATION_BRANCH}"
+            fi
+            printf '## RSS synchronization\n\nBatch: %s. Separate cumulative catalogs; shared render, SEO and PWA validation.\n\nRun: https://github.com/%s/actions/runs/%s\n' "$BATCH_STATUS" "$GH_REPO" "$GITHUB_RUN_ID" > /tmp/rss-pr.md
+            pr_url="$(gh pr create --repo "$GH_REPO" --base main --head "$AUTOMATION_BRANCH" --title "content: sync DEV Community and Hashnode articles" --body-file /tmp/rss-pr.md)"
+            pr_number="$(gh pr view "$pr_url" --repo "$GH_REPO" --json number --jq '.number')"
+          fi
+          {
+            echo "branch=${AUTOMATION_BRANCH}"
+            echo "number=${pr_number}"
+            echo "url=${pr_url}"
+            echo "automation_token_configured=${AUTOMATION_TOKEN_CONFIGURED}"
+          } >> "$GITHUB_OUTPUT"
+          printf '\n- PR: %s\n- Source batch: %s\n' "$pr_url" "$BATCH_STATUS" >> "$GITHUB_STEP_SUMMARY"
+
+  finalize_pr:
+    name: Validate and merge editorial Pull Request
+    needs: publish_pr
+    if: needs.publish_pr.result == 'success' && needs.publish_pr.outputs.number != ''
+    permissions:
+      actions: write
+      checks: read
+      contents: write
+      pull-requests: write
+    uses: ./.github/workflows/editorial-pr.yml
+    with:
+      number: ${{ needs.publish_pr.outputs.number }}
+      branch: ${{ needs.publish_pr.outputs.branch }}
+      dedicated_token: ${{ needs.publish_pr.outputs.automation_token_configured }}
+    secrets:
+      AUTOMATION_PR_TOKEN: ${{ secrets.AUTOMATION_PR_TOKEN }}

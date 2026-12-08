@@ -1,0 +1,24 @@
+# #347 — Lote RSS consolidado
+
+## Contrato
+
+Implementação da etapa 02 do [roadmap #345](https://github.com/rodri-oliveira-dev/rodri-oliveira-dev.github.io/issues/345), baseada na [SDD #346](issue-346-editorial-deployment-optimization.md). A issue #347 prevalece sobre a hipótese anterior de bloqueio por falha parcial: uma fonte indisponível mantém seu catálogo intocado; a outra pode publicar com resultado degradado explícito. Ambas falham: erro. Nenhuma mudança: sem PR ou reconciliação. Não mudar LinkedIn, gates, release ou política de envio.
+
+O workflow [Sync RSS articles](../../.github/workflows/sync-rss-articles.yml) consulta os dois RSS em todo lote e mantém a API paginada DEV para histórico e metadados explícitos de idioma. Os parsers e catálogos permanecem distintos. Não inferir idioma pela plataforma; und continua em curadoria. Uma coleta sequencial e sem credenciais de escrita gera manifesto de dados (versão, SHA base, status e artigos por fonte), retido por um dia. Um segundo checkout, necessário para isolar a coleta da escrita e revalidar a main mais recente, aplica somente deltas de artigos; conflito na mesma URL falha fechado. Alterações concorrentes de outras URLs, fontes e PT-BR são preservadas. Nenhum artefato executável vem da coleta.
+
+Renderizar homepages afetadas e biblioteca uma vez, SEO uma vez e SW uma vez, validando SW depois. Permitir alterações SEO determinísticas nas demais homepages, sem modificar newsletter/catalog/feed ou caminhos fora da allowlist. Um único PR para automation/sync-rss-articles e gates/reconciliação compartilhados. PR pendente idêntico é reutilizado; candidato pendente diferente bloqueia para não perder conteúdo ainda não mesclado. Push da branch editorial usa lease e verifica main; jamais force push da main. Branches editoriais legadas ainda são reconhecidas para recuperação de merges anteriores, mas seus workflows e agendamentos são removidos. Cron 10:45 UTC, manual somente main e push main em dependências relevantes.
+
+## Validação
+
+Fixtures RSS e mocks cobrem fontes saudáveis, falha parcial/dupla, feed vazio/malformado, item inválido, histórico cumulativo, classificação und, no-op, retry e colisão concorrente. Contratos de workflow cobrem cron único, ausência de workflows antigos, rebase e gates. Executar:
+
+```bash
+python3 -m unittest discover -s .github/scripts -p 'test_sync*articles.py'
+python3 -m unittest discover -s .github/scripts -p 'test_editorial_publication.py'
+python3 .github/scripts/pwa_revision.py
+git diff --check
+actionlint
+zizmor .github/workflows
+```
+
+Homologar os cenários do roadmap em fixtures equivalentes, incluindo ambos os idiomas, novo item em apenas uma fonte e PR pendente, sem executar automação de publicação em produção. Resultados efetivos e bloqueios ficam na issue #347. Cutover e primeira execução real dependem do PR único, merge e aprovação do mantenedor; rollback por revert revisado, restaurando os dois workflows sem disparar release automaticamente.

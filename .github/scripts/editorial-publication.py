@@ -12,7 +12,7 @@ from pathlib import Path
 SHA = re.compile(r"[0-9a-f]{40}")
 FIXED_BRANCHES = {
     "automation/sync-devto-articles", "automation/sync-hashnode-articles",
-    "automation/sync-newsletter-articles",
+    "automation/sync-newsletter-articles", "automation/sync-rss-articles",
 }
 EDITORIAL_FILES = {
     "assets/data/newsletter-articles.json", "assets/data/devto-articles.json",

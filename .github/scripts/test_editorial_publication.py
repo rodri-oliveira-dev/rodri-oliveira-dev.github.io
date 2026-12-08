@@ -28,10 +28,9 @@ BASE = "b" * 40
 
 
 class EditorialWorkflowTests(unittest.TestCase):
-    def test_all_four_sources_share_gates_merge_and_publication(self):
+    def test_all_three_flows_share_gates_merge_and_publication(self):
         workflows = ROOT / ".github/workflows"
-        for name in ("import-newsletter-article", "sync-devto-articles",
-                     "sync-hashnode-articles", "sync-newsletter-articles"):
+        for name in ("import-newsletter-article", "sync-rss-articles", "sync-newsletter-articles"):
             text = (workflows / f"{name}.yml").read_text(encoding="utf-8")
             self.assertIn("uses: ./.github/workflows/editorial-pr.yml", text)
             self.assertNotIn("repos/${GH_REPO}/pages/builds", text)
@@ -49,8 +48,14 @@ class EditorialWorkflowTests(unittest.TestCase):
         self.assertIn("workflow_dispatch:", trigger)
         self.assertIn('7 * * * *', trigger)
         self.assertEqual((workflows / "sync-newsletter-articles.yml").read_text(encoding="utf-8").count("schedule:"), 0)
-        self.assertIn('15 10 * * *', (workflows / "sync-devto-articles.yml").read_text(encoding="utf-8"))
-        self.assertIn('45 10 * * *', (workflows / "sync-hashnode-articles.yml").read_text(encoding="utf-8"))
+        self.assertFalse((workflows / "sync-devto-articles.yml").exists())
+        self.assertFalse((workflows / "sync-hashnode-articles.yml").exists())
+        rss = (workflows / "sync-rss-articles.yml").read_text(encoding="utf-8")
+        self.assertIn('45 10 * * *', rss)
+        self.assertEqual(rss.count('cron:'), 1)
+        self.assertIn("github.ref == 'refs/heads/main'", rss)
+        self.assertIn("sync-rss-articles.py collect", rss)
+        self.assertIn("sync-rss-articles.py apply", rss)
 
     def assert_merge_checkout_contract(self, workflow):
         merge_job = workflow.split("\n  merge:\n", 1)[1].split("\n  reconcile:\n", 1)[0]
@@ -213,7 +218,9 @@ class EditorialDecisionTests(unittest.TestCase):
 
     def test_pending_auto_merge_and_manual_merge_provenance(self):
         self.assertTrue(publication.editorial_branch("automation/import-newsletter-article-123"))
-        self.assertTrue(publication.editorial_branch("automation/sync-hashnode-articles"))
+        self.assertTrue(publication.editorial_branch("automation/sync-hashnode-articles"))  # legacy merges
+        self.assertTrue(publication.editorial_branch("automation/sync-rss-articles"))
+        self.assertFalse(publication.editorial_branch("automation/sync-rss-articles-evil"))
         self.assertFalse(publication.editorial_branch("automation/sync-hashnode-articles-evil"))
         self.assertFalse(publication.editorial_branch("feature/untrusted"))
         mocks = self.decision(pr=None)
