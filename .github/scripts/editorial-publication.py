@@ -110,6 +110,9 @@ def chosen_validation(repo, workflow, sha):
 
 
 def dispatch_validation(repo, workflow, base=None, sha=None):
+    if sha is not None and (not SHA.fullmatch(sha)
+            or release.api(repo, "git/ref/heads/main", "--jq", ".object.sha") != sha):
+        raise RuntimeError("main advanced before validation dispatch")
     args = ["gh", "workflow", "run", workflow, "--repo", repo, "--ref", "main"]
     if workflow == "deploy-pages.yml":
         args += ["-f", "validation_only=true"]
@@ -118,17 +121,39 @@ def dispatch_validation(repo, workflow, base=None, sha=None):
     elif workflow == "lighthouse.yml" and base is not None and sha is not None:
         if not SHA.fullmatch(base) or not SHA.fullmatch(sha) or base == sha:
             raise RuntimeError("Invalid Lighthouse editorial comparison")
-        if release.api(repo, "git/ref/heads/main", "--jq", ".object.sha") != sha:
-            raise RuntimeError("main advanced before Lighthouse dispatch")
         args += ["-f", "mode=incremental", "-f", f"base_sha={base}", "-f", f"head_sha={sha}"]
     subprocess.run(args, check=True)
 
 
-def await_validations(repo, sha, base=None):
-    missing = [workflow for workflow in VALIDATION_WORKFLOWS
-               if chosen_validation(repo, workflow, sha) is None]
-    for workflow in missing:
+def missing_validations(repo, sha, workflows):
+    missing = []
+    for workflow in workflows:
+        run = chosen_validation(repo, workflow, sha)
+        if run is None:
+            missing.append(workflow)
+        elif run["status"] == "completed" and run["conclusion"] != "success":
+            raise RuntimeError(f"Main quality gate failed: {workflow} ({run['html_url']})")
+    return missing
+
+
+def dispatch_missing_validations(repo, sha, base):
+    missing = missing_validations(repo, sha, VALIDATION_WORKFLOWS)
+    # Lighthouse has no push trigger. Start it immediately, but give the
+    # seven automatic push workflows time to become visible before dispatching.
+    if "lighthouse.yml" in missing:
+        dispatch_validation(repo, "lighthouse.yml", base, sha)
+        missing.remove("lighthouse.yml")
+    for _ in range(6):
+        if not missing:
+            break
+        time.sleep(5)
+        missing = missing_validations(repo, sha, missing)
+    for workflow in missing_validations(repo, sha, missing):
         dispatch_validation(repo, workflow, base, sha)
+
+
+def await_validations(repo, sha, base=None):
+    dispatch_missing_validations(repo, sha, base)
     deadline = time.monotonic() + 55 * 60
     while time.monotonic() < deadline:
         all_done = True

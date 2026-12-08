@@ -234,7 +234,7 @@ def prove_scope(base, head):
             "changes": sorted(changes), "urls": urls}
 
 
-def recent_baseline(repo, gate, head, current_id, now):
+def recent_baseline(repo, gate, head, current_id, now, runner):
     workflow, job_name, required = GATES[gate]
     data = api(repo, f"actions/workflows/{workflow}/runs?branch=main&event=push&per_page=30")
     runs = sorted(data["workflow_runs"], key=lambda run: run["id"], reverse=True)
@@ -260,13 +260,20 @@ def recent_baseline(repo, gate, head, current_id, now):
         jobs = [job for job in data["jobs"] if job.get("name") == job_name]
         if len(jobs) != 1 or jobs[0].get("conclusion") != "success" or jobs[0].get("head_sha") != sha:
             return None
-        steps = jobs[0].get("steps", [])
+        job = jobs[0]
+        if (job.get("run_id") != run["id"] or job.get("run_attempt") != attempt
+                or job.get("labels") != [runner] or job.get("runner_group_name") != "GitHub Actions"):
+            return None
+        completed = datetime.fromisoformat(job["completed_at"].replace("Z", "+00:00"))
+        if not timedelta(0) <= now - completed <= MAX_AGE:
+            return None
+        steps = job.get("steps", [])
         if len({step.get("name") for step in steps}) != len(steps):
             return None
         outcomes = {step.get("name"): step.get("conclusion") for step in steps}
         if all(outcomes.get(name) == "success" for name in required):
             return {"sha": sha, "run_id": run["id"], "run_attempt": attempt, "job_id": jobs[0]["id"],
-                    "completed_at": run["updated_at"], "workflow": workflow, "job": job_name}
+                    "completed_at": job["completed_at"], "workflow": workflow, "job": job_name, "runner": runner}
         # Never use a proportional run as the evidence producer. Traverse only
         # explicitly successful proportional runs, not missing/failed jobs.
         if outcomes.get(PROOF_STEP) != "success":
@@ -277,6 +284,8 @@ def recent_baseline(repo, gate, head, current_id, now):
                     or any(outcomes.get(name) != "success" for name in required if name != "Run WCAG 2 AA checks")):
                 return None
         elif any(outcomes.get(name) != "skipped" for name in required):
+            return None
+        elif gate == "backend" and outcomes.get("Refresh backend advisory audit") != "success":
             return None
     return None
 
@@ -292,12 +301,16 @@ def plan(gate, env, now):
         raise RuntimeError("Gate checkout SHA mismatch")
     if git("status", "--porcelain"):
         raise RuntimeError("Gate checkout is not clean")
+    runner = env.get("EXPECTED_RUNNER", "")
+    if (env.get("RUNNER_ENVIRONMENT") != "github-hosted" or env.get("RUNNER_OS") != "Linux"
+            or env.get("RUNNER_ARCH") != "X64" or not runner):
+        return result
     try:
         repo = env["GITHUB_REPOSITORY"]
         remote = api(repo, "git/ref/heads/main")["object"]["sha"]
         if remote != head:
             raise RuntimeError("main advanced before proportional validation")
-        evidence = recent_baseline(repo, gate, head, int(env["GITHUB_RUN_ID"]), now)
+        evidence = recent_baseline(repo, gate, head, int(env["GITHUB_RUN_ID"]), now, runner)
         if evidence is None:
             return result
         scope = prove_scope(evidence["sha"], head)

@@ -89,4 +89,4 @@ O reconciliador despacha `lighthouse.yml` na main com `mode=incremental`, `base_
 
 ### Quality gates proporcionais (#349)
 
-Os gates preservam nomes e execução no candidato. Em push editorial comprovado da main, backend/Terraform reutilizam evidência integral recente e WCAG restringe somente Pa11y ao impacto provado. PR, validation_only e release continuam com seus contratos; fallback full se qualquer insumo ou evidência divergir. O [contrato #349](specs/issue-349-proportional-editorial-gates.md) registra política, retenção, matriz e limites.
+Os gates preservam nomes e execução no candidato. Em push editorial comprovado da main, build/test do backend e Terraform reutilizam evidência integral recente (restore locked e advisory audit do backend continuam atuais) e WCAG restringe somente Pa11y ao impacto provado. PR, validation_only e release continuam com seus contratos; fallback full se qualquer insumo ou evidência divergir. O [contrato #349](specs/issue-349-proportional-editorial-gates.md) registra política, retenção, matriz e limites.

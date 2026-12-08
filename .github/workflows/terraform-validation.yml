@@ -61,6 +61,7 @@ jobs:
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
+          EXPECTED_RUNNER: ${{ vars.RUNNER_OS || 'ubuntu-26.04' }}
         run: python3 -B .github/scripts/editorial-validation.py terraform
 
       - name: Upload proportional gate evidence

@@ -280,6 +280,29 @@ class EditorialDecisionTests(unittest.TestCase):
                 publication.dispatch_validation("owner/repo", "lighthouse.yml", BASE, SHA)
             run.assert_not_called()
 
+    def test_push_visibility_grace_avoids_duplicate_full_validation(self):
+        visible = {"status": "in_progress", "conclusion": None}
+        calls = {}
+        def chosen(repo, workflow, sha):
+            calls[workflow] = calls.get(workflow, 0) + 1
+            if workflow == "lighthouse.yml":
+                return None
+            return visible if calls[workflow] > 1 else None
+        with patch.object(publication, "chosen_validation", side_effect=chosen), patch.object(
+            publication, "dispatch_validation"
+        ) as dispatch, patch.object(publication.time, "sleep"):
+            publication.dispatch_missing_validations("owner/repo", SHA, BASE)
+            dispatch.assert_called_once_with("owner/repo", "lighthouse.yml", BASE, SHA)
+
+    def test_missing_push_after_grace_uses_full_fallback(self):
+        visible = {"status": "in_progress", "conclusion": None}
+        with patch.object(publication, "chosen_validation", side_effect=lambda repo, workflow, sha:
+            None if workflow == "deploy-pages.yml" else visible
+        ), patch.object(publication, "dispatch_validation") as dispatch, patch.object(publication.time, "sleep") as sleep:
+            publication.dispatch_missing_validations("owner/repo", SHA, BASE)
+            self.assertEqual(sleep.call_count, 6)
+            dispatch.assert_called_once_with("owner/repo", "deploy-pages.yml", BASE, SHA)
+
     def test_blocked_release_and_ineligible_revision_do_not_dispatch(self):
         mocks = self.decision(blocked="Release pending")
         publication.main()

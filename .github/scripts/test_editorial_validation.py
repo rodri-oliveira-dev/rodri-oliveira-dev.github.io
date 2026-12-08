@@ -19,7 +19,9 @@ NOW = datetime(2026, 12, 8, tzinfo=timezone.utc)
 REPO = "owner/repo"
 CATALOG = "assets/data/devto-articles.json"
 ENV = {"GITHUB_EVENT_NAME": "push", "GITHUB_REF": "refs/heads/main", "GITHUB_REF_PROTECTED": "true",
-       "GITHUB_RUN_ATTEMPT": "1", "GITHUB_SHA": HEAD, "GITHUB_REPOSITORY": REPO, "GITHUB_RUN_ID": "100"}
+       "GITHUB_RUN_ATTEMPT": "1", "GITHUB_SHA": HEAD, "GITHUB_REPOSITORY": REPO, "GITHUB_RUN_ID": "100",
+       "RUNNER_ENVIRONMENT": "github-hosted", "RUNNER_OS": "Linux", "RUNNER_ARCH": "X64",
+       "EXPECTED_RUNNER": "ubuntu-26.04"}
 
 
 def blob(value):
@@ -33,9 +35,10 @@ def prior(gate, run_id=90, sha=BASE, **overrides):
                 updated_at=(NOW - timedelta(hours=1)).isoformat(), **{}) | overrides
 
 
-def jobs(gate, sha=BASE, **overrides):
+def jobs(gate, sha=BASE, run_id=90, **overrides):
     _, name, required = policy.GATES[gate]
-    return {"total_count": 1, "jobs": [dict(id=123, name=name, head_sha=sha, conclusion="success",
+    return {"total_count": 1, "jobs": [dict(id=123, name=name, head_sha=sha, conclusion="success", run_id=run_id, run_attempt=2,
+            labels=["ubuntu-26.04"], runner_group_name="GitHub Actions", completed_at=(NOW-timedelta(hours=1)).isoformat(),
             steps=[{"name": step, "conclusion": "success"} for step in required]) | overrides]}
 
 
@@ -130,7 +133,7 @@ class PolicyTests(unittest.TestCase):
     def test_each_integral_gate_requires_exact_successful_job_and_attempt(self):
         for gate in policy.GATES:
             with self.subTest(gate=gate), patch.object(policy, "api", side_effect=[{"workflow_runs": [prior(gate)]}, jobs(gate)]) as api:
-                evidence = policy.recent_baseline(REPO, gate, HEAD, 100, NOW)
+                evidence = policy.recent_baseline(REPO, gate, HEAD, 100, NOW, "ubuntu-26.04")
                 self.assertEqual(evidence["sha"], BASE)
                 self.assertEqual(evidence["run_attempt"], 2)
                 self.assertEqual(evidence["job_id"], 123)
@@ -141,22 +144,24 @@ class PolicyTests(unittest.TestCase):
                          {"head_repository": {"full_name": "fork/repo"}}, {"updated_at": (NOW-timedelta(days=8)).isoformat()},
                          {"head_sha": HEAD}, {"event": "workflow_dispatch"}, {"run_attempt": 0}):
             with self.subTest(override=override), patch.object(policy, "api", return_value={"workflow_runs": [prior("backend", **override)]}):
-                self.assertIsNone(policy.recent_baseline(REPO, "backend", HEAD, 100, NOW))
-        for data in (jobs("backend", head_sha=HEAD), jobs("backend", conclusion="failure"), jobs("backend", steps=[]),
+                self.assertIsNone(policy.recent_baseline(REPO, "backend", HEAD, 100, NOW, "ubuntu-26.04"))
+        for data in (jobs("backend", head_sha=HEAD), jobs("backend", conclusion="failure"), jobs("backend", steps=[]), jobs("backend", labels=["self-hosted"]),
+                     jobs("backend", completed_at=(NOW-timedelta(days=8)).isoformat()), jobs("backend", run_attempt=1),
                      {"total_count": 2, "jobs": []}):
             with self.subTest(data=data), patch.object(policy, "api", side_effect=[{"workflow_runs": [prior("backend")]}, data]):
-                self.assertIsNone(policy.recent_baseline(REPO, "backend", HEAD, 100, NOW))
+                self.assertIsNone(policy.recent_baseline(REPO, "backend", HEAD, 100, NOW, "ubuntu-26.04"))
 
     def test_noop_is_not_an_evidence_producer(self):
         gate = "backend"
         intermediate = "c" * 40
-        partial = jobs(gate, sha=intermediate, steps=[{"name": policy.PROOF_STEP, "conclusion": "success"},
-                    {"name": "Restore, build, test and audit", "conclusion": "skipped"}])
+        partial = jobs(gate, sha=intermediate, run_id=95, steps=[{"name": policy.PROOF_STEP, "conclusion": "success"},
+                    {"name": "Restore, build, test and audit", "conclusion": "skipped"},
+                    {"name": "Refresh backend advisory audit", "conclusion": "success"}])
         response = {"workflow_runs": [prior(gate, 95, intermediate), prior(gate)]}
         with patch.object(policy, "api", side_effect=[response, partial, jobs(gate)]):
-            self.assertEqual(policy.recent_baseline(REPO, gate, HEAD, 100, NOW)["sha"], BASE)
+            self.assertEqual(policy.recent_baseline(REPO, gate, HEAD, 100, NOW, "ubuntu-26.04")["sha"], BASE)
         with patch.object(policy, "api", side_effect=[{"workflow_runs": [prior(gate, 95, intermediate)]}, partial]):
-            self.assertIsNone(policy.recent_baseline(REPO, gate, HEAD, 100, NOW))
+            self.assertIsNone(policy.recent_baseline(REPO, gate, HEAD, 100, NOW, "ubuntu-26.04"))
 
     def test_pr_manual_and_retry_preserve_full(self):
         for override in ({"GITHUB_EVENT_NAME": "pull_request"}, {"GITHUB_EVENT_NAME": "workflow_dispatch"},
