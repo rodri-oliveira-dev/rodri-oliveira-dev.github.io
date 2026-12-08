@@ -97,7 +97,7 @@ class ClassificationTests(unittest.TestCase):
         with patch.object(release, "require_main") as main, patch.object(release, "policy", return_value=(fixture_policy(), "policy")), patch.object(release, "baseline", return_value=evidence) as baseline, patch.object(release, "classify_site", return_value=("site", ["index.html"], "site")), patch.object(scope, "tree", side_effect=snapshots):
             result = release.classify(REPO, HEAD, self.site, scope)
             self.assertEqual(result["classification"], "site")
-            self.assertEqual(main.call_count, 2)
+            self.assertEqual(main.call_count, 3)
             self.assertEqual(baseline.call_count, 2)
             self.assertNotIn("authorized", result)
         with patch.object(release, "require_main"), patch.object(release, "policy", return_value=(fixture_policy(), "policy")), patch.object(release, "baseline", side_effect=[evidence, evidence | {"deployment_id": 99}]), patch.object(release, "classify_site", return_value=("site", [], "site")), patch.object(scope, "tree", side_effect=snapshots):
@@ -265,6 +265,23 @@ def main():
         head = self.edit({"devto"})
         with self.assertRaisesRegex(ValueError, "Non-editorial change"):
             self.prove(head, "automation/sync-rss-articles")
+
+    def test_classification_proves_pure_and_blocks_malformed_editorial_modes(self):
+        site = Mock()
+        head = self.edit({"hashnode"})
+        base_evidence = {"published_sha": self.base, "full_sha": self.base}
+        site.publication.api.side_effect = self.api(head, "automation/sync-rss-articles")
+        with patch.object(release, "require_main"), patch.object(release, "policy", return_value=(self.data, "policy")), patch.object(release, "baseline", return_value=base_evidence), patch.object(release, "classify_site", return_value=("site", [], "site")), patch.object(scope, "load", return_value=Mock(valid_url=valid_url)):
+            result = release.classify(REPO, head, site, scope)
+            self.assertEqual(result["classification"], "editorial")
+            self.assertEqual(result["prs"][0]["sources"], ["hashnode"])
+            self.git("rm", "assets/data/hashnode-articles.json")
+            broken = self.commit()
+            self.assertEqual(release.classify(REPO, broken, site, scope)["classification"], "blocked")
+            self.git("reset", "--hard", head)
+            self.write("assets/css/site.css", "body{}")
+            mixed = self.commit()
+            self.assertEqual(release.classify(REPO, mixed, site, scope)["classification"], "site")
 
     def test_catalog_history_and_non_generated_home_are_rejected(self):
         head = self.edit({"devto"})
