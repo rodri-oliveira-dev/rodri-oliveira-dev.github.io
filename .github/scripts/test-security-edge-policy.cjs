@@ -209,7 +209,7 @@ test("invalid origins, widened CSP and stale coverage fail closed", () => {
     mutation(copy);
     assert.throws(() => {
       const routes = validate(copy);
-      assert.equal(routes.size, 39);
+      assert.equal(routes.size, 42);
     });
   }
 });
