@@ -90,3 +90,7 @@ O reconciliador despacha `lighthouse.yml` na main com `mode=incremental`, `base_
 ### Quality gates proporcionais (#349)
 
 Os gates preservam nomes e execução no candidato. Em push editorial comprovado da main ou dispatch CI explícito com editorial_sha, build/test do backend e Terraform reutilizam evidência integral recente (restore locked e advisory audit do backend continuam atuais) e WCAG restringe somente Pa11y ao impacto provado. PR, validation_only padrão e release continuam com seus contratos; fallback full se qualquer insumo ou evidência divergir. O [contrato #349](specs/issue-349-proportional-editorial-gates.md) registra política, retenção, matriz e limites.
+
+### Elegibilidade Editorial Only (#350)
+
+A [política de elegibilidade](specs/issue-350-editorial-release-eligibility.md) usa o classificador comum Site Only, a publicação Pages e release correspondentes, a baseline Full e a reconstrução determinística de todos os merges editoriais acumulados. A classificação não equivale a autorização; Full continua manual e bloqueio não deve ser convertido em aprovação. O novo workflow e roteamento são entregas separadas (#353/#354).

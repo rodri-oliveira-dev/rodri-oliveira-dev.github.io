@@ -133,6 +133,7 @@ jobs:
           python3 -m unittest discover -s .github/scripts -p 'test_editorial_publication.py'
           python3 -m unittest discover -s .github/scripts -p 'test_lighthouse_baseline.py'
           python3 -m unittest discover -s .github/scripts -p 'test_editorial_validation.py'
+          python3 -m unittest discover -s .github/scripts -p 'test_editorial_release.py'
 
       - name: Validate committed editorial artifacts
         run: python3 -B .github/scripts/editorial-validation.py validate
