@@ -69,7 +69,7 @@ def resolve_resource(root, owner, value):
     if not value or value.startswith("#"):
         return None, False
     parsed = urlsplit(value)
-    if parsed.scheme or parsed.netloc or parsed.query or "\\" in value:
+    if parsed.scheme or parsed.netloc or parsed.query or "%" in value or "\\" in value:
         raise Uncertain("External or ambiguous render resource")
     path = unquote(parsed.path)
     if not path or any(ord(c) < 32 for c in path) or "\\" in path:
@@ -100,7 +100,7 @@ class Dependencies(HTMLParser):
         if (tag not in KNOWN_TAGS or len(values) != len(attrs)
                 or any(k not in KNOWN_ATTRIBUTES for k in values)):
             raise Uncertain("Unsupported HTML tag or attribute")
-        if tag == "meta" and values.get("http-equiv", "").lower() not in ("", "content-security-policy"):
+        if tag == "meta" and (values.get("http-equiv") or "").lower() not in ("", "content-security-policy"):
             raise Uncertain("Active metadata")
         if tag == "script":
             if "src" in values:
@@ -111,7 +111,7 @@ class Dependencies(HTMLParser):
         if tag == "style":
             self.style = True
         if tag == "link":
-            rel = values.get("rel", "").lower()
+            rel = (values.get("rel") or "").lower()
             if rel in {"canonical", "alternate"}:
                 return
             if rel not in {"stylesheet", "icon", "manifest", "apple-touch-startup-image"}:
@@ -141,7 +141,7 @@ def css_resources(source):
     if "\\" in source:
         raise Uncertain("Escaped CSS requires dependency review")
     source = re.sub(r"/\*.*?\*/", "", source, flags=re.S)
-    if re.search(r"(?i)\b(?:image-set|paint|src|attr)\s*\(", source):
+    if re.search(r"(?i)\b(?:image-set|paint|src|attr|image|element)\s*\(", source):
         raise Uncertain("Dynamic CSS resource")
     imports = re.compile(r"""@import\s+(?:url\(\s*(['"]?)([^'"\s)]+)\1\s*\)|(['"])([^'"]+)\3)""", re.I)
     references = [(m.group(2) or m.group(4), "stylesheet") for m in imports.finditer(source)]
@@ -186,6 +186,8 @@ def dependency_hashes(root):
         elif kind in {"image", "icon"}:
             if path.suffix.lower() == ".svg":
                 # SVG can embed CSS, scripts or external resources; review before reuse.
+                if re.search(br"<!DOCTYPE|<!ENTITY|<\?xml-stylesheet", data, re.I):
+                    raise Uncertain("External SVG declaration")
                 import xml.etree.ElementTree as ET
                 try:
                     svg = ET.fromstring(data)
@@ -194,12 +196,17 @@ def dependency_hashes(root):
                 for element in svg.iter():
                     tag = element.tag.split("}")[-1]
                     if tag not in {"svg", "title", "desc", "g", "path", "rect", "circle",
-                                   "ellipse", "line", "polyline", "polygon"}:
+                                   "ellipse", "line", "polyline", "polygon", "defs",
+                                   "linearGradient", "radialGradient", "stop"}:
                         raise Uncertain("Unsupported SVG resource")
                     for name, value in element.attrib.items():
-                        if (name.split("}")[-1].lower() in {"href", "src", "style"}
-                                or name.lower().startswith("on") or "url(" in value.lower()):
+                        attribute = name.split("}")[-1].lower()
+                        if attribute in {"href", "src", "style", "base"} or attribute.startswith("on"):
                             raise Uncertain("Active SVG dependency")
+                        if "url(" in value.lower() and not (
+                                attribute in {"fill", "stroke"} and
+                                re.fullmatch(r"url\(#[A-Za-z_][\w.-]*\)", value)):
+                            raise Uncertain("Nonlocal SVG paint dependency")
             elif path.suffix.lower() not in ASSET_SUFFIXES:
                 raise Uncertain("Unknown asset format")
         else:

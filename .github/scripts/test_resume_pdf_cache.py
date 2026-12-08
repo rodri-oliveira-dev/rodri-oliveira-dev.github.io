@@ -84,6 +84,16 @@ class PdfCacheTests(unittest.TestCase):
                 with self.assertRaises(cache.Uncertain):
                     self.fingerprint()
 
+    def test_svg_local_gradient_and_external_dependency(self):
+        self.write("curriculo/icon.svg", '<svg xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="brand"><stop offset="0"/></linearGradient></defs><path fill="url(#brand)"/></svg>')
+        self.write(cache.HTML[0], '<html><head><link rel="icon" href="icon.svg"></head></html>')
+        first = self.fingerprint()
+        self.write("curriculo/icon.svg", '<svg xmlns="http://www.w3.org/2000/svg"><path fill="url(#other)"/></svg>')
+        self.assertNotEqual(first, self.fingerprint())
+        self.write("curriculo/icon.svg", '<svg xmlns="http://www.w3.org/2000/svg"><path fill="url(https://example.org/paint)"/></svg>')
+        with self.assertRaises(cache.Uncertain):
+            self.fingerprint()
+
     def test_exact_valid_set_and_semantic_gate(self):
         self.populate()
         expected = self.fingerprint()
@@ -121,6 +131,18 @@ class PdfCacheTests(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 cache.restore(self.root, self.directory, self.fingerprint())
         self.assertFalse(any((self.root / path).exists() for path in cache.PDFS.values()))
+
+    def test_restore_miss_or_failure_discards_cache(self):
+        self.populate()
+        for hit, outcome in (("false", "success"), ("true", "failure"), ("", "skipped")):
+            with self.subTest(hit=hit, outcome=outcome), patch.dict(cache.os.environ, {
+                "CACHE_HIT": hit, "CACHE_OUTCOME": outcome, "FINGERPRINT": self.fingerprint()
+            }), patch.object(cache, "cache_dir", return_value=self.directory), patch.object(cache, "outputs") as output:
+                cache.try_restore(self.root)
+                self.assertEqual(output.call_args.kwargs["valid"], "false")
+                self.assertEqual(list(self.directory.iterdir()), [])
+                self.assertFalse(any((self.root / path).exists() for path in cache.PDFS.values()))
+            self.populate()
 
     def test_workflow_contract(self):
         root = Path(__file__).resolve().parents[2]
