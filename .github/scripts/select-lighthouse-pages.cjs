@@ -2,6 +2,8 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
 const { discoverLighthousePages } = require("./lighthouse-pages.cjs");
+const { CATALOGS, catalogPages, sitemapMetadataOnly, generatedWorkerOnly, internal } = require("./lighthouse-impact.cjs");
+const SHA = /^[0-9a-f]{40}$/;
 
 const FORCE_FULL = new Set([
   ".github/workflows/lighthouse.yml",
@@ -10,6 +12,13 @@ const FORCE_FULL = new Set([
   ".github/scripts/summarize-lighthouse.mjs",
   ".github/scripts/test-select-lighthouse-pages.mjs",
   "lighthouserc.cjs",
+  ".github/scripts/lighthouse-impact.cjs",
+  ".github/scripts/lighthouse-baseline.py",
+  ".github/scripts/test_lighthouse_baseline.py",
+  ".github/scripts/pwa_revision.py",
+  ".github/pwa-shell-policy.json",
+  ".github/scripts/assemble-site.py",
+  "site.webmanifest", "robots.txt", "offline.html", ".nojekyll", "CNAME",
 ]);
 
 const normalize = (file) => file.replaceAll("\\", "/").replace(/^\.\//, "");
@@ -36,7 +45,7 @@ function extractReferences(content, file) {
   };
 
   if (file.endsWith(".html")) {
-    for (const match of content.matchAll(/<(?!a\b)[^>]+\b(?:src|href)=["']([^"']+)["']/gi)) add(match[1]);
+    for (const match of content.matchAll(/<(?!a\b)[^>]+\b(?:src|href)\s*=\s*["']([^"']+)["']/gi)) add(match[1]);
     for (const match of content.matchAll(/\bsrcset=["']([^"']+)["']/gi)) {
       for (const candidate of match[1].split(",")) add(candidate.trim().split(/\s+/)[0]);
     }
@@ -47,7 +56,8 @@ function extractReferences(content, file) {
   }
   if (/\.(?:[cm]?js|html)$/i.test(file)) {
     for (const match of content.matchAll(/(?:import|export)\s+(?:[^"']+?\s+from\s+)?["']([^"']+)["']/g)) add(match[1]);
-    for (const match of content.matchAll(/\b(?:fetch|new\s+Worker)\(\s*["']([^"']+)["']/g)) add(match[1]);
+    for (const match of content.matchAll(/\b(?:fetch|new\s+Worker|import)\(\s*["']([^"']+)["']/g)) add(match[1]);
+    for (const match of content.matchAll(/\bnew\s+URL\(\s*["']([^"']+)["']\s*,\s*import\.meta\.url/g)) add(match[1]);
   }
   return references;
 }
@@ -86,21 +96,16 @@ function dependencyMap(pages, readFile) {
   return result;
 }
 
-function isPotentialSiteInput(file) {
-  return /^(?:assets|case-studies|curriculo|en|es|pt-br|servicos|publicacoes|privacidade-web-push)(?:\/|$)/.test(file)
-    || ["index.html", "favicon.svg", "site.webmanifest", "robots.txt", "sitemap.xml", ".nojekyll", "CNAME"].includes(file);
-}
-
 function fullResult(pages, reason, runs = 2) {
   return { mode: "full", reason, runs, pages };
 }
 
-function selectAffectedPages({ changes, root = process.cwd(), baseRevision = null, pages = discoverLighthousePages(root), headReader, baseReader }) {
+function selectAffectedPages({ changes, root = process.cwd(), baseRevision = null, pages = discoverLighthousePages(root), headReader, baseReader, verifyWorker = () => generatedWorkerOnly(root, baseRevision) }) {
   const normalizedChanges = changes.map((change) => ({
     status: change.status,
     paths: change.paths.map(normalize),
   }));
-  if (normalizedChanges.some((change) => change.paths.some((file) => FORCE_FULL.has(file)))) {
+  if (normalizedChanges.some((change) => change.paths.some((file) => FORCE_FULL.has(file) || /^(?:\.github\/actions\/|\.github\/scripts\/(?:sync-seo|render-editorial-library|editorial-rebase|sync-.*articles))/.test(file)))) {
     return fullResult(pages, "Lighthouse configuration or tooling changed");
   }
 
@@ -114,13 +119,41 @@ function selectAffectedPages({ changes, root = process.cwd(), baseRevision = nul
   for (const change of normalizedChanges) {
     for (const changedFile of change.paths) {
       let matched = false;
+      if (changedFile === "sw.js") {
+        if (!verifyWorker()) return fullResult(pages, "Service worker code or revision could not be verified");
+        // Ignore only the generated revision itself. Actual changed inputs are
+        // still processed below; an explicit direct dependency is retained.
+        matched = true;
+      }
+      if (changedFile === "sitemap.xml" && sitemapMetadataOnly(readBase(changedFile), readHead(changedFile))) {
+        matched = true;
+      }
+      if (Object.hasOwn(CATALOGS, changedFile)) {
+        try {
+          for (const file of catalogPages(changedFile, readBase(changedFile), readHead(changedFile))) {
+            if (!pages.some((page) => page.file === file)) return fullResult(pages, "Catalog consumer is missing from audit inventory");
+            selected.add(file);
+          }
+          matched = true;
+        } catch {
+          return fullResult(pages, "Catalog impact could not be verified");
+        }
+      }
+      if (changedFile === "newsletter/feed.xml") {
+        // Feed is generated from PT-BR, but any actual HTML changes are also selected.
+        for (const file of ["index.html", "publicacoes/index.html"]) {
+          if (!pages.some((page) => page.file === file)) return fullResult(pages, "Feed consumer missing");
+          selected.add(file);
+        }
+        matched = true;
+      }
       for (const page of pages) {
         if (headDependencies.get(page.file)?.has(changedFile) || baseDependencies.get(page.file)?.has(changedFile)) {
           selected.add(page.file);
           matched = true;
         }
       }
-      if (!matched && isPotentialSiteInput(changedFile)) uncertain = true;
+      if (!matched && !internal(changedFile)) uncertain = true;
     }
   }
 
@@ -136,24 +169,67 @@ function parseNameStatus(buffer) {
   const changes = [];
   for (let index = 0; index < fields.length;) {
     const status = fields[index++];
+    if (!/^(?:[AMDTUXB]|[RC]\d{1,3})$/.test(status)) throw new Error("Unexpected Git diff status");
     const count = /^[RC]/.test(status) ? 2 : 1;
+    if (index + count > fields.length) throw new Error("Incomplete Git diff record");
     changes.push({ status, paths: fields.slice(index, index + count) });
     index += count;
   }
   return changes;
 }
 
-function planForEvent({ eventName, root = process.cwd(), base, head }) {
+function git(root, args) {
+  return spawnSync("git", args, { cwd: root, encoding: "utf8" });
+}
+
+function planForEvent({ eventName, root = process.cwd(), base, head, mode = "full", verifiedBase, eventSha, ref }) {
   const pages = discoverLighthousePages(root);
-  if (["schedule", "workflow_dispatch"].includes(eventName)) {
-    return fullResult(pages, `${eventName} requires a complete audit`, 3);
+  if (eventName === "schedule" || (eventName === "workflow_dispatch" && mode === "full")) {
+    return fullResult(pages, "Scheduled or manual full audit", 3);
   }
-  if (eventName !== "pull_request" || !base || !head) {
+  const incremental = eventName === "workflow_dispatch" && mode === "incremental";
+  if (eventName === "workflow_dispatch" && !incremental) throw new Error("Invalid Lighthouse mode");
+  if (!incremental && eventName !== "pull_request") {
     return fullResult(pages, "Comparison context is unavailable");
   }
-  const diff = spawnSync("git", ["diff", "--name-status", "-z", "--find-renames", `${base}...${head}`], { cwd: root });
-  if (diff.status !== 0) return fullResult(pages, "Git comparison failed; failing open");
-  return selectAffectedPages({ changes: parseNameStatus(diff.stdout), root, baseRevision: base, pages });
+  const fallback = (reason) => fullResult(pages, reason, incremental ? 3 : 2);
+  const checkout = git(root, ["rev-parse", "HEAD"]);
+  if (incremental && (ref !== "refs/heads/main" || !SHA.test(head ?? "")
+      || eventSha !== head || checkout.status !== 0 || checkout.stdout.trim() !== head)) {
+    throw new Error("Incremental Lighthouse must audit the exact dispatched main SHA");
+  }
+  if (!SHA.test(base ?? "") || !SHA.test(head ?? "") || base === head) {
+    return fallback("Comparison SHAs are missing, equal or invalid");
+  }
+  if (incremental && verifiedBase !== base) return fallback("Published baseline could not be verified");
+  if (checkout.status !== 0) return fallback("Checkout identity unavailable");
+  let comparisonBase = base;
+  const actualHead = checkout.stdout.trim();
+  if (!incremental) {
+    // PR checkout is GitHub's synthetic merge; use its actual content and
+    // verify both event commits are ancestors (or fall back to full).
+    const containsHead = git(root, ["merge-base", "--is-ancestor", head, actualHead]);
+    const containsBase = git(root, ["merge-base", "--is-ancestor", base, actualHead]);
+    if (containsHead.status !== 0 || containsBase.status !== 0) return fallback("PR checkout differs from event comparison");
+    const mergeBase = git(root, ["merge-base", base, actualHead]);
+    if (mergeBase.status !== 0) return fallback("PR merge base unavailable");
+    comparisonBase = mergeBase.stdout.trim();
+  }
+  if (!SHA.test(comparisonBase) || git(root, ["merge-base", "--is-ancestor", comparisonBase, actualHead]).status !== 0) {
+    return fallback("Comparison base is not an ancestor");
+  }
+  // Refuse incremental analysis of a modified checkout, even if HEAD is valid.
+  const dirty = git(root, ["status", "--porcelain", "--untracked-files=normal"]);
+  if (dirty.status !== 0 || dirty.stdout.trim()) return fallback("Checkout is not clean");
+  const diff = git(root, ["diff", "--name-status", "-z", "--find-renames", comparisonBase, actualHead, "--"]);
+  if (diff.status !== 0) return fallback("Git comparison failed; complete audit required");
+  try {
+    const result = selectAffectedPages({ changes: parseNameStatus(diff.stdout), root, baseRevision: comparisonBase, pages });
+    return { ...result, runs: incremental && result.mode === "full" ? 3 : result.runs,
+      baseSha: comparisonBase, headSha: actualHead };
+  } catch {
+    return fallback("Invalid comparison or dependency graph; complete audit required");
+  }
 }
 
 function writeOutput(plan, outputFile) {
@@ -164,6 +240,8 @@ function writeOutput(plan, outputFile) {
     runs: String(plan.runs),
     urls: JSON.stringify(plan.pages.map((page) => page.url)),
     page_files: JSON.stringify(plan.pages.map((page) => page.file)),
+    base_sha: plan.baseSha ?? "",
+    head_sha: plan.headSha ?? "",
   };
   const body = Object.entries(values).map(([key, value]) => `${key}=${value}`).join("\n") + "\n";
   fs.appendFileSync(outputFile, body, "utf8");
@@ -174,7 +252,9 @@ if (require.main === module) {
     if (value.startsWith("--")) pairs.push([value.slice(2), all[index + 1]]);
     return pairs;
   }, []));
-  const plan = planForEvent({ eventName: args.event, base: args.base, head: args.head });
+  const plan = planForEvent({ eventName: args.event, base: args.base, head: args.head,
+    mode: args.mode || "full", verifiedBase: args["verified-base"],
+    eventSha: process.env.GITHUB_SHA, ref: process.env.GITHUB_REF });
   console.log(`${plan.mode}: ${plan.reason} (${plan.pages.length} page(s), ${plan.runs} run(s) each)`);
   if (!process.env.GITHUB_OUTPUT) throw new Error("GITHUB_OUTPUT is required.");
   writeOutput(plan, process.env.GITHUB_OUTPUT);

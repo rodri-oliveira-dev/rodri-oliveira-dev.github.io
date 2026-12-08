@@ -269,6 +269,17 @@ class EditorialDecisionTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "quality gate failed"):
                 publication.await_validations("owner/repo", SHA)
 
+    def test_lighthouse_dispatch_includes_published_base_and_exact_head(self):
+        with patch.object(publication.release, "api", return_value=SHA), patch.object(publication.subprocess, "run") as run:
+            publication.dispatch_validation("owner/repo", "lighthouse.yml", BASE, SHA)
+            run.assert_called_once_with(["gh", "workflow", "run", "lighthouse.yml", "--repo", "owner/repo",
+                                        "--ref", "main", "-f", "mode=incremental", "-f", f"base_sha={BASE}",
+                                        "-f", f"head_sha={SHA}"], check=True)
+        with patch.object(publication.release, "api", return_value=BASE), patch.object(publication.subprocess, "run") as run:
+            with self.assertRaisesRegex(RuntimeError, "main advanced"):
+                publication.dispatch_validation("owner/repo", "lighthouse.yml", BASE, SHA)
+            run.assert_not_called()
+
     def test_blocked_release_and_ineligible_revision_do_not_dispatch(self):
         mocks = self.decision(blocked="Release pending")
         publication.main()

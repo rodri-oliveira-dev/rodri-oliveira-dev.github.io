@@ -21,7 +21,7 @@ Consultar `.github/AUTOMATION.md` e `.github/workflows/`. Os gates principais in
 5. Não introduzir loops de automação, PRs duplicados ou commits sem diff. Em conteúdo automatizado, preservar catálogos e sincronização SEO determinística.
 6. Quando o workflow gerar alterações efetivas no site, ele deve publicar no mesmo PR os artefatos associados, incluindo `sitemap.xml` e `lastmod` das URLs afetadas.
 6a. Se um fluxo alterar qualquer recurso do `APP_SHELL`, gerar e validar a revisão com `pwa_revision.py` após a última renderização/etapa SEO; rastrear `sw.js` em detecção de diff, artefatos, rebase e commit. Simular o fluxo completo até o gate Site Only: uma revisão gerada sem mudança de código do worker é elegível; lógica alterada do worker permanece protegida. Cobrir os três fluxos editoriais em teste de contrato.
-7. Não enfraquecer thresholds de WCAG, Lighthouse, segurança ou validação SEO para mascarar regressões.
+7. Não enfraquecer thresholds de WCAG, Lighthouse, segurança ou validação SEO para mascarar regressões. Lighthouse incremental pós-merge exige SHA exato da main, baseline publicada e ancestralidade; qualquer impacto incerto exige full. Preservar full diário/manual, check e relatórios, e não cancelar runs independentes da main.
 8. Aplicar `docs/information-classification.md`: não publicar credenciais, dados de terceiros, resultados brutos de consultas autenticadas ou detalhes INTERNAL em issues, PRs, comentários, logs e artefatos. Sanitizar evidências antes da publicação e não criar arquivos temporários sensíveis no checkout.
 
 ## Verificação

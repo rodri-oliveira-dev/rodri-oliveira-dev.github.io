@@ -82,3 +82,7 @@ Bootstrap inicial, primeiro deploy sem rollback, Terraform destrutivo, migraçã
 ## Web Push pós-release
 
 Os dois fluxos chamam `web-push-post-release.yml` depois do Pages, tag e GitHub Release. `dry-run` valida SHA e publicação, produz resumo e artefato, sem OIDC, login Azure, escrita Cosmos ou envio. `enqueue` exige autorização versionada, kill switches explícitos, aprovação da tentativa atual e publicação mais recente para o SHA. Apenas as identidades OIDC segregadas do Environment `web-push-notifications-dev` coordenam campanhas e enviam IDs à fila; o Site Only não usa identidades de provisionamento ou deploy da Function. O subject federado observado para ambas as identidades em 30/11/2026 é o mesmo subject do Environment, sem vínculo ao nome do workflow. A identidade coordenadora está no escopo do container Cosmos e a de enqueue tem `Storage Queue Data Message Sender` na fila específica. Falha de reconciliação mantém o resultado final da release em falha, embora Pages já possa estar publicado.
+
+### Lighthouse pós-merge incremental (#348)
+
+O reconciliador despacha `lighthouse.yml` na main com `mode=incremental`, `base_sha` da última release publicada e `head_sha` exato. O workflow confere a base pelo histórico de releases e checks e compara a árvore da revisão efetiva. Sem base comprovada, full; head divergente bloqueia. O modo manual padrão e o cron continuam full. O relatório do plano informa base, head, URLs, modo e medições; os budgets e o check `Lighthouse quality` permanecem. Consulte [spec #348](specs/issue-348-lighthouse-incremental.md).

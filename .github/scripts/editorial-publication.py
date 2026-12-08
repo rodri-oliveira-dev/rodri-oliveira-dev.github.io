@@ -109,20 +109,26 @@ def chosen_validation(repo, workflow, sha):
     return max(push or options, key=lambda item: item["id"]) if options else None
 
 
-def dispatch_validation(repo, workflow):
+def dispatch_validation(repo, workflow, base=None, sha=None):
     args = ["gh", "workflow", "run", workflow, "--repo", repo, "--ref", "main"]
     if workflow == "deploy-pages.yml":
         args += ["-f", "validation_only=true"]
     elif workflow == "terraform-validation.yml":
         args += ["-f", "operation=validate"]
+    elif workflow == "lighthouse.yml" and base is not None and sha is not None:
+        if not SHA.fullmatch(base) or not SHA.fullmatch(sha) or base == sha:
+            raise RuntimeError("Invalid Lighthouse editorial comparison")
+        if release.api(repo, "git/ref/heads/main", "--jq", ".object.sha") != sha:
+            raise RuntimeError("main advanced before Lighthouse dispatch")
+        args += ["-f", "mode=incremental", "-f", f"base_sha={base}", "-f", f"head_sha={sha}"]
     subprocess.run(args, check=True)
 
 
-def await_validations(repo, sha):
+def await_validations(repo, sha, base=None):
     missing = [workflow for workflow in VALIDATION_WORKFLOWS
                if chosen_validation(repo, workflow, sha) is None]
     for workflow in missing:
-        dispatch_validation(repo, workflow)
+        dispatch_validation(repo, workflow, base, sha)
     deadline = time.monotonic() + 55 * 60
     while time.monotonic() < deadline:
         all_done = True
@@ -203,7 +209,7 @@ def main():
     except RuntimeError as exc:
         summary(f"Site Only is ineligible for `{sha}`: {exc}")
         return
-    await_validations(repo, sha)
+    await_validations(repo, sha, base)
     mode = "enqueue" if "assets/data/newsletter-articles.json" in paths else "dry-run"
     summary(f"Confirmed editorial PR #{pr} and all main quality gates for `{sha}`")
     request_release(repo, sha, mode)
