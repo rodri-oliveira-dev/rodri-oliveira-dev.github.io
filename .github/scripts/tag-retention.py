@@ -22,7 +22,17 @@ def run(*args, env=None):
 
 
 def api(endpoint, *args):
-    return run("gh", "api", f"repos/{os.environ['GITHUB_REPOSITORY']}/{endpoint}", *args)
+    suffix = f"/{endpoint}" if endpoint else ""
+    return run("gh", "api", f"repos/{os.environ['GITHUB_REPOSITORY']}{suffix}", *args)
+
+
+def release_tags():
+    # GitHub lists draft releases only for callers with push access.
+    # Both jobs use a job-scoped Contents write GITHUB_TOKEN, without ruleset bypass.
+    # Refuse to plan or apply if the API cannot confirm push access.
+    if api("", "--jq", ".permissions.push == true") != "true":
+        raise RuntimeError("Cannot establish draft release visibility: push access required")
+    return set(api("releases?per_page=100", "--paginate", "--jq", ".[].tag_name").splitlines())
 
 
 def choose(tags, releases, pinned, protected_commits, limit=LIMIT):
@@ -76,8 +86,10 @@ def inventory():
         local[ref[10:]] = oid
     if local != remote:
         raise RuntimeError("Incomplete or stale local tag inventory")
-    # Includes published, draft and prerelease records; API errors abort the run.
-    releases = set(api("releases?per_page=100", "--paginate", "--jq", ".[].tag_name").splitlines())
+    # Check push access before selecting any candidates; API errors abort the run.
+    # Only tags that already exist remotely are relevant; do not expose names of
+    # unpublished drafts for tags that do not yet exist in a public artifact.
+    releases = release_tags() & remote.keys()
     # Protect recent deployment revisions regardless of status/environment.
     deployments = set(api("deployments?per_page=100", "--jq", ".[].sha").splitlines())
     pins = set(os.environ.get("TAG_RETENTION_PROTECTED_TAGS", "").split())

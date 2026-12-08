@@ -1,6 +1,7 @@
 import importlib.util
 from pathlib import Path
 import unittest
+from unittest.mock import patch
 
 spec = importlib.util.spec_from_file_location("tag_retention", Path(__file__).with_name("tag-retention.py"))
 retention = importlib.util.module_from_spec(spec)
@@ -22,6 +23,28 @@ class RetentionTests(unittest.TestCase):
         tags["1.5.4"]["reachable"] = False
         plan = retention.choose(tags, {"1.0.0"}, {"1.5.1"}, {"1.5.2"}, 6)
         self.assertEqual(plan["delete"], ["1.5.3", "1.5.5"])
+
+    def test_annotated_and_lightweight_deployment_tags(self):
+        tags = refs("1.5.1", "1.5.2", "1.5.3", "1.8.0")
+        tags["1.5.1"] = {"oid": "annotated-object", "commit": "deployment-sha", "reachable": True}
+        plan = retention.choose(tags, set(), set(), {"deployment-sha", "1.5.2"}, 3)
+        self.assertEqual(plan["delete"], ["1.5.3"])
+        self.assertIn("1.5.1", plan["protected"])
+        self.assertIn("1.5.2", plan["protected"])
+
+    def test_draft_inventory_requires_confirmed_push_access(self):
+        for result in ("false", "null", ""):
+            with self.subTest(result=result), patch.object(retention, "api", return_value=result) as api:
+                with self.assertRaisesRegex(RuntimeError, "draft release visibility"):
+                    retention.release_tags()
+                api.assert_called_once_with("", "--jq", ".permissions.push == true")
+
+    def test_draft_and_published_release_tags_are_preserved(self):
+        with patch.object(retention, "api", side_effect=["true", "1.5.1\n1.5.2"]) as api:
+            releases = retention.release_tags()
+        api.assert_called_with("releases?per_page=100", "--paginate", "--jq", ".[].tag_name")
+        plan = retention.choose(refs("1.5.1", "1.5.2", "1.5.3", "1.8.0"), releases, set(), set(), 3)
+        self.assertEqual(plan["delete"], ["1.5.3"])
 
     def test_over_limit_protected_fails_closed(self):
         with self.assertRaises(RuntimeError):
