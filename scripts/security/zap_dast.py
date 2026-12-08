@@ -163,7 +163,7 @@ def validate_request(target: str, request: dict, budget_used: int, origin: str,
         raise DastError("Frontend origin outside the DAST host allowlist")
     if target == "backend" and origin != backend_origin():
         raise DastError("Backend origin outside the versioned endpoint contract")
-    if budget_used >= (36 if target == "frontend" else 12):
+    if budget_used >= (39 if target == "frontend" else 12):
         raise DastError("Request budget exceeded")
     exact_url(request["url"], origin, None if target == "frontend" else BACKEND_PATHS)
     if target == "frontend" and request["headers"]:
@@ -543,7 +543,7 @@ def write_report(out: pathlib.Path, target: str, status: str, records: list[dict
                 "diagnosticSchemaVersion": 2,
                 "mode": mode, "strictAlerts": strict, "durationSeconds": round(duration, 1),
                 "requestCount": len(records), "alertCount": len(alerts),
-                "requestBudget": 36 if target == "frontend" else (12 if target == "backend" else None),
+                "requestBudget": 39 if target == "frontend" else (12 if target == "backend" else None),
                 "historyInspectionLimit": 10000 if target == "active" else None,
                 "networkInternal": target == "active" and status != "ERROR"}
     if target == "frontend":

@@ -144,6 +144,19 @@ class InventoryTests(unittest.TestCase):
         with self.assertRaises(dast.DastError):
             dast.validate_request("backend", good, 12, origin)
 
+    def test_frontend_request_budget_covers_full_inventory(self):
+        origin = dast.frontend_origin()
+        request = {"method": "GET", "url": origin + "/case-studies/portfolio/", "headers": {}}
+        dast.validate_request("frontend", request, 38, origin)
+        with self.assertRaises(dast.DastError):
+            dast.validate_request("frontend", request, 39, origin)
+
+        with tempfile.TemporaryDirectory() as temporary:
+            output = pathlib.Path(temporary) / "dast-frontend"
+            dast.write_report(output, "frontend", "PASS", [], [], "sha", "passive", 1)
+            manifest = json.loads((output / "manifest.json").read_text(encoding="utf-8"))
+            self.assertEqual(39, manifest["requestBudget"])
+
     def test_history_ignores_only_matching_request_only_site_entries(self):
         expected = [{"method": "GET", "path": "/en/", "status": 200}]
         dast.verify_history(expected, expected + [{"method": "GET", "path": "/en", "status": 0}])
