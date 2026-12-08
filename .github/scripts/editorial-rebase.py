@@ -23,7 +23,7 @@ def sibling(filename):
     return module
 
 
-def main(source, rss_sources=()):
+def main(source, rss_sources=(), *, seo_runner=None):
     selected = tuple(rss_sources) if source == "rss" else (source,)
     if not selected or len(set(selected)) != len(selected) or (
             source == "rss" and not set(selected).issubset({"devto", "hashnode"})):
@@ -47,7 +47,10 @@ def main(source, rss_sources=()):
                 [item for item in catalogs["hashnode"] if item.get("language") == "es-419"])
             Path("es/index.html").write_text(page, encoding="utf-8")
     subprocess.run(["python3", ".github/scripts/render-editorial-library.py"], check=True)
-    subprocess.run(["python3", ".github/scripts/sync-seo.py"], check=True)
+    if seo_runner is None:
+        subprocess.run(["python3", ".github/scripts/sync-seo.py"], check=True)
+    else:
+        seo_runner()
     subprocess.run(["python3", ".github/scripts/pwa_revision.py", "--write"], check=True)
     subprocess.run(["python3", ".github/scripts/pwa_revision.py"], check=True)
     subprocess.run(["git", "diff", "--check"], check=True)
