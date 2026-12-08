@@ -93,6 +93,7 @@ PROTECTED_FILES = {
     ".github/scripts/print-security-edge-rules.cjs",
     ".github/scripts/site_domain.py", ".github/scripts/site-domain.cjs",
     ".github/scripts/homologate-domain-edge.ps1",
+    "scripts/security/zap_dast.py",
     ".github/scripts/editorial-gates.py", ".github/scripts/editorial-merge.py",
     ".github/scripts/editorial-publication.py", ".github/scripts/editorial-rebase.py",
     ".github/scripts/function-release.py", ".github/scripts/backend-rollback.py",

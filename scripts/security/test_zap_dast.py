@@ -37,8 +37,8 @@ class InventoryTests(unittest.TestCase):
 
     def test_frontend_inventory_covers_sitemap_and_pwa(self):
         requests = dast.frontend_inventory()
-        self.assertEqual(34, len(requests))
-        self.assertTrue({"/", "/en/", "/es/", "/curriculo/", "/en/resume/", "/es/curriculo/", "/publicacoes/", "/en/publications/", "/es/publicaciones/", "/case-studies/engenharia-dotnet/", "/en/case-studies/engenharia-dotnet/", "/es/case-studies/engenharia-dotnet/", "/site.webmanifest", "/sw.js"}.issubset(
+        self.assertEqual(37, len(requests))
+        self.assertTrue({"/", "/en/", "/es/", "/curriculo/", "/en/resume/", "/es/curriculo/", "/publicacoes/", "/en/publications/", "/es/publicaciones/", "/case-studies/engenharia-dotnet/", "/en/case-studies/engenharia-dotnet/", "/es/case-studies/engenharia-dotnet/", "/case-studies/portfolio/", "/en/case-studies/portfolio/", "/es/case-studies/portfolio/", "/site.webmanifest", "/sw.js"}.issubset(
             {dast.urllib.parse.urlsplit(item["url"]).path for item in requests}))
         self.assertTrue(all(item["method"] == "GET" for item in requests))
 
@@ -46,7 +46,7 @@ class InventoryTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             root = pathlib.Path(temporary)
             paths = ["/", "/en/", "/es/", "/curriculo/", "/en/resume/", "/es/curriculo/"]
-            paths.extend(f"/page-{number}/" for number in range(29))
+            paths.extend(f"/page-{number}/" for number in range(32))
             sitemap = "<urlset xmlns='urn:test'>" + "".join(
                 f"<url><loc>{dast.FRONTEND_ORIGIN}{path}</loc></url>" for path in paths) + "</urlset>"
             (root / "sitemap.xml").write_text(sitemap, encoding="utf-8")
@@ -64,7 +64,7 @@ class InventoryTests(unittest.TestCase):
         destination = dast.frontend_origin("destination")
         self.assertEqual(dast.FRONTEND_ORIGIN, destination)
         inventory = dast.frontend_inventory(destination)
-        self.assertEqual(34, len(inventory))
+        self.assertEqual(37, len(inventory))
         self.assertTrue(all(item["url"].startswith(destination + "/") for item in inventory))
         allowed = dast.backend_allowed_origins("legacy")
         self.assertEqual(12, len(dast.backend_inventory(allowed)))

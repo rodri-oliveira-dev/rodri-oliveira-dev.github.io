@@ -125,8 +125,8 @@ def frontend_inventory(origin: str | None = None) -> list[dict]:
     if not separator or not namespace.startswith("{") or local_name != "urlset":
         raise DastError("Sitemap root is not a namespaced urlset")
     urls = [item.text or "" for item in tree.findall(f".//{namespace}}}loc")]
-    if len(urls) != len(set(urls)) or not urls or len(urls) > 34:
-        raise DastError("Sitemap inventory is duplicate, empty, or exceeds the 34-page budget")
+    if len(urls) != len(set(urls)) or not urls or len(urls) > 37:
+        raise DastError("Sitemap inventory is duplicate, empty, or exceeds the 37-page budget")
     required = {"/", "/en/", "/es/", "/curriculo/", "/en/resume/", "/es/curriculo/"}
     paths = {urllib.parse.urlsplit(exact_url(url, FRONTEND_ORIGIN)).path for url in urls}
     if not required.issubset(paths):
@@ -135,8 +135,8 @@ def frontend_inventory(origin: str | None = None) -> list[dict]:
         if not (ROOT / asset.lstrip("/")).is_file():
             raise DastError("Required PWA asset is absent")
         urls.append(FRONTEND_ORIGIN + asset)
-    if len(urls) > 36:
-        raise DastError("Frontend request inventory exceeds the 36-request budget")
+    if len(urls) > 39:
+        raise DastError("Frontend request inventory exceeds the 39-request budget")
     return [{"method": "GET", "url": origin + urllib.parse.urlsplit(url).path, "headers": {}} for url in urls]
 
 

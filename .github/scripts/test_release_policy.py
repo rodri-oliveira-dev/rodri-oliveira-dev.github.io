@@ -50,6 +50,7 @@ class SiteOnlyEligibilityPolicyTests(unittest.TestCase):
             ("docs/adr/0025-harmonizar-releases-e-autorizacao-operacional.md", "protected", "Web Push authorization"),
             (".github/scripts/pwa_revision.py", "protected", "release operation"),
             (".github/scripts/assemble-site.py", "protected", "release operation"),
+            ("scripts/security/zap_dast.py", "protected", "release operation"),
             (".github/workflows/deploy-site.yml", "protected", "workflow"),
             (".github/scripts/test_terraform_release_plan.py", "protected", "backend/infrastructure tooling"),
             (".github/site-domain.json", "protected", "release operation"),

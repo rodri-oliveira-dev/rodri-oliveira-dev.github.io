@@ -97,7 +97,7 @@ class SiteDomainTests(unittest.TestCase):
         namespace = "{http://www.sitemaps.org/schemas/sitemap/0.9}"
         alternate = "{http://www.w3.org/1999/xhtml}link"
         urls = sitemap.findall(namespace + "url")
-        self.assertEqual(len(urls), 32)
+        self.assertEqual(len(urls), 35)
         for entry in urls:
             loc = entry.findtext(namespace + "loc")
             self.assertTrue(loc.startswith(canonical + "/"), loc)
