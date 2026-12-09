@@ -119,7 +119,7 @@ jobs:
               exit 1
             fi
             if [[ "$(git rev-parse FETCH_HEAD)" != "$remote_sha" ]] ||
-               [[ "$(git rev-parse HEAD^{tree})" != "$(git rev-parse FETCH_HEAD^{tree})" ]] ||
+               [[ "$(git rev-parse 'HEAD^{tree}')" != "$(git rev-parse 'FETCH_HEAD^{tree}')" ]] ||
                [[ "$(git rev-parse HEAD^)" != "$(git rev-parse FETCH_HEAD^)" ]]; then
               echo "::error::Pending RSS PR differs from the new batch; review it before replacing its candidate."
               exit 1
