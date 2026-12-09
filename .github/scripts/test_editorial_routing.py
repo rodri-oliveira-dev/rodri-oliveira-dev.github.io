@@ -121,6 +121,44 @@ class RoutingTests(unittest.TestCase):
             execute.assert_called_once()
 
 
+class GuardTests(unittest.TestCase):
+    def test_exact_main_requires_event_sha_remote_and_protected_ref(self):
+        with patch.dict(os.environ, ENV, clear=True), patch.object(publication.release, "command", return_value=HEAD), patch.object(publication.release, "api", return_value=HEAD) as api:
+            self.assertTrue(publication.exact_main(REPO, HEAD))
+            api.return_value = NEW
+            self.assertFalse(publication.exact_main(REPO, HEAD))
+            api.return_value = HEAD
+            os.environ["GITHUB_REF_PROTECTED"] = "false"
+            self.assertFalse(publication.exact_main(REPO, HEAD))
+
+    def test_published_base_must_be_latest_settled_and_tagged(self):
+        module = publication.site_only.publication
+        with patch.object(module, "resolve_publication", return_value=({"id": 10, "sha": BASE}, {"state": "success"}, {})), patch.object(module, "api", return_value=[{"id": 10}]) as api, patch.object(publication, "latest_release", return_value=BASE) as latest:
+            self.assertEqual(publication.published_base(REPO), BASE)
+            api.return_value = [{"id": 11}, {"id": 10}]
+            with self.assertRaisesRegex(RuntimeError, "baseline unsettled"):
+                publication.published_base(REPO)
+            api.return_value = [{"id": 10}]
+            latest.return_value = HEAD
+            with self.assertRaisesRegex(RuntimeError, "baseline unsettled"):
+                publication.published_base(REPO)
+
+    def test_uncertain_request_detected_even_after_skipped_reconciliation(self):
+        previous = row("editorial-publication.yml", run_id=499, conclusion="failure")
+        skipped = row("editorial-publication.yml", run_id=500, conclusion="success")
+        relay = row("editorial-publication.yml", run_id=501) | {"event": "pull_request"}
+        with patch.dict(os.environ, ENV | {"GITHUB_RUN_ID": "502"}, clear=True), patch.object(publication, "api", return_value=payload([relay, skipped, previous])), patch.object(routing, "jobs_for", side_effect=[{"Request release profile": "skipped"}, {"Request release profile": "failure"}]) as jobs:
+            self.assertTrue(publication.prior_dispatch_uncertain(REPO, HEAD))
+            self.assertEqual(jobs.call_count, 2)
+        with patch.dict(os.environ, ENV | {"GITHUB_RUN_ID": "502"}, clear=True), patch.object(publication, "api", return_value=payload([skipped, previous])), patch.object(routing, "jobs_for", return_value={"Request release profile": "success"}):
+            self.assertFalse(publication.prior_dispatch_uncertain(REPO, HEAD))
+
+    def test_ambiguous_inventory_cannot_be_used_for_retry(self):
+        with patch.dict(os.environ, ENV, clear=True), patch.object(publication, "api", return_value={"total_count": 2, "workflow_runs": []}):
+            with self.assertRaisesRegex(RuntimeError, "Incomplete reconciliation history"):
+                publication.prior_dispatch_uncertain(REPO, HEAD)
+
+
 class ReconciliationTests(unittest.TestCase):
     def setUp(self):
         stack = ExitStack()
@@ -128,6 +166,7 @@ class ReconciliationTests(unittest.TestCase):
         stack.enter_context(patch.dict(os.environ, ENV, clear=True))
         self.paths = {"assets/data/devto-articles.json", "en/index.html", "sw.js"}
         self.proof = {"classification": "editorial", "head": HEAD, "published_sha": BASE, "paths": sorted(self.paths)}
+        self.tags = stack.enter_context(patch.object(publication.release, "tags_at", return_value=[]))
         self.main = stack.enter_context(patch.object(publication, "exact_main", return_value=True))
         self.active = stack.enter_context(patch.object(routing, "active_release", return_value=None))
         self.base = stack.enter_context(patch.object(publication, "published_base", return_value=BASE))
@@ -238,6 +277,12 @@ class ReconciliationTests(unittest.TestCase):
         self.uncertain.return_value = True
         self.assertIsNone(self.assess())
         self.assertIsNotNone(self.assess(HEAD))
+        self.dispatch.assert_not_called()
+
+    def test_existing_tag_cannot_be_redeployed_automatically(self):
+        self.tags.return_value = ["1.2.3"]
+        with self.assertRaisesRegex(RuntimeError, "already tagged"):
+            self.assess(HEAD)
         self.dispatch.assert_not_called()
 
     def test_failed_gate_or_invalid_diff_blocks(self):

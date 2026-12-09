@@ -204,9 +204,13 @@ def prior_dispatch_uncertain(repo, sha):
     # A failed/cancelled request job may have lost the dispatch response.
     # Query the same SHA for protected-main reconciliations; PR-close only relays.
     endpoint = f"actions/workflows/editorial-publication.yml/runs?head_sha={sha}&per_page=100"
-    result = api(repo, endpoint)
-    rows = result["workflow_runs"]
-    if result["total_count"] != len(rows):
+    rows = []
+    for page in range(1, 11):
+        result = api(repo, endpoint + f"&page={page}")
+        rows.extend(result["workflow_runs"])
+        if len(result["workflow_runs"]) < 100:
+            break
+    if len(rows) != result["total_count"] or len({row["id"] for row in rows}) != len(rows):
         raise RuntimeError("Incomplete reconciliation history")
     for row in sorted(rows, key=lambda item: item["id"], reverse=True):
         if str(row["id"]) == os.environ.get("GITHUB_RUN_ID"):
@@ -268,6 +272,8 @@ def assess(repo, sha, retry_sha, *, wait):
     if pr is None:
         summary("No confirmed same-repository editorial PR merge since publication")
         return None
+    if release.tags_at(sha):
+        raise RuntimeError("Candidate already tagged; reconcile metadata rather than dispatching again")
     records = routing.history(api, repo, sha)
     if records:
         workflow, row, jobs = records[0]
