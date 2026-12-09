@@ -126,6 +126,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: Recheck classification and dispatch once
+        id: request
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
@@ -134,3 +135,10 @@ jobs:
           ROUTING_PLAN: ${{ needs.prepare.outputs.plan }}
           CACHE_VALID: ${{ needs.probe.outputs.valid }}
         run: python3 -B .github/scripts/editorial-publication.py request
+      - name: Record accepted release request
+        if: steps.request.outputs.requested_id != ''
+        env:
+          REQUESTED_RUN_ID: ${{ steps.request.outputs.requested_id }}
+        run: |
+          [[ "$REQUESTED_RUN_ID" =~ ^[1-9][0-9]*$ ]]
+          printf '\n- Accepted release run: %s\n' "$REQUESTED_RUN_ID" >> "$GITHUB_STEP_SUMMARY"

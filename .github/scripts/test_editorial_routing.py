@@ -147,11 +147,17 @@ class GuardTests(unittest.TestCase):
         previous = row("editorial-publication.yml", run_id=499, conclusion="failure")
         skipped = row("editorial-publication.yml", run_id=500, conclusion="success")
         relay = row("editorial-publication.yml", run_id=501) | {"event": "pull_request"}
-        with patch.dict(os.environ, ENV | {"GITHUB_RUN_ID": "502"}, clear=True), patch.object(publication, "api", return_value=payload([relay, skipped, previous])), patch.object(routing, "jobs_for", side_effect=[{"Request release profile": "skipped"}, {"Request release profile": "failure"}]) as jobs:
+        with patch.dict(os.environ, ENV | {"GITHUB_RUN_ID": "502"}, clear=True), patch.object(publication, "api", return_value=payload([relay, skipped, previous])), patch.object(routing, "jobs_for", side_effect=[{"Request release profile": {"conclusion": "skipped"}}, {"Request release profile": {"conclusion": "failure"}}]) as jobs:
             self.assertTrue(publication.prior_dispatch_uncertain(REPO, HEAD))
             self.assertEqual(jobs.call_count, 2)
-        with patch.dict(os.environ, ENV | {"GITHUB_RUN_ID": "502"}, clear=True), patch.object(publication, "api", return_value=payload([skipped, previous])), patch.object(routing, "jobs_for", return_value={"Request release profile": "success"}):
+        with patch.dict(os.environ, ENV | {"GITHUB_RUN_ID": "502"}, clear=True), patch.object(publication, "api", return_value=payload([skipped, previous])), patch.object(routing, "jobs_for", return_value={"Request release profile": {"conclusion": "success", "steps": [{"name": "Record accepted release request", "conclusion": "skipped"}]}}):
             self.assertFalse(publication.prior_dispatch_uncertain(REPO, HEAD))
+
+    def test_accepted_or_unproven_receipt_blocks_duplicate_before_visibility(self):
+        previous = row("editorial-publication.yml", run_id=499)
+        for steps in ([], [{"name": "Record accepted release request", "conclusion": "success"}]):
+            with patch.dict(os.environ, ENV, clear=True), patch.object(publication, "api", return_value=payload([previous])), patch.object(routing, "jobs_for", return_value={"Request release profile": {"conclusion": "success", "steps": steps}}):
+                self.assertTrue(publication.prior_dispatch_uncertain(REPO, HEAD))
 
     def test_ambiguous_inventory_cannot_be_used_for_retry(self):
         with patch.dict(os.environ, ENV, clear=True), patch.object(publication, "api", return_value={"total_count": 2, "workflow_runs": []}):

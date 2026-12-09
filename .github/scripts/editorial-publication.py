@@ -222,11 +222,17 @@ def prior_dispatch_uncertain(repo, sha):
             continue  # PR close is a relay, not a release request
         if row.get("status") != "completed":
             continue  # queued reconciliations cannot run until this one releases its lock
-        jobs = routing.jobs_for(api, repo, row)
-        outcome = jobs.get("Request release profile")
+        jobs = routing.jobs_for(api, repo, row, detailed=True)
+        job = jobs.get("Request release profile", {})
+        outcome = job.get("conclusion")
         if outcome == "success":
-            return False
-        if outcome in {"failure", "cancelled", "timed_out"}:
+            markers = [step.get("conclusion") for step in job.get("steps", [])
+                       if step.get("name") == "Record accepted release request"]
+            # An accepted dispatch or missing receipt is not proof of absence.
+            # A confirmed no-op does not erase a previous ambiguous request.
+            if markers != ["skipped"]:
+                return True
+        elif outcome in {"failure", "cancelled", "timed_out", "startup_failure", "action_required"}:
             return True
     return False
 
@@ -322,6 +328,7 @@ def request_release(repo, plan, cache_valid, retry_sha):
     summary(f"Request intent: {workflow}, SHA {sha}, base {plan['base']}, mode {plan['mode']}; {reason}")
     run_id = routing.dispatch(repo, workflow, sha, plan["mode"], plan["recovery_id"])
     summary(f"Requested {workflow} run {run_id} for {sha}; release-dev approval remains mandatory")
+    return run_id
 
 
 def main():
@@ -342,7 +349,10 @@ def main():
             raise RuntimeError("Routing checkout SHA mismatch")
         if plan["classification"] == "editorial" and os.environ.get("CACHE_VALID") not in {"true", "false"}:
             raise RuntimeError("Missing exact-cache probe evidence")
-        request_release(repo, plan, os.environ.get("CACHE_VALID") == "true", retry_sha)
+        run_id = request_release(repo, plan, os.environ.get("CACHE_VALID") == "true", retry_sha)
+        if run_id is not None:
+            with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
+                out.write(f"requested_id={run_id}\n")
     else:
         raise RuntimeError("Unknown reconciliation operation")
 

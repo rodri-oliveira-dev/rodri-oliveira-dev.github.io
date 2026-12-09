@@ -41,7 +41,7 @@ def run_rows(api, repo, workflow, query):
     return sorted(rows, key=lambda row: row["id"], reverse=True)
 
 
-def jobs_for(api, repo, run):
+def jobs_for(api, repo, run, *, detailed=False):
     attempt = run["run_attempt"]
     require(type(attempt) is int and attempt > 0, "Invalid run attempt")
     result = api(repo, f"actions/runs/{run['id']}/attempts/{attempt}/jobs?per_page=100")
@@ -51,7 +51,7 @@ def jobs_for(api, repo, run):
     require(len(names) == len(set(names)) and all(job.get("head_sha") == run["head_sha"]
             and job.get("run_id") == run["id"] and job.get("run_attempt") == attempt for job in jobs),
             "Ambiguous run job identity")
-    return {job["name"]: job.get("conclusion") for job in jobs}
+    return {job["name"]: job if detailed else job.get("conclusion") for job in jobs}
 
 
 def validation_only(workflow, jobs):
