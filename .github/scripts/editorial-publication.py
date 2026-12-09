@@ -250,6 +250,14 @@ def prior_dispatch_state(repo, sha, records):
         # request step was skipped. Never treat its latest attempt as absence.
         if row.get("run_attempt") != 1:
             return "uncertain"
+        # jobs_for validated the complete inventory of this exact attempt.
+        # A cancelled first attempt with zero jobs could not have executed
+        # the dispatch step. GitHub concurrency may replace a pending run.
+        # Do not generalize to missing request jobs in nonempty inventories,
+        # other conclusions, reruns, or API errors.
+        if row.get("conclusion") == "cancelled" and not jobs:
+            summary(f"Ignoring cancelled reconciliation run {row['id']}: first attempt has zero jobs")
+            continue
         job = jobs.get("Request release profile", {})
         outcome = job.get("conclusion")
         steps = job.get("steps", [])
