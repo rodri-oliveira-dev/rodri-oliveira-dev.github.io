@@ -24,6 +24,9 @@ def load(filename):
     return module
 
 
+routing = load("editorial-routing.py")
+
+
 def git(*args, cwd=None):
     return subprocess.check_output(["git", *args], cwd=cwd).decode("utf-8").strip()
 
@@ -83,7 +86,7 @@ def baseline(repo, head, site, *, own_pending_id=None):
             or deployment["id"] not in ids or own_pending_id == deployment["id"]):
         raise ValueError("Pages publication is superseded or not settled")
     newer = [item for item in deployments if item["id"] > deployment["id"] and item["id"] != own_pending_id]
-    if load("editorial-routing.py").without_unpublished(publication.api, repo, newer):
+    if routing.without_unpublished(publication.api, repo, newer):
         raise ValueError("Pages publication is superseded or not settled")
     tag = release["tag_name"]
     if site.release.version(tag) is None or publication.tag_sha(repo, tag) != base:

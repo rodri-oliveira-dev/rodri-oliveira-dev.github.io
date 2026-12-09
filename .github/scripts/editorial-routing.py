@@ -95,13 +95,16 @@ def unpublished_deployment(api, repo, deployment):
             or any(s.get("state") not in {"queued", "pending", "in_progress", "failure", "error"} for s in statuses)):
         return False
     url = statuses[0].get("log_url", "")
-    match = re.fullmatch(r"https://github\\.com/" + re.escape(repo)
+    match = re.fullmatch(r"https://github\.com/" + re.escape(repo)
                          + r"/actions/runs/([1-9][0-9]*)/job/([1-9][0-9]*)", url or "")
     if not match or any(s.get("log_url") not in (None, "", url) for s in statuses):
         return False
     run_id, job_id = map(int, match.groups())
     run = api(repo, f"actions/runs/{run_id}")
-    workflow = run.get("path", "").split("@", 1)[0].removeprefix(".github/workflows/")
+    path = run.get("path", "").split("@", 1)[0]
+    if not path.startswith(".github/workflows/"):
+        return False
+    workflow = path.removeprefix(".github/workflows/")
     if (workflow not in PROFILES[:2] or run.get("id") != run_id or run.get("head_sha") != sha
             or run.get("head_branch") != "main" or run.get("event") != "workflow_dispatch"
             or (run.get("repository") or {}).get("full_name") != repo

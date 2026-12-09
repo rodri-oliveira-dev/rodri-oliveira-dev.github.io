@@ -32,6 +32,9 @@ def load(name):
     return module
 
 
+routing = load("editorial-routing")
+
+
 def git(*args):
     return subprocess.check_output(["git", *args])
 
@@ -166,7 +169,7 @@ def publication(repo, head, tag, base, previous_id, api_module):
             raise ValueError("Previous deployment missing or not adjacent")
         previous_rows = [row for row in ordered[1:] if row["id"] >= int(previous_id)]
         if (not previous_rows or previous_rows[-1]["id"] != int(previous_id)
-                or load("editorial-routing").without_unpublished(api_module.api, repo, previous_rows[:-1])):
+                or routing.without_unpublished(api_module.api, repo, previous_rows[:-1])):
             raise ValueError("Previous deployment missing or not adjacent")
         prior = previous_rows[-1]
         if (prior.get("sha") != base or prior.get("ref") != "main" or prior.get("task") != "deploy"
