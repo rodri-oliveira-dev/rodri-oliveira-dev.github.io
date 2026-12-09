@@ -1,5 +1,10 @@
 name: Generate and validate localized resume PDFs
 description: Restore an exact validated PDF set or generate all three resumes
+inputs:
+  cache-only:
+    description: Require a verified exact PDF cache; never generate on miss
+    required: false
+    default: 'false'
 runs:
   using: composite
   steps:
@@ -50,13 +55,20 @@ runs:
         FINGERPRINT: ${{ steps.plan.outputs.fingerprint }}
       run: python3 .github/scripts/resume-pdf-cache.py restore
 
+    - name: Require exact cache for Editorial Only
+      if: inputs.cache-only == 'true' && steps.restored.outputs.valid != 'true'
+      shell: bash
+      run: |
+        echo "::error::Editorial Only requires a verified exact PDF cache. Start an approved Site Only release instead."
+        exit 1
+
     - name: Record restoration and validation time
       id: restore_end
       shell: bash
       run: echo "time=$(date +%s)" >> "$GITHUB_OUTPUT"
 
     - name: Install pinned Playwright and Chromium
-      if: steps.restored.outputs.valid != 'true'
+      if: inputs.cache-only != 'true' && steps.restored.outputs.valid != 'true'
       shell: bash
       run: |
         npm install --no-save --no-package-lock --ignore-scripts playwright@1.65.0
@@ -68,7 +80,7 @@ runs:
       run: echo "time=$(date +%s)" >> "$GITHUB_OUTPUT"
 
     - name: Generate complete PDF set
-      if: steps.restored.outputs.valid != 'true'
+      if: inputs.cache-only != 'true' && steps.restored.outputs.valid != 'true'
       shell: bash
       run: node .github/scripts/generate-resume-pdf.mjs
 
@@ -78,13 +90,13 @@ runs:
       run: echo "time=$(date +%s)" >> "$GITHUB_OUTPUT"
 
     - name: Validate generated PDF content
-      if: steps.restored.outputs.valid != 'true'
+      if: inputs.cache-only != 'true' && steps.restored.outputs.valid != 'true'
       shell: bash
       run: python3 .github/scripts/test_resume_pdf_order.py
 
     - name: Stage only validated PDFs
       id: staged
-      if: steps.restored.outputs.valid != 'true'
+      if: inputs.cache-only != 'true' && steps.restored.outputs.valid != 'true'
       shell: bash
       env:
         CACHE_ELIGIBLE: ${{ steps.plan.outputs.eligible }}
@@ -98,7 +110,7 @@ runs:
 
     - name: Save trusted exact-key PDF cache
       id: saved
-      if: steps.plan.outputs.eligible == 'true' && steps.staged.outputs.save == 'true' && steps.cache.outputs.cache-hit != 'true'
+      if: steps.plan.outputs.eligible == 'true' && steps.staged.outputs.save == 'true' && inputs.cache-only != 'true' && steps.cache.outputs.cache-hit != 'true'
       continue-on-error: true
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:

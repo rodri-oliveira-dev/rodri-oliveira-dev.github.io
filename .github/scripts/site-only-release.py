@@ -97,6 +97,7 @@ PROTECTED_FILES = {
     ".github/scripts/editorial-gates.py", ".github/scripts/editorial-merge.py",
     ".github/scripts/editorial-publication.py", ".github/scripts/editorial-rebase.py",
     ".github/scripts/editorial-release.py", ".github/editorial-release-policy.json",
+    ".github/scripts/editorial-deploy.py", ".github/scripts/editorial-smoke.py",
     ".github/scripts/editorial-validation.py", ".github/scripts/resume-pdf-cache.py",
     ".github/scripts/indexnow-mode.py", ".github/scripts/indexnow-payload.py",
     ".github/scripts/function-release.py", ".github/scripts/backend-rollback.py",

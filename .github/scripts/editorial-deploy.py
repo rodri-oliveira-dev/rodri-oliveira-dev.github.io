@@ -1,0 +1,224 @@
+"""Bind Editorial Only to a reviewed candidate and durable publication evidence."""
+from __future__ import annotations
+
+import hashlib
+import importlib.util
+import json
+import os
+import re
+import sys
+from pathlib import Path
+
+
+SHA = re.compile(r"[0-9a-f]{40}")
+ID = re.compile(r"[1-9][0-9]*")
+WORKFLOW = ".github/workflows/deploy-editorial.yml"
+PDFS = ("curriculo/rodrigo-de-oliveira.pdf", "en/resume/rodrigo-de-oliveira.pdf",
+        "es/curriculo/rodrigo-de-oliveira.pdf")
+
+
+def load(name):
+    spec = importlib.util.spec_from_file_location(name.replace("-", "_"), Path(__file__).with_name(name + ".py"))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def require(condition, message):
+    if not condition:
+        raise RuntimeError(message)
+
+
+def mode_for(paths):
+    return "enqueue" if "assets/data/newsletter-articles.json" in paths else "dry-run"
+
+
+def check_gates(repo, head, site):
+    site.release.check_runs(repo, head)
+    checks = site.publication.api(repo, f"commits/{head}/check-runs?filter=latest&per_page=100")
+    require(checks["total_count"] == len(checks["check_runs"]), "Incomplete check inventory")
+    monitor = load("wait-newsletter-checks")
+    require(monitor.evaluate_checks(checks)[0] == "success", "All nine editorial checks must succeed")
+
+
+def candidate(repo, head, requested, editorial, site, scope):
+    proof = editorial.classify(repo, head, site, scope)
+    require(proof.get("classification") == "editorial" and proof.get("head") == head,
+            "Editorial Only ineligible; use the classified release profile or resolve the block")
+    mode = mode_for(proof["paths"])
+    require(requested in ("auto", mode), "Web Push mode differs from proven editorial scope")
+    check_gates(repo, head, site)
+    require(not site.release.tags_at(head), "Candidate already tagged; reconcile instead of redeploying")
+    tag = site.release.next_version(site.release.command("git", "tag", "--list").splitlines(), "patch")
+    editorial.require_main(repo, head, site)
+    require(editorial.baseline(repo, head, site) == {key: proof[key] for key in (
+        "published_sha", "deployment_id", "status_id", "release_id", "tag", "full_sha", "full_run_id", "full_run_attempt")},
+        "Publication baseline changed before authorization")
+    return {"operation": "release", "proof": proof, "target_tag": tag, "web_push_mode": mode}
+
+
+def current_pages(repo, head, proof, publication):
+    rows = publication.api(repo, "deployments?environment=github-pages&per_page=100")
+    require(isinstance(rows, list) and len(rows) >= 2, "Missing Pages deployment history")
+    ids = [row["id"] for row in rows]
+    require(all(type(i) is int and i > 0 for i in ids) and len(ids) == len(set(ids)), "Ambiguous Pages deployments")
+    current, previous = sorted(rows, key=lambda row: row["id"], reverse=True)[:2]
+    for row, sha in ((current, head), (previous, proof["published_sha"])):
+        require(row.get("sha") == sha and row.get("ref") == "main" and row.get("task") == "deploy"
+                and row.get("environment") == "github-pages", "Pages identity mismatch")
+    require(previous["id"] == proof["deployment_id"], "Previous Pages baseline superseded")
+    statuses = publication.api(repo, f"deployments/{current['id']}/statuses?per_page=1")
+    require(statuses and statuses[0].get("state") == "success", "Current Pages deployment not successful")
+    old = publication.api(repo, f"deployments/{previous['id']}/statuses?per_page=100")
+    require(old and len(old) < 100 and old[0].get("state") in {"success", "inactive"}
+            and any(s.get("id") == proof["status_id"] and s.get("state") == "success" for s in old),
+            "Previous successful Pages status not proven")
+    prior = publication.published_release_for(repo, proof["published_sha"], proof["tag"])
+    require(prior["id"] == proof["release_id"], "Previous release identity changed")
+    return current["id"]
+
+
+def post_guard(repo, head, plan, editorial, site, published=False):
+    proof = plan["proof"]
+    require(proof["head"] == head, "Candidate proof SHA differs")
+    editorial.require_main(repo, head, site)
+    full = site.latest_full_release(repo)
+    require((full["id"], full["run_attempt"], full["head_sha"]) ==
+            (proof["full_run_id"], proof["full_run_attempt"], proof["full_sha"]), "Full baseline changed")
+    current_pages(repo, head, proof, site.publication)
+    if published:
+        site.publication.resolve_publication(repo, head, plan["target_tag"])
+    editorial.require_main(repo, head, site)
+
+
+def recovery(repo, head, requested, run_id, editorial, site, scope):
+    """A fresh approval may retry post-release effects; never redeploy or retag."""
+    require(ID.fullmatch(run_id) and run_id != os.environ.get("GITHUB_RUN_ID"), "Invalid recovery run ID")
+    editorial.require_main(repo, head, site)
+    api = site.publication.api
+    run = api(repo, f"actions/runs/{run_id}")
+    require(str(run.get("id")) == run_id and run.get("head_sha") == head and run.get("head_branch") == "main"
+            and run.get("path", "").split("@", 1)[0] == WORKFLOW and run.get("event") == "workflow_dispatch"
+            and run.get("status") == "completed" and run.get("conclusion") == "failure"
+            and (run.get("repository") or {}).get("full_name") == repo, "Recovery source is not a failed editorial release")
+    attempt = run["run_attempt"]
+    require(type(attempt) is int and attempt > 0, "Invalid recovery attempt")
+    jobs = api(repo, f"actions/runs/{run_id}/attempts/{attempt}/jobs?per_page=100")
+    require(jobs["total_count"] == len(jobs["jobs"]), "Incomplete recovery jobs")
+    for name in ("Deploy editorial GitHub Pages", "Verify editorial publication", "Create editorial immutable tag", "Create editorial GitHub Release"):
+        matches = [job for job in jobs["jobs"] if job["name"] == name]
+        require(len(matches) == 1 and matches[0].get("head_sha") == head and matches[0].get("conclusion") == "success",
+                "Recovery requires completed Pages, smoke, tag and release")
+    current, status, released = site.publication.resolve_publication(repo, head)
+    rows = sorted(api(repo, "deployments?environment=github-pages&per_page=100"), key=lambda row: row["id"], reverse=True)
+    require(len(rows) >= 2 and rows[0]["id"] == current["id"], "Recovery publication superseded")
+    previous = rows[1]
+    base = editorial.require_sha(previous["sha"])
+    index = load("indexnow-payload")
+    durable = index.publication(repo, head, released["tag_name"], base, str(previous["id"]), site.publication)
+    full = site.latest_full_release(repo)
+    require(editorial.ancestor(full["head_sha"], base) and editorial.classify_site(site, scope, full["head_sha"], head)[0] == "site",
+            "Recovery scope no longer eligible")
+    data, digest = editorial.policy(scope)
+    prs = editorial.editorial_history(repo, base, head, data, scope, api)
+    paths = sorted(site.changed_paths(base, head))
+    mode = mode_for(paths)
+    require(requested in ("auto", mode), "Recovery mode differs from proven scope")
+    proof = {"classification": "editorial", "head": head, "published_sha": base,
+             "deployment_id": previous["id"], "status_id": durable["previous_status"],
+             "release_id": durable["previous_release"], "tag": durable["previous_tag"],
+             "full_sha": full["head_sha"], "full_run_id": full["id"], "full_run_attempt": full["run_attempt"],
+             "paths": paths, "prs": prs, "policy_sha256": digest, "policy_version": data["schema_version"]}
+    plan = {"operation": "recover-post-release", "proof": proof, "target_tag": released["tag_name"], "web_push_mode": mode,
+            "recovery_run_id": run_id, "recovery_attempt": attempt}
+    check_gates(repo, head, site)
+    post_guard(repo, head, plan, editorial, site, published=True)
+    return plan
+
+
+def pdf_hashes(root):
+    result = {}
+    for path in PDFS:
+        file = root / path
+        require(file.is_file() and not file.is_symlink(), "Missing or invalid PDF")
+        body = file.read_bytes()
+        require(body.startswith(b"%PDF-") and 10_000 <= len(body) <= 20_000_000, "Invalid PDF payload")
+        result[path] = hashlib.sha256(body).hexdigest()
+    return result
+
+
+def result(env):
+    required = ("PREFLIGHT_RESULT", "APPROVAL_RESULT")
+    if env.get("OPERATION") == "release":
+        required += ("BUILD_RESULT", "PAGES_RESULT", "SMOKE_RESULT", "TAG_RESULT", "RELEASE_RESULT")
+        published = all(env.get(key) == "success" for key in ("PAGES_RESULT", "SMOKE_RESULT", "TAG_RESULT", "RELEASE_RESULT"))
+    else:
+        require(env.get("OPERATION") == "recover-post-release", "Invalid result operation")
+        published = env.get("PREFLIGHT_RESULT") == "success"
+        require(all(env.get(key) == "skipped" for key in ("BUILD_RESULT", "PAGES_RESULT", "SMOKE_RESULT", "TAG_RESULT", "RELEASE_RESULT")),
+                "Recovery must not deploy or create metadata")
+    required += ("POST_GUARD_RESULT", "INDEXNOW_RESULT", "WEB_PUSH_RESULT")
+    failed = [key for key in required if env.get(key) != "success"]
+    if published:
+        state = "published; post-processing incomplete" if failed else "published; post-processing complete"
+    elif env.get("PAGES_RESULT") == "success":
+        state = "Pages deployed; smoke or release metadata incomplete; investigate before retry"
+    else:
+        state = "release not confirmed"
+    print(state)
+    if env.get("GITHUB_STEP_SUMMARY"):
+        with Path(env["GITHUB_STEP_SUMMARY"]).open("a", encoding="utf-8") as out:
+            out.write("## Editorial Only result\n\n" + state + "\n\nIncomplete jobs: " + (", ".join(failed) or "none") + "\n")
+    require(not failed, "Incomplete Editorial Only jobs: " + ", ".join(failed))
+
+
+def output(values):
+    with Path(os.environ["GITHUB_OUTPUT"]).open("a", encoding="utf-8") as out:
+        for key, value in values.items():
+            out.write(f"{key}={value}\n")
+
+
+def main():
+    env = os.environ
+    command = sys.argv[1]
+    if command == "result":
+        result(env)
+        return
+    if command == "pdf-hashes":
+        output({"pdf_hashes": json.dumps(pdf_hashes(Path(sys.argv[2])), sort_keys=True, separators=(",", ":"))})
+        return
+    repo, head = env["GITHUB_REPOSITORY"], env["EXPECTED_SHA"]
+    require(SHA.fullmatch(head) and env["GITHUB_EVENT_NAME"] == "workflow_dispatch" and env["GITHUB_SHA"] == head,
+            "Invalid editorial dispatch revision")
+    editorial, site, scope = (load(name) for name in ("editorial-release", "site-only-release", "editorial-validation"))
+    if command == "plan":
+        require(env["BUMP"] == "patch", "Editorial Only requires patch bump")
+        if env["OPERATION"] == "release":
+            require(not env.get("RECOVERY_RUN_ID"), "Recovery ID supplied for normal release")
+            plan = candidate(repo, head, env["REQUESTED_MODE"], editorial, site, scope)
+        elif env["OPERATION"] == "recover-post-release":
+            plan = recovery(repo, head, env["REQUESTED_MODE"], env["RECOVERY_RUN_ID"], editorial, site, scope)
+        else:
+            raise RuntimeError("Invalid editorial operation")
+        proof = plan["proof"]
+        body = json.dumps(plan, sort_keys=True, separators=(",", ":"))
+        output({"plan": body, "sha": head, "tag": plan["target_tag"], "mode": plan["web_push_mode"],
+                "base_sha": proof["published_sha"], "base_deployment_id": proof["deployment_id"]})
+        Path(env["RUNNER_TEMP"], "editorial-release-plan.json").write_text(body + "\n", encoding="utf-8")
+        print(body)
+        return
+    plan = json.loads(env["RELEASE_PLAN"])
+    require(plan["proof"]["head"] == head, "Preflight proof revision mismatch")
+    if command == "recheck":
+        require(plan["operation"] == "release" and candidate(repo, head, plan["web_push_mode"], editorial, site, scope) == plan,
+                "Editorial preflight changed; restart with new approval")
+    elif command in ("before-metadata", "post-publication"):
+        post_guard(repo, head, plan, editorial, site, published=command == "post-publication")
+        if command == "before-metadata":
+            require(plan["operation"] == "release", "Recovery cannot create release metadata")
+    else:
+        raise RuntimeError("Invalid editorial command")
+
+
+if __name__ == "__main__":
+    main()
