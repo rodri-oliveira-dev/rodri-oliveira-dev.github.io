@@ -69,7 +69,7 @@ const cases = [
       assert.equal(response.headers()["x-frame-options"], "DENY", route);
       assert.equal(response.headers()["referrer-policy"], "strict-origin-when-cross-origin", route);
       assert.equal(response.headers()["permissions-policy"], "camera=(), microphone=(), geolocation=()", route);
-      assert.equal(response.headers()["strict-transport-security"], "max-age=300", route);
+      assert.equal(response.headers()["strict-transport-security"], POLICY.hsts.observed, route);
       const cspHeader = cspMode === "report" ? "content-security-policy-report-only" : "content-security-policy";
       assert.ok(response.headers()[cspHeader]?.includes("frame-ancestors 'none'"), route);
       assert.ok(await page.locator("main").count(), `main landmark: ${route}`);
