@@ -102,3 +102,9 @@ A [política de elegibilidade](specs/issue-350-editorial-release-eligibility.md)
 ### IndexNow incremental (#352)
 
 [Contrato SDD](specs/issue-352-indexnow-incremental.md): Full permanece default, incremental exige base de publicação capturada antes do deploy, prova Pages/release/approval por SHA, diff acumulado, ownership HTTPS e retries limitados. Resultado de notificação é independente da evidência durável de publicação; falha não é suprimida. Integração Editorial Only nas #353/#354.
+
+### Editorial Only (#353)
+
+[Contrato SDD](specs/issue-353-editorial-only-workflow.md). Novo perfil exclusivamente manual/API, expected_sha obrigatório, bump patch, web_push_mode auto, operation release. Prova editorial e aprovação por tentativa; exige cache exato dos três PDFs, sem geração em miss, montagem integral, smoke por hashes antes de tag/release. IndexNow incremental sem fallback e Web Push conforme diff. Lock compartilhado com Full/Site Only.
+
+Para cache indisponível, avaliar Site Only e solicitar aprovação própria; não despachar fallback automaticamente. Para falha somente pós-release, usar nova execução Editorial Only com operation=recover-post-release, recovery_run_id do run falho com Pages/smoke/tag/release bem-sucedidos e expected_sha ainda igual à main publicada. Não repetir Pages nem tags. Se a revisão avançou ou a evidência é incompleta, interromper e investigar. A recuperação preserva as autorizações e kill switches existentes. Ativação após revisão, baseline Full aprovada e homologação; roteamento #354 não pertence a esta entrega.

@@ -441,3 +441,7 @@ Em enqueue, o workflow reutilizável compila uma vez sem OIDC, verifica manifest
 ### IndexNow incremental (#352)
 
 O workflow reutilizável mantém `mode=submit` e `scope=full` por padrão. O futuro Editorial Only informa base_sha/base_deployment_id do preflight e tag/SHA publicados; o seletor verifica deployments/releases, ancestralidade e diff, envia somente URLs canônicas afetadas, inclusive remoções/feed. Fallback full explícito apenas para impacto incerto com prova íntegra; ausência/ambiguidade bloqueia. No-change não chama endpoint. Aprovação central, ownership HTTPS e retries limitados preservados; falha pós-publicação é visível e não desfaz Pages. Consulte a [spec #352](../docs/specs/issue-352-indexnow-incremental.md).
+
+### Editorial Only (#353)
+
+`deploy-editorial.yml` integra classificação #350, nove gates, aprovação release-dev, cache-only de PDFs, montagem integral, Pages/smoke por hashes, tag/release e pós-processamento #351/#352. Compartilha lock de produção sem cancelamento ativo. Miss ou invalidez do cache bloqueia antes de Pages; Site Only aprovado permanece alternativa. Recuperação explícita de pós-release exige nova aprovação e evidência durável do run original, sem redeploy. Veja a [spec #353](../docs/specs/issue-353-editorial-only-workflow.md). Roteamento automático ainda não integrado; validar na #355 antes da ativação.
