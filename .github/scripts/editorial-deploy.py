@@ -249,6 +249,7 @@ def main():
                 "Editorial preflight changed; restart with new approval")
         require(own_pending_pages(repo, head, plan["proof"]["deployment_id"], site.publication, env) == pending,
                 "Pages deployment state changed during recheck")
+        editorial.require_main(repo, head, site)
     elif command in ("before-metadata", "post-publication"):
         post_guard(repo, head, plan, editorial, site, published=command == "post-publication")
         if command == "before-metadata":

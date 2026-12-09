@@ -66,6 +66,28 @@ class ReleaseAuthorizationTests(unittest.TestCase):
         ), patch.object(authorization, "api", side_effect=[self.workflow_run(), self.jobs(), self.approvals(), [self.deployment()], self.success_status()]):
             self.assertEqual(authorization.verify(self.revision), 7)
 
+    def test_editorial_authorization_requires_exact_sha_and_named_approval(self):
+        run = self.workflow_run() | {"path": ".github/workflows/deploy-editorial.yml"}
+        jobs = self.jobs()
+        jobs["jobs"][0]["name"] = "Authorize editorial release"
+        with tempfile.TemporaryDirectory() as directory:
+            env = self.environment(str(Path(directory) / "summary")) | {
+                "GITHUB_REF": "refs/heads/main", "GITHUB_REF_PROTECTED": "true"}
+            with patch.dict(os.environ, env, clear=True), patch.object(authorization, "api", side_effect=[
+                    run, jobs, self.approvals(), [self.deployment()], self.success_status()]):
+                self.assertEqual(authorization.verify(self.revision), 7)
+            with patch.dict(os.environ, env, clear=True), patch.object(authorization, "api", return_value=run):
+                with self.assertRaisesRegex(RuntimeError, "exact protected main"):
+                    authorization.verify("b" * 40)
+            with patch.dict(os.environ, env | {"GITHUB_REF_PROTECTED": "false"}, clear=True), patch.object(authorization, "api", return_value=run):
+                with self.assertRaisesRegex(RuntimeError, "exact protected main"):
+                    authorization.verify(self.revision)
+            jobs["jobs"][0]["name"] = "Authorize unrelated release"
+            with patch.dict(os.environ, env, clear=True), patch.object(authorization, "api", side_effect=[
+                    run, jobs, self.approvals(), [self.deployment()], self.success_status()]):
+                with self.assertRaisesRegex(RuntimeError, "missing or ambiguous"):
+                    authorization.verify(self.revision)
+
     def test_verify_rejects_different_run_or_revision(self):
         cases = [
             ([self.deployment(sha="b" * 40)], self.success_status()),

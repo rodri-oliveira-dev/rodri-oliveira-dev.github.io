@@ -206,16 +206,16 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
           ref: ${{ needs.preflight.outputs.sha }}
+      - name: Verify approval before Pages deployment
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/scripts/release-authorization.py verify --revision "${{ needs.preflight.outputs.sha }}"
       - name: Revalidate exact editorial plan, main and all gates before Pages deploy
         env:
           GH_TOKEN: ${{ github.token }}
           EXPECTED_SHA: ${{ needs.preflight.outputs.sha }}
           RELEASE_PLAN: ${{ needs.preflight.outputs.plan }}
         run: python3 -B .github/scripts/editorial-deploy.py recheck
-      - name: Verify approval before Pages deployment
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: python3 .github/scripts/release-authorization.py verify --revision "${{ needs.preflight.outputs.sha }}"
       - id: deployment
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
 
@@ -262,8 +262,8 @@ jobs:
           RELEASE_PLAN: ${{ needs.preflight.outputs.plan }}
         run: |
           set -euo pipefail
-          python3 -B .github/scripts/editorial-deploy.py before-metadata
           python3 -B .github/scripts/release-authorization.py verify --revision "$EXPECTED_SHA"
+          python3 -B .github/scripts/editorial-deploy.py before-metadata
           python3 .github/scripts/site-only-release.py tag
 
   release:
@@ -292,8 +292,8 @@ jobs:
           RELEASE_PLAN: ${{ needs.preflight.outputs.plan }}
         run: |
           set -euo pipefail
-          python3 -B .github/scripts/editorial-deploy.py before-metadata
           python3 -B .github/scripts/release-authorization.py verify --revision "$EXPECTED_SHA"
+          python3 -B .github/scripts/editorial-deploy.py before-metadata
           python3 .github/scripts/site-only-release.py release
 
   post_guard:
@@ -320,8 +320,8 @@ jobs:
           EXPECTED_SHA: ${{ needs.preflight.outputs.sha }}
           RELEASE_PLAN: ${{ needs.preflight.outputs.plan }}
         run: |
-          python3 -B .github/scripts/editorial-deploy.py post-publication
           python3 -B .github/scripts/release-authorization.py verify --revision "$EXPECTED_SHA"
+          python3 -B .github/scripts/editorial-deploy.py post-publication
 
   indexnow:
     name: Notify search engines

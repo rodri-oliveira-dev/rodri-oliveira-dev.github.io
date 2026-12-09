@@ -134,6 +134,8 @@ jobs:
           python3 -m unittest discover -s .github/scripts -p 'test_lighthouse_baseline.py'
           python3 -m unittest discover -s .github/scripts -p 'test_editorial_validation.py'
           python3 -m unittest discover -s .github/scripts -p 'test_editorial_release.py'
+          python3 -m unittest discover -s .github/scripts -p 'test_editorial_deploy.py'
+          python3 -m unittest discover -s .github/scripts -p 'test_editorial_deploy_workflow.py'
           python3 -m unittest discover -s .github/scripts -p 'test_web_push_build.py'
           python3 -m unittest discover -s .github/scripts -p 'test_indexnow*.py'
 
