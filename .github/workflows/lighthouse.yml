@@ -241,3 +241,36 @@ jobs:
             echo "Lighthouse failed: collect=$COLLECT_OUTCOME summarize=$SUMMARIZE_OUTCOME assert=$ASSERT_OUTCOME"
             exit 1
           fi
+      - name: Record trusted main audit coverage
+        if: ${{ success() && github.ref == 'refs/heads/main' && github.ref_protected && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
+        env:
+          PLAN_MODE: ${{ steps.plan.outputs.mode }}
+          PLAN_RUNS: ${{ steps.plan.outputs.runs }}
+          PLAN_BASE: ${{ steps.plan.outputs.base_sha }}
+          PLAN_HEAD: ${{ steps.plan.outputs.head_sha }}
+          VERIFIED_BASE: ${{ steps.baseline.outputs.base }}
+          COLLECT_OUTCOME: ${{ steps.collect.outcome }}
+          SUMMARIZE_OUTCOME: ${{ steps.summarize.outcome }}
+          ASSERT_OUTCOME: ${{ steps.assert.outcome }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          case "$PLAN_MODE" in
+            full)
+              test "$PLAN_RUNS" = 3
+              test "$COLLECT_OUTCOME:$SUMMARIZE_OUTCOME:$ASSERT_OUTCOME" = success:success:success
+              ;;
+            incremental|none)
+              [[ "$VERIFIED_BASE" =~ ^[0-9a-f]{40}$ ]]
+              test "$PLAN_BASE" = "$VERIFIED_BASE"
+              test "$PLAN_HEAD" = "$GITHUB_SHA"
+              if [[ "$PLAN_MODE" == incremental ]]; then
+                test "$PLAN_RUNS" = 2
+                test "$COLLECT_OUTCOME:$SUMMARIZE_OUTCOME:$ASSERT_OUTCOME" = success:success:success
+              else
+                test "$PLAN_RUNS" = 0
+              fi
+              ;;
+            *) exit 1 ;;
+          esac
+          echo "Trusted coverage for $GITHUB_SHA: $PLAN_MODE" >> "$GITHUB_STEP_SUMMARY"

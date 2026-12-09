@@ -20,10 +20,13 @@ class LighthouseBaselineTests(unittest.TestCase):
         self.publication.release.command.return_value = HEAD
         self.publication.release.api.return_value = HEAD
         self.run = {"id": 42, "run_attempt": 1, "head_sha": BASE, "head_branch": "main",
-                    "event": "workflow_dispatch", "status": "completed", "conclusion": "success"}
+                    "event": "workflow_dispatch", "status": "completed", "conclusion": "success",
+                    "path": ".github/workflows/lighthouse.yml", "repository": {"full_name": "owner/repo"}}
         self.publication.runs.return_value = [self.run]
-        self.publication.api.return_value = {"total_count": 1, "jobs": [
-            {"name": "Lighthouse quality", "conclusion": "success"}]}
+        self.job = {"name": "Lighthouse quality", "conclusion": "success", "head_sha": BASE,
+                    "run_id": 42, "run_attempt": 1,
+                    "steps": [{"name": baseline.COVERAGE_STEP, "conclusion": "success"}]}
+        self.publication.api.return_value = {"total_count": 1, "jobs": [self.job]}
 
     def verify(self, base=BASE, head=HEAD, event=HEAD, ref="refs/heads/main"):
         return baseline.verified_baseline("owner/repo", base, head, event, ref, self.publication)
@@ -59,12 +62,20 @@ class LighthouseBaselineTests(unittest.TestCase):
         self.publication.runs.return_value = [self.run]
         self.publication.api.return_value = {"total_count": 2, "jobs": []}
         self.assertEqual(self.verify(), "")
-        self.publication.api.return_value = {"total_count": 1, "jobs": [
-            {"name": "Lighthouse quality", "conclusion": "failure"}]}
+        self.publication.api.return_value = {"total_count": 1, "jobs": [self.job | {"conclusion": "failure"}]}
         self.assertEqual(self.verify(), "")
-        self.publication.api.return_value = {"total_count": 1, "jobs": [
-            {"name": "Lighthouse quality", "conclusion": "success"}]}
+        self.publication.api.return_value = {"total_count": 1, "jobs": [self.job]}
         with patch.object(baseline.subprocess, "run", side_effect=subprocess.CalledProcessError(1, "git")):
+            self.assertEqual(self.verify(), "")
+
+    def test_success_without_exact_coverage_marker_is_not_a_baseline(self):
+        for overrides in ({"steps": []}, {"steps": [{"name": baseline.COVERAGE_STEP, "conclusion": "skipped"}]},
+                          {"head_sha": HEAD}, {"run_attempt": 2}, {"run_id": 99}):
+            self.publication.api.return_value = {"total_count": 1, "jobs": [self.job | overrides]}
+            self.assertEqual(self.verify(), "")
+        self.publication.api.return_value = {"total_count": 1, "jobs": [self.job]}
+        for overrides in ({"repository": {"full_name": "foreign/repo"}}, {"path": ".github/workflows/other.yml"}, {"event": "pull_request"}):
+            self.publication.runs.return_value = [self.run | overrides]
             self.assertEqual(self.verify(), "")
 
 

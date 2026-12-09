@@ -25,3 +25,5 @@ zizmor .github/workflows
 ```
 
 Fixtures cobrem idioma, cross-language, sitemap, worker, recurso compartilhado, tooling e desconhecido, Git real e SHA inválido, baseline e dispatch. No runner não produtivo conferir plano e asserts em PR, full e incremental pós-merge simulado; benchmark comparável e evidência de CI ficam na #355/#356 quando não houver runner acessível. Nenhum deploy nesta etapa. Rollback por revert revisado ou despacho full default, sem enfraquecer gates.
+
+Refinamento integrado #355: o sucesso histórico precisa conter o marcador `Record trusted main audit coverage` do job/tentativa/SHA exatos, produzido somente na main protegida após full (3 medições) ou comparação incremental/none cuja baseline já foi comprovada. Runs antigos sem marcador não são prova de cobertura; fallback full restabelece a cadeia. Nenhum threshold foi alterado.
