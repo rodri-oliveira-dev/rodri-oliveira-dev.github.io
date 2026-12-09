@@ -8,6 +8,7 @@ import { WebPushApiClient, WebPushApiError, WebPushBrowserGateway, WebPushStorag
 import { WebPushView } from "../../assets/js/web-push-view.mjs";
 import { createWebPushBootstrap } from "../../assets/js/web-push-bootstrap.mjs";
 import { privacyNoticeUrlForOrigin } from "../../assets/js/web-push-config.mjs";
+import { WebPushTurnstile } from "../../assets/js/web-push-turnstile.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const read = (relativePath) => fs.readFileSync(path.join(ROOT, relativePath), "utf8");
@@ -21,6 +22,7 @@ const CONFIG = Object.freeze({
   consentText: consentFixture.consentText,
   privacyNoticeUrl: consentFixture.privacyNoticeUrl,
   apiBaseUrl: "https://api.fixture.invalid/api/",
+  turnstileSiteKey: "test-site-key",
   vapidPublicKey: "BCfE1kcD7xO6UF4uXkW7DPPxABEiMZLVmt2t6AUjBshHmM3IYwk6knm8LJg5WXwPBqoJas1Hq4X6j2pQWl2AA0U",
 });
 const ACTIVE_RECORD = Object.freeze({
@@ -41,6 +43,7 @@ const createHarness = ({
   revokeResponses = [{ status: 202 }],
   unsubscribeResults = [true],
   now = Date.parse("2026-11-27T12:00:00Z"),
+  challengeToken = "synthetic-token",
 } = {}) => {
   const calls = { permission: 0, subscribe: 0, unsubscribe: 0, register: 0, revoke: 0, waits: [], writes: [], clears: 0, renders: [], downloads: [] };
   let stored = record;
@@ -90,6 +93,7 @@ const createHarness = ({
   };
   const lifecycle = new WebPushLifecycle({
     config, browser, api, storage, view,
+    challenge: { takeToken: () => challengeToken, reset: () => {} },
     wait: async (delay) => { calls.waits.push(delay); },
     retryDelays: [10, 20],
     now: () => now,
@@ -119,14 +123,15 @@ test("dedicated PT-BR page owns Web Push controls and localized homes expose onl
   assert.ok(notifications.indexOf("data-web-push-cancel") < notifications.indexOf("data-web-push-recovery-disclosure"));
   assert.match(notifications, /<details class="web-push-recovery-disclosure"/);
   assert.match(config, /enabled: false/);
-  assert.match(config, /apiBaseUrl: "https:\/\/func-portpush-dev-1350159615\.azurewebsites\.net\/api\/"/);
+  assert.match(config, /apiBaseUrl: "\/api\/"/);
+  assert.match(config, /turnstileSiteKey: null/);
   assert.match(config, /vapidPublicKey: null/);
-  assert.match(config, /privacyNoticeVersion: "1\.2\.0"/);
+  assert.match(config, /privacyNoticeVersion: "1\.3\.0"/);
   const privacy = read("privacidade-web-push/index.html");
   assert.match(config, /privacyNoticeUrl: privacyNoticeUrlForOrigin\(globalThis\.location\?\.origin\)/);
   assert.match(notifications, /href="\/privacidade-web-push\/" data-web-push-privacy/);
   assert.doesNotMatch(pt, /web-push-privacy-section|atualizada em 01\/12\/2026/);
-  assert.match(privacy, /atualizada em 01\/12\/2026/);
+  assert.match(privacy, /atualizada em 09\/12\/2026/);
   assert.match(notifications, /data-web-push-transfer-consent-input/);
   assert.match(privacy, /<h1 id="web-push-privacy-title">/);
   assert.match(privacy, /Notificações opcionais/);
@@ -214,7 +219,7 @@ test("activation requires affirmative consent and requests permission only from 
   assert.equal(harness.calls.permission, 1);
   assert.equal(harness.calls.subscribe, 1);
   assert.equal(harness.calls.register, 1);
-  assert.equal(harness.calls.registrationPayload.consentVersion, "1.2.0");
+  assert.equal(harness.calls.registrationPayload.consentVersion, "1.3.0");
   assert.equal(harness.calls.registrationPayload.internationalTransferConsentGranted, true);
   assert.equal(harness.calls.registrationPayload.purposeId, "new-articles-pt-br");
   assert.equal(harness.getStored().cancellationCapability, "B".repeat(43));
@@ -426,7 +431,7 @@ test("VAPID conversion validates bounded base64url input", () => {
 test("frontend implementation contains no logging, subscription route, or VAPID key literals", () => {
   const sources = [
     "assets/js/web-push-bootstrap.mjs", "assets/js/web-push-config.mjs", "assets/js/web-push-lifecycle.mjs",
-    "assets/js/web-push-platform.mjs", "assets/js/web-push-view.mjs", "assets/js/web-push.mjs",
+    "assets/js/web-push-platform.mjs", "assets/js/web-push-view.mjs", "assets/js/web-push-turnstile.mjs", "assets/js/web-push.mjs",
   ].map(read).join("\n");
   assert.doesNotMatch(sources, /console\.|sendBeacon|analytics|telemetry/i);
   assert.doesNotMatch(read("assets/js/web-push-config.mjs"), /api\/subscriptions|[A-Za-z0-9_-]{80,}/);
@@ -841,7 +846,7 @@ test("API registration validates the exact backend contract and always clears it
     setTimeoutLike: () => 42,
     clearTimeoutLike: (timer) => { assert.equal(timer, 42); cleared += 1; },
   });
-  const result = await client.register({ subscription: { endpoint: "https://push.fixture.invalid/synthetic", keys: {} }, locale: "pt-BR" });
+  const result = await client.register({ subscription: { endpoint: "https://push.fixture.invalid/synthetic", keys: {} }, locale: "pt-BR", turnstileToken: "synthetic-token" });
   assert.equal(result.status, 201);
   assert.equal(result.data.subscriptionId, ACTIVE_RECORD.subscriptionId);
   assert.equal(cleared, 1);
@@ -850,7 +855,7 @@ test("API registration validates the exact backend contract and always clears it
     baseUrl: CONFIG.apiBaseUrl,
     fetchLike: async () => ({ status: 201, json: async () => ({ unexpected: true }) }),
   });
-  await assert.rejects(() => invalid.register({ subscription: {}, locale: "pt-BR" }), /Invalid registration response/);
+  await assert.rejects(() => invalid.register({ subscription: {}, locale: "pt-BR", turnstileToken: "synthetic-token" }), /Invalid registration response/);
 });
 
 test("API timeout remains armed until the registration body is consumed", async () => {
@@ -863,7 +868,7 @@ test("API timeout remains armed until the registration body is consumed", async 
     setTimeoutLike: () => 7,
     clearTimeoutLike: () => { cleared += 1; },
   });
-  const registration = client.register({ subscription: {}, locale: "pt-BR" });
+  const registration = client.register({ subscription: {}, locale: "pt-BR", turnstileToken: "synthetic-token" });
   await new Promise((resolve) => setImmediate(resolve));
   assert.equal(cleared, 0);
   resolveBody({
@@ -910,4 +915,80 @@ test("IndexedDB writes resolve only after transaction commit and reject aborts",
   await committed.write(ACTIVE_RECORD);
   const aborted = new WebPushStorage({ indexedDBLike: createIndexedDbFixture({ abort: true }) });
   await assert.rejects(() => aborted.write(ACTIVE_RECORD), /transaction aborted/);
+});
+
+test("registration sends the one-time challenge only in the POST header", async () => {
+  const requests = [];
+  const client = new WebPushApiClient({
+    baseUrl: CONFIG.apiBaseUrl,
+    fetchLike: async (url, options) => {
+      requests.push({ url, options });
+      return { status: 202 };
+    },
+  });
+  await assert.rejects(() => client.register({ subscription: {}, turnstileToken: "bad\r\nheader" }), /Invalid challenge token/);
+  assert.equal(requests.length, 0);
+  await client.register({ subscription: {}, turnstileToken: "synthetic-once" });
+  assert.equal(requests[0].options.headers["X-Turnstile-Token"], "synthetic-once");
+  assert.doesNotMatch(requests[0].options.body, /synthetic-once/);
+  assert.equal(requests[0].options.credentials, "omit");
+  assert.equal(requests[0].options.cache, "no-store");
+  await client.revoke({ subscriptionId: "sub_" + "A".repeat(43), capability: "B".repeat(43) });
+  assert.equal("X-Turnstile-Token" in requests[1].options.headers, false);
+});
+
+test("missing challenge blocks browser permission and registration", async () => {
+  const harness = createHarness({ challengeToken: null });
+  await harness.lifecycle.initialize();
+  await harness.lifecycle.activate(true, true);
+  assert.equal(harness.lifecycle.state.name, "error");
+  assert.equal(harness.calls.permission, 0);
+  assert.equal(harness.calls.subscribe, 0);
+  assert.equal(harness.calls.register, 0);
+});
+
+test("challenge loads after consent, consumes token once, and fails closed on expiry", async () => {
+  let callbacks;
+  let appended = 0;
+  let resets = 0;
+  const elements = new Map([
+    ["[data-web-push-turnstile]", {}],
+    ["[data-web-push-turnstile-feedback]", { textContent: "" }],
+    ["[data-web-push-turnstile-retry]", { hidden: true, addEventListener: () => {} }],
+  ]);
+  const windowLike = {
+    trustedTypes: { createPolicy: (_name, callbacks) => ({ createScriptURL: callbacks.createScriptURL }) },
+    turnstile: null,
+  };
+  const documentLike = {
+    createElement: () => ({ set src(value) { assert.match(value, /^https:\/\/challenges\.cloudflare\.com\/turnstile\/v0\/api\.js/); } }),
+    head: { append: (script) => {
+      appended++;
+      windowLike.turnstile = { render: (_container, options) => { callbacks = options; return "widget"; }, reset: () => { resets++; } };
+      script.onload();
+    } },
+  };
+  const challenge = new WebPushTurnstile({ querySelector: (selector) => elements.get(selector) }, { windowLike, documentLike });
+  challenge.configure("test-site-key");
+  assert.equal(appended, 0);
+  await challenge.prepare();
+  assert.equal(appended, 1);
+  assert.equal(callbacks.action, "web_push_register");
+  assert.equal(callbacks.language, "pt-BR");
+  callbacks.callback("synthetic-once");
+  assert.equal(challenge.takeToken(), "synthetic-once");
+  assert.equal(challenge.takeToken(), null);
+  callbacks.callback("synthetic-expired");
+  callbacks["expired-callback"]();
+  assert.equal(challenge.takeToken(), null);
+  assert.equal(elements.get("[data-web-push-turnstile-retry]").hidden, false);
+  challenge.reset();
+  assert.equal(resets, 1);
+});
+
+test("same-origin gateway and service worker bypass are explicit", () => {
+  assert.match(read("assets/js/web-push-config.mjs"), /apiBaseUrl: "\/api\/"/);
+  assert.match(read("sw.js"), /pathname\.startsWith\("\/api\/"\)\) return/);
+  assert.match(read("notificacoes/index.html"), /trusted-types pwa-worker web-push-turnstile/);
+  assert.doesNotMatch(read("notificacoes/index.html"), /unsafe-inline|unsafe-eval/);
 });

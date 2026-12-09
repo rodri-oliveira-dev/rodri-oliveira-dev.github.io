@@ -1,7 +1,7 @@
 {
-  "consentVersion": "1.2.0",
+  "consentVersion": "1.3.0",
   "purposeId": "new-articles-pt-br",
-  "privacyNoticeVersion": "1.2.0",
-  "consentText": "Receba notificações quando novos artigos em português forem publicados. Não é necessário criar uma conta. Você poderá cancelar sua inscrição a qualquer momento.",
+  "privacyNoticeVersion": "1.3.0",
+  "consentText": "Receba notificações quando novos artigos em português forem publicados. Não é necessário criar uma conta. A verificação de segurança da Cloudflare será carregada após sua escolha. Você poderá cancelar sua inscrição a qualquer momento.",
   "privacyNoticeUrl": "https://fixture.invalid/aviso-de-privacidade/"
 }

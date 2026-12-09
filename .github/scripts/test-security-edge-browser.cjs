@@ -13,7 +13,7 @@ const origin = process.env.PWA_TEST_ORIGIN || "http://127.0.0.1:8765";
 assert.match(origin, /^http:\/\/127\.0\.0\.1:876[56]$/, "browser test origin must be a local fixture");
 const cases = [
   ["/", "institutionalWithAzure"],
-  ["/notificacoes/", "institutionalWithAzure"],
+  ["/notificacoes/", "notificationGateway"],
   ["/en/", "institutional"],
   ["/es/", "institutional"],
   ["/en/services/", "institutional"],
@@ -32,10 +32,10 @@ const cases = [
     await context.route(`${origin}/**`, async (route) => {
       if (route.request().resourceType() !== "document") return route.continue();
       const url = new URL(route.request().url());
-      const group = Object.values(POLICY.htmlClasses).find((entry) => entry.paths.includes(url.pathname));
-      if (!group) return route.continue();
+      const match = Object.entries(POLICY.htmlClasses).find(([, entry]) => entry.paths.includes(url.pathname));
+      if (!match) return route.continue();
       const response = await route.fetch();
-      const candidate = rules().find((rule) => rule.order === group.order)[cspMode === "report" ? "reportOnlyValue" : "enforcementValue"];
+      const candidate = rules().find((rule) => rule.name === `csp-${match[0]}`)[cspMode === "report" ? "reportOnlyValue" : "enforcementValue"];
       const headers = {
         ...response.headers(),
         ...Object.fromEntries(Object.entries(POLICY.baselineRule.headers).map(([key, value]) => [key.toLowerCase(), value])),

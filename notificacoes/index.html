@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; object-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'none'; connect-src https://func-portpush-dev-1350159615.azurewebsites.net; frame-src 'none'; media-src 'none'; worker-src 'self'; form-action 'none'; trusted-types pwa-worker; require-trusted-types-for 'script'; upgrade-insecure-requests">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; object-src 'none'; script-src 'self' https://challenges.cloudflare.com; style-src 'self'; img-src 'self'; font-src 'none'; connect-src 'self' https://func-portpush-dev-1350159615.azurewebsites.net; frame-src https://challenges.cloudflare.com; media-src 'none'; worker-src 'self'; form-action 'none'; trusted-types pwa-worker web-push-turnstile; require-trusted-types-for 'script'; upgrade-insecure-requests">
   <meta name="referrer" content="strict-origin-when-cross-origin">
   <title>Gerenciar notificações | Rodrigo de Oliveira</title>
   <meta name="description" content="Ative, consulte, cancele ou recupere sua inscrição para receber avisos de novos artigos publicados em português.">
@@ -93,7 +93,13 @@
           </details>
           <div data-web-push-consent hidden>
             <label class="web-push-consent"><input type="checkbox" data-web-push-consent-input> <span><span data-web-push-consent-text></span> <a href="/privacidade-web-push/" data-web-push-privacy hidden>Consulte o aviso de privacidade.</a></span></label>
-            <label class="web-push-consent"><input type="checkbox" data-web-push-transfer-consent-input> <span>Concordo especificamente com a possível transferência internacional dos dados técnicos da minha inscrição para a Microsoft Azure e para o serviço Web Push usado por este navegador (Google, Mozilla, Apple ou Microsoft). Li as informações sobre essa operação no <a href="/privacidade-web-push/">aviso de privacidade</a>. Esta escolha é separada da decisão de receber notificações.</span></label>
+            <label class="web-push-consent"><input type="checkbox" data-web-push-transfer-consent-input> <span>Concordo especificamente com a possível transferência internacional dos dados técnicos da minha inscrição para a Cloudflare, a Microsoft Azure e o serviço Web Push usado por este navegador (Google, Mozilla, Apple ou Microsoft). Li as informações sobre essa operação no <a href="/privacidade-web-push/">aviso de privacidade</a>. Esta escolha é separada da decisão de receber notificações.</span></label>
+          </div>
+          <div class="web-push-challenge" data-web-push-challenge hidden>
+            <p>Para ativar, conclua a verificação de segurança após marcar os consentimentos. O cancelamento não exige esta verificação.</p>
+            <div data-web-push-turnstile aria-label="Verificação de segurança"></div>
+            <output data-web-push-turnstile-feedback role="status" aria-live="polite" aria-atomic="true"></output>
+            <button type="button" data-web-push-turnstile-retry hidden>Tentar verificação novamente</button>
           </div>
           <div class="web-push-actions">
             <button type="button" data-web-push-activate hidden disabled>Ativar notificações</button>

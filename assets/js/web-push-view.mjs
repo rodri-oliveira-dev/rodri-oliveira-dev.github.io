@@ -47,6 +47,7 @@ export class WebPushView {
     this.recoveryId = root.querySelector("[data-web-push-recovery-id]");
     this.recoveryCapability = root.querySelector("[data-web-push-recovery-capability]");
     this.recoveryButton = root.querySelector("[data-web-push-recover]");
+    this.challengeContainer = root.querySelector("[data-web-push-challenge]");
     this.bound = false;
     this.actions = null;
     this.configure(config);
@@ -80,12 +81,19 @@ export class WebPushView {
       this.recoveryCapability.value = "";
       this.actions.recover(bundle);
     });
-    this.consentInput?.addEventListener("change", () => {
-      this.activateButton.disabled = !(this.consentInput.checked && this.transferConsentInput.checked);
-    });
-    this.transferConsentInput?.addEventListener("change", () => {
-      this.activateButton.disabled = !(this.consentInput.checked && this.transferConsentInput.checked);
-    });
+    const consentChanged = () => {
+      const consented = this.consentInput.checked && this.transferConsentInput.checked;
+      if (consented) this.challenge?.prepare();
+      else this.challenge?.reset();
+      this.updateActivateButton();
+    };
+    this.consentInput?.addEventListener("change", consentChanged);
+    this.transferConsentInput?.addEventListener("change", consentChanged);
+  }
+
+  updateActivateButton() {
+    this.activateButton.disabled = this.root.dataset.state !== "inactive" ||
+      !(this.consentInput.checked && this.transferConsentInput.checked && this.challenge?.ready);
   }
 
   render(state, { recoveryAvailable = false, subscriptionId = null } = {}) {
@@ -123,12 +131,13 @@ export class WebPushView {
     const inactive = state.name === "inactive";
     const cancelable = ["active", "capability-lost", "expired", "cancel-pending-remote"].includes(state.name);
     this.consent.hidden = !inactive;
+    if (this.challengeContainer) this.challengeContainer.hidden = !inactive;
     this.activateButton.hidden = !inactive;
     if (!inactive) {
       this.consentInput.checked = false;
       this.transferConsentInput.checked = false;
     }
-    this.activateButton.disabled = !inactive || !(this.consentInput.checked && this.transferConsentInput.checked);
+    this.updateActivateButton();
     this.cancelButton.hidden = !cancelable;
     this.cancelButton.textContent = state.name === "cancel-pending-remote" ? "Tentar cancelar novamente" : "Cancelar notificações";
     if (this.installHelp) this.installHelp.hidden = state.name !== "install-required";

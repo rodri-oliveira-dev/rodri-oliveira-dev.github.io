@@ -252,7 +252,8 @@ function validInput(method: Route["method"], value: unknown): boolean {
       typeof keys.p256Dh === "string" && keys.p256Dh.length === 87 && keys.p256Dh.startsWith("B") && base64Url.test(keys.p256Dh) &&
       typeof keys.auth === "string" && keys.auth.length === 22 && base64Url.test(keys.auth) &&
       value.locale === "pt-BR" && value.purposeId === "new-articles-pt-br" &&
-      value.consentVersion === "1.2.0" && value.privacyNoticeVersion === "1.2.0" &&
+      ((value.consentVersion === "1.3.0" && value.privacyNoticeVersion === "1.3.0") ||
+        (value.consentVersion === "1.2.0" && value.privacyNoticeVersion === "1.2.0")) &&
       value.consentGranted === true && value.consentMethod === "explicit-button" &&
       value.internationalTransferConsentGranted === true;
   }

@@ -25,29 +25,35 @@
     "institutionalWithAzure": {
       "order": 2,
       "operation": "Set static",
-      "paths": ["/", "/notificacoes/"],
+      "paths": ["/"],
       "reportOnlyCsp": "default-src 'self'; base-uri 'none'; object-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'none'; connect-src https://func-portpush-dev-1350159615.azurewebsites.net; frame-src 'none'; frame-ancestors 'none'; media-src 'none'; worker-src 'self'; form-action 'none'; trusted-types pwa-worker; require-trusted-types-for 'script'; upgrade-insecure-requests"
     },
-    "institutional": {
+    "notificationGateway": {
       "order": 3,
+      "operation": "Set static",
+      "paths": ["/notificacoes/"],
+      "reportOnlyCsp": "default-src 'self'; base-uri 'none'; object-src 'none'; script-src 'self' https://challenges.cloudflare.com; style-src 'self'; img-src 'self'; font-src 'none'; connect-src 'self' https://func-portpush-dev-1350159615.azurewebsites.net; frame-src https://challenges.cloudflare.com; frame-ancestors 'none'; media-src 'none'; worker-src 'self'; form-action 'none'; trusted-types pwa-worker web-push-turnstile; require-trusted-types-for 'script'; upgrade-insecure-requests"
+    },
+    "institutional": {
+      "order": 4,
       "operation": "Set static",
       "paths": ["/biblioteca-offline/", "/case-studies/adr-guard/", "/case-studies/dapper-fluentmap/", "/case-studies/dotnet-observability-lab/", "/case-studies/engenharia-dotnet/", "/case-studies/portfolio/", "/case-studies/reliable-webhooks/", "/case-studies/repo-control-center/", "/en/", "/en/case-studies/adr-guard/", "/en/case-studies/dapper-fluentmap/", "/en/case-studies/dotnet-observability-lab/", "/en/case-studies/engenharia-dotnet/", "/en/case-studies/portfolio/", "/en/case-studies/reliable-webhooks/", "/en/case-studies/repo-control-center/", "/en/offline-library/", "/en/publications/", "/en/services/", "/es/", "/es/biblioteca-offline/", "/es/case-studies/adr-guard/", "/es/case-studies/dapper-fluentmap/", "/es/case-studies/dotnet-observability-lab/", "/es/case-studies/engenharia-dotnet/", "/es/case-studies/portfolio/", "/es/case-studies/reliable-webhooks/", "/es/case-studies/repo-control-center/", "/es/publicaciones/", "/es/servicios/", "/privacidade-web-push/", "/publicacoes/", "/servicos/"],
       "reportOnlyCsp": "default-src 'self'; base-uri 'none'; object-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'none'; connect-src 'none'; frame-src 'none'; frame-ancestors 'none'; media-src 'none'; worker-src 'self'; form-action 'none'; trusted-types pwa-worker; require-trusted-types-for 'script'; upgrade-insecure-requests"
     },
     "resume": {
-      "order": 4,
+      "order": 5,
       "operation": "Set static",
       "paths": ["/curriculo/", "/en/resume/", "/es/curriculo/"],
       "reportOnlyCsp": "default-src 'self'; base-uri 'none'; object-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'none'; connect-src 'none'; frame-src 'none'; frame-ancestors 'none'; media-src 'none'; worker-src 'self'; form-action 'none'; trusted-types pwa-worker; require-trusted-types-for 'script'"
     },
     "offline": {
-      "order": 5,
+      "order": 6,
       "operation": "Set static",
       "paths": ["/offline.html", "/en/offline.html", "/es/offline.html"],
       "reportOnlyCsp": "default-src 'none'; base-uri 'none'; style-src 'self'; script-src 'self'; frame-ancestors 'none'; form-action 'none'"
     },
     "redirect": {
-      "order": 6,
+      "order": 7,
       "operation": "Set static",
       "paths": ["/pt-br/"],
       "reportOnlyCsp": "default-src 'self'; base-uri 'none'; object-src 'none'; script-src 'none'; style-src 'self'; img-src 'self'; font-src 'none'; connect-src 'none'; frame-src 'none'; frame-ancestors 'none'; media-src 'none'; worker-src 'none'; form-action 'none'; upgrade-insecure-requests"
@@ -55,7 +61,7 @@
   },
   "corsHtmlAction": "reviewed-removal-scope-not-full-dashboard-filter",
   "corsHtmlRule": {
-    "order": 7,
+    "order": 8,
     "operation": "Remove",
     "header": "Access-Control-Allow-Origin",
     "match": "targetHost-and-exact-reviewed-paths",
@@ -63,7 +69,7 @@
     "enabled": false
   },
   "permissionsPolicyRule": {
-    "order": 8,
+    "order": 9,
     "expression": "http.host eq \"rodrioliveira.com\"",
     "operation": "Set static",
     "header": "Permissions-Policy",
@@ -76,7 +82,7 @@
     "approved": false
   },
   "hsts": {
-    "order": 9,
+    "order": 10,
     "expression": "(http.host eq \"rodrioliveira.com\" and ssl)",
     "operation": "Set static",
     "header": "Strict-Transport-Security",

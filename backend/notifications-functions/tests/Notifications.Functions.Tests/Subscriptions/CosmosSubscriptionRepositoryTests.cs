@@ -27,6 +27,20 @@ public sealed class CosmosSubscriptionRepositoryTests
     }
 
     [Fact]
+    public async Task LegacyConsent_RemainsEligibleDuringPwaMigration()
+    {
+        var store = new FakeStore();
+        var repository = CreateRepository(store);
+        var input = WebPushSubscriptionValidatorTests.CreateValid() with
+        {
+            ConsentVersion = WebPushSubscriptionValidator.LegacyConsentVersion,
+            PrivacyNoticeVersion = WebPushSubscriptionValidator.LegacyPrivacyNoticeVersion
+        };
+        var created = await repository.RegisterAsync(input);
+        Assert.NotNull(await repository.GetCurrentEligibleAsync(created.SubscriptionId!));
+    }
+
+    [Fact]
     public async Task ActiveSubscriptionSerialization_OmitsNullRevocationTimestamp()
     {
         var store = new FakeStore();

@@ -126,8 +126,11 @@ export class WebPushApiClient {
     setTimeoutLike = globalThis.setTimeout,
     clearTimeoutLike = globalThis.clearTimeout,
   }) {
-    const parsed = new URL(baseUrl);
-    if (parsed.protocol !== "https:" || parsed.username || parsed.password || parsed.search || parsed.hash) {
+    const origin = globalThis.location?.origin;
+    const parsed = baseUrl === "/api/" && origin ? new URL(baseUrl, origin) : new URL(baseUrl);
+    const localHttp = parsed.protocol === "http:" && ["localhost", "127.0.0.1"].includes(parsed.hostname);
+    if ((!localHttp && parsed.protocol !== "https:") ||
+        parsed.username || parsed.password || parsed.search || parsed.hash || parsed.pathname !== "/api/") {
       throw new Error("Invalid Web Push API configuration");
     }
     this.endpoint = new URL("subscriptions", parsed.href.endsWith("/") ? parsed : parsed.href + "/").href;
@@ -185,8 +188,11 @@ export class WebPushApiClient {
     }
   }
 
-  async register({ subscription, ...consent }) {
-    const result = await this.#request("POST", { ...subscription, ...consent, consentGranted: true, consentMethod: "explicit-button" });
+  async register({ subscription, turnstileToken, ...consent }) {
+    if (typeof turnstileToken !== "string" || turnstileToken.length < 1 || turnstileToken.length > 2048 || /[\r\n]/.test(turnstileToken)) {
+      throw new Error("Invalid challenge token");
+    }
+    const result = await this.#request("POST", { ...subscription, ...consent, consentGranted: true, consentMethod: "explicit-button" }, turnstileToken);
     if (result.status === 201 && !exactRegistrationResponse(result.data)) throw new Error("Invalid registration response");
     return result;
   }
@@ -199,7 +205,7 @@ export class WebPushApiClient {
     return { status: result.status };
   }
 
-  async #request(method, body) {
+  async #request(method, body, turnstileToken = null) {
     const serializedBody = JSON.stringify(body);
     const maximumBodyBytes = method === "POST" ? 8192 : 512;
     if (new TextEncoder().encode(serializedBody).byteLength > maximumBodyBytes) {
@@ -210,7 +216,7 @@ export class WebPushApiClient {
     try {
       const response = await this.fetch(this.endpoint, {
         method,
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...(method === "POST" ? { "X-Turnstile-Token": turnstileToken } : {}) },
         body: serializedBody,
         credentials: "omit",
         cache: "no-store",

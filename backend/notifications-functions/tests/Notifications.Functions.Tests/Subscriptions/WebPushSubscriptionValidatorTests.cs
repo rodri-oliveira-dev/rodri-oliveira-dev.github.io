@@ -39,6 +39,23 @@ public sealed class WebPushSubscriptionValidatorTests
     }
 
     [Fact]
+    public void ValidateAndNormalize_PreservesLegacyPairButRejectsMixedVersions()
+    {
+        var current = CreateValid();
+        var legacy = current with
+        {
+            ConsentVersion = WebPushSubscriptionValidator.LegacyConsentVersion,
+            PrivacyNoticeVersion = WebPushSubscriptionValidator.LegacyPrivacyNoticeVersion
+        };
+        Assert.Equal(WebPushSubscriptionValidator.LegacyConsentVersion,
+            WebPushSubscriptionValidator.ValidateAndNormalize(legacy).ConsentVersion);
+        Assert.Throws<ArgumentException>(() => WebPushSubscriptionValidator.ValidateAndNormalize(
+            current with { PrivacyNoticeVersion = WebPushSubscriptionValidator.LegacyPrivacyNoticeVersion }));
+        Assert.Throws<ArgumentException>(() => WebPushSubscriptionValidator.ValidateAndNormalize(
+            legacy with { PrivacyNoticeVersion = WebPushSubscriptionValidator.SupportedPrivacyNoticeVersion }));
+    }
+
+    [Fact]
     public void ValidateAndNormalize_RejectsMalformedKeys()
     {
         Assert.Throws<ArgumentException>(() => WebPushSubscriptionValidator.ValidateAndNormalize(CreateValid() with { Auth = "not+base64" }));

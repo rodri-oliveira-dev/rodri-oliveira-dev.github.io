@@ -59,7 +59,7 @@ function validate(policy) {
   });
   assert.equal(policy.corsHtmlAction, "reviewed-removal-scope-not-full-dashboard-filter");
   assert.deepEqual(policy.corsHtmlRule, {
-    order: 7,
+    order: 8,
     operation: "Remove",
     header: "Access-Control-Allow-Origin",
     match: "targetHost-and-exact-reviewed-paths",
@@ -68,13 +68,13 @@ function validate(policy) {
   });
   assert.equal(policy.cacheMode, "standard-respect-existing");
   assert.deepEqual(policy.permissionsPolicyRule, {
-    order: 8, expression: 'http.host eq "rodrioliveira.com"', operation: "Set static",
+    order: 9, expression: 'http.host eq "rodrioliveira.com"', operation: "Set static",
     header: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()",
     reportedActive: true
   });
   assert.deepEqual(policy.referrerPolicyProposal, { value: "same-origin", approved: false });
   assert.deepEqual(policy.hsts, {
-    order: 9, expression: '(http.host eq "rodrioliveira.com" and ssl)', operation: "Set static",
+    order: 10, expression: '(http.host eq "rodrioliveira.com" and ssl)', operation: "Set static",
     header: "Strict-Transport-Security", observed: "max-age=86400", reportedActive: true,
     nativeEnabled: false, includeSubDomains: false,
     preload: false, promotionSeconds: [300, 3600, 86400, 604800, 2592000, 31536000],
@@ -151,9 +151,9 @@ test("candidate CORS removal is limited to reviewed HTML routes", () => {
   assert.equal(expression(POLICY.targetHost, [...corsRoutes]).includes("/sw.js"), true);
 });
 
-test("five exact Cloudflare expressions and report/enforcement values derive from policy", () => {
+test("six exact Cloudflare expressions and report/enforcement values derive from policy", () => {
   const generated = rules();
-  assert.equal(generated.length, 5);
+  assert.equal(generated.length, 6);
   for (const rule of generated) {
     const group = POLICY.htmlClasses[rule.name.slice(4)];
     assert.equal(rule.expression, expression(POLICY.targetHost, group.paths));

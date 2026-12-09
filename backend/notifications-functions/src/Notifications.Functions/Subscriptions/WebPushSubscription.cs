@@ -49,8 +49,10 @@ public static partial class WebPushSubscriptionValidator
 {
     public const string SupportedLocale = "pt-BR";
     public const string SupportedPurposeId = "new-articles-pt-br";
-    public const string SupportedConsentVersion = "1.2.0";
-    public const string SupportedPrivacyNoticeVersion = "1.2.0";
+    public const string SupportedConsentVersion = "1.3.0";
+    public const string SupportedPrivacyNoticeVersion = "1.3.0";
+    public const string LegacyConsentVersion = "1.2.0";
+    public const string LegacyPrivacyNoticeVersion = "1.2.0";
     public const string SupportedConsentMethod = "explicit-button";
     public const int MaximumEndpointLength = 2048;
     public const int SubscriptionIdLength = 47;
@@ -66,8 +68,10 @@ public static partial class WebPushSubscriptionValidator
         if (!input.ConsentGranted || !input.InternationalTransferConsentGranted ||
             !string.Equals(input.Locale, SupportedLocale, StringComparison.Ordinal) ||
             !string.Equals(input.PurposeId, SupportedPurposeId, StringComparison.Ordinal) ||
-            !string.Equals(input.ConsentVersion, SupportedConsentVersion, StringComparison.Ordinal) ||
-            !string.Equals(input.PrivacyNoticeVersion, SupportedPrivacyNoticeVersion, StringComparison.Ordinal) ||
+            !(string.Equals(input.ConsentVersion, SupportedConsentVersion, StringComparison.Ordinal) &&
+              string.Equals(input.PrivacyNoticeVersion, SupportedPrivacyNoticeVersion, StringComparison.Ordinal) ||
+              string.Equals(input.ConsentVersion, LegacyConsentVersion, StringComparison.Ordinal) &&
+              string.Equals(input.PrivacyNoticeVersion, LegacyPrivacyNoticeVersion, StringComparison.Ordinal)) ||
             !string.Equals(input.ConsentMethod, SupportedConsentMethod, StringComparison.Ordinal))
         {
             throw new ArgumentException("O consentimento informado não é aceito.", nameof(input));

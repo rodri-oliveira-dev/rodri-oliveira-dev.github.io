@@ -147,7 +147,8 @@ internal sealed class CosmosSubscriptionRepository : ISubscriptionRepository
             string.Equals(stored.Document.RecoveryEpoch, _recoveryEpoch, StringComparison.Ordinal) &&
             string.Equals(stored.Document.Locale, WebPushSubscriptionValidator.SupportedLocale, StringComparison.Ordinal) &&
             string.Equals(stored.Document.PurposeId, WebPushSubscriptionValidator.SupportedPurposeId, StringComparison.Ordinal) &&
-            string.Equals(stored.Document.ConsentVersion, WebPushSubscriptionValidator.SupportedConsentVersion, StringComparison.Ordinal)
+            (string.Equals(stored.Document.ConsentVersion, WebPushSubscriptionValidator.SupportedConsentVersion, StringComparison.Ordinal) ||
+             string.Equals(stored.Document.ConsentVersion, WebPushSubscriptionValidator.LegacyConsentVersion, StringComparison.Ordinal))
                 ? Map(stored)
                 : null;
     }

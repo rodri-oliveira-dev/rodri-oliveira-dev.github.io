@@ -155,6 +155,18 @@ test("registration preserves response capabilities and strips caller headers", a
   }));
 });
 
+test("new consent pair is accepted while mixed migration versions are rejected", async () => {
+  const current = { ...registration, consentVersion: "1.3.0", privacyNoticeVersion: "1.3.0" };
+  await worker(async (dispatch, calls) => {
+    const accepted = await dispatch("/api/subscriptions", { ...registerRequest(), body: JSON.stringify(current) });
+    assert.equal(accepted.status, 202);
+    const before = calls.length;
+    const rejected = await dispatch("/api/subscriptions", { ...registerRequest(), body: JSON.stringify({ ...current, privacyNoticeVersion: "1.2.0" }) });
+    assert.equal(rejected.status, 400);
+    assert.equal(calls.length, before, "invalid mixed pair cannot reach Azure or Siteverify");
+  }, pool => pool.intercept({ method: "POST", path: "/api/subscriptions" }).reply(202, "", { headers: { "Content-Type": "application/json" } }));
+});
+
 test("revocation is idempotent and strips upstream response metadata", async () => {
   await worker(async dispatch => {
     const response = await dispatch("/api/subscriptions", { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify(revoke) });

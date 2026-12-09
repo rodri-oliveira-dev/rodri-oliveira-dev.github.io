@@ -1,6 +1,6 @@
 # Governança de privacidade do Web Push
 
-**Decisão atual de 01/12/2026:** o proprietário autorizou publicar o Web Push PT-BR com os riscos operacionais residuais registrados na [ADR 0025](../../adr/0025-harmonizar-releases-e-autorizacao-operacional.md). O contrato ativo é `1.2.0`, com consentimentos separados para notificação e possível transferência internacional. O aviso público distingue 30 dias de logs operacionais de até 90 dias para tabelas administrativas nativas do Azure. Obrigações legais continuam aplicáveis; a decisão não declara conformidade nem executa Apply, deploy ou envio.
+**Preparação de 09/12/2026:** a migração para o gateway adiciona o contrato `1.3.0` e o aviso público correspondente, ainda com a ativação do widget bloqueada até revisão operacional e de privacidade. O par legado `1.2.0` continua aceito durante a janela de migração dos clientes PWA. A autorização histórica da [ADR 0025](../../adr/0025-harmonizar-releases-e-autorizacao-operacional.md) não aprova automaticamente o novo tratamento Cloudflare nem executa Apply, deploy ou envio.
 
 ## Sequenciamento vigente
 
@@ -28,8 +28,8 @@ O aceite de 26/11/2026 acima é histórico. A decisão posterior de 01/12/2026 a
 
 | Documento | Responsabilidade |
 | --- | --- |
-| [`privacy-notice-draft.md`](privacy-notice-draft.md) | Histórico do aviso `1.1.0`; o aviso ativo `1.2.0` está na página pública PT-BR. |
-| [`consent/1.2.0.md`](consent/1.2.0.md) | Contrato ativo de dois consentimentos, finalidade editorial e prova versionada; versões anteriores permanecem históricas. |
+| [`privacy-notice-draft.md`](privacy-notice-draft.md) | Histórico do aviso `1.1.0`; o aviso preparado `1.3.0` está na página pública PT-BR. |
+| [`consent/1.3.0.md`](consent/1.3.0.md) | Contrato preparado para Cloudflare, dois consentimentos e gateway; `1.2.0` permanece aceito durante a migração. |
 | [`processing-inventory.md`](processing-inventory.md) | Inventário de operações, fornecedores, localização e transferências. |
 | [`retention-rights-incidents.md`](retention-rights-incidents.md) | Retenção, exclusão, capacidades, concorrência, direitos e incidentes. |
 | [`roadmap-traceability.md`](roadmap-traceability.md) | Divergências atuais e requisitos para #152–#167. |

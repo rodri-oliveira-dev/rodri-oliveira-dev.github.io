@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex, nofollow">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; object-src 'none'; script-src 'self' https://challenges.cloudflare.com; style-src 'self'; img-src 'self'; connect-src 'self'; frame-src https://challenges.cloudflare.com; trusted-types web-push-turnstile; require-trusted-types-for 'script'">
   <title>Fixture local — ciclo Web Push</title>
   <link rel="stylesheet" href="/assets/css/site.css">
   <link rel="stylesheet" href="/assets/css/web-push.css">
@@ -42,6 +43,11 @@
           <div data-web-push-consent hidden>
             <label class="web-push-consent"><input type="checkbox" data-web-push-consent-input> <span><span data-web-push-consent-text></span> <a href="https://fixture.invalid/privacy" data-web-push-privacy hidden>Consulte o aviso sintético.</a></span></label>
             <label class="web-push-consent"><input type="checkbox" data-web-push-transfer-consent-input> <span>Aceito a transferência internacional sintética neste fixture local.</span></label>
+          </div>
+          <div data-web-push-challenge hidden>
+            <div data-web-push-turnstile aria-label="Verificação de segurança"></div>
+            <output data-web-push-turnstile-feedback role="status" aria-live="polite"></output>
+            <button type="button" data-web-push-turnstile-retry hidden>Tentar verificação novamente</button>
           </div>
           <div class="web-push-actions">
             <button type="button" data-web-push-activate hidden disabled>Ativar notificações</button>

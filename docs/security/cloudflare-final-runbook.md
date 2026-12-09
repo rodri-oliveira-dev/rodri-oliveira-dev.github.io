@@ -64,33 +64,37 @@ Referrer-Policy: strict-origin-when-cross-origin
 X-Content-Type-Options: nosniff
 X-Frame-Options: DENY
 2. csp-institutionalWithAzure | Set static
-Expression: (http.host eq "rodrioliveira.com" and http.request.uri.path in {"/" "/notificacoes/"})
+Expression: (http.host eq "rodrioliveira.com" and http.request.uri.path in {"/"})
 Content-Security-Policy-Report-Only: [copiar o valor literal completo do gerador no SHA publicado]
 Content-Security-Policy (after approval): [copiar o valor literal completo do gerador no SHA publicado]
-3. csp-institutional | Set static
+3. csp-notificationGateway | Set static
+Expression: (http.host eq "rodrioliveira.com" and http.request.uri.path in {"/notificacoes/"})
+Content-Security-Policy-Report-Only: default-src 'self'; base-uri 'none'; object-src 'none'; script-src 'self' https://challenges.cloudflare.com; style-src 'self'; img-src 'self'; font-src 'none'; connect-src 'self' https://func-portpush-dev-1350159615.azurewebsites.net; frame-src https://challenges.cloudflare.com; frame-ancestors 'none'; media-src 'none'; worker-src 'self'; form-action 'none'; trusted-types pwa-worker web-push-turnstile; require-trusted-types-for 'script'
+Content-Security-Policy (after approval): default-src 'self'; base-uri 'none'; object-src 'none'; script-src 'self' https://challenges.cloudflare.com; style-src 'self'; img-src 'self'; font-src 'none'; connect-src 'self' https://func-portpush-dev-1350159615.azurewebsites.net; frame-src https://challenges.cloudflare.com; frame-ancestors 'none'; media-src 'none'; worker-src 'self'; form-action 'none'; trusted-types pwa-worker web-push-turnstile; require-trusted-types-for 'script'; upgrade-insecure-requests
+4. csp-institutional | Set static
 Expression: (http.host eq "rodrioliveira.com" and http.request.uri.path in {"/biblioteca-offline/" "/case-studies/adr-guard/" "/case-studies/dapper-fluentmap/" "/case-studies/dotnet-observability-lab/" "/case-studies/engenharia-dotnet/" "/case-studies/portfolio/" "/case-studies/reliable-webhooks/" "/case-studies/repo-control-center/" "/en/" "/en/case-studies/adr-guard/" "/en/case-studies/dapper-fluentmap/" "/en/case-studies/dotnet-observability-lab/" "/en/case-studies/engenharia-dotnet/" "/en/case-studies/portfolio/" "/en/case-studies/reliable-webhooks/" "/en/case-studies/repo-control-center/" "/en/offline-library/" "/en/publications/" "/en/services/" "/es/" "/es/biblioteca-offline/" "/es/case-studies/adr-guard/" "/es/case-studies/dapper-fluentmap/" "/es/case-studies/dotnet-observability-lab/" "/es/case-studies/engenharia-dotnet/" "/es/case-studies/portfolio/" "/es/case-studies/reliable-webhooks/" "/es/case-studies/repo-control-center/" "/es/publicaciones/" "/es/servicios/" "/privacidade-web-push/" "/publicacoes/" "/servicos/"})
 Content-Security-Policy-Report-Only: default-src 'self'; base-uri 'none'; object-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'none'; connect-src 'none'; frame-src 'none'; frame-ancestors 'none'; media-src 'none'; worker-src 'self'; form-action 'none'; trusted-types pwa-worker; require-trusted-types-for 'script'
 Content-Security-Policy (after approval): default-src 'self'; base-uri 'none'; object-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'none'; connect-src 'none'; frame-src 'none'; frame-ancestors 'none'; media-src 'none'; worker-src 'self'; form-action 'none'; trusted-types pwa-worker; require-trusted-types-for 'script'; upgrade-insecure-requests
-4. csp-resume | Set static
+5. csp-resume | Set static
 Expression: (http.host eq "rodrioliveira.com" and http.request.uri.path in {"/curriculo/" "/en/resume/" "/es/curriculo/"})
 Content-Security-Policy-Report-Only: default-src 'self'; base-uri 'none'; object-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'none'; connect-src 'none'; frame-src 'none'; frame-ancestors 'none'; media-src 'none'; worker-src 'self'; form-action 'none'; trusted-types pwa-worker; require-trusted-types-for 'script'
 Content-Security-Policy (after approval): default-src 'self'; base-uri 'none'; object-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'none'; connect-src 'none'; frame-src 'none'; frame-ancestors 'none'; media-src 'none'; worker-src 'self'; form-action 'none'; trusted-types pwa-worker; require-trusted-types-for 'script'
-5. csp-offline | Set static
+6. csp-offline | Set static
 Expression: (http.host eq "rodrioliveira.com" and http.request.uri.path in {"/offline.html" "/en/offline.html" "/es/offline.html"})
 Content-Security-Policy-Report-Only: default-src 'none'; base-uri 'none'; style-src 'self'; script-src 'self'; frame-ancestors 'none'; form-action 'none'
 Content-Security-Policy (after approval): default-src 'none'; base-uri 'none'; style-src 'self'; script-src 'self'; frame-ancestors 'none'; form-action 'none'
-6. csp-redirect | Set static
+7. csp-redirect | Set static
 Expression: (http.host eq "rodrioliveira.com" and http.request.uri.path in {"/pt-br/"})
 Content-Security-Policy-Report-Only: default-src 'self'; base-uri 'none'; object-src 'none'; script-src 'none'; style-src 'self'; img-src 'self'; font-src 'none'; connect-src 'none'; frame-src 'none'; frame-ancestors 'none'; media-src 'none'; worker-src 'none'; form-action 'none'
 Content-Security-Policy (after approval): default-src 'self'; base-uri 'none'; object-src 'none'; script-src 'none'; style-src 'self'; img-src 'self'; font-src 'none'; connect-src 'none'; frame-src 'none'; frame-ancestors 'none'; media-src 'none'; worker-src 'none'; form-action 'none'; upgrade-insecure-requests
-7. cors-html | Remove | candidateEnabled=false | observed=absent-in-14-reviewed-route-samples; variants=publication-variants-absent-in-samples; remaining-variants-unverified
+8. cors-html | Remove | candidateEnabled=false | observed=absent-in-14-reviewed-route-samples; variants=publication-variants-absent-in-samples; remaining-variants-unverified
 Expression: (http.host eq "rodrioliveira.com" and http.request.uri.path in {"/publicacoes/" "/publicacoes/index.html" "/en/publications/" "/en/publications/index.html" "/es/publicaciones/" "/es/publicaciones/index.html" "/site.webmanifest" "/sw.js" "/case-studies/engenharia-dotnet/" "/case-studies/portfolio/" "/en/case-studies/engenharia-dotnet/" "/en/case-studies/portfolio/" "/es/case-studies/engenharia-dotnet/" "/es/case-studies/portfolio/"})
 Header: Access-Control-Allow-Origin
 CORS preserve: JSON, Markdown, feeds, scripts/modules, PDFs, vCards and the Azure backend
-8. permissions-policy | Set static | reportedActive=true
+9. permissions-policy | Set static | reportedActive=true
 Expression: http.host eq "rodrioliveira.com"
 Permissions-Policy: camera=(), microphone=(), geolocation=()
-9. hsts-gradual | Set static | reportedActive=true
+10. hsts-gradual | Set static | reportedActive=true
 Expression: (http.host eq "rodrioliveira.com" and ssl)
 Strict-Transport-Security: max-age=86400
 ```
