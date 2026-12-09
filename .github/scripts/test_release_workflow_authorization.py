@@ -38,9 +38,41 @@ class ReleaseWorkflowAuthorizationTests(unittest.TestCase):
                 self.assertIn('--published-root "$GITHUB_WORKSPACE" --github-env "$GITHUB_ENV"', block)
                 self.assertLess(block.index("release-authorization.py verify"), block.index(command))
                 self.assertLess(block.index(command), block.index("uses: azure/login"))
-                self.assertLess(block.index(command), block.index("dotnet run"))
+                self.assertLess(block.index(command), block.index('dotnet "$RUNNER_TEMP/web-push-build/payload/Notifications.Orchestration.dll"'))
         for job in ("evidence", "real_processing_gate", "enqueue"):
             self.assertNotIn(command, blocks[job])
+
+    def test_web_push_build_is_unprivileged_and_shared(self):
+        workflow = read("web-push-post-release.yml")
+        blocks = jobs(workflow)
+        build = blocks["build_orchestrator"]
+        self.assertIn("needs: [evidence, real_processing_gate]", build)
+        self.assertIn("if: inputs.mode == 'enqueue'", build)
+        self.assertNotIn("id-token:", build)
+        self.assertNotIn("azure/login", build)
+        self.assertNotIn("environment:", build)
+        self.assertEqual(workflow.count("dotnet publish "), 1)
+        self.assertEqual(workflow.count("dotnet restore "), 1)
+        self.assertNotIn("dotnet run ", workflow)
+        self.assertIn("--locked-mode", build)
+        self.assertIn("--no-restore --no-self-contained", build)
+        self.assertIn("manifest_sha256", build)
+        for name in ("prepare", "enqueue", "complete"):
+            block = blocks[name]
+            self.assertIn("build_orchestrator", block)
+            self.assertIn("needs.build_orchestrator.outputs.manifest_sha256", block)
+            self.assertLess(block.index("web-push-build.py verify"), block.index("uses: azure/login"))
+            self.assertLess(block.index("release-authorization.py verify"), block.index("uses: azure/login"))
+            self.assertLess(block.index("cmp \"$RUNNER_TEMP/evidence/publication-evidence.json\""), block.index("uses: azure/login"))
+            self.assertIn('dotnet "$RUNNER_TEMP/web-push-build/payload/Notifications.Orchestration.dll"', block)
+            self.assertIn("environment: web-push-notifications-dev", block)
+            self.assertIn("id-token: write", block)
+        self.assertIn("steps.no_work.outputs.no_work", blocks["prepare"])
+        for name in ("enqueue", "complete"):
+            self.assertIn("if: needs.prepare.outputs.no_work != 'true'", blocks[name])
+        self.assertNotIn("id-token: write", blocks["evidence"])
+        self.assertNotIn("azure/login", blocks["evidence"])
+        self.assertNotIn("dotnet ", blocks["evidence"])
 
     def test_management_plane_logins_keep_subscription_context(self):
         self.assertGreaterEqual(read("deploy-pages.yml").count("subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}"), 2)

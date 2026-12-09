@@ -46,6 +46,11 @@ jobs:
         with:
           persist-credentials: false
           ref: ${{ inputs.revision }}
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+          path: .authorization-source
       - name: Validate mode and exact published SHA
         env:
           MODE: ${{ inputs.mode }}
@@ -55,10 +60,12 @@ jobs:
         run: |
           set -euo pipefail
           [[ "$MODE" == dry-run || "$MODE" == enqueue ]]
+          test "$(git rev-parse HEAD)" = "$REVISION"
+          test "$(git -C .authorization-source rev-parse HEAD)" = "$GITHUB_SHA"
           tag_args=()
           if [ -n "$RELEASE_TAG" ]; then tag_args+=(--expected-tag "$RELEASE_TAG"); fi
-          python3 .github/scripts/web-push-release.py evidence \
-            --repo "$GITHUB_REPOSITORY" \
+          python3 .authorization-source/.github/scripts/web-push-release.py evidence \
+            --repo "$GITHUB_REPOSITORY" --root "$GITHUB_WORKSPACE" \
             --expected-sha "$REVISION" \
             "${tag_args[@]}" \
             --mode "$MODE" \
@@ -109,9 +116,55 @@ jobs:
           python3 .authorization-source/.github/scripts/web-push-release.py gate --repo "$GITHUB_REPOSITORY"
           python3 .authorization-source/.github/scripts/web-push-authorization.py
 
+  build_orchestrator:
+    name: Build immutable Web Push orchestrator
+    needs: [evidence, real_processing_gate]
+    if: inputs.mode == 'enqueue'
+    runs-on: ${{ vars.RUNNER_OS || 'ubuntu-26.04' }}
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      manifest_sha256: ${{ steps.seal.outputs.manifest_sha256 }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+          ref: ${{ inputs.revision }}
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+          path: .authorization-source
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+      - name: Build framework-dependent .NET 10 payload once
+        env:
+          REVISION: ${{ inputs.revision }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$REVISION"
+          test "$(git -C .authorization-source rev-parse HEAD)" = "$GITHUB_SHA"
+          project=backend/notifications-functions/src/Notifications.Orchestration/Notifications.Orchestration.csproj
+          dotnet restore "$project" --locked-mode -p:UseAppHost=false
+          dotnet publish "$project" --configuration Release --no-restore --no-self-contained -p:UseAppHost=false --output "$RUNNER_TEMP/web-push-build/payload"
+      - name: Seal build with revision and run identity
+        id: seal
+        env:
+          REVISION: ${{ inputs.revision }}
+        run: python3 .authorization-source/.github/scripts/web-push-build.py seal "$RUNNER_TEMP/web-push-build" "$(dotnet --version)"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: web-push-orchestrator-${{ inputs.revision }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/web-push-build
+          if-no-files-found: error
+          include-hidden-files: true
+          retention-days: 1
+
   prepare:
     name: Reconcile campaigns and claim bounded work
-    needs: [evidence, real_processing_gate]
+    needs: [evidence, real_processing_gate, build_orchestrator]
     if: inputs.mode == 'enqueue'
     runs-on: ${{ vars.RUNNER_OS || 'ubuntu-26.04' }}
     timeout-minutes: 10
@@ -121,6 +174,8 @@ jobs:
       contents: read
       deployments: read
       id-token: write
+    outputs:
+      no_work: ${{ steps.no_work.outputs.no_work }}
     env:
       Notifications__CosmosEndpoint: ${{ vars.WEB_PUSH_COSMOS_ENDPOINT }}
       Notifications__CosmosDatabaseName: notifications
@@ -135,9 +190,30 @@ jobs:
           persist-credentials: false
           ref: ${{ github.sha }}
           path: .authorization-source
+      - name: Check for installed .NET 10 runtime
+        id: runtime
+        run: |
+          if command -v dotnet >/dev/null && dotnet --list-runtimes | grep -q '^Microsoft.NETCore.App 10\.' && dotnet --list-runtimes | grep -q '^Microsoft.AspNetCore.App 10\.'; then
+            echo "available=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "available=false" >> "$GITHUB_OUTPUT"
+          fi
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        if: steps.runtime.outputs.available != 'true'
         with:
           dotnet-version: ${{ env.DOTNET_VERSION }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: web-push-orchestrator-${{ inputs.revision }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/web-push-build
+      - name: Verify exact build before Azure authentication
+        env:
+          REVISION: ${{ inputs.revision }}
+          EXPECTED_MANIFEST_SHA256: ${{ needs.build_orchestrator.outputs.manifest_sha256 }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$REVISION"
+          test "$(git -C .authorization-source rev-parse HEAD)" = "$GITHUB_SHA"
+          python3 .authorization-source/.github/scripts/web-push-build.py verify "$RUNNER_TEMP/web-push-build"
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: web-push-evidence-${{ inputs.revision }}-${{ github.run_attempt }}
@@ -162,13 +238,14 @@ jobs:
           python3 .authorization-source/.github/scripts/web-push-authorization.py
           tag_args=()
           if [ -n "$RELEASE_TAG" ]; then tag_args+=(--expected-tag "$RELEASE_TAG"); fi
-          python3 .github/scripts/web-push-release.py evidence \
-            --repo "$GITHUB_REPOSITORY" \
+          python3 .authorization-source/.github/scripts/web-push-release.py evidence \
+            --repo "$GITHUB_REPOSITORY" --root "$GITHUB_WORKSPACE" \
             --expected-sha "$REVISION" \
             "${tag_args[@]}" \
             --mode enqueue \
             --output "$RUNNER_TEMP/revalidated-evidence.json" \
             --summary "$RUNNER_TEMP/revalidated-summary.md"
+          cmp "$RUNNER_TEMP/evidence/publication-evidence.json" "$RUNNER_TEMP/revalidated-evidence.json"
       - name: Configure orchestration origin from published revision
         run: |
           python3 .authorization-source/.github/scripts/web_push_origins.py \
@@ -180,7 +257,7 @@ jobs:
           allow-no-subscriptions: true
       - name: Prepare idempotent enqueue manifest
         run: |
-          dotnet run --project backend/notifications-functions/src/Notifications.Orchestration/Notifications.Orchestration.csproj --configuration Release -- \
+          dotnet "$RUNNER_TEMP/web-push-build/payload/Notifications.Orchestration.dll" \
             prepare \
             "$RUNNER_TEMP/evidence/publication-evidence.json" \
             "$RUNNER_TEMP/enqueue-manifest.json" \
@@ -197,8 +274,13 @@ jobs:
               out.write(f"- **Pendentes / reivindicadas / superadas:** `{summary['pendingCampaigns']}` / `{summary['claimedCampaigns']}` / `{summary['supersededCampaigns']}`\n")
               out.write(f"- **Campanhas reconciliadas:** `{summary['reconciledCampaigns']}`\n")
               out.write(f"- **Limite por rodada atingido:** `{summary['processingLimitReached']}`\n")
+              out.write(f"- **Ausência de trabalho comprovada:** `{summary.get('noWork', False)}`\n")
               out.write(f"- **Duração:** `{summary['durationMilliseconds']} ms`\n")
           PY
+      - name: Validate durable no-work proof
+        id: no_work
+        run: |
+          python3 .authorization-source/.github/scripts/web-push-build.py no-work "$RUNNER_TEMP/prepare-summary.json" "$RUNNER_TEMP/enqueue-manifest.json"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: web-push-enqueue-plan-${{ inputs.revision }}-${{ github.run_attempt }}
@@ -210,7 +292,8 @@ jobs:
 
   enqueue:
     name: Enqueue validated campaign IDs
-    needs: prepare
+    needs: [prepare, build_orchestrator]
+    if: needs.prepare.outputs.no_work != 'true'
     runs-on: ${{ vars.RUNNER_OS || 'ubuntu-26.04' }}
     timeout-minutes: 5
     environment: web-push-notifications-dev
@@ -229,9 +312,34 @@ jobs:
           persist-credentials: false
           ref: ${{ github.sha }}
           path: .authorization-source
+      - name: Check for installed .NET 10 runtime
+        id: runtime
+        run: |
+          if command -v dotnet >/dev/null && dotnet --list-runtimes | grep -q '^Microsoft.NETCore.App 10\.' && dotnet --list-runtimes | grep -q '^Microsoft.AspNetCore.App 10\.'; then
+            echo "available=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "available=false" >> "$GITHUB_OUTPUT"
+          fi
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        if: steps.runtime.outputs.available != 'true'
         with:
           dotnet-version: ${{ env.DOTNET_VERSION }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: web-push-orchestrator-${{ inputs.revision }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/web-push-build
+      - name: Verify exact build before Azure authentication
+        env:
+          REVISION: ${{ inputs.revision }}
+          EXPECTED_MANIFEST_SHA256: ${{ needs.build_orchestrator.outputs.manifest_sha256 }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$REVISION"
+          test "$(git -C .authorization-source rev-parse HEAD)" = "$GITHUB_SHA"
+          python3 .authorization-source/.github/scripts/web-push-build.py verify "$RUNNER_TEMP/web-push-build"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: web-push-evidence-${{ inputs.revision }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/evidence
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: web-push-enqueue-plan-${{ inputs.revision }}-${{ github.run_attempt }}
@@ -240,6 +348,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           REVISION: ${{ inputs.revision }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
           WEB_PUSH_REAL_PROCESSING_ENABLED: ${{ vars.WEB_PUSH_REAL_PROCESSING_ENABLED }}
           WEB_PUSH_SENDER_ENABLED: ${{ vars.WEB_PUSH_SENDER_ENABLED }}
           WEB_PUSH_PUBLIC_ENABLED: ${{ vars.WEB_PUSH_PUBLIC_ENABLED }}
@@ -253,12 +362,15 @@ jobs:
           python3 .authorization-source/.github/scripts/release-authorization.py verify --revision "$REVISION"
           python3 .authorization-source/.github/scripts/web-push-release.py gate --repo "$GITHUB_REPOSITORY"
           python3 .authorization-source/.github/scripts/web-push-authorization.py
-          python3 .github/scripts/web-push-release.py evidence \
-            --repo "$GITHUB_REPOSITORY" \
-            --expected-sha "$REVISION" \
+          tag_args=()
+          if [ -n "$RELEASE_TAG" ]; then tag_args+=(--expected-tag "$RELEASE_TAG"); fi
+          python3 .authorization-source/.github/scripts/web-push-release.py evidence \
+            --repo "$GITHUB_REPOSITORY" --root "$GITHUB_WORKSPACE" \
+            --expected-sha "$REVISION" "${tag_args[@]}" \
             --mode enqueue \
             --output "$RUNNER_TEMP/revalidated-evidence.json" \
             --summary "$RUNNER_TEMP/revalidated-summary.md"
+          cmp "$RUNNER_TEMP/evidence/publication-evidence.json" "$RUNNER_TEMP/revalidated-evidence.json"
       - uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
         with:
           client-id: ${{ vars.AZURE_WEB_PUSH_ENQUEUE_CLIENT_ID }}
@@ -268,7 +380,7 @@ jobs:
         env:
           WEB_PUSH_QUEUE_URI: ${{ vars.WEB_PUSH_QUEUE_URI }}
         run: |
-          dotnet run --project backend/notifications-functions/src/Notifications.Orchestration/Notifications.Orchestration.csproj --configuration Release -- \
+          dotnet "$RUNNER_TEMP/web-push-build/payload/Notifications.Orchestration.dll" \
             enqueue \
             "$RUNNER_TEMP/plan/enqueue-manifest.json" \
             "$RUNNER_TEMP/enqueue-results.json" \
@@ -282,7 +394,8 @@ jobs:
 
   complete:
     name: Persist enqueue outcomes
-    needs: enqueue
+    needs: [prepare, enqueue, build_orchestrator]
+    if: needs.prepare.outputs.no_work != 'true'
     runs-on: ${{ vars.RUNNER_OS || 'ubuntu-26.04' }}
     timeout-minutes: 5
     environment: web-push-notifications-dev
@@ -305,9 +418,34 @@ jobs:
           persist-credentials: false
           ref: ${{ github.sha }}
           path: .authorization-source
+      - name: Check for installed .NET 10 runtime
+        id: runtime
+        run: |
+          if command -v dotnet >/dev/null && dotnet --list-runtimes | grep -q '^Microsoft.NETCore.App 10\.' && dotnet --list-runtimes | grep -q '^Microsoft.AspNetCore.App 10\.'; then
+            echo "available=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "available=false" >> "$GITHUB_OUTPUT"
+          fi
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        if: steps.runtime.outputs.available != 'true'
         with:
           dotnet-version: ${{ env.DOTNET_VERSION }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: web-push-orchestrator-${{ inputs.revision }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/web-push-build
+      - name: Verify exact build before Azure authentication
+        env:
+          REVISION: ${{ inputs.revision }}
+          EXPECTED_MANIFEST_SHA256: ${{ needs.build_orchestrator.outputs.manifest_sha256 }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$REVISION"
+          test "$(git -C .authorization-source rev-parse HEAD)" = "$GITHUB_SHA"
+          python3 .authorization-source/.github/scripts/web-push-build.py verify "$RUNNER_TEMP/web-push-build"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: web-push-evidence-${{ inputs.revision }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/evidence
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: web-push-enqueue-results-${{ inputs.revision }}-${{ github.run_attempt }}
@@ -316,6 +454,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           REVISION: ${{ inputs.revision }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
           WEB_PUSH_REAL_PROCESSING_ENABLED: ${{ vars.WEB_PUSH_REAL_PROCESSING_ENABLED }}
           WEB_PUSH_SENDER_ENABLED: ${{ vars.WEB_PUSH_SENDER_ENABLED }}
           WEB_PUSH_PUBLIC_ENABLED: ${{ vars.WEB_PUSH_PUBLIC_ENABLED }}
@@ -329,10 +468,13 @@ jobs:
           python3 .authorization-source/.github/scripts/release-authorization.py verify --revision "$REVISION"
           python3 .authorization-source/.github/scripts/web-push-release.py gate --repo "$GITHUB_REPOSITORY"
           python3 .authorization-source/.github/scripts/web-push-authorization.py
+          tag_args=()
+          if [ -n "$RELEASE_TAG" ]; then tag_args+=(--expected-tag "$RELEASE_TAG"); fi
           python3 .authorization-source/.github/scripts/web-push-release.py evidence \
-            --repo "$GITHUB_REPOSITORY" --expected-sha "$REVISION" --mode enqueue \
+            --repo "$GITHUB_REPOSITORY" --expected-sha "$REVISION" "${tag_args[@]}" --mode enqueue \
             --root "$GITHUB_WORKSPACE" --output "$RUNNER_TEMP/complete-evidence.json" \
             --summary "$RUNNER_TEMP/complete-evidence.md"
+          cmp "$RUNNER_TEMP/evidence/publication-evidence.json" "$RUNNER_TEMP/complete-evidence.json"
       - name: Configure orchestration origin from published revision
         run: |
           python3 .authorization-source/.github/scripts/web_push_origins.py \
@@ -344,7 +486,7 @@ jobs:
           allow-no-subscriptions: true
       - name: Complete durable state and write operational summary
         run: |
-          dotnet run --project backend/notifications-functions/src/Notifications.Orchestration/Notifications.Orchestration.csproj --configuration Release -- \
+          dotnet "$RUNNER_TEMP/web-push-build/payload/Notifications.Orchestration.dll" \
             complete \
             "$RUNNER_TEMP/results/enqueue-results.json" \
             "$RUNNER_TEMP/complete-summary.json"
