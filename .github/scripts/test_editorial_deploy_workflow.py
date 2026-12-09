@@ -80,7 +80,7 @@ class EditorialWorkflowTests(unittest.TestCase):
         self.assertIn("default: 'false'", action)
         self.assertIn("inputs.cache-only == 'true' && inputs.probe-only != 'true' && steps.restored.outputs.valid != 'true'", action)
         self.assertIn("exit 1", action)
-        for step in ("Install pinned Playwright and Chromium", "Generate complete PDF set", "Validate generated PDF content", "Stage only validated PDFs"):
+        for step in ("Download pinned Chromium on cache miss", "Generate complete PDF set", "Validate generated PDF content", "Stage only validated PDFs"):
             body = action.split("- name: " + step + "\n", 1)[1].split("\n    - name:", 1)[0]
             self.assertIn("inputs.cache-only != 'true'", body)
         for profile in ("deploy-site.yml", "deploy-pages.yml"):
