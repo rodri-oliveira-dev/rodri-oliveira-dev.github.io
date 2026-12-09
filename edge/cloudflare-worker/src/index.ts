@@ -1,11 +1,20 @@
-// HTTP boundary only. Service authentication, Turnstile and rate limiting are
-// introduced in #361 and #362; this Worker must not be routed before then.
+// Gateway authentication is prepared here. Route activation remains gated by
+// operational validation; Turnstile and rate limiting are introduced in #362.
 const SITE_ORIGIN = "https://rodrioliveira.com";
 const UPSTREAM_ORIGIN = "https://func-portpush-dev-1350159615.azurewebsites.net";
-const UPSTREAM_TIMEOUT_MS = 6000;
+const UPSTREAM_TIMEOUT_MS = 5000;
 const MAX_RESPONSE_BYTES = 4096;
 
 type Route = { method: "GET" | "POST" | "DELETE"; path: string; maximumBodyBytes: number };
+interface Env {
+  ENTRA_TENANT_ID: string;
+  ENTRA_CLIENT_ID: string;
+  ENTRA_CLIENT_SECRET: string;
+  ENTRA_SCOPE: string;
+  FUNCTION_KEY_CONFIG: string;
+  FUNCTION_KEY_REGISTER: string;
+  FUNCTION_KEY_REVOKE: string;
+}
 const ROUTES: readonly Route[] = [
   { method: "GET", path: "/api/web-push/config", maximumBodyBytes: 0 },
   { method: "POST", path: "/api/subscriptions", maximumBodyBytes: 8192 },
@@ -15,6 +24,74 @@ const ROUTES: readonly Route[] = [
 type ErrorCode = "invalid_request" | "forbidden" | "rate_limited" | "temporarily_unavailable";
 type Failure = { status: number; code: ErrorCode; retryAfter?: string };
 const unavailable: Failure = { status: 503, code: "temporarily_unavailable" };
+const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+type TokenIdentity = { tenantId: string; clientId: string; clientSecret: string; scope: string };
+let cachedToken: { value: string; expiresAt: number; identity: TokenIdentity } | null = null;
+let tokenRequest: { identity: TokenIdentity; promise: Promise<string | null> } | null = null;
+
+function tokenIdentity(env: Env): TokenIdentity {
+  return { tenantId: env.ENTRA_TENANT_ID, clientId: env.ENTRA_CLIENT_ID,
+    clientSecret: env.ENTRA_CLIENT_SECRET, scope: env.ENTRA_SCOPE };
+}
+
+function sameIdentity(a: TokenIdentity, b: TokenIdentity): boolean {
+  return a.tenantId === b.tenantId && a.clientId === b.clientId &&
+    a.clientSecret === b.clientSecret && a.scope === b.scope;
+}
+
+function functionKey(route: Route, env: Env): string | null {
+  const key = route.method === "GET" ? env.FUNCTION_KEY_CONFIG :
+    route.method === "POST" ? env.FUNCTION_KEY_REGISTER : env.FUNCTION_KEY_REVOKE;
+  return typeof key === "string" && key.length >= 32 && key.length <= 256 &&
+    !/[\s\u0000-\u001f]/.test(key) && key !== "disabled" ? key : null;
+}
+
+function validTokenConfiguration(env: Env): boolean {
+  return uuid.test(env?.ENTRA_TENANT_ID ?? "") && uuid.test(env?.ENTRA_CLIENT_ID ?? "") &&
+    typeof env?.ENTRA_CLIENT_SECRET === "string" && env.ENTRA_CLIENT_SECRET.length >= 20 &&
+    typeof env?.ENTRA_SCOPE === "string" && /^api:\/\/[^\s]{8,180}\/\.default$/.test(env.ENTRA_SCOPE);
+}
+
+async function acquireToken(env: Env): Promise<string | null> {
+  const endpoint = `https://login.microsoftonline.com/${env.ENTRA_TENANT_ID}/oauth2/v2.0/token`;
+  const body = new URLSearchParams({
+    client_id: env.ENTRA_CLIENT_ID, client_secret: env.ENTRA_CLIENT_SECRET,
+    scope: env.ENTRA_SCOPE, grant_type: "client_credentials",
+  });
+  try {
+    const response = await fetch(endpoint, {
+      method: "POST", body, redirect: "manual", cache: "no-store",
+      headers: { "Content-Type": "application/x-www-form-urlencoded", Accept: "application/json" },
+      signal: AbortSignal.timeout(2000),
+    });
+    if (response.status !== 200 || !/^application\/json(?:\s*;.*)?$/i.test(response.headers.get("Content-Type") ?? "")) return null;
+    const raw = await boundedText(response.body, 10240);
+    if (raw === null) return null;
+    const data: unknown = JSON.parse(raw);
+    if (!data || typeof data !== "object" || Array.isArray(data)) return null;
+    const token = data as Record<string, unknown>;
+    if (token.token_type !== "Bearer" || typeof token.access_token !== "string" ||
+      token.access_token.length < 40 || token.access_token.length > 8192 ||
+      !/^[A-Za-z0-9._~-]+$/.test(token.access_token) ||
+      typeof token.expires_in !== "number" || !Number.isInteger(token.expires_in) ||
+      token.expires_in < 120 || token.expires_in > 86400) return null;
+    cachedToken = { value: token.access_token, expiresAt: Date.now() + Math.min(token.expires_in - 60, 3540) * 1000,
+      identity: tokenIdentity(env) };
+    return token.access_token;
+  } catch { return null; }
+}
+
+async function serviceToken(env: Env): Promise<string | null> {
+  const identity = tokenIdentity(env);
+  if (cachedToken && cachedToken.expiresAt > Date.now() &&
+      sameIdentity(cachedToken.identity, identity)) return cachedToken.value;
+  if (tokenRequest && sameIdentity(tokenRequest.identity, identity)) return tokenRequest.promise;
+  const promise = acquireToken(env).finally(() => {
+    if (tokenRequest?.promise === promise) tokenRequest = null;
+  });
+  tokenRequest = { identity, promise };
+  return promise;
+}
 
 function headers(correlationId: string, origin: string | null): Headers {
   const result = new Headers({
@@ -123,7 +200,7 @@ function upstreamFailure(status: number, retryAfter: string | null): Failure {
 }
 
 export default {
-  async fetch(request: Request): Promise<Response> {
+  async fetch(request: Request, env: Env): Promise<Response> {
     const id = crypto.randomUUID();
     const origin = request.headers.get("Origin");
     let url: URL;
@@ -178,7 +255,14 @@ export default {
       return fail({ status: 400, code: "invalid_request" }, id, origin);
     }
 
-    const outboundHeaders = new Headers({ Accept: "application/json", "X-Correlation-Id": id });
+    if (!validTokenConfiguration(env)) return fail(unavailable, id, origin);
+    const key = functionKey(route, env);
+    if (!key) return fail(unavailable, id, origin);
+    const token = await serviceToken(env);
+    if (!token) return fail(unavailable, id, origin);
+
+    const outboundHeaders = new Headers({ Accept: "application/json", "X-Correlation-Id": id,
+      Authorization: `Bearer ${token}`, "X-Functions-Key": key });
     if (body !== undefined) outboundHeaders.set("Content-Type", "application/json");
     let upstream: Response;
     try {

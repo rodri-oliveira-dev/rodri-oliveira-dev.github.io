@@ -24,6 +24,7 @@ public sealed class SubscriptionFunctions
     private readonly TimeProvider _timeProvider;
     private readonly PublicApiOptions _options;
     private readonly IApiConcurrencyLimiter _concurrency;
+    private readonly IGatewayIdentityValidator _gatewayIdentity;
     private readonly ILogger<SubscriptionFunctions> _logger;
 
     public SubscriptionFunctions(
@@ -32,6 +33,7 @@ public sealed class SubscriptionFunctions
         TimeProvider timeProvider,
         IOptions<PublicApiOptions> options,
         IApiConcurrencyLimiter concurrency,
+        IGatewayIdentityValidator gatewayIdentity,
         ILogger<SubscriptionFunctions> logger)
     {
         _subscriptions = subscriptions;
@@ -39,12 +41,13 @@ public sealed class SubscriptionFunctions
         _timeProvider = timeProvider;
         _options = options.Value;
         _concurrency = concurrency;
+        _gatewayIdentity = gatewayIdentity;
         _logger = logger;
     }
 
     [Function("register-subscription")]
     public Task<IActionResult> RegisterAsync(
-        [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = "subscriptions")] HttpRequest request) =>
+        [HttpTrigger(AuthorizationLevel.Function, "post", Route = "subscriptions")] HttpRequest request) =>
         ExecuteAsync(request, async cancellationToken =>
         {
             var contract = await ReadJsonAsync<RegistrationContract>(request, _options.MaximumRequestBodyBytes, cancellationToken);
@@ -94,7 +97,7 @@ public sealed class SubscriptionFunctions
 
     [Function("revoke-subscription")]
     public Task<IActionResult> RevokeAsync(
-        [HttpTrigger(AuthorizationLevel.Anonymous, "delete", Route = "subscriptions")] HttpRequest request) =>
+        [HttpTrigger(AuthorizationLevel.Function, "delete", Route = "subscriptions")] HttpRequest request) =>
         ExecuteAsync(request, async cancellationToken =>
         {
             var contract = await ReadJsonAsync<RevocationContract>(request, 512, cancellationToken);
@@ -118,6 +121,7 @@ public sealed class SubscriptionFunctions
     private async Task<IActionResult> ExecuteAsync(HttpRequest request, Func<CancellationToken, Task<IActionResult>> action)
     {
         ApplySafeHeaders(request);
+        if (!_gatewayIdentity.IsAuthorized(request)) return new UnauthorizedResult();
         if (!IsAllowedOrigin(request))
         {
             return new StatusCodeResult(StatusCodes.Status403Forbidden);

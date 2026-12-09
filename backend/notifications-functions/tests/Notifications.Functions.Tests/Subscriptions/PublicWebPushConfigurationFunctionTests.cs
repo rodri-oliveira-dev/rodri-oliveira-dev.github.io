@@ -14,6 +14,17 @@ public sealed class PublicWebPushConfigurationFunctionTests
     private const string PublicKey = "BNh4j9xq8HTjPVyUY7uwFZEE0J6LIVtTQRBfF1GdckdR2u8DLbE4RyP_tHEeN7YwY7r9ZVJd0B1N6lQv4Dq7Y8M";
 
     [Fact]
+    public async Task Get_RejectsUnauthenticatedCallBeforeReadingConfiguration()
+    {
+        var provider = new CountingProvider();
+        var function = new PublicWebPushConfigurationFunction(provider,
+            Options.Create(new PublicApiOptions { AllowedOriginsJson = "[\"https://rodrioliveira.com\"]" }),
+            new FixedConcurrencyLimiter(true), new DeniedGatewayIdentity(), new NoopLogger());
+        Assert.IsType<UnauthorizedResult>(await function.GetAsync(CreateRequest("GET")));
+        Assert.Equal(0, provider.Calls);
+    }
+
+    [Fact]
     public async Task Get_ReturnsOnlyThePublicConfigurationAndSafeHeaders()
     {
         var request = CreateRequest("GET", "https://rodrioliveira.com");
@@ -55,7 +66,8 @@ public sealed class PublicWebPushConfigurationFunctionTests
         var method = typeof(PublicWebPushConfigurationFunction).GetMethod(nameof(PublicWebPushConfigurationFunction.GetAsync))!;
         var trigger = (Microsoft.Azure.Functions.Worker.HttpTriggerAttribute)method.GetParameters()[0]
             .GetCustomAttributes(typeof(Microsoft.Azure.Functions.Worker.HttpTriggerAttribute), false).Single();
-        Assert.Equal(["get"], trigger.Methods);
+        Assert.Equal(["get"], trigger.Methods ?? []);
+        Assert.Equal(Microsoft.Azure.Functions.Worker.AuthorizationLevel.Function, trigger.AuthLevel);
     }
 
     [Fact]
@@ -92,7 +104,18 @@ public sealed class PublicWebPushConfigurationFunctionTests
         provider,
         Options.Create(new PublicApiOptions { AllowedOriginsJson = allowedOriginsJson }),
         concurrency ?? new FixedConcurrencyLimiter(true),
+        new FixedGatewayIdentity(),
         new NoopLogger());
+
+    private sealed class FixedGatewayIdentity : IGatewayIdentityValidator
+    {
+        public bool IsAuthorized(HttpRequest request) => true;
+    }
+
+    private sealed class DeniedGatewayIdentity : IGatewayIdentityValidator
+    {
+        public bool IsAuthorized(HttpRequest request) => false;
+    }
 
     private static HttpRequest CreateRequest(string method, string? origin = null)
     {

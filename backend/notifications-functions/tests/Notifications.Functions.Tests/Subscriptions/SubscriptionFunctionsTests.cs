@@ -15,6 +15,17 @@ public sealed class SubscriptionFunctionsTests
     private static readonly DateTimeOffset Now = new(2026, 11, 24, 12, 0, 0, TimeSpan.Zero);
 
     [Fact]
+    public async Task PublicTriggers_RejectUnauthenticatedCallBeforeSubscriptionWork()
+    {
+        var repository = new FakeRepository();
+        var function = CreateFunction(repository, gatewayAuthorized: false);
+        Assert.IsType<UnauthorizedResult>(await function.RegisterAsync(CreateRequest(ValidJson())));
+        Assert.IsType<UnauthorizedResult>(await function.RevokeAsync(CreateRequest("{}", method: "DELETE")));
+        Assert.Equal(0, repository.RegisterCalls);
+        Assert.Equal(0, repository.RevokeCalls);
+    }
+
+    [Fact]
     public async Task Register_ReturnsCapabilitiesOnceAndDuplicateIsGeneric()
     {
         var repository = new FakeRepository();
@@ -84,11 +95,12 @@ public sealed class SubscriptionFunctionsTests
             .SelectMany(method => method.GetParameters().SelectMany(parameter => parameter
                 .GetCustomAttributes(typeof(Microsoft.Azure.Functions.Worker.HttpTriggerAttribute), false)
                 .Cast<Microsoft.Azure.Functions.Worker.HttpTriggerAttribute>())
-                .Select(trigger => (trigger.Route, Methods: trigger.Methods)))
+                .Select(trigger => (trigger.Route, Methods: trigger.Methods ?? [], trigger.AuthLevel)))
             .Where(route => route.Route == "subscriptions")
             .ToArray();
         Assert.Equal(2, routes.Length);
         Assert.Equal(["delete", "post"], routes.SelectMany(route => route.Methods).Order().ToArray());
+        Assert.All(routes, route => Assert.Equal(Microsoft.Azure.Functions.Worker.AuthorizationLevel.Function, route.AuthLevel));
         Assert.DoesNotContain(routes, route => route.Methods.Contains("options"));
     }
 
@@ -169,13 +181,20 @@ public sealed class SubscriptionFunctionsTests
         FakeRepository repository,
         IAbuseProtection? abuse = null,
         ILogger<SubscriptionFunctions>? logger = null,
-        string allowedOriginsJson = "[\"https://rodrioliveira.com\"]") => new(
+        string allowedOriginsJson = "[\"https://rodrioliveira.com\"]",
+        bool gatewayAuthorized = true) => new(
             repository,
             abuse ?? new FakeAbuseProtection(true),
             new FixedTimeProvider(Now),
             Options.Create(new PublicApiOptions { AllowedOriginsJson = allowedOriginsJson }),
             new FakeConcurrencyLimiter(),
+            new FixedGatewayIdentity(gatewayAuthorized),
             logger ?? new CollectingLogger<SubscriptionFunctions>());
+
+    private sealed class FixedGatewayIdentity(bool authorized) : IGatewayIdentityValidator
+    {
+        public bool IsAuthorized(HttpRequest request) => authorized;
+    }
 
     private static HttpRequest CreateRequest(string json, string method = "POST", string? origin = null, long? contentLength = null)
     {

@@ -9,6 +9,16 @@ const { Miniflare } = miniflare;
 
 const site = "https://rodrioliveira.com";
 const upstream = "https://func-portpush-dev-1350159615.azurewebsites.net";
+const tenant = "00000000-0000-0000-0000-000000000001";
+const client = "00000000-0000-0000-0000-000000000002";
+const token = "synthetic.jwt.access-token." + "a".repeat(48);
+const environment = {
+  ENTRA_TENANT_ID: tenant, ENTRA_CLIENT_ID: client,
+  ENTRA_CLIENT_SECRET: "synthetic-client-secret-only", ENTRA_SCOPE: `api://${tenant}/portfolio-web-push-manual-test-dev/.default`,
+  FUNCTION_KEY_CONFIG: "config-" + "a".repeat(40),
+  FUNCTION_KEY_REGISTER: "register-" + "b".repeat(40),
+  FUNCTION_KEY_REVOKE: "revoke-" + "c".repeat(40),
+};
 const script = readFileSync(new URL("../dist/index.js", import.meta.url), "utf8");
 const publicKey = createECDH("prime256v1").generateKeys().toString("base64url");
 const auth = randomBytes(16).toString("base64url");
@@ -21,7 +31,8 @@ const registration = {
 };
 const revoke = { subscriptionId: `sub_${"A".repeat(43)}`, capability: "B".repeat(43) };
 
-async function worker(run, intercept) {
+async function worker(run, intercept, overrides = {}, identityResponse) {
+  const bindings = { ...environment, ...overrides };
   const calls = [];
   let expected;
   let reply;
@@ -34,11 +45,23 @@ async function worker(run, intercept) {
   if (intercept) intercept(pool);
   const mf = new Miniflare({ workers: [{
     config: { name: "gateway-test", compatibilityDate: "2026-12-09",
+      env: Object.fromEntries(Object.entries(bindings).map(([name, value]) => [name, { type: "text", value }])),
       manifest: { mainModule: "index.js", modulesRoot: fileURLToPath(new URL("../dist/", import.meta.url)),
         modules: { "index.js": { type: "esm", contents: script } } },
     },
     dev: { outboundService: { type: "fetcher", handler: async request => {
       calls.push(request);
+      if (new URL(request.url).hostname === "login.microsoftonline.com") {
+        if (identityResponse) return identityResponse(request);
+        assert.equal(request.method, "POST");
+        assert.equal(new URL(request.url).pathname, `/${tenant}/oauth2/v2.0/token`);
+        const fields = new URLSearchParams(await request.text());
+        assert.equal(fields.get("client_id"), client);
+        assert.equal(fields.get("client_secret"), environment.ENTRA_CLIENT_SECRET);
+        assert.equal(fields.get("scope"), environment.ENTRA_SCOPE);
+        assert.equal(fields.get("grant_type"), "client_credentials");
+        return Response.json({ token_type: "Bearer", access_token: token, expires_in: 3600 });
+      }
       assert.equal(new URL(request.url).origin, upstream);
       assert.equal(request.method, expected?.method);
       assert.equal(new URL(request.url).pathname, expected?.path);
@@ -72,7 +95,8 @@ test("configuration is validated, sanitized and never cached", async () => {
     assert.equal(response.headers.get("access-control-allow-origin"), null);
     assert.deepEqual(await response.json(), { enabled: true, vapidPublicKey: publicKey });
   }, pool => pool.intercept({ method: "GET", path: "/api/web-push/config" }).reply(options => {
-    assert.equal(options.headers.authorization, undefined);
+    assert.equal(options.headers.authorization, `Bearer ${token}`);
+    assert.equal(options.headers["x-functions-key"], environment.FUNCTION_KEY_CONFIG);
     assert.equal(options.headers.cookie, undefined);
     assert.equal(options.headers.host, new URL(upstream).host);
     assert.equal(options.headers["cf-connecting-ip"], undefined);
@@ -98,8 +122,10 @@ test("registration preserves response capabilities and strips caller headers", a
     assert.deepEqual(await response.json(), result);
   }, pool => pool.intercept({ method: "POST", path: "/api/subscriptions" }).reply(options => {
     assert.deepEqual(JSON.parse(options.body), registration);
-    for (const header of ["authorization", "cookie", "x-forwarded-host", "cf-connecting-ip", "origin"])
+    for (const header of ["cookie", "x-forwarded-host", "cf-connecting-ip", "origin"])
       assert.equal(options.headers[header], undefined);
+    assert.equal(options.headers.authorization, `Bearer ${token}`);
+    assert.equal(options.headers["x-functions-key"], environment.FUNCTION_KEY_REGISTER);
     assert.equal(options.headers["content-type"], "application/json");
     return { statusCode: 201, data: JSON.stringify(result), responseOptions: { headers: { "Content-Type": "application/json" } } };
   }));
@@ -111,9 +137,55 @@ test("revocation is idempotent and strips upstream response metadata", async () 
     assert.equal(response.status, 202);
     assertSafe(response);
     assert.equal(await response.text(), "");
-  }, pool => pool.intercept({ method: "DELETE", path: "/api/subscriptions" }).reply(202, "", {
+  }, pool => pool.intercept({ method: "DELETE", path: "/api/subscriptions" }).reply(options => {
+    assert.equal(options.headers["x-functions-key"], environment.FUNCTION_KEY_REVOKE);
+    return { statusCode: 202, data: "", responseOptions: {
     headers: { "Set-Cookie": "hidden=1", Location: "https://private.example" },
+    } };
   }));
+});
+
+test("missing bindings and per-operation keys fail closed before any network call", async () => {
+  for (const [path, init, missing] of [
+    ["/api/web-push/config", {}, "FUNCTION_KEY_CONFIG"],
+    ["/api/subscriptions", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(registration) }, "FUNCTION_KEY_REGISTER"],
+    ["/api/subscriptions", { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify(revoke) }, "FUNCTION_KEY_REVOKE"],
+  ]) {
+    await worker(async (dispatch, calls) => {
+      const response = await dispatch(path, init);
+      assert.equal(response.status, 503); assertSafe(response);
+      assert.deepEqual(await response.json(), { code: "temporarily_unavailable" });
+      assert.equal(calls.length, 0);
+    }, undefined, { [missing]: "disabled" });
+  }
+  await worker(async (dispatch, calls) => {
+    assert.equal((await dispatch("/api/web-push/config")).status, 503);
+    assert.equal(calls.length, 0);
+  }, undefined, { ENTRA_CLIENT_SECRET: "disabled" });
+});
+
+test("failed or malformed Entra responses never reach Azure", async () => {
+  for (const identityResponse of [
+    () => new Response("denied", { status: 401 }),
+    () => Response.json({ token_type: "Bearer", access_token: "short", expires_in: 3600 }),
+    () => new Response("redirect", { status: 302, headers: { Location: "https://evil.example" } }),
+    () => new Response("{}", { status: 200, headers: { "Content-Type": "text/plain" } }),
+  ]) {
+    await worker(async (dispatch, calls) => {
+      const response = await dispatch("/api/web-push/config");
+      assert.equal(response.status, 503); assertSafe(response);
+      assert.equal(calls.length, 1);
+      assert.equal(new URL(calls[0].url).hostname, "login.microsoftonline.com");
+    }, undefined, {}, identityResponse);
+  }
+});
+
+test("an Azure authentication rejection is sanitized", async () => {
+  await worker(async dispatch => {
+    const response = await dispatch("/api/web-push/config");
+    assert.equal(response.status, 503); assertSafe(response);
+    assert.deepEqual(await response.json(), { code: "temporarily_unavailable" });
+  }, pool => pool.intercept({ method: "GET", path: "/api/web-push/config" }).reply(401, "secret authentication detail"));
 });
 
 test("duplicate registration does not return capabilities", async () => {
@@ -156,32 +228,33 @@ test("negative routes, methods, hosts, queries and payloads never reach upstream
 
 test("upstream timeout returns a stable, uncached error", async () => {
   const originalFetch = globalThis.fetch;
-  globalThis.fetch = (_url, options) => new Promise((_resolve, reject) => {
+  globalThis.fetch = (url, options) => new URL(url).hostname === "login.microsoftonline.com" ?
+    Promise.resolve(Response.json({ token_type: "Bearer", access_token: token, expires_in: 3600 })) : new Promise((_resolve, reject) => {
     options.signal.addEventListener("abort", () => reject(new Error("private timeout detail")), { once: true });
   });
   try {
     const started = performance.now();
-    const response = await handler.fetch(new Request(site + "/api/web-push/config"));
+    const response = await handler.fetch(new Request(site + "/api/web-push/config"), environment);
     assert.equal(response.status, 503); assertSafe(response);
     assert.deepEqual(await response.json(), { code: "temporarily_unavailable" });
-    assert.ok(performance.now() - started < 7500);
+    assert.ok(performance.now() - started < 6500);
   } finally { globalThis.fetch = originalFetch; }
 });
 
 test("preflight is exact and never forwarded", async () => {
   const ok = await handler.fetch(new Request(site + "/api/subscriptions", { method: "OPTIONS", headers: {
       Origin: site, "Access-Control-Request-Method": "POST", "Access-Control-Request-Headers": "content-type",
-    } }));
+    } }), environment);
   assert.equal(ok.status, 204); assertSafe(ok);
   assert.equal(ok.headers.get("access-control-allow-methods"), "POST, DELETE");
   const bad = await handler.fetch(new Request(site + "/api/subscriptions", { method: "OPTIONS", headers: {
       Origin: site, "Access-Control-Request-Method": "PUT", "Access-Control-Request-Headers": "authorization",
-    } }));
+    } }), environment);
   assert.equal(bad.status, 403); assertSafe(bad);
-  const evil = await handler.fetch(new Request(site + "/api/web-push/config", { headers: { Origin: "https://evil.example" } }));
+  const evil = await handler.fetch(new Request(site + "/api/web-push/config", { headers: { Origin: "https://evil.example" } }), environment);
   assert.equal(evil.status, 403); assertSafe(evil);
   assert.equal(evil.headers.get("access-control-allow-origin"), null);
-  const spoofedHost = await handler.fetch(new Request("https://evil.example/api/web-push/config", { headers: { Host: "rodrioliveira.com" } }));
+  const spoofedHost = await handler.fetch(new Request("https://evil.example/api/web-push/config", { headers: { Host: "rodrioliveira.com" } }), environment);
   assert.equal(spoofedHost.status, 403); assertSafe(spoofedHost);
 });
 
