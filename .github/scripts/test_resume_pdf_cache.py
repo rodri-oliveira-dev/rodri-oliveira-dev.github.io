@@ -168,6 +168,23 @@ class PdfCacheTests(unittest.TestCase):
                 cache.plan(self.root)
                 self.assertEqual(out.call_args.kwargs["eligible"], eligible)
 
+    def test_scheduled_probe_trust_is_read_only_and_exact_main(self):
+        for event, probe, branch, protected, revision, expected in (
+            ("schedule", "true", "refs/heads/main", "true", "same", "true"),
+            ("schedule", "false", "refs/heads/main", "true", "same", "false"),
+            ("schedule", "true", "refs/heads/main", "true", "stale", "false"),
+            ("schedule", "true", "refs/heads/main", "false", "same", "false"),
+            ("pull_request", "true", "refs/heads/main", "true", "same", "false"),
+        ):
+            with self.subTest(event=event, probe=probe, revision=revision), patch.dict(cache.os.environ, {
+                "GITHUB_EVENT_NAME": event, "CACHE_PROBE_ONLY": probe, "GITHUB_REF": branch,
+                "GITHUB_REF_PROTECTED": protected, "GITHUB_SHA": "same"
+            }), patch.object(cache, "command", return_value=revision), patch.object(
+                cache, "environment", return_value=self.env
+            ), patch.object(cache, "cache_dir", return_value=self.directory), patch.object(cache, "outputs") as out:
+                cache.plan(self.root)
+                self.assertEqual(out.call_args.kwargs["eligible"], expected)
+
     def test_generation_validity_and_environment_change_prevent_save(self):
         self.populate()
         expected = self.fingerprint()
@@ -185,6 +202,9 @@ class PdfCacheTests(unittest.TestCase):
         root = Path(__file__).resolve().parents[2]
         action = (root / ".github/actions/resume-pdfs/action.yml").read_text()
         self.assertNotIn("restore-keys:", action)
+        self.assertIn("inputs.probe-only != 'true'", action)
+        self.assertIn("CACHE_PROBE_ONLY:", action)
+        self.assertIn("exact cache unavailable; probe did not generate PDFs", action)
         self.assertIn("actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9", action)
         self.assertIn("actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9", action)
         self.assertIn("steps.restored.outputs.valid != 'true'", action)
