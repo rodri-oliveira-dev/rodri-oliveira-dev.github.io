@@ -28,6 +28,25 @@ class AgentReadinessTests(unittest.TestCase):
         for path, expected in sync.build_outputs().items():
             self.assertEqual(path.read_bytes(), expected, path)
 
+    def test_llms_indexes_all_localized_public_skill_pages(self):
+        text = (ROOT / "llms.txt").read_text(encoding="utf-8")
+        origin = self.domain["canonicalOrigin"]
+        self.assertTrue(text.startswith(f"# {self.config['identity']['name']}\n\n> "))
+        self.assertEqual(text.count("## "), len(self.config["skills"]) + 1)
+        for entry in self.index["skills"]:
+            skill = (ROOT / entry["url"].lstrip("/")).read_text(encoding="utf-8")
+            for path in re.findall(r"\]\((/[^)\s]*)\)", skill):
+                self.assertIn(f"]({origin}{path})", text)
+        urls = re.findall(r"\]\((https://[^)\s]+)\)", text)
+        self.assertEqual(len(urls), 18)
+        self.assertTrue(all(url.startswith(origin + "/") for url in urls))
+        self.assertIn(f"]({origin}/sitemap.xml)", text)
+        self.assertIn(f"]({origin}/.well-known/agent-skills/index.json)", text)
+        self.assertIn(f"]({origin}/.well-known/ard.json)", text)
+        self.assertNotIn(self.domain["legacyOrigin"], text)
+        self.assertNotIn("/.github/", text)
+        self.assertNotIn("/.agents/", text)
+
     def test_discovery_index_and_digests_match_public_skills(self):
         self.assertEqual(
             self.index["$schema"],

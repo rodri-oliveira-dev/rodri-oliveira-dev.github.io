@@ -1,0 +1,41 @@
+# Rodrigo de Oliveira
+
+> Public professional portfolio: software architecture, services, open-source projects, case studies, technical publications and resume. Available in Brazilian Portuguese (pt-BR), English (en) and Latin American Spanish (es-419).
+
+Use the localized public pages as the source of truth. Project and case-study claims describe published evidence, not undisclosed client outcomes.
+
+## Discover portfolio
+
+- [portfolio (pt-BR)](https://rodrioliveira.com/)
+- [portfolio (en)](https://rodrioliveira.com/en/)
+- [portafolio (es-419)](https://rodrioliveira.com/es/)
+
+## Discover projects
+
+- [projetos (pt-BR)](https://rodrioliveira.com/#projects)
+- [projects (en)](https://rodrioliveira.com/en/#projects)
+- [proyectos (es-419)](https://rodrioliveira.com/es/#projects)
+
+## Discover services
+
+- [serviços (pt-BR)](https://rodrioliveira.com/servicos/)
+- [services (en)](https://rodrioliveira.com/en/services/)
+- [servicios (es-419)](https://rodrioliveira.com/es/servicios/)
+
+## Discover articles
+
+- [artigos e publicações (pt-BR)](https://rodrioliveira.com/#writing)
+- [articles and publications (en)](https://rodrioliveira.com/en/#writing)
+- [artículos y publicaciones (es-419)](https://rodrioliveira.com/es/#writing)
+
+## Discover resume
+
+- [currículo (pt-BR)](https://rodrioliveira.com/curriculo/)
+- [resume (en)](https://rodrioliveira.com/en/resume/)
+- [currículum (es-419)](https://rodrioliveira.com/es/curriculo/)
+
+## Optional
+
+- [Sitemap](https://rodrioliveira.com/sitemap.xml): Complete inventory of indexable pages, including localized case studies.
+- [Agent Skills index](https://rodrioliveira.com/.well-known/agent-skills/index.json): Public read-only discovery skills.
+- [Agentic Resource Discovery](https://rodrioliveira.com/.well-known/ard.json): Public resource discovery manifest.
