@@ -258,8 +258,10 @@ def published_state(records, *, api=None, repo=None):
                 and jobs.get("Verify durable editorial release before post-processing") == "success"
                 and all(jobs.get(name) == "skipped" for name in PUBLICATION_JOBS[candidate_workflow])):
             return "complete", candidate["id"]
-    if api is not None and indexnow_recovered(api, repo, workflow, run, original_jobs):
-        return "complete", run["id"]
+    if indexnow_only_failure(workflow, run, original_jobs):
+        if api is not None and indexnow_recovered(api, repo, workflow, run, original_jobs):
+            return "complete", run["id"]
+        return "manual-recovery", run["id"]
     return ("recover-editorial" if workflow == "deploy-editorial.yml" and run.get("conclusion") == "failure"
             else "manual-recovery"), run["id"]
 
