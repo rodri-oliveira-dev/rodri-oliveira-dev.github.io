@@ -110,18 +110,18 @@ def classify_site(site, scope, full, head):
     paths = site.changed_paths(full, head)
     # Same precedence and exact exemptions as Site Only. Do not weaken it.
     classes = site.classify_changes(full, paths)
+    if any(value[0] == "unknown" for value in classes.values()):
+        return "blocked", paths, "Unclassified changes require review"
     protected = {path for path, value in classes.items() if value[0] == "protected"}
     if protected:
         # A revision-only worker with invalid hashes is not a functional change.
         # It is invalid content, not a reason to deploy the backend.
-        if protected == {"sw.js"}:
+        if "sw.js" in protected:
             old = scope.read_at(full, "sw.js")
             new = scope.read_at(head, "sw.js")
             if site.revision.worker_template(old) == site.revision.worker_template(new):
                 return "blocked", paths, "Invalid generated worker revision"
         return "full", paths, "Protected changes require Full"
-    if any(value[0] == "unknown" for value in classes.values()):
-        return "blocked", paths, "Unclassified changes require review"
     return "site", paths, "Site Only eligible under Full baseline"
 
 

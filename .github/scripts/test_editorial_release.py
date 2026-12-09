@@ -84,6 +84,12 @@ class ClassificationTests(unittest.TestCase):
                 self.site.changed_paths.return_value = [path]
                 self.site.classify_changes.return_value = {path: (category, "fixture", "fixture")}
                 self.assertEqual(release.classify_site(self.site, scope, FULL, HEAD)[0], expected)
+        for categories, expected in (({"backend/a.cs": "protected", "unknown.txt": "unknown"}, "blocked"),
+                                     ({"backend/a.cs": "protected", "infra/main.tf": "protected"}, "full")):
+            with self.subTest(categories=categories):
+                self.site.changed_paths.return_value = list(categories)
+                self.site.classify_changes.return_value = {path: (category, "fixture", "fixture") for path, category in categories.items()}
+                self.assertEqual(release.classify_site(self.site, scope, FULL, HEAD)[0], expected)
         self.site.changed_paths.return_value = ["sw.js"]
         for status, templates, expected in (("eligible", [], "site"), ("protected", ["same", "same"], "blocked"), ("protected", ["a", "b"], "full")):
             self.site.classify_changes.return_value = {"sw.js": (status, "worker", "fixture")}

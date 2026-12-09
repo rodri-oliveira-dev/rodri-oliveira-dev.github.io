@@ -202,6 +202,14 @@ class PdfCacheTests(unittest.TestCase):
         root = Path(__file__).resolve().parents[2]
         action = (root / ".github/actions/resume-pdfs/action.yml").read_text()
         self.assertNotIn("restore-keys:", action)
+        native = action.split("- name: Install pinned Playwright and prepare native dependencies", 1)[1].split("- name:", 1)[0]
+        self.assertIn("playwright install-deps chromium", native)
+        self.assertNotIn("if:", native)
+        self.assertLess(action.index("playwright install-deps chromium"), action.index("resume-pdf-cache.py plan"))
+        browser = action.split("- name: Download pinned Chromium on cache miss", 1)[1].split("- name:", 1)[0]
+        self.assertIn("inputs.cache-only != 'true' && inputs.probe-only != 'true' && steps.restored.outputs.valid != 'true'", browser)
+        self.assertIn("playwright install chromium", browser)
+        self.assertNotIn("install --with-deps", action)
         self.assertIn("inputs.probe-only != 'true'", action)
         self.assertIn("CACHE_PROBE_ONLY:", action)
         self.assertIn("exact cache unavailable; probe did not generate PDFs", action)

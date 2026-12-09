@@ -1,4 +1,5 @@
 """Offline fixtures and concurrency contracts for the consolidated RSS batch."""
+import http.client
 import json
 import tempfile
 import unittest
@@ -33,6 +34,21 @@ class BatchTests(unittest.TestCase):
                 for source, adapter in adapters.items():
                     adapter.assert_called_once()
                     self.assertEqual(result[source]["status"], "failed" if source == failed else "ok")
+
+    def test_truncated_transport_isolated_in_either_source(self):
+        for failed in rss.SOURCES:
+            with self.subTest(failed=failed):
+                adapters = {source: Mock(return_value=[article(source)]) for source in rss.SOURCES}
+                adapters[failed].side_effect = http.client.IncompleteRead(b"partial", 100)
+                result = rss.collect_sources(adapters)
+                self.assertEqual(result[failed], {"status": "failed", "articles": []})
+                for source, adapter in adapters.items():
+                    adapter.assert_called_once()
+                    if source != failed:
+                        self.assertEqual(result[source], {"status": "ok", "articles": [article(source)]})
+        with self.assertRaisesRegex(RuntimeError, "Both RSS"):
+            rss.collect_sources({source: Mock(side_effect=http.client.IncompleteRead(b"", 1))
+                                 for source in rss.SOURCES})
 
     def test_double_failure_and_unexpected_error(self):
         adapters = {"devto": Mock(side_effect=TimeoutError), "hashnode": Mock(side_effect=SystemExit)}

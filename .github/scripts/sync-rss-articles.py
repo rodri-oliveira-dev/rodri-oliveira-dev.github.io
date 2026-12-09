@@ -2,6 +2,7 @@
 """Collect both RSS sources; apply only validated changes to the newest main."""
 from __future__ import annotations
 
+import http.client
 import importlib.util
 import json
 import os
@@ -71,7 +72,7 @@ def collect_sources(adapters):
     for source, adapter in adapters.items():
         try:
             result[source] = {"status": "ok", "articles": adapter()}
-        except (SystemExit, TimeoutError, OSError, ValueError) as exc:
+        except (SystemExit, TimeoutError, OSError, ValueError, http.client.HTTPException) as exc:
             # Do not echo upstream-controlled XML, URLs or exception text in annotations.
             print(f"::warning::{source} unavailable or invalid ({type(exc).__name__}); prior catalog retained")
             result[source] = {"status": "failed", "articles": []}

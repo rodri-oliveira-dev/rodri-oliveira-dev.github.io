@@ -35,6 +35,12 @@ runs:
           sudo apt-get install -y --no-install-recommends poppler-utils
         fi
 
+    - name: Install pinned Playwright and prepare native dependencies
+      shell: bash
+      run: |
+        npm install --no-save --no-package-lock --ignore-scripts playwright@1.65.0
+        npx --no-install playwright install-deps chromium
+
     - name: Compute PDF input fingerprint
       id: plan
       shell: bash
@@ -78,12 +84,10 @@ runs:
       shell: bash
       run: echo "time=$(date +%s)" >> "$GITHUB_OUTPUT"
 
-    - name: Install pinned Playwright and Chromium
+    - name: Download pinned Chromium on cache miss
       if: inputs.cache-only != 'true' && inputs.probe-only != 'true' && steps.restored.outputs.valid != 'true'
       shell: bash
-      run: |
-        npm install --no-save --no-package-lock --ignore-scripts playwright@1.65.0
-        npx --no-install playwright install --with-deps chromium
+      run: npx --no-install playwright install chromium
 
     - name: Record browser preparation time
       id: browser_ready
