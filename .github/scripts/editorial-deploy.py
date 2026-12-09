@@ -41,8 +41,8 @@ def check_gates(repo, head, site):
     require(monitor.evaluate_checks(checks)[0] == "success", "All nine editorial checks must succeed")
 
 
-def candidate(repo, head, requested, editorial, site, scope):
-    proof = editorial.classify(repo, head, site, scope)
+def candidate(repo, head, requested, editorial, site, scope, *, own_pending_id=None):
+    proof = editorial.classify(repo, head, site, scope, own_pending_id=own_pending_id)
     require(proof.get("classification") == "editorial" and proof.get("head") == head,
             "Editorial Only ineligible; use the classified release profile or resolve the block")
     mode = mode_for(proof["paths"])
@@ -51,10 +51,42 @@ def candidate(repo, head, requested, editorial, site, scope):
     require(not site.release.tags_at(head), "Candidate already tagged; reconcile instead of redeploying")
     tag = site.release.next_version(site.release.command("git", "tag", "--list").splitlines(), "patch")
     editorial.require_main(repo, head, site)
-    require(editorial.baseline(repo, head, site) == {key: proof[key] for key in (
+    require(editorial.baseline(repo, head, site, own_pending_id=own_pending_id) == {key: proof[key] for key in (
         "published_sha", "deployment_id", "status_id", "release_id", "tag", "full_sha", "full_run_id", "full_run_attempt")},
         "Publication baseline changed before authorization")
     return {"operation": "release", "proof": proof, "target_tag": tag, "web_push_mode": mode}
+
+
+def own_pending_pages(repo, head, prior_id, publication, env):
+    """GitHub may create the Environment deployment before the deploy step."""
+    rows = publication.api(repo, "deployments?environment=github-pages&per_page=100")
+    require(isinstance(rows, list) and rows, "Missing Pages inventory")
+    ids = [row["id"] for row in rows]
+    require(all(type(value) is int and value > 0 for value in ids) and len(set(ids)) == len(ids), "Ambiguous Pages inventory")
+    newer = [row for row in rows if row["id"] > prior_id]
+    if not newer:
+        return None
+    require(len(newer) == 1, "More than one newer Pages deployment")
+    item = newer[0]
+    require(item.get("sha") == head and item.get("ref") == "main" and item.get("task") == "deploy"
+            and item.get("environment") == "github-pages"
+            and (item.get("performed_via_github_app") or {}).get("slug") == "github-actions", "Unexpected Pages deployment")
+    statuses = publication.api(repo, f"deployments/{item['id']}/statuses?per_page=100")
+    require(isinstance(statuses, list) and 0 < len(statuses) < 100
+            and statuses[0].get("state") in {"queued", "pending", "in_progress"}
+            and all(status.get("state") in {"queued", "pending", "in_progress"} for status in statuses),
+            "New Pages deployment is not an unexecuted Environment job")
+    run_id, attempt = env["GITHUB_RUN_ID"], env["GITHUB_RUN_ATTEMPT"]
+    require(ID.fullmatch(run_id) and ID.fullmatch(attempt), "Invalid run context")
+    jobs = publication.api(repo, f"actions/runs/{run_id}/attempts/{attempt}/jobs?per_page=100")
+    require(jobs["total_count"] == len(jobs["jobs"]), "Incomplete current attempt")
+    matches = [job for job in jobs["jobs"] if job["name"] == "Deploy editorial GitHub Pages"
+               and job.get("head_sha") == head and job.get("status") == "in_progress"
+               and str(job.get("run_attempt")) == attempt and str(job.get("run_id")) == run_id]
+    require(len(matches) == 1 and statuses[0].get("log_url") ==
+            f"https://github.com/{repo}/actions/runs/{run_id}/job/{matches[0]['id']}",
+            "New Pages deployment does not belong to this exact job")
+    return item["id"]
 
 
 def current_pages(repo, head, proof, publication):
@@ -211,8 +243,12 @@ def main():
     plan = json.loads(env["RELEASE_PLAN"])
     require(plan["proof"]["head"] == head, "Preflight proof revision mismatch")
     if command == "recheck":
-        require(plan["operation"] == "release" and candidate(repo, head, plan["web_push_mode"], editorial, site, scope) == plan,
+        pending = own_pending_pages(repo, head, plan["proof"]["deployment_id"], site.publication, env)
+        require(plan["operation"] == "release" and candidate(repo, head, plan["web_push_mode"], editorial, site, scope,
+                                                            own_pending_id=pending) == plan,
                 "Editorial preflight changed; restart with new approval")
+        require(own_pending_pages(repo, head, plan["proof"]["deployment_id"], site.publication, env) == pending,
+                "Pages deployment state changed during recheck")
     elif command in ("before-metadata", "post-publication"):
         post_guard(repo, head, plan, editorial, site, published=command == "post-publication")
         if command == "before-metadata":

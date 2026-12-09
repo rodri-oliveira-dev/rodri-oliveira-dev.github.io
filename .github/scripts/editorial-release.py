@@ -68,7 +68,7 @@ def require_main(repo, head, site):
         raise RuntimeError("Pages source is not GitHub Actions")
 
 
-def baseline(repo, head, site):
+def baseline(repo, head, site, *, own_pending_id=None):
     publication = site.publication
     deployment, status, release = publication.resolve_publication(repo, None)
     base = require_sha(deployment["sha"])
@@ -76,7 +76,9 @@ def baseline(repo, head, site):
         raise ValueError("Invalid Pages deployment evidence")
     # A newer attempted deployment can supersede the selected successful one.
     deployments = publication.api(repo, "deployments?environment=github-pages&per_page=100")
-    if not deployments or max(item["id"] for item in deployments) != deployment["id"]:
+    # Only the caller-verified in-progress Pages environment deployment of this run may be excluded.
+    settled = [item for item in deployments if item["id"] != own_pending_id]
+    if not settled or max(item["id"] for item in settled) != deployment["id"]:
         raise ValueError("Pages publication is superseded or not settled")
     tag = release["tag_name"]
     if site.release.version(tag) is None or publication.tag_sha(repo, tag) != base:
@@ -258,7 +260,7 @@ def editorial_history(repo, base, head, data, scope, api):
     return evidence
 
 
-def classify(repo, head, site, scope):
+def classify(repo, head, site, scope, *, own_pending_id=None):
     result = {"classification": "blocked", "head": head, "reason": "Eligibility evidence unavailable"}
     phase = "candidate"
     try:
@@ -266,7 +268,7 @@ def classify(repo, head, site, scope):
         phase = "policy"
         data, digest = policy(scope)
         phase = "baseline"
-        first = baseline(repo, head, site)
+        first = baseline(repo, head, site, own_pending_id=own_pending_id)
         result.update(first, policy_version=data["schema_version"], policy_sha256=digest)
         base = first["published_sha"]
         phase = "full-scope"
@@ -299,7 +301,7 @@ def classify(repo, head, site, scope):
                                   classification="editorial", reason="All editorial merges and deterministic artifacts verified")
         phase = "recheck"
         require_main(repo, head, site)
-        if baseline(repo, head, site) != first:
+        if baseline(repo, head, site, own_pending_id=own_pending_id) != first:
             raise RuntimeError("Published or Full baseline changed during classification")
         require_main(repo, head, site)
     except (RuntimeError, ValueError, OSError, KeyError, TypeError, AttributeError, ET.ParseError,

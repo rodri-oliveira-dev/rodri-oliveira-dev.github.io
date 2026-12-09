@@ -388,13 +388,15 @@ def try_restore(root):
             restore(root, cache_dir(), os.environ["FINGERPRINT"])
             valid = True
         except (ValueError, OSError, subprocess.SubprocessError):
-            print("::warning::PDF cache rejected; regenerating complete set")
+            print("::warning::PDF cache rejected; exact cache required" if os.environ.get("CACHE_ONLY") == "true"
+                  else "::warning::PDF cache rejected; regenerating complete set")
     if not valid:
         clear_outputs(root)
         try:
             clear_cache(cache_dir())
         except OSError:
-            print("::warning::PDF cache directory unavailable; generating without reuse")
+            print("::warning::PDF cache directory unavailable; exact cache required" if os.environ.get("CACHE_ONLY") == "true"
+                  else "::warning::PDF cache directory unavailable; generating without reuse")
     outputs(valid=str(valid).lower(), validation_seconds=f"{time.monotonic()-start:.3f}")
 
 

@@ -50,6 +50,7 @@ runs:
       id: restored
       shell: bash
       env:
+        CACHE_ONLY: ${{ inputs.cache-only }}
         CACHE_HIT: ${{ steps.cache.outputs.cache-hit }}
         CACHE_OUTCOME: ${{ steps.cache.outcome }}
         FINGERPRINT: ${{ steps.plan.outputs.fingerprint }}
