@@ -51,6 +51,10 @@ internal sealed class InMemoryCampaignDocumentStore : ICampaignDocumentStore
         return Task.FromResult<IReadOnlyList<StoredCampaignDocument>>(results);
     }
 
+    public Task<bool> HasPendingEnqueueAsync(CancellationToken cancellationToken) =>
+        Task.FromResult(Campaigns.Any(document =>
+            document.EnqueueStatus is not CampaignEnqueueStatus.Enqueued and not CampaignEnqueueStatus.Exhausted));
+
     public Task<CampaignWriteResult> ReplaceCampaignAsync(
         CampaignDocument document,
         string expectedETag,

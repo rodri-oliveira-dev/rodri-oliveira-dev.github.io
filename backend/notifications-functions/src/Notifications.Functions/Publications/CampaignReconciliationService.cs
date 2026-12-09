@@ -33,6 +33,7 @@ internal sealed record CampaignReconciliationSummary(
     int ReconciledCampaigns,
     int SupersededCampaigns,
     bool ProcessingLimitReached,
+    bool NoWork,
     long DurationMilliseconds,
     IReadOnlyList<CampaignEnqueueManifestItem> Manifest);
 
@@ -133,6 +134,10 @@ internal sealed class CampaignReconciliationService(
                 claim.LeaseUntilUtc));
         }
 
+        // Zero due candidates is not proof of zero durable work. An active
+        // claim or a future retry remains pending even without new articles.
+        var noWork = processing.EligibleCampaigns == 0 && candidates.Count == 0 &&
+            !await campaigns.HasPendingEnqueueAsync(cancellationToken);
         timer.Stop();
         var detected = articles.GroupBy(article => article.Locale, StringComparer.Ordinal)
             .ToDictionary(group => group.Key, group => group.Count(), StringComparer.Ordinal);
@@ -147,6 +152,7 @@ internal sealed class CampaignReconciliationService(
             manifest.Count + superseded,
             superseded,
             limitReached,
+            noWork,
             timer.ElapsedMilliseconds,
             manifest);
         logger.LogInformation(
