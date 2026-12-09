@@ -222,7 +222,7 @@ jobs:
   pages_smoke:
     name: Verify editorial publication
     needs: [preflight, build, pages_deploy]
-    if: ${{ !cancelled() && needs.preflight.result == 'success' && needs.pages_deploy.result == 'success' }}
+    if: ${{ inputs.operation == 'release' && !cancelled() && needs.preflight.result == 'success' && needs.pages_deploy.result == 'success' }}
     runs-on: ${{ vars.RUNNER_OS || 'ubuntu-26.04' }}
     timeout-minutes: 10
     steps:
@@ -239,7 +239,7 @@ jobs:
   tag:
     name: Create editorial immutable tag
     needs: [preflight, pages_smoke]
-    if: ${{ !cancelled() && needs.preflight.result == 'success' && needs.pages_smoke.result == 'success' }}
+    if: ${{ inputs.operation == 'release' && !cancelled() && needs.preflight.result == 'success' && needs.pages_smoke.result == 'success' }}
     runs-on: ${{ vars.RUNNER_OS || 'ubuntu-26.04' }}
     timeout-minutes: 5
     permissions:
@@ -269,7 +269,7 @@ jobs:
   release:
     name: Create editorial GitHub Release
     needs: [preflight, tag]
-    if: ${{ !cancelled() && needs.preflight.result == 'success' && needs.tag.result == 'success' }}
+    if: ${{ inputs.operation == 'release' && !cancelled() && needs.preflight.result == 'success' && needs.tag.result == 'success' }}
     runs-on: ${{ vars.RUNNER_OS || 'ubuntu-26.04' }}
     timeout-minutes: 5
     permissions:

@@ -87,7 +87,7 @@ class EditorialWorkflowTests(unittest.TestCase):
             self.assertNotIn("cache-only:", read(profile))
 
     def test_recovery_has_no_build_pages_or_metadata_and_post_is_independent(self):
-        for name in ("build", "pages_deploy"):
+        for name in ("build", "pages_deploy", "pages_smoke", "tag", "release"):
             self.assertIn("inputs.operation == 'release'", self.jobs[name])
         self.assertIn("inputs.operation == 'recover-post-release'", self.jobs["post_guard"])
         for name in ("indexnow", "web_push"):

@@ -74,13 +74,20 @@ class ReleaseAuthorizationTests(unittest.TestCase):
             env = self.environment(str(Path(directory) / "summary")) | {
                 "GITHUB_REF": "refs/heads/main", "GITHUB_REF_PROTECTED": "true"}
             with patch.dict(os.environ, env, clear=True), patch.object(authorization, "api", side_effect=[
-                    run, jobs, self.approvals(), [self.deployment()], self.success_status()]):
+                    run, jobs, self.approvals(), [self.deployment()], self.success_status(), {"object": {"sha": self.revision}}]):
                 self.assertEqual(authorization.verify(self.revision), 7)
+            with patch.dict(os.environ, env, clear=True), patch.object(authorization, "api", side_effect=[
+                    run, jobs, self.approvals(), [self.deployment()], self.success_status(), {"object": {"sha": "b" * 40}}]):
+                with self.assertRaisesRegex(RuntimeError, "main advanced"):
+                    authorization.verify(self.revision)
             with patch.dict(os.environ, env, clear=True), patch.object(authorization, "api", return_value=run):
                 with self.assertRaisesRegex(RuntimeError, "exact protected main"):
                     authorization.verify("b" * 40)
             with patch.dict(os.environ, env | {"GITHUB_REF_PROTECTED": "false"}, clear=True), patch.object(authorization, "api", return_value=run):
                 with self.assertRaisesRegex(RuntimeError, "exact protected main"):
+                    authorization.verify(self.revision)
+            with patch.dict(os.environ, env | {"GITHUB_WORKFLOW": "Release and Deploy (Editorial Only)"}, clear=True), patch.object(authorization, "api", return_value=self.workflow_run()):
+                with self.assertRaisesRegex(RuntimeError, "workflow identity"):
                     authorization.verify(self.revision)
             jobs["jobs"][0]["name"] = "Authorize unrelated release"
             with patch.dict(os.environ, env, clear=True), patch.object(authorization, "api", side_effect=[

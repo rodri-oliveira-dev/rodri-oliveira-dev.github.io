@@ -94,6 +94,8 @@ def verify(revision: str) -> int:
         raise RuntimeError("Current workflow run does not match authorization context")
     # Editorial Only has an exact-SHA contract even when retrying post-processing.
     editorial = str(run.get("path", "")).split("@", 1)[0] == ".github/workflows/deploy-editorial.yml"
+    if os.environ.get("GITHUB_WORKFLOW") == "Release and Deploy (Editorial Only)" and not editorial:
+        raise RuntimeError("Editorial workflow identity is missing or inconsistent")
     if editorial and (revision != workflow_revision or os.environ.get("GITHUB_REF") != "refs/heads/main"
                       or os.environ.get("GITHUB_REF_PROTECTED") != "true"):
         raise RuntimeError("Editorial release authorization requires the exact protected main revision")
@@ -140,6 +142,8 @@ def verify(revision: str) -> int:
             matching.append(deployment["id"])
     if len(matching) != 1:
         raise RuntimeError("Centralized release authorization is missing or ambiguous")
+    if editorial and api(f"repos/{repository}/git/ref/heads/main").get("object", {}).get("sha") != revision:
+        raise RuntimeError("main advanced before editorial mutation")
     append_summary([
         "### Autorização centralizada verificada",
         "",
