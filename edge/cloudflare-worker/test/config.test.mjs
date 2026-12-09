@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import handler from "../src/index.mjs";
+import handler from "../src/index.ts";
 
 const config = JSON.parse(readFileSync(new URL("../wrangler.jsonc", import.meta.url), "utf8"));
 const turnstile = JSON.parse(readFileSync(new URL("../turnstile-policy.json", import.meta.url), "utf8"));
@@ -41,11 +41,11 @@ test("rate limit namespaces are isolated and free of extra products", () => {
   }
 });
 
-test("preparation entrypoint fails closed without upstream requests", async () => {
-  const response = await handler.fetch(new Request("https://rodrioliveira.com/api/subscriptions", { method: "POST" }));
-  assert.equal(response.status, 503);
+test("gateway denies unlisted paths without upstream requests", async () => {
+  const response = await handler.fetch(new Request("https://rodrioliveira.com/api/health"));
+  assert.equal(response.status, 404);
   assert.equal(response.headers.get("cache-control"), "no-store");
-  assert.deepEqual(await response.json(), { code: "temporarily_unavailable" });
+  assert.deepEqual(await response.json(), { code: "invalid_request" });
 });
 
 test("Turnstile policy is managed, restricted and contains no credentials", () => {
