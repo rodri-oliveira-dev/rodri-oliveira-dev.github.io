@@ -1,4 +1,4 @@
-"""Reconcile merged editorial PRs with the existing Site Only release."""
+"""Reconcile merged editorial PRs with the proven release profile."""
 from __future__ import annotations
 
 import importlib.util
@@ -6,6 +6,7 @@ import json
 import os
 import re
 import subprocess
+import sys
 import time
 from pathlib import Path
 
@@ -37,6 +38,10 @@ def sibling(name, filename):
 
 site_only = sibling("site_only_release", "site-only-release.py")
 release = site_only.release
+routing = sibling("editorial_routing", "editorial-routing.py")
+eligibility = sibling("editorial_release", "editorial-release.py")
+scope = sibling("editorial_validation", "editorial-validation.py")
+deploy = sibling("editorial_deploy", "editorial-deploy.py")
 
 
 def api(repo, path):
@@ -82,7 +87,7 @@ def merged_editorial_pr(repo, base, head):
         for pr in prs:
             merge_sha = (pr.get("merge_commit_sha") or "")
             branch = (pr.get("head") or {}).get("ref", "")
-            if (not pr.get("merged_at") or not SHA.fullmatch(merge_sha)
+            if (not pr.get("merged_at") or not SHA.fullmatch(merge_sha) or merge_sha == base
                     or not editorial_branch(branch)
                     or ((pr.get("head") or {}).get("repo") or {}).get("full_name") != repo
                     or (pr.get("base") or {}).get("ref") != "main"):
@@ -92,6 +97,8 @@ def merged_editorial_pr(repo, base, head):
             if subprocess.run(["git", "merge-base", "--is-ancestor", merge_sha, head]).returncode != 0:
                 continue
             files = api(repo, f"pulls/{pr['number']}/files?per_page=100")
+            if not isinstance(files, list) or len(files) >= 100:
+                raise RuntimeError("Incomplete merged PR path inventory")
             if any(item.get("filename") in EDITORIAL_FILES for item in files):
                 return pr["number"]
     raise RuntimeError("Merged PR search exceeded 2,000 records; review publication manually")
@@ -172,74 +179,164 @@ def await_validations(repo, sha, base=None):
     raise RuntimeError("Timed out waiting for main quality gates")
 
 
-def active_or_failed_release(repo, sha, event):
-    for workflow in ("deploy-site.yml", "deploy-pages.yml"):
-        for run in runs(repo, workflow, sha):
-            if run.get("event") != "workflow_dispatch":
-                continue
-            if run["status"] in ACTIVE:
-                return f"Release run {run['id']} is already pending or in progress"
-            if (workflow == "deploy-site.yml" and run.get("conclusion") == "failure"
-                    and event != "workflow_dispatch"):
-                return f"Site Only run {run['id']} failed; dispatch reconciliation manually to retry"
-    # A release for a different SHA also owns the shared production queue.
-    for workflow in ("deploy-site.yml", "deploy-pages.yml"):
-        data = api(repo, f"actions/workflows/{workflow}/runs?branch=main&event=workflow_dispatch&per_page=100")
-        if any(item.get("status") in ACTIVE for item in data["workflow_runs"]):
-            return "Another production release is pending or in progress"
-    return None
+def exact_main(repo, sha):
+    return (SHA.fullmatch(sha) is not None
+            and os.environ.get("GITHUB_REF") == "refs/heads/main"
+            and os.environ.get("GITHUB_REF_PROTECTED") == "true"
+            and os.environ.get("GITHUB_SHA") == sha
+            and release.command("git", "rev-parse", "HEAD") == sha
+            and release.api(repo, "git/ref/heads/main", "--jq", ".object.sha") == sha)
 
 
-def request_release(repo, sha, mode):
-    if release.api(repo, "git/ref/heads/main", "--jq", ".object.sha") != sha:
-        summary("main advanced during reconciliation; the next run will assess its new HEAD")
+def published_base(repo):
+    deployment, status, published = site_only.publication.resolve_publication(repo, None)
+    base = deployment["sha"]
+    rows = site_only.publication.api(repo, "deployments?environment=github-pages&per_page=100")
+    ids = [row["id"] for row in rows]
+    if (not ids or any(type(i) is not int or i <= 0 for i in ids) or len(set(ids)) != len(ids)
+            or max(ids) != deployment["id"] or status.get("state") != "success"
+            or latest_release(repo) != base):
+        raise RuntimeError("Publication baseline unsettled; reconcile Pages and release metadata manually")
+    return base
+
+
+def prior_dispatch_uncertain(repo, sha):
+    # A failed/cancelled request job may have lost the dispatch response.
+    # Query the same SHA across all reconciler trigger types, including PR close.
+    endpoint = f"actions/workflows/editorial-publication.yml/runs?head_sha={sha}&per_page=100"
+    result = api(repo, endpoint)
+    rows = result["workflow_runs"]
+    if result["total_count"] != len(rows):
+        raise RuntimeError("Incomplete reconciliation history")
+    for row in sorted(rows, key=lambda item: item["id"], reverse=True):
+        if str(row["id"]) == os.environ.get("GITHUB_RUN_ID"):
+            continue
+        if (row.get("head_sha") != sha or row.get("path", "").split("@", 1)[0] != ".github/workflows/editorial-publication.yml"
+                or (row.get("repository") or {}).get("full_name") != repo):
+            raise RuntimeError("Unexpected reconciliation identity")
+        if row.get("status") != "completed":
+            continue  # queued reconciliations cannot run until this one releases its lock
+        jobs = routing.jobs_for(api, repo, row)
+        outcome = jobs.get("Request release profile")
+        if outcome == "success":
+            return False
+        if outcome in {"failure", "cancelled", "timed_out"}:
+            return True
+    return False
+
+
+def assess(repo, sha, retry_sha, *, wait):
+    if not exact_main(repo, sha):
+        summary("main advanced or execution is not bound to protected main; no request")
+        return None
+    if retry_sha and (os.environ.get("EVENT_NAME") != "workflow_dispatch" or retry_sha != sha):
+        raise RuntimeError("Explicit retry must bind the exact current main SHA")
+    occupied = routing.active_release(api, repo)
+    if occupied:
+        summary(occupied)
+        return None
+    base = published_base(repo)
+    state, source = routing.published_state(routing.history(api, repo, base))
+    if state != "complete":
+        if state == "recover-editorial" and base == sha and retry_sha == sha:
+            recovery = deploy.recovery(repo, sha, "auto", str(source), eligibility, site_only, scope)
+            return {"head": sha, "base": base, "recovery_id": source, "mode": recovery["web_push_mode"],
+                    "classification": "recovery", "proof": recovery["proof"]}
+        summary(f"Published SHA {base}: {state}, source run {source}; reconcile post-release before another publication. "
+                "For same-head Editorial Only use explicit retry_sha; otherwise operator recovery is required.")
+        raise RuntimeError("Previous publication processing is incomplete or unproven")
+    if base == sha:
+        summary(f"Revision {sha} is already published and post-processing complete")
+        return None
+    paths = changed_paths(base, sha)
+    if not paths.intersection(EDITORIAL_FILES):
+        summary("No editorial changes since the last published release")
+        return None
+    proof = eligibility.classify(repo, sha, site_only, scope)
+    classification = proof.get("classification")
+    if classification not in {"editorial", "site"}:
+        _, reason = routing.decision(classification, paths, False)
+        summary(reason)
+        if classification != "full":
+            raise RuntimeError("Editorial routing blocked")
+        return None
+    if proof.get("head") != sha or proof.get("published_sha") != base or set(proof.get("paths", [])) != paths:
+        raise RuntimeError("Classification does not match accumulated publication diff")
+    pr = merged_editorial_pr(repo, base, sha)
+    if pr is None:
+        summary("No confirmed same-repository editorial PR merge since publication")
+        return None
+    records = routing.history(api, repo, sha)
+    if records:
+        workflow, row, jobs = records[0]
+        if row.get("status") != "completed":
+            summary(f"Release run {row['id']} is already pending or in progress")
+            return None
+        # A published-but-untagged run must never be retried as a new release.
+        if (workflow == "deploy-pages.yml" or row.get("conclusion") == "success"
+                or any(jobs.get(name) == "success" for name in routing.PUBLICATION_JOBS[workflow])):
+            raise RuntimeError(f"Prior release run {row['id']} requires operator reconciliation")
+        if retry_sha != sha:
+            summary(f"Release run {row['id']} failed before publication; explicit retry_sha required")
+            return None
+    if prior_dispatch_uncertain(repo, sha) and retry_sha != sha:
+        summary("A previous request outcome is uncertain; inspect Actions and supply explicit retry_sha")
+        return None
+    if wait:
+        await_validations(repo, sha, base)
+    deploy.check_gates(repo, sha, site_only)
+    if not exact_main(repo, sha):
+        summary("main advanced while waiting for gates; no request")
+        return None
+    return {"head": sha, "base": base, "recovery_id": None, "mode": routing.mode_for(paths),
+            "classification": classification, "proof": proof}
+
+
+def request_release(repo, plan, cache_valid, retry_sha):
+    sha = plan["head"]
+    current = assess(repo, sha, retry_sha, wait=False)
+    if current is None:
         return
-    subprocess.run(["gh", "workflow", "run", "deploy-site.yml", "--repo", repo,
-                    "--ref", "main", "-f", "bump=patch", "-f", f"web_push_mode={mode}",
-                    "-f", f"expected_sha={sha}"], check=True)
-    deadline = time.monotonic() + 90
-    while time.monotonic() < deadline:
-        if any(item.get("event") == "workflow_dispatch" for item in runs(repo, "deploy-site.yml", sha)):
-            break
-        time.sleep(3)
+    if current != plan:
+        raise RuntimeError("Routing proof changed after validation; start a new reconciliation")
+    if plan["classification"] == "recovery":
+        workflow, reason = "deploy-editorial.yml", "explicit recovery of published release; no redeploy"
     else:
-        raise RuntimeError("Site Only dispatch was accepted but no run became visible")
-    summary(f"Requested Site Only patch release for `{sha}` with Web Push `{mode}`; release-dev remains the sole human approval")
+        workflow, reason = routing.decision(plan["classification"], plan["proof"]["paths"], cache_valid)
+    if workflow is None:
+        raise RuntimeError("Invalid routing decision")
+    # Check again immediately before the single POST. The receiving preflight
+    # also binds expected_sha and the shared production concurrency group.
+    occupied = routing.active_release(api, repo)
+    if occupied or not exact_main(repo, sha):
+        summary(occupied or "main advanced before dispatch; no request")
+        return
+    summary(f"Request intent: {workflow}, SHA {sha}, base {plan['base']}, mode {plan['mode']}; {reason}")
+    run_id = routing.dispatch(repo, workflow, sha, plan["mode"], plan["recovery_id"])
+    summary(f"Requested {workflow} run {run_id} for {sha}; release-dev approval remains mandatory")
 
 
 def main():
     repo = os.environ["GH_REPO"]
     sha = release.command("git", "rev-parse", "HEAD")
-    if not SHA.fullmatch(sha):
-        raise RuntimeError("Invalid checked-out main revision")
-    if release.api(repo, "git/ref/heads/main", "--jq", ".object.sha") != sha:
-        summary("main advanced during reconciliation; the next run will assess its new HEAD")
-        return
-    base = latest_release(repo)
-    if base == sha:
-        summary(f"Revision `{sha}` already has a published release")
-        return
-    paths = changed_paths(base, sha)
-    if not paths.intersection(EDITORIAL_FILES):
-        summary("No editorial changes since the last published release")
-        return
-    pr = merged_editorial_pr(repo, base, sha)
-    if pr is None:
-        summary("No confirmed same-repository editorial PR merge since the last release")
-        return
-    blocked = active_or_failed_release(repo, sha, os.environ["EVENT_NAME"])
-    if blocked:
-        summary(blocked)
-        return
-    try:
-        site_only.guard(repo, sha, trusted_main_checkout=True)
-    except RuntimeError as exc:
-        summary(f"Site Only is ineligible for `{sha}`: {exc}")
-        return
-    await_validations(repo, sha, base)
-    mode = "enqueue" if "assets/data/newsletter-articles.json" in paths else "dry-run"
-    summary(f"Confirmed editorial PR #{pr} and all main quality gates for `{sha}`")
-    request_release(repo, sha, mode)
+    retry_sha = os.environ.get("RETRY_SHA", "")
+    operation = sys.argv[1] if len(sys.argv) > 1 else "prepare"
+    if operation == "prepare":
+        plan = assess(repo, sha, retry_sha, wait=True)
+        if plan is not None:
+            with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
+                out.write("plan=" + json.dumps(plan, sort_keys=True, separators=(",", ":")) + "\n")
+                out.write(f"classification={plan['classification']}\nsha={sha}\n")
+            summary(f"Prepared {plan['classification']} candidate {sha} against {plan['base']}")
+    elif operation == "request":
+        plan = json.loads(os.environ["ROUTING_PLAN"])
+        if plan["head"] != sha:
+            raise RuntimeError("Routing checkout SHA mismatch")
+        if plan["classification"] == "editorial" and os.environ.get("CACHE_VALID") not in {"true", "false"}:
+            raise RuntimeError("Missing exact-cache probe evidence")
+        request_release(repo, plan, os.environ.get("CACHE_VALID") == "true", retry_sha)
+    else:
+        raise RuntimeError("Unknown reconciliation operation")
 
 
 if __name__ == "__main__":
