@@ -1,6 +1,10 @@
-# Worker de preparação do gateway (#359)
+# Worker API Gateway (#360)
 
-O `wrangler.jsonc` declara três Workers isolados (`dev`, `staging`, `production`), sem rota, `workers.dev` ou Version/Preview URLs. Cada ambiente tem três namespaces numéricos de rate limiting distintos: configuração 60/min, inscrição 4/min e revogação 8/min, valores provisórios da [spec #358](../../docs/specs/issue-358-cloudflare-edge-api-gateway-baseline.md). O binding é aproximado e local a cada PoP; a proteção Cosmos existente continua necessária. O entrypoint atual responde sempre 503 sem upstream e será substituído na #360. Nenhum ambiente é publicado nesta issue.
+O `wrangler.jsonc` declara três Workers isolados (`dev`, `staging`, `production`), sem rota, `workers.dev` ou Version/Preview URLs. O entrypoint TypeScript implementa o [contrato HTTP da #360](../../docs/specs/issue-360-cloudflare-worker-http-gateway.md) para `GET /api/web-push/config`, `POST /api/subscriptions` e `DELETE /api/subscriptions`. As demais rotas e métodos são negados. Nenhum ambiente foi publicado ou ligado à rota nesta etapa.
+
+O upstream é uma origem HTTPS constante no código, correspondente à Function versionada no frontend atual. O Worker constrói os três caminhos permitidos; não usa URL, `Host`, query, `Origin` ou headers do cliente para escolher o destino. A resposta pública contém apenas os campos do contrato Web Push, `X-Correlation-Id` aleatório e headers seguros com `Cache-Control: no-store`. Erros do upstream são reduzidos a códigos estáveis. O corpo de entrada e a resposta são lidos com limites de tamanho.
+
+**Gate operacional:** a Function ainda aceita chamadas anônimas e não valida identidade do Worker. A #361 deve introduzir e provar autenticação da origem antes de qualquer ativação da rota. A #362 aplicará os bindings de limite e Turnstile; os valores 60/4/8 por minuto continuam provisórios e **não são usados pelo handler nesta etapa**. O hostname Azure direto, PWA antigo e o host GitHub Pages continuam fora da cobertura do Worker. A ADR 0040 permanece `Proposed`.
 
 ## Ownership e bootstrap manual
 
@@ -25,4 +29,6 @@ npm run dry-run:staging
 npm run dry-run:production
 ```
 
-O dry-run prova apenas que a configuração e o bundle são aceitos pelo Wrangler local. Ele não prova disponibilidade de quota, token, widget, DNS/proxy, rota, fail mode efetivo, secrets, autenticação Azure ou segurança do gateway final. Fontes consultadas em 09/12/2026: [Wrangler environments](https://developers.cloudflare.com/workers/wrangler/environments/), [configuração](https://developers.cloudflare.com/workers/wrangler/configuration/), [dry-run](https://developers.cloudflare.com/workers/wrangler/commands/workers/), [rate limiting](https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/) e [permissões](https://developers.cloudflare.com/workers/authorization/workers/).
+O dry-run prova apenas que a configuração e o bundle são aceitos pelo Wrangler local. Ele não prova disponibilidade de quota, token, widget, DNS/proxy, rota, fail mode efetivo, secrets, autenticação Azure ou segurança do gateway final. Para reproduzir os testes locais, `npm ci --ignore-scripts --no-audit --no-fund`, `npm run check` e `npm run bench`. `check` executa ESLint, TypeScript, build local via dry-run e testes Node/Miniflare com upstream isolado. `bench` mede uma referência sintética, a configuração no gateway com origem mockada e a negação de rota no mesmo processo Node; não mede Cloudflare, Azure ou latência de rede. A suite Miniflare não envia tráfego externo. O runtime Miniflare reescreve o `Host` e intercepta requisições com `Origin`; os testes de CORS invocam o handler diretamente.
+
+Fontes oficiais consultadas em 09/12/2026: [Workers Fetch API](https://developers.cloudflare.com/workers/runtime-apis/fetch/) (`cache: no-store`, redirect manual), [testes Workers](https://developers.cloudflare.com/workers/testing/) e [Miniflare](https://developers.cloudflare.com/workers/testing/miniflare/). O Miniflare v5 instalado usa `workers[].config` e `dev.outboundService` para simular a origem; exemplos antigos com `createFetchMock` não se aplicam a esta versão.
