@@ -40,6 +40,7 @@ TEXT_CONTRACTS = {
     "/sw.js": '"use strict"',
     "/offline.html": "<title>",
     "/robots.txt": "Sitemap:",
+    "/llms.txt": "# Rodrigo de Oliveira",
     "/sitemap.xml": "<urlset",
     "/.well-known/agent-skills/discover-portfolio/SKILL.md": "name: discover-portfolio",
     "/.well-known/agent-skills/discover-projects/SKILL.md": "name: discover-projects",
@@ -89,7 +90,9 @@ def validate(base_url: str) -> None:
             raise RuntimeError(f"JSON contract failed: {path}")
 
     for path, marker in TEXT_CONTRACTS.items():
-        _, body = request(base_url, path)
+        content_type, body = request(base_url, path)
+        if path == "/llms.txt" and content_type not in {"text/plain", "text/markdown"}:
+            raise RuntimeError(f"Text media type contract failed: {path}")
         if marker not in body.decode("utf-8", errors="strict"):
             raise RuntimeError(f"Text contract failed: {path}")
 
