@@ -169,6 +169,37 @@ variable "manual_test_caller_object_id" {
   nullable    = false
 }
 
+variable "gateway_client_id" {
+  description = "Client ID não secreto da aplicação Entra exclusiva do Worker."
+  type        = string
+  default     = "disabled"
+  nullable    = false
+
+  validation {
+    condition = (
+      (var.gateway_client_id == "disabled" && var.gateway_caller_object_id == "disabled") ||
+      (can(regex("^[0-9a-fA-F-]{36}$", var.gateway_client_id)) &&
+        can(regex("^[0-9a-fA-F-]{36}$", var.gateway_caller_object_id)) &&
+        var.manual_test_api_client_id != "disabled" &&
+        var.manual_test_api_audience != "disabled" &&
+      var.manual_test_api_issuer != "disabled")
+    )
+    error_message = "A identidade gateway exige ambos os UUIDs e a API Entra configurada."
+  }
+}
+
+variable "gateway_caller_object_id" {
+  description = "Object ID não secreto do service principal exclusivo do Worker."
+  type        = string
+  default     = "disabled"
+  nullable    = false
+
+  validation {
+    condition     = var.gateway_caller_object_id == "disabled" || can(regex("^[0-9a-fA-F-]{36}$", var.gateway_caller_object_id))
+    error_message = "gateway_caller_object_id deve ser disabled ou um UUID."
+  }
+}
+
 variable "subscription_recovery_epoch" {
   description = "Non-secret marker stored with subscriptions; rotate it after a restore before any reactivation."
   type        = string

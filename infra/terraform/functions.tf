@@ -101,6 +101,10 @@ locals {
     Notifications__AdministrativeAudience               = var.manual_test_api_audience
     Notifications__AdministrativeIssuer                 = var.manual_test_api_issuer
     Notifications__AdministrativeCallerObjectId         = var.manual_test_caller_object_id
+    GatewayAuthentication__Audience                     = var.manual_test_api_audience
+    GatewayAuthentication__Issuer                       = var.manual_test_api_issuer
+    GatewayAuthentication__CallerObjectId               = var.gateway_caller_object_id
+    GatewayAuthentication__CallerClientId               = var.gateway_client_id
     AZURE_CLIENT_ID                                     = azurerm_user_assigned_identity.functions_runtime.client_id
   }
 

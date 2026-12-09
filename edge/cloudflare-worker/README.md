@@ -4,7 +4,7 @@ O `wrangler.jsonc` declara três Workers isolados (`dev`, `staging`, `production
 
 O upstream é uma origem HTTPS constante no código, correspondente à Function versionada no frontend atual. O Worker constrói os três caminhos permitidos; não usa URL, `Host`, query, `Origin` ou headers do cliente para escolher o destino. A resposta pública contém apenas os campos do contrato Web Push, `X-Correlation-Id` aleatório e headers seguros com `Cache-Control: no-store`. Erros do upstream são reduzidos a códigos estáveis. O corpo de entrada e a resposta são lidos com limites de tamanho.
 
-**Gate operacional:** a Function ainda aceita chamadas anônimas e não valida identidade do Worker. A #361 deve introduzir e provar autenticação da origem antes de qualquer ativação da rota. A #362 aplicará os bindings de limite e Turnstile; os valores 60/4/8 por minuto continuam provisórios e **não são usados pelo handler nesta etapa**. O hostname Azure direto, PWA antigo e o host GitHub Pages continuam fora da cobertura do Worker. A ADR 0040 permanece `Proposed`.
+**Gate operacional:** a #361 implementa token Entra de aplicação e chave individual por Function, mas a prova em Azure isolado e a transição dos clientes legados ainda são necessárias antes de ativar a rota. Consulte o [contrato de autenticação](../../docs/specs/issue-361-cloudflare-azure-origin-authentication.md). A #362 aplicará os bindings de limite e Turnstile; os valores 60/4/8 por minuto continuam provisórios e **não são usados pelo handler nesta etapa**. O hostname Azure direto, PWA antigo e o host GitHub Pages continuam fora da cobertura do Worker. A ADR 0040 permanece `Proposed`.
 
 ## Ownership e bootstrap manual
 
