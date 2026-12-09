@@ -230,6 +230,56 @@ class GuardTests(unittest.TestCase):
         self.assertEqual(self.dispatch_state(job, records=records), "uncertain")
         self.assertEqual(self.dispatch_state({"conclusion": "success", "steps": []}), "uncertain")
 
+    def test_concurrent_cancelled_first_attempt_without_jobs_is_clear(self):
+        current = row("editorial-publication.yml", run_id=500, status="in_progress", conclusion=None)
+        cancelled = row("editorial-publication.yml", run_id=501, conclusion="cancelled")
+        endpoint = "actions/runs/501/attempts/1/jobs?per_page=100"
+        with patch.dict(os.environ, ENV, clear=True), patch.object(
+                publication, "api", side_effect=[payload([cancelled, current]), job_payload(cancelled, {})]) as api, patch.object(
+                publication, "summary") as summary:
+            self.assertEqual(publication.prior_dispatch_state(REPO, HEAD, []), "clear")
+            self.assertEqual(api.call_count, 2)
+            api.assert_called_with(REPO, endpoint)
+            summary.assert_called_once_with("Ignoring cancelled reconciliation run 501: first attempt has zero jobs")
+
+    def test_empty_inventory_is_safe_only_for_first_cancelled_attempt(self):
+        previous = row("editorial-publication.yml", run_id=499, conclusion="cancelled")
+        for run in (previous | {"run_attempt": 2}, previous | {"conclusion": "failure"},
+                    previous | {"conclusion": "success"}, previous | {"conclusion": "timed_out"}):
+            with self.subTest(run=run), patch.dict(os.environ, ENV, clear=True), patch.object(
+                    publication, "api", side_effect=[payload([run]), job_payload(run, {})]):
+                self.assertEqual(publication.prior_dispatch_state(REPO, HEAD, []), "uncertain")
+
+    def test_cancelled_with_any_jobs_without_dispatch_proof_is_uncertain(self):
+        previous = row("editorial-publication.yml", run_id=499, conclusion="cancelled")
+        for jobs in ({"Prove scope and validate main": "cancelled"},
+                     {"Request release profile": "cancelled"},
+                     {"Request release profile": "failure"}):
+            with self.subTest(jobs=jobs), patch.dict(os.environ, ENV, clear=True), patch.object(
+                    publication, "api", side_effect=[payload([previous]), job_payload(previous, jobs)]):
+                self.assertEqual(publication.prior_dispatch_state(REPO, HEAD, []), "uncertain")
+
+    def test_cancelled_zero_jobs_requires_complete_exact_api_evidence(self):
+        previous = row("editorial-publication.yml", run_id=499, conclusion="cancelled")
+        for invalid in ({"total_count": 1, "jobs": []},
+                        job_payload(previous | {"head_sha": NEW}, {"Request release profile": "skipped"}),
+                        subprocess.CalledProcessError(1, "gh")):
+            with self.subTest(invalid=invalid), patch.dict(os.environ, ENV, clear=True), patch.object(
+                    publication, "api", side_effect=[payload([previous]), invalid]):
+                with self.assertRaises((RuntimeError, subprocess.CalledProcessError)):
+                    publication.prior_dispatch_state(REPO, HEAD, [])
+
+    def test_safe_cancelled_run_cannot_clear_older_uncertain_or_retry_required_run(self):
+        older = row("editorial-publication.yml", run_id=498, conclusion="failure")
+        cancelled = row("editorial-publication.yml", run_id=499, conclusion="cancelled")
+        for outcome, expected in (("failure", "uncertain"), ("skipped", "retry")):
+            jobs = job_payload(older, {"Request release profile": "failure"})
+            jobs["jobs"][0]["steps"] = [{"name": "Recheck classification and dispatch once", "conclusion": outcome},
+                                        {"name": "Record accepted release request", "conclusion": "skipped"}]
+            with self.subTest(outcome=outcome), patch.dict(os.environ, ENV, clear=True), patch.object(
+                    publication, "api", side_effect=[payload([cancelled, older]), job_payload(cancelled, {}), jobs]):
+                self.assertEqual(publication.prior_dispatch_state(REPO, HEAD, []), expected)
+
     def test_ambiguous_inventory_cannot_be_used_for_retry(self):
         with patch.dict(os.environ, ENV, clear=True), patch.object(publication, "api", return_value={"total_count": 2, "workflow_runs": []}):
             with self.assertRaisesRegex(RuntimeError, "Incomplete reconciliation history"):
@@ -252,6 +302,7 @@ class ReconciliationTests(unittest.TestCase):
         self.diff = stack.enter_context(patch.object(publication, "changed_paths", return_value=self.paths))
         self.classify = stack.enter_context(patch.object(publication.eligibility, "classify", return_value=self.proof))
         self.pr = stack.enter_context(patch.object(publication, "merged_editorial_pr", return_value=31))
+        self.real_prior_dispatch_state = publication.prior_dispatch_state
         self.uncertain = stack.enter_context(patch.object(publication, "prior_dispatch_state", return_value="clear"))
         self.wait = stack.enter_context(patch.object(publication, "await_validations"))
         self.gates = stack.enter_context(patch.object(publication.deploy, "check_gates"))
@@ -270,6 +321,20 @@ class ReconciliationTests(unittest.TestCase):
             self.dispatch.reset_mock()
             publication.request_release(REPO, plan, valid, "")
             self.dispatch.assert_called_once_with(REPO, workflow, HEAD, "dry-run", None)
+
+    def test_cancelled_concurrent_reconciliation_allows_normal_single_dispatch(self):
+        # Use the real history guard inside assess and request_release; only
+        # GitHub API responses and the final dispatch are simulated.
+        current = row("editorial-publication.yml", run_id=500, status="in_progress", conclusion=None)
+        cancelled = row("editorial-publication.yml", run_id=501, conclusion="cancelled")
+        self.uncertain.side_effect = self.real_prior_dispatch_state
+        with patch.object(publication, "api", side_effect=[
+                payload([cancelled, current]), job_payload(cancelled, {}),
+                payload([cancelled, current]), job_payload(cancelled, {})]):
+            plan = self.assess()
+            self.assertIsNotNone(plan)
+            publication.request_release(REPO, plan, True, "")
+        self.dispatch.assert_called_once_with(REPO, EDITORIAL, HEAD, "dry-run", None)
 
     def test_mixed_site_and_pt_batch_route(self):
         self.paths.update({"assets/css/site.css", "assets/data/newsletter-articles.json"})
