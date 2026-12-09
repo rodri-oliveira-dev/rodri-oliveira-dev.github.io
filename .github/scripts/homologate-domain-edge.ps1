@@ -106,6 +106,16 @@ function Check-Tls([string]$version) {
     } finally { $ErrorActionPreference = $oldPreference }
     Add-Control $(if ($code -eq 0 -and $result -eq '200 0') {'PASS'} else {'FAIL'}) "TLS $version" '/' "curlExit=$code; certificateVerified=$(if ($result -match ' 0$') {'yes'} else {'no'})"
 }
+function Check-Cors($response, [string]$route, [string]$method) {
+    $acao = Header-Value $response 'access-control-allow-origin'
+    if (@($policy.corsHtmlRule.paths) -ccontains $route) {
+        Add-Control $(if ($acao) {'FAIL'} else {'PASS'}) 'CORS removal scope' "$method $route" $(if ($acao) {'ACAO present on restricted route'} else {'ACAO absent'})
+    } elseif (@($policy.corsPositiveControls) -ccontains $route) {
+        Add-Control $(if ($acao -ceq '*') {'PASS'} else {'FAIL'}) 'CORS positive control' "$method $route" $(if ($acao -ceq '*') {'ACAO wildcard preserved'} else {'Expected ACAO wildcard absent or changed'})
+    } else {
+        Add-Result "OBS | CORS outside contract | $method $route | $(if ($acao) {'ACAO present'} else {'ACAO absent'})"
+    }
+}
 function Check-Route([string]$route, [string]$className, [string]$method) {
     $response = Request-Headers $route $method
     if ($response.ExitCode -ne 0 -or $response.Status -ne '200') {
@@ -128,10 +138,10 @@ function Check-Route([string]$route, [string]$className, [string]$method) {
         Add-Control $reportOnlyState "CSP Report-Only $className" "$method $route" $csp
         Add-Control $enforcementState "CSP enforcement $className" "$method $route" $(if ($enforced) {'observed value compared to policy; browser validation still required'} else {'absent; expected enforcement missing'})
     }
-    $acao = Header-Value $response 'access-control-allow-origin'
-    if (@($policy.corsHtmlRule.paths) -ccontains $route) {
-        $corsState = if ($acao) {'FAIL'} else {'PASS'}
-        Add-Control $corsState 'CORS reviewed scope' "$method $route" $(if ($acao) {'ACAO present on reviewed route; reconcile with dashboard'} else {'ACAO absent'})
+    Check-Cors $response $route $method
+    if (@($policy.discoveryRule.paths) -ccontains $route) {
+        $link = Header-Value $response 'link'
+        Add-Control $(if ($link -ceq $policy.discoveryRule.value) {'PASS'} else {'FAIL'}) 'Agent discovery Link' "$method $route" $(if ($link -ceq $policy.discoveryRule.value) {'Expected discovery relation present'} else {'Missing, duplicate or divergent Link'})
     }
     $mime = Header-Value $response 'content-type'
     $expectedMime = Expected-Mime $route
@@ -162,6 +172,7 @@ try {
                 Check-Route $route $group.Name 'HEAD'
                 if ($route.EndsWith('/') -and (@($policy.corsHtmlRule.paths) -ccontains ($route + 'index.html'))) {
                     Check-Route ($route + 'index.html') '' 'GET'
+                    Check-Route ($route + 'index.html') '' 'HEAD'
                 }
             }
         }
@@ -173,9 +184,10 @@ try {
             '/es/curriculo/rodrigo-de-oliveira.pdf',
             '/assets/contact/rodrigo-de-oliveira-pt-br.vcf', '/assets/contact/rodrigo-de-oliveira-en-us.vcf',
             '/assets/contact/rodrigo-de-oliveira-es.vcf')
-        if ($Sample) { $resources = @('/sw.js', '/sitemap.xml') }
+        if ($Sample) { $resources = @('/sw.js', '/site.webmanifest', '/llms.txt', '/.well-known/ard.json', '/sitemap.xml') }
         foreach ($route in $resources) {
             Check-Route $route '' 'GET'
+            Check-Route $route '' 'HEAD'
         }
     }
     $rulesPath = "$ReportPath.rules.txt"
@@ -188,10 +200,10 @@ try {
         } finally { $ErrorActionPreference = $oldPreference }
         if ($generatorExitCode -eq 0) {
             $generated | Set-Content -LiteralPath $rulesPath -Encoding UTF8
-            Add-Control 'PENDENTE' 'Manual rule candidates' '-' 'Exact expressions, operations and values saved in companion .rules.txt; dashboard state still unverified'
+            Add-Control 'PENDENTE' 'Manual rule candidates' '-' 'Exact expected expressions, operations and values saved in companion .rules.txt; owner inventory recorded, full filter comparison still pending'
         } else { Add-Control 'FAIL' 'Manual rule candidates' '-' 'Policy generator failed' }
     } else { Add-Control 'PENDENTE' 'Manual rule candidates' '-' 'Node unavailable; run print-security-edge-rules.cjs separately' }
-    Add-Control 'PENDENTE' 'Manual gates' '-' 'Cloudflare dashboard state/quota; browser CSP/Trusted Types/PWA/Push/WebMCP; CORS consumers and complete saved filter; real devices; HSTS progression; residual TLS decision. DAST disposition: see issue #311 and findings.'
+    Add-Control 'PENDENTE' 'Manual gates' '-' 'Owner dashboard inventory, functional acceptance and TLS risk acceptance recorded in #311; full saved filter comparison and future HSTS promotions remain separate. DAST disposition unchanged.'
 } finally {
     $rows | Set-Content -LiteralPath $ReportPath -Encoding UTF8
     Write-Output "Sanitized report: $(Split-Path -Leaf $ReportPath) (in the configured report directory)"

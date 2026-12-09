@@ -4,10 +4,10 @@
   "targetHost": "rodrioliveira.com",
   "enabled": false,
   "observedHttp": {
-    "dateUtc": "2026-12-08",
+    "dateUtc": "2026-12-09",
     "dashboardVerified": false,
     "azureClassExtraConnectSource": "absent-in-sampled-routes",
-    "listedHtmlAcao": "absent-in-14-reviewed-route-samples",
+    "listedHtmlAcao": "absent-in-reviewed-samples-including-three-offline-libraries; full-47-probe-pending",
     "indexHtmlAcao": "publication-variants-absent-in-samples; remaining-variants-unverified",
     "cspEnforcement": "present-in-samples-of-five-classes"
   },
@@ -26,44 +26,49 @@
       "order": 2,
       "operation": "Set static",
       "paths": ["/", "/notificacoes/"],
-      "reportOnlyCsp": "default-src 'self'; base-uri 'none'; object-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'none'; connect-src https://func-portpush-dev-1350159615.azurewebsites.net; frame-src 'none'; frame-ancestors 'none'; media-src 'none'; worker-src 'self'; form-action 'none'; trusted-types pwa-worker; require-trusted-types-for 'script'; upgrade-insecure-requests"
+      "reportOnlyCsp": "default-src 'self'; base-uri 'none'; object-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'none'; connect-src https://func-portpush-dev-1350159615.azurewebsites.net; frame-src 'none'; frame-ancestors 'none'; media-src 'none'; worker-src 'self'; form-action 'none'; trusted-types pwa-worker; require-trusted-types-for 'script'; upgrade-insecure-requests",
+      "dashboardName": "csp-institutional-azure"
     },
     "institutional": {
       "order": 3,
       "operation": "Set static",
       "paths": ["/biblioteca-offline/", "/case-studies/adr-guard/", "/case-studies/dapper-fluentmap/", "/case-studies/dotnet-observability-lab/", "/case-studies/engenharia-dotnet/", "/case-studies/portfolio/", "/case-studies/reliable-webhooks/", "/case-studies/repo-control-center/", "/en/", "/en/case-studies/adr-guard/", "/en/case-studies/dapper-fluentmap/", "/en/case-studies/dotnet-observability-lab/", "/en/case-studies/engenharia-dotnet/", "/en/case-studies/portfolio/", "/en/case-studies/reliable-webhooks/", "/en/case-studies/repo-control-center/", "/en/offline-library/", "/en/publications/", "/en/services/", "/es/", "/es/biblioteca-offline/", "/es/case-studies/adr-guard/", "/es/case-studies/dapper-fluentmap/", "/es/case-studies/dotnet-observability-lab/", "/es/case-studies/engenharia-dotnet/", "/es/case-studies/portfolio/", "/es/case-studies/reliable-webhooks/", "/es/case-studies/repo-control-center/", "/es/publicaciones/", "/es/servicios/", "/privacidade-web-push/", "/publicacoes/", "/servicos/"],
-      "reportOnlyCsp": "default-src 'self'; base-uri 'none'; object-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'none'; connect-src 'none'; frame-src 'none'; frame-ancestors 'none'; media-src 'none'; worker-src 'self'; form-action 'none'; trusted-types pwa-worker; require-trusted-types-for 'script'; upgrade-insecure-requests"
+      "reportOnlyCsp": "default-src 'self'; base-uri 'none'; object-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'none'; connect-src 'none'; frame-src 'none'; frame-ancestors 'none'; media-src 'none'; worker-src 'self'; form-action 'none'; trusted-types pwa-worker; require-trusted-types-for 'script'; upgrade-insecure-requests",
+      "dashboardName": "csp-institutional"
     },
     "resume": {
-      "order": 4,
+      "order": 8,
       "operation": "Set static",
       "paths": ["/curriculo/", "/en/resume/", "/es/curriculo/"],
-      "reportOnlyCsp": "default-src 'self'; base-uri 'none'; object-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'none'; connect-src 'none'; frame-src 'none'; frame-ancestors 'none'; media-src 'none'; worker-src 'self'; form-action 'none'; trusted-types pwa-worker; require-trusted-types-for 'script'"
+      "reportOnlyCsp": "default-src 'self'; base-uri 'none'; object-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'none'; connect-src 'none'; frame-src 'none'; frame-ancestors 'none'; media-src 'none'; worker-src 'self'; form-action 'none'; trusted-types pwa-worker; require-trusted-types-for 'script'",
+      "dashboardName": "csp-resume"
     },
     "offline": {
-      "order": 5,
+      "order": 9,
       "operation": "Set static",
       "paths": ["/offline.html", "/en/offline.html", "/es/offline.html"],
-      "reportOnlyCsp": "default-src 'none'; base-uri 'none'; style-src 'self'; script-src 'self'; frame-ancestors 'none'; form-action 'none'"
+      "reportOnlyCsp": "default-src 'none'; base-uri 'none'; style-src 'self'; script-src 'self'; frame-ancestors 'none'; form-action 'none'",
+      "dashboardName": "csp-offline"
     },
     "redirect": {
-      "order": 6,
+      "order": 4,
       "operation": "Set static",
       "paths": ["/pt-br/"],
-      "reportOnlyCsp": "default-src 'self'; base-uri 'none'; object-src 'none'; script-src 'none'; style-src 'self'; img-src 'self'; font-src 'none'; connect-src 'none'; frame-src 'none'; frame-ancestors 'none'; media-src 'none'; worker-src 'none'; form-action 'none'; upgrade-insecure-requests"
+      "reportOnlyCsp": "default-src 'self'; base-uri 'none'; object-src 'none'; script-src 'none'; style-src 'self'; img-src 'self'; font-src 'none'; connect-src 'none'; frame-src 'none'; frame-ancestors 'none'; media-src 'none'; worker-src 'none'; form-action 'none'; upgrade-insecure-requests",
+      "dashboardName": "csp-redirect"
     }
   },
-  "corsHtmlAction": "reviewed-removal-scope-not-full-dashboard-filter",
+  "corsHtmlAction": "owner-reported-exact-removal-scope",
   "corsHtmlRule": {
-    "order": 7,
+    "order": 5,
     "operation": "Remove",
     "header": "Access-Control-Allow-Origin",
-    "match": "targetHost-and-exact-reviewed-paths",
-    "paths": ["/publicacoes/", "/publicacoes/index.html", "/en/publications/", "/en/publications/index.html", "/es/publicaciones/", "/es/publicaciones/index.html", "/site.webmanifest", "/sw.js", "/case-studies/engenharia-dotnet/", "/case-studies/portfolio/", "/en/case-studies/engenharia-dotnet/", "/en/case-studies/portfolio/", "/es/case-studies/engenharia-dotnet/", "/es/case-studies/portfolio/"],
+    "match": "targetHost-and-exact-owner-reported-paths",
+    "paths": ["/", "/notificacoes/", "/case-studies/adr-guard/", "/case-studies/dapper-fluentmap/", "/case-studies/dotnet-observability-lab/", "/case-studies/engenharia-dotnet/", "/case-studies/portfolio/", "/case-studies/reliable-webhooks/", "/case-studies/repo-control-center/", "/en/", "/en/case-studies/adr-guard/", "/en/case-studies/dapper-fluentmap/", "/en/case-studies/dotnet-observability-lab/", "/en/case-studies/engenharia-dotnet/", "/en/case-studies/portfolio/", "/en/case-studies/reliable-webhooks/", "/en/case-studies/repo-control-center/", "/en/services/", "/es/", "/es/case-studies/adr-guard/", "/es/case-studies/dapper-fluentmap/", "/es/case-studies/dotnet-observability-lab/", "/es/case-studies/engenharia-dotnet/", "/es/case-studies/portfolio/", "/es/case-studies/reliable-webhooks/", "/es/case-studies/repo-control-center/", "/es/servicios/", "/privacidade-web-push/", "/servicos/", "/curriculo/", "/en/resume/", "/es/curriculo/", "/offline.html", "/en/offline.html", "/es/offline.html", "/pt-br/", "/publicacoes/", "/publicacoes/index.html", "/en/publications/", "/en/publications/index.html", "/es/publicaciones/", "/es/publicaciones/index.html", "/site.webmanifest", "/sw.js", "/biblioteca-offline/", "/en/offline-library/", "/es/biblioteca-offline/"],
     "enabled": false
   },
   "permissionsPolicyRule": {
-    "order": 8,
+    "order": 6,
     "expression": "http.host eq \"rodrioliveira.com\"",
     "operation": "Set static",
     "header": "Permissions-Policy",
@@ -76,16 +81,57 @@
     "approved": false
   },
   "hsts": {
-    "order": 9,
+    "order": 7,
     "expression": "(http.host eq \"rodrioliveira.com\" and ssl)",
     "operation": "Set static",
     "header": "Strict-Transport-Security",
-    "observed": "max-age=86400",
+    "observed": "max-age=604800",
     "reportedActive": true,
     "nativeEnabled": false,
     "includeSubDomains": false,
     "preload": false,
-    "promotionSeconds": [300, 3600, 86400, 604800, 2592000, 31536000],
+    "promotionSeconds": [
+      300,
+      3600,
+      86400,
+      604800,
+      2592000,
+      31536000
+    ],
     "promotionApproved": false
+  },
+  "dashboardInventory": {
+    "dateUtc": "2026-12-09",
+    "source": "owner-dashboard-list-and-reported-changes",
+    "activeRules": 10,
+    "quota": 10,
+    "corsFilterEvidence": "44-path-filter-provided-plus-three-library-paths-revalidated; final full expression not independently reread",
+    "allRuleFiltersVerified": false
+  },
+  "corsPositiveControls": [
+    "/llms.txt",
+    "/.well-known/ard.json",
+    "/sitemap.xml"
+  ],
+  "discoveryRule": {
+    "order": 10,
+    "name": "Agent Readiness - Discovery Headers",
+    "operation": "Set static",
+    "paths": ["/", "/en/", "/es/"],
+    "header": "Link",
+    "value": "</llms.txt>; rel=\"describedby\"",
+    "reportedActive": true
+  },
+  "tlsRiskDisposition": {
+    "date": "2026-12-09",
+    "acceptedBy": "owner",
+    "minimumVersion": "1.2",
+    "tls13Enabled": true,
+    "plan": "Free",
+    "accepted": [
+      "legacy-CBC-in-TLS-1.2",
+      "SHA-1-in-TLS-1.2-handshake"
+    ],
+    "reassessOn": "material change in threat, provider, compatibility or security requirements"
   }
 }
