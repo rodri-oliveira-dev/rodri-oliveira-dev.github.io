@@ -10,6 +10,7 @@ import time
 import urllib.error
 import urllib.request
 import xml.etree.ElementTree as ET
+from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -146,7 +147,20 @@ def publication(repo, head, tag, base, previous_id, api_module):
     ordered = sorted(deployments, key=lambda item: item["id"], reverse=True)
     if ordered[0]["id"] != current["id"] or status.get("state") != "success":
         raise ValueError("Publication superseded or unsettled")
-    proof = {"head": head, "deployment": current["id"], "status": status["id"], "tag": release["tag_name"]}
+    def positive_id(item):
+        value = item["id"]
+        if type(value) is not int or value <= 0:
+            raise ValueError("Invalid publication evidence identity")
+        return value
+
+    def instant(item):
+        value = datetime.fromisoformat(item["created_at"].replace("Z", "+00:00"))
+        if value.tzinfo is None or value.utcoffset() != timezone.utc.utcoffset(value):
+            raise ValueError("Invalid publication status timestamp")
+        return value
+
+    proof = {"head": head, "deployment": current["id"], "status": positive_id(status),
+             "release": positive_id(release), "tag": release["tag_name"]}
     if base:
         if (not SHA.fullmatch(base) or not re.fullmatch(r"[1-9][0-9]*", previous_id)
                 or len(ordered) < 2 or ordered[1]["id"] != int(previous_id)):
@@ -160,9 +174,13 @@ def publication(repo, head, tag, base, previous_id, api_module):
                 or statuses[0].get("state") not in {"success", "inactive"}
                 or not any(s.get("state") == "success" for s in statuses)):
             raise ValueError("Previous successful deployment not proven")
+        success = next(s for s in statuses if s.get("state") == "success")
+        if instant(success) > instant(status):
+            raise ValueError("Previous deployment succeeded after current publication")
         old_release = api_module.published_release_for(repo, base)
         git("merge-base", "--is-ancestor", base, head)
-        proof.update(base=base, previous_deployment=int(previous_id), previous_tag=old_release["tag_name"])
+        proof.update(base=base, previous_deployment=int(previous_id), previous_status=positive_id(success),
+                     previous_release=positive_id(old_release), previous_tag=old_release["tag_name"])
     return proof
 
 
@@ -219,6 +237,7 @@ def main():
     head, base, previous_id = env["RELEASE_SHA"], env.get("BASE_SHA", ""), env.get("BASE_DEPLOYMENT_ID", "")
     scope, fallback = env["INDEXNOW_SCOPE"], env["INDEXNOW_FALLBACK"]
     if (env["INDEXNOW_MODE"] != "submit" or env["GITHUB_REF"] != "refs/heads/main"
+            or env.get("GITHUB_REF_PROTECTED") != "true"
             or env["GITHUB_EVENT_NAME"] != "workflow_dispatch" or env["GITHUB_SHA"] != head
             or not SHA.fullmatch(head) or git("rev-parse", "HEAD").decode().strip() != head
             or git("status", "--porcelain") or scope not in {"full", "incremental"}
@@ -228,11 +247,16 @@ def main():
     if load("site_domain").load_domain_config()["canonicalOrigin"] != ORIGIN:
         raise ValueError("Invalid canonical origin")
     key = env["INDEXNOW_KEY"]
-    if not re.fullmatch(r"[A-Za-z0-9-]{8,128}", key) or read_at(head, key + ".txt").strip() != key:
+    if (not re.fullmatch(r"[A-Za-z0-9-]{8,128}", key)
+            or read_at(head, key + ".txt") not in (key, key + "\n")):
         raise ValueError("Invalid versioned ownership key")
     api_module = load("web-push-release")
     args = (env["GITHUB_REPOSITORY"], head, env.get("RELEASE_TAG", ""), base, previous_id, api_module)
     proof = publication(*args)
+    with Path(env["GITHUB_STEP_SUMMARY"]).open("a", encoding="utf-8") as out:
+        out.write("## Evidência durável IndexNow\n\n")
+        out.write("```json\n" + json.dumps(proof, sort_keys=True, indent=2) + "\n```\n")
+
     def recheck():
         if publication(*args) != proof:
             raise RuntimeError("Publication changed before submission")

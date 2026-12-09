@@ -1,7 +1,6 @@
 import importlib.util
 import json
 import os
-import subprocess
 import tempfile
 import unittest
 import urllib.error
@@ -109,12 +108,14 @@ class PublicationTests(unittest.TestCase):
         api = Mock()
         current = {"id": 42, "sha": HEAD}
         prior = {"id": 40, "sha": BASE, "ref": "main", "task": "deploy", "environment": "github-pages"}
-        api.resolve_publication.return_value = (current, {"state": "success", "id": 43}, {"tag_name": "1.2.4"})
-        api.published_release_for.return_value = {"tag_name": "1.2.3"}
-        api.api.side_effect = [[current, prior], [{"state": "inactive"}, {"state": "success"}]]
+        api.resolve_publication.return_value = (current, {"state": "success", "id": 43, "created_at": "2026-12-08T12:00:00Z"}, {"tag_name": "1.2.4", "id": 44})
+        api.published_release_for.return_value = {"tag_name": "1.2.3", "id": 41}
+        api.api.side_effect = [[current, prior], [{"state": "inactive"}, {"state": "success", "id": 39, "created_at": "2026-12-08T11:00:00Z"}]]
         with patch.object(p, "git") as git:
             proof = p.publication(REPO, HEAD, "1.2.4", BASE, "40", api)
             self.assertEqual(proof["previous_deployment"], 40)
+            self.assertEqual(proof["previous_status"], 39)
+            self.assertEqual(proof["previous_release"], 41)
             git.assert_called_once_with("merge-base", "--is-ancestor", BASE, HEAD)
         for inventory in ([{"id": 44}, current, prior], [current, {"id": 41}, prior], [current, prior | {"sha": HEAD}], [current]):
             api.api.side_effect = [inventory]
@@ -124,14 +125,47 @@ class PublicationTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             p.publication(REPO, HEAD, "1.2.4", BASE, "40", api)
 
+        api.api.side_effect = [[current, prior], [{"state": "success", "id": 39, "created_at": "2026-12-08T13:00:00Z"}]]
+        with self.assertRaisesRegex(ValueError, "after current"):
+            p.publication(REPO, HEAD, "1.2.4", BASE, "40", api)
+
     def test_full_still_requires_current_confirmed_publication(self):
         api = Mock()
-        api.resolve_publication.return_value = ({"id": 42}, {"state": "success", "id": 43}, {"tag_name": "1.2.4"})
+        api.resolve_publication.return_value = ({"id": 42}, {"state": "success", "id": 43, "created_at": "2026-12-08T12:00:00Z"}, {"tag_name": "1.2.4", "id": 44})
         api.api.return_value = [{"id": 42}]
         self.assertEqual(p.publication(REPO, HEAD, "", "", "", api)["deployment"], 42)
         api.resolve_publication.side_effect = RuntimeError("unpublished")
         with self.assertRaises(RuntimeError):
             p.publication(REPO, HEAD, "", "", "", api)
+
+
+class MainTests(unittest.TestCase):
+    def test_main_no_change_and_rejects_missing_proof_key_or_protection(self):
+        with tempfile.TemporaryDirectory() as directory:
+            summary = Path(directory) / "summary.md"
+            env = {"INDEXNOW_MODE": "submit", "INDEXNOW_SCOPE": "incremental", "INDEXNOW_FALLBACK": "block",
+                   "INDEXNOW_KEY": KEY, "RELEASE_SHA": HEAD, "BASE_SHA": BASE, "BASE_DEPLOYMENT_ID": "40",
+                   "GITHUB_REF": "refs/heads/main", "GITHUB_REF_PROTECTED": "true", "GITHUB_EVENT_NAME": "workflow_dispatch",
+                   "GITHUB_SHA": HEAD, "GITHUB_REPOSITORY": REPO, "GITHUB_STEP_SUMMARY": str(summary)}
+            domain = Mock()
+            domain.load_domain_config.return_value = {"canonicalOrigin": p.ORIGIN}
+            proof = {"deployment": 42, "head": HEAD}
+            snapshot = {"sitemap.xml": sitemap({"/": "2026-12-01"}), "newsletter/feed.xml": "<rss><channel/></rss>",
+                        ".github/site-domain.json": json.dumps({"canonicalOrigin": p.ORIGIN}), KEY + ".txt": KEY + "\n"}
+            with patch.dict(os.environ, env, clear=True), patch.object(p, "git", side_effect=[HEAD.encode(), b"", b""]), patch.object(p, "load", return_value=domain), patch.object(p, "publication", return_value=proof) as publication, patch.object(p, "read_at", side_effect=lambda sha, path: snapshot[path]), patch.object(p, "notify", wraps=p.notify) as notify:
+                p.main()
+                self.assertEqual(publication.call_count, 2)
+                self.assertEqual(notify.call_args.args[0], [])
+                self.assertIn("no-change", summary.read_text())
+            for overrides in ({"BASE_SHA": ""}, {"GITHUB_REF_PROTECTED": "false"}):
+                with patch.dict(os.environ, env | overrides, clear=True), patch.object(p, "git", side_effect=[HEAD.encode(), b""]), patch.object(p, "notify") as notify:
+                    with self.assertRaises(ValueError):
+                        p.main()
+                    notify.assert_not_called()
+            with patch.dict(os.environ, env, clear=True), patch.object(p, "git", side_effect=[HEAD.encode(), b""]), patch.object(p, "load", return_value=domain), patch.object(p, "read_at", return_value="wrong"), patch.object(p, "publication") as publication:
+                with self.assertRaisesRegex(ValueError, "ownership"):
+                    p.main()
+                publication.assert_not_called()
 
 
 class HttpTests(unittest.TestCase):
