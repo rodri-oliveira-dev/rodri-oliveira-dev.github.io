@@ -300,8 +300,8 @@ def assess(repo, sha, retry_sha, *, wait):
         if retry_sha != sha:
             summary(f"Release run {row['id']} failed before publication; explicit retry_sha required")
             return None
-    if prior_dispatch_uncertain(repo, sha) and retry_sha != sha:
-        summary("A previous request outcome is uncertain; inspect Actions and supply explicit retry_sha")
+    if prior_dispatch_uncertain(repo, sha) and (retry_sha != sha or not records):
+        summary("A previous request outcome is uncertain; operator must establish pre-publication evidence")
         return None
     if wait:
         await_validations(repo, sha, base)

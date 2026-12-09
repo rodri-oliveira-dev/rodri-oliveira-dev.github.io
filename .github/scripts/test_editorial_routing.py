@@ -337,10 +337,10 @@ class ReconciliationTests(unittest.TestCase):
         publication.request_release(REPO, plan, False, HEAD)
         self.dispatch.assert_called_once_with(REPO, EDITORIAL, HEAD, "enqueue", 10)
 
-    def test_ambiguous_prior_dispatch_needs_explicit_retry(self):
+    def test_ambiguous_prior_dispatch_requires_evidence_even_with_retry(self):
         self.uncertain.return_value = True
         self.assertIsNone(self.assess())
-        self.assertIsNotNone(self.assess(HEAD))
+        self.assertIsNone(self.assess(HEAD))
         self.dispatch.assert_not_called()
 
     def test_existing_tag_cannot_be_redeployed_automatically(self):

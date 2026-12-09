@@ -198,6 +198,27 @@ class PdfCacheTests(unittest.TestCase):
             cache.stage_generated(self.root)
         out.assert_not_called()
 
+    def test_generated_set_saved_and_restored_with_same_identity(self):
+        self.populate()
+        expected = self.fingerprint()
+        tmp = Path(self.temp.name)
+        (tmp / "resume-browser.json").write_text(json.dumps({
+            "playwright": cache.PLAYWRIGHT, "chromium": cache.CHROMIUM,
+            "revision": cache.CHROMIUM_REVISION
+        }))
+        with patch.dict(cache.os.environ, {"CACHE_ELIGIBLE": "true", "FINGERPRINT": expected,
+                "RUNNER_TEMP": str(tmp), "CACHE_HIT": "true", "CACHE_OUTCOME": "success"}), patch.object(
+                cache, "environment", return_value=self.env), patch.object(cache, "cache_dir", return_value=self.directory), patch.object(
+                cache, "outputs") as out, patch.object(cache, "semantic_check") as semantic:
+            cache.stage_generated(self.root)
+            self.assertEqual(out.call_args.kwargs["save"], "true")
+            cache.clear_outputs(self.root)
+            cache.try_restore(self.root)
+            self.assertEqual(out.call_args.kwargs["valid"], "true")
+            semantic.assert_called_once_with(self.root)
+            self.assertEqual(self.fingerprint(), expected)
+            self.assertTrue(all((self.root / p).exists() for p in cache.PDFS.values()))
+
     def test_workflow_contract(self):
         root = Path(__file__).resolve().parents[2]
         action = (root / ".github/actions/resume-pdfs/action.yml").read_text()
