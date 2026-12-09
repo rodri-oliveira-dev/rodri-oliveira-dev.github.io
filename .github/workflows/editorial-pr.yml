@@ -72,7 +72,7 @@ jobs:
     permissions:
       actions: write
     steps:
-      - name: Request centralized publication reconciliation
+      - name: Signal centralized profile reconciliation (no retry authorization)
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}

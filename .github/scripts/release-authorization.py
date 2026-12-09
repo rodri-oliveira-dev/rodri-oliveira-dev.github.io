@@ -92,6 +92,8 @@ def verify(revision: str) -> int:
             or run.get("repository", {}).get("full_name") != repository
             or str(run.get("run_attempt")) != attempt):
         raise RuntimeError("Current workflow run does not match authorization context")
+    if str(run.get("path", "")).split("@", 1)[0] == ".github/workflows/editorial-publication.yml":
+        raise RuntimeError("Editorial reconciliation is a request, not release authorization")
     # Editorial Only has an exact-SHA contract even when retrying post-processing.
     editorial = str(run.get("path", "")).split("@", 1)[0] == ".github/workflows/deploy-editorial.yml"
     if os.environ.get("GITHUB_WORKFLOW") == "Release and Deploy (Editorial Only)" and not editorial:

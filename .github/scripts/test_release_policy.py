@@ -51,6 +51,8 @@ class SiteOnlyEligibilityPolicyTests(unittest.TestCase):
             (".github/scripts/pwa_revision.py", "protected", "release operation"),
             (".github/scripts/editorial-release.py", "protected", "release operation"),
             (".github/scripts/editorial-deploy.py", "protected", "release operation"),
+            (".github/scripts/editorial-routing.py", "protected", "release operation"),
+            (".github/workflows/editorial-publication.yml", "protected", "workflow"),
             (".github/scripts/editorial-smoke.py", "protected", "release operation"),
             (".github/workflows/deploy-editorial.yml", "protected", "workflow"),
             (".github/editorial-release-policy.json", "protected", "release operation"),

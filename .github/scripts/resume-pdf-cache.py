@@ -368,7 +368,7 @@ def plan(root):
                and os.environ.get("GITHUB_REF_PROTECTED") == "true"
                and (os.environ.get("GITHUB_EVENT_NAME") in {"push", "workflow_dispatch"}
                     or (os.environ.get("CACHE_PROBE_ONLY") == "true"
-                        and os.environ.get("GITHUB_EVENT_NAME") in {"schedule", "pull_request"}))
+                        and os.environ.get("GITHUB_EVENT_NAME") == "schedule"))
                and command("git", "rev-parse", "HEAD") == os.environ.get("GITHUB_SHA"))
     try:
         clear_cache(cache_dir())

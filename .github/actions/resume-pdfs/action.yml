@@ -137,6 +137,7 @@ runs:
         EXACT: ${{ steps.cache.outputs.cache-hit }}
         CACHE_OUTCOME: ${{ steps.cache.outcome }}
         VALID: ${{ steps.restored.outputs.valid }}
+        PROBE_ONLY: ${{ inputs.probe-only }}
         SAVE_OUTCOME: ${{ steps.saved.outcome }}
         VALIDATION_SECONDS: ${{ steps.restored.outputs.validation_seconds }}
         START: ${{ steps.start.outputs.time }}
@@ -171,5 +172,7 @@ runs:
           for pdf in curriculo/rodrigo-de-oliveira.pdf en/resume/rodrigo-de-oliveira.pdf es/curriculo/rodrigo-de-oliveira.pdf; do
             if [[ -f "$pdf" && ! -L "$pdf" ]]; then echo "- $pdf: $(wc -c < "$pdf") bytes"; fi
           done
-          if [[ -n "$VALIDATED" ]]; then echo "- Result: complete PDF set validated"; else echo "- Result: incomplete or failed"; fi
+          if [[ "$PROBE_ONLY" == true && "$VALID" != true ]]; then
+            echo "- Result: exact cache unavailable; probe did not generate PDFs"
+          elif [[ -n "$VALIDATED" ]]; then echo "- Result: complete PDF set validated"; else echo "- Result: incomplete or failed"; fi
         } >> "$GITHUB_STEP_SUMMARY"

@@ -22,14 +22,30 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  relay:
+    name: Signal merged editorial PR
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.merged == true &&
+      github.event.pull_request.base.ref == 'main' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      startsWith(github.event.pull_request.head.ref, 'automation/')
+    runs-on: ${{ vars.RUNNER_OS || 'ubuntu-26.04' }}
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: Request reconciliation on protected main
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh workflow run editorial-publication.yml --repo "$GH_REPO" --ref main
+
   prepare:
     name: Prove scope and validate main
     if: >-
       github.ref == 'refs/heads/main' && github.ref_protected &&
-      (github.event_name != 'pull_request' ||
-      (github.event.pull_request.merged == true &&
-       github.event.pull_request.head.repo.full_name == github.repository &&
-       startsWith(github.event.pull_request.head.ref, 'automation/')))
+      (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
     runs-on: ${{ vars.RUNNER_OS || 'ubuntu-26.04' }}
     timeout-minutes: 135
     permissions:

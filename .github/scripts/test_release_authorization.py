@@ -95,6 +95,15 @@ class ReleaseAuthorizationTests(unittest.TestCase):
                 with self.assertRaisesRegex(RuntimeError, "missing or ambiguous"):
                     authorization.verify(self.revision)
 
+    def test_reconciler_cannot_authorize_release_mutations(self):
+        with tempfile.TemporaryDirectory() as directory, patch.dict(
+            os.environ, self.environment(str(Path(directory) / "summary")), clear=True
+        ), patch.object(authorization, "api", return_value=self.workflow_run() | {
+            "path": ".github/workflows/editorial-publication.yml"
+        }):
+            with self.assertRaisesRegex(RuntimeError, "request, not release authorization"):
+                authorization.verify(self.revision)
+
     def test_verify_rejects_different_run_or_revision(self):
         cases = [
             ([self.deployment(sha="b" * 40)], self.success_status()),

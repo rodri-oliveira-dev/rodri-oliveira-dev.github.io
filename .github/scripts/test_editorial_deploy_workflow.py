@@ -78,7 +78,7 @@ class EditorialWorkflowTests(unittest.TestCase):
         self.assertIn("needs.build.outputs.pdf_hashes", self.jobs["pages_smoke"])
         action = (ROOT / ".github/actions/resume-pdfs/action.yml").read_text(encoding="utf-8")
         self.assertIn("default: 'false'", action)
-        self.assertIn("inputs.cache-only == 'true' && steps.restored.outputs.valid != 'true'", action)
+        self.assertIn("inputs.cache-only == 'true' && inputs.probe-only != 'true' && steps.restored.outputs.valid != 'true'", action)
         self.assertIn("exit 1", action)
         for step in ("Install pinned Playwright and Chromium", "Generate complete PDF set", "Validate generated PDF content", "Stage only validated PDFs"):
             body = action.split("- name: " + step + "\n", 1)[1].split("\n    - name:", 1)[0]

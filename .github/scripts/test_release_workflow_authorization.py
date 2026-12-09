@@ -133,6 +133,7 @@ class ReleaseWorkflowAuthorizationTests(unittest.TestCase):
     def test_independent_mutating_workflows_have_one_gate(self):
         cases = {
             "deploy-site.yml": ("build", "release_approval"),
+            "deploy-editorial.yml": ("build", "release_approval"),
             "terraform-diagnostics.yml": ("diagnostics", "release_approval"),
             "reconcile-web-push.yml": ("reconcile", "release_approval"),
             "web-push-manual-test.yml": ("send", "release_approval"),

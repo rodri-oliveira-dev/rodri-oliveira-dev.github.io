@@ -189,7 +189,7 @@ def exact_main(repo, sha):
 
 
 def published_base(repo):
-    deployment, status, published = site_only.publication.resolve_publication(repo, None)
+    deployment, status, _ = site_only.publication.resolve_publication(repo, None)
     base = deployment["sha"]
     rows = site_only.publication.api(repo, "deployments?environment=github-pages&per_page=100")
     ids = [row["id"] for row in rows]
@@ -202,7 +202,7 @@ def published_base(repo):
 
 def prior_dispatch_uncertain(repo, sha):
     # A failed/cancelled request job may have lost the dispatch response.
-    # Query the same SHA across all reconciler trigger types, including PR close.
+    # Query the same SHA for protected-main reconciliations; PR-close only relays.
     endpoint = f"actions/workflows/editorial-publication.yml/runs?head_sha={sha}&per_page=100"
     result = api(repo, endpoint)
     rows = result["workflow_runs"]
@@ -214,6 +214,8 @@ def prior_dispatch_uncertain(repo, sha):
         if (row.get("head_sha") != sha or row.get("path", "").split("@", 1)[0] != ".github/workflows/editorial-publication.yml"
                 or (row.get("repository") or {}).get("full_name") != repo):
             raise RuntimeError("Unexpected reconciliation identity")
+        if row.get("event") not in {"schedule", "workflow_dispatch"} or row.get("head_branch") != "main":
+            continue  # PR close is a relay, not a release request
         if row.get("status") != "completed":
             continue  # queued reconciliations cannot run until this one releases its lock
         jobs = routing.jobs_for(api, repo, row)
@@ -226,7 +228,7 @@ def prior_dispatch_uncertain(repo, sha):
 
 
 def assess(repo, sha, retry_sha, *, wait):
-    if not exact_main(repo, sha):
+    if os.environ.get("EVENT_NAME") not in {"schedule", "workflow_dispatch"} or not exact_main(repo, sha):
         summary("main advanced or execution is not bound to protected main; no request")
         return None
     if retry_sha and (os.environ.get("EVENT_NAME") != "workflow_dispatch" or retry_sha != sha):

@@ -84,6 +84,11 @@ def history(api, repo, sha):
     return sorted(records, key=lambda item: item[1]["id"], reverse=True)
 
 
+RESULT_JOBS = {"deploy-editorial.yml": "Verify complete editorial release",
+               "deploy-site.yml": "Verify complete site-only release",
+               "deploy-pages.yml": "Verify complete release"}
+
+
 def published_state(records):
     # Ignore rejected/no-op attempts after a real publication, but never hide a
     # failed post-release by treating an existing tag as successful delivery.
@@ -91,8 +96,8 @@ def published_state(records):
                      for name in PUBLICATION_JOBS[item[0]])), None)
     if original is None:
         return "unknown", None
-    workflow, run, _ = original
-    if run.get("conclusion") == "success":
+    workflow, run, original_jobs = original
+    if run.get("conclusion") == "success" and original_jobs.get(RESULT_JOBS[workflow]) == "success":
         return "complete", run["id"]
     for candidate_workflow, candidate, jobs in records:
         if candidate["id"] <= run["id"]:
