@@ -20,6 +20,7 @@ def load_sibling(name, filename):
 release = load_sibling("site_release", "site-release.py")
 publication = load_sibling("web_push_release", "web-push-release.py")
 revision = load_sibling("pwa_revision", "pwa_revision.py")
+routing = load_sibling("editorial_routing", "editorial-routing.py")
 SHA = re.compile(r"[0-9a-f]{40}")
 FULL_WORKFLOW = ".github/workflows/deploy-pages.yml"
 FULL_JOBS = {
@@ -101,6 +102,7 @@ PROTECTED_FILES = {
     ".github/scripts/editorial-routing.py",
     ".github/scripts/editorial-validation.py", ".github/scripts/resume-pdf-cache.py",
     ".github/scripts/indexnow-mode.py", ".github/scripts/indexnow-payload.py",
+    ".github/scripts/indexnow-recovery.py", ".github/scripts/test_indexnow_recovery.py",
     ".github/scripts/function-release.py", ".github/scripts/backend-rollback.py",
     ".github/scripts/web-push-release.py", ".github/scripts/web-push-authorization.py",
     ".github/scripts/release-config.py", ".github/scripts/release-authorization.py",
@@ -211,13 +213,19 @@ def latest_full_release(repo):
             break
     if latest is None:
         raise RuntimeError("No full release evidence; run Release and Deploy first")
-    if (latest.get("status") != "completed" or latest.get("conclusion") != "success"
+    if (latest.get("status") != "completed"
             or latest.get("head_branch") != "main" or latest.get("event") != "workflow_dispatch"
             or latest.get("path") != FULL_WORKFLOW
             or not SHA.fullmatch(latest.get("head_sha", ""))):
         raise RuntimeError("Latest full release is not successful; use Release and Deploy")
-    if jobs["total_count"] > len(jobs["jobs"]):
+    if jobs["total_count"] != len(jobs["jobs"]):
         raise RuntimeError("Incomplete full release job evidence")
+    if latest.get("conclusion") != "success":
+        by_name = {job["name"]: job.get("conclusion") for job in jobs["jobs"]}
+        if (not routing.indexnow_only_failure(routing.PROFILES[2], latest, by_name)
+                or not routing.indexnow_recovered(read_json, repo, routing.PROFILES[2], latest,
+                                                routing.jobs_for(read_json, repo, latest))):
+            raise RuntimeError("Latest full release is not successful; use Release and Deploy or authorized IndexNow recovery")
     for name in FULL_JOBS:
         matches = [job for job in jobs["jobs"] if job["name"] == name]
         if len(matches) != 1 or matches[0].get("conclusion") != "success":

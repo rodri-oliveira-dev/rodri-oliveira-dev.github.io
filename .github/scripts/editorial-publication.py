@@ -286,14 +286,14 @@ def assess(repo, sha, retry_sha, *, wait):
         summary(occupied)
         return None
     base = published_base(repo)
-    state, source = routing.published_state(routing.history(api, repo, base))
+    state, source = routing.published_state(routing.history(api, repo, base), api=api, repo=repo)
     if state != "complete":
         if state == "recover-editorial" and base == sha and retry_sha == sha:
             recovery = deploy.recovery(repo, sha, "auto", str(source), eligibility, site_only, scope)
             return {"head": sha, "base": base, "recovery_id": source, "mode": recovery["web_push_mode"],
                     "classification": "recovery", "proof": recovery["proof"]}
         summary(f"Published SHA {base}: {state}, source run {source}; reconcile post-release before another publication. "
-                "For same-head Editorial Only use explicit retry_sha; otherwise operator recovery is required.")
+                "For isolated IndexNow failure use authorized recover-indexnow; otherwise follow the recovery runbook.")
         raise RuntimeError("Previous publication processing is incomplete or unproven")
     if base == sha:
         summary(f"Revision {sha} is already published and post-processing complete")
