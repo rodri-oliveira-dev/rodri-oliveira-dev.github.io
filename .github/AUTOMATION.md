@@ -432,7 +432,7 @@ O [workflow](workflows/azure-oidc-validation.yml) é exclusivamente manual e o j
 
 ### Elegibilidade Editorial Only (#350)
 
-O componente `.github/scripts/editorial-release.py` classifica editorial/site/full/blocked por SHA da main protegida, publicação Pages e release correspondentes, baseline Full e histórico first-parent. Reproduz cada PR editorial same-repo em clone local descartável, com geradores confiáveis e comparação byte a byte. Não autoriza release; integração e roteamento serão feitos nas #353/#354. Veja a [spec #350](../docs/specs/issue-350-editorial-release-eligibility.md).
+O componente `.github/scripts/editorial-release.py` classifica editorial/site/full/blocked por SHA da main protegida, publicação Pages e release correspondentes, baseline Full e histórico first-parent. Reproduz cada PR editorial same-repo em clone local descartável, com geradores confiáveis e comparação byte a byte. Não autoriza release; integração e roteamento estão implementados nas #353/#354, com homologação pendente. Veja a [spec #350](../docs/specs/issue-350-editorial-release-eligibility.md).
 
 ### Web Push: build único e no-work (#351)
 
@@ -440,12 +440,16 @@ Em enqueue, o workflow reutilizável compila uma vez sem OIDC, verifica manifest
 
 ### IndexNow incremental (#352)
 
-O workflow reutilizável mantém `mode=submit` e `scope=full` por padrão. O futuro Editorial Only informa base_sha/base_deployment_id do preflight e tag/SHA publicados; o seletor verifica deployments/releases, ancestralidade e diff, envia somente URLs canônicas afetadas, inclusive remoções/feed. Fallback full explícito apenas para impacto incerto com prova íntegra; ausência/ambiguidade bloqueia. No-change não chama endpoint. Aprovação central, ownership HTTPS e retries limitados preservados; falha pós-publicação é visível e não desfaz Pages. Consulte a [spec #352](../docs/specs/issue-352-indexnow-incremental.md).
+O workflow reutilizável mantém `mode=submit` e `scope=full` por padrão. Editorial Only informa base_sha/base_deployment_id do preflight e tag/SHA publicados; o seletor verifica deployments/releases, ancestralidade e diff, envia somente URLs canônicas afetadas, inclusive remoções/feed. Fallback full explícito apenas para impacto incerto com prova íntegra; ausência/ambiguidade bloqueia. No-change não chama endpoint. Aprovação central, ownership HTTPS e retries limitados preservados; falha pós-publicação é visível e não desfaz Pages. Consulte a [spec #352](../docs/specs/issue-352-indexnow-incremental.md).
 
 ### Editorial Only (#353)
 
-`deploy-editorial.yml` integra classificação #350, nove gates, aprovação release-dev, cache-only de PDFs, montagem integral, Pages/smoke por hashes, tag/release e pós-processamento #351/#352. Compartilha lock de produção sem cancelamento ativo. Miss ou invalidez do cache bloqueia antes de Pages; Site Only aprovado permanece alternativa. Recuperação explícita de pós-release exige nova aprovação e evidência durável do run original, sem redeploy. Veja a [spec #353](../docs/specs/issue-353-editorial-only-workflow.md). Roteamento automático ainda não integrado; validar na #355 antes da ativação.
+`deploy-editorial.yml` integra classificação #350, nove gates, aprovação release-dev, cache-only de PDFs, montagem integral, Pages/smoke por hashes, tag/release e pós-processamento #351/#352. Compartilha lock de produção sem cancelamento ativo. Miss ou invalidez do cache bloqueia antes de Pages; Site Only aprovado permanece alternativa. Recuperação explícita de pós-release exige nova aprovação e evidência durável do run original, sem redeploy. Veja a [spec #353](../docs/specs/issue-353-editorial-only-workflow.md). Roteamento integrado na #354; homologação integral pendente.
 
 ### Roteamento editorial (#354)
 
 O reconciliador sinalizado por PR fechado/importadores ou cron horário prova SHA, baseline, diff acumulado, origem e gates, consulta os três perfis, sonda cache PDF somente leitura e revalida plano antes de solicitar Editorial Only ou Site Only (patch, expected_sha, modo Web Push derivado). Full apenas diagnóstico. Requisição não equivale à aprovação; receipt exato e histórico evitam retries implícitos. Retry_sha é explícito e exige main exata; falha pós-publicação admite recovery #353 somente com prova e nova aprovação, ou bloqueia para reconciliação manual. Consulte [spec #354](../docs/specs/issue-354-editorial-routing.md).
+
+### Validação integrada (#355)
+
+Consulte [matriz, benchmark e rollback](../docs/specs/issue-355-integrated-validation.md). O marcador `Record trusted main audit coverage` exige cobertura Lighthouse comprovada na main protegida e tentativa exata; sem marca, full. O teste integrado do Site validation usa fixtures e mocks, sem deploy ou envio. Checkout, CI e benchmark equivalentes pendentes não são aprovações. A #356 reserva a abertura do PR.

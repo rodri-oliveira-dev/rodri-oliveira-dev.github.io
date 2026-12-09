@@ -44,3 +44,7 @@ Documentar na descrição do PR os gatilhos afetados, checks executados e eventu
 O workflow `Web Push - Manual Test` é exclusivamente `workflow_dispatch` na `main`, usa o Environment `web-push-notifications-dev`, OIDC e o Secret `WEB_PUSH_TEST_SUBSCRIPTION_ID`. Preservar a confirmação exata, os três kill switches, a ausência de shell interpolation dos inputs e a proibição de Terraform, deploy, tags, releases ou fallback para inscritos editoriais.
 
 O teste manual somente pode apontar para uma inscrição do próprio controlador, sob autorização administrativa separada por execução. O consentimento editorial de visitantes não autoriza diagnóstico. Mudança material no aviso exige nova versão sincronizada em frontend, backend, fixtures, documentação e testes antes de qualquer inscrição real. A decisão direta do proprietário em 01/12/2026 substituiu o comentário GO e as rodadas manuais de evidência como gate interno; a autorização versionada está na ADR 0025 e em `operational-go.json`, conforme `docs/release-workflows.md`. Nunca inferir validação operacional apenas do fechamento das issues.
+
+## Homologação integrada (#355)
+
+Consultar `docs/specs/issue-355-integrated-validation.md` para matriz B01–B12, evidências, rollback e benchmark. Baseline Lighthouse exige marcador de cobertura confiável da tentativa exata. Executar suites completas, lint e diff check no checkout integral; testes de recorte e mocks não comprovam a execução real de workflows. Nunca afirmar ganho sem medidas equivalentes nem promover release para validar a implementação.

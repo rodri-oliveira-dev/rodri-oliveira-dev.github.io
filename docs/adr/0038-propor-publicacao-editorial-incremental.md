@@ -21,3 +21,7 @@ A iniciativa exige classificação explícita, evidências verificáveis por rev
 ### Refinamento proposto #354 — roteamento e recuperação
 
 O reconciliador seleciona Editorial Only apenas após prova de escopo, gates e cache exato validado em job somente leitura; Site Only para escopo elegível mais amplo ou miss. Requisição protegida por SHA/lock/histórico e receipt do dispatch; nenhuma requisição constitui autorização. Full continua manual. Retry requer SHA explícito, evidência de ausência de mutação ou recuperação pós-release com nova aprovação; publicação parcial, supersessão ou pendências anteriores sem prova bloqueiam. Alternativa de fallback automático após falha foi rejeitada para evitar loops e transferir aprovação entre perfis. Ver [spec #354](../specs/issue-354-editorial-routing.md). Status permanece Proposed.
+
+### Refinamento proposto #355 — homologação integrada
+
+O marcador de cobertura Lighthouse exige evidência exata do job/tentativa da main protegida e cadeia de cobertura validada; job verde isolado não é suficiente. O [runbook #355](../specs/issue-355-integrated-validation.md) consolida evidências de fixtures, limitações, benchmark e rollback. A homologação integral e a decisão humana permanecem pendentes. Status Proposed.

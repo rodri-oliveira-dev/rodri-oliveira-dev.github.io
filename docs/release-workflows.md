@@ -81,7 +81,7 @@ Bootstrap inicial, primeiro deploy sem rollback, Terraform destrutivo, migraçã
 
 ## Web Push pós-release
 
-Os dois fluxos chamam `web-push-post-release.yml` depois do Pages, tag e GitHub Release. `dry-run` valida SHA e publicação, produz resumo e artefato, sem OIDC, login Azure, escrita Cosmos ou envio. `enqueue` exige autorização versionada, kill switches explícitos, aprovação da tentativa atual e publicação mais recente para o SHA. Apenas as identidades OIDC segregadas do Environment `web-push-notifications-dev` coordenam campanhas e enviam IDs à fila; o Site Only não usa identidades de provisionamento ou deploy da Function. O subject federado observado para ambas as identidades em 30/11/2026 é o mesmo subject do Environment, sem vínculo ao nome do workflow. A identidade coordenadora está no escopo do container Cosmos e a de enqueue tem `Storage Queue Data Message Sender` na fila específica. Falha de reconciliação mantém o resultado final da release em falha, embora Pages já possa estar publicado.
+Os três perfis chamam `web-push-post-release.yml` depois do Pages, tag e GitHub Release. `dry-run` valida SHA e publicação, produz resumo e artefato, sem OIDC, login Azure, escrita Cosmos ou envio. `enqueue` exige autorização versionada, kill switches explícitos, aprovação da tentativa atual e publicação mais recente para o SHA. Apenas as identidades OIDC segregadas do Environment `web-push-notifications-dev` coordenam campanhas e enviam IDs à fila; o Site Only não usa identidades de provisionamento ou deploy da Function. O subject federado observado para ambas as identidades em 30/11/2026 é o mesmo subject do Environment, sem vínculo ao nome do workflow. A identidade coordenadora está no escopo do container Cosmos e a de enqueue tem `Storage Queue Data Message Sender` na fila específica. Falha de reconciliação mantém o resultado final da release em falha, embora Pages já possa estar publicado.
 
 ### Lighthouse pós-merge incremental (#348)
 
@@ -93,7 +93,7 @@ Os gates preservam nomes e execução no candidato. Em push editorial comprovado
 
 ### Elegibilidade Editorial Only (#350)
 
-A [política de elegibilidade](specs/issue-350-editorial-release-eligibility.md) usa o classificador comum Site Only, a publicação Pages e release correspondentes, a baseline Full e a reconstrução determinística de todos os merges editoriais acumulados. A classificação não equivale a autorização; Full continua manual e bloqueio não deve ser convertido em aprovação. O novo workflow e roteamento são entregas separadas (#353/#354).
+A [política de elegibilidade](specs/issue-350-editorial-release-eligibility.md) usa o classificador comum Site Only, a publicação Pages e release correspondentes, a baseline Full e a reconstrução determinística de todos os merges editoriais acumulados. A classificação não equivale a autorização; Full continua manual e bloqueio não deve ser convertido em aprovação. Workflow e roteamento estão implementados nas #353/#354, com homologação pendente.
 
 ### Web Push proporcional (#351)
 
@@ -112,3 +112,7 @@ Para cache indisponível, avaliar Site Only e solicitar aprovação própria; n�
 ### Roteamento automático (#354)
 
 [Contrato SDD](specs/issue-354-editorial-routing.md). Reconcile editorial publication (workflow_dispatch, relay de PR fechado e cron horário) prova SHA e baseline, aguarda gates, sonda cache sem geração e solicita o perfil apropriado com expected_sha. Editorial puro + cache íntegro: Editorial Only; miss ou site elegível: Site Only; protegida: Full manual; ambígua: bloqueio. O run ID devolvido e os motivos ficam no resumo; release-dev continua obrigatório. Dispatch sem retry_sha não repete falhas. Para repetir falha comprovadamente pré-publicação ou resolver resultado incerto, revisar Actions/Pages e informar retry_sha da main atual. Para falha pós-release Editorial Only com main igual à publicação, retry_sha seleciona recuperação #353; novo approval, sem redeploy. Se main avançou, perfil legado ou metadata incompleta, bloquear e seguir recuperação operacional autorizada descrita na spec, sem perder pendências de campanhas. Não iniciar Full automaticamente.
+
+### Validação integrada e recuperação (#355)
+
+[Runbook e matriz de operação](specs/issue-355-integrated-validation.md): evidência Lighthouse por tentativa com marcador explícito, regressões offline, limites de CI, baseline histórica e plano de benchmark. Falha parcial exige determinar estado durável antes de recovery; rollback via PR de revert e nova publicação aprovada, jamais mover tags ou resetar main. Status proposto e homologação pendente; nenhuma execução operacional autorizada por esta documentação.
