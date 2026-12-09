@@ -132,6 +132,7 @@ jobs:
         run: |
           python3 -m unittest discover -s .github/scripts -p 'test_editorial_publication.py'
           python3 -m unittest discover -s .github/scripts -p 'test_editorial_routing.py'
+          python3 -m unittest discover -s .github/scripts -p 'test_editorial_integration.py'
           python3 -m unittest discover -s .github/scripts -p 'test_lighthouse_baseline.py'
           python3 -m unittest discover -s .github/scripts -p 'test_editorial_validation.py'
           python3 -m unittest discover -s .github/scripts -p 'test_editorial_release.py'
