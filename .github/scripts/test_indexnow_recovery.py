@@ -6,7 +6,7 @@ import tempfile
 import unittest
 import urllib.error
 from pathlib import Path
-from unittest.mock import Mock, patch
+from unittest.mock import MagicMock, Mock, patch
 
 spec = importlib.util.spec_from_file_location("recovery", Path(__file__).with_name("indexnow-recovery.py"))
 r = importlib.util.module_from_spec(spec)
@@ -57,7 +57,7 @@ def receipt(run):
 
 class HttpTests(unittest.TestCase):
     def test_get_and_post_use_explicit_user_agent_and_no_redirect_handler(self):
-        opener = Mock()
+        opener = MagicMock()
         response = opener.open.return_value.__enter__.return_value
         response.status, response.read.return_value = 200, b"ok"
         with patch.object(p.urllib.request, "build_opener", return_value=opener) as build:
