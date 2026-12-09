@@ -1,0 +1,6 @@
+# Valores reais pertencem ao Environment privado e não devem ser versionados.
+activate_route      = false
+activation_reference = ""
+zone_id              = ""
+edge_rules_reconciled = false
+free_quota_verified   = false
