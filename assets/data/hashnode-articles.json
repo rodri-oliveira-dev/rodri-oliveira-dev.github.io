@@ -1,5 +1,12 @@
 [
   {
+    "url": "https://rodri-oliveira-dev.hashnode.dev/validaci-n-en-aplicaciones-ddd-protegiendo-las-reglas-del-dominio",
+    "title": "Validación en aplicaciones DDD: protegiendo las reglas del dominio",
+    "description": "Aprende a proteger las invariantes del dominio en aplicaciones DDD con C#, FluentValidation, Value Objects y patrones Result y Notification.",
+    "publishedAt": "2026-12-09T14:02:34Z",
+    "language": "und"
+  },
+  {
     "url": "https://rodri-oliveira-dev.hashnode.dev/cre-una-biblioteca-open-source-de-skills-para-ingenier-a-de-software-asistida-por-ia",
     "title": "Creé una biblioteca open source de skills para ingeniería de software asistida por IA",
     "description": "Conoce Agentic Engineering Skills: 10 skills gratuitas para code review, debugging, testing, APIs y seguridad con agentes de IA.",
