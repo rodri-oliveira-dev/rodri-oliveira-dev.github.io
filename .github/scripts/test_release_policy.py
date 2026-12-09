@@ -194,23 +194,38 @@ class ReleasePolicyTests(unittest.TestCase):
         self.assertNotIn("azure/login@", evidence)
         self.assertNotIn("id-token: write", evidence)
 
-    def test_three_optional_public_inputs_and_ci_stays_non_deploying(self):
-        for filename in ("deploy-pages.yml", "deploy-site.yml"):
-            source = (ROOT / ".github/workflows" / filename).read_text(encoding="utf-8")
-            inputs = source.split("  workflow_dispatch:\n    inputs:\n", 1)[1].split("\npermissions:", 1)[0]
-            self.assertEqual(inputs.count("      bump:"), 1)
-            self.assertEqual(inputs.count("      web_push_mode:"), 1)
-            self.assertEqual(inputs.count("      indexnow_mode:"), 1)
-            self.assertEqual(inputs.count("        required: false"), 4)
-            self.assertIn("      validation_only:" if filename == "deploy-pages.yml"
-                          else "      expected_sha:", inputs)
-            self.assertIn("default: patch", inputs)
-            self.assertIn("default: enqueue", inputs)
-            self.assertIn("default: submit", inputs)
-            self.assertNotIn("        required: true", inputs)
+    def test_release_inputs_and_ci_stays_non_deploying(self):
+        public = {"bump": "patch", "web_push_mode": "enqueue", "indexnow_mode": "submit"}
+        for filename, extra in (
+            ("deploy-pages.yml", {"editorial_sha": '""', "validation_only": "false"}),
+            ("deploy-site.yml", {"expected_sha": None}),
+        ):
+            with self.subTest(workflow=filename):
+                source = (ROOT / ".github/workflows" / filename).read_text(encoding="utf-8")
+                inputs = source.split("  workflow_dispatch:\n    inputs:\n", 1)[1].split("\npermissions:", 1)[0]
+                # Check exact input names and each optional/default contract,
+                # not a shared count that misses workflow-specific adapters.
+                blocks = {}
+                for line in inputs.splitlines():
+                    if line.startswith("      ") and not line.startswith("       ") and line.endswith(":"):
+                        name = line.strip().removesuffix(":")
+                        self.assertNotIn(name, blocks)
+                        blocks[name] = []
+                    elif line.startswith("        ") and blocks:
+                        blocks[next(reversed(blocks))].append(line.strip())
+                expected = public | extra
+                self.assertEqual(set(blocks), set(expected))
+                for name, default in expected.items():
+                    self.assertIn("required: false", blocks[name])
+                    self.assertNotIn("required: true", blocks[name])
+                    if default is not None:
+                        self.assertIn(f"default: {default}", blocks[name])
+                if filename == "deploy-pages.yml":
+                    self.assertIn("type: string", blocks["editorial_sha"])
+                    self.assertIn("type: boolean", blocks["validation_only"])
         full = (ROOT / ".github/workflows/deploy-pages.yml").read_text(encoding="utf-8")
-        self.assertIn("if: github.event_name != 'workflow_dispatch'", full)
-        self.assertIn("github.event_name == 'workflow_dispatch'", full)
+        self.assertIn("if: github.event_name != 'workflow_dispatch' || inputs.validation_only == true", full)
+        self.assertIn("if: github.event_name == 'workflow_dispatch' && inputs.validation_only != true", full)
 
     def test_versioned_authorization_fails_closed_without_owner_decision(self):
         with tempfile.TemporaryDirectory() as directory:
