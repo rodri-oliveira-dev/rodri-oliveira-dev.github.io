@@ -85,6 +85,7 @@ def post_guard(repo, head, plan, editorial, site, published=False):
     full = site.latest_full_release(repo)
     require((full["id"], full["run_attempt"], full["head_sha"]) ==
             (proof["full_run_id"], proof["full_run_attempt"], proof["full_sha"]), "Full baseline changed")
+    check_gates(repo, head, site)
     current_pages(repo, head, proof, site.publication)
     if published:
         site.publication.resolve_publication(repo, head, plan["target_tag"])

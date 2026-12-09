@@ -1,0 +1,555 @@
+name: Release and Deploy (Editorial Only)
+
+on:
+  workflow_dispatch:
+    inputs:
+      expected_sha:
+        description: Exact protected main revision for editorial publication
+        required: true
+        type: string
+      bump:
+        description: Editorial releases only increment patch
+        required: false
+        type: choice
+        default: patch
+        options: [patch]
+      web_push_mode:
+        description: Auto derives the mode from the proven editorial delta
+        required: false
+        type: choice
+        default: auto
+        options: [auto, dry-run, enqueue]
+      operation:
+        description: Release or recover only the post-release processing
+        required: false
+        type: choice
+        default: release
+        options: [release, recover-post-release]
+      recovery_run_id:
+        description: Original failed Editorial Only run with successful Pages, smoke, tag and release
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ format('production-release-{0}', github.repository) }}
+  cancel-in-progress: false
+
+jobs:
+  preflight:
+    name: Validate editorial release candidate
+    runs-on: ${{ vars.RUNNER_OS || 'ubuntu-26.04' }}
+    timeout-minutes: 75
+    permissions:
+      actions: read
+      checks: read
+      contents: read
+      deployments: read
+      pages: read
+      pull-requests: read
+    outputs:
+      sha: ${{ steps.plan.outputs.sha }}
+      tag: ${{ steps.plan.outputs.tag }}
+      plan: ${{ steps.plan.outputs.plan }}
+      base_sha: ${{ steps.plan.outputs.base_sha }}
+      base_deployment_id: ${{ steps.plan.outputs.base_deployment_id }}
+      mode: ${{ steps.plan.outputs.mode }}
+      public_enabled: ${{ steps.config.outputs.web_push_public_enabled }}
+      real_enabled: ${{ steps.config.outputs.web_push_real_processing_enabled }}
+      sender_enabled: ${{ steps.config.outputs.web_push_sender_enabled }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+          ref: ${{ github.sha }}
+      - name: Prove editorial scope, publication baseline, checks and patch version
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUMP: ${{ inputs.bump }}
+          EXPECTED_SHA: ${{ inputs.expected_sha }}
+          OPERATION: ${{ inputs.operation }}
+          REQUESTED_MODE: ${{ inputs.web_push_mode }}
+          RECOVERY_RUN_ID: ${{ inputs.recovery_run_id }}
+        run: python3 -B .github/scripts/editorial-deploy.py plan
+      - name: Resolve explicit operational policy
+        id: config
+        env:
+          WEB_PUSH_PUBLIC_ENABLED: ${{ vars.WEB_PUSH_PUBLIC_ENABLED }}
+          WEB_PUSH_REAL_PROCESSING_ENABLED: ${{ vars.WEB_PUSH_REAL_PROCESSING_ENABLED }}
+          WEB_PUSH_SENDER_ENABLED: ${{ vars.WEB_PUSH_SENDER_ENABLED }}
+          MANUAL_WEB_PUSH_TEST_ENABLED: ${{ vars.MANUAL_WEB_PUSH_TEST_ENABLED }}
+          WEB_PUSH_MODE: ${{ steps.plan.outputs.mode }}
+        run: python3 .github/scripts/release-config.py
+      - name: Verify versioned authorization for real post-release processing
+        if: steps.plan.outputs.mode == 'enqueue'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/scripts/web-push-authorization.py
+      - name: Authorize independent IndexNow mode
+        id: indexnow
+        env:
+          INDEXNOW_MODE: submit
+          RELEASE_SHA: ${{ steps.plan.outputs.sha }}
+        run: python3 .github/scripts/indexnow-mode.py
+      - name: Publish sanitized authorization preview
+        env:
+          AUTHORIZATION_SCOPE: editorial-only portfolio release / ${{ inputs.operation }}
+          AUTHORIZATION_OPERATIONS: ${{ inputs.operation == 'recover-post-release' && 'reconcile IndexNow and Web Push for existing publication only' || 'restore exact validated PDFs and assemble complete site;deploy Pages;create patch tag and release;reconcile IndexNow and Web Push' }}
+          AUTHORIZATION_RISKS: cache miss blocks before Pages;exact editorial scope and baselines rechecked after approval;enqueue retains consent and isolated OIDC;post-release failure does not undo Pages
+          WEB_PUSH_MODE: ${{ steps.plan.outputs.mode }}
+          INDEXNOW_MODE: submit / incremental / block fallback
+          WEB_PUSH_PUBLIC_ENABLED: ${{ steps.config.outputs.web_push_public_enabled }}
+        run: python3 -B .github/scripts/release-authorization.py summarize --revision "${{ steps.plan.outputs.sha }}"
+      - name: Retain sanitized candidate proof
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: editorial-release-plan-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/editorial-release-plan.json
+          if-no-files-found: error
+          retention-days: 7
+
+  release_approval:
+    name: Create editorial immutable tag
+    needs: preflight
+    runs-on: ${{ vars.RUNNER_OS || 'ubuntu-26.04' }}
+    timeout-minutes: 5
+    environment: release-dev
+    permissions: {}
+    steps:
+      - name: Record approved execution context
+        env:
+          RELEASE_SHA: ${{ needs.preflight.outputs.sha }}
+        run: |
+          printf '## Autorização da release editorial\n\n- SHA: %s\n- Run: %s\n- Attempt: %s\n' "$RELEASE_SHA" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" >>"$GITHUB_STEP_SUMMARY"
+
+  build:
+    name: Restore PDFs and assemble editorial Pages artifact
+    needs: [preflight, release_approval]
+    if: ${{ inputs.operation == 'release' && !cancelled() && needs.preflight.result == 'success' && needs.release_approval.result == 'success' }}
+    runs-on: ${{ vars.RUNNER_OS || 'ubuntu-26.04' }}
+    timeout-minutes: 20
+    permissions:
+      actions: read
+      contents: read
+      deployments: read
+      pages: read
+    outputs:
+      pdf_hashes: ${{ steps.pdf.outputs.pdf_hashes }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+          ref: ${{ needs.preflight.outputs.sha }}
+      - name: Verify approval and exact checkout before artifact preparation
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_SHA: ${{ needs.preflight.outputs.sha }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$RELEASE_SHA"
+          python3 -B .github/scripts/release-authorization.py verify --revision "$RELEASE_SHA"
+      - name: Restore exact validated PDF cache (no generation)
+        uses: ./.github/actions/resume-pdfs
+        with:
+          cache-only: 'true'
+      - name: Assemble allowlisted Pages artifact
+        run: |
+          python3 .github/scripts/assemble-site.py . "$RUNNER_TEMP/pages-site"
+          test -s "$RUNNER_TEMP/pages-site/curriculo/rodrigo-de-oliveira.pdf"
+          test -s "$RUNNER_TEMP/pages-site/en/resume/rodrigo-de-oliveira.pdf"
+          test -s "$RUNNER_TEMP/pages-site/es/curriculo/rodrigo-de-oliveira.pdf"
+          test -s "$RUNNER_TEMP/pages-site/.well-known/agent-skills/index.json"
+          test -s "$RUNNER_TEMP/pages-site/.well-known/ard.json"
+          test -s "$RUNNER_TEMP/pages-site/.well-known/ai-catalog.json"
+          test -s "$RUNNER_TEMP/pages-site/.well-known/poppy.json"
+          test ! -e "$RUNNER_TEMP/pages-site/backend"
+          test ! -e "$RUNNER_TEMP/pages-site/infra"
+          test ! -e "$RUNNER_TEMP/pages-site/sonar-project.properties"
+          test ! -e "$RUNNER_TEMP/pages-site/.scannerwork"
+          test ! -e "$RUNNER_TEMP/pages-site/coverage"
+      - name: Bind all three PDF hashes to the complete artifact
+        id: pdf
+        run: python3 -B .github/scripts/editorial-deploy.py pdf-hashes "$RUNNER_TEMP/pages-site"
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: ${{ runner.temp }}/pages-site
+          include-hidden-files: true
+
+  pages_deploy:
+    name: Deploy editorial GitHub Pages
+    needs: [preflight, release_approval, build]
+    if: ${{ inputs.operation == 'release' && !cancelled() && needs.release_approval.result == 'success' && needs.preflight.result == 'success' && needs.build.result == 'success' }}
+    runs-on: ${{ vars.RUNNER_OS || 'ubuntu-26.04' }}
+    timeout-minutes: 75
+    permissions:
+      actions: read
+      checks: read
+      contents: read
+      deployments: read
+      pull-requests: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    outputs:
+      page_url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+          ref: ${{ needs.preflight.outputs.sha }}
+      - name: Revalidate exact editorial plan, main and all gates before Pages deploy
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPECTED_SHA: ${{ needs.preflight.outputs.sha }}
+          RELEASE_PLAN: ${{ needs.preflight.outputs.plan }}
+        run: python3 -B .github/scripts/editorial-deploy.py recheck
+      - name: Verify approval before Pages deployment
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/scripts/release-authorization.py verify --revision "${{ needs.preflight.outputs.sha }}"
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+
+  tag: ${{ steps.plan.outputs.tag }}
+      plan: ${{ steps.plan.outputs.plan }}
+      base_sha: ${{ steps.plan.outputs.base_sha }}
+      base_deployment_id: ${{ steps.plan.outputs.base_deployment_id }}
+      mode: ${{ steps.plan.outputs.mode }}
+      public_enabled: ${{ steps.config.outputs.web_push_public_enabled }}
+      real_enabled: ${{ steps.config.outputs.web_push_real_processing_enabled }}
+      sender_enabled: ${{ steps.config.outputs.web_push_sender_enabled }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+          ref: ${{ github.sha }}
+      - name: Prove editorial scope, publication baseline, checks and patch version
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUMP: ${{ inputs.bump }}
+          EXPECTED_SHA: ${{ inputs.expected_sha }}
+          OPERATION: ${{ inputs.operation }}
+          REQUESTED_MODE: ${{ inputs.web_push_mode }}
+          RECOVERY_RUN_ID: ${{ inputs.recovery_run_id }}
+        run: python3 -B .github/scripts/editorial-deploy.py plan
+      - name: Resolve explicit operational policy
+        id: config
+        env:
+          WEB_PUSH_PUBLIC_ENABLED: ${{ vars.WEB_PUSH_PUBLIC_ENABLED }}
+          WEB_PUSH_REAL_PROCESSING_ENABLED: ${{ vars.WEB_PUSH_REAL_PROCESSING_ENABLED }}
+          WEB_PUSH_SENDER_ENABLED: ${{ vars.WEB_PUSH_SENDER_ENABLED }}
+          MANUAL_WEB_PUSH_TEST_ENABLED: ${{ vars.MANUAL_WEB_PUSH_TEST_ENABLED }}
+          WEB_PUSH_MODE: ${{ steps.plan.outputs.mode }}
+        run: python3 .github/scripts/release-config.py
+      - name: Verify versioned authorization for real post-release processing
+        if: steps.plan.outputs.mode == 'enqueue'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/scripts/web-push-authorization.py
+      - name: Authorize independent IndexNow mode
+        id: indexnow
+        env:
+          INDEXNOW_MODE: submit
+          RELEASE_SHA: ${{ steps.plan.outputs.sha }}
+        run: python3 .github/scripts/indexnow-mode.py
+      - name: Publish sanitized authorization preview
+        env:
+          AUTHORIZATION_SCOPE: editorial-only portfolio release / ${{ inputs.operation }}
+          AUTHORIZATION_OPERATIONS: ${{ inputs.operation == 'recover-post-release' && 'reconcile IndexNow and Web Push for existing publication only' || 'restore exact validated PDFs and assemble complete site;deploy Pages;create patch tag and release;reconcile IndexNow and Web Push' }}
+          AUTHORIZATION_RISKS: cache miss blocks before Pages;exact editorial scope and baselines rechecked after approval;enqueue retains consent and isolated OIDC;post-release failure does not undo Pages
+          WEB_PUSH_MODE: ${{ steps.plan.outputs.mode }}
+          INDEXNOW_MODE: submit / incremental / block fallback
+          WEB_PUSH_PUBLIC_ENABLED: ${{ steps.config.outputs.web_push_public_enabled }}
+        run: python3 -B .github/scripts/release-authorization.py summarize --revision "${{ steps.plan.outputs.sha }}"
+      - name: Retain sanitized candidate proof
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: editorial-release-plan-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/editorial-release-plan.json
+          if-no-files-found: error
+          retention-days: 7
+
+  release_approval:
+    name: Authorize editorial release
+    needs: preflight
+    runs-on: ${{ vars.RUNNER_OS || 'ubuntu-26.04' }}
+    timeout-minutes: 5
+    environment: release-dev
+    permissions: {}
+    steps:
+      - name: Record approved execution context
+        env:
+          RELEASE_SHA: ${{ needs.preflight.outputs.sha }}
+        run: |
+          printf '## Autorização da release editorial\n\n- SHA: %s\n- Run: %s\n- Attempt: %s\n' "$RELEASE_SHA" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" >>"$GITHUB_STEP_SUMMARY"
+
+  build:
+    name: Restore PDFs and assemble editorial Pages artifact
+    needs: [preflight, release_approval]
+    if: ${{ inputs.operation == 'release' && !cancelled() && needs.preflight.result == 'success' && needs.release_approval.result == 'success' }}
+    runs-on: ${{ vars.RUNNER_OS || 'ubuntu-26.04' }}
+    timeout-minutes: 20
+    permissions:
+      actions: read
+      contents: read
+      deployments: read
+      pages: read
+    outputs:
+      pdf_hashes: ${{ steps.pdf.outputs.pdf_hashes }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+          ref: ${{ needs.preflight.outputs.sha }}
+      - name: Verify approval and exact checkout before artifact preparation
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_SHA: ${{ needs.preflight.outputs.sha }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$RELEASE_SHA"
+          python3 -B .github/scripts/release-authorization.py verify --revision "$RELEASE_SHA"
+      - name: Restore exact validated PDF cache (no generation)
+        uses: ./.github/actions/resume-pdfs
+        with:
+          cache-only: 'true'
+      - name: Assemble allowlisted Pages artifact
+        run: |
+          python3 .github/scripts/assemble-site.py . "$RUNNER_TEMP/pages-site"
+          test -s "$RUNNER_TEMP/pages-site/curriculo/rodrigo-de-oliveira.pdf"
+          test -s "$RUNNER_TEMP/pages-site/en/resume/rodrigo-de-oliveira.pdf"
+          test -s "$RUNNER_TEMP/pages-site/es/curriculo/rodrigo-de-oliveira.pdf"
+          test -s "$RUNNER_TEMP/pages-site/.well-known/agent-skills/index.json"
+          test -s "$RUNNER_TEMP/pages-site/.well-known/ard.json"
+          test -s "$RUNNER_TEMP/pages-site/.well-known/ai-catalog.json"
+          test -s "$RUNNER_TEMP/pages-site/.well-known/poppy.json"
+          test ! -e "$RUNNER_TEMP/pages-site/backend"
+          test ! -e "$RUNNER_TEMP/pages-site/infra"
+          test ! -e "$RUNNER_TEMP/pages-site/sonar-project.properties"
+          test ! -e "$RUNNER_TEMP/pages-site/.scannerwork"
+          test ! -e "$RUNNER_TEMP/pages-site/coverage"
+      - name: Bind all three PDF hashes to the complete artifact
+        id: pdf
+        run: python3 -B .github/scripts/editorial-deploy.py pdf-hashes "$RUNNER_TEMP/pages-site"
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: ${{ runner.temp }}/pages-site
+          include-hidden-files: true
+
+  pages_deploy:
+    name: Deploy editorial GitHub Pages
+    needs: [preflight, release_approval, build]
+    if: ${{ inputs.operation == 'release' && !cancelled() && needs.release_approval.result == 'success' && needs.preflight.result == 'success' && needs.build.result == 'success' }}
+    runs-on: ${{ vars.RUNNER_OS || 'ubuntu-26.04' }}
+    timeout-minutes: 75
+    permissions:
+      actions: read
+      checks: read
+      contents: read
+      deployments: read
+      pull-requests: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    outputs:
+      page_url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+          ref: ${{ needs.preflight.outputs.sha }}
+      - name: Revalidate exact editorial plan, main and all gates before Pages deploy
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPECTED_SHA: ${{ needs.preflight.outputs.sha }}
+          RELEASE_PLAN: ${{ needs.preflight.outputs.plan }}
+        run: python3 -B .github/scripts/editorial-deploy.py recheck
+      - name: Verify approval before Pages deployment
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/scripts/release-authorization.py verify --revision "${{ needs.preflight.outputs.sha }}"
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+
+  pages_smoke:
+    name: Verify published Pages site
+    needs: [preflight, pages_deploy]
+    if: ${{ !cancelled() && needs.preflight.result == 'success' && needs.pages_deploy.result == 'success' }}
+    runs-on: ${{ vars.RUNNER_OS || 'ubuntu-26.04' }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+          ref: ${{ needs.preflight.outputs.sha }}
+      - name: Check public pages, generated PDFs and discovery contracts
+        env:
+          PAGE_URL: ${{ needs.pages_deploy.outputs.page_url }}
+        run: python3 .github/scripts/site-only-smoke.py --base-url "$PAGE_URL"
+
+  tag:
+    name: Create immutable release tag
+    needs: [preflight, pages_smoke]
+    if: ${{ !cancelled() && needs.preflight.result == 'success' && needs.pages_smoke.result == 'success' }}
+    runs-on: ${{ vars.RUNNER_OS || 'ubuntu-26.04' }}
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      checks: read
+      contents: write
+      deployments: read
+      pages: read
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+          ref: ${{ needs.preflight.outputs.sha }}
+      - name: Create tag for deployed revision
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ needs.preflight.outputs.tag }}
+          EXPECTED_SHA: ${{ needs.preflight.outputs.sha }}
+          RELEASE_PLAN: ${{ needs.preflight.outputs.plan }}
+        run: |
+          set -euo pipefail
+          python3 -B .github/scripts/editorial-deploy.py before-metadata
+          python3 -B .github/scripts/release-authorization.py verify --revision "$EXPECTED_SHA"
+          python3 .github/scripts/site-only-release.py tag
+
+  release:
+    name: Create editorial GitHub Release
+    needs: [preflight, tag]
+    if: ${{ !cancelled() && needs.preflight.result == 'success' && needs.tag.result == 'success' }}
+    runs-on: ${{ vars.RUNNER_OS || 'ubuntu-26.04' }}
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      checks: read
+      contents: write
+      deployments: read
+      pages: read
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+          ref: ${{ needs.preflight.outputs.sha }}
+      - name: Publish release for deployed revision
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ needs.preflight.outputs.tag }}
+          EXPECTED_SHA: ${{ needs.preflight.outputs.sha }}
+          RELEASE_PLAN: ${{ needs.preflight.outputs.plan }}
+        run: |
+          set -euo pipefail
+          python3 -B .github/scripts/editorial-deploy.py before-metadata
+          python3 -B .github/scripts/release-authorization.py verify --revision "$EXPECTED_SHA"
+          python3 .github/scripts/site-only-release.py release
+
+  post_guard:
+    name: Verify durable editorial release before post-processing
+    needs: [preflight, release_approval, release]
+    if: ${{ !cancelled() && needs.preflight.result == 'success' && needs.release_approval.result == 'success' && (needs.release.result == 'success' || inputs.operation == 'recover-post-release') }}
+    runs-on: ${{ vars.RUNNER_OS || 'ubuntu-26.04' }}
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      checks: read
+      contents: read
+      deployments: read
+      pages: read
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+          ref: ${{ needs.preflight.outputs.sha }}
+      - name: Revalidate published SHA, prior baseline and approval
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPECTED_SHA: ${{ needs.preflight.outputs.sha }}
+          RELEASE_PLAN: ${{ needs.preflight.outputs.plan }}
+        run: |
+          python3 -B .github/scripts/editorial-deploy.py post-publication
+          python3 -B .github/scripts/release-authorization.py verify --revision "$EXPECTED_SHA"
+
+  indexnow:
+    name: Notify search engines
+    needs: [preflight, post_guard]
+    if: ${{ !cancelled() && needs.preflight.result == 'success' && needs.post_guard.result == 'success' }}
+    permissions:
+      actions: read
+      contents: read
+      deployments: read
+    uses: ./.github/workflows/indexnow.yml
+    with:
+      mode: submit
+      revision: ${{ needs.preflight.outputs.sha }}
+      release_tag: ${{ needs.preflight.outputs.tag }}
+      scope: incremental
+      base_sha: ${{ needs.preflight.outputs.base_sha }}
+      base_deployment_id: ${{ needs.preflight.outputs.base_deployment_id }}
+      fallback: block
+
+  web_push:
+    name: Reconcile Web Push after editorial release
+    needs: [preflight, post_guard]
+    if: ${{ !cancelled() && needs.preflight.result == 'success' && needs.post_guard.result == 'success' }}
+    permissions:
+      actions: read
+      contents: read
+      deployments: read
+      id-token: write
+    uses: ./.github/workflows/web-push-post-release.yml
+    with:
+      revision: ${{ needs.preflight.outputs.sha }}
+      release_tag: ${{ needs.preflight.outputs.tag }}
+      mode: ${{ needs.preflight.outputs.mode }}
+      public_enabled: ${{ needs.preflight.outputs.public_enabled }}
+      real_enabled: ${{ needs.preflight.outputs.real_enabled }}
+      sender_enabled: ${{ needs.preflight.outputs.sender_enabled }}
+
+  release_result:
+    name: Verify complete editorial release
+    needs: [preflight, release_approval, build, pages_deploy, pages_smoke, tag, release, post_guard, indexnow, web_push]
+    if: ${{ always() }}
+    runs-on: ${{ vars.RUNNER_OS || 'ubuntu-26.04' }}
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    env:
+      OPERATION: ${{ inputs.operation }}
+      PREFLIGHT_RESULT: ${{ needs.preflight.result }}
+      APPROVAL_RESULT: ${{ needs.release_approval.result }}
+      BUILD_RESULT: ${{ needs.build.result }}
+      PAGES_RESULT: ${{ needs.pages_deploy.result }}
+      SMOKE_RESULT: ${{ needs.pages_smoke.result }}
+      TAG_RESULT: ${{ needs.tag.result }}
+      RELEASE_RESULT: ${{ needs.release.result }}
+      POST_GUARD_RESULT: ${{ needs.post_guard.result }}
+      INDEXNOW_RESULT: ${{ needs.indexnow.result }}
+      WEB_PUSH_RESULT: ${{ needs.web_push.result }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+      - name: Distinguish durable publication from incomplete post-processing
+        run: python3 -B .github/scripts/editorial-deploy.py result
