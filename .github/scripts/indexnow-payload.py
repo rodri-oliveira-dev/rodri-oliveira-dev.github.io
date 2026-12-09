@@ -162,10 +162,13 @@ def publication(repo, head, tag, base, previous_id, api_module):
     proof = {"head": head, "deployment": current["id"], "status": positive_id(status),
              "release": positive_id(release), "tag": release["tag_name"]}
     if base:
-        if (not SHA.fullmatch(base) or not re.fullmatch(r"[1-9][0-9]*", previous_id)
-                or len(ordered) < 2 or ordered[1]["id"] != int(previous_id)):
+        if not SHA.fullmatch(base) or not re.fullmatch(r"[1-9][0-9]*", previous_id):
             raise ValueError("Previous deployment missing or not adjacent")
-        prior = ordered[1]
+        previous_rows = [row for row in ordered[1:] if row["id"] >= int(previous_id)]
+        if (not previous_rows or previous_rows[-1]["id"] != int(previous_id)
+                or load("editorial-routing").without_unpublished(api_module.api, repo, previous_rows[:-1])):
+            raise ValueError("Previous deployment missing or not adjacent")
+        prior = previous_rows[-1]
         if (prior.get("sha") != base or prior.get("ref") != "main" or prior.get("task") != "deploy"
                 or prior.get("environment") != "github-pages"):
             raise ValueError("Previous deployment identity mismatch")

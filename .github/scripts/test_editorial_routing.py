@@ -143,6 +143,40 @@ class GuardTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "baseline unsettled"):
                 publication.published_base(REPO)
 
+    def test_newer_pre_pages_environment_failure_preserves_published_baseline(self):
+        module = publication.site_only.publication
+        failed = dict(id=11, sha=HEAD, ref="main", task="deploy", environment="github-pages",
+                      performed_via_github_app={"slug": "github-actions"})
+        previous = {"id": 10, "sha": BASE}
+        url = f"https://github.com/{REPO}/actions/runs/42/job/5"
+        status = {"state": "failure", "log_url": url}
+        run = row(run_id=42, conclusion="failure")
+        jobs = {name: {"conclusion": "skipped"} for name in routing.PUBLICATION_JOBS[EDITORIAL]}
+        pages = routing.PUBLICATION_JOBS[EDITORIAL][0]
+        jobs[pages] = {"id": 5, "status": "completed", "conclusion": "failure", "steps": [
+            {"name": "Recheck", "number": 2, "conclusion": "failure"},
+            {"name": "Run actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346", "number": 3, "conclusion": "skipped"}]}
+        # Both routing and baseline use the same exact job proof.
+        with patch.object(module, "resolve_publication", return_value=(previous, {"state": "success"}, {})), \
+                patch.object(publication, "latest_release", return_value=BASE), \
+                patch.object(routing, "jobs_for", return_value=jobs), \
+                patch.object(module, "api") as api:
+            api.side_effect = [[failed, previous], [status], run]
+            self.assertEqual(publication.published_base(REPO), BASE)
+            for statuses in ([status, {"state": "success"}], [{"state": "pending"}], [status | {"log_url": ""}]):
+                api.side_effect = [[failed, previous], statuses]
+                with self.assertRaisesRegex(RuntimeError, "baseline unsettled"):
+                    publication.published_base(REPO)
+            jobs[pages]["steps"][-1]["conclusion"] = "failure"
+            api.side_effect = [[failed, previous], [status], run]
+            with self.assertRaisesRegex(RuntimeError, "baseline unsettled"):
+                publication.published_base(REPO)
+            jobs[pages]["steps"][-1]["conclusion"] = "skipped"
+            jobs[pages]["id"] = 6
+            api.side_effect = [[failed, previous], [status], run]
+            with self.assertRaisesRegex(RuntimeError, "baseline unsettled"):
+                publication.published_base(REPO)
+
     def test_uncertain_request_detected_even_after_skipped_reconciliation(self):
         previous = row("editorial-publication.yml", run_id=499, conclusion="failure")
         skipped = row("editorial-publication.yml", run_id=500, conclusion="success")
@@ -253,18 +287,42 @@ class ReconciliationTests(unittest.TestCase):
 
     def test_failed_before_publish_requires_explicit_sha_not_importer_dispatch(self):
         self.history.return_value = [(EDITORIAL, row(conclusion="failure"), {"Restore PDFs and assemble editorial Pages artifact": "failure"})]
-        self.assertIsNone(self.assess())
-        plan = self.assess(HEAD)
-        publication.request_release(REPO, plan, False, HEAD)
+        jobs = {name: {"conclusion": "skipped"} for name in routing.PUBLICATION_JOBS[EDITORIAL]}
+        with patch.object(routing, "jobs_for", return_value=jobs):
+            self.assertIsNone(self.assess())
+            plan = self.assess(HEAD)
+            publication.request_release(REPO, plan, False, HEAD)
         self.dispatch.assert_called_once_with(REPO, SITE, HEAD, "dry-run", None)
         with self.assertRaisesRegex(RuntimeError, "exact current main SHA"):
             self.assess(NEW)
 
+    def test_unproven_pages_job_cannot_retry(self):
+        self.history.return_value = [(EDITORIAL, row(conclusion="failure"), {})]
+        jobs = {name: {"conclusion": "skipped"} for name in routing.PUBLICATION_JOBS[EDITORIAL]}
+        jobs[routing.PUBLICATION_JOBS[EDITORIAL][0]] = {"conclusion": "failure", "status": "completed", "steps": []}
+        with patch.object(routing, "jobs_for", return_value=jobs):
+            with self.assertRaisesRegex(RuntimeError, "operator reconciliation"):
+                self.assess(HEAD)
+        self.dispatch.assert_not_called()
+
+    def test_failed_before_pages_retry_with_exact_job_evidence(self):
+        self.history.return_value = [(EDITORIAL, row(conclusion="failure"), {})]
+        jobs = {name: {"conclusion": "skipped"} for name in routing.PUBLICATION_JOBS[EDITORIAL]}
+        jobs[routing.PUBLICATION_JOBS[EDITORIAL][0]] = {"conclusion": "failure", "status": "completed", "steps": [
+            {"name": "Revalidate exact editorial plan", "number": 2, "conclusion": "failure"},
+            {"name": "Run actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346", "number": 3, "conclusion": "skipped"}]}
+        with patch.object(routing, "jobs_for", return_value=jobs):
+            plan = self.assess(HEAD)
+            publication.request_release(REPO, plan, False, HEAD)
+        self.dispatch.assert_called_once_with(REPO, SITE, HEAD, "dry-run", None)
+
+
     def test_partial_publish_or_full_failure_never_redeploys(self):
         for workflow, jobs in ((EDITORIAL, {routing.PUBLICATION_JOBS[EDITORIAL][0]: "success"}), (FULL, {})):
             self.history.return_value = [(workflow, row(workflow, conclusion="failure"), jobs)]
-            with self.assertRaisesRegex(RuntimeError, "operator reconciliation"):
-                self.assess(HEAD)
+            with patch.object(routing, "jobs_for", return_value={name: {"conclusion": conclusion} for name, conclusion in jobs.items()}):
+                with self.assertRaisesRegex(RuntimeError, "operator reconciliation"):
+                    self.assess(HEAD)
         self.dispatch.assert_not_called()
 
     def test_published_failure_blocks_new_revision_and_recovers_same_sha_only(self):

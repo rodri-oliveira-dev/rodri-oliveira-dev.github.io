@@ -194,8 +194,10 @@ def published_base(repo):
     rows = site_only.publication.api(repo, "deployments?environment=github-pages&per_page=100")
     ids = [row["id"] for row in rows]
     if (not ids or any(type(i) is not int or i <= 0 for i in ids) or len(set(ids)) != len(ids)
-            or max(ids) != deployment["id"] or status.get("state") != "success"
-            or latest_release(repo) != base):
+            or deployment["id"] not in ids or status.get("state") != "success"
+            or latest_release(repo) != base
+            or routing.without_unpublished(site_only.publication.api, repo,
+                                           [row for row in rows if row["id"] > deployment["id"]])):
         raise RuntimeError("Publication baseline unsettled; reconcile Pages and release metadata manually")
     return base
 
@@ -286,10 +288,15 @@ def assess(repo, sha, retry_sha, *, wait):
         if row.get("status") != "completed":
             summary(f"Release run {row['id']} is already pending or in progress")
             return None
-        # A published-but-untagged run must never be retried as a new release.
-        if (workflow == "deploy-pages.yml" or row.get("conclusion") == "success"
-                or any(jobs.get(name) == "success" for name in routing.PUBLICATION_JOBS[workflow])):
-            raise RuntimeError(f"Prior release run {row['id']} requires operator reconciliation")
+        # Every previous attempt at this candidate must prove that Pages did
+        # not run. An absent/failed deployment alone does not prove this.
+        for previous_workflow, previous, _ in records:
+            if (previous.get("status") != "completed" or previous.get("conclusion") != "failure"
+                    or previous.get("run_attempt") != 1
+                    or previous_workflow not in routing.PROFILES[:2]
+                    or not routing.failed_before_pages(previous_workflow,
+                        routing.jobs_for(api, repo, previous, detailed=True))):
+                raise RuntimeError(f"Prior release run {previous['id']} requires operator reconciliation")
         if retry_sha != sha:
             summary(f"Release run {row['id']} failed before publication; explicit retry_sha required")
             return None

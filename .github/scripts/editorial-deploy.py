@@ -63,7 +63,12 @@ def own_pending_pages(repo, head, prior_id, publication, env):
     require(isinstance(rows, list) and rows, "Missing Pages inventory")
     ids = [row["id"] for row in rows]
     require(all(type(value) is int and value > 0 for value in ids) and len(set(ids)) == len(ids), "Ambiguous Pages inventory")
-    newer = [row for row in rows if row["id"] > prior_id]
+    require(prior_id in ids, "Previous Pages baseline missing")
+    newer = sorted((row for row in rows if row["id"] > prior_id), key=lambda row: row["id"], reverse=True)
+    # The newest may be the current in-progress Environment; older records
+    # must independently prove no Pages action ran.
+    if len(newer) > 1:
+        newer = newer[:1] + load("editorial-routing").without_unpublished(publication.api, repo, newer[1:])
     if not newer:
         return None
     require(len(newer) == 1, "More than one newer Pages deployment")
@@ -94,7 +99,13 @@ def current_pages(repo, head, proof, publication):
     require(isinstance(rows, list) and len(rows) >= 2, "Missing Pages deployment history")
     ids = [row["id"] for row in rows]
     require(all(type(i) is int and i > 0 for i in ids) and len(ids) == len(set(ids)), "Ambiguous Pages deployments")
-    current, previous = sorted(rows, key=lambda row: row["id"], reverse=True)[:2]
+    ordered = sorted(rows, key=lambda row: row["id"], reverse=True)
+    current = ordered[0]
+    previous_rows = [row for row in ordered[1:] if row["id"] >= proof["deployment_id"]]
+    require(previous_rows and previous_rows[-1]["id"] == proof["deployment_id"], "Previous Pages baseline superseded")
+    require(not load("editorial-routing").without_unpublished(publication.api, repo, previous_rows[:-1]),
+            "Previous Pages baseline superseded")
+    previous = previous_rows[-1]
     for row, sha in ((current, head), (previous, proof["published_sha"])):
         require(row.get("sha") == sha and row.get("ref") == "main" and row.get("task") == "deploy"
                 and row.get("environment") == "github-pages", "Pages identity mismatch")
@@ -145,7 +156,13 @@ def recovery(repo, head, requested, run_id, editorial, site, scope):
     current, status, released = site.publication.resolve_publication(repo, head)
     rows = sorted(api(repo, "deployments?environment=github-pages&per_page=100"), key=lambda row: row["id"], reverse=True)
     require(len(rows) >= 2 and rows[0]["id"] == current["id"], "Recovery publication superseded")
-    previous = rows[1]
+    # Stop at the first non-excludable record; IndexNow independently proves
+    # its successful status, release and ancestry before effects.
+    for previous in rows[1:]:
+        if not load("editorial-routing").unpublished_deployment(api, repo, previous):
+            break
+    else:
+        raise RuntimeError("Missing prior published baseline")
     base = editorial.require_sha(previous["sha"])
     index = load("indexnow-payload")
     durable = index.publication(repo, head, released["tag_name"], base, str(previous["id"]), site.publication)

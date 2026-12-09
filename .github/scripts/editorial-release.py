@@ -76,9 +76,14 @@ def baseline(repo, head, site, *, own_pending_id=None):
         raise ValueError("Invalid Pages deployment evidence")
     # A newer attempted deployment can supersede the selected successful one.
     deployments = publication.api(repo, "deployments?environment=github-pages&per_page=100")
-    # Only the caller-verified in-progress Pages environment deployment of this run may be excluded.
-    settled = [item for item in deployments if item["id"] != own_pending_id]
-    if not settled or max(item["id"] for item in settled) != deployment["id"]:
+    # Exclude only this exact caller-verified pending job and proven terminal
+    # pre-Pages failures. A newer ambiguous/publication record blocks.
+    ids = [item["id"] for item in deployments]
+    if (not ids or any(type(i) is not int or i <= 0 for i in ids) or len(ids) != len(set(ids))
+            or deployment["id"] not in ids or own_pending_id == deployment["id"]):
+        raise ValueError("Pages publication is superseded or not settled")
+    newer = [item for item in deployments if item["id"] > deployment["id"] and item["id"] != own_pending_id]
+    if load("editorial-routing.py").without_unpublished(publication.api, repo, newer):
         raise ValueError("Pages publication is superseded or not settled")
     tag = release["tag_name"]
     if site.release.version(tag) is None or publication.tag_sha(repo, tag) != base:

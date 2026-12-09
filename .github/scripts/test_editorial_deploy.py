@@ -107,7 +107,7 @@ class DeploymentTests(unittest.TestCase):
         api.side_effect = [rows, [status | {'state': 'success'}]]
         with self.assertRaisesRegex(RuntimeError, 'unexecuted'):
             deploy.own_pending_pages(REPO, HEAD, 10, self.site.publication, CONTEXT)
-        api.side_effect = [[deployment(12, HEAD), *rows]]
+        api.side_effect = [[deployment(12, HEAD), *rows], [{"state": "pending"}]]
         with self.assertRaisesRegex(RuntimeError, 'More than one'):
             deploy.own_pending_pages(REPO, HEAD, 10, self.site.publication, CONTEXT)
 
@@ -158,7 +158,7 @@ class DeploymentTests(unittest.TestCase):
                    status='completed', conclusion='failure', repository={'full_name': REPO}, run_attempt=1)
         names = ('Deploy editorial GitHub Pages', 'Verify editorial publication', 'Create editorial immutable tag', 'Create editorial GitHub Release')
         jobs = [dict(name=name, head_sha=HEAD, conclusion='success') for name in names]
-        api.side_effect = [run, {'total_count': 4, 'jobs': jobs}, [deployment(11, HEAD), deployment(10, BASE)]]
+        api.side_effect = [run, {'total_count': 4, 'jobs': jobs}, [deployment(11, HEAD), deployment(10, BASE)], [{"state": "inactive"}]]
         self.site.publication.resolve_publication.return_value = (deployment(11, HEAD), {'state': 'success'}, {'tag_name': '1.2.4'})
         self.editorial.require_sha.return_value = BASE
         self.editorial.ancestor.return_value = True

@@ -54,6 +54,70 @@ def jobs_for(api, repo, run, *, detailed=False):
     return {job["name"]: job if detailed else job.get("conclusion") for job in jobs}
 
 
+def failed_before_pages(workflow, jobs):
+    """Require positive evidence that the Pages action did not execute."""
+    if workflow not in PROFILES[:2]:
+        return False
+    pages, *later = PUBLICATION_JOBS[workflow]
+    if not all(jobs.get(name, {}).get("conclusion") == "skipped" for name in later):
+        return False
+    job = jobs.get(pages, {})
+    if job.get("conclusion") == "skipped":
+        return True
+    if job.get("status") != "completed" or job.get("conclusion") != "failure":
+        return False
+    steps = job.get("steps", [])
+    action = "actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346"
+    matches = [step for step in steps if step.get("name") in {action, "Run " + action}]
+    if len(matches) != 1 or matches[0].get("conclusion") != "skipped":
+        return False
+    number = matches[0].get("number")
+    if type(number) is not int:
+        return False
+    return any(type(step.get("number")) is int and step["number"] < number
+               and step.get("conclusion") == "failure" for step in steps)
+
+
+def unpublished_deployment(api, repo, deployment):
+    """Exclude only terminal GitHub Actions Environment records linked to a
+    failed exact run/job where the pinned Pages action provably never ran.
+    Missing, partial, or conflicting evidence is not an exclusion."""
+    identifier = deployment.get("id")
+    sha = deployment.get("sha", "")
+    if (type(identifier) is not int or identifier <= 0 or not SHA.fullmatch(sha)
+            or deployment.get("ref") != "main" or deployment.get("task") != "deploy"
+            or deployment.get("environment") != "github-pages"
+            or (deployment.get("performed_via_github_app") or {}).get("slug") != "github-actions"):
+        return False
+    statuses = api(repo, f"deployments/{identifier}/statuses?per_page=100")
+    if (not isinstance(statuses, list) or not 0 < len(statuses) < 100
+            or statuses[0].get("state") not in {"failure", "error"}
+            or any(s.get("state") not in {"queued", "pending", "in_progress", "failure", "error"} for s in statuses)):
+        return False
+    url = statuses[0].get("log_url", "")
+    match = re.fullmatch(r"https://github\\.com/" + re.escape(repo)
+                         + r"/actions/runs/([1-9][0-9]*)/job/([1-9][0-9]*)", url or "")
+    if not match or any(s.get("log_url") not in (None, "", url) for s in statuses):
+        return False
+    run_id, job_id = map(int, match.groups())
+    run = api(repo, f"actions/runs/{run_id}")
+    workflow = run.get("path", "").split("@", 1)[0].removeprefix(".github/workflows/")
+    if (workflow not in PROFILES[:2] or run.get("id") != run_id or run.get("head_sha") != sha
+            or run.get("head_branch") != "main" or run.get("event") != "workflow_dispatch"
+            or (run.get("repository") or {}).get("full_name") != repo
+            or run.get("status") != "completed" or run.get("conclusion") != "failure"):
+        return False
+    jobs = jobs_for(api, repo, run, detailed=True)
+    job = jobs.get(PUBLICATION_JOBS[workflow][0], {})
+    return (job.get("id") == job_id and job.get("conclusion") == "failure"
+            and failed_before_pages(workflow, jobs))
+
+
+def without_unpublished(api, repo, rows):
+    """Filter only proven pre-Pages failures from an already bounded interval."""
+    return [row for row in rows if not unpublished_deployment(api, repo, row)]
+
+
 def validation_only(workflow, jobs):
     return (workflow == "deploy-pages.yml" and jobs.get("Validate release candidate") == "skipped"
             and jobs.get("Verify complete release") == "skipped"
