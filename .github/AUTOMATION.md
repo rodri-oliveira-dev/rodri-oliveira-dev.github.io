@@ -437,3 +437,7 @@ O componente `.github/scripts/editorial-release.py` classifica editorial/site/fu
 ### Web Push: build único e no-work (#351)
 
 Em enqueue, o workflow reutilizável compila uma vez sem OIDC, verifica manifesto SHA-256 vinculado à revisão/run/attempt em cada consumidor e preserva os logins segregados e gates. Prepare reconcilia estado durável mesmo sem artigo novo; apenas ausência comprovada de elegíveis e pendências omite enqueue/complete. Dry-run não compila nem autentica Azure. Artefato inválido/expirado bloqueia; recuperar com execução integral autorizada. Veja a [spec #351](../docs/specs/issue-351-web-push-orchestration.md).
+
+### IndexNow incremental (#352)
+
+O workflow reutilizável mantém `mode=submit` e `scope=full` por padrão. O futuro Editorial Only informa base_sha/base_deployment_id do preflight e tag/SHA publicados; o seletor verifica deployments/releases, ancestralidade e diff, envia somente URLs canônicas afetadas, inclusive remoções/feed. Fallback full explícito apenas para impacto incerto com prova íntegra; ausência/ambiguidade bloqueia. No-change não chama endpoint. Aprovação central, ownership HTTPS e retries limitados preservados; falha pós-publicação é visível e não desfaz Pages. Consulte a [spec #352](../docs/specs/issue-352-indexnow-incremental.md).

@@ -98,3 +98,7 @@ A [política de elegibilidade](specs/issue-350-editorial-release-eligibility.md)
 ### Web Push proporcional (#351)
 
 [Contrato SDD](specs/issue-351-web-push-orchestration.md): build imutável por execução, sem rebuild nos três consumidores; no-work somente depois da reconciliação Cosmos. Preservar dry-run, aprovação, flags, consentimento, identidades e recuperação sem redeploy. Nenhuma autorização implícita de envio.
+
+### IndexNow incremental (#352)
+
+[Contrato SDD](specs/issue-352-indexnow-incremental.md): Full permanece default, incremental exige base de publicação capturada antes do deploy, prova Pages/release/approval por SHA, diff acumulado, ownership HTTPS e retries limitados. Resultado de notificação é independente da evidência durável de publicação; falha não é suprimida. Integração Editorial Only nas #353/#354.
