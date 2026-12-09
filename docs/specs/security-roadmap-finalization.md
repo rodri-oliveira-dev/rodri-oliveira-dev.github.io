@@ -1,5 +1,7 @@
 # SDD — consolidação técnica de segurança (#269, #311)
 
+**Disposição vigente (09/12/2026; evidências e decisão do mantenedor de 08/12, #311):** o [runbook consolidado](../security/cloudflare-final-runbook.md) prevalece sobre propostas e resultados históricos abaixo. Cinco classes CSP foram observadas em enforcement; HSTS 86400 sem preload ou subdomínios; 14 caminhos CORS revisados, sem comprovação do filtro administrativo completo. PWA, WebMCP e Web Push receberam aceite do proprietário em 08/12; não equivale a novo envio real, nem dispensa regressão após mudanças. O DAST frontend passou (37 GET, 0 High/Medium/Low, 15 Info; [run 48139307118, tentativa 2](https://github.com/rodri-oliveira-dev/rodri-oliveira-dev.github.io/actions/runs/48139307118/attempts/2)). #269 encerrada por decisão explícita: DAST integral dispensado, Low/Info backend dispensados, 10106 aceito administrativamente apenas no Docker isolado, sem allowlist ou mudança de severidade. Permanecem confirmação administrativa, progressão HSTS, decisão residual CBC/SHA-1 e evidências funcionais ainda não abrangidas pelo aceite. Preservar TLS 1.2/1.3, Referrer-Policy atual e plano Free; não presumir aceite formal dos riscos TLS.
+
 Data de revisão: 2026-12-06 UTC. Base: `origin/main` em `007eeebd` (PRs #310, #312, #326 e #327 integrados). Esta especificação rege apenas a preparação versionada; não autoriza Cloudflare, Azure, DNS, Terraform Apply, deploy, active scan público ou aceitação de alertas. As ADRs 0024, 0028, 0031, 0032 e 0033 permanecem `Proposed`.
 
 ## Problema e evidência

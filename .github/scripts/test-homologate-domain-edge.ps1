@@ -17,7 +17,8 @@ if ($policy.hsts.expression -ne '(http.host eq "rodrioliveira.com" and ssl)') {
     throw 'HSTS edge rule must be limited to the canonical HTTPS host.'
 }
 $expectedCors = @('/publicacoes/', '/publicacoes/index.html', '/en/publications/', '/en/publications/index.html',
-    '/es/publicaciones/', '/es/publicaciones/index.html', '/site.webmanifest', '/sw.js')
+    '/es/publicaciones/', '/es/publicaciones/index.html', '/site.webmanifest', '/sw.js',
+    '/case-studies/engenharia-dotnet/', '/case-studies/portfolio/', '/en/case-studies/engenharia-dotnet/', '/en/case-studies/portfolio/', '/es/case-studies/engenharia-dotnet/', '/es/case-studies/portfolio/')
 if (@($policy.corsHtmlRule.paths).Count -ne $expectedCors.Count) { throw 'CORS route count changed.' }
 foreach ($route in $expectedCors) {
     if (@($policy.corsHtmlRule.paths) -cnotcontains $route) { throw 'CORS exact route missing.' }

@@ -60,8 +60,9 @@ class BuildTests(unittest.TestCase):
             build.verify(self.root, ENV, sha)
 
     def test_missing_dll_symlink_and_wrong_sdk_rejected(self):
-        with self.assertRaises(ValueError):
-            build.seal(self.root, ENV, "9.0.100")
+        for sdk in ("9.0.100", "11.0.100", "10.1.100", "10.0.x", ""):
+            with self.subTest(sdk=sdk), self.assertRaises(ValueError):
+                build.seal(self.root, ENV, sdk)
         path = self.payload / "Notifications.Orchestration.dll"
         path.unlink()
         with self.assertRaises(ValueError):

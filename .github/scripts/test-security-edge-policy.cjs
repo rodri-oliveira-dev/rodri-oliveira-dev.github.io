@@ -43,11 +43,11 @@ function validate(policy) {
   assert.equal(policy.targetHost, "rodrioliveira.com");
   assert.equal(policy.enabled, false);
   assert.deepEqual(policy.observedHttp, {
-    dateUtc: "2026-12-06", dashboardVerified: false,
-    azureClassExtraConnectSource: "'self'",
-    listedHtmlAcao: "present-in-three-publication-routes",
-    indexHtmlAcao: "historically-present-in-27-variants",
-    cspEnforcement: "absent-in-sampled-routes"
+    dateUtc: "2026-12-08", dashboardVerified: false,
+    azureClassExtraConnectSource: "absent-in-sampled-routes",
+    listedHtmlAcao: "absent-in-14-reviewed-route-samples",
+    indexHtmlAcao: "publication-variants-absent-in-samples; remaining-variants-unverified",
+    cspEnforcement: "present-in-samples-of-five-classes"
   });
   assert.equal(policy.baselineRule.expression, 'http.host eq "rodrioliveira.com"');
   assert.equal(policy.baselineRule.order, 1);
@@ -57,13 +57,13 @@ function validate(policy) {
     "X-Content-Type-Options": "nosniff",
     "X-Frame-Options": "DENY"
   });
-  assert.equal(policy.corsHtmlAction, "proposed-remove-on-zap-10098-paths-after-consumer-validation");
+  assert.equal(policy.corsHtmlAction, "reviewed-removal-scope-not-full-dashboard-filter");
   assert.deepEqual(policy.corsHtmlRule, {
     order: 7,
     operation: "Remove",
     header: "Access-Control-Allow-Origin",
-    match: "targetHost-and-exact-zap-10098-paths-plus-publication-index-variants",
-    paths: ["/publicacoes/", "/publicacoes/index.html", "/en/publications/", "/en/publications/index.html", "/es/publicaciones/", "/es/publicaciones/index.html", "/site.webmanifest", "/sw.js"],
+    match: "targetHost-and-exact-reviewed-paths",
+    paths: ["/publicacoes/", "/publicacoes/index.html", "/en/publications/", "/en/publications/index.html", "/es/publicaciones/", "/es/publicaciones/index.html", "/site.webmanifest", "/sw.js", "/case-studies/engenharia-dotnet/", "/case-studies/portfolio/", "/en/case-studies/engenharia-dotnet/", "/en/case-studies/portfolio/", "/es/case-studies/engenharia-dotnet/", "/es/case-studies/portfolio/"],
     enabled: false
   });
   assert.equal(policy.cacheMode, "standard-respect-existing");
@@ -75,7 +75,7 @@ function validate(policy) {
   assert.deepEqual(policy.referrerPolicyProposal, { value: "same-origin", approved: false });
   assert.deepEqual(policy.hsts, {
     order: 9, expression: '(http.host eq "rodrioliveira.com" and ssl)', operation: "Set static",
-    header: "Strict-Transport-Security", observed: "max-age=300", reportedActive: true,
+    header: "Strict-Transport-Security", observed: "max-age=86400", reportedActive: true,
     nativeEnabled: false, includeSubDomains: false,
     preload: false, promotionSeconds: [300, 3600, 86400, 604800, 2592000, 31536000],
     promotionApproved: false
@@ -147,7 +147,7 @@ test("candidate CORS removal is limited to reviewed HTML routes", () => {
   for (const route of ["/", "/curriculo/", "/en/", "/offline.html", "/.well-known/ard.json", "/assets/js/webmcp.js", "/sitemap.xml", "/newsletter/feed.xml", "/curriculo/rodrigo-de-oliveira.pdf"]) {
     assert.equal(wouldRemoveAcao(route, true), false, `preserve machine-readable CORS pending consumer review: ${route}`);
   }
-  assert.equal(corsRoutes.size, 8);
+  assert.equal(corsRoutes.size, 14);
   assert.equal(expression(POLICY.targetHost, [...corsRoutes]).includes("/sw.js"), true);
 });
 
@@ -166,7 +166,7 @@ test("five exact Cloudflare expressions and report/enforcement values derive fro
     "local image probe is governed by img-src; keep connect-src narrow until a fetch violation is reproduced");
   assert.equal(POLICY.htmlClasses.institutional.reportOnlyCsp.includes("connect-src 'none'"), true);
   const corsPaths = POLICY.corsHtmlRule.paths;
-  assert.equal(corsPaths.length, 8);
+  assert.equal(corsPaths.length, 14);
   assert.equal(corsPaths.filter((route) => route.endsWith("/index.html")).length, 3);
   assert.ok(expression(POLICY.targetHost, corsPaths).includes("/publicacoes/index.html"));
 });
