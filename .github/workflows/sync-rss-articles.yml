@@ -133,6 +133,21 @@ jobs:
               git push --set-upstream origin "HEAD:refs/heads/${AUTOMATION_BRANCH}"
             fi
             printf '## RSS synchronization\n\nBatch: %s. Separate cumulative catalogs; shared render, SEO and PWA validation.\n\nRun: https://github.com/%s/actions/runs/%s\n' "$BATCH_STATUS" "$GH_REPO" "$GITHUB_RUN_ID" > /tmp/rss-pr.md
+            {
+              printf '\n### Changed paths and language scope\n\n'
+              printf 'Root pages: PT-BR; en/: EN; es/: ES. Shared sitemap and worker may change.\n\n'
+              printf '\x60\x60\x60text\n'
+              git diff --name-only --no-renames HEAD^ HEAD
+              printf '\x60\x60\x60\n\n### Sitemap / lastmod\n\n'
+              if git diff --quiet HEAD^ HEAD -- sitemap.xml; then
+                printf 'No sitemap changes.\n'
+              else
+                printf '\x60\x60\x60diff\n'
+                git diff --no-ext-diff --no-color --unified=0 HEAD^ HEAD -- sitemap.xml
+                printf '\x60\x60\x60\n'
+              fi
+              printf '\n### Validation\n\nCompleted before PR: cumulative rebase, rendering, SEO, PWA verification and diff check. Required PR checks and release authorization remain pending.\n'
+            } >> /tmp/rss-pr.md
             pr_url="$(gh pr create --repo "$GH_REPO" --base main --head "$AUTOMATION_BRANCH" --title "content: sync DEV Community and Hashnode articles" --body-file /tmp/rss-pr.md)"
             pr_number="$(gh pr view "$pr_url" --repo "$GH_REPO" --json number --jq '.number')"
           fi

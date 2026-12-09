@@ -112,6 +112,28 @@ class BatchTests(unittest.TestCase):
                     with self.assertRaises(SystemExit):
                         rss.fetch_source(source, module)
 
+    def test_collect_records_partial_transport_failure_and_manifest(self):
+        for failed in rss.SOURCES:
+            with self.subTest(failed=failed), tempfile.TemporaryDirectory() as tmp:
+                batch = Path(tmp) / "batch.json"
+                output = Path(tmp) / "outputs"
+                adapters = {source: Mock(normalize_url=lambda url: url) for source in rss.SOURCES}
+                def fetch(source, module):
+                    if source == failed:
+                        raise http.client.IncompleteRead(b"partial", 100)
+                    return [article("new")]
+                with patch.object(rss, "modules", return_value=adapters), patch.object(
+                        rss, "git", return_value="a" * 40), patch.object(rss, "at_revision", return_value=[article("old")]), patch.object(
+                        rss, "fetch_source", side_effect=fetch), patch.dict(rss.os.environ, {
+                            "GITHUB_OUTPUT": str(output), "GITHUB_STEP_SUMMARY": ""}):
+                    rss.collect(batch)
+                manifest = json.loads(batch.read_text())
+                self.assertEqual(manifest["base"], "a" * 40)
+                self.assertEqual(manifest["sources"][failed], {"status": "failed", "articles": []})
+                healthy = next(source for source in rss.SOURCES if source != failed)
+                self.assertEqual(manifest["sources"][healthy]["articles"], [article("new")])
+                self.assertEqual(output.read_text(), "status=degraded\nchanged=true\n")
+
     def test_batch_rebase_selects_only_healthy_changed_sources(self):
         for changed in ((), ("devto",), ("hashnode",), ("devto", "hashnode")):
             for partial in (False, True):
