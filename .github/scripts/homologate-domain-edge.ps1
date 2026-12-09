@@ -122,15 +122,16 @@ function Check-Route([string]$route, [string]$className, [string]$method) {
     if ($className) {
         $candidate = $policy.htmlClasses.$className.reportOnlyCsp -replace '; upgrade-insecure-requests(?=;|$)', ''
         $csp = Compare-Csp $response $candidate
-        Add-Control $(if ($csp -eq 'match') {'PASS'} elseif ($csp -eq 'absent') {'PENDENTE'} else {'FAIL'}) "CSP Report-Only $className" "$method $route" $csp
         $enforced = Header-Value $response 'content-security-policy'
-        $enforcementState = if (-not $enforced) {'PENDENTE'} elseif ($enforced -eq '[multiple]') {'FAIL'} elseif ((Normalize-Csp $enforced) -ceq (Normalize-Csp $policy.htmlClasses.$className.reportOnlyCsp)) {'PASS'} else {'FAIL'}
-        Add-Control $enforcementState "CSP enforcement $className" "$method $route" $(if ($enforced) {'observed value compared to policy; browser validation still required'} else {'absent; human promotion required'})
+        $enforcementState = if (-not $enforced) {'FAIL'} elseif ($enforced -eq '[multiple]') {'FAIL'} elseif ((Normalize-Csp $enforced) -ceq (Normalize-Csp $policy.htmlClasses.$className.reportOnlyCsp)) {'PASS'} else {'FAIL'}
+        $reportOnlyState = if ($csp -eq 'absent' -and $enforcementState -eq 'PASS') {'PASS'} elseif ($csp -eq 'absent' -or $csp -eq 'match') {'PENDENTE'} else {'FAIL'}
+        Add-Control $reportOnlyState "CSP Report-Only $className" "$method $route" $csp
+        Add-Control $enforcementState "CSP enforcement $className" "$method $route" $(if ($enforced) {'observed value compared to policy; browser validation still required'} else {'absent; expected enforcement missing'})
     }
     $acao = Header-Value $response 'access-control-allow-origin'
     if (@($policy.corsHtmlRule.paths) -ccontains $route) {
-        $corsState = if ($acao) {'PENDENTE'} else {'PASS'}
-        Add-Control $corsState 'CORS 10098 candidate' "$method $route" $(if ($acao) {'ACAO present; selective edge removal pending'} else {'ACAO absent'})
+        $corsState = if ($acao) {'FAIL'} else {'PASS'}
+        Add-Control $corsState 'CORS reviewed scope' "$method $route" $(if ($acao) {'ACAO present on reviewed route; reconcile with dashboard'} else {'ACAO absent'})
     }
     $mime = Header-Value $response 'content-type'
     $expectedMime = Expected-Mime $route
@@ -164,7 +165,7 @@ try {
                 }
             }
         }
-        $resources = @('/sw.js', '/site.webmanifest', '/sitemap.xml', '/robots.txt',
+        $resources = @('/sw.js', '/site.webmanifest', '/sitemap.xml', '/robots.txt', '/llms.txt',
             '/.well-known/ard.json', '/.well-known/ai-catalog.json', '/newsletter/feed.xml',
             '/.well-known/agent-skills/discover-portfolio/SKILL.md',
             '/assets/js/webmcp.js', '/assets/js/webmcp-tools.mjs', '/assets/brand/android-icon-192x192.png',
@@ -190,7 +191,7 @@ try {
             Add-Control 'PENDENTE' 'Manual rule candidates' '-' 'Exact expressions, operations and values saved in companion .rules.txt; dashboard state still unverified'
         } else { Add-Control 'FAIL' 'Manual rule candidates' '-' 'Policy generator failed' }
     } else { Add-Control 'PENDENTE' 'Manual rule candidates' '-' 'Node unavailable; run print-security-edge-rules.cjs separately' }
-    Add-Control 'PENDENTE' 'Manual gates' '-' 'Cloudflare dashboard state/quota; browser CSP/Trusted Types/PWA/Push/WebMCP; CORS consumers; real devices; strict DAST after merge.'
+    Add-Control 'PENDENTE' 'Manual gates' '-' 'Cloudflare dashboard state/quota; browser CSP/Trusted Types/PWA/Push/WebMCP; CORS consumers and complete saved filter; real devices; HSTS progression; residual TLS decision. DAST disposition: see issue #311 and findings.'
 } finally {
     $rows | Set-Content -LiteralPath $ReportPath -Encoding UTF8
     Write-Output "Sanitized report: $(Split-Path -Leaf $ReportPath) (in the configured report directory)"
