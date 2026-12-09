@@ -177,26 +177,63 @@ class GuardTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "baseline unsettled"):
                 publication.published_base(REPO)
 
+    def dispatch_state(self, jobs, *, records=(), attempt=1):
+        previous = row("editorial-publication.yml", run_id=499, conclusion="failure") | {"run_attempt": attempt}
+        with patch.dict(os.environ, ENV, clear=True), patch.object(
+                publication, "api", return_value=payload([previous])), patch.object(
+                routing, "jobs_for", return_value={"Request release profile": jobs}):
+            return publication.prior_dispatch_state(REPO, HEAD, records)
+
+    def test_failed_before_dispatch_requires_explicit_retry(self):
+        for outcome in ("failure", "cancelled", "timed_out"):
+            job = {"conclusion": outcome, "steps": [
+                {"name": "Recheck classification and dispatch once", "conclusion": "skipped"},
+                {"name": "Record accepted release request", "conclusion": "skipped"}]}
+            self.assertEqual(self.dispatch_state(job), "retry")
+            self.assertEqual(self.dispatch_state(job, attempt=2), "uncertain")
+            job["steps"][0]["conclusion"] = "failure"
+            self.assertEqual(self.dispatch_state(job), "uncertain")
+        self.assertEqual(self.dispatch_state({"conclusion": "failure", "steps": []}), "uncertain")
+
     def test_uncertain_request_detected_even_after_skipped_reconciliation(self):
         previous = row("editorial-publication.yml", run_id=499, conclusion="failure")
         skipped = row("editorial-publication.yml", run_id=500, conclusion="success")
         relay = row("editorial-publication.yml", run_id=501) | {"event": "pull_request"}
-        with patch.dict(os.environ, ENV | {"GITHUB_RUN_ID": "502"}, clear=True), patch.object(publication, "api", return_value=payload([relay, skipped, previous])), patch.object(routing, "jobs_for", side_effect=[{"Request release profile": {"conclusion": "skipped"}}, {"Request release profile": {"conclusion": "failure"}}]) as jobs:
-            self.assertTrue(publication.prior_dispatch_uncertain(REPO, HEAD))
+        with patch.dict(os.environ, ENV | {"GITHUB_RUN_ID": "502"}, clear=True), patch.object(
+                publication, "api", return_value=payload([relay, skipped, previous])), patch.object(
+                routing, "jobs_for", side_effect=[{"Request release profile": {"conclusion": "skipped"}},
+                    {"Request release profile": {"conclusion": "failure"}}]) as jobs:
+            self.assertEqual(publication.prior_dispatch_state(REPO, HEAD, []), "uncertain")
             self.assertEqual(jobs.call_count, 2)
-        with patch.dict(os.environ, ENV | {"GITHUB_RUN_ID": "502"}, clear=True), patch.object(publication, "api", return_value=payload([skipped, previous])), patch.object(routing, "jobs_for", return_value={"Request release profile": {"conclusion": "success", "steps": [{"name": "Record accepted release request", "conclusion": "skipped"}]}}):
-            self.assertFalse(publication.prior_dispatch_uncertain(REPO, HEAD))
+        noop = {"conclusion": "success", "steps": [
+            {"name": "Recheck classification and dispatch once", "conclusion": "success"},
+            {"name": "Record accepted release request", "conclusion": "skipped"}]}
+        self.assertEqual(self.dispatch_state(noop), "clear")
 
-    def test_accepted_or_unproven_receipt_blocks_duplicate_before_visibility(self):
-        previous = row("editorial-publication.yml", run_id=499)
-        for steps in ([], [{"name": "Record accepted release request", "conclusion": "success"}]):
-            with patch.dict(os.environ, ENV, clear=True), patch.object(publication, "api", return_value=payload([previous])), patch.object(routing, "jobs_for", return_value={"Request release profile": {"conclusion": "success", "steps": steps}}):
-                self.assertTrue(publication.prior_dispatch_uncertain(REPO, HEAD))
+    def test_accepted_receipt_requires_exact_release_run_not_older_failure(self):
+        job = {"id": 42, "conclusion": "success", "steps": [
+            {"name": "Recheck classification and dispatch once", "conclusion": "success"},
+            {"name": "Record accepted release request", "conclusion": "success"}]}
+        records = [(EDITORIAL, row(run_id=10, conclusion="failure"), {})]
+        line = f"2026-12-01T12:00:00.0000000Z Requested {EDITORIAL} run 10 for {HEAD}; release-dev approval remains mandatory"
+        with patch.object(publication.release, "api", return_value=line) as logs:
+            self.assertEqual(self.dispatch_state(job, records=records), "retry")
+            logs.assert_called_once_with(REPO, "actions/jobs/42/logs")
+            self.assertEqual(self.dispatch_state(job), "uncertain")
+            for invalid in (line.replace("run 10", "run 11"), line.replace(EDITORIAL, SITE),
+                            line.replace(HEAD, NEW), line + "\n" + line, ""):
+                logs.return_value = invalid
+                self.assertEqual(self.dispatch_state(job, records=records), "uncertain")
+            logs.side_effect = subprocess.CalledProcessError(1, "gh")
+            self.assertEqual(self.dispatch_state(job, records=records), "uncertain")
+        job["steps"][0]["conclusion"] = "failure"
+        self.assertEqual(self.dispatch_state(job, records=records), "uncertain")
+        self.assertEqual(self.dispatch_state({"conclusion": "success", "steps": []}), "uncertain")
 
     def test_ambiguous_inventory_cannot_be_used_for_retry(self):
         with patch.dict(os.environ, ENV, clear=True), patch.object(publication, "api", return_value={"total_count": 2, "workflow_runs": []}):
             with self.assertRaisesRegex(RuntimeError, "Incomplete reconciliation history"):
-                publication.prior_dispatch_uncertain(REPO, HEAD)
+                publication.prior_dispatch_state(REPO, HEAD, [])
 
 
 class ReconciliationTests(unittest.TestCase):
@@ -215,7 +252,7 @@ class ReconciliationTests(unittest.TestCase):
         self.diff = stack.enter_context(patch.object(publication, "changed_paths", return_value=self.paths))
         self.classify = stack.enter_context(patch.object(publication.eligibility, "classify", return_value=self.proof))
         self.pr = stack.enter_context(patch.object(publication, "merged_editorial_pr", return_value=31))
-        self.uncertain = stack.enter_context(patch.object(publication, "prior_dispatch_uncertain", return_value=False))
+        self.uncertain = stack.enter_context(patch.object(publication, "prior_dispatch_state", return_value="clear"))
         self.wait = stack.enter_context(patch.object(publication, "await_validations"))
         self.gates = stack.enter_context(patch.object(publication.deploy, "check_gates"))
         self.recover = stack.enter_context(patch.object(publication.deploy, "recovery"))
@@ -338,9 +375,25 @@ class ReconciliationTests(unittest.TestCase):
         self.dispatch.assert_called_once_with(REPO, EDITORIAL, HEAD, "enqueue", 10)
 
     def test_ambiguous_prior_dispatch_requires_evidence_even_with_retry(self):
-        self.uncertain.return_value = True
+        self.uncertain.return_value = "uncertain"
         self.assertIsNone(self.assess())
         self.assertIsNone(self.assess(HEAD))
+        self.dispatch.assert_not_called()
+
+    def test_pre_dispatch_failure_without_release_allows_only_exact_retry(self):
+        self.uncertain.return_value = "retry"
+        self.assertIsNone(self.assess())
+        plan = self.assess(HEAD)
+        publication.request_release(REPO, plan, True, HEAD)
+        self.dispatch.assert_called_once_with(REPO, EDITORIAL, HEAD, "dry-run", None)
+
+    def test_older_pre_pages_failure_does_not_clear_later_uncertain_request(self):
+        self.history.return_value = [(EDITORIAL, row(conclusion="failure"), {})]
+        self.uncertain.return_value = "uncertain"
+        jobs = {name: {"conclusion": "skipped"} for name in routing.PUBLICATION_JOBS[EDITORIAL]}
+        with patch.object(routing, "jobs_for", return_value=jobs):
+            self.assertIsNone(self.assess(HEAD))
+        self.uncertain.assert_called_once_with(REPO, HEAD, self.history.return_value)
         self.dispatch.assert_not_called()
 
     def test_existing_tag_cannot_be_redeployed_automatically(self):

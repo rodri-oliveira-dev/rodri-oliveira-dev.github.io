@@ -202,9 +202,30 @@ def published_base(repo):
     return base
 
 
-def prior_dispatch_uncertain(repo, sha):
-    # A failed/cancelled request job may have lost the dispatch response.
+def accepted_request(repo, sha, job):
+    """Read the exact receipt emitted by request_release; never infer it from SHA alone."""
+    job_id = job.get("id")
+    if type(job_id) is not int or job_id <= 0:
+        return None
+    try:
+        logs = release.api(repo, f"actions/jobs/{job_id}/logs")
+    except (subprocess.CalledProcessError, subprocess.TimeoutExpired):
+        return None
+    pattern = re.compile(r"(?:\d{4}-\d{2}-\d{2}T[0-9:.]+Z )?"
+                         r"Requested (deploy-editorial\.yml|deploy-site\.yml) run ([1-9][0-9]*) for "
+                         + re.escape(sha) + r"; release-dev approval remains mandatory")
+    matches = [match for line in logs.splitlines() if (match := pattern.fullmatch(line))]
+    if len(matches) != 1:
+        return None
+    return matches[0][1], int(matches[0][2])
+
+
+def prior_dispatch_state(repo, sha, records):
     # Query the same SHA for protected-main reconciliations; PR-close only relays.
+    # An accepted request must identify its own release run, never an older one.
+    known = {(workflow, run["id"]) for workflow, run, _ in records}
+    claimed = set()
+    retry_required = False
     endpoint = f"actions/workflows/editorial-publication.yml/runs?head_sha={sha}&per_page=100"
     rows = []
     for page in range(1, 11):
@@ -225,18 +246,33 @@ def prior_dispatch_uncertain(repo, sha):
         if row.get("status") != "completed":
             continue  # queued reconciliations cannot run until this one releases its lock
         jobs = routing.jobs_for(api, repo, row, detailed=True)
+        # A rerun can conceal the original attempt's POST, even if its latest
+        # request step was skipped. Never treat its latest attempt as absence.
+        if row.get("run_attempt") != 1:
+            return "uncertain"
         job = jobs.get("Request release profile", {})
         outcome = job.get("conclusion")
-        if outcome == "success":
-            markers = [step.get("conclusion") for step in job.get("steps", [])
-                       if step.get("name") == "Record accepted release request"]
-            # An accepted dispatch or missing receipt is not proof of absence.
-            # A confirmed no-op does not erase a previous ambiguous request.
-            if markers != ["skipped"]:
-                return True
-        elif outcome in {"failure", "cancelled", "timed_out", "startup_failure", "action_required"}:
-            return True
-    return False
+        steps = job.get("steps", [])
+        dispatch = [step.get("conclusion") for step in steps
+                    if step.get("name") == "Recheck classification and dispatch once"]
+        markers = [step.get("conclusion") for step in steps
+                   if step.get("name") == "Record accepted release request"]
+        if outcome == "skipped" and dispatch in ([], ["skipped"]) and markers in ([], ["skipped"]):
+            continue
+        if (outcome in {"failure", "cancelled", "timed_out", "startup_failure", "action_required"}
+                and dispatch == ["skipped"] and markers in ([], ["skipped"])):
+            retry_required = True
+            continue
+        if outcome == "success" and dispatch == ["success"] and markers == ["skipped"]:
+            continue  # confirmed no-op; cannot erase an older ambiguous request
+        if dispatch == ["success"] and markers == ["success"]:
+            receipt = accepted_request(repo, sha, job)
+            if receipt in known and receipt not in claimed:
+                claimed.add(receipt)
+                retry_required = True
+                continue
+        return "uncertain"
+    return "retry" if retry_required else "clear"
 
 
 def assess(repo, sha, retry_sha, *, wait):
@@ -300,8 +336,12 @@ def assess(repo, sha, retry_sha, *, wait):
         if retry_sha != sha:
             summary(f"Release run {row['id']} failed before publication; explicit retry_sha required")
             return None
-    if prior_dispatch_uncertain(repo, sha) and (retry_sha != sha or not records):
-        summary("A previous request outcome is uncertain; operator must establish pre-publication evidence")
+    dispatch_state = prior_dispatch_state(repo, sha, records)
+    if dispatch_state == "uncertain":
+        summary("A previous request outcome is uncertain; operator must reconcile the exact request")
+        return None
+    if dispatch_state == "retry" and retry_sha != sha:
+        summary("Previous request failed before dispatch or has a matched receipt; explicit retry_sha required")
         return None
     if wait:
         await_validations(repo, sha, base)
