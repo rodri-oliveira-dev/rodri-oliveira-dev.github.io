@@ -96,6 +96,7 @@ jobs:
       - name: Test manual release planning
         run: |
           python3 -m unittest discover -s .github/scripts -p 'test_site_release.py'
+          python3 -m unittest discover -s .github/scripts -p 'test_resume_pdf_cache.py'
           python3 -m unittest discover -s .github/scripts -p 'test_tag_retention.py'
           python3 -m unittest discover -s .github/scripts -p 'test_release_policy.py'
           python3 -m unittest discover -s .github/scripts -p 'test_site_only_smoke.py'
@@ -128,7 +129,21 @@ jobs:
         run: python3 -m unittest discover -s .github/scripts -p 'test_wait_newsletter_checks.py'
 
       - name: Test editorial publication contracts
-        run: python3 -m unittest discover -s .github/scripts -p 'test_editorial_publication.py'
+        run: |
+          python3 -m unittest discover -s .github/scripts -p 'test_editorial_publication.py'
+          python3 -m unittest discover -s .github/scripts -p 'test_editorial_routing.py'
+          python3 -m unittest discover -s .github/scripts -p 'test_editorial_integration.py'
+          python3 -m unittest discover -s .github/scripts -p 'test_lighthouse_baseline.py'
+          python3 -m unittest discover -s .github/scripts -p 'test_editorial_validation.py'
+          python3 -m unittest discover -s .github/scripts -p 'test_editorial_release.py'
+          python3 -m unittest discover -s .github/scripts -p 'test_editorial_deploy.py'
+          python3 -m unittest discover -s .github/scripts -p 'test_editorial_deploy_workflow.py'
+          python3 -m unittest discover -s .github/scripts -p 'test_release_authorization.py'
+          python3 -m unittest discover -s .github/scripts -p 'test_web_push_build.py'
+          python3 -m unittest discover -s .github/scripts -p 'test_indexnow*.py'
+
+      - name: Validate committed editorial artifacts
+        run: python3 -B .github/scripts/editorial-validation.py validate
 
       - name: Set up Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0

@@ -226,19 +226,23 @@ class SiteOnlyReleaseTests(unittest.TestCase):
         site = (WORKFLOWS / "deploy-site.yml").read_text(encoding="utf-8")
         common_actions = (
             "actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09",
-            "actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1",
             "actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d",
             "actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9",
             "actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346",
         )
         build_contract = (
-            "node-version: 24",
-            "playwright@1.65.0",
-            "node .github/scripts/generate-resume-pdf.mjs",
-            "python3 .github/scripts/test_resume_pdf_order.py",
+            "uses: ./.github/actions/resume-pdfs",
             'python3 .github/scripts/assemble-site.py . "$RUNNER_TEMP/pages-site"',
             "include-hidden-files: true",
         )
+        action = (WORKFLOWS.parent / "actions/resume-pdfs/action.yml").read_text(encoding="utf-8")
+        for marker in ("actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1",
+                       "node-version: 24", "playwright@1.65.0",
+                       "node .github/scripts/generate-resume-pdf.mjs",
+                       "python3 .github/scripts/test_resume_pdf_order.py"):
+            self.assertIn(marker, action)
+        for path in (".github/actions/resume-pdfs/action.yml", ".github/scripts/resume-pdf-cache.py"):
+            self.assertFalse(site_only.allowed_path(path), path)
         for marker in common_actions + build_contract:
             self.assertIn(marker, full)
             self.assertIn(marker, site)

@@ -13,6 +13,11 @@ on:
       - main
   workflow_dispatch:
     inputs:
+      editorial_sha:
+        description: Exact main SHA for explicit proportional editorial CI; empty means full
+        type: string
+        required: false
+        default: ""
       operation:
         description: Operation to run on main
         required: true
@@ -45,23 +50,50 @@ jobs:
     name: Terraform fmt and validate
     runs-on: ${{ vars.RUNNER_OS || 'ubuntu-26.04' }}
     timeout-minutes: 15
+    permissions:
+      actions: read
+      contents: read
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           persist-credentials: false
+          fetch-depth: 0
+
+      - name: Prove proportional editorial scope
+        id: scope
+        if: >-
+          (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+          (github.event_name == 'workflow_dispatch' && inputs.editorial_sha != '' && inputs.operation == 'validate')
+        env:
+          EDITORIAL_SHA: ${{ inputs.editorial_sha }}
+          GH_TOKEN: ${{ github.token }}
+          EXPECTED_RUNNER: ${{ vars.RUNNER_OS || 'ubuntu-26.04' }}
+        run: python3 -B .github/scripts/editorial-validation.py terraform
+
+      - name: Upload proportional gate evidence
+        if: steps.scope.outcome == 'success'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: editorial-terraform-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/editorial-scope.json
+          retention-days: 7
+          if-no-files-found: error
 
       - name: Set up Terraform
+        if: steps.scope.outputs.mode != 'reuse'
         uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
         with:
           terraform_version: ${{ env.TERRAFORM_VERSION }}
           terraform_wrapper: false
 
       - name: Check formatting
+        if: steps.scope.outputs.mode != 'reuse'
         run: terraform fmt -check -recursive infra/terraform
 
       - name: Verify signed cross-platform provider lockfiles
+        if: steps.scope.outputs.mode != 'reuse'
         shell: bash
         run: |
           set -euo pipefail
@@ -82,6 +114,7 @@ jobs:
             infra/terraform/notification-iam/.terraform.lock.hcl
 
       - name: Initialize and validate without remote backend
+        if: steps.scope.outputs.mode != 'reuse'
         shell: bash
         run: |
           set -euo pipefail
@@ -96,15 +129,18 @@ jobs:
           done
 
       - name: Test sanitized Terraform plan diagnostics
+        if: steps.scope.outputs.mode != 'reuse'
         run: python3 .github/scripts/test_terraform_plan_diagnostics.py
 
       - name: Test release fingerprint and sanitized comparison
+        if: steps.scope.outputs.mode != 'reuse'
         run: |
           python3 .github/scripts/test_terraform_release_plan.py
           python3 .github/scripts/test_terraform_fingerprint_diagnostics.py
           python3 .github/scripts/test_terraform_foundation_diagnostics.py
 
       - name: Run credential-free Terraform unit tests
+        if: steps.scope.outputs.mode != 'reuse'
         run: |
           terraform -chdir=infra/terraform test -test-directory=tests -no-color
           terraform -chdir=infra/terraform/diagnostics test -test-directory=tests -no-color
@@ -113,6 +149,10 @@ jobs:
           python3 .github/scripts/test_diagnostics_rbac.py
           python3 .github/scripts/test_verify_state_isolation.py
           python3 .github/scripts/test_validate_state_isolation_configuration.py
+
+      - name: Reuse verified unchanged Terraform inputs
+        if: steps.scope.outputs.mode == 'reuse'
+        run: echo "Terraform integral gate evidence verified; no Terraform tests rerun for this editorial push." >> "$GITHUB_STEP_SUMMARY"
 
   reject_untrusted_dispatch:
     name: Reject untrusted Terraform dispatch

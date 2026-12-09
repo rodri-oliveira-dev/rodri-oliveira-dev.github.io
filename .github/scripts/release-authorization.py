@@ -92,6 +92,15 @@ def verify(revision: str) -> int:
             or run.get("repository", {}).get("full_name") != repository
             or str(run.get("run_attempt")) != attempt):
         raise RuntimeError("Current workflow run does not match authorization context")
+    if str(run.get("path", "")).split("@", 1)[0] == ".github/workflows/editorial-publication.yml":
+        raise RuntimeError("Editorial reconciliation is a request, not release authorization")
+    # Editorial Only has an exact-SHA contract even when retrying post-processing.
+    editorial = str(run.get("path", "")).split("@", 1)[0] == ".github/workflows/deploy-editorial.yml"
+    if os.environ.get("GITHUB_WORKFLOW") == "Release and Deploy (Editorial Only)" and not editorial:
+        raise RuntimeError("Editorial workflow identity is missing or inconsistent")
+    if editorial and (revision != workflow_revision or os.environ.get("GITHUB_REF") != "refs/heads/main"
+                      or os.environ.get("GITHUB_REF_PROTECTED") != "true"):
+        raise RuntimeError("Editorial release authorization requires the exact protected main revision")
     jobs = api(f"repos/{repository}/actions/runs/{run_id}/jobs?filter=all&per_page=100")
     if jobs.get("total_count") != len(jobs.get("jobs", [])):
         raise RuntimeError("Incomplete authorization job evidence")
@@ -129,11 +138,14 @@ def verify(revision: str) -> int:
             matches = [job for job in jobs["jobs"] if str(job.get("id")) == match.group(3)]
             return (len(matches) == 1 and matches[0].get("conclusion") == "success"
                     and str(matches[0].get("run_attempt")) == attempt
-                    and matches[0].get("name", "").startswith("Authorize "))
+                    and (matches[0].get("name") == "Authorize editorial release" if editorial
+                         else matches[0].get("name", "").startswith("Authorize ")))
         if any(approved_in_current_attempt(status) for status in statuses):
             matching.append(deployment["id"])
     if len(matching) != 1:
         raise RuntimeError("Centralized release authorization is missing or ambiguous")
+    if editorial and api(f"repos/{repository}/git/ref/heads/main").get("object", {}).get("sha") != revision:
+        raise RuntimeError("main advanced before editorial mutation")
     append_summary([
         "### Autorização centralizada verificada",
         "",

@@ -1,8 +1,10 @@
 // Gera as versões PDF dos currículos a partir dos HTMLs publicados.
 import { chromium } from 'playwright';
-import { stat, readFile, mkdir } from 'node:fs/promises';
+import { stat, readFile, mkdir, writeFile } from 'node:fs/promises';
 import { resolve, dirname } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { createRequire } from 'node:module';
+const require = createRequire(import.meta.url);
 
 const resumes = [
   { language: 'pt-BR', html: 'curriculo/index.html', pdf: 'curriculo/rodrigo-de-oliveira.pdf' },
@@ -12,12 +14,27 @@ const resumes = [
 
 const browser = await chromium.launch({ headless: true });
 try {
+  if (process.env.RUNNER_TEMP) {
+    const version = require('playwright/package.json').version;
+    const core = require('playwright-core/package.json').version;
+    const browserManifest = JSON.parse(await readFile(
+      resolve(dirname(require.resolve('playwright-core/package.json')), 'browsers.json'), 'utf8'));
+    const bundled = browserManifest.browsers.find(item => item.name === 'chromium-headless-shell');
+    if (version !== '1.65.0' || core !== version || bundled?.revision !== '1254'
+        || bundled?.browserVersion !== '158.0.8127.18' || browser.version() !== bundled.browserVersion) {
+      throw new Error('Unexpected Playwright/Chromium toolchain');
+    }
+    await writeFile(resolve(process.env.RUNNER_TEMP, 'resume-browser.json'),
+      JSON.stringify({ playwright: version, chromium: browser.version(), revision: bundled.revision }));
+  }
   for (const resume of resumes) {
     const htmlPath = resolve(resume.html);
     const pdfPath = resolve(resume.pdf);
     await mkdir(dirname(pdfPath), { recursive: true });
     const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
     try {
+      // PDF builds must not depend on external runtime downloads.
+      await page.route(/^https?:\/\//, route => route.abort());
       // Load the linked stylesheet as a resource so the page's CSP stays enforced.
       await page.goto(pathToFileURL(htmlPath).href, { waitUntil: 'domcontentloaded' });
       const stylesheetLoaded = await page.evaluate(() =>

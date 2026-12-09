@@ -5,13 +5,29 @@ on:
   schedule:
     - cron: '0 0 * * *'
   workflow_dispatch:
+    inputs:
+      mode:
+        description: Full audit or verified post-merge incremental audit
+        type: choice
+        options: [full, incremental]
+        default: full
+      base_sha:
+        description: Last published release SHA (incremental only)
+        type: string
+        required: false
+      head_sha:
+        description: Exact current main SHA (incremental only)
+        type: string
+        required: false
 
 permissions:
   contents: read
 
 concurrency:
-  group: lighthouse-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  # Only superseded PR measurements may be cancelled. Independent main runs
+  # have distinct groups so scheduled/manual/reconciliation runs cannot evict each other.
+  group: lighthouse-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   lighthouse:
@@ -19,6 +35,7 @@ jobs:
     runs-on: ${{ vars.RUNNER_OS || 'ubuntu-26.04' }}
     timeout-minutes: 30
     permissions:
+      actions: read # Inspect exact historical Lighthouse runs and attempts.
       contents: read
       pull-requests: write
 
@@ -29,13 +46,55 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
+      - name: Verify incremental main baseline
+        id: baseline
+        if: github.event_name == 'workflow_dispatch' && inputs.mode == 'incremental'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          BASE_SHA: ${{ inputs.base_sha }}
+          HEAD_SHA: ${{ inputs.head_sha }}
+        run: python3 .github/scripts/lighthouse-baseline.py
+
       - name: Select pages and run count
         id: plan
         shell: bash
         env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        run: node .github/scripts/select-lighthouse-pages.cjs --event "$GITHUB_EVENT_NAME" --base "$BASE_SHA" --head "$HEAD_SHA"
+          BASE_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || inputs.base_sha }}
+          HEAD_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || inputs.head_sha }}
+          PLAN_MODE: ${{ inputs.mode || 'full' }}
+          VERIFIED_BASE: ${{ steps.baseline.outputs.base }}
+        run: node .github/scripts/select-lighthouse-pages.cjs --event "$GITHUB_EVENT_NAME" --mode "$PLAN_MODE" --base "$BASE_SHA" --head "$HEAD_SHA" --verified-base "$VERIFIED_BASE"
+
+      - name: Record Lighthouse plan evidence
+        env:
+          PLAN_MODE: ${{ steps.plan.outputs.mode }}
+          PLAN_REASON: ${{ steps.plan.outputs.reason }}
+          PLAN_BASE: ${{ steps.plan.outputs.base_sha }}
+          PLAN_HEAD: ${{ steps.plan.outputs.head_sha }}
+          PLAN_URLS: ${{ steps.plan.outputs.urls }}
+          PLAN_RUNS: ${{ steps.plan.outputs.runs }}
+        run: |
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          e = os.environ
+          evidence = dict(mode=e["PLAN_MODE"], reason=e["PLAN_REASON"], base=e["PLAN_BASE"],
+                          head=e["PLAN_HEAD"] or e["GITHUB_SHA"], event=e["GITHUB_EVENT_NAME"],
+                          run_id=e["GITHUB_RUN_ID"], run_attempt=e["GITHUB_RUN_ATTEMPT"],
+                          urls=json.loads(e["PLAN_URLS"]), runs=int(e["PLAN_RUNS"]))
+          Path(e["RUNNER_TEMP"], "lighthouse-plan.json").write_text(json.dumps(evidence, indent=2), encoding="utf-8")
+          with open(e["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as out:
+              out.write("## Lighthouse plan\n\n```json\n" + json.dumps(evidence, indent=2) + "\n```\n")
+          PY
+
+      - name: Upload Lighthouse plan evidence
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: lighthouse-plan-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/lighthouse-plan.json
+          retention-days: 1
+          if-no-files-found: error
 
       - name: No website changes (success)
         if: ${{ steps.plan.outputs.run == 'false' }}
@@ -182,3 +241,36 @@ jobs:
             echo "Lighthouse failed: collect=$COLLECT_OUTCOME summarize=$SUMMARIZE_OUTCOME assert=$ASSERT_OUTCOME"
             exit 1
           fi
+      - name: Record trusted main audit coverage
+        if: ${{ success() && github.ref == 'refs/heads/main' && github.ref_protected && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
+        env:
+          PLAN_MODE: ${{ steps.plan.outputs.mode }}
+          PLAN_RUNS: ${{ steps.plan.outputs.runs }}
+          PLAN_BASE: ${{ steps.plan.outputs.base_sha }}
+          PLAN_HEAD: ${{ steps.plan.outputs.head_sha }}
+          VERIFIED_BASE: ${{ steps.baseline.outputs.base }}
+          COLLECT_OUTCOME: ${{ steps.collect.outcome }}
+          SUMMARIZE_OUTCOME: ${{ steps.summarize.outcome }}
+          ASSERT_OUTCOME: ${{ steps.assert.outcome }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          case "$PLAN_MODE" in
+            full)
+              test "$PLAN_RUNS" = 3
+              test "$COLLECT_OUTCOME:$SUMMARIZE_OUTCOME:$ASSERT_OUTCOME" = success:success:success
+              ;;
+            incremental|none)
+              [[ "$VERIFIED_BASE" =~ ^[0-9a-f]{40}$ ]]
+              test "$PLAN_BASE" = "$VERIFIED_BASE"
+              test "$PLAN_HEAD" = "$GITHUB_SHA"
+              if [[ "$PLAN_MODE" == incremental ]]; then
+                test "$PLAN_RUNS" = 2
+                test "$COLLECT_OUTCOME:$SUMMARIZE_OUTCOME:$ASSERT_OUTCOME" = success:success:success
+              else
+                test "$PLAN_RUNS" = 0
+              fi
+              ;;
+            *) exit 1 ;;
+          esac
+          echo "Trusted coverage for $GITHUB_SHA: $PLAN_MODE" >> "$GITHUB_STEP_SUMMARY"

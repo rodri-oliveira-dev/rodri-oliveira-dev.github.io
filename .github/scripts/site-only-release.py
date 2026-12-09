@@ -96,6 +96,11 @@ PROTECTED_FILES = {
     "scripts/security/zap_dast.py",
     ".github/scripts/editorial-gates.py", ".github/scripts/editorial-merge.py",
     ".github/scripts/editorial-publication.py", ".github/scripts/editorial-rebase.py",
+    ".github/scripts/editorial-release.py", ".github/editorial-release-policy.json",
+    ".github/scripts/editorial-deploy.py", ".github/scripts/editorial-smoke.py",
+    ".github/scripts/editorial-routing.py",
+    ".github/scripts/editorial-validation.py", ".github/scripts/resume-pdf-cache.py",
+    ".github/scripts/indexnow-mode.py", ".github/scripts/indexnow-payload.py",
     ".github/scripts/function-release.py", ".github/scripts/backend-rollback.py",
     ".github/scripts/web-push-release.py", ".github/scripts/web-push-authorization.py",
     ".github/scripts/release-config.py", ".github/scripts/release-authorization.py",
@@ -318,6 +323,22 @@ def report_eligibility(sha, baseline, paths, classifications):
     return protected, unknown
 
 
+def classify_changes(baseline_sha, paths):
+    """Shared Site Only classification, including the existing exact exemptions."""
+    classifications = {path: classify_path(path) for path in paths}
+    if "sw.js" in classifications and generated_worker_only(baseline_sha):
+        classifications["sw.js"] = ("eligible", "generated service worker", "revision and worker template verified")
+    if (".github/workflows/deploy-pages.yml" in classifications
+            and validation_only_full_workflow_delta(baseline_sha)):
+        classifications[".github/workflows/deploy-pages.yml"] = (
+            "eligible", "Full CI adapter", "exact validation-only delta verified")
+    if (".github/security-edge-policy.json" in classifications
+            and not declarative_edge_policy_only()):
+        classifications[".github/security-edge-policy.json"] = (
+            "protected", "edge operation", "policy is no longer a disabled frontend validation proposal")
+    return classifications
+
+
 def guard(repo, sha, trusted_main_checkout=False):
     if not SHA.fullmatch(sha) or release.command("git", "rev-parse", "HEAD") != sha:
         print(f"Site Only candidate: {sha!r}; SHA validation failed; required release: blocked")
@@ -339,17 +360,7 @@ def guard(repo, sha, trusted_main_checkout=False):
         print("Last successful Full baseline: unavailable or invalid")
         print("Baseline validation failed; required release: blocked")
         raise RuntimeError(f"Full release baseline validation failed: {exc}") from exc
-    classifications = {path: classify_path(path) for path in paths}
-    if "sw.js" in classifications and generated_worker_only(baseline["head_sha"]):
-        classifications["sw.js"] = ("eligible", "generated service worker", "revision and worker template verified")
-    if (".github/workflows/deploy-pages.yml" in classifications
-            and validation_only_full_workflow_delta(baseline["head_sha"])):
-        classifications[".github/workflows/deploy-pages.yml"] = (
-            "eligible", "Full CI adapter", "exact validation-only delta verified")
-    if (".github/security-edge-policy.json" in classifications
-            and not declarative_edge_policy_only()):
-        classifications[".github/security-edge-policy.json"] = (
-            "protected", "edge operation", "policy is no longer a disabled frontend validation proposal")
+    classifications = classify_changes(baseline["head_sha"], paths)
     protected, unknown = report_eligibility(sha, baseline, paths, classifications)
     if protected:
         raise RuntimeError("Full release required for changed paths: "

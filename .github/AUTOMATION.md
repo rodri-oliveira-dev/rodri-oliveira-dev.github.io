@@ -62,9 +62,8 @@ Para manutenção, edite as três traduções no mesmo PR e execute `python3 .gi
 | External link health | [`external-link-health.yml`](workflows/external-link-health.yml) | Semanal, manual e quando o próprio workflow muda em PR | Detectar link rot com uma verificação externa mais tolerante |
 | Import newsletter article | [`import-newsletter-article.yml`](workflows/import-newsletter-article.yml) | Manual | Importar metadados e atualizar catálogo, homepage, RSS, JSON-LD e sitemap via Pull Request |
 | Sync newsletter articles | [`sync-newsletter-articles.yml`](workflows/sync-newsletter-articles.yml) | Manual, somente fallback | Reconciliar manualmente os artefatos da newsletter caso necessário |
-| Sync DEV Community articles | [`sync-devto-articles.yml`](workflows/sync-devto-articles.yml) | Diário e manual | Sincronizar os artigos em inglês a partir do DEV Community |
-| Sync Hashnode articles | [`sync-hashnode-articles.yml`](workflows/sync-hashnode-articles.yml) | Diário e manual | Sincronizar os artigos em espanhol a partir do Hashnode |
-| Editorial PR gates and merge | [`editorial-pr.yml`](workflows/editorial-pr.yml) | Chamado pelas quatro automações editoriais | Exigir checks do SHA, merge ou auto-merge conforme branch protection |
+| Sync RSS articles | [`sync-rss-articles.yml`](workflows/sync-rss-articles.yml) | Diário 10:45 UTC, manual e push main relevante | Consultar DEV Community e Hashnode no mesmo lote |
+| Editorial PR gates and merge | [`editorial-pr.yml`](workflows/editorial-pr.yml) | Chamado pelas três automações editoriais | Exigir checks do SHA, merge ou auto-merge conforme branch protection |
 | Reconcile editorial publication | [`editorial-publication.yml`](workflows/editorial-publication.yml) | Despacho editorial, PR mesclado, horário e manual | Solicitar Site Only patch somente após merge, gates e elegibilidade comprovados |
 | Notify IndexNow | [`indexnow.yml`](workflows/indexnow.yml) | Chamado por Release and Deploy após sucesso | Notificar mecanismos compatíveis com IndexNow sobre URLs publicadas |
 | Reconcile Web Push notifications | [`reconcile-web-push.yml`](workflows/reconcile-web-push.yml) | Manual; dry-run padrão | Recuperar campanhas da última publicação efetiva sem repetir Terraform, backend ou Pages |
@@ -75,7 +74,7 @@ Para manutenção, edite as três traduções no mesmo PR e execute `python3 .gi
 
 Os currículos estão em [`../curriculo/index.html`](../curriculo/index.html), [`../en/resume/index.html`](../en/resume/index.html) e [`../es/curriculo/index.html`](../es/curriculo/index.html), com CSS compartilhado em [`../curriculo/curriculo.css`](../curriculo/curriculo.css). Cada botão de download aponta para `rodrigo-de-oliveira.pdf` na rota do idioma ativo.
 
-O workflow [`deploy-pages.yml`](workflows/deploy-pages.yml) instala uma única vez Playwright/Chromium, produz os três PDFs A4 a partir dos HTMLs e do CSS e publica um único artifact com o site inteiro. Em Pull Requests, os PDFs são gerados, têm conteúdo, ordem de leitura e paginação validados e ficam disponíveis em um artifact de prévia, mas não são publicados. Merges na `main` não publicam. Somente o acionamento manual em `main` publica HTMLs e PDFs juntos, sem criar commits de binários na branch protegida.
+Os workflows [`deploy-pages.yml`](workflows/deploy-pages.yml) e [`deploy-site.yml`](workflows/deploy-site.yml) usam a [Composite Action](actions/resume-pdfs/action.yml): restauram apenas o conjunto PDF de fingerprint exato na main protegida, ou instalam Playwright/Chromium e geram os três PDFs A4. Ambos validam ordem e paginação e montam o único artifact com o site inteiro. PRs sempre geram, sem acesso ao cache de produção. Veja a [spec #344](../docs/specs/issue-344-resume-pdf-cache.md) para fallback e recuperação. Em Pull Requests, os PDFs são gerados, têm conteúdo, ordem de leitura e paginação validados e ficam disponíveis em um artifact de prévia, mas não são publicados. Merges na `main` não publicam. Somente o acionamento manual em `main` publica HTMLs e PDFs juntos, sem criar commits de binários na branch protegida.
 
 **Configuração necessária:** em **Settings → Pages → Build and deployment → Source**, selecionar **GitHub Actions**. Sem essa configuração, o deploy nativo por branch pode publicar antes da release; o fluxo manual recusa executar. O ambiente `github-pages` deve permitir deploy somente da `main`. Essa opção substitui o deploy anterior direto da branch; por isso, o workflow publica o site estático completo e não apenas o PDF.
 
@@ -83,6 +82,10 @@ O gerador está em [`scripts/generate-resume-pdf.mjs`](scripts/generate-resume-p
 
 As três versões são URLs canônicas indexáveis (`/curriculo/`, `/en/resume/` e `/es/curriculo/`) com metadados localizados, JSON-LD `ProfilePage`/`Person`/`BreadcrumbList`, `hreflang` recíproco, sitemap e notificações IndexNow. Cada homepage aponta para o currículo correspondente. As verificações de SEO, HTML, ortografia, Lighthouse e WCAG cobrem as três páginas.
 
+
+## Quality gates proporcionais (#349)
+
+Em push da main protegida ou despacho editorial explícito com editorial_sha, build/test do backend e Terraform podem reutilizar somente evidência integral anterior de até sete dias com todos os insumos não editoriais idênticos e escopo gerado comprovado; backend mantém restore locked e audit de advisories atual. WCAG pode medir somente home/bibliotecas afetadas no Pa11y, mantendo os demais testes. Cada job mantém seu nome e publica evidência do plano; falha ou dúvida exige full, SHA divergente bloqueia. PR e validation_only padrão preservam a validação integral anterior. Fallback do reconciliador envia editorial_sha em CI, nunca em release real. Site validation valida também o schema e os artefatos editoriais determinísticos; SEO, Lighthouse #348, montagem e PDF #344 permanecem. Veja a [spec #349](../docs/specs/issue-349-proportional-editorial-gates.md).
 
 ## Release e publicação editorial
 
@@ -202,6 +205,8 @@ Em Pull Requests, o seletor incremental compara a branch com a base, considera a
 
 Às 21h de São Paulo (`0 0 * * *` em UTC) e em execuções manuais, todas as páginas são medidas três vezes a partir da branch padrão. Em todos os modos, os valores usados para os gates são agregados pela mediana. Os relatórios JSON e HTML ficam disponíveis como artifact por um dia, inclusive quando o quality gate falha.
 
+A reconciliação editorial pós-merge despacha `lighthouse.yml` com `mode=incremental`, `base_sha` da última release publicada e `head_sha` exato da main. A execução verifica a revisão, a origem da baseline, run e job Lighthouse históricos da tentativa correspondente e ancestralidade; sem prova de baseline, executa full (três medições por página), e SHA de head divergente bloqueia. Catálogos são mapeados por fonte e idioma real, `lastmod` isolado não amplia o scan e revisão gerada do worker só é ignorada quando o template e os hashes validam. PRs preservam duas medições por página afetada, cron e despacho manual padrão preservam três. Runs independentes da main não cancelam uns aos outros; apenas PRs supersedidos cancelam. Evidência do plano é registrada mesmo em no-op. Veja a [spec #348](../docs/specs/issue-348-lighthouse-incremental.md).
+
 Os budgets estão definidos em [`../lighthouserc.cjs`](../lighthouserc.cjs):
 
 | Categoria | Threshold | Enforcement |
@@ -260,28 +265,15 @@ Cada execução usa uma branch derivada do `run-id`, evitando que uma nova impor
 
 O workflow não faz push direto para a `main`. Como ele já atualiza catálogo, homepage, RSS, JSON-LD e sitemap no mesmo ciclo da importação, o agendamento diário do `Sync newsletter articles` foi desativado por redundância.
 
-As automações preservam os idiomas de publicação: newsletter/LinkedIn renderiza PT-BR em `index.html`, DEV Community renderiza EN em `en/index.html` e Hashnode renderiza ES-419 em `es/index.html`. Cada fluxo valida que os catálogos e feeds dos outros idiomas não foram alterados; somente metadados SEO compartilhados e determinísticos podem ser atualizados. Não há tradução automática nem equivalência entre artigos externos. Como as três homepages integram o app shell, os quatro fluxos recalculam `sw.js` depois do SEO e incluem sua revisão gerada no PR. O rebase editorial restaura o worker da `main` antes desse cálculo. O Site Only admite essa revisão apenas quando o código do worker permanece idêntico ao da última release completa e os hashes validam; mudança de lógica continua bloqueada.
+As automações preservam os idiomas de publicação: newsletter/LinkedIn renderiza PT-BR em `index.html`, DEV Community renderiza EN em `en/index.html` e Hashnode renderiza ES-419 em `es/index.html`. Cada fluxo valida que os catálogos e feeds dos outros idiomas não foram alterados; somente metadados SEO compartilhados e determinísticos podem ser atualizados. Não há tradução automática nem equivalência entre artigos externos. Como as três homepages integram o app shell, os três fluxos recalculam `sw.js` depois do SEO e incluem sua revisão gerada no PR. O rebase editorial restaura o worker da `main` antes desse cálculo. O Site Only admite essa revisão apenas quando o código do worker permanece idêntico ao da última release completa e os hashes validam; mudança de lógica continua bloqueada.
 
-### Sync Hashnode articles
+### Sync RSS articles
 
-O [`sync-hashnode-articles.yml`](workflows/sync-hashnode-articles.yml) consulta diariamente o RSS público de **Arquitectura en Código**, na mesma frequência diária da integração DEV Community, e também aceita `workflow_dispatch`.
+O [workflow consolidado](workflows/sync-rss-articles.yml) consulta os RSS de DEV Community e Hashnode a cada execução, diariamente às 10:45 UTC e por despacho manual na main. Mantém a API paginada DEV para metadados de idioma e backfill, catálogos cumulativos separados e validação de origem. A coleta sem escrita gera um manifesto; o checkout atualizado da main aplica somente deltas, preservando alterações concorrentes e recusando colisões na mesma URL.
 
-O fluxo:
+Se uma fonte falhar, seu catálogo é preservado e a saudável pode publicar com status degradado; se ambas falharem, o lote falha. Sem mudanças, não há PR. O render compartilhado, SEO e revisão PWA ocorrem uma vez no rebase. Um único PR usa a branch `automation/sync-rss-articles`, os mesmos quality gates e reconciliação de publicação. PR pendente idêntico é reutilizado; divergente requer revisão para não descartar conteúdo. Os dois workflows antigos foram substituídos, e o reconciliador mantém reconhecimento das branches legadas para merges anteriores.
 
-1. baixa e valida RSS 2.0 ou Atom com a biblioteca padrão do Python;
-2. aceita somente URLs HTTPS de `rodri-oliveira-dev.hashnode.dev`;
-3. normaliza, deduplica e ordena título, URL, descrição, data e tags em `assets/data/hashnode-articles.json`;
-4. preserva o último catálogo válido se o feed estiver vazio, indisponível ou sem itens válidos;
-5. renderiza até quatro artigos entre os marcadores `HASHNODE_ARTICLES` de `es/index.html`;
-6. sincroniza RSS autodiscovery, JSON-LD e sitemap;
-7. encerra sem commit quando não existe diff;
-8. caso haja mudança, cria ou atualiza a branch e o único PR `automation/sync-hashnode-articles`, executa os quality gates e tenta merge automático conforme a proteção da `main`.
-
-Para executar manualmente, abra **Actions → Sync Hashnode articles → Run workflow**. Para investigar falhas, confira primeiro o passo de download/validação do RSS, depois o resumo do job e o diff do PR. HTTP 403 geralmente indica bloqueio ao cliente do feed; resposta vazia, XML inválido, data inválida ou URL de outra origem encerram a execução sem apagar o catálogo vigente.
-
-Ao adicionar outra fonte no futuro, mantenha um catálogo e marcadores exclusivos por idioma, valide esquema/host HTTPS antes de qualquer escrita, preserve o último estado válido e limite o workflow aos artefatos editoriais sob sua responsabilidade.
-
-O resultado detalhado da recuperação de metadados também é escrito no Job Summary.
+Consulte a [spec #347](../docs/specs/issue-347-unified-rss.md) para cenários e comandos de validação.
 
 ### Sync newsletter articles
 
@@ -308,7 +300,7 @@ O `GITHUB_TOKEN` não propaga eventos de PR e push disparados por suas próprias
 
 Quando `AUTOMATION_PR_TOKEN` existe, ele é preferido. Caso contrário, os workflows usam `github.token` como fallback e informam essa condição no Job Summary.
 
-O reconciliador [`editorial-publication.yml`](workflows/editorial-publication.yml) atende os quatro fluxos após merge efetivo, inclusive auto-merge posterior ou merge manual. Ele valida a HEAD, a última release completa, os checks da revisão, releases pendentes e a elegibilidade Site Only. O modo Web Push é `dry-run` se apenas EN/ES ou artefatos sem novo item PT-BR mudaram; alteração no catálogo PT-BR mantém `enqueue` sob os gates existentes. A aprovação em `release-dev` é a única aprovação humana de release. Veja [ADR 0026](../docs/adr/0026-reconciliar-publicacao-editorial-com-site-only.md) e o [runbook](../docs/release-workflows.md).
+O reconciliador [`editorial-publication.yml`](workflows/editorial-publication.yml) atende os três fluxos após merge efetivo, inclusive auto-merge posterior ou merge manual. Ele valida a HEAD, a última release completa, os checks da revisão, releases pendentes e a elegibilidade Site Only. O modo Web Push é `dry-run` se apenas EN/ES ou artefatos sem novo item PT-BR mudaram; alteração no catálogo PT-BR mantém `enqueue` sob os gates existentes. A aprovação em `release-dev` é a única aprovação humana de release. Veja [ADR 0026](../docs/adr/0026-reconciliar-publicacao-editorial-com-site-only.md) e o [runbook](../docs/release-workflows.md).
 
 ### IndexNow
 
@@ -437,3 +429,27 @@ A baseline RBAC atual da identidade de deploy é `Reader` no Resource Group e `S
 
 O [workflow](workflows/azure-oidc-validation.yml) é exclusivamente manual e o job autenticado roda apenas na `main`. Reutiliza as três variáveis Azure existentes e `id-token: write`; não executa com credenciais em PRs. Valida o Resource Group, testa escrita, aquisição/liberação de lease de 60 segundos e exclusão de um blob sintético descartável em `tfstate/_validation/`, inicializa o backend remoto com OIDC e executa `terraform validate`. Não executa plan/apply/import nem publica state ou credenciais. O teste de lease não representa concorrência entre dois processos Terraform; a retenção do armazenamento pode manter versões do blob de teste. Veja [bootstrap e riscos](../infra/terraform/README.md). Após aprovação e merge, execute manualmente e registre o link na issue #139.
 > **Web Push público:** a release completa lê o estado desejado de `WEB_PUSH_PUBLIC_ENABLED` e exige autorização versionada do proprietário na ADR 0025 e em `operational-go.json`; a ausência desse registro bloqueia antes do Terraform. O estado das issues #155/#156/#167 é histórico e não é usado como prova de validações técnicas. Site Only pode reconciliar campanhas após publicação, sem alterar IaC, backend, inscrições públicas ou contratos protegidos. Consulte [o runbook atual](../docs/release-workflows.md).
+
+### Elegibilidade Editorial Only (#350)
+
+O componente `.github/scripts/editorial-release.py` classifica editorial/site/full/blocked por SHA da main protegida, publicação Pages e release correspondentes, baseline Full e histórico first-parent. Reproduz cada PR editorial same-repo em clone local descartável, com geradores confiáveis e comparação byte a byte. Não autoriza release; integração e roteamento estão implementados nas #353/#354, com homologação pendente. Veja a [spec #350](../docs/specs/issue-350-editorial-release-eligibility.md).
+
+### Web Push: build único e no-work (#351)
+
+Em enqueue, o workflow reutilizável compila uma vez sem OIDC, verifica manifesto SHA-256 vinculado à revisão/run/attempt em cada consumidor e preserva os logins segregados e gates. Prepare reconcilia estado durável mesmo sem artigo novo; apenas ausência comprovada de elegíveis e pendências omite enqueue/complete. Dry-run não compila nem autentica Azure. Artefato inválido/expirado bloqueia; recuperar com execução integral autorizada. Veja a [spec #351](../docs/specs/issue-351-web-push-orchestration.md).
+
+### IndexNow incremental (#352)
+
+O workflow reutilizável mantém `mode=submit` e `scope=full` por padrão. Editorial Only informa base_sha/base_deployment_id do preflight e tag/SHA publicados; o seletor verifica deployments/releases, ancestralidade e diff, envia somente URLs canônicas afetadas, inclusive remoções/feed. Fallback full explícito apenas para impacto incerto com prova íntegra; ausência/ambiguidade bloqueia. No-change não chama endpoint. Aprovação central, ownership HTTPS e retries limitados preservados; falha pós-publicação é visível e não desfaz Pages. Consulte a [spec #352](../docs/specs/issue-352-indexnow-incremental.md).
+
+### Editorial Only (#353)
+
+`deploy-editorial.yml` integra classificação #350, nove gates, aprovação release-dev, cache-only de PDFs, montagem integral, Pages/smoke por hashes, tag/release e pós-processamento #351/#352. Compartilha lock de produção sem cancelamento ativo. Miss ou invalidez do cache bloqueia antes de Pages; Site Only aprovado permanece alternativa. Recuperação explícita de pós-release exige nova aprovação e evidência durável do run original, sem redeploy. Veja a [spec #353](../docs/specs/issue-353-editorial-only-workflow.md). Roteamento integrado na #354; homologação integral pendente.
+
+### Roteamento editorial (#354)
+
+O reconciliador sinalizado por PR fechado/importadores ou cron horário prova SHA, baseline, diff acumulado, origem e gates, consulta os três perfis, sonda cache PDF somente leitura e revalida plano antes de solicitar Editorial Only ou Site Only (patch, expected_sha, modo Web Push derivado). Full apenas diagnóstico. Requisição não equivale à aprovação; receipt exato e histórico evitam retries implícitos. Retry_sha é explícito e exige main exata; falha pós-publicação admite recovery #353 somente com prova e nova aprovação, ou bloqueia para reconciliação manual. Consulte [spec #354](../docs/specs/issue-354-editorial-routing.md).
+
+### Validação integrada (#355)
+
+Consulte [matriz, benchmark e rollback](../docs/specs/issue-355-integrated-validation.md). O marcador `Record trusted main audit coverage` exige cobertura Lighthouse comprovada na main protegida e tentativa exata; sem marca, full. O teste integrado do Site validation usa fixtures e mocks, sem deploy ou envio. Checkout, CI e benchmark equivalentes pendentes não são aprovações. A #356 reserva a abertura do PR.

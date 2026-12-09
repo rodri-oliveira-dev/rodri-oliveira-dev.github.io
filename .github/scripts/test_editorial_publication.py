@@ -28,10 +28,9 @@ BASE = "b" * 40
 
 
 class EditorialWorkflowTests(unittest.TestCase):
-    def test_all_four_sources_share_gates_merge_and_publication(self):
+    def test_all_three_flows_share_gates_merge_and_publication(self):
         workflows = ROOT / ".github/workflows"
-        for name in ("import-newsletter-article", "sync-devto-articles",
-                     "sync-hashnode-articles", "sync-newsletter-articles"):
+        for name in ("import-newsletter-article", "sync-rss-articles", "sync-newsletter-articles"):
             text = (workflows / f"{name}.yml").read_text(encoding="utf-8")
             self.assertIn("uses: ./.github/workflows/editorial-pr.yml", text)
             self.assertNotIn("repos/${GH_REPO}/pages/builds", text)
@@ -49,8 +48,14 @@ class EditorialWorkflowTests(unittest.TestCase):
         self.assertIn("workflow_dispatch:", trigger)
         self.assertIn('7 * * * *', trigger)
         self.assertEqual((workflows / "sync-newsletter-articles.yml").read_text(encoding="utf-8").count("schedule:"), 0)
-        self.assertIn('15 10 * * *', (workflows / "sync-devto-articles.yml").read_text(encoding="utf-8"))
-        self.assertIn('45 10 * * *', (workflows / "sync-hashnode-articles.yml").read_text(encoding="utf-8"))
+        self.assertFalse((workflows / "sync-devto-articles.yml").exists())
+        self.assertFalse((workflows / "sync-hashnode-articles.yml").exists())
+        rss = (workflows / "sync-rss-articles.yml").read_text(encoding="utf-8")
+        self.assertIn('45 10 * * *', rss)
+        self.assertEqual(rss.count('cron:'), 1)
+        self.assertIn("github.ref == 'refs/heads/main'", rss)
+        self.assertIn("sync-rss-articles.py collect", rss)
+        self.assertIn("sync-rss-articles.py apply", rss)
 
     def assert_merge_checkout_contract(self, workflow):
         merge_job = workflow.split("\n  merge:\n", 1)[1].split("\n  reconcile:\n", 1)[0]
@@ -154,7 +159,7 @@ class EditorialWorkflowTests(unittest.TestCase):
         self.assertIn('subprocess.run(["python3", ".github/scripts/sync-seo.py"', text)
         self.assertIn('"newsletter/feed.xml", "sw.js"', text)
         self.assertIn('subprocess.run(["python3", ".github/scripts/pwa_revision.py", "--write"', text)
-        with patch.object(rebase.subprocess, "check_output", side_effect=[b"a" * 40, b"b" * 40]):
+        with patch.object(rebase.subprocess, "check_output", side_effect=["a" * 40, "b" * 40]):
             with self.assertRaisesRegex(RuntimeError, "main advanced"):
                 rebase.verify_main()
 
@@ -165,63 +170,16 @@ class EditorialDecisionTests(unittest.TestCase):
         self.env.start()
         self.addCleanup(self.env.stop)
 
-    def decision(self, paths=None, pr=17, blocked=None):
-        paths = paths if paths is not None else {"assets/data/devto-articles.json"}
-        patches = [
-            patch.object(publication.release, "command", return_value=SHA),
-            patch.object(publication.release, "api", return_value=SHA),
-            patch.object(publication, "latest_release", return_value=BASE),
-            patch.object(publication, "changed_paths", return_value=paths),
-            patch.object(publication, "merged_editorial_pr", return_value=pr),
-            patch.object(publication, "active_or_failed_release", return_value=blocked),
-            patch.object(publication.site_only, "guard"),
-            patch.object(publication, "await_validations"),
-            patch.object(publication, "request_release"),
-            patch.object(publication, "summary"),
-        ]
-        mocks = [item.start() for item in patches]
-        for item in patches:
-            self.addCleanup(item.stop)
-        return mocks
-
-    def test_new_portuguese_article_requests_enqueue(self):
-        mocks = self.decision({"assets/data/newsletter-articles.json"})
-        publication.main()
-        mocks[8].assert_called_once_with("owner/repo", SHA, "enqueue")
-
-    def test_english_and_spanish_articles_do_not_enqueue_pt_br(self):
-        for path in ("assets/data/devto-articles.json", "assets/data/hashnode-articles.json"):
-            with self.subTest(path=path):
-                mocks = self.decision({path})
-                publication.main()
-                mocks[8].assert_called_once_with("owner/repo", SHA, "dry-run")
-
-    def test_manual_newsletter_reconciliation_requests_site_only(self):
-        mocks = self.decision({"newsletter/feed.xml", "index.html"})
-        publication.main()
-        mocks[8].assert_called_once_with("owner/repo", SHA, "dry-run")
-
-    def test_no_change_duplicate_and_already_published_do_not_release(self):
-        for paths, pr in ((set(), 17), ({"assets/data/devto-articles.json"}, None)):
-            mocks = self.decision(paths, pr)
-            publication.main()
-            mocks[8].assert_not_called()
-        mocks = self.decision()
-        mocks[2].return_value = SHA
-        publication.main()
-        mocks[8].assert_not_called()
-
     def test_pending_auto_merge_and_manual_merge_provenance(self):
         self.assertTrue(publication.editorial_branch("automation/import-newsletter-article-123"))
-        self.assertTrue(publication.editorial_branch("automation/sync-hashnode-articles"))
+        self.assertTrue(publication.editorial_branch("automation/sync-hashnode-articles"))  # legacy merges
+        self.assertTrue(publication.editorial_branch("automation/sync-rss-articles"))
+        self.assertFalse(publication.editorial_branch("automation/sync-rss-articles-evil"))
         self.assertFalse(publication.editorial_branch("automation/sync-hashnode-articles-evil"))
         self.assertFalse(publication.editorial_branch("feature/untrusted"))
-        mocks = self.decision(pr=None)
-        publication.main()
-        mocks[8].assert_not_called()
-        mocks = self.decision(pr=31)
-        publication.main()
-        mocks[8].assert_called_once()
+
+    # The previous Site Only decision tests now exercise the actual two-stage
+    # assess/request contract in test_editorial_routing.py.
 
     def test_merged_pr_requires_own_repository_branch_and_ancestry(self):
         candidate = {
@@ -262,47 +220,50 @@ class EditorialDecisionTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "quality gate failed"):
                 publication.await_validations("owner/repo", SHA)
 
-    def test_blocked_release_and_ineligible_revision_do_not_dispatch(self):
-        mocks = self.decision(blocked="Release pending")
-        publication.main()
-        mocks[8].assert_not_called()
-        mocks = self.decision()
-        mocks[6].side_effect = RuntimeError("Full release required for backend")
-        publication.main()
-        mocks[8].assert_not_called()
-
-    def test_failed_quality_gate_and_changed_head_do_not_dispatch(self):
-        mocks = self.decision()
-        mocks[7].side_effect = RuntimeError("quality gate failed")
-        with self.assertRaisesRegex(RuntimeError, "quality gate"):
-            publication.main()
-        mocks[8].assert_not_called()
-        mocks = self.decision()
-        mocks[1].return_value = BASE
-        publication.main()
-        mocks[8].assert_not_called()
-
-    def test_pending_and_failed_release_recovery(self):
-        active = {"workflow_runs": [{"id": 9, "event": "workflow_dispatch", "status": "waiting", "head_sha": SHA}]}
-        with patch.object(publication, "runs", return_value=active["workflow_runs"]):
-            self.assertIn("pending", publication.active_or_failed_release("owner/repo", SHA, "schedule"))
-        failed = [{"id": 10, "event": "workflow_dispatch", "status": "completed",
-                   "conclusion": "failure", "head_sha": SHA}]
-        with patch.object(publication, "runs", side_effect=[failed, []]), patch.object(
-            publication, "api", return_value={"workflow_runs": []}
-        ):
-            self.assertIn("manually", publication.active_or_failed_release("owner/repo", SHA, "schedule"))
-        with patch.object(publication, "runs", side_effect=[failed, []]), patch.object(
-            publication, "api", return_value={"workflow_runs": []}
-        ):
-            self.assertIsNone(publication.active_or_failed_release("owner/repo", SHA, "workflow_dispatch"))
-
-    def test_dispatch_rechecks_main_head(self):
-        with patch.object(publication.release, "api", return_value=BASE), patch.object(
-            publication.subprocess, "run"
-        ) as run, patch.object(publication, "summary"):
-            publication.request_release("owner/repo", SHA, "dry-run")
+    def test_lighthouse_dispatch_includes_published_base_and_exact_head(self):
+        with patch.object(publication.release, "api", return_value=SHA), patch.object(publication.subprocess, "run") as run:
+            publication.dispatch_validation("owner/repo", "lighthouse.yml", BASE, SHA)
+            run.assert_called_once_with(["gh", "workflow", "run", "lighthouse.yml", "--repo", "owner/repo",
+                                        "--ref", "main", "-f", "mode=incremental", "-f", f"base_sha={BASE}",
+                                        "-f", f"head_sha={SHA}"], check=True)
+        with patch.object(publication.release, "api", return_value=BASE), patch.object(publication.subprocess, "run") as run:
+            with self.assertRaisesRegex(RuntimeError, "main advanced"):
+                publication.dispatch_validation("owner/repo", "lighthouse.yml", BASE, SHA)
             run.assert_not_called()
+
+    def test_push_visibility_grace_avoids_duplicate_full_validation(self):
+        visible = {"status": "in_progress", "conclusion": None}
+        calls = {}
+        def chosen(repo, workflow, sha):
+            calls[workflow] = calls.get(workflow, 0) + 1
+            if workflow == "lighthouse.yml":
+                return None
+            return visible if calls[workflow] > 1 else None
+        with patch.object(publication, "chosen_validation", side_effect=chosen), patch.object(
+            publication, "dispatch_validation"
+        ) as dispatch, patch.object(publication.time, "sleep"):
+            publication.dispatch_missing_validations("owner/repo", SHA, BASE)
+            dispatch.assert_called_once_with("owner/repo", "lighthouse.yml", BASE, SHA)
+
+    def test_missing_push_after_grace_uses_explicit_editorial_fallback(self):
+        visible = {"status": "in_progress", "conclusion": None}
+        with patch.object(publication, "chosen_validation", side_effect=lambda repo, workflow, sha:
+            None if workflow == "deploy-pages.yml" else visible
+        ), patch.object(publication, "dispatch_validation") as dispatch, patch.object(publication.time, "sleep") as sleep:
+            publication.dispatch_missing_validations("owner/repo", SHA, BASE)
+            self.assertEqual(sleep.call_count, 6)
+            dispatch.assert_called_once_with("owner/repo", "deploy-pages.yml", BASE, SHA)
+
+    def test_editorial_fallback_dispatch_carries_sha_and_never_authorizes_release(self):
+        with patch.object(publication.release, "api", return_value=SHA), patch.object(publication.subprocess, "run") as run:
+            for workflow in ("deploy-pages.yml", "terraform-validation.yml", "accessibility.yml"):
+                publication.dispatch_validation("owner/repo", workflow, BASE, SHA)
+                args = run.call_args.args[0]
+                self.assertIn(f"editorial_sha={SHA}", args)
+                if workflow == "deploy-pages.yml":
+                    self.assertIn("validation_only=true", args)
+                elif workflow == "terraform-validation.yml":
+                    self.assertIn("operation=validate", args)
 
     def test_site_only_rejects_changed_or_published_sha_before_approval(self):
         with patch.dict(os.environ, {"EXPECTED_SHA": BASE, "BUMP": "patch"}), patch.object(

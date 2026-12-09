@@ -6,27 +6,115 @@ on:
   schedule:
     - cron: "7 * * * *"
   workflow_dispatch:
+    inputs:
+      retry_sha:
+        description: Explicit retry of a failed or uncertain release for this exact main SHA
+        required: false
+        type: string
 
 permissions:
   contents: read
 
-# A pending run can be replaced by GitHub; the hourly reconciliation rechecks main.
+# All stages share the reconciler lock; production workflows share their own lock.
+# A pending run can be replaced; the hourly reconciliation rechecks main.
 concurrency:
   group: editorial-publication-${{ github.repository }}
   cancel-in-progress: false
 
 jobs:
-  request:
-    name: Validate main and request Site Only
+  relay:
+    name: Signal merged editorial PR
     if: >-
-      github.event_name != 'pull_request' ||
-      (github.event.pull_request.merged == true &&
-       github.event.pull_request.head.repo.full_name == github.repository &&
-       startsWith(github.event.pull_request.head.ref, 'automation/'))
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.merged == true &&
+      github.event.pull_request.base.ref == 'main' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      startsWith(github.event.pull_request.head.ref, 'automation/')
     runs-on: ${{ vars.RUNNER_OS || 'ubuntu-26.04' }}
-    timeout-minutes: 65
+    timeout-minutes: 5
     permissions:
       actions: write
+    steps:
+      - name: Request reconciliation on protected main
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh workflow run editorial-publication.yml --repo "$GH_REPO" --ref main
+
+  prepare:
+    name: Prove scope and validate main
+    if: >-
+      github.ref == 'refs/heads/main' && github.ref_protected &&
+      (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+    runs-on: ${{ vars.RUNNER_OS || 'ubuntu-26.04' }}
+    timeout-minutes: 135
+    permissions:
+      actions: write
+      checks: read
+      contents: read
+      pages: read
+      pull-requests: read
+      deployments: read
+    outputs:
+      plan: ${{ steps.prepare.outputs.plan }}
+      classification: ${{ steps.prepare.outputs.classification }}
+      sha: ${{ steps.prepare.outputs.sha }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Reconcile merged editorial content and quality gates
+        id: prepare
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          EVENT_NAME: ${{ github.event_name }}
+          RETRY_SHA: ${{ inputs.retry_sha || '' }}
+        run: python3 -B .github/scripts/editorial-publication.py prepare
+
+  probe:
+    name: Inspect exact trusted PDF cache
+    needs: prepare
+    if: needs.prepare.outputs.classification == 'editorial'
+    runs-on: ${{ vars.RUNNER_OS || 'ubuntu-26.04' }}
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      valid: ${{ steps.pdf.outputs.valid }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify candidate checkout
+        env:
+          EXPECTED_SHA: ${{ needs.prepare.outputs.sha }}
+        run: test "$(git rev-parse HEAD)" = "$EXPECTED_SHA" && test "$GITHUB_SHA" = "$EXPECTED_SHA"
+      - name: Probe without generation or cache writes
+        id: pdf
+        uses: ./.github/actions/resume-pdfs
+        with:
+          cache-only: 'true'
+          probe-only: 'true'
+
+  request:
+    name: Request release profile
+    needs: [prepare, probe]
+    if: >-
+      ${{ !cancelled() && needs.prepare.result == 'success' &&
+          needs.prepare.outputs.plan != '' &&
+          ((needs.prepare.outputs.classification == 'editorial' && needs.probe.result == 'success') ||
+           ((needs.prepare.outputs.classification == 'site' || needs.prepare.outputs.classification == 'recovery') &&
+            needs.probe.result == 'skipped')) }}
+    runs-on: ${{ vars.RUNNER_OS || 'ubuntu-26.04' }}
+    timeout-minutes: 80
+    permissions:
+      actions: write
+      checks: read
       contents: read
       pages: read
       pull-requests: read
@@ -34,13 +122,23 @@ jobs:
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
-          ref: main
+          ref: ${{ github.sha }}
           fetch-depth: 0
           persist-credentials: false
-      - name: Reconcile merged editorial content and release request
-        shell: bash
+      - name: Recheck classification and dispatch once
+        id: request
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           EVENT_NAME: ${{ github.event_name }}
-        run: python3 .github/scripts/editorial-publication.py
+          RETRY_SHA: ${{ inputs.retry_sha || '' }}
+          ROUTING_PLAN: ${{ needs.prepare.outputs.plan }}
+          CACHE_VALID: ${{ needs.probe.outputs.valid }}
+        run: python3 -B .github/scripts/editorial-publication.py request
+      - name: Record accepted release request
+        if: steps.request.outputs.requested_id != ''
+        env:
+          REQUESTED_RUN_ID: ${{ steps.request.outputs.requested_id }}
+        run: |
+          [[ "$REQUESTED_RUN_ID" =~ ^[1-9][0-9]*$ ]]
+          printf '\n- Accepted release run: %s\n' "$REQUESTED_RUN_ID" >> "$GITHUB_STEP_SUMMARY"

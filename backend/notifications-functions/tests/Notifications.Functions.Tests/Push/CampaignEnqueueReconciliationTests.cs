@@ -137,6 +137,7 @@ public sealed class CampaignEnqueueReconciliationTests
             CancellationToken.None);
 
         Assert.True(result.ProcessingLimitReached);
+        Assert.False(result.NoWork);
         Assert.Equal(25, result.ClaimedCampaigns);
         Assert.Equal(30, result.DetectedByLocale["pt-BR"]);
         Assert.DoesNotContain(result.Manifest, item => string.IsNullOrWhiteSpace(item.CampaignId));
@@ -165,6 +166,59 @@ public sealed class CampaignEnqueueReconciliationTests
             revision, new CampaignReconciliationOptions(), CancellationToken.None));
 
         Assert.Equal(CampaignEnqueueStatus.Pending, Assert.Single(store.Campaigns).EnqueueStatus);
+    }
+
+    [Fact]
+    public async Task EmptyReconciliationProvesNoWorkButActiveClaimsAndBackoffDoNot()
+    {
+        var store = new InMemoryCampaignDocumentStore();
+        var repository = new CampaignRepository(store);
+        var article = CreateCampaign("pending");
+        var linkedIn = System.Text.Json.JsonSerializer.Serialize(new[]
+        {
+            new { title = "Artigo", description = "Descrição", finalUrl = article.CanonicalArticleUrl },
+        });
+        var revision = new PublishedRevision(
+            new string('a', 40), 42, Now, "refs/heads/main", PublicationConclusion.Succeeded, true,
+            new PublicationCatalogSnapshot(linkedIn, "[]", "[]"));
+        var service = new CampaignReconciliationService(
+            new ReplayPublicationCoordinator(), new JsonArticleCatalogReader(),
+            new PtBrNotificationEligibilityPolicy(), repository, new FixedTimeProvider(Now),
+            NullLogger<CampaignReconciliationService>.Instance);
+        var options = new CampaignReconciliationOptions();
+        var empty = await service.PrepareAsync(revision, options, CancellationToken.None);
+        Assert.True(empty.NoWork);
+        Assert.Empty(empty.Manifest);
+
+        await repository.CreateAsync(article, CancellationToken.None);
+        var pending = await service.PrepareAsync(revision, options, CancellationToken.None);
+        Assert.False(pending.NoWork);
+        Assert.Equal(0, pending.EligibleCampaigns);
+        var item = Assert.Single(pending.Manifest);
+
+        var active = await service.PrepareAsync(revision, options, CancellationToken.None);
+        Assert.False(active.NoWork);
+        Assert.Empty(active.Manifest);
+        Assert.Equal(0, active.PendingCampaigns);
+
+        await repository.CompleteEnqueueAsync(
+            new CampaignEnqueueClaim(item.CampaignId, item.ClaimId, item.AttemptCount, item.LeaseUntilUtc),
+            CampaignEnqueueFailure.Transient, Now, Now.AddMinutes(1), 3, CancellationToken.None);
+        var deferred = await service.PrepareAsync(revision, options, CancellationToken.None);
+        Assert.False(deferred.NoWork);
+        Assert.Empty(deferred.Manifest);
+        Assert.True(await repository.HasPendingEnqueueAsync(CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task TerminalEnqueueDoesNotPreventNoWorkProof()
+    {
+        var repository = await CreateRepositoryAsync();
+        var candidate = Assert.Single(await repository.ListEnqueueCandidatesAsync(Now, 3, 25, CancellationToken.None));
+        var claim = Assert.IsType<CampaignEnqueueClaim>(await repository.TryClaimEnqueueAsync(
+            candidate, Now, TimeSpan.FromMinutes(10), CancellationToken.None));
+        await repository.CompleteEnqueueAsync(claim, CampaignEnqueueFailure.None, Now, null, 3, CancellationToken.None);
+        Assert.False(await repository.HasPendingEnqueueAsync(CancellationToken.None));
     }
 
     private static async Task<CampaignRepository> CreateRepositoryAsync()

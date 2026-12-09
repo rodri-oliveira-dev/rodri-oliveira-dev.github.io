@@ -6,6 +6,12 @@ on:
     branches:
       - main
   workflow_dispatch:
+    inputs:
+      editorial_sha:
+        description: Exact main SHA for explicit proportional editorial CI; empty means full
+        type: string
+        required: false
+        default: ""
 
 permissions:
   contents: read
@@ -19,6 +25,9 @@ jobs:
     name: WCAG 2 AA accessibility
     runs-on: ${{ vars.RUNNER_OS || 'ubuntu-26.04' }}
     timeout-minutes: 20
+    permissions:
+      actions: read
+      contents: read
 
     steps:
       - name: Checkout repository
@@ -27,6 +36,26 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
+      - name: Prove proportional editorial scope
+        id: scope
+        if: >-
+          (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+          (github.event_name == 'workflow_dispatch' && inputs.editorial_sha != '')
+        env:
+          EDITORIAL_SHA: ${{ inputs.editorial_sha }}
+          GH_TOKEN: ${{ github.token }}
+          EXPECTED_RUNNER: ${{ vars.RUNNER_OS || 'ubuntu-26.04' }}
+        run: python3 -B .github/scripts/editorial-validation.py accessibility
+
+      - name: Upload proportional gate evidence
+        if: steps.scope.outcome == 'success'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: editorial-accessibility-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/editorial-scope.json
+          retention-days: 7
+          if-no-files-found: error
+
       - name: Set up Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
@@ -34,7 +63,9 @@ jobs:
           package-manager-cache: false
 
       - name: Test impact selection
-        run: node --test .github/scripts/test-select-accessibility-impact.cjs
+        run: |
+          node --test .github/scripts/test-select-accessibility-impact.cjs
+          node --test .github/scripts/test-pa11y-editorial.cjs
 
       - name: Select accessibility audit scope
         id: plan
@@ -184,13 +215,20 @@ jobs:
           exit 1
 
       - name: Run WCAG 2 AA checks
-        if: steps.plan.outputs.run != 'false'
+        if: steps.plan.outputs.run != 'false' && steps.scope.outputs.mode != 'incremental'
         id: pa11y
         run: npx --no-install pa11y-ci --config .pa11yci.cjs --threshold 0
 
+      - name: Run editorial WCAG 2 AA checks
+        if: steps.plan.outputs.run != 'false' && steps.scope.outputs.mode == 'incremental'
+        id: editorial_pa11y
+        env:
+          EDITORIAL_URLS: ${{ steps.scope.outputs.urls }}
+        run: npx --no-install pa11y-ci --config .github/scripts/pa11y-editorial.cjs --threshold 0
+
       - name: Diagnose rendered contrast on Pa11y failure
         id: diagnosis
-        if: ${{ !cancelled() && steps.plan.outputs.run != 'false' && steps.pa11y.outcome == 'failure' }}
+        if: ${{ !cancelled() && steps.plan.outputs.run != 'false' && (steps.pa11y.outcome == 'failure' || steps.editorial_pa11y.outcome == 'failure') }}
         run: node .github/scripts/diagnose-rendered-contrast.cjs
 
       - name: Validate responsive layout and keyboard navigation
@@ -214,7 +252,7 @@ jobs:
           TOKENS: ${{ steps.tokens.outcome }}
           DISCOVERY: ${{ steps.discovery.outcome }}
           SITE: ${{ steps.site.outcome }}
-          PA11Y: ${{ steps.pa11y.outcome }}
+          PA11Y: ${{ steps.scope.outputs.mode == 'incremental' && steps.editorial_pa11y.outcome || steps.pa11y.outcome }}
           DIAGNOSIS: ${{ steps.diagnosis.outcome }}
           RESPONSIVE: ${{ steps.responsive.outcome }}
           ADAPTATIONS: ${{ steps.adaptations.outcome }}

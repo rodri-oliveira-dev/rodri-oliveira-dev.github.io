@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "max_merges": 30,
+  "paths": [
+    "assets/data/newsletter-articles.json",
+    "assets/data/devto-articles.json",
+    "assets/data/hashnode-articles.json",
+    "index.html",
+    "en/index.html",
+    "es/index.html",
+    "publicacoes/index.html",
+    "en/publications/index.html",
+    "es/publicaciones/index.html",
+    "newsletter/feed.xml",
+    "sitemap.xml",
+    "sw.js"
+  ],
+  "branches": {
+    "automation/sync-newsletter-articles": ["linkedin"],
+    "automation/sync-devto-articles": ["devto"],
+    "automation/sync-hashnode-articles": ["hashnode"],
+    "automation/sync-rss-articles": ["devto", "hashnode"]
+  },
+  "newsletter_import_pattern": "automation/import-newsletter-article-[0-9]+"
+}

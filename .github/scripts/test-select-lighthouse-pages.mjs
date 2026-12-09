@@ -129,3 +129,107 @@ test("workflow preserves required behavior and post-failure artifacts", () => {
   assert.match(workflow, /continue-on-error: true[\s\S]+Assert Lighthouse budgets/);
   assert.match(workflow, /Enforce Lighthouse result/);
 });
+
+const allEditorialPages = [
+  "index.html", "publicacoes/index.html", "en/index.html", "en/publications/index.html",
+  "es/index.html", "es/publicaciones/index.html",
+].map((file) => ({ file, url: "http://127.0.0.1:8080/" + file }));
+
+test("catalog source and actual changed language select editorial consumers", () => {
+  for (const [source, language, expected] of [
+    ["newsletter", "pt-BR", ["index.html", "publicacoes/index.html"]],
+    ["devto", "en", ["en/index.html", "en/publications/index.html"]],
+    ["hashnode", "es-419", ["es/index.html", "es/publicaciones/index.html"]],
+  ]) {
+    const file = "assets/data/" + source + "-articles.json";
+    const before = new Map([[file, JSON.stringify([{ url: "old", language }])]]);
+    const after = new Map([[file, JSON.stringify([{ url: "old", language }, { url: "new", language }])]]);
+    const result = selectAffectedPages({ changes: [{ status: "M", paths: [file] }],
+      pages: allEditorialPages, baseReader: reader(before), headReader: reader(after) });
+    assert.equal(result.mode, "incremental");
+    assert.deepEqual(result.pages.map((page) => page.file), expected);
+  }
+  const file = "assets/data/devto-articles.json";
+  const before = new Map([[file, JSON.stringify([{ url: "old", language: "es-419" }])]]);
+  const after = new Map([[file, JSON.stringify([{ url: "old", language: "pt-BR" }])]]);
+  const result = selectAffectedPages({ changes: [{ status: "M", paths: [file] }],
+    pages: allEditorialPages, baseReader: reader(before), headReader: reader(after) });
+  assert.deepEqual(result.pages, allEditorialPages);
+});
+
+test("sitemap metadata only does not expand the selected pages; inventory changes force full", () => {
+  const xml = '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://rodrioliveira.com/</loc><lastmod>2026-12-01</lastmod></url></urlset>\n';
+  const before = new Map([...head, ["sitemap.xml", xml]]);
+  const after = new Map([...head, ["sitemap.xml", xml.replace("12-01", "12-02")]]);
+  const choose = (changes) => selectAffectedPages({ changes, pages, baseReader: reader(before), headReader: reader(after) });
+  assert.equal(choose([{ status: "M", paths: ["sitemap.xml"] }]).mode, "none");
+  assert.deepEqual(choose([{ status: "M", paths: ["sitemap.xml"] }, { status: "M", paths: ["en/index.html"] }]).pages, [pages[1]]);
+  after.set("sitemap.xml", xml.replace("rodrioliveira.com/", "rodrioliveira.com/en/"));
+  assert.equal(choose([{ status: "M", paths: ["sitemap.xml"] }]).mode, "full");
+});
+
+test("only verified generated worker revisions avoid widening impact", () => {
+  const changes = [{ status: "M", paths: ["sw.js"] }, { status: "M", paths: ["en/index.html"] }];
+  for (const verified of [true, false]) {
+    const result = selectAffectedPages({ changes, pages, headReader: reader(head),
+      baseReader: reader(head), verifyWorker: () => verified });
+    assert.equal(result.mode, verified ? "incremental" : "full");
+    assert.deepEqual(result.pages, verified ? [pages[1]] : pages);
+  }
+});
+
+test("unknown and global runtime inputs force full", () => {
+  for (const file of ["offline.html", "site.webmanifest", "robots.txt", ".well-known/ard.json", "unknown.txt", ".github/scripts/lighthouse-impact.cjs"]) {
+    assert.equal(select([{ status: "M", paths: [file] }]).mode, "full", file);
+  }
+});
+
+test("real Git comparison binds post-merge audit to exact checkout and verified base", async () => {
+  const { execFileSync } = await import("node:child_process");
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "lighthouse-main-"));
+  const git = (...args) => execFileSync("git", args, { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+  try {
+    git("init", "-b", "main"); git("config", "user.name", "Test"); git("config", "user.email", "test@example.invalid");
+    fs.writeFileSync(path.join(root, "index.html"), "home");
+    fs.mkdirSync(path.join(root, "en")); fs.writeFileSync(path.join(root, "en/index.html"), "before");
+    git("add", "."); git("commit", "-m", "base"); const base = git("rev-parse", "HEAD");
+    fs.writeFileSync(path.join(root, "en/index.html"), "after");
+    git("add", "."); git("commit", "-m", "editorial"); const head = git("rev-parse", "HEAD");
+    const input = { eventName: "workflow_dispatch", mode: "incremental", root, base, head,
+      verifiedBase: base, eventSha: head, ref: "refs/heads/main" };
+    const result = planForEvent(input);
+    assert.equal(result.mode, "incremental"); assert.equal(result.runs, 2);
+    assert.deepEqual(result.pages.map((page) => page.file), ["en/index.html"]);
+    assert.equal(result.baseSha, base); assert.equal(result.headSha, head);
+    assert.equal(planForEvent({ ...input, verifiedBase: "" }).runs, 3);
+    assert.equal(planForEvent({ ...input, base: head, verifiedBase: head }).mode, "full");
+    assert.equal(planForEvent({ ...input, base: "f".repeat(40), verifiedBase: "f".repeat(40) }).mode, "full");
+    assert.throws(() => planForEvent({ ...input, eventSha: base }), /exact dispatched main SHA/);
+    assert.throws(() => planForEvent({ ...input, ref: "refs/heads/feature" }), /exact dispatched main SHA/);
+    fs.writeFileSync(path.join(root, "en/index.html"), "dirty");
+    assert.throws(() => planForEvent(input), /checkout is not clean/);
+    assert.throws(() => planForEvent({ ...input, verifiedBase: "" }), /checkout is not clean/);
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
+
+test("workflow binds dispatch and keeps independent main audits out of PR cancellation group", () => {
+  const workflow = fs.readFileSync(new URL("../workflows/lighthouse.yml", import.meta.url), "utf8");
+  assert.match(workflow, /options: \[full, incremental\]/);
+  assert.match(workflow, /default: full/);
+  assert.match(workflow, /base_sha:/);
+  assert.match(workflow, /head_sha:/);
+  assert.match(workflow, /lighthouse-baseline\.py/);
+  assert.match(workflow, /github\.event_name == 'pull_request' && github\.ref \|\| github\.run_id/);
+  assert.match(workflow, /cancel-in-progress: \$\{\{ github\.event_name == 'pull_request' \}\}/);
+  assert.match(workflow, /lighthouse-plan\.json/);
+});
+
+test("dynamic shared asset consumers force full even when a literal consumer is known", () => {
+  const dynamic = new Map(head);
+  dynamic.set("en/index.html", '<script src="../assets/dynamic.js"></script>');
+  dynamic.set("assets/dynamic.js", 'const asset = getPath(); fetch(asset);');
+  const result = selectAffectedPages({ changes: [{ status: "M", paths: ["assets/global.css"] }],
+    pages, headReader: reader(dynamic), baseReader: reader(dynamic) });
+  assert.equal(result.mode, "full");
+  assert.match(result.reason, /Dynamic resource consumers/);
+});

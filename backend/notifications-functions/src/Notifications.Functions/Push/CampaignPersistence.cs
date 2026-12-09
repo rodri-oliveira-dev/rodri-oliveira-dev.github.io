@@ -123,6 +123,8 @@ internal interface ICampaignRepository
         int maximumAttempts,
         int limit,
         CancellationToken cancellationToken) => throw new NotSupportedException();
+    // Missing implementation cannot prove absence of work.
+    Task<bool> HasPendingEnqueueAsync(CancellationToken cancellationToken) => Task.FromResult(true);
     Task<CampaignEnqueueClaim?> TryClaimEnqueueAsync(
         CampaignEnqueueCandidate candidate,
         DateTimeOffset now,
@@ -213,6 +215,9 @@ internal sealed class CampaignRepository : ICampaignRepository
             item.Document.NextEnqueueAttemptAtUtc,
             item.ETag)).ToArray();
     }
+
+    public Task<bool> HasPendingEnqueueAsync(CancellationToken cancellationToken) =>
+        _store.HasPendingEnqueueAsync(cancellationToken);
 
     public async Task<CampaignEnqueueClaim?> TryClaimEnqueueAsync(
         CampaignEnqueueCandidate candidate,
@@ -625,6 +630,7 @@ internal interface ICampaignDocumentStore
     Task<CampaignWriteResult> CreateCampaignAsync(CampaignDocument document, CancellationToken cancellationToken);
     Task<StoredCampaignDocument?> ReadCampaignAsync(string id, string partitionKey, CancellationToken cancellationToken);
     Task<IReadOnlyList<StoredCampaignDocument>> ListCampaignsForEnqueueAsync(DateTimeOffset now, int maximumAttempts, int limit, CancellationToken cancellationToken);
+    Task<bool> HasPendingEnqueueAsync(CancellationToken cancellationToken) => Task.FromResult(true);
     Task<CampaignWriteResult> ReplaceCampaignAsync(CampaignDocument document, string expectedETag, CancellationToken cancellationToken);
     Task<CampaignWriteResult> CreateDeliveryAsync(CampaignDeliveryDocument document, CancellationToken cancellationToken);
     Task<StoredDelivery?> ReadDeliveryAsync(string id, string partitionKey, CancellationToken cancellationToken);
@@ -682,6 +688,30 @@ internal sealed class CosmosCampaignDocumentStore(Container container) : ICampai
         }
 
         return results;
+    }
+
+    public async Task<bool> HasPendingEnqueueAsync(CancellationToken cancellationToken)
+    {
+        // Do not apply due-time, lease or attempt filters: deferred/claimed
+        // nonterminal campaigns must prevent an absence-of-work assertion.
+        var query = new QueryDefinition(
+            "SELECT TOP 1 VALUE c.id FROM c WHERE c.type = 'campaign' " +
+            "AND (NOT IS_DEFINED(c.enqueueStatus) OR IS_NULL(c.enqueueStatus) OR " +
+            "(c.enqueueStatus != @enqueued AND c.enqueueStatus != @exhausted))")
+            .WithParameter("@enqueued", (int)CampaignEnqueueStatus.Enqueued)
+            .WithParameter("@exhausted", (int)CampaignEnqueueStatus.Exhausted);
+        using var iterator = container.GetItemQueryIterator<string>(
+            query, requestOptions: new QueryRequestOptions { MaxItemCount = 1 });
+        while (iterator.HasMoreResults)
+        {
+            var response = await iterator.ReadNextAsync(cancellationToken);
+            if (response.Count > 0)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     public Task<CampaignWriteResult> ReplaceCampaignAsync(

@@ -6,6 +6,11 @@ on:
     branches: [main]
   workflow_dispatch:
     inputs:
+      editorial_sha:
+        description: Exact main SHA for explicit proportional editorial CI; empty means full
+        type: string
+        required: false
+        default: ""
       bump:
         description: Semantic version increment
         required: false
@@ -50,19 +55,52 @@ jobs:
     if: github.event_name != 'workflow_dispatch' || inputs.validation_only == true
     runs-on: ${{ vars.RUNNER_OS || 'ubuntu-26.04' }}
     timeout-minutes: 15
+    permissions:
+      actions: read
+      contents: read
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           persist-credentials: false
+          fetch-depth: 0
+      - name: Prove proportional editorial scope
+        id: scope
+        if: >-
+          (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+          (github.event_name == 'workflow_dispatch' && inputs.editorial_sha != '' && inputs.validation_only == true)
+        env:
+          EDITORIAL_SHA: ${{ inputs.editorial_sha }}
+          GH_TOKEN: ${{ github.token }}
+          EXPECTED_RUNNER: ${{ vars.RUNNER_OS || 'ubuntu-26.04' }}
+        run: python3 -B .github/scripts/editorial-validation.py backend
+
+      - name: Upload proportional gate evidence
+        if: steps.scope.outcome == 'success'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: editorial-backend-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/editorial-scope.json
+          retention-days: 7
+          if-no-files-found: error
+
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: ${{ env.DOTNET_VERSION }}
       - name: Restore, build, test and audit
+        if: steps.scope.outputs.mode != 'reuse'
         run: |
           dotnet restore backend/notifications-functions/Notifications.Functions.slnx --locked-mode
           dotnet build backend/notifications-functions/Notifications.Functions.slnx --no-restore --configuration Release
           dotnet test backend/notifications-functions/Notifications.Functions.slnx --no-build --configuration Release
           dotnet list backend/notifications-functions/Notifications.Functions.slnx package --vulnerable --include-transitive
+      - name: Refresh backend advisory audit
+        if: steps.scope.outputs.mode == 'reuse'
+        run: |
+          dotnet restore backend/notifications-functions/Notifications.Functions.slnx --locked-mode
+          dotnet list backend/notifications-functions/Notifications.Functions.slnx package --vulnerable --include-transitive
+      - name: Reuse verified unchanged backend inputs
+        if: steps.scope.outputs.mode == 'reuse'
+        run: echo "Backend build/test evidence verified; locked restore and advisory audit refreshed." >> "$GITHUB_STEP_SUMMARY"
 
   preflight:
     name: Validate release candidate
@@ -583,17 +621,8 @@ jobs:
         with:
           persist-credentials: false
           ref: ${{ needs.preflight.outputs.sha || github.sha }}
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: 24
-          package-manager-cache: false
       - name: Generate and validate localized resume PDFs
-        run: |
-          npm install --no-save --no-package-lock --ignore-scripts playwright@1.65.0
-          npx --no-install playwright install --with-deps chromium
-          node .github/scripts/generate-resume-pdf.mjs
-          if ! command -v pdftotext >/dev/null 2>&1; then sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends poppler-utils; fi
-          python3 .github/scripts/test_resume_pdf_order.py
+        uses: ./.github/actions/resume-pdfs
       - name: Assemble allowlisted Pages artifact
         run: |
           python3 .github/scripts/assemble-site.py . "$RUNNER_TEMP/pages-site"
@@ -734,11 +763,14 @@ jobs:
     needs: [preflight, release]
     if: ${{ !cancelled() && needs.release.result == 'success' }}
     permissions:
+      actions: read
       contents: read
+      deployments: read
     uses: ./.github/workflows/indexnow.yml
     with:
       mode: ${{ needs.preflight.outputs.indexnow_mode }}
       revision: ${{ needs.preflight.outputs.sha }}
+      release_tag: ${{ needs.preflight.outputs.tag }}
 
   web_push:
     name: Reconcile Web Push after release

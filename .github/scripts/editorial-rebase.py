@@ -1,4 +1,4 @@
-"""Regenerate shared site files from the newest checked-out main and one catalog."""
+"""Regenerate shared site files from the newest checked-out main and selected catalogs."""
 from __future__ import annotations
 
 import importlib.util
@@ -23,24 +23,34 @@ def sibling(filename):
     return module
 
 
-def main(source):
-    catalog = CATALOG[source]
-    articles = json.loads(catalog.read_text(encoding="utf-8"))
-    if not isinstance(articles, list) or not articles:
-        raise RuntimeError(f"Invalid {source} catalog")
+def main(source, rss_sources=(), *, seo_runner=None):
+    selected = tuple(rss_sources) if source == "rss" else (source,)
+    if not selected or len(set(selected)) != len(selected) or (
+            source == "rss" and not set(selected).issubset({"devto", "hashnode"})):
+        raise RuntimeError("Invalid editorial sources")
+    catalogs = {}
+    for name in selected:
+        articles = json.loads(CATALOG[name].read_text(encoding="utf-8"))
+        if not isinstance(articles, list) or not articles:
+            raise RuntimeError(f"Invalid {name} catalog")
+        catalogs[name] = articles
     subprocess.run(["git", "restore", "--source=HEAD", "--", *SHARED], check=True)
     if source == "newsletter":
         subprocess.run(["python3", ".github/scripts/render-newsletter.py"], check=True)
         subprocess.run(["python3", ".github/scripts/generate-newsletter-feed.py"], check=True)
-    elif source == "devto":
-        sibling("sync-devto-articles.py").synchronize_homepage(
-            [item for item in articles if item.get("language") == "en"])
     else:
-        page = sibling("sync-hashnode-articles.py").render_homepage(
-            [item for item in articles if item.get("language") == "es-419"])
-        Path("es/index.html").write_text(page, encoding="utf-8")
+        if "devto" in catalogs:
+            sibling("sync-devto-articles.py").synchronize_homepage(
+                [item for item in catalogs["devto"] if item.get("language") == "en"])
+        if "hashnode" in catalogs:
+            page = sibling("sync-hashnode-articles.py").render_homepage(
+                [item for item in catalogs["hashnode"] if item.get("language") == "es-419"])
+            Path("es/index.html").write_text(page, encoding="utf-8")
     subprocess.run(["python3", ".github/scripts/render-editorial-library.py"], check=True)
-    subprocess.run(["python3", ".github/scripts/sync-seo.py"], check=True)
+    if seo_runner is None:
+        subprocess.run(["python3", ".github/scripts/sync-seo.py"], check=True)
+    else:
+        seo_runner()
     subprocess.run(["python3", ".github/scripts/pwa_revision.py", "--write"], check=True)
     subprocess.run(["python3", ".github/scripts/pwa_revision.py"], check=True)
     subprocess.run(["git", "diff", "--check"], check=True)
