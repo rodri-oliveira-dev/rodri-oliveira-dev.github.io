@@ -13,6 +13,12 @@ const environment = {
   FUNCTION_KEY_CONFIG: "config-" + "a".repeat(40),
   FUNCTION_KEY_REGISTER: "register-" + "b".repeat(40),
   FUNCTION_KEY_REVOKE: "revoke-" + "c".repeat(40),
+  RATE_LIMIT_KEY_SECRET: "synthetic-rate-key-secret-" + "d".repeat(40),
+  TURNSTILE_SECRET: "synthetic-turnstile-secret-only",
+  TURNSTILE_HOSTNAME: "rodrioliveira.com",
+  CONFIG_LIMIT: { limit: async () => ({ success: true }) },
+  REGISTER_LIMIT: { limit: async () => ({ success: true }) },
+  REVOKE_LIMIT: { limit: async () => ({ success: true }) },
 };
 globalThis.fetch = async (url, options) => {
   if (new URL(url).hostname === "login.microsoftonline.com")
