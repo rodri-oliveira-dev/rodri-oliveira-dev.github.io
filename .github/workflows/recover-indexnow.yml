@@ -1,0 +1,96 @@
+name: Recover IndexNow
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_run_id:
+        description: Original failed production release run ID
+        required: true
+        type: string
+      published_sha:
+        description: Exact currently published SHA
+        required: true
+        type: string
+      confirm_full_sitemap:
+        description: Explicitly authorize full sitemap recovery (including removed editorial URLs)
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ format('production-release-{0}', github.repository) }}
+  cancel-in-progress: false
+
+env:
+  SOURCE_RUN_ID: ${{ inputs.source_run_id }}
+  PUBLISHED_SHA: ${{ inputs.published_sha }}
+  CONFIRM_FULL_SITEMAP: ${{ inputs.confirm_full_sitemap }}
+  INDEXNOW_KEY: 1e7dfc65bd806e29edef5985f15cdb79
+
+jobs:
+  plan:
+    name: Prove IndexNow-only recovery
+    if: github.ref == 'refs/heads/main' && github.ref_protected && inputs.confirm_full_sitemap
+    runs-on: ${{ vars.RUNNER_OS || 'ubuntu-26.04' }}
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: read
+      deployments: read
+    outputs:
+      digest: ${{ steps.plan.outputs.digest }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Prove original release and preview recovery
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -B .github/scripts/indexnow-recovery.py plan
+
+  release_approval:
+    name: Authorize IndexNow recovery
+    needs: plan
+    if: needs.plan.result == 'success' && needs.plan.outputs.digest != ''
+    runs-on: ${{ vars.RUNNER_OS || 'ubuntu-26.04' }}
+    timeout-minutes: 5
+    environment: release-dev
+    permissions: {}
+    steps:
+      - name: Record approved execution context
+        env:
+          PLAN_DIGEST: ${{ needs.plan.outputs.digest }}
+        run: |
+          printf '## IndexNow recovery approval\n\n- Original run: %s\n- Published SHA: %s\n- Plan digest: %s\n- Workflow SHA: %s\n- Run: %s\n- Attempt: %s\n' "$SOURCE_RUN_ID" "$PUBLISHED_SHA" "$PLAN_DIGEST" "$GITHUB_SHA" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" >>"$GITHUB_STEP_SUMMARY"
+
+  recover:
+    name: Recover IndexNow for run ${{ inputs.source_run_id }} SHA ${{ inputs.published_sha }}
+    needs: [plan, release_approval]
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.release_approval.result == 'success' }}
+    runs-on: ${{ vars.RUNNER_OS || 'ubuntu-26.04' }}
+    timeout-minutes: 15
+    permissions:
+      actions: read
+      contents: read
+      deployments: read
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify centralized recovery authorization
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -B .github/scripts/release-authorization.py verify --revision "$PUBLISHED_SHA"
+      - name: Recover confirmed publication
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PLAN_DIGEST: ${{ needs.plan.outputs.digest }}
+        run: python3 -B .github/scripts/indexnow-recovery.py recover
