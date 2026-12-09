@@ -53,6 +53,8 @@ class SiteOnlyEligibilityPolicyTests(unittest.TestCase):
             (".github/editorial-release-policy.json", "protected", "release operation"),
             (".github/scripts/editorial-validation.py", "protected", "release operation"),
             (".github/scripts/resume-pdf-cache.py", "protected", "release operation"),
+            (".github/scripts/indexnow-mode.py", "protected", "release operation"),
+            (".github/scripts/indexnow-payload.py", "protected", "release operation"),
             (".github/scripts/assemble-site.py", "protected", "release operation"),
             ("scripts/security/zap_dast.py", "protected", "release operation"),
             (".github/workflows/deploy-site.yml", "protected", "workflow"),

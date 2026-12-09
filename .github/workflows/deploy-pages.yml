@@ -763,11 +763,14 @@ jobs:
     needs: [preflight, release]
     if: ${{ !cancelled() && needs.release.result == 'success' }}
     permissions:
+      actions: read
       contents: read
+      deployments: read
     uses: ./.github/workflows/indexnow.yml
     with:
       mode: ${{ needs.preflight.outputs.indexnow_mode }}
       revision: ${{ needs.preflight.outputs.sha }}
+      release_tag: ${{ needs.preflight.outputs.tag }}
 
   web_push:
     name: Reconcile Web Push after release

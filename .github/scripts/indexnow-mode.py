@@ -16,7 +16,8 @@ MODES = {"submit"}
 
 
 def authorize(mode: str, revision: str, *, event: str, ref: str, head: str, config: dict) -> str:
-    if mode not in MODES or not SHA.fullmatch(revision) or head != revision:
+    if (mode not in MODES or not SHA.fullmatch(revision) or head != revision
+            or event != "workflow_dispatch" or ref != "refs/heads/main"):
         raise ValueError("Invalid IndexNow release context")
     if config.get("canonicalOrigin") != "https://rodrioliveira.com":
         raise ValueError("IndexNow submission requires the canonical domain")

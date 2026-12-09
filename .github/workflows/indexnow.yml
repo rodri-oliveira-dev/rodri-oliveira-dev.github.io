@@ -9,6 +9,28 @@ on:
       revision:
         required: true
         type: string
+      release_tag:
+        required: false
+        default: ''
+        type: string
+      scope:
+        description: Full sitemap by default; incremental requires verified prior publication
+        required: false
+        default: full
+        type: string
+      base_sha:
+        required: false
+        default: ''
+        type: string
+      base_deployment_id:
+        required: false
+        default: ''
+        type: string
+      fallback:
+        description: Block by default; full explicitly authorizes widening mapped impact
+        required: false
+        default: block
+        type: string
 
 permissions:
   contents: read
@@ -18,6 +40,10 @@ jobs:
     name: Submit published public URLs
     runs-on: ${{ vars.RUNNER_OS || 'ubuntu-26.04' }}
     timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: read
+      deployments: read
     env:
       INDEXNOW_KEY: 1e7dfc65bd806e29edef5985f15cdb79
 
@@ -27,119 +53,37 @@ jobs:
         with:
           persist-credentials: false
           ref: ${{ inputs.revision }}
+          fetch-depth: 0
 
       - name: Verify notification mode and exact revision
         env:
           INDEXNOW_MODE: ${{ inputs.mode }}
           RELEASE_SHA: ${{ inputs.revision }}
-        run: python3 .github/scripts/indexnow-mode.py
+        run: python3 -B .github/scripts/indexnow-mode.py
 
-      - name: Build IndexNow payload
-        if: inputs.mode == 'submit'
-        id: payload
-        shell: bash
-        run: |
-          python3 - <<'PY'
-          import json
-          import os
-          import sys
-          import xml.etree.ElementTree as ET
-          from pathlib import Path
-          from urllib.parse import urlsplit
-
-          sys.path.insert(0, str(Path(".github/scripts").resolve()))
-          from site_domain import load_domain_config
-
-          site_url = load_domain_config()["canonicalOrigin"]
-          site_host = urlsplit(site_url).hostname
-          key = os.environ["INDEXNOW_KEY"]
-          if Path(f"{key}.txt").read_text(encoding="utf-8").strip() != key:
-              raise SystemExit("IndexNow ownership key file differs from the configured key")
-
-          def sitemap_urls() -> set[str]:
-              sitemap = Path("sitemap.xml")
-              if not sitemap.exists():
-                  return set()
-
-              root = ET.fromstring(sitemap.read_text(encoding="utf-8"))
-              namespace = {"sm": "http://www.sitemaps.org/schemas/sitemap/0.9"}
-              return {
-                  loc.text.strip()
-                  for loc in root.findall("sm:url/sm:loc", namespace)
-                  if loc.text and loc.text.strip()
-              }
-
-          # The caller has successfully deployed this exact commit. Submit its full sitemap.
-          urls = sitemap_urls()
-          urls.add(f"{site_url}/newsletter/feed.xml")
-          if not urls or any(not url.startswith(site_url + "/") for url in urls):
-              raise SystemExit("IndexNow payload contains a URL outside the canonical host")
-
-          payload = {
-              "host": site_host,
-              "key": key,
-              "keyLocation": f"{site_url}/{key}.txt",
-              "urlList": sorted(urls),
-          }
-          Path("/tmp/indexnow.json").write_text(
-              json.dumps(payload, ensure_ascii=False, indent=2) + "\n",
-              encoding="utf-8",
-          )
-
-          output = Path(os.environ["GITHUB_OUTPUT"])
-          with output.open("a", encoding="utf-8") as handle:
-              handle.write(f"count={len(urls)}\n")
-          with Path(os.environ["GITHUB_ENV"]).open("a", encoding="utf-8") as handle:
-              handle.write(f"SITE_URL={site_url}\nSITE_HOST={site_host}\n")
-
-          print(f"Prepared {len(urls)} URL(s) for IndexNow.")
-          for url in sorted(urls):
-              print(f"- {url}")
-          PY
-
-      - name: Wait for public ownership key
-        if: inputs.mode == 'submit' && steps.payload.outputs.count != '0'
-        shell: bash
-        run: |
-          key_url="${SITE_URL}/${INDEXNOW_KEY}.txt"
-          for attempt in {1..18}; do
-            body="$(curl --silent --show-error --location --proto '=https' --proto-redir '=https' --max-time 10 "$key_url" || true)"
-            if [[ "$body" == "$INDEXNOW_KEY" || "$body" == "$INDEXNOW_KEY"$'\n' ]]; then
-              echo "IndexNow ownership key is publicly available."
-              exit 0
-            fi
-            echo "Ownership key not available yet (attempt ${attempt}/18)."
-            sleep 10
-          done
-
-          echo "IndexNow ownership key was not available after the deployment window."
-          exit 1
-
-      - name: Submit URLs to IndexNow
-        if: inputs.mode == 'submit' && steps.payload.outputs.count != '0'
-        shell: bash
-        run: |
-          curl \
-            --fail-with-body \
-            --silent \
-            --show-error \
-            --request POST \
-            --header 'Content-Type: application/json; charset=utf-8' \
-            --data-binary @/tmp/indexnow.json \
-            https://api.indexnow.org/indexnow
-
-      - name: Write summary
-        if: always()
-        shell: bash
+      - name: Verify centralized release authorization
         env:
-          URL_COUNT: ${{ steps.payload.outputs.count }}
-          MODE: ${{ inputs.mode }}
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_SHA: ${{ inputs.revision }}
+        run: python3 -B .github/scripts/release-authorization.py verify --revision "$RELEASE_SHA"
+
+      - name: Select and notify confirmed publication
+        if: inputs.mode == 'submit'
+        id: submit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INDEXNOW_MODE: ${{ inputs.mode }}
+          RELEASE_SHA: ${{ inputs.revision }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+          INDEXNOW_SCOPE: ${{ inputs.scope }}
+          BASE_SHA: ${{ inputs.base_sha }}
+          BASE_DEPLOYMENT_ID: ${{ inputs.base_deployment_id }}
+          INDEXNOW_FALLBACK: ${{ inputs.fallback }}
+        run: python3 -B .github/scripts/indexnow-payload.py
+
+      - name: Record post-publication notification result
+        if: always()
+        env:
+          NOTIFICATION_RESULT: ${{ steps.submit.outcome }}
         run: |
-          {
-            echo "# IndexNow"
-            echo
-            echo "- **Modo:** \`${MODE}\`"
-            echo "- **URLs submetidas:** ${URL_COUNT:-0}"
-            echo "- **Host:** \`${SITE_HOST}\`"
-            echo "- **Endpoint:** \`https://api.indexnow.org/indexnow\`"
-          } >> "$GITHUB_STEP_SUMMARY"
+          printf '\n- Resultado da etapa IndexNow: %s (independente da evidência durável de Pages/release).\n' "$NOTIFICATION_RESULT" >> "$GITHUB_STEP_SUMMARY"
