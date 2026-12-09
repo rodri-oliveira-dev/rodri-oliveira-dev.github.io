@@ -445,3 +445,7 @@ O workflow reutilizável mantém `mode=submit` e `scope=full` por padrão. O fut
 ### Editorial Only (#353)
 
 `deploy-editorial.yml` integra classificação #350, nove gates, aprovação release-dev, cache-only de PDFs, montagem integral, Pages/smoke por hashes, tag/release e pós-processamento #351/#352. Compartilha lock de produção sem cancelamento ativo. Miss ou invalidez do cache bloqueia antes de Pages; Site Only aprovado permanece alternativa. Recuperação explícita de pós-release exige nova aprovação e evidência durável do run original, sem redeploy. Veja a [spec #353](../docs/specs/issue-353-editorial-only-workflow.md). Roteamento automático ainda não integrado; validar na #355 antes da ativação.
+
+### Roteamento editorial (#354)
+
+O reconciliador sinalizado por PR fechado/importadores ou cron horário prova SHA, baseline, diff acumulado, origem e gates, consulta os três perfis, sonda cache PDF somente leitura e revalida plano antes de solicitar Editorial Only ou Site Only (patch, expected_sha, modo Web Push derivado). Full apenas diagnóstico. Requisição não equivale à aprovação; receipt exato e histórico evitam retries implícitos. Retry_sha é explícito e exige main exata; falha pós-publicação admite recovery #353 somente com prova e nova aprovação, ou bloqueia para reconciliação manual. Consulte [spec #354](../docs/specs/issue-354-editorial-routing.md).

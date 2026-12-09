@@ -17,3 +17,7 @@ Alternativas: manter dois perfis e executar todo trabalho preserva simplicidade 
 ## Consequences
 
 A iniciativa exige classificação explícita, evidências verificáveis por revisão, testes negativos, benchmark comparável, política de cache e recuperação de falhas parciais. A implantação de workflows alterados pode exigir Full aprovada para estabelecer baseline nova. O roadmap [#345](https://github.com/rodri-oliveira-dev/rodri-oliveira-dev.github.io/issues/345) controla a sequência e reserva a abertura do PR à #356. Nenhuma mudança operacional, aceite arquitetural, deploy ou merge é autorizado por esta ADR. Status permanece Proposed até decisão humana explícita.
+
+### Refinamento proposto #354 — roteamento e recuperação
+
+O reconciliador seleciona Editorial Only apenas após prova de escopo, gates e cache exato validado em job somente leitura; Site Only para escopo elegível mais amplo ou miss. Requisição protegida por SHA/lock/histórico e receipt do dispatch; nenhuma requisição constitui autorização. Full continua manual. Retry requer SHA explícito, evidência de ausência de mutação ou recuperação pós-release com nova aprovação; publicação parcial, supersessão ou pendências anteriores sem prova bloqueiam. Alternativa de fallback automático após falha foi rejeitada para evitar loops e transferir aprovação entre perfis. Ver [spec #354](../specs/issue-354-editorial-routing.md). Status permanece Proposed.
