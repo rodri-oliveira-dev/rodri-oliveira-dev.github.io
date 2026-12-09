@@ -31,3 +31,7 @@ O [root Terraform](../../infra/terraform/cloudflare-edge/README.md) possui apena
 ### Revisão de autenticação da origem — #361
 
 A [implementação e o procedimento](../specs/issue-361-cloudflare-azure-origin-authentication.md) combinam token de aplicação Entra com app role exclusivo, principal validado pela Function e chave individual por função como barreira adicional do host. A chave não substitui a identidade de aplicação. Easy Auth permanece com autenticação global opcional por causa de health e testes administrativos; as três operações públicas exigem validação no handler e `AuthorizationLevel.Function`. O hostname Azure direto e a remoção de cabeçalhos forjados precisam de prova em Azure isolado antes do cutover. Clientes legados diretos exigem transição explícita. Esta revisão não altera o status `Proposed` nem autoriza deploy.
+
+### Revisão de limites e desafio — #362
+
+Os [controles de abuso](../specs/issue-362-edge-abuse-protection.md) aplicam bindings distintos a leitura, inscrição e cancelamento; Siteverify é obrigatório somente na inscrição, com hostname, action, idade e replay verificados. Cancelamento não recebe desafio visual. Limites locais aproximados, quota diária Free, NAT e propagação eventual do replay permanecem riscos explícitos. A revisão preserva `Proposed` e não ativa Route, widget ou credenciais.
