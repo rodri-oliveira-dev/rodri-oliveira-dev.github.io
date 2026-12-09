@@ -94,3 +94,7 @@ Os gates preservam nomes e execução no candidato. Em push editorial comprovado
 ### Elegibilidade Editorial Only (#350)
 
 A [política de elegibilidade](specs/issue-350-editorial-release-eligibility.md) usa o classificador comum Site Only, a publicação Pages e release correspondentes, a baseline Full e a reconstrução determinística de todos os merges editoriais acumulados. A classificação não equivale a autorização; Full continua manual e bloqueio não deve ser convertido em aprovação. O novo workflow e roteamento são entregas separadas (#353/#354).
+
+### Web Push proporcional (#351)
+
+[Contrato SDD](specs/issue-351-web-push-orchestration.md): build imutável por execução, sem rebuild nos três consumidores; no-work somente depois da reconciliação Cosmos. Preservar dry-run, aprovação, flags, consentimento, identidades e recuperação sem redeploy. Nenhuma autorização implícita de envio.

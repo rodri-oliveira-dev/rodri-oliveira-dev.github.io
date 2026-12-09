@@ -433,3 +433,7 @@ O [workflow](workflows/azure-oidc-validation.yml) é exclusivamente manual e o j
 ### Elegibilidade Editorial Only (#350)
 
 O componente `.github/scripts/editorial-release.py` classifica editorial/site/full/blocked por SHA da main protegida, publicação Pages e release correspondentes, baseline Full e histórico first-parent. Reproduz cada PR editorial same-repo em clone local descartável, com geradores confiáveis e comparação byte a byte. Não autoriza release; integração e roteamento serão feitos nas #353/#354. Veja a [spec #350](../docs/specs/issue-350-editorial-release-eligibility.md).
+
+### Web Push: build único e no-work (#351)
+
+Em enqueue, o workflow reutilizável compila uma vez sem OIDC, verifica manifesto SHA-256 vinculado à revisão/run/attempt em cada consumidor e preserva os logins segregados e gates. Prepare reconcilia estado durável mesmo sem artigo novo; apenas ausência comprovada de elegíveis e pendências omite enqueue/complete. Dry-run não compila nem autentica Azure. Artefato inválido/expirado bloqueia; recuperar com execução integral autorizada. Veja a [spec #351](../docs/specs/issue-351-web-push-orchestration.md).
