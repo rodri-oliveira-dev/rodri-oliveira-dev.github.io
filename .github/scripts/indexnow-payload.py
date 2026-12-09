@@ -1,0 +1,269 @@
+"""Plan and submit canonical URLs only after durable publication evidence."""
+from __future__ import annotations
+
+import importlib.util
+import json
+import os
+import re
+import subprocess
+import time
+import urllib.error
+import urllib.request
+import xml.etree.ElementTree as ET
+from pathlib import Path
+from urllib.parse import urlsplit
+
+ORIGIN = "https://rodrioliveira.com"
+FEED = ORIGIN + "/newsletter/feed.xml"
+ENDPOINT = "https://api.indexnow.org/indexnow"
+SHA = re.compile(r"[0-9a-f]{40}")
+NS = "{http://www.sitemaps.org/schemas/sitemap/0.9}"
+CATALOGS = {"assets/data/newsletter-articles.json": "pt-BR", "assets/data/devto-articles.json": "en",
+            "assets/data/hashnode-articles.json": "es-419"}
+PAGES = {"pt-BR": ("/", "/publicacoes/"), "en": ("/en/", "/en/publications/"),
+         "es-419": ("/es/", "/es/publicaciones/")}
+
+
+def load(name):
+    spec = importlib.util.spec_from_file_location(name.replace("-", "_"), Path(__file__).with_name(name + ".py"))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def git(*args):
+    return subprocess.check_output(["git", *args])
+
+
+def read_at(sha, path):
+    return git("show", f"{sha}:{path}").decode("utf-8")
+
+
+def canonical(url):
+    if not isinstance(url, str) or not url.startswith(ORIGIN + "/"):
+        raise ValueError("URL outside canonical origin")
+    path = urlsplit(url).path
+    if (url != ORIGIN + path or not re.fullmatch(r"/[A-Za-z0-9._/-]*", path)
+            or "//" in path or any(part in {".", ".."} for part in path.split("/"))):
+        raise ValueError("Noncanonical URL path")
+    return url
+
+
+def xml(source):
+    if re.search(r"<!DOCTYPE|<!ENTITY", source, re.I):
+        raise ValueError("Unsupported XML declaration")
+    return ET.fromstring(source)
+
+
+def fingerprint(node):
+    return (node.tag, tuple(sorted(node.attrib.items())), (node.text or "").strip(),
+            tuple(fingerprint(child) for child in node))
+
+
+def sitemap(source):
+    root = xml(source)
+    result = {}
+    if root.tag != NS + "urlset":
+        raise ValueError("Invalid sitemap root")
+    for entry in root:
+        locations = entry.findall(NS + "loc")
+        if entry.tag != NS + "url" or len(locations) != 1:
+            raise ValueError("Invalid sitemap entry")
+        url = canonical(locations[0].text)
+        if url in result:
+            raise ValueError("Duplicate sitemap URL")
+        result[url] = fingerprint(entry)
+    if not result:
+        raise ValueError("Empty sitemap")
+    return result
+
+
+def rows(source):
+    result = {}
+    value = json.loads(source)
+    if not isinstance(value, list):
+        raise ValueError("Invalid catalog")
+    for row in value:
+        if (not isinstance(row, dict) or not isinstance(row.get("url"), str) or not row["url"]
+                or row["url"] in result or row.get("language") not in (*PAGES, "und")):
+            raise ValueError("Invalid catalog row")
+        result[row["url"]] = row
+    return result
+
+
+def select(base, head, changes, reader, worker_verified, fallback=False):
+    old, new = (sitemap(reader(sha, "sitemap.xml")) for sha in (base, head))
+    all_urls = old.keys() | new.keys()
+    selected = {url for url in all_urls if old.get(url) != new.get(url)}
+    for sha in (base, head):
+        feed = xml(reader(sha, "newsletter/feed.xml"))
+        if feed.tag != "rss" or feed.find("channel") is None:
+            raise ValueError("Invalid newsletter feed")
+    routes = {url.removeprefix(ORIGIN + "/") + "index.html": url for url in all_urls if url.endswith("/")}
+    unknown = []
+    for path in sorted(changes):
+        if path == "sitemap.xml":
+            continue
+        if path == "newsletter/feed.xml":
+            selected.add(FEED)
+        elif path in routes:
+            selected.add(routes[path])
+        elif path in CATALOGS:
+            before, after = (rows(reader(sha, path)) for sha in (base, head))
+            for key in before.keys() | after.keys():
+                if before.get(key) == after.get(key):
+                    continue
+                for row in (before.get(key), after.get(key)):
+                    if row and row["language"] in PAGES:
+                        # Library follows actual language; homepage follows source and language.
+                        language = row["language"]
+                        selected.add(ORIGIN + PAGES[language][1])
+                        if language == CATALOGS[path]:
+                            selected.add(ORIGIN + PAGES[language][0])
+        elif path == "sw.js" and worker_verified():
+            continue
+        elif path in {"README.md", "README.en.md", "README.es.md", "AGENTS.md", "ACCESSIBILITY.md", "LICENSE"}:
+            continue
+        else:
+            unknown.append(path)
+    if not selected <= all_urls | {FEED}:
+        raise ValueError("Mapped URL missing from both sitemaps")
+    if unknown:
+        if not fallback:
+            raise ValueError("Unmapped impact; explicit full fallback required")
+        return "full-fallback", sorted(all_urls | {FEED})
+    return "incremental" if selected else "no-change", sorted(selected)
+
+
+def publication(repo, head, tag, base, previous_id, api_module):
+    current, status, release = api_module.resolve_publication(repo, head, tag or None)
+    deployments = api_module.api(repo, "deployments?environment=github-pages&per_page=100")
+    if not isinstance(deployments, list) or not deployments:
+        raise ValueError("Missing deployment inventory")
+    ids = [item["id"] for item in deployments]
+    if any(type(i) is not int or i <= 0 for i in ids) or len(ids) != len(set(ids)):
+        raise ValueError("Ambiguous deployment inventory")
+    ordered = sorted(deployments, key=lambda item: item["id"], reverse=True)
+    if ordered[0]["id"] != current["id"] or status.get("state") != "success":
+        raise ValueError("Publication superseded or unsettled")
+    proof = {"head": head, "deployment": current["id"], "status": status["id"], "tag": release["tag_name"]}
+    if base:
+        if (not SHA.fullmatch(base) or not re.fullmatch(r"[1-9][0-9]*", previous_id)
+                or len(ordered) < 2 or ordered[1]["id"] != int(previous_id)):
+            raise ValueError("Previous deployment missing or not adjacent")
+        prior = ordered[1]
+        if (prior.get("sha") != base or prior.get("ref") != "main" or prior.get("task") != "deploy"
+                or prior.get("environment") != "github-pages"):
+            raise ValueError("Previous deployment identity mismatch")
+        statuses = api_module.api(repo, f"deployments/{previous_id}/statuses?per_page=100")
+        if (not isinstance(statuses, list) or not statuses or len(statuses) >= 100
+                or statuses[0].get("state") not in {"success", "inactive"}
+                or not any(s.get("state") == "success" for s in statuses)):
+            raise ValueError("Previous successful deployment not proven")
+        old_release = api_module.published_release_for(repo, base)
+        git("merge-base", "--is-ancestor", base, head)
+        proof.update(base=base, previous_deployment=int(previous_id), previous_tag=old_release["tag_name"])
+    return proof
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+def request(url, body=None):
+    req = urllib.request.Request(url, data=body, headers={"Content-Type": "application/json; charset=utf-8"} if body else {})
+    with urllib.request.build_opener(NoRedirect()).open(req, timeout=10) as response:
+        return response.status, response.read(4096)
+
+
+def notify(urls, key, recheck, http=request, sleep=time.sleep):
+    if not urls:
+        return "no-change"
+    if not re.fullmatch(r"[A-Za-z0-9-]{8,128}", key) or len(urls) > 10000 or len(set(urls)) != len(urls):
+        raise ValueError("Invalid IndexNow payload")
+    for url in urls:
+        canonical(url)
+    key_url = ORIGIN + "/" + key + ".txt"
+    for attempt in range(18):
+        try:
+            status, body = http(key_url)
+            if status == 200 and body in (key.encode(), key.encode() + b"\n"):
+                break
+        except (urllib.error.URLError, TimeoutError):
+            pass
+        if attempt == 17:
+            raise RuntimeError("Public ownership key not verified")
+        sleep(10)
+    payload = json.dumps({"host": urlsplit(ORIGIN).hostname, "key": key, "keyLocation": key_url,
+                          "urlList": sorted(urls)}, sort_keys=True).encode()
+    for attempt in range(3):
+        recheck()
+        try:
+            status, _ = http(ENDPOINT, payload)
+        except urllib.error.HTTPError as exc:
+            status = exc.code
+        except (urllib.error.URLError, TimeoutError):
+            status = 0
+        if status in (200, 202):
+            return f"accepted-http-{status}"
+        if status not in (0, 408, 429) and not 500 <= status <= 599:
+            raise RuntimeError(f"IndexNow rejected submission (HTTP {status})")
+        if attempt == 2:
+            raise RuntimeError(f"IndexNow retries exhausted (status {status})")
+        sleep(2 ** attempt)
+
+
+def main():
+    env = os.environ
+    head, base, previous_id = env["RELEASE_SHA"], env.get("BASE_SHA", ""), env.get("BASE_DEPLOYMENT_ID", "")
+    scope, fallback = env["INDEXNOW_SCOPE"], env["INDEXNOW_FALLBACK"]
+    if (env["INDEXNOW_MODE"] != "submit" or env["GITHUB_REF"] != "refs/heads/main"
+            or env["GITHUB_EVENT_NAME"] != "workflow_dispatch" or env["GITHUB_SHA"] != head
+            or not SHA.fullmatch(head) or git("rev-parse", "HEAD").decode().strip() != head
+            or git("status", "--porcelain") or scope not in {"full", "incremental"}
+            or fallback not in {"block", "full"} or (scope == "incremental") != bool(base and previous_id)
+            or (scope == "full" and (base or previous_id or fallback != "block"))):
+        raise ValueError("Invalid IndexNow execution context")
+    if load("site_domain").load_domain_config()["canonicalOrigin"] != ORIGIN:
+        raise ValueError("Invalid canonical origin")
+    key = env["INDEXNOW_KEY"]
+    if not re.fullmatch(r"[A-Za-z0-9-]{8,128}", key) or read_at(head, key + ".txt").strip() != key:
+        raise ValueError("Invalid versioned ownership key")
+    api_module = load("web-push-release")
+    args = (env["GITHUB_REPOSITORY"], head, env.get("RELEASE_TAG", ""), base, previous_id, api_module)
+    proof = publication(*args)
+    def recheck():
+        if publication(*args) != proof:
+            raise RuntimeError("Publication changed before submission")
+    if scope == "full":
+        feed = xml(read_at(head, "newsletter/feed.xml"))
+        if feed.tag != "rss" or feed.find("channel") is None:
+            raise ValueError("Invalid newsletter feed")
+        mode, urls = "full", sorted(sitemap(read_at(head, "sitemap.xml")).keys() | {FEED})
+    else:
+        if json.loads(read_at(base, ".github/site-domain.json"))["canonicalOrigin"] != ORIGIN:
+            raise ValueError("Previous canonical origin differs")
+        changes = set(git("diff", "--name-only", "--no-renames", "-z", base, head).decode().strip("\0").split("\0")) - {""}
+        def worker_verified():
+            revision = load("pwa_revision")
+            if revision.worker_template(read_at(base, "sw.js")) != revision.worker_template(read_at(head, "sw.js")):
+                return False
+            revision.verify(Path.cwd())
+            return True
+        mode, urls = select(base, head, changes, read_at, worker_verified, fallback == "full")
+    with Path(env["GITHUB_STEP_SUMMARY"]).open("a", encoding="utf-8") as out:
+        out.write(f"## IndexNow pós-publicação\n\n- Publicação confirmada: `{head}` / deployment `{proof['deployment']}`\n- Escopo: `{mode}`\n- Base: `{base or 'não aplicável'}`\n- URLs planejadas: {len(urls)}\n")
+        for url in urls:
+            out.write(f"- {url}\n")
+        try:
+            recheck()
+            result = notify(urls, key, recheck)
+        except Exception:
+            out.write("- Resultado: falha pós-publicação; publicação não desfeita.\n")
+            raise
+        out.write(f"- Resultado: `{result}`\n- URLs aceitas pelo endpoint: {len(urls)}\n")
+
+
+if __name__ == "__main__":
+    main()
