@@ -20,6 +20,7 @@ GENERATED_PATHS = (
     WELL_KNOWN / "ard.json",
     WELL_KNOWN / "poppy.json",
     WELL_KNOWN / "ai-catalog.json",
+    ROOT / "llms.txt",
 )
 NAME_PATTERN = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 
@@ -61,6 +62,45 @@ def validate_config(config: dict) -> None:
         raise ValueError("Exactly five unique public skills are required")
     if any(not NAME_PATTERN.fullmatch(name) for name in names):
         raise ValueError("Public skill names must follow the Agent Skills naming rules")
+
+
+def build_llms(config: dict, origin: str) -> bytes:
+    """Project the existing public skill links into a lightweight Markdown index."""
+    lines = [
+        f"# {config['identity']['name']}",
+        "",
+        "> Public professional portfolio: software architecture, services, open-source projects, "
+        "case studies, technical publications and resume. Available in Brazilian Portuguese "
+        "(pt-BR), English (en) and Latin American Spanish (es-419).",
+        "",
+        "Use the localized public pages as the source of truth. Project and case-study claims "
+        "describe published evidence, not undisclosed client outcomes.",
+        "",
+    ]
+    for skill in config["skills"]:
+        text = (SKILLS_ROOT / skill["name"] / "SKILL.md").read_text(encoding="utf-8")
+        links = re.findall(r"^- (pt-BR|en|es-419): \[([^\]]+)\]\((/[^)\s]*)\)$", text, re.MULTILINE)
+        if [language for language, _, _ in links] != ["pt-BR", "en", "es-419"]:
+            raise ValueError(f"Invalid localized public links: {skill['name']}")
+        lines.extend([f"## {skill['display_name']}", ""])
+        for language, label, path in links:
+            parsed = urlparse(path)
+            page = ROOT / parsed.path.lstrip("/") / "index.html"
+            if parsed.netloc or parsed.query or not page.is_file() or not page.resolve().is_relative_to(ROOT):
+                raise ValueError(f"Invalid public page reference: {path}")
+            if parsed.fragment and f'id="{parsed.fragment}"' not in page.read_text(encoding="utf-8"):
+                raise ValueError(f"Missing public page fragment: {path}")
+            lines.append(f"- [{label} ({language})]({origin}{path})")
+        lines.append("")
+    lines.extend([
+        "## Optional",
+        "",
+        f"- [Sitemap]({origin}/sitemap.xml): Complete inventory of indexable pages, including localized case studies.",
+        f"- [Agent Skills index]({origin}/.well-known/agent-skills/index.json): Public read-only discovery skills.",
+        f"- [Agentic Resource Discovery]({origin}/.well-known/ard.json): Public resource discovery manifest.",
+        "",
+    ])
+    return "\n".join(lines).encode("utf-8")
 
 
 def build_outputs() -> dict[Path, bytes]:
@@ -137,6 +177,7 @@ def build_outputs() -> dict[Path, bytes]:
             ],
         }
     )
+    outputs[GENERATED_PATHS[4]] = build_llms(config, origin)
     return outputs
 
 

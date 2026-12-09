@@ -40,6 +40,7 @@ TEXT_CONTRACTS = {
     "/sw.js": '"use strict"',
     "/offline.html": "<title>",
     "/robots.txt": "Sitemap:",
+    "/llms.txt": "# Rodrigo de Oliveira",
     "/sitemap.xml": "<urlset",
     "/.well-known/agent-skills/discover-portfolio/SKILL.md": "name: discover-portfolio",
     "/.well-known/agent-skills/discover-projects/SKILL.md": "name: discover-projects",
@@ -49,13 +50,24 @@ TEXT_CONTRACTS = {
 }
 
 
+class NoRedirectHandler(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
 def request(base_url: str, path: str) -> tuple[str, bytes]:
     url = urllib.parse.urljoin(base_url.rstrip("/") + "/", path.lstrip("/"))
+    strict = path == "/llms.txt"
+    open_url = urllib.request.build_opener(NoRedirectHandler()).open if strict else urllib.request.urlopen
     last_error = None
     for attempt in range(MAX_ATTEMPTS):
         try:
             req = urllib.request.Request(url, headers={"User-Agent": "portfolio-site-only-smoke/1"})
-            with urllib.request.urlopen(req, timeout=REQUEST_TIMEOUT_SECONDS) as response:
+            with open_url(req, timeout=REQUEST_TIMEOUT_SECONDS) as response:
+                if strict and response.status != 200:
+                    raise RuntimeError(f"HTTP status contract failed: {path} (HTTP {response.status})")
+                if strict and "Content-Type" not in response.headers:
+                    raise RuntimeError(f"Text media type contract failed: {path} (missing Content-Type)")
                 content_type = response.headers.get_content_type()
                 body = response.read(MAX_BODY_BYTES + 1)
                 if len(body) > MAX_BODY_BYTES:
@@ -89,7 +101,9 @@ def validate(base_url: str) -> None:
             raise RuntimeError(f"JSON contract failed: {path}")
 
     for path, marker in TEXT_CONTRACTS.items():
-        _, body = request(base_url, path)
+        content_type, body = request(base_url, path)
+        if path == "/llms.txt" and content_type not in {"text/plain", "text/markdown"}:
+            raise RuntimeError(f"Text media type contract failed: {path}")
         if marker not in body.decode("utf-8", errors="strict"):
             raise RuntimeError(f"Text contract failed: {path}")
 
