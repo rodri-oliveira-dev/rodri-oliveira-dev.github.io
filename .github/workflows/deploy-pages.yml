@@ -86,6 +86,8 @@ jobs:
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: ${{ env.DOTNET_VERSION }}
+      - name: Verify effective .NET 10 SDK
+        run: bash .github/scripts/dotnet-sdk.sh version
       - name: Restore, build, test and audit
         if: steps.scope.outputs.mode != 'reuse'
         run: |
@@ -501,6 +503,8 @@ jobs:
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: ${{ env.DOTNET_VERSION }}
+      - name: Verify effective .NET 10 SDK
+        run: bash .github/scripts/dotnet-sdk.sh version
       - name: Test, audit and publish
         run: |
           dotnet restore backend/notifications-functions/Notifications.Functions.slnx --locked-mode
