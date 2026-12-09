@@ -17,6 +17,7 @@ from urllib.parse import urlsplit
 ORIGIN = "https://rodrioliveira.com"
 FEED = ORIGIN + "/newsletter/feed.xml"
 ENDPOINT = "https://api.indexnow.org/indexnow"
+USER_AGENT = "Portfolio-IndexNow/1.0"
 SHA = re.compile(r"[0-9a-f]{40}")
 NS = "{http://www.sitemaps.org/schemas/sitemap/0.9}"
 CATALOGS = {"assets/data/newsletter-articles.json": "pt-BR", "assets/data/devto-articles.json": "en",
@@ -196,7 +197,10 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
 
 
 def request(url, body=None):
-    req = urllib.request.Request(url, data=body, headers={"Content-Type": "application/json; charset=utf-8"} if body else {})
+    headers = {"User-Agent": USER_AGENT}
+    if body is not None:
+        headers["Content-Type"] = "application/json; charset=utf-8"
+    req = urllib.request.Request(url, data=body, headers=headers)
     with urllib.request.build_opener(NoRedirect()).open(req, timeout=10) as response:
         return response.status, response.read(4096)
 
@@ -213,9 +217,14 @@ def notify(urls, key, recheck, http=request, sleep=time.sleep):
         try:
             status, body = http(key_url)
             if status == 200 and body in (key.encode(), key.encode() + b"\n"):
+                print(f"IndexNow ownership attempt {attempt + 1}/18: HTTP 200 verified", flush=True)
                 break
+            category = "content-mismatch" if status == 200 else "http-error"
+            print(f"IndexNow ownership attempt {attempt + 1}/18: HTTP {status} {category}", flush=True)
+        except urllib.error.HTTPError as exc:
+            print(f"IndexNow ownership attempt {attempt + 1}/18: HTTP {exc.code} http-error", flush=True)
         except (urllib.error.URLError, TimeoutError):
-            pass
+            print(f"IndexNow ownership attempt {attempt + 1}/18: transport-error", flush=True)
         if attempt == 17:
             raise RuntimeError("Public ownership key not verified")
         sleep(10)
@@ -229,6 +238,8 @@ def notify(urls, key, recheck, http=request, sleep=time.sleep):
             status = exc.code
         except (urllib.error.URLError, TimeoutError):
             status = 0
+        print(f"IndexNow submission attempt {attempt + 1}/3: "
+              + (f"HTTP {status}" if status else "transport-error"), flush=True)
         if status in (200, 202):
             return f"accepted-http-{status}"
         if status not in (0, 408, 429) and not 500 <= status <= 599:

@@ -286,7 +286,7 @@ def assess(repo, sha, retry_sha, *, wait):
         summary(occupied)
         return None
     base = published_base(repo)
-    state, source = routing.published_state(routing.history(api, repo, base))
+    state, source = routing.published_state(routing.history(api, repo, base), api=api, repo=repo)
     if state != "complete":
         if state == "recover-editorial" and base == sha and retry_sha == sha:
             recovery = deploy.recovery(repo, sha, "auto", str(source), eligibility, site_only, scope)

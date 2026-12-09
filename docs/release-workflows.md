@@ -113,6 +113,18 @@ Para cache indisponível, avaliar Site Only e solicitar aprovação própria; n�
 
 [Contrato SDD](specs/issue-354-editorial-routing.md). Reconcile editorial publication (workflow_dispatch, relay de PR fechado e cron horário) prova SHA e baseline, aguarda gates, sonda cache sem geração e solicita o perfil apropriado com expected_sha. Editorial puro + cache íntegro: Editorial Only; miss ou site elegível: Site Only; protegida: Full manual; ambígua: bloqueio. O run ID devolvido e os motivos ficam no resumo; release-dev continua obrigatório. Dispatch sem retry_sha não repete falhas. Para repetir falha comprovadamente pré-publicação, revisar Actions/Pages e informar retry_sha da main atual. Se o step de despacho foi comprovadamente ignorado em um job falho, retry_sha exato permite nova avaliação mesmo sem execução de release. Para solicitação aceita, o recibo nos logs do job deve identificar o perfil e o ID exatos da execução de release comprovadamente anterior ao Pages. Recibo ausente, ambíguo, expirado ou sem correspondência bloqueia mesmo com SHA explícito; falha anterior de outra execução não substitui essa prova. Tentativas anteriores sem prova completa, inclusive reruns ambíguos, exigem reconciliação operacional. Para falha pós-release Editorial Only com main igual à publicação, retry_sha seleciona recuperação #353; novo approval, sem redeploy. Se main avançou, perfil legado ou metadata incompleta, bloquear e seguir recuperação operacional autorizada descrita na spec, sem perder pendências de campanhas. Não iniciar Full automaticamente.
 
+### Recuperação isolada IndexNow (#367)
+
+Quando somente IndexNow e o gate agregado falharem, com publicação e Web Push comprovadamente completos, use a recuperação independente. O workflow exige a main protegida, SHA publicado, run original e confirmação explícita do escopo full; nova aprovação release-dev vinculada à revisão do workflow. O código corrigido roda na revisão atual da main, mas sitemap, feed e chave são lidos exclusivamente do SHA publicado. Para Editorial Only, inclui também URLs do sitemap anterior (remoções). Não executa Pages, Terraform, backend, tags/releases ou Web Push.
+
+Para recuperar a release 1.13.5, após merge e checks:
+
+```powershell
+gh workflow run recover-indexnow.yml --ref main -f source_run_id=48320128225 -f published_sha=ba5d5331b66fe33d24c61a691b996f78d6a08958 -f confirm_full_sitemap=true
+```
+
+A prova exige publicação atual, tag/release correspondente, associação ao job Pages original, histórico completo e sucesso de todas as demais etapas. Reruns ambíguos ou publicação superseded bloqueiam. O reconciliador e a baseline Full reconhecem recuperação bem-sucedida vinculada ao run/SHA original; falhas diferentes permanecem bloqueadas. O status histórico do run original não muda. Mudanças protegidas da correção continuam exigindo nova baseline Full para futuras releases; a recuperação não altera a classificação de caminhos. O User-Agent Portfolio-IndexNow/1.0 identifica GET e POST; logs registram somente status/categoria por tentativa.
+
 ### Validação integrada e recuperação (#355)
 
 [Runbook e matriz de operação](specs/issue-355-integrated-validation.md): evidência Lighthouse por tentativa com marcador explícito, regressões offline, limites de CI, baseline histórica e plano de benchmark. Falha parcial exige determinar estado durável antes de recovery; rollback via PR de revert e nova publicação aprovada, jamais mover tags ou resetar main. Status proposto e homologação pendente; nenhuma execução operacional autorizada por esta documentação.

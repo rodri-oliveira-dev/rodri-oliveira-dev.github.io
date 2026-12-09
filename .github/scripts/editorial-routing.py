@@ -5,6 +5,7 @@ import subprocess
 
 SHA = re.compile(r"[0-9a-f]{40}")
 PROFILES = ("deploy-editorial.yml", "deploy-site.yml", "deploy-pages.yml")
+INDEXNOW_RECOVERY = "recover-indexnow.yml"
 ACTIVE = ("queued", "requested", "waiting", "pending", "in_progress")
 PUBLICATION_JOBS = {
     "deploy-editorial.yml": ("Deploy editorial GitHub Pages", "Verify editorial publication",
@@ -129,7 +130,7 @@ def validation_only(workflow, jobs):
 
 def active_release(api, repo):
     # Query by status, not merely the latest 100 runs, so old waiting approvals remain visible.
-    for workflow in PROFILES:
+    for workflow in (*PROFILES, INDEXNOW_RECOVERY):
         for status in ACTIVE:
             for row in run_rows(api, repo, workflow, f"event=workflow_dispatch&status={status}"):
                 if row.get("status") != "completed":
@@ -156,7 +157,90 @@ RESULT_JOBS = {"deploy-editorial.yml": "Verify complete editorial release",
                "deploy-pages.yml": "Verify complete release"}
 
 
-def published_state(records):
+INDEXNOW_JOB = "Notify search engines / Submit published public URLs"
+RECOVERY_APPROVAL = "Authorize IndexNow recovery"
+RECOVERY_PLAN = "Prove IndexNow-only recovery"
+WEB_PUSH_PREFIX = {
+    PROFILES[0]: "Reconcile Web Push after editorial release / ",
+    PROFILES[1]: "Reconcile Web Push after site release / ",
+    PROFILES[2]: "Reconcile Web Push after release / ",
+}
+REQUIRED_RELEASE_JOBS = {
+    PROFILES[0]: ("Validate editorial release candidate", "Authorize editorial release",
+                 "Restore PDFs and assemble editorial Pages artifact",
+                 "Verify durable editorial release before post-processing"),
+    PROFILES[1]: ("Validate site-only release candidate", "Authorize site-only release",
+                 "Generate PDF and build static site"),
+    PROFILES[2]: ("Validate release candidate", "Authorize release", "Plan workload infrastructure",
+                 "Authorize workload plan", "Apply reviewed workload plan", "Package notifications backend",
+                 "Reconcile diagnostic settings / Validate diagnostic operation and revision",
+                 "Reconcile diagnostic settings / Plan diagnostic settings",
+                 "Reconcile diagnostic settings / Authorize diagnostics plan",
+                 "Reconcile diagnostic settings / Apply reviewed diagnostic settings",
+                 "Deploy and verify notifications backend", "Generate PDF and build static site"),
+}
+
+
+def indexnow_only_failure(workflow, run, jobs):
+    """Conservatively prove IndexNow and the aggregate gate are the only failures."""
+    if (workflow not in PROFILES or run.get("status") != "completed"
+            or run.get("conclusion") != "failure" or run.get("run_attempt") != 1
+            or run.get("event") != "workflow_dispatch" or run.get("head_branch") != "main"
+            or run.get("path", "").split("@", 1)[0] != ".github/workflows/" + workflow
+            or not SHA.fullmatch(run.get("head_sha", ""))):
+        return False
+    required = set(PUBLICATION_JOBS[workflow]) | set(REQUIRED_RELEASE_JOBS[workflow])
+    prefix = WEB_PUSH_PREFIX[workflow]
+    required.add(prefix + "Validate durable publication evidence")
+    if not all(jobs.get(name) == "success" for name in required):
+        return False
+    failed = {INDEXNOW_JOB, RESULT_JOBS[workflow]}
+    if not all(jobs.get(name) == "failure" for name in failed):
+        return False
+    gate = [prefix + name for name in ("Enforce privacy and kill-switch gates",
+            "Build immutable Web Push orchestrator", "Reconcile campaigns and claim bounded work")]
+    effects = [prefix + name for name in ("Enqueue validated campaign IDs", "Persist enqueue outcomes")]
+    gate_states, effect_states = [jobs.get(n) for n in gate], [jobs.get(n) for n in effects]
+    if not ((gate_states == ["skipped"] * 3 and effect_states == ["skipped"] * 2)
+            or (gate_states == ["success"] * 3 and effect_states in (["success"] * 2, ["skipped"] * 2))):
+        return False
+    allowed = required | failed | set(gate) | set(effects)
+    if workflow == PROFILES[2]:
+        allowed.add("Build and test notifications backend")
+        if jobs.get("Build and test notifications backend") != "skipped":
+            return False
+    return set(jobs) == allowed
+
+
+def recovery_job_name(run):
+    return f"Recover IndexNow for run {run['id']} SHA {run['head_sha']}"
+
+
+def indexnow_recovered(api, repo, workflow, original, jobs):
+    if not indexnow_only_failure(workflow, original, jobs):
+        return False
+    if (original.get("repository") or {}).get("full_name") != repo:
+        return False
+    for run in run_rows(api, repo, INDEXNOW_RECOVERY, "event=workflow_dispatch&status=success"):
+        if (run["id"] <= original["id"] or run.get("status") != "completed"
+                or run.get("conclusion") != "success" or run.get("run_attempt") != 1):
+            continue
+        evidence = jobs_for(api, repo, run, detailed=True)
+        name = recovery_job_name(original)
+        if set(evidence) != {RECOVERY_PLAN, RECOVERY_APPROVAL, name}:
+            continue
+        if not all(job.get("conclusion") == "success" for job in evidence.values()):
+            continue
+        steps = evidence[name].get("steps", [])
+        for step_name in ("Verify centralized recovery authorization", "Recover confirmed publication"):
+            if [step.get("conclusion") for step in steps if step.get("name") == step_name] != ["success"]:
+                break
+        else:
+            return True
+    return False
+
+
+def published_state(records, *, api=None, repo=None):
     # Ignore rejected/no-op attempts after a real publication, but never hide a
     # failed post-release by treating an existing tag as successful delivery.
     original = next((item for item in records if all(item[2].get(name) == "success"
@@ -174,6 +258,8 @@ def published_state(records):
                 and jobs.get("Verify durable editorial release before post-processing") == "success"
                 and all(jobs.get(name) == "skipped" for name in PUBLICATION_JOBS[candidate_workflow])):
             return "complete", candidate["id"]
+    if api is not None and indexnow_recovered(api, repo, workflow, run, original_jobs):
+        return "complete", run["id"]
     return ("recover-editorial" if workflow == "deploy-editorial.yml" and run.get("conclusion") == "failure"
             else "manual-recovery"), run["id"]
 
