@@ -30,7 +30,7 @@ ZAP = "ghcr.io/zaproxy/zaproxy:stable@sha256:5ca82326d46caeb263d64ace43af453219b
 FUNCTIONS = "mcr.microsoft.com/azure-functions/dotnet-isolated:4-dotnet-isolated10.0@sha256:9a863713fe005d42d8c15187ccd31f46b570cd53336b2e40e9bb1db3f2a28900"
 AZURITE = "mcr.microsoft.com/azure-storage/azurite:3.35.0@sha256:dae2a5f96553962901304b94e72ef87e299d0825e4b679673bcc527a25076fe4"
 DOMAIN_ROLES = {"canonical": "canonicalOrigin", "legacy": "legacyOrigin", "destination": "migrationTargetOrigin"}
-BACKEND_CONFIG = ROOT / "assets/js/web-push-config.mjs"
+BACKEND_CONFIG = ROOT / "edge/cloudflare-worker/src/index.ts"
 BACKEND_PATHS = {"/api/health", "/api/web-push/config"}
 ALLOWED_METHODS = {"frontend": {"GET", "HEAD"}, "backend": {"GET", "OPTIONS"}}
 SEVERITIES = {"0": "Informational", "1": "Low", "2": "Medium", "3": "High"}
@@ -106,11 +106,11 @@ def exact_url(value: str, origin: str, paths: set[str] | None = None) -> str:
 
 def backend_origin() -> str:
     text = BACKEND_CONFIG.read_text(encoding="utf-8")
-    matches = re.findall(r'apiBaseUrl:\s*"(https://[a-z0-9-]+\.azurewebsites\.net/api/)"', text)
+    matches = re.findall(r'const UPSTREAM_ORIGIN = "(https://[a-z0-9-]+\.azurewebsites\.net)";', text)
     if len(matches) != 1:
-        raise DastError("Published backend origin is absent or ambiguous in versioned public configuration")
+        raise DastError("Backend origin is absent or ambiguous in the fixed Worker upstream")
     url = urllib.parse.urlsplit(matches[0])
-    if url.port or url.username or url.password or url.query or url.fragment:
+    if url.port or url.username or url.password or url.query or url.fragment or url.path:
         raise DastError("Invalid published backend origin")
     return f"{url.scheme}://{url.hostname}"
 
