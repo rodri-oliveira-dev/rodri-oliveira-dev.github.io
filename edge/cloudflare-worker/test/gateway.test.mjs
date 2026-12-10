@@ -500,7 +500,20 @@ test("only trusted Cloudflare IP affects a pseudonymous limiter key; no sensitiv
     const denied = await handler.fetch(new Request(site + "/api/subscriptions", registerRequest("synthetic.sensitive.token")), directEnvironment);
     assert.equal(denied.status, 403);
     assert.equal((await denied.text()).includes("synthetic.sensitive.token"), false);
-    assert.deepEqual(logs, []);
+    assert.equal(logs.length, 4);
+    for (const entry of logs) {
+      assert.equal(entry.length, 1);
+      const event = JSON.parse(entry[0]);
+      assert.deepEqual(Object.keys(event), ["event", "route", "method", "status", "decision", "latencyMs", "correlationId"]);
+      assert.equal(event.event, "edge_api_decision");
+      assert.match(event.correlationId, /^[0-9a-f-]{36}$/);
+      assert.ok(Number.isInteger(event.latencyMs) && event.latencyMs >= 0);
+    }
+    assert.equal(logs[3][0].includes("synthetic.sensitive.token"), false);
+    assert.equal(JSON.stringify(logs).includes("203.0.113"), false);
+    assert.equal(JSON.stringify(logs).includes("1.1.1.1"), false);
+    assert.equal(JSON.stringify(logs).includes(directEnvironment.ENTRA_CLIENT_SECRET), false);
+    assert.equal(JSON.stringify(logs).includes(directEnvironment.FUNCTION_KEY_CONFIG), false);
   } finally {
     [console.log, console.warn, console.error] = original;
     globalThis.fetch = originalFetch;

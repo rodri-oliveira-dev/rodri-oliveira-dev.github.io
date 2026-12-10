@@ -18,7 +18,8 @@ test("Wrangler never owns routes or exposes preview endpoints", () => {
     const value = config.env[environment];
     assert.equal(value.workers_dev, false);
     assert.equal(value.preview_urls, false);
-    assert.equal(value.observability.enabled, false);
+    assert.equal(value.observability.enabled, true);
+    assert.equal(value.observability.head_sampling_rate, 0.1);
     assert.equal(value.observability.logs.invocation_logs, false);
     assert.equal(value.route, undefined);
     assert.equal(value.routes, undefined);

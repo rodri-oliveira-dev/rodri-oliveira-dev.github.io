@@ -1,0 +1,9 @@
+{
+  "enabled": false,
+  "environments": {
+    "dev": false,
+    "staging": false,
+    "production": false
+  },
+  "approval_reference": null
+}

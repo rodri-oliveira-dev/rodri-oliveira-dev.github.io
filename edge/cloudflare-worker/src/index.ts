@@ -304,9 +304,7 @@ function upstreamFailure(status: number, retryAfter: string | null): Failure {
   return unavailable;
 }
 
-export default {
-  async fetch(request: Request, env: Env): Promise<Response> {
-    const id = crypto.randomUUID();
+async function handleRequest(request: Request, env: Env, id: string): Promise<Response> {
     const origin = request.headers.get("Origin");
     let url: URL;
     try { url = new URL(request.url); }
@@ -405,5 +403,33 @@ export default {
     catch { return fail(unavailable, id, origin); }
     if (!validUpstreamBody(route, upstream.status, data)) return fail(unavailable, id, origin);
     return new Response(JSON.stringify(data), { status: upstream.status, headers: headers(id, origin) });
+}
+
+// Emit only bounded, server-selected dimensions. Request data, headers, bodies,
+// credentials and exception objects must never enter the observability stream.
+function recordDecision(request: Request, response: Response, id: string, started: number): void {
+  let route = "unmatched";
+  try {
+    const path = new URL(request.url).pathname;
+    if (path === "/api/web-push/config") route = "config";
+    else if (path === "/api/subscriptions") route = "subscriptions";
+  } catch { /* The route stays unmatched. */ }
+  const method = ["GET", "POST", "DELETE", "OPTIONS"].includes(request.method) ? request.method : "OTHER";
+  const status = response.status;
+  const decision = status < 300 ? "allowed" : status === 429 ? "rate_limited" :
+    status === 503 ? "unavailable" : "rejected";
+  console.log(JSON.stringify({ event: "edge_api_decision", route, method, status, decision,
+    latencyMs: Math.max(0, Math.round(performance.now() - started)), correlationId: id }));
+}
+
+export default {
+  async fetch(request: Request, env: Env): Promise<Response> {
+    const id = crypto.randomUUID();
+    const started = performance.now();
+    let response: Response;
+    try { response = await handleRequest(request, env, id); }
+    catch { response = fail(unavailable, id, null); }
+    recordDecision(request, response, id, started);
+    return response;
   },
 };

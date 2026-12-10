@@ -12,7 +12,7 @@
       "name": "portfolio-web-push-gateway-dev",
       "workers_dev": false,
       "preview_urls": false,
-      "observability": { "enabled": false, "logs": { "invocation_logs": false } },
+      "observability": { "enabled": true, "head_sampling_rate": 0.1, "logs": { "invocation_logs": false } },
       "vars": { "ENVIRONMENT": "dev" },
       "ratelimits": [
         { "name": "CONFIG_LIMIT", "namespace_id": "359001", "simple": { "limit": 60, "period": 60 } },
@@ -24,7 +24,7 @@
       "name": "portfolio-web-push-gateway-staging",
       "workers_dev": false,
       "preview_urls": false,
-      "observability": { "enabled": false, "logs": { "invocation_logs": false } },
+      "observability": { "enabled": true, "head_sampling_rate": 0.1, "logs": { "invocation_logs": false } },
       "vars": { "ENVIRONMENT": "staging" },
       "ratelimits": [
         { "name": "CONFIG_LIMIT", "namespace_id": "359101", "simple": { "limit": 60, "period": 60 } },
@@ -36,7 +36,7 @@
       "name": "portfolio-web-push-gateway-production",
       "workers_dev": false,
       "preview_urls": false,
-      "observability": { "enabled": false, "logs": { "invocation_logs": false } },
+      "observability": { "enabled": true, "head_sampling_rate": 0.1, "logs": { "invocation_logs": false } },
       "vars": { "ENVIRONMENT": "production" },
       "ratelimits": [
         { "name": "CONFIG_LIMIT", "namespace_id": "359201", "simple": { "limit": 60, "period": 60 } },
