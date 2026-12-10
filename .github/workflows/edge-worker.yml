@@ -101,7 +101,7 @@ jobs:
           EDGE_EXPECTED_SHA: ${{ inputs.expected_sha }}
         run: |
           python3 -B .github/scripts/edge-deploy-policy.py
-          printf '## Worker publication request\n\n- Repository: `%s`\n- Revision: `%s`\n- Environment: `%s`\n- Run/attempt: `%s` / `%s`\n- Scope: Worker script only; no Route, Terraform, Pages, Azure or Web Push send\n- Gate: GitHub Environment Required Reviewer before secret access\n' "$GITHUB_REPOSITORY" "$GITHUB_SHA" "$EDGE_TARGET" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" >> "$GITHUB_STEP_SUMMARY"
+          printf '## Worker publication request\n\n- Repository: %s\n- Revision: %s\n- Environment: %s\n- Run/attempt: %s / %s\n- Scope: Worker script only; no Route, Terraform, Pages, Azure or Web Push send\n- Gate: GitHub Environment Required Reviewer before secret access\n' "$GITHUB_REPOSITORY" "$GITHUB_SHA" "$EDGE_TARGET" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" >> "$GITHUB_STEP_SUMMARY"
 
   publish:
     name: Publish reviewed Worker to ${{ inputs.target }}
