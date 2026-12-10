@@ -274,7 +274,7 @@ class BackendRollbackTests(unittest.TestCase):
              "expired": expired, "workflow_run": {"id": 42}}]},
         ]
 
-    def run_candidate(self, evidence, **context):
+    def run_candidate(self, evidence, protected=False, current_sha=None, **context):
         def fake_run(command, **_kwargs):
             if command[:2] == ["gh", "run"]:
                 root = Path(command[-1])
@@ -287,8 +287,8 @@ class BackendRollbackTests(unittest.TestCase):
             return type("Result", (), {"returncode": 0})()
         with patch.object(rollback, "read", side_effect=evidence), patch.object(
             rollback.subprocess, "run", side_effect=fake_run
-        ):
-            return rollback.candidate("owner/repo", self.current, **context)
+        ), patch.object(rollback.gateway_policy, "authenticated_rollback", return_value=protected):
+            return rollback.candidate("owner/repo", current_sha or self.current, **context)
 
     def test_selects_backend_even_if_later_release_stages_failed(self):
         self.assertEqual(self.run_candidate(self.evidence())[:2], (self.run_id, self.deployed))
@@ -305,7 +305,8 @@ class BackendRollbackTests(unittest.TestCase):
 
     def with_newer(self, *, state="failure", run_id=43, attempt=1, run_attempt=1,
                    job_status="completed", run_status="completed", deploy="skipped",
-                   rollback_step="skipped", smoke="skipped", trusted=True, omit_steps=False):
+                   rollback_step="skipped", smoke="skipped", trusted=True, omit_steps=False,
+                   verify_result="failure"):
         evidence = self.evidence()
         deployment = {"id": 8, "environment": "functions-dev", "ref": "main",
                       "task": "deploy", "sha": self.current,
@@ -316,7 +317,8 @@ class BackendRollbackTests(unittest.TestCase):
              "conclusion": conclusion}
             for name, conclusion in (("Deploy immutable package", deploy),
                                      ("Roll back failed backend deploy", rollback_step),
-                                     ("Smoke test", smoke))
+                                     ("Smoke test", smoke),
+                                     ("Verify result and preserve failure", verify_result))
         ]
         newer = [
             [{"state": state, "log_url": f"https://github.com/owner/repo/actions/runs/{run_id}/job/100"}],
@@ -350,6 +352,20 @@ class BackendRollbackTests(unittest.TestCase):
         earlier_attempt = self.with_newer(attempt=1, run_attempt=2, run_status="in_progress")
         self.assertEqual(self.run_candidate(earlier_attempt, current_run_id="43",
                                            current_attempt=2)[:2], ("42", self.deployed))
+
+    def test_failed_protected_cutover_can_roll_forward_with_bound_evidence(self):
+        evidence = self.with_newer(deploy="success", smoke="failure")
+        candidate = self.run_candidate(evidence, protected=True, current_sha="c" * 40)
+        self.assertEqual(candidate[:2], ("42", self.deployed))
+        self.assertRegex(candidate[3], r"^[0-9a-f]{64}$")
+        self.assertNotEqual(candidate[3], self.run_candidate(self.evidence())[3])
+        for changes in (dict(rollback_step="success"), dict(verify_result="skipped"),
+                        dict(trusted=False), dict(run_status="in_progress")):
+            with self.subTest(changes=changes), self.assertRaisesRegex(RuntimeError, "manual recovery"):
+                self.run_candidate(self.with_newer(deploy="success", smoke="failure", **changes),
+                                   protected=True, current_sha="c" * 40)
+        with self.assertRaisesRegex(RuntimeError, "manual recovery"):
+            self.run_candidate(evidence, protected=False, current_sha="c" * 40)
 
     def test_uncertain_or_mutating_failures_and_concurrent_runs_block(self):
         for changes in (dict(deploy="failure"), dict(deploy="success"), dict(rollback_step="success"),

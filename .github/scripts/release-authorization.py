@@ -71,6 +71,7 @@ def summarize(revision: str) -> None:
         f"- **Modo IndexNow:** `{os.environ.get('INDEXNOW_MODE', 'submit')}`",
         f"- **Inscrições públicas desejadas:** `{os.environ.get('WEB_PUSH_PUBLIC_ENABLED', 'não aplicável')}`",
         f"- **Rollback do backend:** run `{os.environ.get('ROLLBACK_RUN_ID', 'não aplicável')}`, SHA `{os.environ.get('ROLLBACK_SHA', 'não aplicável')}`",
+        f"- **Falhas protegidas reconciliadas:** digest `{os.environ.get('ROLLBACK_RECOVERY_DIGEST', 'não aplicável')}`",
         f"- **Escopo:** {scope}",
         "- **Operações pretendidas:** " + "; ".join(operations),
         "- **Riscos e controles:** " + "; ".join(risks),

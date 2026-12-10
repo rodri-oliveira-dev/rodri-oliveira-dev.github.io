@@ -20,6 +20,29 @@ public sealed class GatewayIdentityValidatorTests
         Assert.True(validator.IsAuthorized(Request()));
     }
 
+    [Fact]
+    public void GatewayUuidClaims_AcceptDifferentLetterCasing()
+    {
+        const string objectId = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee";
+        const string clientId = "ffffffff-aaaa-bbbb-cccc-dddddddddddd";
+        var validator = new GatewayIdentityValidator(Options.Create(new GatewayAuthenticationOptions
+        {
+            Audience = Audience, Issuer = Issuer,
+            CallerObjectId = objectId.ToUpperInvariant(),
+            CallerClientId = clientId.ToUpperInvariant(),
+        }));
+        var request = Request();
+        var claims = new[]
+        {
+            new { typ = "aud", val = Audience }, new { typ = "iss", val = Issuer },
+            new { typ = "oid", val = objectId }, new { typ = "azp", val = clientId },
+            new { typ = "roles", val = "WebPush.Gateway.Invoke" },
+        };
+        request.Headers["X-MS-CLIENT-PRINCIPAL"] = Convert.ToBase64String(Encoding.UTF8.GetBytes(
+            JsonSerializer.Serialize(new { claims })));
+        Assert.True(validator.IsAuthorized(request));
+    }
+
     [Theory]
     [InlineData("aud", "api://other")]
     [InlineData("iss", "https://login.microsoftonline.com/other/v2.0")]

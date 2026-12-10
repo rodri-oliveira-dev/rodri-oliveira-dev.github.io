@@ -17,7 +17,7 @@ public sealed class GatewayAuthenticationOptions
     internal bool IsConfigured =>
         !string.IsNullOrWhiteSpace(Audience) && Audience != "disabled" &&
         Issuer.StartsWith("https://login.microsoftonline.com/", StringComparison.Ordinal) &&
-        Guid.TryParse(CallerObjectId, out _) && Guid.TryParse(CallerClientId, out _);
+        Guid.TryParseExact(CallerObjectId, "D", out _) && Guid.TryParseExact(CallerClientId, "D", out _);
 }
 
 public interface IGatewayIdentityValidator
@@ -55,9 +55,9 @@ internal sealed class GatewayIdentityValidator(IOptions<GatewayAuthenticationOpt
 
             return One(claims, "aud", _options.Audience) &&
                 One(claims, "iss", _options.Issuer) &&
-                (One(claims, "oid", _options.CallerObjectId) ||
-                 One(claims, "http://schemas.microsoft.com/identity/claims/objectidentifier", _options.CallerObjectId)) &&
-                (One(claims, "azp", _options.CallerClientId) || One(claims, "appid", _options.CallerClientId)) &&
+                (OneGuid(claims, "oid", _options.CallerObjectId) ||
+                 OneGuid(claims, "http://schemas.microsoft.com/identity/claims/objectidentifier", _options.CallerObjectId)) &&
+                (OneGuid(claims, "azp", _options.CallerClientId) || OneGuid(claims, "appid", _options.CallerClientId)) &&
                 (One(claims, "roles", "WebPush.Gateway.Invoke") ||
                  One(claims, "http://schemas.microsoft.com/ws/2008/06/identity/claims/role", "WebPush.Gateway.Invoke"));
         }
@@ -68,6 +68,11 @@ internal sealed class GatewayIdentityValidator(IOptions<GatewayAuthenticationOpt
     private static bool One(Claim[] claims, string type, string value) =>
         claims.Count(claim => claim.Type == type) == 1 &&
         claims.Any(claim => claim.Type == type && claim.Value == value);
+
+    private static bool OneGuid(Claim[] claims, string type, string value) =>
+        claims.Count(claim => claim.Type == type) == 1 &&
+        Guid.TryParseExact(value, "D", out var expected) &&
+        claims.Any(claim => claim.Type == type && Guid.TryParseExact(claim.Value, "D", out var actual) && actual == expected);
 
     private sealed record Principal([property: JsonPropertyName("claims")] Claim[]? Claims);
     private sealed record Claim([property: JsonPropertyName("typ")] string Type,

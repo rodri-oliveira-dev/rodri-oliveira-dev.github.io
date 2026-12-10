@@ -120,6 +120,7 @@ jobs:
       rollback_run_id: ${{ steps.rollback.outputs.rollback_run_id }}
       rollback_sha: ${{ steps.rollback.outputs.rollback_sha }}
       rollback_digest: ${{ steps.rollback.outputs.rollback_digest }}
+      rollback_recovery_digest: ${{ steps.rollback.outputs.rollback_recovery_digest }}
       public_enabled: ${{ steps.config.outputs.web_push_public_enabled }}
       real_enabled: ${{ steps.config.outputs.web_push_real_processing_enabled }}
       sender_enabled: ${{ steps.config.outputs.web_push_sender_enabled }}
@@ -167,12 +168,13 @@ jobs:
         env:
           AUTHORIZATION_SCOPE: complete portfolio release
           AUTHORIZATION_OPERATIONS: Terraform workload and diagnostics plan/review/apply;backend package and deploy;Pages deploy;tag and GitHub Release;IndexNow by approved mode;Web Push reconciliation
-          AUTHORIZATION_RISKS: Terraform deletes and replacements blocked;private binary plans require a separate human approval and digest-bound Apply;backend rollback only restores the package;all mutations are bound to this SHA and run
+          AUTHORIZATION_RISKS: Terraform deletes and replacements blocked;private binary plans require a separate human approval and digest-bound Apply;backend rollback restores only an authenticated package, otherwise corrective Full needs roll-forward;all mutations are bound to this SHA and run
           WEB_PUSH_MODE: ${{ inputs.web_push_mode }}
           INDEXNOW_MODE: ${{ steps.indexnow.outputs.mode }}
           WEB_PUSH_PUBLIC_ENABLED: ${{ steps.config.outputs.web_push_public_enabled }}
           ROLLBACK_RUN_ID: ${{ steps.rollback.outputs.rollback_run_id }}
           ROLLBACK_SHA: ${{ steps.rollback.outputs.rollback_sha }}
+          ROLLBACK_RECOVERY_DIGEST: ${{ steps.rollback.outputs.rollback_recovery_digest }}
         run: python3 .github/scripts/release-authorization.py summarize --revision "${{ steps.plan.outputs.sha }}"
 
   release_approval:
@@ -572,6 +574,7 @@ jobs:
           ROLLBACK_RUN_ID: ${{ needs.preflight.outputs.rollback_run_id }}
           ROLLBACK_SHA: ${{ needs.preflight.outputs.rollback_sha }}
           ROLLBACK_DIGEST: ${{ needs.preflight.outputs.rollback_digest }}
+          ROLLBACK_RECOVERY_DIGEST: ${{ needs.preflight.outputs.rollback_recovery_digest }}
           GH_TOKEN: ${{ github.token }}
         run: |
           python3 .github/scripts/function-release.py verify "$RUNNER_TEMP/current-package/notifications-function.zip" "$RUNNER_TEMP/current-package/manifest.json" --revision "$RELEASE_SHA"
