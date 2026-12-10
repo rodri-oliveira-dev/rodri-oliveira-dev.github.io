@@ -5,8 +5,8 @@
   "compatibility_date": "2026-12-09",
   "workers_dev": false,
   "preview_urls": false,
+  "keep_vars": true,
   "send_metrics": false,
-  "observability": { "enabled": false, "logs": { "invocation_logs": false } },
   "observability": { "enabled": true, "head_sampling_rate": 0.1, "logs": { "invocation_logs": false } },
   "ratelimits": [
     { "name": "CONFIG_LIMIT", "namespace_id": "359201", "simple": { "limit": 60, "period": 60 } },

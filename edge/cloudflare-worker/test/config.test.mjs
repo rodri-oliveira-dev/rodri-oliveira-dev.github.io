@@ -9,6 +9,7 @@ const turnstile = JSON.parse(readFileSync(new URL("../turnstile-policy.json", im
 test("Wrangler never owns routes or exposes preview endpoints", () => {
   assert.equal(config.workers_dev, false);
   assert.equal(config.preview_urls, false);
+  assert.equal(config.keep_vars, true);
   assert.equal(config.name, "portfolio-web-push-gateway-production");
   assert.equal(config.env, undefined);
   assert.equal(config.vars, undefined);
