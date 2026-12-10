@@ -1,5 +1,5 @@
 {
-  "enabled": false,
-  "production": false,
-  "approval_reference": null
+  "enabled": true,
+  "production": true,
+  "approval_reference": "https://github.com/rodri-oliveira-dev/rodri-oliveira-dev.github.io/issues/365#issuecomment-7596809802"
 }
