@@ -25,9 +25,9 @@ def validate(policy, environ):
         raise ValueError("Worker publication requires the protected main branch")
     if not re.fullmatch(r"[0-9a-f]{40}", sha) or sha != environ.get("GITHUB_SHA"):
         raise ValueError("Expected SHA must equal the current protected main revision")
-    if target not in {"dev", "staging", "production"}:
-        raise ValueError("Unknown Worker environment")
-    if policy.get("enabled") is not True or policy.get("environments", {}).get(target) is not True:
+    if target != "production":
+        raise ValueError("Only production is a Worker publication target")
+    if policy.get("enabled") is not True or policy.get("production") is not True:
         raise ValueError("Worker publication is disabled by the versioned policy")
     if not isinstance(policy.get("approval_reference"), str) or not APPROVAL.fullmatch(policy["approval_reference"]):
         raise ValueError("A versioned human approval reference is required")

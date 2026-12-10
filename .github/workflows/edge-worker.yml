@@ -20,10 +20,10 @@ on:
   workflow_dispatch:
     inputs:
       target:
-        description: Validate only, or request a reviewed deployment to one environment
+        description: Validate only, or request reviewed production publication
         required: true
         type: choice
-        options: [validate, dev, staging, production]
+        options: [validate, production]
         default: validate
       expected_sha:
         description: Exact main SHA required for any deployment
@@ -36,7 +36,7 @@ permissions:
 
 concurrency:
   group: >-
-    ${{ github.event_name == 'workflow_dispatch' && inputs.target != 'validate'
+    ${{ github.event_name == 'workflow_dispatch' && inputs.target == 'production'
       && format('production-release-{0}', github.repository)
       || format('edge-validation-{0}-{1}', github.repository, github.ref) }}
   cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' || inputs.target == 'validate' }}
@@ -64,7 +64,6 @@ jobs:
         run: |
           npm ci --ignore-scripts --no-audit --no-fund
           npm run check
-          npm run dry-run:staging
           npm run dry-run:production
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
@@ -88,7 +87,7 @@ jobs:
   authorize:
     name: Verify manual Worker publication policy
     needs: validate
-    if: github.event_name == 'workflow_dispatch' && inputs.target != 'validate'
+    if: github.event_name == 'workflow_dispatch' && inputs.target == 'production'
     runs-on: ${{ vars.RUNNER_OS || 'ubuntu-26.04' }}
     timeout-minutes: 5
     steps:
@@ -104,13 +103,13 @@ jobs:
           printf '## Worker publication request\n\n- Repository: %s\n- Revision: %s\n- Environment: %s\n- Run/attempt: %s / %s\n- Scope: Worker script only; no Route, Terraform, Pages, Azure or Web Push send\n- Gate: GitHub Environment Required Reviewer before secret access\n' "$GITHUB_REPOSITORY" "$GITHUB_SHA" "$EDGE_TARGET" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" >> "$GITHUB_STEP_SUMMARY"
 
   publish:
-    name: Publish reviewed Worker to ${{ inputs.target }}
+    name: Publish reviewed production Worker
     needs: authorize
-    if: github.event_name == 'workflow_dispatch' && inputs.target != 'validate'
+    if: github.event_name == 'workflow_dispatch' && inputs.target == 'production'
     runs-on: ${{ vars.RUNNER_OS || 'ubuntu-26.04' }}
     timeout-minutes: 15
     environment:
-      name: edge-worker-${{ inputs.target }}
+      name: edge-worker-production
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -135,10 +134,9 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          EDGE_TARGET: ${{ inputs.target }}
         run: |
           test -n "$CLOUDFLARE_API_TOKEN"
           test -n "$CLOUDFLARE_ACCOUNT_ID"
           npm ci --ignore-scripts --no-audit --no-fund
-          ./node_modules/.bin/wrangler deploy --env "$EDGE_TARGET" --dry-run --outdir dist
-          ./node_modules/.bin/wrangler deploy --env "$EDGE_TARGET"
+          ./node_modules/.bin/wrangler deploy --dry-run --outdir dist
+          ./node_modules/.bin/wrangler deploy

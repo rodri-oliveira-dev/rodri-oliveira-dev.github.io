@@ -14,7 +14,7 @@ APPROVAL = "https://github.com/rodri-oliveira-dev/rodri-oliveira-dev.github.io/i
 ENV = {"GITHUB_EVENT_NAME": "workflow_dispatch", "GITHUB_REPOSITORY": module.REPOSITORY,
        "GITHUB_REF": "refs/heads/main", "GITHUB_REF_PROTECTED": "true", "GITHUB_SHA": SHA,
        "EDGE_EXPECTED_SHA": SHA, "EDGE_TARGET": "production"}
-POLICY = {"enabled": True, "environments": {"production": True}, "approval_reference": APPROVAL}
+POLICY = {"enabled": True, "production": True, "approval_reference": APPROVAL}
 
 
 class EdgeDeployPolicyTests(unittest.TestCase):
@@ -29,8 +29,10 @@ class EdgeDeployPolicyTests(unittest.TestCase):
             ({**ENV, "GITHUB_REPOSITORY": "fork/repo"}, POLICY),
             ({**ENV, "EDGE_EXPECTED_SHA": "b" * 40}, POLICY),
             ({**ENV, "EDGE_TARGET": "validate"}, POLICY),
+            ({**ENV, "EDGE_TARGET": "dev"}, POLICY),
+            ({**ENV, "EDGE_TARGET": "staging"}, POLICY),
             (ENV, {**POLICY, "enabled": False}),
-            (ENV, {**POLICY, "environments": {"production": False}}),
+            (ENV, {**POLICY, "production": False}),
             (ENV, {**POLICY, "approval_reference": None}),
         ]
         for environ, policy in cases:
@@ -41,14 +43,41 @@ class EdgeDeployPolicyTests(unittest.TestCase):
         import json
         policy = json.loads(module.POLICY.read_text(encoding="utf-8"))
         self.assertIsInstance(policy["enabled"], bool)
-        self.assertEqual(set(policy["environments"]), {"dev", "staging", "production"})
-        self.assertTrue(all(isinstance(value, bool) for value in policy["environments"].values()))
+        self.assertEqual(set(policy), {"enabled", "production", "approval_reference"})
+        self.assertIsInstance(policy["production"], bool)
         if policy["enabled"]:
-            self.assertTrue(any(policy["environments"].values()))
+            self.assertTrue(policy["production"])
             self.assertRegex(policy["approval_reference"], module.APPROVAL)
         else:
-            self.assertTrue(all(value is False for value in policy["environments"].values()))
+            self.assertFalse(policy["production"])
             self.assertIsNone(policy["approval_reference"])
+
+    def test_workflow_never_publishes_on_untrusted_events(self):
+        workflow = (SCRIPT.parents[1] / "workflows/edge-worker.yml").read_text(encoding="utf-8")
+        self.assertIn("options: [validate, production]", workflow)
+        self.assertIn("name: edge-worker-production", workflow)
+        self.assertEqual(workflow.count("if: github.event_name == 'workflow_dispatch' && inputs.target == 'production'"), 2)
+        self.assertNotIn("--env", workflow)
+        self.assertNotIn("pull_request_target:", workflow)
+        self.assertEqual(workflow.count("secrets.CLOUDFLARE_API_TOKEN"), 1)
+        self.assertLess(workflow.index("  publish:"), workflow.index("secrets.CLOUDFLARE_API_TOKEN"))
+        self.assertNotIn("    environment:", workflow.split("  authorize:")[0])
+
+    def test_single_worker_and_no_extra_terraform_environment(self):
+        import json
+        root = SCRIPT.parents[2]
+        worker = root / "edge/cloudflare-worker"
+        wrangler = json.loads((worker / "wrangler.jsonc").read_text(encoding="utf-8"))
+        package = json.loads((worker / "package.json").read_text(encoding="utf-8"))
+        turnstile = json.loads((worker / "turnstile-policy.json").read_text(encoding="utf-8"))
+        route = (root / "infra/terraform/cloudflare-edge/main.tf").read_text(encoding="utf-8")
+        self.assertEqual(wrangler["name"], "portfolio-web-push-gateway-production")
+        self.assertNotIn("env", wrangler)
+        self.assertEqual(set(turnstile["production"]), {"widget", "hostnames"})
+        self.assertNotIn("environments", turnstile)
+        self.assertEqual(set(package["scripts"]) & {"dry-run:dev", "dry-run:staging"}, set())
+        self.assertEqual(route.count('resource "'), 1)
+        self.assertIn("count = var.activate_route ? 1 : 0", route)
 
 
 if __name__ == "__main__":

@@ -4,18 +4,8 @@
   "mode": "managed",
   "preClearance": false,
   "anyHostname": false,
-  "environments": {
-    "dev": {
-      "widget": "official-test-keys-only",
-      "hostnames": []
-    },
-    "staging": {
-      "widget": "create-after-controlled-hostname-is-approved",
-      "hostnames": []
-    },
-    "production": {
-      "widget": "create-manually-after-approval",
-      "hostnames": ["rodrioliveira.com"]
-    }
+  "production": {
+    "widget": "create-manually-after-approval",
+    "hostnames": ["rodrioliveira.com"]
   }
 }
