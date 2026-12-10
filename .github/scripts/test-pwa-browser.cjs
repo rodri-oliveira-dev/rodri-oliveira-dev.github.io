@@ -329,6 +329,14 @@ const restartServer = async () => {
           page.locator(".case-study-hero .pwa-save-action").click(),
           readingTab.locator(".case-study-hero .pwa-save-action").click()
         ]);
+        // Cache Storage is authoritative. Concurrent tabs can briefly race on
+        // the best-effort localStorage index; a reload must recover both pages.
+        await page.waitForFunction(async () => {
+          const cache = await caches.open("rodrigo-portfolio-pwa-saved-v1");
+          return Boolean(await cache.match("/case-studies/adr-guard/")) &&
+            Boolean(await cache.match("/case-studies/dapper-fluentmap/"));
+        });
+        await page.reload({ waitUntil: "load" });
         await page.waitForFunction(() => JSON.parse(localStorage.getItem("pwa-saved-pages-v1") || "[]").length === 2);
         await readingTab.reload({ waitUntil: "load" });
         await readingTab.locator(".pwa-reading summary").click();

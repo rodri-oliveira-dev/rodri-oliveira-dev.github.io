@@ -31,7 +31,7 @@ export const createWebPushBootstrap = ({
         return await api.getPublicConfiguration();
       } catch (error) {
         const delay = configurationRetryDelays[attempt];
-        if (!(error instanceof WebPushApiError) || !error.transient || delay === undefined) throw error;
+        if (!(error instanceof WebPushApiError) || !error.transient || !Number.isFinite(delay)) throw error;
         await wait(delay);
       }
     }
