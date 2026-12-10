@@ -9,6 +9,13 @@ Este arquivo se aplica a todo o repositório. Ele contém as regras permanentes 
 - Manter conteúdo claro, natural, sóbrio e tecnicamente correto, com foco em arquitetura de software e evidências verificáveis.
 - Preferir ajustes pequenos, rastreáveis e compatíveis com o desenho atual; não introduzir frameworks, dependências, telemetria ou serviços externos sem necessidade explícita.
 
+## Ambiente único
+
+- O projeto possui exclusivamente um ambiente produtivo. Ambientes permanentes adicionais na Cloudflare, Azure ou GitHub não devem ser introduzidos sem autorização explícita do mantenedor e justificativa arquitetural registrada na [ADR 0040](docs/adr/0040-propor-gateway-edge-para-web-push.md) ou em decisão que a substitua.
+- Desenvolvimento e homologação devem priorizar execução local, mocks, containers isolados e ambientes efêmeros. Testes simulados não comprovam a configuração real da produção.
+- Nomes históricos de recursos, inclusive o sufixo `dev` na Azure e em GitHub Environments existentes, não evidenciam múltiplos ambientes e não justificam renomeação ou substituição Terraform.
+- A inexistência de staging não autoriza testes destrutivos, varreduras ativas ou operações não aprovadas em produção.
+
 ## Regra obrigatória: sitemap em toda mudança do site
 
 **Toda alteração que afete o site publicado deve acompanhar, no mesmo PR/commit, a atualização de `sitemap.xml`, especialmente o `<lastmod>` das URLs indexáveis afetadas. Não concluir a tarefa sem verificar o sitemap.**

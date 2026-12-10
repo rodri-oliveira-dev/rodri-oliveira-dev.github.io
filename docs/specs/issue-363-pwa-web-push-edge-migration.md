@@ -21,8 +21,8 @@ Gateway e Azure aceitam os pares exatos `1.2.0` e `1.3.0` durante a janela de mi
 ## Sequência de implantação futura e rollback
 
 1. Revisar aviso 1.3.0, contrato de fornecedores e parâmetros do widget; confirmar hostname, action `web_push_register`, quotas e configuração fail-closed na conta, sem usar credenciais reais nos testes.
-2. Implantar a origem com suporte simultâneo a 1.2.0/1.3.0 e autenticação Worker→Azure; provar que acesso direto não autorizado falha, sem bloquear a janela de clientes antigos antes de sua migração.
-3. Implantar Worker e política da rota, validar Siteverify e cabeçalhos reais, e só então publicar site/PWA com sitekey pública e gate habilitado após aprovação operacional. Validar Chrome/Edge, Firefox, Safari/iOS, instalação e atualização em dispositivos reais.
+2. Preparar a origem com suporte simultâneo a 1.2.0/1.3.0 e autenticação Worker→Azure em testes isolados. O pacote atual muda as Functions públicas para `AuthorizationLevel.Function`, portanto sua publicação antes de uma ponte de compatibilidade comprovada interromperia clientes antigos. Essa ponte ou uma migração verificável com cancelamento operacional acessível é bloqueio GO/NO-GO; não enfraquecer a autenticação da origem para contorná-lo.
+3. Publicar o Worker produtivo sem rota, validar Siteverify e cabeçalhos por meio isolado/efêmero, e preparar a rota sem ativá-la. Só liberar o site/PWA que usa `/api/` após comprovar que Worker, rota, origem e cancelamento funcionam de ponta a ponta; publicação antecipada do frontend causa 404. A ativação da rota e a publicação do site exigem janela coordenada, aprovação e plano de rollback. Validar Chrome/Edge, Firefox, Safari/iOS, instalação e atualização em dispositivos reais.
 4. Para rollback, desligar o gate de inscrição na configuração pública/Worker, manter `DELETE` e recuperação, preservar os dois pares de versão e voltar à revisão estável do site sem reabrir a Azure anonimamente. Remover permissões legadas somente depois de verificar os clientes.
 
 ## Evidências locais e limites

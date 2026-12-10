@@ -1,5 +1,7 @@
 # Governança de privacidade do Web Push
 
+O gateway proposto para a versão 1.3.0 respeita o único ambiente produtivo já existente; a [ADR 0040](../../adr/0040-propor-gateway-edge-para-web-push.md) registra o escopo e o [runbook #365](../../specs/issue-365-edge-gateway-integrated-audit-and-runbook.md) condiciona a migração e o cancelamento dos clientes legados. Nenhum teste simulado substitui a revisão de privacidade ou a validação real antes do cutover.
+
 **Preparação de 09/12/2026:** a migração para o gateway adiciona o contrato `1.3.0` e o aviso público correspondente, ainda com a ativação do widget bloqueada até revisão operacional e de privacidade. O par legado `1.2.0` continua aceito durante a janela de migração dos clientes PWA. A autorização histórica da [ADR 0025](../../adr/0025-harmonizar-releases-e-autorizacao-operacional.md) não aprova automaticamente o novo tratamento Cloudflare nem executa Apply, deploy ou envio.
 
 ## Sequenciamento vigente
