@@ -15,8 +15,8 @@ export const WEB_PUSH_CONFIG = Object.freeze({
   consentText: "Receba notificações quando novos artigos em português forem publicados. Não é necessário criar uma conta. A verificação de segurança da Cloudflare será carregada após sua escolha. Você poderá cancelar sua inscrição a qualquer momento.",
   privacyNoticeUrl: privacyNoticeUrlForOrigin(globalThis.location?.origin),
   apiBaseUrl: "/api/",
-  // A public site key is supplied only after the production widget and notice are approved.
-  turnstileSiteKey: null,
+  // Public Site Key of the existing production widget; the secret stays in the Worker.
+  turnstileSiteKey: "0x4AAAAAAGpSUH8hMway6tOe",
   vapidPublicKey: null,
 });
 
