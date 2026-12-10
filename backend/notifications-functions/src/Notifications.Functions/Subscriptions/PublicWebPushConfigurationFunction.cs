@@ -41,15 +41,17 @@ public sealed class PublicWebPushConfigurationFunction(
     IPublicWebPushConfigurationProvider configuration,
     IOptions<PublicApiOptions> options,
     IApiConcurrencyLimiter concurrency,
+    IGatewayIdentityValidator gatewayIdentity,
     ILogger<PublicWebPushConfigurationFunction> logger)
 {
     private readonly PublicApiOptions _options = options.Value;
 
     [Function("get-web-push-configuration")]
     public async Task<IActionResult> GetAsync(
-        [HttpTrigger(AuthorizationLevel.Anonymous, "get", Route = "web-push/config")] HttpRequest request)
+        [HttpTrigger(AuthorizationLevel.Function, "get", Route = "web-push/config")] HttpRequest request)
     {
         ApplySafeHeaders(request);
+        if (!gatewayIdentity.IsAuthorized(request)) return new UnauthorizedResult();
         if (!ApplyCors(request))
         {
             return new StatusCodeResult(StatusCodes.Status403Forbidden);

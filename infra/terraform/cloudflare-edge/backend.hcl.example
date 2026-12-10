@@ -1,0 +1,6 @@
+# Preencher fora do checkout com os identificadores do State privado aprovado.
+# Usar container/key exclusivos deste root e OIDC; nunca copiar planos ou State ao Git.
+resource_group_name  = "<state-resource-group>"
+storage_account_name = "<state-storage-account>"
+container_name       = "<private-state-container>"
+key                  = "cloudflare-edge-production.tfstate"

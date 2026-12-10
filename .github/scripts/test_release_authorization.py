@@ -156,6 +156,7 @@ class ReleaseAuthorizationTests(unittest.TestCase):
                 "AUTHORIZATION_SCOPE": "release completa",
                 "AUTHORIZATION_OPERATIONS": "Terraform;deploy;Pages",
                 "AUTHORIZATION_RISKS": "destruição bloqueada;plano privado revisado e aplicado em job separado",
+                "ROLLBACK_RECOVERY_DIGEST": "a" * 64,
             }
             with patch.dict(os.environ, environment, clear=True):
                 authorization.summarize(self.revision)
@@ -163,6 +164,8 @@ class ReleaseAuthorizationTests(unittest.TestCase):
             self.assertIn(self.revision, content)
             self.assertIn("`42` / `1`", content)
             self.assertIn("Environment `release-dev`", content)
+            self.assertIn("Falhas protegidas reconciliadas", content)
+            self.assertIn("a" * 64, content)
             self.assertNotIn("token", content)
 
 

@@ -1,0 +1,23 @@
+{
+  "name": "portfolio-web-push-gateway",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "check": "npm run lint && npm run typecheck && npm run build && npm test",
+    "lint": "eslint src/index.ts test/*.mjs",
+    "typecheck": "tsc --noEmit",
+    "build": "wrangler deploy --dry-run --outdir dist",
+    "test": "node --test test/*.test.mjs",
+    "bench": "node test/benchmark.mjs",
+    "dry-run:production": "wrangler deploy --dry-run"
+  },
+  "devDependencies": {
+    "@typescript-eslint/eslint-plugin": "8.75.0",
+    "@typescript-eslint/parser": "8.75.0",
+    "eslint": "10.16.0",
+    "miniflare": "5.20261207.1",
+    "typescript": "5.9.3",
+    "wrangler": "4.172.1"
+  }
+}

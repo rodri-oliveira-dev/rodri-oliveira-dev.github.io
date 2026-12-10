@@ -1,6 +1,7 @@
 import { WebPushLifecycle } from "/assets/js/web-push-lifecycle.mjs";
 import { WebPushView } from "/assets/js/web-push-view.mjs";
 import { createWebPushBootstrap } from "/assets/js/web-push-bootstrap.mjs";
+import { WebPushTurnstile } from "/assets/js/web-push-turnstile.mjs";
 
 const scenarioSelect = document.querySelector("#fixture-scenario");
 const scenario = new URL(location.href).searchParams.get("scenario") || "inactive";
@@ -15,11 +16,12 @@ const config = Object.freeze({
   enabled: false,
   locale: "pt-BR",
   purposeId: "new-articles-pt-br",
-  consentVersion: "1.2.0",
-  privacyNoticeVersion: "1.2.0",
+  consentVersion: "1.3.0",
+  privacyNoticeVersion: "1.3.0",
   consentText: "Aceito o consentimento sintético para avaliar esta interface local.",
   privacyNoticeUrl: "https://fixture.invalid/privacy",
-  apiBaseUrl: "https://api.fixture.invalid/",
+  apiBaseUrl: "/api/",
+  turnstileSiteKey: "1x00000000000000000000AA",
   vapidPublicKey: null,
 });
 const activeRecord = Object.freeze({
@@ -74,6 +76,9 @@ const bootstrap = createWebPushBootstrap({
   createBrowser: () => browser,
   createStorage: () => storage,
   createView: (resolvedConfig) => new WebPushView(root, { config: resolvedConfig }),
+  createChallenge: () => new URL(location.href).searchParams.get("challenge") === "real"
+    ? new WebPushTurnstile(root)
+    : { ready: true, configure: () => {}, prepare: () => {}, reset: () => {}, takeToken: () => "synthetic-token" },
   createLifecycle: (dependencies) => new WebPushLifecycle({
     ...dependencies,
     retryDelays: [],

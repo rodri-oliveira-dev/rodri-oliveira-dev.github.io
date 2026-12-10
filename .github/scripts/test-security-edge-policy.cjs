@@ -2,11 +2,10 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
-const { execFileSync } = require("node:child_process");
 
 const ROOT = path.resolve(__dirname, "../..");
 const POLICY = JSON.parse(fs.readFileSync(path.join(ROOT, ".github/security-edge-policy.json"), "utf8"));
-const { expression, rules } = require("./print-security-edge-rules.cjs");
+const { expression, rules, inventoryLines } = require("./print-security-edge-rules.cjs");
 const HTML_ROOTS = ["index.html", "offline.html", "pt-br/index.html", "biblioteca-offline/index.html", "en/offline-library/index.html", "es/biblioteca-offline/index.html"];
 const META = /<meta http-equiv="Content-Security-Policy" content="([^"]+)"/;
 
@@ -56,11 +55,12 @@ function validate(policy) {
   assert.deepEqual(policy.baselineRule.headers, {
     "Referrer-Policy": "strict-origin-when-cross-origin",
     "X-Content-Type-Options": "nosniff",
-    "X-Frame-Options": "DENY"
+    "X-Frame-Options": "DENY",
+    "Permissions-Policy": "camera=(), microphone=(), geolocation=()"
   });
   assert.equal(policy.corsHtmlAction, "owner-reported-exact-removal-scope");
   assert.deepEqual(policy.corsHtmlRule, {
-    order: 5,
+    order: 6,
     operation: "Remove",
     header: "Access-Control-Allow-Origin",
     match: "targetHost-and-exact-owner-reported-paths",
@@ -69,7 +69,8 @@ function validate(policy) {
   });
   assert.equal(policy.cacheMode, "standard-respect-existing");
   assert.deepEqual(policy.permissionsPolicyRule, {
-    order: 6, expression: 'http.host eq "rodrioliveira.com"', operation: "Set static",
+    order: 1, observedOrder: 6, consolidatedInto: "security-baseline-headers",
+    expression: 'http.host eq "rodrioliveira.com"', operation: "Set static",
     header: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()",
     reportedActive: true
   });
@@ -84,13 +85,14 @@ function validate(policy) {
   assert.deepEqual(policy.discoveryRule, {"order":10,"name":"Agent Readiness - Discovery Headers","operation":"Set static","paths":["/","/en/","/es/"],"header":"Link","value":"</llms.txt>; rel=\"describedby\"","reportedActive":true});
   assert.deepEqual(policy.corsPositiveControls, ["/llms.txt","/.well-known/ard.json","/sitemap.xml"]);
   assert.deepEqual(policy.tlsRiskDisposition, {"date":"2026-12-09","acceptedBy":"owner","minimumVersion":"1.2","tls13Enabled":true,"plan":"Free","accepted":["legacy-CBC-in-TLS-1.2","SHA-1-in-TLS-1.2-handshake"],"reassessOn":"material change in threat, provider, compatibility or security requirements"});
-  assert.deepEqual([policy.baselineRule.order, ...Object.values(policy.htmlClasses).map(g => g.order), policy.corsHtmlRule.order, policy.permissionsPolicyRule.order, policy.hsts.order, policy.discoveryRule.order].sort((a,b) => a-b), [1,2,3,4,5,6,7,8,9,10]);
+  assert.equal(policy.baselineRule.headers[policy.permissionsPolicyRule.header], policy.permissionsPolicyRule.value);
+  assert.deepEqual([policy.baselineRule.order, ...Object.values(policy.htmlClasses).map(g => g.order), policy.corsHtmlRule.order, policy.hsts.order, policy.discoveryRule.order].sort((a,b) => a-b), [1,2,3,4,5,6,7,8,9,10]);
   assert.ok(!Object.keys(policy.baselineRule.headers).some((key) =>
     /^(strict-transport-security|access-control-allow-origin|content-security-policy)$/i.test(key)));
   const routes = new Set();
   for (const [className, group] of Object.entries(policy.htmlClasses)) {
-    assert.equal(group.order, ({"institutionalWithAzure":2,"institutional":3,"resume":8,"offline":9,"redirect":4})[className]);
-    assert.equal(group.dashboardName, ({"institutionalWithAzure":"csp-institutional-azure","institutional":"csp-institutional","resume":"csp-resume","offline":"csp-offline","redirect":"csp-redirect"})[className]);
+    assert.equal(group.order, ({"institutionalWithAzure":2,"notificationGateway":3,"institutional":4,"resume":8,"offline":9,"redirect":5})[className]);
+    assert.equal(group.dashboardName, ({"institutionalWithAzure":"csp-institutional-azure","notificationGateway":"csp-notification-gateway","institutional":"csp-institutional","resume":"csp-resume","offline":"csp-offline","redirect":"csp-redirect"})[className]);
     assert.equal(group.operation, "Set static");
     assert.ok(Array.isArray(group.paths) && group.paths.length);
     const candidate = directives(group.reportOnlyCsp);
@@ -158,9 +160,9 @@ test("candidate CORS removal is limited to reviewed HTML routes", () => {
   assert.equal(expression(POLICY.targetHost, [...corsRoutes]).includes("/sw.js"), true);
 });
 
-test("five exact Cloudflare expressions and report/enforcement values derive from policy", () => {
+test("six exact Cloudflare expressions and report/enforcement values derive from policy", () => {
   const generated = rules();
-  assert.equal(generated.length, 5);
+  assert.equal(generated.length, 6);
   for (const rule of generated) {
     const group = POLICY.htmlClasses[rule.name.slice(4)];
     assert.equal(rule.expression, expression(POLICY.targetHost, group.paths));
@@ -182,12 +184,7 @@ test("manual runbook matches generated literals while keeping the cloud resource
   const runbook = fs.readFileSync(path.join(ROOT, "docs/security/cloudflare-final-runbook.md"), "utf8");
   const snapshot = runbook.match(/## Literais gerados para copiar no painel[\s\S]*?```text\r?\n([\s\S]*?)\r?\n```/);
   assert.ok(snapshot, "literal output block missing");
-  const generated = execFileSync(process.execPath, [path.join(__dirname, "print-security-edge-rules.cjs")],
-    { encoding: "utf8" })
-    .replace(/^Content-Security-Policy-Report-Only: [^\r\n]+/m,
-      "Content-Security-Policy-Report-Only: [copiar o valor literal completo do gerador no SHA publicado]")
-    .replace(/^Content-Security-Policy \(after approval\): [^\r\n]+/m,
-      "Content-Security-Policy (after approval): [copiar o valor literal completo do gerador no SHA publicado]");
+  const generated = inventoryLines(true).join("\n");
   assert.equal(snapshot[1].replaceAll("\r\n", "\n").trimEnd(), generated.replaceAll("\r\n", "\n").trimEnd());
 });
 

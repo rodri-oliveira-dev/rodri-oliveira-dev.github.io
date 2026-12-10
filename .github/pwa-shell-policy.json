@@ -32,6 +32,7 @@
     "/assets/js/web-push-config.mjs",
     "/assets/js/web-push-lifecycle.mjs",
     "/assets/js/web-push-platform.mjs",
+    "/assets/js/web-push-turnstile.mjs",
     "/assets/js/web-push-view.mjs",
     "/assets/js/webmcp.js",
     "/assets/js/webmcp-tools.mjs",

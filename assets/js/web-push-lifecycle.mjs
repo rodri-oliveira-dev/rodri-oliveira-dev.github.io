@@ -106,16 +106,19 @@ const validHttpsUrl = (value) => {
   }
 };
 
-const validConfig = (config) => config?.enabled === true &&
+const validManagementConfig = (config) => config?.enabled === true &&
   config.locale === "pt-BR" &&
   config.purposeId === "new-articles-pt-br" &&
-  config.consentVersion === "1.2.0" &&
-  config.privacyNoticeVersion === "1.2.0" &&
+  ((config.consentVersion === "1.3.0" && config.privacyNoticeVersion === "1.3.0") ||
+    (config.consentVersion === "1.2.0" && config.privacyNoticeVersion === "1.2.0")) &&
   typeof config.consentText === "string" &&
   config.consentText.length > 0 &&
   validHttpsUrl(config.privacyNoticeUrl) &&
-  validHttpsUrl(config.apiBaseUrl) &&
+  (config.apiBaseUrl === "/api/" || validHttpsUrl(config.apiBaseUrl)) &&
   /^[A-Za-z0-9_-]{43,200}$/.test(config.vapidPublicKey);
+
+const validConfig = (config) => validManagementConfig(config) &&
+  typeof config.turnstileSiteKey === "string" && /^[A-Za-z0-9_-]{3,100}$/.test(config.turnstileSiteKey);
 
 const validStoredRecord = (record) => Boolean(record &&
   SUBSCRIPTION_ID_PATTERN.test(record.subscriptionId) &&
@@ -140,6 +143,7 @@ export class WebPushLifecycle {
     api,
     storage,
     view,
+    challenge = { takeToken: () => null, reset: () => {} },
     retryAvailability = null,
     wait = (delay) => new Promise((resolve) => globalThis.setTimeout(resolve, delay)),
     retryDelays = DEFAULT_RETRY_DELAYS_MS,
@@ -150,6 +154,7 @@ export class WebPushLifecycle {
     this.api = api;
     this.storage = storage;
     this.view = view;
+    this.challenge = challenge;
     this.retryAvailability = retryAvailability;
     this.wait = wait;
     this.retryDelays = retryDelays;
@@ -182,7 +187,7 @@ export class WebPushLifecycle {
   }
 
   async initialize() {
-    if (!validConfig(this.config)) {
+    if (!validManagementConfig(this.config)) {
       this.#move(EVENTS.DISABLE, "public-gate");
       return this.#state;
     }
@@ -225,6 +230,13 @@ export class WebPushLifecycle {
   async activate(consentGranted = false, transferConsentGranted = false) {
     if (consentGranted !== true || transferConsentGranted !== true || !validConfig(this.config) || ![STATES.INACTIVE, STATES.ERROR].includes(this.#state.name)) return this.#state;
     return this.#runOnce("activate", async () => {
+      // Consume an already completed challenge before requesting browser permission.
+      // This preserves the native click gesture and prevents an unchecked POST.
+      const turnstileToken = this.challenge.takeToken();
+      if (!turnstileToken) {
+        this.#move(EVENTS.FAIL, "challenge-unavailable");
+        return;
+      }
       this.#move(EVENTS.ACTIVATE);
       // Invoke the native prompt synchronously from the click handler before any await.
       let permission;
@@ -232,10 +244,12 @@ export class WebPushLifecycle {
         const permissionPromise = this.browser.requestPermission();
         permission = await permissionPromise;
       } catch {
+        this.challenge.reset();
         this.#move(EVENTS.FAIL, "permission-request-failed");
         return;
       }
       if (permission !== "granted") {
+        this.challenge.reset();
         this.#move(EVENTS.DENY_PERMISSION);
         return;
       }
@@ -250,6 +264,7 @@ export class WebPushLifecycle {
           consentVersion: this.config.consentVersion,
           privacyNoticeVersion: this.config.privacyNoticeVersion,
           internationalTransferConsentGranted: transferConsentGranted,
+          turnstileToken,
         });
         if (response.status !== 201) {
           await this.#bestEffortUnsubscribe(subscription);
@@ -273,6 +288,8 @@ export class WebPushLifecycle {
         await this.#bestEffortUnsubscribe(subscription);
         this.#move(this.#recoveryBundle ? EVENTS.REQUIRE_RECOVERY : EVENTS.FAIL,
           this.#recoveryBundle ? "local-storage-failed" : "activation-uncertain");
+      } finally {
+        this.challenge.reset();
       }
     });
   }
@@ -328,7 +345,7 @@ export class WebPushLifecycle {
   }
 
   async recoverAndCancel(bundle) {
-    if (!validConfig(this.config) || ![STATES.RECOVERY_REQUIRED, STATES.INACTIVE].includes(this.#state.name)) return this.#state;
+    if (!validManagementConfig(this.config) || ![STATES.RECOVERY_REQUIRED, STATES.INACTIVE].includes(this.#state.name)) return this.#state;
     if (!bundle || !SUBSCRIPTION_ID_PATTERN.test(bundle.subscriptionId) || !CAPABILITY_PATTERN.test(bundle.recoveryCapability)) return this.#state;
     return this.#runOnce("recover", async () => {
       this.#state = transition(this.#state, EVENTS.CANCEL_REMOTE, "recovery");

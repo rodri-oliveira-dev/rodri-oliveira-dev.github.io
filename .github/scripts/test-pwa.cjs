@@ -37,7 +37,8 @@ test("all site pages register PWA without weakening existing CSP", () => {
     if (html.includes('http-equiv="Content-Security-Policy"')) {
       assert.match(html, /worker-src 'self'/, file);
       assert.doesNotMatch(html, /worker-src 'none'/, file);
-      assert.match(html, /trusted-types pwa-worker; require-trusted-types-for 'script'/, file);
+      assert.match(html, /trusted-types pwa-worker(?: web-push-turnstile)?; require-trusted-types-for 'script'/, file);
+      if (file !== "notificacoes/index.html") assert.doesNotMatch(html, /trusted-types pwa-worker web-push-turnstile/, file);
     }
   }
   const manifest = JSON.parse(read("site.webmanifest"));
@@ -708,6 +709,22 @@ test("only same-origin GET navigations and assets are intercepted", async () => 
   ]) {
     assert.equal(await worker.dispatch("fetch", req), null);
   }
+});
+
+test("gateway requests bypass the worker cache and offline fallback", async () => {
+  const worker = createWorker();
+  await worker.dispatch("install");
+  worker.setOffline(true);
+  for (const request of [
+    worker.request("/api/web-push/config"),
+    { url: ORIGIN + "/api/web-push/config", method: "GET", mode: "navigate", destination: "document" },
+    { url: ORIGIN + "/api/subscriptions", method: "POST", mode: "cors", destination: "" },
+    { url: ORIGIN + "/api/subscriptions", method: "DELETE", mode: "cors", destination: "" }
+  ]) {
+    assert.equal(await worker.dispatch("fetch", request), null);
+  }
+  const runtime = await worker.caches.open(RUNTIME_CACHE);
+  assert.ok((await runtime.keys()).every((key) => !key.includes("/api/")));
 });
 
 test("runtime entries are bounded and URLs with query strings are never cached", async () => {

@@ -1,6 +1,6 @@
 # Backend de notificações
 
-Backend serverless do Web Push em Azure Functions 4.x com worker isolado e .NET 10 LTS. Além de `GET /api/health`, o pacote contém `POST /api/subscriptions` e `DELETE /api/subscriptions`. Os dois endpoints de ciclo de vida permanecem desabilitados por app settings; não há endpoint HTTP de publicação ou envio.
+Backend serverless do Web Push em Azure Functions 4.x com worker isolado e .NET 10 LTS. Além de `GET /api/health`, o pacote contém `POST /api/subscriptions` e `DELETE /api/subscriptions`. Os dois endpoints de ciclo de vida permanecem desabilitados por app settings; não há endpoint HTTP de publicação ou envio. As três rotas públicas Web Push exigem chave individual de Function e identidade Entra do gateway conforme o [contrato #361](../../docs/specs/issue-361-cloudflare-azure-origin-authentication.md).
 
 ## Decisões da base
 

@@ -1,6 +1,6 @@
 # Aviso de privacidade do Web Push — histórico da versão 1.1.0
 
-**Histórico:** este documento preserva a proposta 1.1.0. O aviso ativo 1.2.0 está em [`/privacidade-web-push/`](../../../privacidade-web-push/index.html), com a distinção de retenção administrativa e consentimento específico separado para possível transferência internacional. As condições de aprovação abaixo descrevem a política anterior à decisão de 01/12/2026 registrada na ADR 0025.
+**Histórico:** este documento preserva a proposta 1.1.0. O aviso 1.2.0 vigorava em 01/12/2026; a página [`/privacidade-web-push/`](../../../privacidade-web-push/index.html) contém agora a preparação 1.3.0 para Cloudflare/Turnstile, ainda sujeita a revisão antes da ativação. As condições de aprovação abaixo descrevem a política anterior à decisão de 01/12/2026 registrada na ADR 0025.
 
 **Decisão humana de 29/11/2026:** a abertura pública PT-BR foi autorizada de forma condicionada em duas janelas, sem piloto individual independente. Controles de segurança, privacidade, infraestrutura, FinOps e obrigações aplicáveis precedem a release; evidências que dependem de uso real são produzidas imediatamente depois. Nenhum requisito legal é dispensado e esta autorização não constitui parecer jurídico ou declaração de conformidade.
 

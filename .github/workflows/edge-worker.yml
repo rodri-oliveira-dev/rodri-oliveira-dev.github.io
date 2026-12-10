@@ -1,0 +1,142 @@
+name: Cloudflare Worker validation and publication
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'edge/cloudflare-worker/**'
+      - '.github/scripts/edge-deploy-policy.py'
+      - '.github/scripts/test_edge_deploy_policy.py'
+      - '.github/workflows/edge-worker.yml'
+      - 'infra/terraform/cloudflare-edge/**'
+  push:
+    branches: [main]
+    paths:
+      - 'edge/cloudflare-worker/**'
+      - '.github/scripts/edge-deploy-policy.py'
+      - '.github/scripts/test_edge_deploy_policy.py'
+      - '.github/workflows/edge-worker.yml'
+      - 'infra/terraform/cloudflare-edge/**'
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Validate only, or request reviewed production publication
+        required: true
+        type: choice
+        options: [validate, production]
+        default: validate
+      expected_sha:
+        description: Exact main SHA required for any deployment
+        required: false
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: >-
+    ${{ github.event_name == 'workflow_dispatch' && inputs.target == 'production'
+      && format('production-release-{0}', github.repository)
+      || format('edge-validation-{0}-{1}', github.repository, github.ref) }}
+  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' || inputs.target == 'validate' }}
+
+jobs:
+  validate:
+    name: Edge gateway integration and contract validation
+    runs-on: ${{ vars.RUNNER_OS || 'ubuntu-26.04' }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Validate deployment authorization and PWA contracts
+        run: |
+          python3 -m unittest discover -s .github/scripts -p 'test_edge_deploy_policy.py'
+          node --test .github/scripts/test-pwa.cjs .github/scripts/test-pwa-web-push.mjs
+          node --test .github/scripts/test-security-edge-policy.cjs
+      - name: Build and test the isolated Worker
+        working-directory: edge/cloudflare-worker
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm run check
+          npm run dry-run:production
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: '10.0.x'
+      - name: Verify Azure origin contracts without Azure credentials
+        run: |
+          dotnet restore backend/notifications-functions/Notifications.Functions.slnx --locked-mode
+          dotnet build backend/notifications-functions/Notifications.Functions.slnx --no-restore --configuration Release
+          dotnet test backend/notifications-functions/Notifications.Functions.slnx --no-build --configuration Release
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: '1.17.2'
+          terraform_wrapper: false
+      - name: Validate isolated route configuration without state access
+        run: |
+          terraform -chdir=infra/terraform/cloudflare-edge fmt -check -recursive
+          terraform -chdir=infra/terraform/cloudflare-edge init -backend=false -input=false -lockfile=readonly
+          terraform -chdir=infra/terraform/cloudflare-edge validate -no-color
+          terraform -chdir=infra/terraform/cloudflare-edge test -no-color
+
+  authorize:
+    name: Verify manual Worker publication policy
+    needs: validate
+    if: github.event_name == 'workflow_dispatch' && inputs.target == 'production'
+    runs-on: ${{ vars.RUNNER_OS || 'ubuntu-26.04' }}
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - name: Deny undeclared targets, revisions and approvals
+        env:
+          EDGE_TARGET: ${{ inputs.target }}
+          EDGE_EXPECTED_SHA: ${{ inputs.expected_sha }}
+        run: |
+          python3 -B .github/scripts/edge-deploy-policy.py
+          printf '## Worker publication request\n\n- Repository: %s\n- Revision: %s\n- Environment: %s\n- Run/attempt: %s / %s\n- Scope: Worker script only; no Route, Terraform, Pages, Azure or Web Push send\n- Gate: GitHub Environment Required Reviewer before secret access\n' "$GITHUB_REPOSITORY" "$GITHUB_SHA" "$EDGE_TARGET" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" >> "$GITHUB_STEP_SUMMARY"
+
+  publish:
+    name: Publish reviewed production Worker
+    needs: authorize
+    if: github.event_name == 'workflow_dispatch' && inputs.target == 'production'
+    runs-on: ${{ vars.RUNNER_OS || 'ubuntu-26.04' }}
+    timeout-minutes: 15
+    environment:
+      name: edge-worker-production
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Verify protected environment and immutable revision
+        env:
+          EDGE_TARGET: ${{ inputs.target }}
+          EDGE_EXPECTED_SHA: ${{ inputs.expected_sha }}
+          EDGE_DEPLOY_READY: ${{ vars.EDGE_DEPLOY_READY }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 -B .github/scripts/edge-deploy-policy.py
+          test "$EDGE_DEPLOY_READY" = true
+          current_sha="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq '.object.sha')"
+          test "$current_sha" = "$GITHUB_SHA"
+      - name: Publish script only, never route or infrastructure
+        working-directory: edge/cloudflare-worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          test -n "$CLOUDFLARE_API_TOKEN"
+          test -n "$CLOUDFLARE_ACCOUNT_ID"
+          npm ci --ignore-scripts --no-audit --no-fund
+          ./node_modules/.bin/wrangler deploy --dry-run --outdir dist
+          ./node_modules/.bin/wrangler deploy

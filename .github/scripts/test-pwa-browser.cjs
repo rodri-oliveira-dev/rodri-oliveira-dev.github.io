@@ -141,7 +141,7 @@ const restartServer = async () => {
       let configurationAttempts = 0;
       const transportRequests = [];
       page.on("pageerror", (error) => pageErrors.push(error.message));
-      await page.route("https://api.fixture.invalid/**", async (route) => {
+      await page.route(origin + "/api/**", async (route) => {
         const request = route.request();
         const url = new URL(request.url());
         transportRequests.push({ method: request.method(), pathname: url.pathname, body: request.postData() });
@@ -155,7 +155,7 @@ const restartServer = async () => {
           await route.fulfill({ status: 204, headers, body: "" });
           return;
         }
-        if (url.pathname === "/web-push/config") {
+        if (url.pathname === "/api/web-push/config") {
           configurationAttempts += 1;
           const temporaryFailure = activeScenario === "configuration-recovery" && configurationAttempts === 1;
           await route.fulfill({
@@ -167,7 +167,7 @@ const restartServer = async () => {
           });
           return;
         }
-        if (url.pathname === "/subscriptions" && request.method() === "POST") {
+        if (url.pathname === "/api/subscriptions" && request.method() === "POST") {
           await route.fulfill({
             status: activeScenario === "activation-error" ? 503 : 201,
             headers,
@@ -180,18 +180,11 @@ const restartServer = async () => {
           });
           return;
         }
-        if (url.pathname === "/subscriptions" && request.method() === "DELETE") {
+        if (url.pathname === "/api/subscriptions" && request.method() === "DELETE") {
           await route.fulfill({ status: activeScenario === "backend-unavailable" ? 503 : 202, headers, body: "{}" });
           return;
         }
         await route.abort();
-      });
-      await page.route("https://func-portpush-dev-1350159615.azurewebsites.net/**", async (route) => {
-        await route.fulfill({
-          status: 200,
-          headers: { "access-control-allow-origin": "*", "content-type": "application/json" },
-          body: JSON.stringify({ enabled: false }),
-        });
       });
       await page.addInitScript(() => {
         window.__webPushNativeCalls = { permission: 0, subscribe: 0, unsubscribe: 0 };
@@ -220,6 +213,7 @@ const restartServer = async () => {
       });
       const fixture = origin + "/.github/scripts/fixtures/web-push-manual.html";
       const openScenario = async (scenario) => {
+        console.log("PWA Web Push scenario: " + name + "/" + scenario);
         activeScenario = scenario;
         configurationAttempts = 0;
         await page.goto(fixture + "?scenario=" + encodeURIComponent(scenario), { waitUntil: "load" });
@@ -236,14 +230,14 @@ const restartServer = async () => {
       assert.deepEqual(await page.evaluate(() => window.__webPushNativeCalls), {
         permission: 0, subscribe: 0, unsubscribe: 0
       }, "manual fixture must not invoke native Web Push capabilities");
-      assert.ok(transportRequests.some((request) => request.method === "POST" && request.pathname === "/subscriptions"),
+      assert.ok(transportRequests.some((request) => request.method === "POST" && request.pathname === "/api/subscriptions"),
         "activation must use the real browser transport against the controlled endpoint");
 
       await openScenario("active");
       await page.waitForFunction(() => document.querySelector("[data-web-push]")?.dataset.state === "active");
       await page.locator("[data-web-push-cancel]").click();
       await page.waitForFunction(() => document.querySelector("[data-web-push]")?.dataset.state === "inactive");
-      assert.ok(transportRequests.some((request) => request.method === "DELETE" && request.pathname === "/subscriptions"),
+      assert.ok(transportRequests.some((request) => request.method === "DELETE" && request.pathname === "/api/subscriptions"),
         "cancellation must use the real browser transport against the controlled endpoint");
 
       await openScenario("backend-unavailable");
@@ -270,8 +264,7 @@ const restartServer = async () => {
         permission: 0, subscribe: 0, unsubscribe: 0
       }, "public gate must not invoke native Web Push capabilities");
       assert.deepEqual(pageErrors, [], "browser scenarios must not raise uncaught errors");
-      await page.unroute("https://api.fixture.invalid/**");
-      await page.unroute("https://func-portpush-dev-1350159615.azurewebsites.net/**");
+      await page.unroute(origin + "/api/**");
       if (process.env.PWA_WEB_PUSH_ONLY === "1") {
         console.log("PWA Web Push browser scenarios passed: " + name);
         return;
@@ -336,13 +329,21 @@ const restartServer = async () => {
           page.locator(".case-study-hero .pwa-save-action").click(),
           readingTab.locator(".case-study-hero .pwa-save-action").click()
         ]);
+        // Cache Storage is authoritative. Concurrent tabs can briefly race on
+        // the best-effort localStorage index; a reload must recover both pages.
+        await page.waitForFunction(async () => {
+          const cache = await caches.open("rodrigo-portfolio-pwa-saved-v1");
+          return Boolean(await cache.match("/case-studies/adr-guard/")) &&
+            Boolean(await cache.match("/case-studies/dapper-fluentmap/"));
+        });
+        await page.reload({ waitUntil: "load" });
         await page.waitForFunction(() => JSON.parse(localStorage.getItem("pwa-saved-pages-v1") || "[]").length === 2);
         await readingTab.reload({ waitUntil: "load" });
         await readingTab.locator(".pwa-reading summary").click();
         await readingTab.locator('.pwa-reading li:has(a[href="/case-studies/dapper-fluentmap/"]) button').click();
         await readingTab.waitForFunction(() => JSON.parse(localStorage.getItem("pwa-saved-pages-v1") || "[]").length === 1);
       } finally { await readingTab.close(); }
-      await page.waitForFunction(() => document.querySelector(".case-study-hero [role=status]")?.textContent.includes("Disponível"));
+      await page.waitForFunction(() => document.querySelector(".case-study-hero .pwa-save-action")?.hidden === true);
       assert.equal(await page.evaluate(async () => Boolean(await (await caches.open("rodrigo-portfolio-pwa-saved-v1")).match("/case-studies/adr-guard/"))), true);
       await page.evaluate(() => localStorage.removeItem("pwa-saved-pages-v1"));
       await page.reload({ waitUntil: "load" });

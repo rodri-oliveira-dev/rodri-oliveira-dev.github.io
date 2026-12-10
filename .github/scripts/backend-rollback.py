@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib.util
+import hashlib
 import json
 import os
 import re
@@ -21,6 +22,7 @@ def sibling(name: str, filename: str):
 
 release = sibling("site_release_for_rollback", "site-release.py")
 package = sibling("function_release_for_rollback", "function-release.py")
+gateway_policy = sibling("gateway_policy_for_rollback", "gateway-rollback-policy.py")
 SHA = re.compile(r"[0-9a-f]{40}")
 RUN_URL = re.compile(r"https://github\.com/([^/]+/[^/]+)/actions/runs/([1-9][0-9]*)/job/([1-9][0-9]*)")
 WORKFLOW = ".github/workflows/deploy-pages.yml"
@@ -100,6 +102,26 @@ def was_not_deployed(job: dict) -> bool:
     return True
 
 
+def failed_protected_gateway_deploy(job: dict, sha: str, current_sha: str) -> bool:
+    """Recognize a failed protected deploy without treating it as a successful baseline."""
+    if sha == current_sha or subprocess.run(
+        ["git", "merge-base", "--is-ancestor", sha, current_sha], check=False
+    ).returncode != 0 or not gateway_policy.authenticated_rollback(sha):
+        return False
+    steps = job.get("steps", [])
+    def conclusion(name: str) -> str | None:
+        matches = [step for step in steps if step.get("name") == name]
+        if len(matches) != 1 or matches[0].get("status") != "completed":
+            return None
+        return matches[0].get("conclusion")
+    deploy = conclusion("Deploy immutable package")
+    smoke = conclusion("Smoke test")
+    return (conclusion("Roll back failed backend deploy") == "skipped"
+            and conclusion("Verify result and preserve failure") == "failure"
+            and ((deploy == "success" and smoke == "failure")
+                 or (deploy == "failure" and smoke == "skipped")))
+
+
 def current_predeploy_job(job: dict) -> bool:
     # This is called only from the verify step of the bound, current backend job.
     # The jobs API may not yet list future steps; if present, none may have started.
@@ -117,7 +139,7 @@ def current_predeploy_job(job: dict) -> bool:
 
 
 def deployed_backend(repo: str, current_sha: str, *, current_run_id: str = "",
-                     current_attempt: int = 0, verifying: bool = False) -> tuple[str, str, dict]:
+                     current_attempt: int = 0, verifying: bool = False) -> tuple[str, str, dict, list[dict]]:
     deployments = read(repo, "deployments?environment=functions-dev&per_page=100")
     if not isinstance(deployments, list) or not deployments:
         raise RuntimeError("No durable backend deployment evidence")
@@ -127,6 +149,7 @@ def deployed_backend(repo: str, current_sha: str, *, current_run_id: str = "",
         raise RuntimeError("Ambiguous backend deployment list")
 
     own_deployment_seen = False
+    recovery = []
     for deployment in sorted(deployments, key=lambda item: item["id"], reverse=True):
         sha = deployment.get("sha", "")
         if (deployment.get("environment") != "functions-dev" or deployment.get("ref") != "main"
@@ -141,7 +164,7 @@ def deployed_backend(repo: str, current_sha: str, *, current_run_id: str = "",
         if state == "success":
             if job.get("conclusion") != "success":
                 raise RuntimeError("Backend deploy job did not succeed")
-            return run_id, sha, job
+            return run_id, sha, job, recovery
 
         trusted_app = (deployment.get("performed_via_github_app") or {}).get("slug") == "github-actions"
         same_run = run_id == current_run_id
@@ -168,13 +191,22 @@ def deployed_backend(repo: str, current_sha: str, *, current_run_id: str = "",
             print(f"Ignoring proven non-mutating failed deployment {deployment['id']} (run {run_id}, attempt {job['run_attempt']})")
             continue
 
+        if (trusted_app and state in ("failure", "error")
+                and prior_completed_run and run.get("status") == "completed"
+                and job.get("status") == "completed" and job.get("conclusion") == "failure"
+                and failed_protected_gateway_deploy(job, sha, current_sha)):
+            recovery.append({"deployment_id": deployment["id"], "run_id": run_id,
+                             "run_attempt": job["run_attempt"], "job_id": job["id"],
+                             "sha": sha, "state": state})
+            continue
+
         raise RuntimeError("Latest backend deployment did not succeed; manual recovery required")
     raise RuntimeError("No durable successful backend deployment evidence")
 
 
 def candidate(repo: str, current_sha: str, *, current_run_id: str = "",
-              current_attempt: int = 0, verifying: bool = False) -> tuple[str, str, str]:
-    run_id, sha, job = deployed_backend(
+              current_attempt: int = 0, verifying: bool = False) -> tuple[str, str, str, str]:
+    run_id, sha, job, recovery = deployed_backend(
         repo, current_sha, current_run_id=current_run_id,
         current_attempt=current_attempt, verifying=verifying,
     )
@@ -208,7 +240,8 @@ def candidate(repo: str, current_sha: str, *, current_run_id: str = "",
         if str(data.get("run_id")) != run_id:
             raise RuntimeError("Rollback manifest belongs to a different run")
         digest = data["sha256"]
-    return run_id, sha, digest
+    recovery_digest = hashlib.sha256(json.dumps(recovery, sort_keys=True).encode()).hexdigest()
+    return run_id, sha, digest, recovery_digest
 
 
 def main() -> None:
@@ -221,19 +254,23 @@ def main() -> None:
         raise ValueError("Invalid current workflow run or attempt")
     if mode == "verify" and os.environ.get("GITHUB_JOB") != "backend_deploy":
         raise RuntimeError("Rollback verification must run in the backend deploy job")
-    run_id, rollback_sha, digest = candidate(
+    run_id, rollback_sha, digest, recovery_digest = candidate(
         repo, sha, current_run_id=run, current_attempt=int(attempt), verifying=mode == "verify",
     )
     if mode == "verify":
         if (run_id != os.environ["ROLLBACK_RUN_ID"]
                 or rollback_sha != os.environ["ROLLBACK_SHA"]
-                or digest != os.environ["ROLLBACK_DIGEST"]):
+                or digest != os.environ["ROLLBACK_DIGEST"]
+                or recovery_digest != os.environ["ROLLBACK_RECOVERY_DIGEST"]):
             raise RuntimeError("Backend deployment changed after preflight")
     else:
         with Path(os.environ["GITHUB_OUTPUT"]).open("a", encoding="utf-8") as out:
-            out.write(f"rollback_run_id={run_id}\nrollback_sha={rollback_sha}\nrollback_digest={digest}\n")
+            out.write(f"rollback_run_id={run_id}\nrollback_sha={rollback_sha}\nrollback_digest={digest}\n"
+                      f"rollback_recovery_digest={recovery_digest}\n")
         with Path(os.environ["GITHUB_STEP_SUMMARY"]).open("a", encoding="utf-8") as out:
-            out.write(f"- Backend rollback: run `{run_id}`, SHA `{rollback_sha}`, SHA-256 `{digest}`.\n")
+            out.write(f"- Backend rollback baseline: run `{run_id}`, SHA `{rollback_sha}`, SHA-256 `{digest}`.\n"
+                      f"- Failed protected deployment evidence digest: `{recovery_digest}`. "
+                      "A corrective Full still requires all release and plan approvals.\n")
 
 
 if __name__ == "__main__":

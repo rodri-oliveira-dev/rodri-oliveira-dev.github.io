@@ -24,11 +24,19 @@ run "least_privilege_oidc_contract" {
     condition = (
       one(azuread_application.manual_test_api.identifier_uris) == "api://00000000-0000-0000-0000-000000000002/portfolio-web-push-manual-test-dev" &&
       one(azuread_application.manual_test_api.api).requested_access_token_version == 2 &&
-      one(azuread_application.manual_test_api.app_role).value == "WebPush.ManualTest.Send" &&
-      contains(one(azuread_application.manual_test_api.app_role).allowed_member_types, "Application") &&
+      contains([for role in azuread_application.manual_test_api.app_role : role.value], "WebPush.ManualTest.Send") &&
+      alltrue([for role in azuread_application.manual_test_api.app_role : contains(role.allowed_member_types, "Application")]) &&
       azuread_app_role_assignment.campaign_coordinator_manual_test.app_role_id == uuidv5("url", "portfolio-web-push:manual-test:send")
     )
     error_message = "A API manual deve aceitar somente a identidade federada coordenadora com app role de aplicação explícito."
+  }
+
+  assert {
+    condition = (
+      contains([for role in azuread_application.manual_test_api.app_role : role.value], "WebPush.Gateway.Invoke") &&
+      azuread_app_role_assignment.gateway_invoke.app_role_id == uuidv5("url", "portfolio-web-push:gateway:invoke")
+    )
+    error_message = "O Worker deve usar uma identidade segregada com somente o app role de gateway."
   }
 
   assert {

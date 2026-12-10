@@ -4,6 +4,8 @@
 
 Atualização de 01/12/2026: o proprietário decidiu abrir o Web Push com os riscos residuais conhecidos. O fluxo de inscrição passa a solicitar consentimento específico e separado para a possível transferência internacional iniciada pelo projeto, conforme art. 33, VIII, da LGPD e contrato 1.2.0. Isso não valida automaticamente os termos dos fornecedores, os tratamentos próprios ou transferências posteriores. Obrigações legais indispensáveis continuam aplicáveis; as verificações de maturidade operacional foram deslocadas para o backlog pós-publicação.
 
+Preparação de 09/12/2026: o contrato 1.3.0 passa a informar Cloudflare como operador do gateway e do Turnstile. A página pública carrega o widget somente após os dois controles de consentimento; o gateway recebe o token efêmero e o verifica, sem armazenamento ou log da aplicação. Cloudflare poderá tratar IP e sinais técnicos no contexto do desafio e do roteamento, potencialmente fora do Brasil. Termos, retenção própria e base jurídica exigem revisão antes da ativação; a inclusão no aviso não equivale a validação de conformidade. Cancelamento e recuperação dispensam Turnstile.
+
 Este inventário foi reconciliado em 29/11/2026 com a arquitetura da `main`, inclusive o Web Push Manual Test, e atualizado para a decisão de 01/12. Não comprova termos efetivamente incorporados à conta nem localização de toda telemetria. As incertezas e o escopo do consentimento específico devem permanecer transparentes; qualquer fluxo fora dessa hipótese requer mecanismo próprio.
 
 ## Operações de tratamento

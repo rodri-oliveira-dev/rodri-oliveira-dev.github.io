@@ -29,12 +29,40 @@ resource "azuread_application" "manual_test_api" {
     value                = "WebPush.ManualTest.Send"
   }
 
+  app_role {
+    allowed_member_types = ["Application"]
+    description          = "Invoke only the public Web Push API through the gateway."
+    display_name         = "Invoke Web Push gateway API"
+    enabled              = true
+    id                   = uuidv5("url", "portfolio-web-push:gateway:invoke")
+    value                = "WebPush.Gateway.Invoke"
+  }
+
   lifecycle { prevent_destroy = true }
 }
 
 resource "azuread_service_principal" "manual_test_api" {
   client_id = azuread_application.manual_test_api.client_id
   lifecycle { prevent_destroy = true }
+}
+
+resource "azuread_application" "gateway" {
+  display_name            = "app-portfolio-push-gateway-dev"
+  prevent_duplicate_names = true
+  sign_in_audience        = "AzureADMyOrg"
+
+  lifecycle { prevent_destroy = true }
+}
+
+resource "azuread_service_principal" "gateway" {
+  client_id = azuread_application.gateway.client_id
+  lifecycle { prevent_destroy = true }
+}
+
+resource "azuread_app_role_assignment" "gateway_invoke" {
+  app_role_id         = uuidv5("url", "portfolio-web-push:gateway:invoke")
+  principal_object_id = azuread_service_principal.gateway.object_id
+  resource_object_id  = azuread_service_principal.manual_test_api.object_id
 }
 
 resource "azuread_application" "campaign_coordinator" {

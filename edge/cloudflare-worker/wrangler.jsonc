@@ -1,0 +1,16 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "portfolio-web-push-gateway-production",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-09",
+  "workers_dev": false,
+  "preview_urls": false,
+  "keep_vars": true,
+  "send_metrics": false,
+  "observability": { "enabled": true, "head_sampling_rate": 0.1, "logs": { "invocation_logs": false } },
+  "ratelimits": [
+    { "name": "CONFIG_LIMIT", "namespace_id": "359201", "simple": { "limit": 60, "period": 60 } },
+    { "name": "REGISTER_LIMIT", "namespace_id": "359202", "simple": { "limit": 5, "period": 60 } },
+    { "name": "REVOKE_LIMIT", "namespace_id": "359203", "simple": { "limit": 8, "period": 60 } }
+  ]
+}

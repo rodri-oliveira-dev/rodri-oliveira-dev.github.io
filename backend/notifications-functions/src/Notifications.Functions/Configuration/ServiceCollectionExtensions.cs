@@ -42,6 +42,8 @@ public static class ServiceCollectionExtensions
             .Bind(configuration.GetSection(PublicApiOptions.SectionName))
             .ValidateDataAnnotations()
             .ValidateOnStart();
+        services.AddOptions<GatewayAuthenticationOptions>()
+            .Bind(configuration.GetSection(GatewayAuthenticationOptions.SectionName));
         services
             .AddOptions<ManualTestOptions>()
             .Bind(configuration.GetSection(ManualTestOptions.SectionName))
@@ -127,6 +129,7 @@ public static class ServiceCollectionExtensions
             });
         });
         services.AddSingleton<IAdministrativeIdentityValidator, EasyAuthAdministrativeIdentityValidator>();
+        services.AddSingleton<IGatewayIdentityValidator, GatewayIdentityValidator>();
         services.AddSingleton<IManualPushTestRepository, CosmosManualPushTestRepository>();
         services.AddSingleton<IManualPushTestService, ManualPushTestService>();
         services.AddSingleton<IManualPushTestProcessor, ManualPushTestProcessor>();

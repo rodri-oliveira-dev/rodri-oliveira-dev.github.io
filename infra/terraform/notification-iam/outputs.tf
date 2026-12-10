@@ -37,3 +37,13 @@ output "manual_test_api_issuer" {
   description = "Issuer Entra v2 exato para Easy Auth e validação do backend."
   value       = "https://login.microsoftonline.com/${var.tenant_id}/v2.0"
 }
+
+output "gateway_client_id" {
+  description = "Client ID não secreto da aplicação exclusiva do gateway."
+  value       = azuread_application.gateway.client_id
+}
+
+output "gateway_caller_object_id" {
+  description = "Object ID não secreto do service principal exclusivo do gateway."
+  value       = azuread_service_principal.gateway.object_id
+}

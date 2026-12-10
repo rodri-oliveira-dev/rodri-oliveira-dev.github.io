@@ -10,11 +10,13 @@ export const WEB_PUSH_CONFIG = Object.freeze({
   enabled: false,
   locale: "pt-BR",
   purposeId: "new-articles-pt-br",
-  consentVersion: "1.2.0",
-  privacyNoticeVersion: "1.2.0",
-  consentText: "Receba notificações quando novos artigos em português forem publicados. Não é necessário criar uma conta. Você poderá cancelar sua inscrição a qualquer momento.",
+  consentVersion: "1.3.0",
+  privacyNoticeVersion: "1.3.0",
+  consentText: "Receba notificações quando novos artigos em português forem publicados. Não é necessário criar uma conta. A verificação de segurança da Cloudflare será carregada após sua escolha. Você poderá cancelar sua inscrição a qualquer momento.",
   privacyNoticeUrl: privacyNoticeUrlForOrigin(globalThis.location?.origin),
-  apiBaseUrl: "https://func-portpush-dev-1350159615.azurewebsites.net/api/",
+  apiBaseUrl: "/api/",
+  // A public site key is supplied only after the production widget and notice are approved.
+  turnstileSiteKey: null,
   vapidPublicKey: null,
 });
 

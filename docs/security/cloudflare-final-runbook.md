@@ -43,6 +43,14 @@ Comparar GET e HEAD dos 47 caminhos (incluindo variantes de publicação), recur
 
 O acompanhamento futuro do HSTS é distinto da reconciliação atual, mas não está dispensado. Manter #311 aberta até coleta, merge e disposição explícita do acompanhamento residual.
 
+## Candidato de migração do gateway — #365
+
+O site sempre teve um único ambiente produtivo. Esta proposta usa apenas o Worker e widget produtivos; testes locais ou efêmeros não acrescentam regras permanentes. A ordem de publicação e os critérios de GO/NO-GO estão no [runbook #365](../specs/issue-365-edge-gateway-integrated-audit-and-runbook.md); o candidato de regras continua desativado.
+
+O inventário acima descreve as **dez regras atualmente relatadas pelo mantenedor**. O cliente Web Push migrado da #363 exige CSP própria em `/notificacoes/`; a regra `csp-institutional-azure` da main ainda cobre essa rota e bloquearia o script/iframe Turnstile. O candidato abaixo retira `/notificacoes/` dessa regra, adiciona `csp-notification-gateway` e mantém dez regras ao **consolidar Permissions-Policy na regra global `security-baseline-headers`**, cuja expressão já é idêntica. A consolidação preserva os valores dos headers e não amplia a CSP das outras páginas. A regra atual `permissions-policy` só pode ser removida depois de comparar valores, ordem e respostas; confirmar no painel que um único rule aceita os quatro headers antes de editar. Se a consolidação não for possível ou a quota for diferente, bloquear o cutover e rever a política, sem excluir outro controle para abrir espaço. Este candidato está desativado; nenhuma regra real foi alterada.
+
+**Ordem segura da troca, somente após autorização:** primeiro adicionar `Permissions-Policy` à regra global e provar o header efetivo; então remover a regra separada para liberar a vaga. Criar `csp-notification-gateway` para `/notificacoes/` em Report-Only e provar o novo header **enquanto a regra Azure ainda cobre a rota**. Habilitar a CSP de enforcement do gateway e confirmar `frame-ancestors` no header HTTP antes de retirar `/notificacoes/` da expressão Azure. Durante a sobreposição, duas CSPs podem restringir temporariamente Turnstile; manter a Route e o gate público desativados nessa janela. Conferir headers e ordem após cada edição; se faltar CSP ou a política esperada, reverter a edição anterior. Nunca retirar a rota Azure primeiro.
+
 ## Literais gerados para copiar no painel
 
 O bloco é a saída esperada do gerador, com os dois valores da classe Azure omitidos para respeitar a classificação da informação. Copiar tais valores somente da saída do gerador na revisão adequada. Não aplicar o bloco como alteração automática; confirmar estado e autorizar cada mudança. O valor Report-Only serve ao rollback, enforcement é o estado esperado.
@@ -55,25 +63,27 @@ Expression: http.host eq "rodrioliveira.com"
 Referrer-Policy: strict-origin-when-cross-origin
 X-Content-Type-Options: nosniff
 X-Frame-Options: DENY
+Permissions-Policy: camera=(), microphone=(), geolocation=()
 2. csp-institutional-azure | Set static
-Expression: (http.host eq "rodrioliveira.com" and http.request.uri.path in {"/" "/notificacoes/"})
+Expression: (http.host eq "rodrioliveira.com" and http.request.uri.path in {"/"})
 Content-Security-Policy-Report-Only: [copiar o valor literal completo do gerador no SHA publicado]
 Content-Security-Policy (after approval): [copiar o valor literal completo do gerador no SHA publicado]
-3. csp-institutional | Set static
+3. csp-notification-gateway | Set static
+Expression: (http.host eq "rodrioliveira.com" and http.request.uri.path in {"/notificacoes/"})
+Content-Security-Policy-Report-Only: [copiar o valor literal completo do gerador no SHA publicado]
+Content-Security-Policy (after approval): [copiar o valor literal completo do gerador no SHA publicado]
+4. csp-institutional | Set static
 Expression: (http.host eq "rodrioliveira.com" and http.request.uri.path in {"/biblioteca-offline/" "/case-studies/adr-guard/" "/case-studies/dapper-fluentmap/" "/case-studies/dotnet-observability-lab/" "/case-studies/engenharia-dotnet/" "/case-studies/portfolio/" "/case-studies/reliable-webhooks/" "/case-studies/repo-control-center/" "/en/" "/en/case-studies/adr-guard/" "/en/case-studies/dapper-fluentmap/" "/en/case-studies/dotnet-observability-lab/" "/en/case-studies/engenharia-dotnet/" "/en/case-studies/portfolio/" "/en/case-studies/reliable-webhooks/" "/en/case-studies/repo-control-center/" "/en/offline-library/" "/en/publications/" "/en/services/" "/es/" "/es/biblioteca-offline/" "/es/case-studies/adr-guard/" "/es/case-studies/dapper-fluentmap/" "/es/case-studies/dotnet-observability-lab/" "/es/case-studies/engenharia-dotnet/" "/es/case-studies/portfolio/" "/es/case-studies/reliable-webhooks/" "/es/case-studies/repo-control-center/" "/es/publicaciones/" "/es/servicios/" "/privacidade-web-push/" "/publicacoes/" "/servicos/"})
 Content-Security-Policy-Report-Only: default-src 'self'; base-uri 'none'; object-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'none'; connect-src 'none'; frame-src 'none'; frame-ancestors 'none'; media-src 'none'; worker-src 'self'; form-action 'none'; trusted-types pwa-worker; require-trusted-types-for 'script'
 Content-Security-Policy (after approval): default-src 'self'; base-uri 'none'; object-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'none'; connect-src 'none'; frame-src 'none'; frame-ancestors 'none'; media-src 'none'; worker-src 'self'; form-action 'none'; trusted-types pwa-worker; require-trusted-types-for 'script'; upgrade-insecure-requests
-4. csp-redirect | Set static
+5. csp-redirect | Set static
 Expression: (http.host eq "rodrioliveira.com" and http.request.uri.path in {"/pt-br/"})
 Content-Security-Policy-Report-Only: default-src 'self'; base-uri 'none'; object-src 'none'; script-src 'none'; style-src 'self'; img-src 'self'; font-src 'none'; connect-src 'none'; frame-src 'none'; frame-ancestors 'none'; media-src 'none'; worker-src 'none'; form-action 'none'
 Content-Security-Policy (after approval): default-src 'self'; base-uri 'none'; object-src 'none'; script-src 'none'; style-src 'self'; img-src 'self'; font-src 'none'; connect-src 'none'; frame-src 'none'; frame-ancestors 'none'; media-src 'none'; worker-src 'none'; form-action 'none'; upgrade-insecure-requests
-5. cors-html | Remove | candidateEnabled=false | observed=absent-in-reviewed-samples-including-three-offline-libraries; full-47-probe-pending; variants=publication-variants-absent-in-samples; remaining-variants-unverified
+6. cors-html | Remove | candidateEnabled=false | observed=absent-in-reviewed-samples-including-three-offline-libraries; full-47-probe-pending; variants=publication-variants-absent-in-samples; remaining-variants-unverified
 Expression: (http.host eq "rodrioliveira.com" and http.request.uri.path in {"/" "/notificacoes/" "/case-studies/adr-guard/" "/case-studies/dapper-fluentmap/" "/case-studies/dotnet-observability-lab/" "/case-studies/engenharia-dotnet/" "/case-studies/portfolio/" "/case-studies/reliable-webhooks/" "/case-studies/repo-control-center/" "/en/" "/en/case-studies/adr-guard/" "/en/case-studies/dapper-fluentmap/" "/en/case-studies/dotnet-observability-lab/" "/en/case-studies/engenharia-dotnet/" "/en/case-studies/portfolio/" "/en/case-studies/reliable-webhooks/" "/en/case-studies/repo-control-center/" "/en/services/" "/es/" "/es/case-studies/adr-guard/" "/es/case-studies/dapper-fluentmap/" "/es/case-studies/dotnet-observability-lab/" "/es/case-studies/engenharia-dotnet/" "/es/case-studies/portfolio/" "/es/case-studies/reliable-webhooks/" "/es/case-studies/repo-control-center/" "/es/servicios/" "/privacidade-web-push/" "/servicos/" "/curriculo/" "/en/resume/" "/es/curriculo/" "/offline.html" "/en/offline.html" "/es/offline.html" "/pt-br/" "/publicacoes/" "/publicacoes/index.html" "/en/publications/" "/en/publications/index.html" "/es/publicaciones/" "/es/publicaciones/index.html" "/site.webmanifest" "/sw.js" "/biblioteca-offline/" "/en/offline-library/" "/es/biblioteca-offline/"})
 Header: Access-Control-Allow-Origin
 CORS preserve: JSON, Markdown, feeds, scripts/modules, PDFs, vCards and the Azure backend
-6. permissions-policy | Set static | reportedActive=true
-Expression: http.host eq "rodrioliveira.com"
-Permissions-Policy: camera=(), microphone=(), geolocation=()
 7. hsts-gradual | Set static | reportedActive=true
 Expression: (http.host eq "rodrioliveira.com" and ssl)
 Strict-Transport-Security: max-age=604800

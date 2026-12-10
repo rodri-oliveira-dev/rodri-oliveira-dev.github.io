@@ -66,6 +66,21 @@
   margin-top: 20px;
 }
 
+.web-push-challenge {
+  min-width: 0;
+  margin-top: 20px;
+}
+
+.web-push-challenge > [role="status"] {
+  display: block;
+  margin-top: 12px;
+}
+
+.web-push-challenge button {
+  min-height: 44px;
+  margin-top: 12px;
+}
+
 .web-push-copy-fallback {
   margin-top: 1rem;
 }
@@ -82,7 +97,8 @@
 }
 
 .web-push-actions button,
-.web-push-recovery button {
+.web-push-recovery button,
+.web-push-challenge button {
   min-height: 44px;
   padding: 10px 16px;
   border: 1px solid var(--accent);
@@ -178,6 +194,7 @@
 
 .web-push-actions button:focus-visible,
 .web-push-recovery button:focus-visible,
+.web-push-challenge button:focus-visible,
 .web-push-recovery input:focus-visible,
 .web-push-consent input:focus-visible {
   outline: 3px solid #fff;

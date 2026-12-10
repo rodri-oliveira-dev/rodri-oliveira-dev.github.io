@@ -1,5 +1,7 @@
 # Governança de privacidade e revisão documental dos fornecedores Web Push
 
+Este registro retrata a revisão de 02/12/2026 para o contrato 1.2.0. A versão 1.3.0 preparada na #363 acrescenta Cloudflare/Turnstile e exige revisão específica de termos, retenção e possível transferência internacional antes da habilitação pública; a conclusão histórica abaixo não a cobre.
+
 | Metadado | Valor |
 | --- | --- |
 | Data-base | 02/12/2026 |

@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "owner": "cloudflare-dashboard-bootstrap",
+  "mode": "managed",
+  "preClearance": false,
+  "anyHostname": false,
+  "production": {
+    "widget": "create-manually-after-approval",
+    "hostnames": ["rodrioliveira.com"]
+  }
+}

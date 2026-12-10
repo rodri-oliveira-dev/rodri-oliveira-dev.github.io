@@ -35,7 +35,7 @@ function inventoryLines(redactAzure = false) {
   add(baseline.order, `${baseline.order}. security-baseline-headers | ${baseline.operation}`,
     `Expression: ${baseline.expression}`, ...Object.entries(baseline.headers).map(([name, value]) => `${name}: ${value}`));
   for (const rule of rules()) {
-    const redact = redactAzure && rule.name === "csp-institutionalWithAzure";
+    const redact = redactAzure && ["csp-institutionalWithAzure", "csp-notificationGateway"].includes(rule.name);
     const placeholder = "[copiar o valor literal completo do gerador no SHA publicado]";
     add(rule.order, `${rule.order}. ${rule.dashboardName} | ${rule.operation}`, `Expression: ${rule.expression}`,
       `${rule.reportOnlyHeader}: ${redact ? placeholder : rule.reportOnlyValue}`,
@@ -45,10 +45,7 @@ function inventoryLines(redactAzure = false) {
   add(cors.order, `${cors.order}. cors-html | ${cors.operation} | candidateEnabled=${cors.enabled} | observed=${policy.observedHttp.listedHtmlAcao}; variants=${policy.observedHttp.indexHtmlAcao}`,
     `Expression: ${expression(policy.targetHost, cors.paths)}`, `Header: ${cors.header}`,
     "CORS preserve: JSON, Markdown, feeds, scripts/modules, PDFs, vCards and the Azure backend");
-  for (const [name, rule, value] of [
-    ["permissions-policy", policy.permissionsPolicyRule, policy.permissionsPolicyRule.value],
-    ["hsts-gradual", policy.hsts, policy.hsts.observed]
-  ]) {
+  for (const [name, rule, value] of [["hsts-gradual", policy.hsts, policy.hsts.observed]]) {
     add(rule.order, `${rule.order}. ${name} | ${rule.operation} | reportedActive=${rule.reportedActive}`,
       `Expression: ${rule.expression}`, `${rule.header}: ${value}`);
   }
