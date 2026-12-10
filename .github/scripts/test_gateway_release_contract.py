@@ -3,7 +3,7 @@
 import importlib.util
 import re
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, call
 from pathlib import Path
 from unittest.mock import patch
 
@@ -98,14 +98,60 @@ class ProtectedDeploymentRecoveryTests(unittest.TestCase):
                         ("Roll back failed backend deploy", rollback_step),
                         ("Verify result and preserve failure", final))]}
 
+    # Independent minimal fixture of the historical job contract, not HEAD.
+    MASKED_WORKFLOW = """jobs:
+  backend_deploy:
+    steps:
+      - name: Deploy immutable package
+        id: deploy
+        continue-on-error: true
+      - name: Smoke test
+        id: smoke
+        if: steps.deploy.outcome == 'success'
+        continue-on-error: true
+      - name: Verify result and preserve failure
+        if: ${{ !cancelled() && (steps.deploy.outcome == 'failure' || steps.smoke.outcome == 'failure') }}
+        run: |
+          exit 1
+  build:
+    steps: []
+"""
+    UNMASKED_WORKFLOW = MASKED_WORKFLOW.replace("continue-on-error: true",
+                                                "continue-on-error: false")
+
     def historical_source(self, args, **kwargs):
-        return Mock(returncode=0, stdout=(ROOT / recovery.WORKFLOW).read_text(encoding="utf-8"))
+        return self.source_for_revision(args, self.MASKED_WORKFLOW)
+
+    def source_for_revision(self, args, failed_source):
+        if args == ["git", "merge-base", "--is-ancestor", self.FAILED_SHA, self.CURRENT_SHA]:
+            return Mock(returncode=0)
+        sources = {f"{self.FAILED_SHA}:{recovery.WORKFLOW}": failed_source,
+                   f"{self.BASELINE_SHA}:{recovery.WORKFLOW}": self.UNMASKED_WORKFLOW,
+                   f"{self.CURRENT_SHA}:{recovery.WORKFLOW}": self.UNMASKED_WORKFLOW,
+                   f"HEAD:{recovery.WORKFLOW}": self.UNMASKED_WORKFLOW}
+        if len(args) == 3 and args[:2] == ["git", "show"] and args[2] in sources:
+            return Mock(returncode=0, stdout=sources[args[2]])
+        return Mock(returncode=1, stdout="")
+
+    def test_historical_contract_reads_exact_sha_not_head_or_baseline(self):
+        with patch.object(recovery.subprocess, "run", side_effect=self.historical_source) as run:
+            self.assertTrue(recovery.has_masked_failure_contract(self.FAILED_SHA))
+            self.assertFalse(recovery.has_masked_failure_contract(self.BASELINE_SHA))
+            self.assertFalse(recovery.has_masked_failure_contract(self.CURRENT_SHA))
+            self.assertFalse(recovery.has_masked_failure_contract("HEAD"))
+        self.assertEqual([
+            call(["git", "show", f"{sha}:{recovery.WORKFLOW}"],
+                 capture_output=True, text=True, check=False)
+            for sha in (self.FAILED_SHA, self.BASELINE_SHA, self.CURRENT_SHA, "HEAD")
+        ], run.call_args_list)
 
     def test_incident_recognizes_masked_failure_only_from_verified_source(self):
         with (patch.object(recovery.gateway_policy, "authenticated_rollback", return_value=True),
-              patch.object(recovery.subprocess, "run", side_effect=self.historical_source)):
+              patch.object(recovery.subprocess, "run", side_effect=self.historical_source) as run):
             self.assertTrue(recovery.failed_protected_gateway_deploy(
                 self.job(), self.FAILED_SHA, self.CURRENT_SHA))
+            run.assert_any_call(["git", "show", f"{self.FAILED_SHA}:{recovery.WORKFLOW}"],
+                                capture_output=True, text=True, check=False)
             self.assertTrue(recovery.failed_protected_gateway_deploy(
                 self.job(smoke="skipped"), self.FAILED_SHA, self.CURRENT_SHA))
             self.assertFalse(recovery.failed_protected_gateway_deploy(
@@ -120,15 +166,18 @@ class ProtectedDeploymentRecoveryTests(unittest.TestCase):
                 duplicate, self.FAILED_SHA, self.CURRENT_SHA))
 
     def test_masked_failure_contract_fails_closed_for_missing_or_changed_gate(self):
-        source = (ROOT / recovery.WORKFLOW).read_text(encoding="utf-8")
+        source = self.MASKED_WORKFLOW
         for altered in ("", source.replace("steps.smoke.outcome == 'failure'", "true"),
                         source.replace("        continue-on-error: true", "        continue-on-error: false"),
                         source.replace("          exit 1", "          exit 0")):
             with (self.subTest(source_length=len(altered)),
                   patch.object(recovery.gateway_policy, "authenticated_rollback", return_value=True),
-                  patch.object(recovery.subprocess, "run", return_value=Mock(returncode=0, stdout=altered))):
+                  patch.object(recovery.subprocess, "run",
+                               side_effect=lambda args, **kwargs: self.source_for_revision(args, altered)) as run):
                 self.assertFalse(recovery.failed_protected_gateway_deploy(
                     self.job(), self.FAILED_SHA, self.CURRENT_SHA))
+                run.assert_any_call(["git", "show", f"{self.FAILED_SHA}:{recovery.WORKFLOW}"],
+                                    capture_output=True, text=True, check=False)
 
     def test_anonymous_or_nonancestor_revisions_cannot_be_recovery_evidence(self):
         for authenticated, ancestor in ((False, True), (True, False)):
