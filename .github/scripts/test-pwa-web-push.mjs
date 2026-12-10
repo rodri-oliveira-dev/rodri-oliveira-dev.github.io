@@ -7,7 +7,7 @@ import { STATES, WebPushLifecycle, validConfig } from "../../assets/js/web-push-
 import { WebPushApiClient, WebPushApiError, WebPushBrowserGateway, WebPushStorage, base64UrlToUint8Array, detectWebPushCapabilities, exactPublicConfiguration } from "../../assets/js/web-push-platform.mjs";
 import { WebPushView } from "../../assets/js/web-push-view.mjs";
 import { createWebPushBootstrap } from "../../assets/js/web-push-bootstrap.mjs";
-import { privacyNoticeUrlForOrigin } from "../../assets/js/web-push-config.mjs";
+import { privacyNoticeUrlForOrigin, WEB_PUSH_CONFIG } from "../../assets/js/web-push-config.mjs";
 import { WebPushTurnstile } from "../../assets/js/web-push-turnstile.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
@@ -124,7 +124,10 @@ test("dedicated PT-BR page owns Web Push controls and localized homes expose onl
   assert.match(notifications, /<details class="web-push-recovery-disclosure"/);
   assert.match(config, /enabled: false/);
   assert.match(config, /apiBaseUrl: "\/api\/"/);
-  assert.match(config, /turnstileSiteKey: null/);
+  assert.equal(WEB_PUSH_CONFIG.turnstileSiteKey, "0x4AAAAAAGpSUH8hMway6tOe");
+  assert.match(WEB_PUSH_CONFIG.turnstileSiteKey, /^0x4[A-Za-z0-9_-]+$/);
+  assert.doesNotMatch(WEB_PUSH_CONFIG.turnstileSiteKey, /^[123]x/);
+  assert.notEqual(WEB_PUSH_CONFIG.turnstileSiteKey, CONFIG.turnstileSiteKey);
   assert.match(config, /vapidPublicKey: null/);
   assert.match(config, /privacyNoticeVersion: "1\.3\.0"/);
   const privacy = read("privacidade-web-push/index.html");
