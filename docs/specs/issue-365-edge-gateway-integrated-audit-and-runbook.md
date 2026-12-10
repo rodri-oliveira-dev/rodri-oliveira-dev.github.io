@@ -78,6 +78,28 @@ Pop-Location
 
 Após aceite e proteção de Environment, o operador despacha `edge-worker.yml` na **main** com `target=dev|staging|production` e `expected_sha` igual ao SHA atual, aprova o Environment e revisa a execução. Não usar `wrangler deploy` local com token pessoal. O plano Terraform remoto e `apply` exigem autorização separada e revisão privada do State; não fazem parte do workflow do Worker.
 
+Exemplo de despacho **futuro, após aprovação** (repetir por ambiente, nunca reutilizar um SHA antigo):
+
+```powershell
+$expectedSha = (gh api repos/rodri-oliveira-dev/rodri-oliveira-dev.github.io/git/ref/heads/main --jq .object.sha).Trim()
+gh workflow run edge-worker.yml --repo rodri-oliveira-dev/rodri-oliveira-dev.github.io --ref main -f target=dev -f expected_sha=$expectedSha
+gh run list --repo rodri-oliveira-dev/rodri-oliveira-dev.github.io --workflow edge-worker.yml --limit 5
+```
+
+Somente após homologação, autorização separada da Route e plano privado revisado, o operador executa o root Terraform com credencial **temporária de rota**, nunca com o token de publicação. Os caminhos a seguir são arquivos privados fora do checkout e os valores não devem aparecer no terminal, PR ou artefatos:
+
+```powershell
+$privateBackend = '<arquivo-privado-backend.hcl>'
+$privateVars = '<arquivo-privado-gateway.tfvars>'
+$privatePlan = '<arquivo-privado-plano.tfplan>'
+terraform -chdir=infra/terraform/cloudflare-edge init "-backend-config=$privateBackend"
+terraform -chdir=infra/terraform/cloudflare-edge plan "-var-file=$privateVars" "-out=$privatePlan"
+# Conferir o plano em ambiente privado e obter aprovação humana antes do apply.
+terraform -chdir=infra/terraform/cloudflare-edge apply "$privatePlan"
+```
+
+O plano só deve conter a Route exata aprovada. Se indicar adoção, substituição ou remoção de recurso existente, **parar** e reconciliar ownership; não usar `terraform import` automaticamente. A verificação manual de fail mode closed e Transform Rules sucede o `apply` e precede o cutover.
+
 ## 7. Migração dos PWA legados
 
 Publicar primeiro os três clientes localizados que chamam `/api/`; manter Service Worker antigo e atualização progressiva conforme [runbook de transição de origem](../pwa-origin-transition-runbook.md). Clientes instalados antigos podem continuar chamando Azure diretamente e perder inscrição/cancelamento quando chaves por função forem exigidas. Medir a janela sem registrar identificadores pessoais; comunicar atualização e oferecer canal de cancelamento operacional protegido. Não ativar a exigência na origem antes de comprovar um caminho de cancelamento acessível, inclusive offline posterior e falha do Turnstile. Requisições de API nunca entram no cache do Service Worker; falha offline não é êxito. Consentimento/versionamento 1.3 e transferência internacional ainda requerem revisão humana de privacidade/LGPD antes de inscrições reais.
