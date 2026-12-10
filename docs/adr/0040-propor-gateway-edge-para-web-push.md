@@ -35,3 +35,7 @@ A [implementação e o procedimento](../specs/issue-361-cloudflare-azure-origin-
 ### Revisão de limites e desafio — #362
 
 Os [controles de abuso](../specs/issue-362-edge-abuse-protection.md) aplicam bindings distintos a leitura, inscrição e cancelamento; Siteverify é obrigatório somente na inscrição, com hostname, action, idade e replay verificados. Cancelamento não recebe desafio visual. Limites locais aproximados, quota diária Free, NAT e propagação eventual do replay permanecem riscos explícitos. A revisão preserva `Proposed` e não ativa Route, widget ou credenciais.
+
+### Revisão de CI/CD e observabilidade — #364
+
+O [pipeline e runbook](../specs/issue-364-edge-ci-observability.md) separam validação de publicação manual do script por ambiente, sem conceder permissão de Route ou Azure ao job. Política versionada inicialmente desabilitada, SHA exato da `main` e GitHub Environment com revisão humana são necessários antes de receber o token restrito ao Worker existente. Eventos estruturados com dimensões fechadas e amostragem substituem a ausência de logs de aplicação; logs automáticos de invocação seguem desabilitados. Quotas do plano Free, privacidade, alertas manuais e rollback permanecem responsabilidades operacionais. Esta revisão não altera o status `Proposed` nem autoriza cutover.

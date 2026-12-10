@@ -18,6 +18,8 @@ A [Rate Limiting API](https://developers.cloudflare.com/workers/runtime-apis/bin
 
 O [Turnstile Free](https://developers.cloudflare.com/turnstile/plans/) admite até 20 widgets, dez hostnames por widget e verificações ilimitadas; a ocupação efetiva da conta e a disponibilidade do binding não foram consultadas. A [documentação Siteverify](https://developers.cloudflare.com/turnstile/get-started/server-side-validation/) define token de cinco minutos e uso único, mas a detecção de replay é eventualmente consistente entre locais; a barreira em memória cobre apenas concorrência no mesmo isolate. Nunca reutilizar widget ou secret de produção em dev/staging.
 
+**Revisão #364:** a configuração posterior habilita Workers Logs com 10% de sampling e mantém `invocation_logs=false`; o [runbook #364](issue-364-edge-ci-observability.md) define exclusivamente dimensões fechadas e quota compartilhada. A descrição abaixo registra o estado original da #362, antes dessa revisão.
+
 ## Privacidade e operação
 
 `RATE_LIMIT_KEY_SECRET` (valor aleatório de pelo menos 32 caracteres) e `TURNSTILE_SECRET` são Worker secrets privados, independentes por ambiente. `TURNSTILE_HOSTNAME` é configuração exata do widget do ambiente, nunca wildcard. Não versionar valores reais, tokens de teste, IPs, payloads ou resultado bruto de Siteverify. O código não emite logs de requisição. O `wrangler.jsonc` desabilita Workers Logs e logs de invocação em todos os ambientes porque [logs de invocação podem conter `CF-Connecting-IP`](https://developers.cloudflare.com/workers/observability/logs/workers-logs/). A configuração efetiva e outros produtos de log da conta exigem auditoria operacional privada antes de ativar Route; teste local não comprova ausência de logs na plataforma.
