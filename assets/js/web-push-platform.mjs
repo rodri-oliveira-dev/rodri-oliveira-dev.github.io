@@ -121,7 +121,8 @@ export class WebPushApiClient {
   constructor({
     baseUrl,
     fetchLike = globalThis.fetch,
-    timeoutMs = 8000,
+    // Worker may spend 2 s on Siteverify, 2 s on Entra, and 5 s on Azure.
+    timeoutMs = 12000,
     AbortControllerLike = globalThis.AbortController,
     setTimeoutLike = globalThis.setTimeout,
     clearTimeoutLike = globalThis.clearTimeout,

@@ -39,7 +39,7 @@ concurrency:
     ${{ github.event_name == 'workflow_dispatch' && inputs.target != 'validate'
       && format('production-release-{0}', github.repository)
       || format('edge-validation-{0}-{1}', github.repository, github.ref) }}
-  cancel-in-progress: false
+  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' || inputs.target == 'validate' }}
 
 jobs:
   validate:

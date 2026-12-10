@@ -207,6 +207,31 @@ test("permission granted without an inscription remains inactive and does not re
   assert.equal(harness.calls.register, 0);
 });
 
+test("missing Turnstile sitekey blocks new registration but preserves cancellation and recovery", async () => {
+  const config = { ...CONFIG, turnstileSiteKey: null };
+  assert.equal(validConfig(config), false);
+  const existing = createHarness({ config, record: ACTIVE_RECORD, subscription: { synthetic: true } });
+  await existing.lifecycle.initialize();
+  assert.equal(existing.lifecycle.state.name, STATES.ACTIVE);
+  await existing.lifecycle.cancel();
+  assert.equal(existing.calls.revoke, 1);
+  assert.equal(existing.calls.register, 0);
+
+  const recovery = createHarness({ config, subscription: { synthetic: true } });
+  await recovery.lifecycle.initialize();
+  assert.equal(recovery.lifecycle.state.name, STATES.RECOVERY_REQUIRED);
+  await recovery.lifecycle.recoverAndCancel({ subscriptionId: ACTIVE_RECORD.subscriptionId,
+    recoveryCapability: "C".repeat(43) });
+  assert.equal(recovery.calls.revoke, 1);
+  assert.equal(recovery.calls.register, 0);
+
+  const fresh = createHarness({ config });
+  await fresh.lifecycle.initialize();
+  await fresh.lifecycle.activate(true, true);
+  assert.equal(fresh.calls.permission, 0);
+  assert.equal(fresh.calls.register, 0);
+});
+
 test("activation requires affirmative consent and requests permission only from the action", async () => {
   const harness = createHarness();
   await harness.lifecycle.initialize();
@@ -926,6 +951,7 @@ test("registration sends the one-time challenge only in the POST header", async 
       return { status: 202 };
     },
   });
+  assert.equal(client.timeoutMs, 12000);
   await assert.rejects(() => client.register({ subscription: {}, turnstileToken: "bad\r\nheader" }), /Invalid challenge token/);
   assert.equal(requests.length, 0);
   await client.register({ subscription: {}, turnstileToken: "synthetic-once" });
@@ -949,12 +975,15 @@ test("missing challenge blocks browser permission and registration", async () =>
 
 test("challenge loads after consent, consumes token once, and fails closed on expiry", async () => {
   let callbacks;
+  let retry;
   let appended = 0;
   let resets = 0;
   const elements = new Map([
     ["[data-web-push-turnstile]", {}],
     ["[data-web-push-turnstile-feedback]", { textContent: "" }],
-    ["[data-web-push-turnstile-retry]", { hidden: true, addEventListener: () => {} }],
+    ["[data-web-push-turnstile-retry]", { hidden: true, addEventListener: (_event, callback) => { retry = callback; } }],
+    ["[data-web-push-consent-input]", { checked: true }],
+    ["[data-web-push-transfer-consent-input]", { checked: true }],
   ]);
   const windowLike = {
     trustedTypes: { createPolicy: (_name, callbacks) => ({ createScriptURL: callbacks.createScriptURL }) },
@@ -984,6 +1013,34 @@ test("challenge loads after consent, consumes token once, and fails closed on ex
   assert.equal(elements.get("[data-web-push-turnstile-retry]").hidden, false);
   challenge.reset();
   assert.equal(resets, 1);
+  retry();
+  assert.equal(resets, 2);
+  elements.get("[data-web-push-consent-input]").checked = false;
+  retry();
+  assert.equal(resets, 2);
+  assert.equal(challenge.ready, false);
+  assert.match(elements.get("[data-web-push-turnstile-feedback]").textContent, /consentimentos/);
+});
+
+test("retry after consent withdrawal never loads the challenge script", async () => {
+  let retry;
+  let appended = 0;
+  const elements = new Map([
+    ["[data-web-push-turnstile]", {}],
+    ["[data-web-push-turnstile-feedback]", { textContent: "" }],
+    ["[data-web-push-turnstile-retry]", { hidden: false, addEventListener: (_event, callback) => { retry = callback; } }],
+    ["[data-web-push-consent-input]", { checked: false }],
+    ["[data-web-push-transfer-consent-input]", { checked: true }],
+  ]);
+  const challenge = new WebPushTurnstile(
+    { querySelector: (selector) => elements.get(selector) },
+    { windowLike: {}, documentLike: { head: { append: () => { appended++; } } } },
+  );
+  challenge.configure("test-site-key");
+  retry();
+  await Promise.resolve();
+  assert.equal(appended, 0);
+  assert.equal(challenge.ready, false);
 });
 
 test("same-origin gateway and service worker bypass are explicit", () => {

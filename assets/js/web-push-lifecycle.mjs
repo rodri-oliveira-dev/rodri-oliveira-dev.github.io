@@ -106,7 +106,7 @@ const validHttpsUrl = (value) => {
   }
 };
 
-const validConfig = (config) => config?.enabled === true &&
+const validManagementConfig = (config) => config?.enabled === true &&
   config.locale === "pt-BR" &&
   config.purposeId === "new-articles-pt-br" &&
   ((config.consentVersion === "1.3.0" && config.privacyNoticeVersion === "1.3.0") ||
@@ -115,8 +115,10 @@ const validConfig = (config) => config?.enabled === true &&
   config.consentText.length > 0 &&
   validHttpsUrl(config.privacyNoticeUrl) &&
   (config.apiBaseUrl === "/api/" || validHttpsUrl(config.apiBaseUrl)) &&
-  typeof config.turnstileSiteKey === "string" && /^[A-Za-z0-9_-]{3,100}$/.test(config.turnstileSiteKey) &&
   /^[A-Za-z0-9_-]{43,200}$/.test(config.vapidPublicKey);
+
+const validConfig = (config) => validManagementConfig(config) &&
+  typeof config.turnstileSiteKey === "string" && /^[A-Za-z0-9_-]{3,100}$/.test(config.turnstileSiteKey);
 
 const validStoredRecord = (record) => Boolean(record &&
   SUBSCRIPTION_ID_PATTERN.test(record.subscriptionId) &&
@@ -185,7 +187,7 @@ export class WebPushLifecycle {
   }
 
   async initialize() {
-    if (!validConfig(this.config)) {
+    if (!validManagementConfig(this.config)) {
       this.#move(EVENTS.DISABLE, "public-gate");
       return this.#state;
     }
@@ -343,7 +345,7 @@ export class WebPushLifecycle {
   }
 
   async recoverAndCancel(bundle) {
-    if (!validConfig(this.config) || ![STATES.RECOVERY_REQUIRED, STATES.INACTIVE].includes(this.#state.name)) return this.#state;
+    if (!validManagementConfig(this.config) || ![STATES.RECOVERY_REQUIRED, STATES.INACTIVE].includes(this.#state.name)) return this.#state;
     if (!bundle || !SUBSCRIPTION_ID_PATTERN.test(bundle.subscriptionId) || !CAPABILITY_PATTERN.test(bundle.recoveryCapability)) return this.#state;
     return this.#runOnce("recover", async () => {
       this.#state = transition(this.#state, EVENTS.CANCEL_REMOTE, "recovery");

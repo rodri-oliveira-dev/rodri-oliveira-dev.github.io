@@ -8,7 +8,21 @@ export class WebPushTurnstile {
     this.container = root?.querySelector?.("[data-web-push-turnstile]");
     this.feedback = root?.querySelector?.("[data-web-push-turnstile-feedback]");
     this.retryButton = root?.querySelector?.("[data-web-push-turnstile-retry]");
-    this.retryButton?.addEventListener("click", () => this.prepare());
+    this.consentInput = root?.querySelector?.("[data-web-push-consent-input]");
+    this.transferConsentInput = root?.querySelector?.("[data-web-push-transfer-consent-input]");
+    this.retryButton?.addEventListener("click", () => {
+      if (!this.consentInput?.checked || !this.transferConsentInput?.checked) {
+        this.token = null;
+        this.#announce("Marque os dois consentimentos antes de tentar novamente.");
+        return;
+      }
+      if (this.widget !== null) {
+        this.reset();
+        this.#announce("Conclua uma nova verificação.");
+      } else {
+        void this.prepare();
+      }
+    });
     this.token = null;
     this.widget = null;
     this.loading = null;

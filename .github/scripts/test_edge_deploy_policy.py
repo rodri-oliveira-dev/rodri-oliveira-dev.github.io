@@ -37,11 +37,18 @@ class EdgeDeployPolicyTests(unittest.TestCase):
             with self.subTest(environ=environ, policy=policy), self.assertRaises(ValueError):
                 module.validate(policy, environ)
 
-    def test_repository_policy_is_disabled(self):
+    def test_repository_policy_is_consistent(self):
         import json
         policy = json.loads(module.POLICY.read_text(encoding="utf-8"))
-        self.assertFalse(policy["enabled"])
-        self.assertTrue(all(value is False for value in policy["environments"].values()))
+        self.assertIsInstance(policy["enabled"], bool)
+        self.assertEqual(set(policy["environments"]), {"dev", "staging", "production"})
+        self.assertTrue(all(isinstance(value, bool) for value in policy["environments"].values()))
+        if policy["enabled"]:
+            self.assertTrue(any(policy["environments"].values()))
+            self.assertRegex(policy["approval_reference"], module.APPROVAL)
+        else:
+            self.assertTrue(all(value is False for value in policy["environments"].values()))
+            self.assertIsNone(policy["approval_reference"])
 
 
 if __name__ == "__main__":

@@ -178,8 +178,8 @@ variable "gateway_client_id" {
   validation {
     condition = (
       (var.gateway_client_id == "disabled" && var.gateway_caller_object_id == "disabled") ||
-      (can(regex("^[0-9a-fA-F-]{36}$", var.gateway_client_id)) &&
-        can(regex("^[0-9a-fA-F-]{36}$", var.gateway_caller_object_id)) &&
+      (can(regex("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$", var.gateway_client_id)) &&
+        can(regex("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$", var.gateway_caller_object_id)) &&
         var.manual_test_api_client_id != "disabled" &&
         var.manual_test_api_audience != "disabled" &&
       var.manual_test_api_issuer != "disabled")
@@ -195,7 +195,7 @@ variable "gateway_caller_object_id" {
   nullable    = false
 
   validation {
-    condition     = var.gateway_caller_object_id == "disabled" || can(regex("^[0-9a-fA-F-]{36}$", var.gateway_caller_object_id))
+    condition     = var.gateway_caller_object_id == "disabled" || can(regex("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$", var.gateway_caller_object_id))
     error_message = "gateway_caller_object_id deve ser disabled ou um UUID."
   }
 }

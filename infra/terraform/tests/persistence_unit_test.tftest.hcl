@@ -290,6 +290,36 @@ run "gateway_identity_rejects_partial_configuration" {
   expect_failures = [var.gateway_client_id]
 }
 
+run "gateway_identity_rejects_misplaced_uuid_hyphens" {
+  command = plan
+
+  variables {
+    manual_test_api_audience     = "22222222-2222-2222-2222-222222222222"
+    manual_test_api_client_id    = "22222222-2222-2222-2222-222222222222"
+    manual_test_api_issuer       = "https://login.microsoftonline.com/00000000-0000-0000-0000-000000000000/v2.0"
+    manual_test_caller_object_id = "33333333-3333-3333-3333-333333333333"
+    gateway_client_id            = "44444444-44444-444-4444-444444444444"
+    gateway_caller_object_id     = "55555555-5555-5555-5555-555555555555"
+  }
+
+  expect_failures = [var.gateway_client_id]
+}
+
+run "gateway_caller_rejects_misplaced_uuid_hyphens" {
+  command = plan
+
+  variables {
+    manual_test_api_audience     = "22222222-2222-2222-2222-222222222222"
+    manual_test_api_client_id    = "22222222-2222-2222-2222-222222222222"
+    manual_test_api_issuer       = "https://login.microsoftonline.com/00000000-0000-0000-0000-000000000000/v2.0"
+    manual_test_caller_object_id = "33333333-3333-3333-3333-333333333333"
+    gateway_client_id            = "44444444-4444-4444-4444-444444444444"
+    gateway_caller_object_id     = "55555555-55555-555-5555-555555555555"
+  }
+
+  expect_failures = [var.gateway_caller_object_id]
+}
+
 run "manual_test_rejects_partial_identity_configuration" {
   command = plan
 
