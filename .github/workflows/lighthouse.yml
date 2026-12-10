@@ -129,15 +129,14 @@ jobs:
             content = content.replace("connect-src 'none'; ", "");
             fs.writeFileSync(file, content, "utf8");
           }
-          // Lighthouse runs on localhost, which the remote Web Push API must
-          // reject by CORS. Exercise its fail-closed state without calling that
-          // external service; Web Push behavior has separate browser tests.
+          // Lighthouse runs on localhost. The public Web Push gate stays
+          // disabled, so the same-origin /api/ route is never called here.
+          // Web Push behavior has separate browser tests with an isolated API.
           const configPath = "assets/js/web-push-config.mjs";
           const config = fs.readFileSync(configPath, "utf8");
-          if (!config.includes("enabled: false") || !/apiBaseUrl: "https:\/\/[^\"]+",/.test(config)) {
+          if (!config.includes("enabled: false") || !config.includes('apiBaseUrl: "/api/",')) {
             throw new Error("Unexpected Web Push Lighthouse fixture configuration");
           }
-          fs.writeFileSync(configPath, config.replace(/apiBaseUrl: "https:\/\/[^\"]+",/, 'apiBaseUrl: "",'), "utf8");
           NODE
           python3 .github/scripts/pwa_revision.py --write
 

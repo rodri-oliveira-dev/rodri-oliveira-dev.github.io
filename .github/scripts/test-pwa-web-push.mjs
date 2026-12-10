@@ -991,4 +991,7 @@ test("same-origin gateway and service worker bypass are explicit", () => {
   assert.match(read("sw.js"), /pathname\.startsWith\("\/api\/"\)\) return/);
   assert.match(read("notificacoes/index.html"), /trusted-types pwa-worker web-push-turnstile/);
   assert.doesNotMatch(read("notificacoes/index.html"), /unsafe-inline|unsafe-eval/);
+  const lighthouse = read(".github/workflows/lighthouse.yml");
+  assert.match(lighthouse, /config\.includes\('apiBaseUrl: "\/api\/",'\)/);
+  assert.equal(lighthouse.includes('apiBaseUrl: "https://'), false);
 });
