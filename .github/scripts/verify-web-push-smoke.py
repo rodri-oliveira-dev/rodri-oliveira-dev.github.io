@@ -55,6 +55,32 @@ def check_cors(response: Message, origin: str, method: str | None = None) -> Non
             raise ValueError("Wildcard CORS permission")
 
 
+# Retry only bounded readiness/transport failures, never anonymous acceptance.
+PROTECTED_ATTEMPTS = 5
+PROTECTED_RETRY_SECONDS = 5
+TRANSIENT_PROTECTED_STATUSES = frozenset((404, 408, 429, 500, 502, 503, 504))
+
+
+def check_protected_origin(base: str, path: str, method: str) -> None:
+    for attempt in range(1, PROTECTED_ATTEMPTS + 1):
+        try:
+            status, _, _ = request(base + path, method)
+        except (OSError, ValueError):
+            # Do not expose exception text, URLs, headers or response bodies.
+            print(f"Protected origin {method} {path}: transport/protocol error "
+                  f"(attempt {attempt}/{PROTECTED_ATTEMPTS})", flush=True)
+            retry = True
+        else:
+            print(f"Protected origin {method} {path}: HTTP {status} "
+                  f"(attempt {attempt}/{PROTECTED_ATTEMPTS})", flush=True)
+            if status in (401, 403):
+                return
+            retry = status in TRANSIENT_PROTECTED_STATUSES
+        if not retry or attempt == PROTECTED_ATTEMPTS:
+            raise SystemExit("Protected origin smoke check failed; response withheld.")
+        time.sleep(PROTECTED_RETRY_SECONDS)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--base-url", required=True)
@@ -83,18 +109,11 @@ def main() -> None:
         time.sleep(5)
 
     if args.gateway_protected:
-        try:
-            for path, method in (("/api/web-push/config", "GET"),
-                                 ("/api/subscriptions", "POST"),
-                                 ("/api/subscriptions", "DELETE")):
-                status, _, _ = request(base + path, method)
-                if status not in (401, 403):
-                    raise ValueError("Protected origin accepted an unauthenticated request")
-            admin_status, _, _ = request(base + "/api/web-push/test", "POST")
-            if admin_status not in (401, 403):
-                raise ValueError("Administrative endpoint accepted unauthenticated request")
-        except (OSError, ValueError):
-            raise SystemExit("Protected origin smoke check failed; response withheld.") from None
+        for path, method in (("/api/web-push/config", "GET"),
+                             ("/api/subscriptions", "POST"),
+                             ("/api/subscriptions", "DELETE"),
+                             ("/api/web-push/test", "POST")):
+            check_protected_origin(base, path, method)
         print("Read-only protected origin checks passed; gateway functionality requires later real Route validation.")
         return
 

@@ -1,7 +1,9 @@
 """Regression tests for the release's real HTTP CORS probes."""
 
 import importlib.util
+import io
 import json
+from contextlib import redirect_stdout
 import os
 from email.message import Message
 from pathlib import Path
@@ -126,10 +128,68 @@ class WebPushSmokeTests(unittest.TestCase):
                          [call.args[1] if len(call.args) > 1 else "GET" for call in mocked.call_args_list])
 
     def test_protected_origin_refuses_anonymous_success_or_redirect(self):
-        for status in (200, 202, 302, 404):
+        for status in (200, 202, 302, 400, 405):
             samples = [response(200, b'{"status":"healthy"}'), response(status)]
             with self.subTest(status=status), self.assertRaisesRegex(SystemExit, "Protected origin smoke check failed"):
                 self.run_main(True, samples, protected=True)
+
+
+    def test_transient_protected_statuses_retry_and_require_denial(self):
+        for status in (404, 408, 429, 500, 502, 503, 504):
+            with self.subTest(status=status):
+                samples = [response(200, b'{"status":"healthy"}'),
+                           response(status), response(401), response(403),
+                           response(401), response(401)]
+                mocked = self.run_main(True, samples, protected=True)
+                self.assertEqual(mocked.call_args_list[1], mocked.call_args_list[2])
+                self.assertEqual(6, mocked.call_count)
+
+    def test_protected_retry_exhaustion_never_passes(self):
+        for status in (404, 503):
+            samples = [response(200, b'{"status":"healthy"}')] + [
+                response(status)] * MODULE.PROTECTED_ATTEMPTS
+            with self.subTest(status=status), self.assertRaisesRegex(
+                    SystemExit, "Protected origin smoke check failed"):
+                self.run_main(True, samples, protected=True)
+
+    def test_anonymous_success_after_transient_failure_stops_immediately(self):
+        base = "https://function.azurewebsites.net"
+        with (patch.object(MODULE, "request", side_effect=[
+                response(503), response(200), response(401)]) as mocked,
+              patch.object(MODULE.time, "sleep") as sleep,
+              self.assertRaises(SystemExit)):
+            MODULE.check_protected_origin(base, "/api/web-push/config", "GET")
+        self.assertEqual(2, mocked.call_count)
+        sleep.assert_called_once()
+
+    def test_transport_retry_and_sanitized_diagnostics(self):
+        base = "https://function.azurewebsites.net"
+        output = io.StringIO()
+        with (patch.object(MODULE, "request", side_effect=[
+                OSError("secret-exception"), response(503, b"secret-body",
+                    [("Authorization", "secret-header")]), response(401)]) as mocked,
+              patch.object(MODULE.time, "sleep") as sleep,
+              redirect_stdout(output)):
+            MODULE.check_protected_origin(base, "/api/subscriptions", "DELETE")
+        self.assertEqual(3, mocked.call_count)
+        self.assertEqual(2, sleep.call_count)
+        self.assertIn("DELETE /api/subscriptions: HTTP 503", output.getvalue())
+        self.assertIn("DELETE /api/subscriptions: HTTP 401", output.getvalue())
+        self.assertNotIn("secret-", output.getvalue())
+
+    def test_unauthenticated_success_or_redirect_never_retried_on_any_route(self):
+        for method, path in (("GET", "/api/web-push/config"),
+                             ("POST", "/api/subscriptions"),
+                             ("DELETE", "/api/subscriptions"),
+                             ("POST", "/api/web-push/test")):
+            for status in (200, 201, 202, 204, 302, 400):
+                with (self.subTest(method=method, status=status),
+                      patch.object(MODULE, "request", return_value=response(status)) as mocked,
+                      patch.object(MODULE.time, "sleep") as sleep,
+                      self.assertRaises(SystemExit)):
+                    MODULE.check_protected_origin("https://function.azurewebsites.net", path, method)
+                mocked.assert_called_once()
+                sleep.assert_not_called()
 
 
 if __name__ == "__main__":
