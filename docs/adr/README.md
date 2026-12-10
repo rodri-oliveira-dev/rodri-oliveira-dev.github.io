@@ -43,7 +43,7 @@ Este diretório registra escolhas que alteram responsabilidades, infraestrutura 
 | [0037](0037-preservar-identidade-e-idioma-do-pwa-instalado.md) | Preservar identidade e idioma do PWA instalado | Proposed |
 | [0038](0038-propor-publicacao-editorial-incremental.md) | Propor publicação editorial incremental com evidência por revisão | Proposed |
 | [0039](0039-propor-cache-exato-dos-pdfs.md) | Propor cache exato e validado dos PDFs derivados | Proposed |
-| [0040](0040-propor-gateway-edge-para-web-push.md) | Propor gateway de borda para Web Push; ambiente único e cutover coordenado, IAM, Turnstile e regras Free | Proposed |
+| [0040](0040-propor-gateway-edge-para-web-push.md) | Propor gateway de borda para Web Push; ambiente único e cutover coordenado, IAM, Turnstile e regras Free | Accepted |
 
 ## Como manter
 
