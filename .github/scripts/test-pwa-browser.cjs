@@ -343,7 +343,7 @@ const restartServer = async () => {
         await readingTab.locator('.pwa-reading li:has(a[href="/case-studies/dapper-fluentmap/"]) button').click();
         await readingTab.waitForFunction(() => JSON.parse(localStorage.getItem("pwa-saved-pages-v1") || "[]").length === 1);
       } finally { await readingTab.close(); }
-      await page.waitForFunction(() => document.querySelector(".case-study-hero [role=status]")?.textContent.includes("Disponível"));
+      await page.waitForFunction(() => document.querySelector(".case-study-hero .pwa-save-action")?.hidden === true);
       assert.equal(await page.evaluate(async () => Boolean(await (await caches.open("rodrigo-portfolio-pwa-saved-v1")).match("/case-studies/adr-guard/"))), true);
       await page.evaluate(() => localStorage.removeItem("pwa-saved-pages-v1"));
       await page.reload({ waitUntil: "load" });
