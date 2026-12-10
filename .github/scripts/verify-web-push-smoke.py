@@ -59,6 +59,7 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--base-url", required=True)
     parser.add_argument("--public-enabled", choices=("true", "false"), required=True)
+    parser.add_argument("--gateway-protected", action="store_true")
     args = parser.parse_args()
     base = args.base_url.rstrip("/")
     if not re.fullmatch(r"https://[a-z0-9-]+\.azurewebsites\.net", base):
@@ -80,6 +81,22 @@ def main() -> None:
         if attempt == 8:
             raise SystemExit("Public health smoke check failed; response withheld.")
         time.sleep(5)
+
+    if args.gateway_protected:
+        try:
+            for path, method in (("/api/web-push/config", "GET"),
+                                 ("/api/subscriptions", "POST"),
+                                 ("/api/subscriptions", "DELETE")):
+                status, _, _ = request(base + path, method)
+                if status not in (401, 403):
+                    raise ValueError("Protected origin accepted an unauthenticated request")
+            admin_status, _, _ = request(base + "/api/web-push/test", "POST")
+            if admin_status not in (401, 403):
+                raise ValueError("Administrative endpoint accepted unauthenticated request")
+        except (OSError, ValueError):
+            raise SystemExit("Protected origin smoke check failed; response withheld.") from None
+        print("Read-only protected origin checks passed; gateway functionality requires later real Route validation.")
+        return
 
     try:
         for origin in origins:

@@ -209,6 +209,7 @@ jobs:
       plan_version: ${{ steps.custody.outputs.plan_version }}
       manifest_digest: ${{ steps.custody.outputs.manifest_digest }}
       manifest_version: ${{ steps.custody.outputs.manifest_version }}
+      gateway_ids_digest: ${{ steps.gateway_ids.outputs.gateway_ids_digest }}
     defaults:
       run:
         shell: bash
@@ -224,6 +225,8 @@ jobs:
       TF_VAR_tenant_id: ${{ vars.AZURE_TENANT_ID }}
       TF_VAR_site_public_origin: ${{ vars.SITE_PUBLIC_ORIGIN }}
       TF_VAR_site_additional_origins: ${{ vars.SITE_ADDITIONAL_ORIGINS }}
+      TF_VAR_gateway_client_id: ${{ vars.GATEWAY_CLIENT_ID }}
+      TF_VAR_gateway_caller_object_id: ${{ vars.GATEWAY_CALLER_OBJECT_ID }}
       TF_VAR_create_function_app: 'true'
       TF_VAR_enable_manual_web_push_test: ${{ needs.preflight.outputs.manual_test_enabled }}
       TF_VAR_enable_public_web_push: ${{ needs.preflight.outputs.public_enabled }}
@@ -247,6 +250,10 @@ jobs:
         with:
           terraform_version: ${{ env.TERRAFORM_VERSION }}
           terraform_wrapper: false
+      - name: Require protected gateway Entra identifiers before planning
+        id: gateway_ids
+        working-directory: ${{ github.workspace }}
+        run: python3 .github/scripts/validate-gateway-ids.py --output "$GITHUB_OUTPUT"
       - name: Validate manual test Easy Auth configuration
         run: |
           set -euo pipefail
@@ -382,6 +389,8 @@ jobs:
       TF_VAR_tenant_id: ${{ vars.AZURE_TENANT_ID }}
       TF_VAR_site_public_origin: ${{ vars.SITE_PUBLIC_ORIGIN }}
       TF_VAR_site_additional_origins: ${{ vars.SITE_ADDITIONAL_ORIGINS }}
+      TF_VAR_gateway_client_id: ${{ vars.GATEWAY_CLIENT_ID }}
+      TF_VAR_gateway_caller_object_id: ${{ vars.GATEWAY_CALLER_OBJECT_ID }}
       TF_VAR_create_function_app: 'true'
       TF_VAR_enable_manual_web_push_test: ${{ needs.preflight.outputs.manual_test_enabled }}
       TF_VAR_enable_public_web_push: ${{ needs.preflight.outputs.public_enabled }}
@@ -400,6 +409,7 @@ jobs:
       APPROVED_PLAN_VERSION: ${{ needs.terraform_plan.outputs.plan_version }}
       APPROVED_MANIFEST_DIGEST: ${{ needs.terraform_plan.outputs.manifest_digest }}
       APPROVED_MANIFEST_VERSION: ${{ needs.terraform_plan.outputs.manifest_version }}
+      APPROVED_GATEWAY_IDS_DIGEST: ${{ needs.terraform_plan.outputs.gateway_ids_digest }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -409,6 +419,9 @@ jobs:
         with:
           terraform_version: ${{ env.TERRAFORM_VERSION }}
           terraform_wrapper: false
+      - name: Recheck gateway Entra identifiers against reviewed plan
+        working-directory: ${{ github.workspace }}
+        run: python3 .github/scripts/validate-gateway-ids.py --expected-digest "$APPROVED_GATEWAY_IDS_DIGEST"
       - name: Verify release and current plan approvals
         working-directory: ${{ github.workspace }}
         env:
@@ -567,6 +580,11 @@ jobs:
           test "$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["sha256"])' "$RUNNER_TEMP/rollback-package/manifest.json")" = "$ROLLBACK_DIGEST"
           python3 .github/scripts/function-release.py lineage "$RELEASE_SHA" "$rollback_sha"
           python3 .github/scripts/backend-rollback.py verify
+      - name: Reject anonymous backend package as automatic rollback
+        id: rollback_policy
+        env:
+          ROLLBACK_SHA: ${{ needs.preflight.outputs.rollback_sha }}
+        run: python3 .github/scripts/gateway-rollback-policy.py --revision "$ROLLBACK_SHA" --output "$GITHUB_OUTPUT"
       - name: Verify approval before backend deployment
         env:
           GH_TOKEN: ${{ github.token }}
@@ -597,9 +615,9 @@ jobs:
           PUBLIC_WEB_PUSH_ENABLED: ${{ needs.preflight.outputs.public_enabled }}
           SITE_PUBLIC_ORIGIN: ${{ needs.terraform_apply.outputs.site_public_origin }}
           SITE_ADDITIONAL_ORIGINS: ${{ needs.terraform_apply.outputs.site_additional_origins }}
-        run: python3 .github/scripts/verify-web-push-smoke.py --base-url "${HEALTH_URL%/api/health}" --public-enabled "$PUBLIC_WEB_PUSH_ENABLED"
+        run: python3 .github/scripts/verify-web-push-smoke.py --base-url "${HEALTH_URL%/api/health}" --public-enabled "$PUBLIC_WEB_PUSH_ENABLED" --gateway-protected
       - name: Roll back failed backend deploy
-        if: ${{ !cancelled() && (steps.deploy.outcome == 'failure' || steps.smoke.outcome == 'failure') }}
+        if: ${{ !cancelled() && steps.rollback_policy.outputs.authenticated_rollback == 'true' && (steps.deploy.outcome == 'failure' || steps.smoke.outcome == 'failure') }}
         uses: Azure/functions-action@c5060b3b8bb1ebbcb531abd00c822ecbaa8ea656 # v1.5.7
         with:
           app-name: ${{ needs.terraform_apply.outputs.function_app_name }}
@@ -611,7 +629,7 @@ jobs:
           ROLLBACK_RUN_ID: ${{ needs.preflight.outputs.rollback_run_id }}
         run: |
           if [ -n "$ROLLBACK_RUN_ID" ]; then curl --fail --silent --show-error --retry 8 --retry-delay 5 --retry-all-errors --max-time 15 "$HEALTH_URL" | jq -e '.status == "healthy"' >/dev/null; fi
-          echo 'Backend release failed; rollback was attempted only when a verified package was selected.' >&2
+          echo 'Backend release failed; automatic rollback ran only if the prior package retained gateway authentication. Otherwise roll forward under a new approved release.' >&2
           exit 1
 
   build:

@@ -41,9 +41,11 @@ def fixtures(enabled, origin=ORIGIN):
 
 
 class WebPushSmokeTests(unittest.TestCase):
-    def run_main(self, enabled, responses, additional="[]"):
+    def run_main(self, enabled, responses, additional="[]", protected=False):
         arguments = ["verify-web-push-smoke.py", "--base-url", "https://function.azurewebsites.net",
                      "--public-enabled", str(enabled).lower()]
+        if protected:
+            arguments.append("--gateway-protected")
         with (patch.object(sys, "argv", arguments),
               patch.dict(os.environ, {"SITE_PUBLIC_ORIGIN": ORIGIN, "SITE_ADDITIONAL_ORIGINS": additional}),
               patch.object(MODULE, "request", side_effect=responses) as mocked,
@@ -115,6 +117,19 @@ class WebPushSmokeTests(unittest.TestCase):
     def test_invalid_origin_environment_blocks_release(self):
         with self.assertRaisesRegex(SystemExit, "Invalid terraform-dev origin"):
             self.run_main(False, [], '["http://evil.example"]')
+
+    def test_protected_origin_rejects_all_direct_operations_without_creating_subscription(self):
+        samples = [response(200, b'{"status":"healthy"}'),
+                   response(401), response(403), response(401), response(401)]
+        mocked = self.run_main(True, samples, protected=True)
+        self.assertEqual(["GET", "GET", "POST", "DELETE", "POST"],
+                         [call.args[1] if len(call.args) > 1 else "GET" for call in mocked.call_args_list])
+
+    def test_protected_origin_refuses_anonymous_success_or_redirect(self):
+        for status in (200, 202, 302, 404):
+            samples = [response(200, b'{"status":"healthy"}'), response(status)]
+            with self.subTest(status=status), self.assertRaisesRegex(SystemExit, "Protected origin smoke check failed"):
+                self.run_main(True, samples, protected=True)
 
 
 if __name__ == "__main__":
