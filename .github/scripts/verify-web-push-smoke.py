@@ -4,11 +4,13 @@ from __future__ import annotations
 
 import argparse
 import base64
+import http.client
 import json
 import re
 import time
 import urllib.error
 import urllib.request
+from contextlib import suppress
 from email.message import Message
 
 from web_push_origins import expected_origins
@@ -19,14 +21,24 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
-def request(url: str, method: str = "GET", headers: dict[str, str] | None = None) -> tuple[int, bytes, Message]:
+def request(url: str, method: str = "GET", headers: dict[str, str] | None = None,
+            *, read_body: bool = True) -> tuple[int, bytes, Message]:
     opener = urllib.request.build_opener(NoRedirect)
     req = urllib.request.Request(url, method=method, headers={"User-Agent": "portfolio-release-smoke/1", **(headers or {})})
     try:
-        with opener.open(req, timeout=15) as response:
-            return response.status, response.read(16_384), response.headers
+        response = opener.open(req, timeout=15)
     except urllib.error.HTTPError as error:
-        return error.code, error.read(16_384), error.headers
+        response = error
+    if not read_body:
+        # A status already received must not be lost to a body timeout or close
+        # error: in particular an observed anonymous 2xx must never be retried.
+        try:
+            return response.getcode(), b"", response.headers
+        finally:
+            with suppress(OSError, http.client.HTTPException):
+                response.close()
+    with response:
+        return response.getcode(), response.read(16_384), response.headers
 
 
 def header(response: Message, name: str) -> str | None:
@@ -55,6 +67,32 @@ def check_cors(response: Message, origin: str, method: str | None = None) -> Non
             raise ValueError("Wildcard CORS permission")
 
 
+# Retry only bounded readiness/transport failures, never anonymous acceptance.
+PROTECTED_ATTEMPTS = 5
+PROTECTED_RETRY_SECONDS = 5
+TRANSIENT_PROTECTED_STATUSES = frozenset((404, 408, 429, 500, 502, 503, 504))
+
+
+def check_protected_origin(base: str, path: str, method: str) -> None:
+    for attempt in range(1, PROTECTED_ATTEMPTS + 1):
+        try:
+            status, _, _ = request(base + path, method, read_body=False)
+        except (OSError, ValueError, http.client.HTTPException):
+            # Do not expose exception text, URLs, headers or response bodies.
+            print(f"Protected origin {method} {path}: transport/protocol error "
+                  f"(attempt {attempt}/{PROTECTED_ATTEMPTS})", flush=True)
+            retry = True
+        else:
+            print(f"Protected origin {method} {path}: HTTP {status} "
+                  f"(attempt {attempt}/{PROTECTED_ATTEMPTS})", flush=True)
+            if status in (401, 403):
+                return
+            retry = status in TRANSIENT_PROTECTED_STATUSES
+        if not retry or attempt == PROTECTED_ATTEMPTS:
+            raise SystemExit("Protected origin smoke check failed; response withheld.")
+        time.sleep(PROTECTED_RETRY_SECONDS)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--base-url", required=True)
@@ -76,25 +114,18 @@ def main() -> None:
             health = json.loads(body)
             if status == 200 and isinstance(health, dict) and health.get("status") == "healthy":
                 break
-        except (OSError, ValueError, json.JSONDecodeError):
+        except (OSError, ValueError, http.client.HTTPException):
             pass
         if attempt == 8:
             raise SystemExit("Public health smoke check failed; response withheld.")
         time.sleep(5)
 
     if args.gateway_protected:
-        try:
-            for path, method in (("/api/web-push/config", "GET"),
-                                 ("/api/subscriptions", "POST"),
-                                 ("/api/subscriptions", "DELETE")):
-                status, _, _ = request(base + path, method)
-                if status not in (401, 403):
-                    raise ValueError("Protected origin accepted an unauthenticated request")
-            admin_status, _, _ = request(base + "/api/web-push/test", "POST")
-            if admin_status not in (401, 403):
-                raise ValueError("Administrative endpoint accepted unauthenticated request")
-        except (OSError, ValueError):
-            raise SystemExit("Protected origin smoke check failed; response withheld.") from None
+        for path, method in (("/api/web-push/config", "GET"),
+                             ("/api/subscriptions", "POST"),
+                             ("/api/subscriptions", "DELETE"),
+                             ("/api/web-push/test", "POST")):
+            check_protected_origin(base, path, method)
         print("Read-only protected origin checks passed; gateway functionality requires later real Route validation.")
         return
 
@@ -142,7 +173,7 @@ def main() -> None:
         admin_status, _, _ = request(base + "/api/web-push/test", "POST")
         if admin_status not in (401, 403):
             raise ValueError("Administrative endpoint accepted unauthenticated request")
-    except (OSError, ValueError, json.JSONDecodeError):
+    except (OSError, ValueError, http.client.HTTPException):
         raise SystemExit("Web Push HTTP/CORS smoke check failed; response withheld.") from None
 
     print("Read-only release HTTP/CORS smoke checks passed; no subscription or notification was created.")
