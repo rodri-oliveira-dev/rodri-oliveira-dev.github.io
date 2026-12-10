@@ -1043,6 +1043,34 @@ test("retry after consent withdrawal never loads the challenge script", async ()
   assert.equal(challenge.ready, false);
 });
 
+test("failed Turnstile reset keeps retry visible and allows a fresh widget", async () => {
+  let retry;
+  let rendered = 0;
+  let cleared = 0;
+  const elements = new Map([
+    ["[data-web-push-turnstile]", { replaceChildren: () => { cleared++; } }],
+    ["[data-web-push-turnstile-feedback]", { textContent: "" }],
+    ["[data-web-push-turnstile-retry]", { hidden: false, addEventListener: (_event, callback) => { retry = callback; } }],
+    ["[data-web-push-consent-input]", { checked: true }],
+    ["[data-web-push-transfer-consent-input]", { checked: true }],
+  ]);
+  const windowLike = { turnstile: {
+    render: () => `widget-${++rendered}`,
+    reset: () => { throw new Error("widget unavailable"); },
+  } };
+  const challenge = new WebPushTurnstile({ querySelector: (selector) => elements.get(selector) }, { windowLike });
+  challenge.configure("test-site-key");
+  await challenge.prepare();
+  retry();
+  assert.equal(elements.get("[data-web-push-turnstile-retry]").hidden, false);
+  assert.match(elements.get("[data-web-push-turnstile-feedback]").textContent, /indisponível/);
+  assert.equal(challenge.widget, null);
+  assert.equal(cleared, 1);
+  retry();
+  await challenge.loading;
+  assert.equal(rendered, 2);
+});
+
 test("same-origin gateway and service worker bypass are explicit", () => {
   assert.match(read("assets/js/web-push-config.mjs"), /apiBaseUrl: "\/api\/"/);
   assert.match(read("sw.js"), /pathname\.startsWith\("\/api\/"\)\) return/);

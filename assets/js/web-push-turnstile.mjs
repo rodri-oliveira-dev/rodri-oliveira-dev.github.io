@@ -17,8 +17,7 @@ export class WebPushTurnstile {
         return;
       }
       if (this.widget !== null) {
-        this.reset();
-        this.#announce("Conclua uma nova verificação.");
+        if (this.reset()) this.#announce("Conclua uma nova verificação.");
       } else {
         void this.prepare();
       }
@@ -101,8 +100,17 @@ export class WebPushTurnstile {
   reset() {
     this.token = null;
     if (this.widget !== null) {
-      try { this.window.turnstile?.reset(this.widget); } catch { this.#announce("Verificação indisponível. Tente novamente.", true); }
+      try {
+        if (typeof this.window.turnstile?.reset !== "function") throw new Error("Challenge unavailable");
+        this.window.turnstile.reset(this.widget);
+      } catch {
+        this.widget = null;
+        this.container?.replaceChildren?.();
+        this.#announce("Verificação indisponível. Tente novamente.", true);
+        return false;
+      }
     }
     this.onChange();
+    return true;
   }
 }
