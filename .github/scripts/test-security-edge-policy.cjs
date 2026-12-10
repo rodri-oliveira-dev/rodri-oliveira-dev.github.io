@@ -2,11 +2,10 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
-const { execFileSync } = require("node:child_process");
 
 const ROOT = path.resolve(__dirname, "../..");
 const POLICY = JSON.parse(fs.readFileSync(path.join(ROOT, ".github/security-edge-policy.json"), "utf8"));
-const { expression, rules } = require("./print-security-edge-rules.cjs");
+const { expression, rules, inventoryLines } = require("./print-security-edge-rules.cjs");
 const HTML_ROOTS = ["index.html", "offline.html", "pt-br/index.html", "biblioteca-offline/index.html", "en/offline-library/index.html", "es/biblioteca-offline/index.html"];
 const META = /<meta http-equiv="Content-Security-Policy" content="([^"]+)"/;
 
@@ -43,48 +42,57 @@ function validate(policy) {
   assert.equal(policy.targetHost, "rodrioliveira.com");
   assert.equal(policy.enabled, false);
   assert.deepEqual(policy.observedHttp, {
-    dateUtc: "2026-12-08", dashboardVerified: false,
+    dateUtc: "2026-12-09", dashboardVerified: false,
     azureClassExtraConnectSource: "absent-in-sampled-routes",
-    listedHtmlAcao: "absent-in-14-reviewed-route-samples",
+    listedHtmlAcao: "absent-in-reviewed-samples-including-three-offline-libraries; full-47-probe-pending",
     indexHtmlAcao: "publication-variants-absent-in-samples; remaining-variants-unverified",
     cspEnforcement: "present-in-samples-of-five-classes"
   });
+  assert.deepEqual(policy.dashboardInventory, {"dateUtc":"2026-12-09","source":"owner-dashboard-list-and-reported-changes","activeRules":10,"quota":10,"corsFilterEvidence":"44-path-filter-provided-plus-three-library-paths-revalidated; final full expression not independently reread","allRuleFiltersVerified":false});
   assert.equal(policy.baselineRule.expression, 'http.host eq "rodrioliveira.com"');
   assert.equal(policy.baselineRule.order, 1);
   assert.equal(policy.baselineRule.operation, "Set static");
   assert.deepEqual(policy.baselineRule.headers, {
     "Referrer-Policy": "strict-origin-when-cross-origin",
     "X-Content-Type-Options": "nosniff",
-    "X-Frame-Options": "DENY"
+    "X-Frame-Options": "DENY",
+    "Permissions-Policy": "camera=(), microphone=(), geolocation=()"
   });
-  assert.equal(policy.corsHtmlAction, "reviewed-removal-scope-not-full-dashboard-filter");
+  assert.equal(policy.corsHtmlAction, "owner-reported-exact-removal-scope");
   assert.deepEqual(policy.corsHtmlRule, {
-    order: 8,
+    order: 6,
     operation: "Remove",
     header: "Access-Control-Allow-Origin",
-    match: "targetHost-and-exact-reviewed-paths",
-    paths: ["/publicacoes/", "/publicacoes/index.html", "/en/publications/", "/en/publications/index.html", "/es/publicaciones/", "/es/publicaciones/index.html", "/site.webmanifest", "/sw.js", "/case-studies/engenharia-dotnet/", "/case-studies/portfolio/", "/en/case-studies/engenharia-dotnet/", "/en/case-studies/portfolio/", "/es/case-studies/engenharia-dotnet/", "/es/case-studies/portfolio/"],
+    match: "targetHost-and-exact-owner-reported-paths",
+    paths: ["/", "/notificacoes/", "/case-studies/adr-guard/", "/case-studies/dapper-fluentmap/", "/case-studies/dotnet-observability-lab/", "/case-studies/engenharia-dotnet/", "/case-studies/portfolio/", "/case-studies/reliable-webhooks/", "/case-studies/repo-control-center/", "/en/", "/en/case-studies/adr-guard/", "/en/case-studies/dapper-fluentmap/", "/en/case-studies/dotnet-observability-lab/", "/en/case-studies/engenharia-dotnet/", "/en/case-studies/portfolio/", "/en/case-studies/reliable-webhooks/", "/en/case-studies/repo-control-center/", "/en/services/", "/es/", "/es/case-studies/adr-guard/", "/es/case-studies/dapper-fluentmap/", "/es/case-studies/dotnet-observability-lab/", "/es/case-studies/engenharia-dotnet/", "/es/case-studies/portfolio/", "/es/case-studies/reliable-webhooks/", "/es/case-studies/repo-control-center/", "/es/servicios/", "/privacidade-web-push/", "/servicos/", "/curriculo/", "/en/resume/", "/es/curriculo/", "/offline.html", "/en/offline.html", "/es/offline.html", "/pt-br/", "/publicacoes/", "/publicacoes/index.html", "/en/publications/", "/en/publications/index.html", "/es/publicaciones/", "/es/publicaciones/index.html", "/site.webmanifest", "/sw.js", "/biblioteca-offline/", "/en/offline-library/", "/es/biblioteca-offline/"],
     enabled: false
   });
   assert.equal(policy.cacheMode, "standard-respect-existing");
   assert.deepEqual(policy.permissionsPolicyRule, {
-    order: 9, expression: 'http.host eq "rodrioliveira.com"', operation: "Set static",
+    order: 1, observedOrder: 6, consolidatedInto: "security-baseline-headers",
+    expression: 'http.host eq "rodrioliveira.com"', operation: "Set static",
     header: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()",
     reportedActive: true
   });
   assert.deepEqual(policy.referrerPolicyProposal, { value: "same-origin", approved: false });
   assert.deepEqual(policy.hsts, {
-    order: 10, expression: '(http.host eq "rodrioliveira.com" and ssl)', operation: "Set static",
-    header: "Strict-Transport-Security", observed: "max-age=86400", reportedActive: true,
+    order: 7, expression: '(http.host eq "rodrioliveira.com" and ssl)', operation: "Set static",
+    header: "Strict-Transport-Security", observed: "max-age=604800", reportedActive: true,
     nativeEnabled: false, includeSubDomains: false,
     preload: false, promotionSeconds: [300, 3600, 86400, 604800, 2592000, 31536000],
     promotionApproved: false
   });
+  assert.deepEqual(policy.discoveryRule, {"order":10,"name":"Agent Readiness - Discovery Headers","operation":"Set static","paths":["/","/en/","/es/"],"header":"Link","value":"</llms.txt>; rel=\"describedby\"","reportedActive":true});
+  assert.deepEqual(policy.corsPositiveControls, ["/llms.txt","/.well-known/ard.json","/sitemap.xml"]);
+  assert.deepEqual(policy.tlsRiskDisposition, {"date":"2026-12-09","acceptedBy":"owner","minimumVersion":"1.2","tls13Enabled":true,"plan":"Free","accepted":["legacy-CBC-in-TLS-1.2","SHA-1-in-TLS-1.2-handshake"],"reassessOn":"material change in threat, provider, compatibility or security requirements"});
+  assert.equal(policy.baselineRule.headers[policy.permissionsPolicyRule.header], policy.permissionsPolicyRule.value);
+  assert.deepEqual([policy.baselineRule.order, ...Object.values(policy.htmlClasses).map(g => g.order), policy.corsHtmlRule.order, policy.hsts.order, policy.discoveryRule.order].sort((a,b) => a-b), [1,2,3,4,5,6,7,8,9,10]);
   assert.ok(!Object.keys(policy.baselineRule.headers).some((key) =>
     /^(strict-transport-security|access-control-allow-origin|content-security-policy)$/i.test(key)));
   const routes = new Set();
-  for (const [index, [className, group]] of Object.entries(policy.htmlClasses).entries()) {
-    assert.equal(group.order, index + 2);
+  for (const [className, group] of Object.entries(policy.htmlClasses)) {
+    assert.equal(group.order, ({"institutionalWithAzure":2,"notificationGateway":3,"institutional":4,"resume":8,"offline":9,"redirect":5})[className]);
+    assert.equal(group.dashboardName, ({"institutionalWithAzure":"csp-institutional-azure","notificationGateway":"csp-notification-gateway","institutional":"csp-institutional","resume":"csp-resume","offline":"csp-offline","redirect":"csp-redirect"})[className]);
     assert.equal(group.operation, "Set static");
     assert.ok(Array.isArray(group.paths) && group.paths.length);
     const candidate = directives(group.reportOnlyCsp);
@@ -120,6 +128,7 @@ function validate(policy) {
       }
     }
   }
+  assert.deepEqual([...policy.corsHtmlRule.paths].sort(), [...routes, "/publicacoes/index.html", "/en/publications/index.html", "/es/publicaciones/index.html", "/site.webmanifest", "/sw.js"].sort());
   return routes;
 }
 
@@ -144,10 +153,10 @@ test("candidate CORS removal is limited to reviewed HTML routes", () => {
     assert.equal(wouldRemoveAcao(route, false), false, "candidate is disabled");
     assert.equal(wouldRemoveAcao(route, true), true);
   }
-  for (const route of ["/", "/curriculo/", "/en/", "/offline.html", "/.well-known/ard.json", "/assets/js/webmcp.js", "/sitemap.xml", "/newsletter/feed.xml", "/curriculo/rodrigo-de-oliveira.pdf"]) {
+  for (const route of [...POLICY.corsPositiveControls, "/assets/js/webmcp.js", "/newsletter/feed.xml", "/curriculo/rodrigo-de-oliveira.pdf", "/en/index.html", "/assets/data/devto-articles.json"]) {
     assert.equal(wouldRemoveAcao(route, true), false, `preserve machine-readable CORS pending consumer review: ${route}`);
   }
-  assert.equal(corsRoutes.size, 14);
+  assert.equal(corsRoutes.size, 47);
   assert.equal(expression(POLICY.targetHost, [...corsRoutes]).includes("/sw.js"), true);
 });
 
@@ -166,7 +175,7 @@ test("six exact Cloudflare expressions and report/enforcement values derive from
     "local image probe is governed by img-src; keep connect-src narrow until a fetch violation is reproduced");
   assert.equal(POLICY.htmlClasses.institutional.reportOnlyCsp.includes("connect-src 'none'"), true);
   const corsPaths = POLICY.corsHtmlRule.paths;
-  assert.equal(corsPaths.length, 14);
+  assert.equal(corsPaths.length, 47);
   assert.equal(corsPaths.filter((route) => route.endsWith("/index.html")).length, 3);
   assert.ok(expression(POLICY.targetHost, corsPaths).includes("/publicacoes/index.html"));
 });
@@ -175,12 +184,7 @@ test("manual runbook matches generated literals while keeping the cloud resource
   const runbook = fs.readFileSync(path.join(ROOT, "docs/security/cloudflare-final-runbook.md"), "utf8");
   const snapshot = runbook.match(/## Literais gerados para copiar no painel[\s\S]*?```text\r?\n([\s\S]*?)\r?\n```/);
   assert.ok(snapshot, "literal output block missing");
-  const generated = execFileSync(process.execPath, [path.join(__dirname, "print-security-edge-rules.cjs")],
-    { encoding: "utf8" })
-    .replace(/^Content-Security-Policy-Report-Only: [^\r\n]+/m,
-      "Content-Security-Policy-Report-Only: [copiar o valor literal completo do gerador no SHA publicado]")
-    .replace(/^Content-Security-Policy \(after approval\): [^\r\n]+/m,
-      "Content-Security-Policy (after approval): [copiar o valor literal completo do gerador no SHA publicado]");
+  const generated = inventoryLines(true).join("\n");
   assert.equal(snapshot[1].replaceAll("\r\n", "\n").trimEnd(), generated.replaceAll("\r\n", "\n").trimEnd());
 });
 
@@ -192,6 +196,10 @@ test("invalid origins, widened CSP and stale coverage fail closed", () => {
     (copy) => { copy.permissionsPolicyRule.value = "camera=()"; },
     (copy) => { copy.htmlClasses.offline.order = 2; },
     (copy) => { copy.corsHtmlRule.enabled = true; },
+    (copy) => { copy.discoveryRule.paths.push("/notificacoes/"); },
+    (copy) => { copy.discoveryRule.order = 7; },
+    (copy) => { copy.corsHtmlRule.paths.pop(); },
+    (copy) => { copy.hsts.observed = "max-age=2592000"; },
     (copy) => { copy.corsHtmlRule.match = "all-paths"; },
     (copy) => { copy.corsHtmlRule.paths.push("/assets/data/devto-articles.json"); },
     (copy) => { copy.baselineRule.headers["Strict-Transport-Security"] = "max-age=31536000"; },

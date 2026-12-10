@@ -16,6 +16,7 @@ function rules() {
   const entries = Object.entries(policy.htmlClasses).sort((a, b) => a[1].order - b[1].order);
   return entries.map(([name, group]) => ({
     name: `csp-${name}`,
+    dashboardName: group.dashboardName,
     order: group.order,
     operation: group.operation,
     expression: expression(policy.targetHost, group.paths),
@@ -27,27 +28,36 @@ function rules() {
   }));
 }
 
-if (require.main === module) {
-  console.log(`Candidate policy enabled=${policy.enabled}; HTTP observation ${policy.observedHttp.dateUtc}; dashboardVerified=${policy.observedHttp.dashboardVerified}`);
-  console.log(`${policy.baselineRule.order}. security-baseline-headers | ${policy.baselineRule.operation}`);
-  console.log(`Expression: ${policy.baselineRule.expression}`);
-  for (const [name, value] of Object.entries(policy.baselineRule.headers)) console.log(`${name}: ${value}`);
+function inventoryLines(redactAzure = false) {
+  const blocks = [];
+  const add = (order, ...lines) => blocks.push({ order, lines });
+  const baseline = policy.baselineRule;
+  add(baseline.order, `${baseline.order}. security-baseline-headers | ${baseline.operation}`,
+    `Expression: ${baseline.expression}`, ...Object.entries(baseline.headers).map(([name, value]) => `${name}: ${value}`));
   for (const rule of rules()) {
-    console.log(`${rule.order}. ${rule.name} | ${rule.operation}`);
-    console.log(`Expression: ${rule.expression}`);
-    console.log(`${rule.reportOnlyHeader}: ${rule.reportOnlyValue}`);
-    console.log(`${rule.enforcementHeader} (after approval): ${rule.enforcementValue}`);
+    const redact = redactAzure && ["csp-institutionalWithAzure", "csp-notificationGateway"].includes(rule.name);
+    const placeholder = "[copiar o valor literal completo do gerador no SHA publicado]";
+    add(rule.order, `${rule.order}. ${rule.dashboardName} | ${rule.operation}`, `Expression: ${rule.expression}`,
+      `${rule.reportOnlyHeader}: ${redact ? placeholder : rule.reportOnlyValue}`,
+      `${rule.enforcementHeader} (after approval): ${redact ? placeholder : rule.enforcementValue}`);
   }
-  console.log(`${policy.corsHtmlRule.order}. cors-html | ${policy.corsHtmlRule.operation} | candidateEnabled=${policy.corsHtmlRule.enabled} | observed=${policy.observedHttp.listedHtmlAcao}; variants=${policy.observedHttp.indexHtmlAcao}`);
-  console.log(`Expression: ${expression(policy.targetHost, policy.corsHtmlRule.paths)}`);
-  console.log(`Header: ${policy.corsHtmlRule.header}`);
-  console.log(`CORS preserve: JSON, Markdown, feeds, scripts/modules, PDFs, vCards and the Azure backend`);
-  console.log(`${policy.permissionsPolicyRule.order}. permissions-policy | ${policy.permissionsPolicyRule.operation} | reportedActive=${policy.permissionsPolicyRule.reportedActive}`);
-  console.log(`Expression: ${policy.permissionsPolicyRule.expression}`);
-  console.log(`${policy.permissionsPolicyRule.header}: ${policy.permissionsPolicyRule.value}`);
-  console.log(`${policy.hsts.order}. hsts-gradual | ${policy.hsts.operation} | reportedActive=${policy.hsts.reportedActive}`);
-  console.log(`Expression: ${policy.hsts.expression}`);
-  console.log(`${policy.hsts.header}: ${policy.hsts.observed}`);
+  const cors = policy.corsHtmlRule;
+  add(cors.order, `${cors.order}. cors-html | ${cors.operation} | candidateEnabled=${cors.enabled} | observed=${policy.observedHttp.listedHtmlAcao}; variants=${policy.observedHttp.indexHtmlAcao}`,
+    `Expression: ${expression(policy.targetHost, cors.paths)}`, `Header: ${cors.header}`,
+    "CORS preserve: JSON, Markdown, feeds, scripts/modules, PDFs, vCards and the Azure backend");
+  for (const [name, rule, value] of [["hsts-gradual", policy.hsts, policy.hsts.observed]]) {
+    add(rule.order, `${rule.order}. ${name} | ${rule.operation} | reportedActive=${rule.reportedActive}`,
+      `Expression: ${rule.expression}`, `${rule.header}: ${value}`);
+  }
+  const discovery = policy.discoveryRule;
+  add(discovery.order, `${discovery.order}. ${discovery.name} | ${discovery.operation} | reportedActive=${discovery.reportedActive}`,
+    `Expression: ${expression(policy.targetHost, discovery.paths)}`, `${discovery.header}: ${discovery.value}`);
+  return [
+    `Candidate policy enabled=${policy.enabled}; HTTP observation ${policy.observedHttp.dateUtc}; dashboardVerified=${policy.observedHttp.dashboardVerified}`,
+    `Dashboard inventory ${policy.dashboardInventory.activeRules}/${policy.dashboardInventory.quota}; evidence ${policy.dashboardInventory.dateUtc}`,
+    ...blocks.sort((a, b) => a.order - b.order).flatMap((block) => block.lines)
+  ];
 }
+if (require.main === module) console.log(inventoryLines().join("\n"));
 
-module.exports = { expression, rules };
+module.exports = { expression, rules, inventoryLines };

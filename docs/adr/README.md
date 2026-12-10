@@ -36,14 +36,14 @@ Este diretório registra escolhas que alteram responsabilidades, infraestrutura 
 | [0030](0030-orientar-compatibilidade-frontend-pela-web-platform-baseline.md) | Orientar adoção de recursos Web pela Baseline e por evidência de compatibilidade | Proposed |
 | [0031](0031-centralizar-identidade-publica-do-dominio.md) | Centralizar a identidade pública do domínio para a migração | Proposed |
 | [0032](0032-preparar-cliques-web-push-entre-origens.md) | Preparar cliques Web Push durante a transição de origem | Proposed |
-| [0033](0033-preparar-politicas-de-seguranca-por-classe-de-recurso.md) | Preparar políticas de segurança por classe de recurso; revisão HTTP e filtro CORS exato em 06/12/2026 | Proposed |
+| [0033](0033-preparar-politicas-de-seguranca-por-classe-de-recurso.md) | Preparar políticas de segurança por classe de recurso; reconciliação do inventário e riscos aceitos em 09/12/2026 | Proposed |
 | [0034](0034-aprovar-plano-terraform-binario-antes-do-apply.md) | Aprovar plano Terraform binário antes do Apply | Proposed |
 | [0035](0035-expor-biblioteca-offline-no-shell-institucional.md) | Expor biblioteca offline no shell institucional com disponibilidade verificada | Accepted |
 | [0036](0036-gerar-acervo-editorial-estatico-a-partir-dos-catalogos.md) | Gerar acervo editorial estático, cumulativo e classificado pelo idioma dos artigos | Accepted |
 | [0037](0037-preservar-identidade-e-idioma-do-pwa-instalado.md) | Preservar identidade e idioma do PWA instalado | Proposed |
 | [0038](0038-propor-publicacao-editorial-incremental.md) | Propor publicação editorial incremental com evidência por revisão | Proposed |
 | [0039](0039-propor-cache-exato-dos-pdfs.md) | Propor cache exato e validado dos PDFs derivados | Proposed |
-| [0040](0040-propor-gateway-edge-para-web-push.md) | Propor gateway de borda para Web Push; revisões de IAM, limites e Turnstile nas #361–#362 | Proposed |
+| [0040](0040-propor-gateway-edge-para-web-push.md) | Propor gateway de borda para Web Push; IAM, limites, Turnstile e reconciliação de regras Free | Proposed |
 
 ## Como manter
 

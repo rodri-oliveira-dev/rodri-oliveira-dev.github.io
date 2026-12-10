@@ -39,3 +39,7 @@ Os [controles de abuso](../specs/issue-362-edge-abuse-protection.md) aplicam bin
 ### Revisão de CI/CD e observabilidade — #364
 
 O [pipeline e runbook](../specs/issue-364-edge-ci-observability.md) separam validação de publicação manual do script por ambiente, sem conceder permissão de Route ou Azure ao job. Política versionada inicialmente desabilitada, SHA exato da `main` e GitHub Environment com revisão humana são necessários antes de receber o token restrito ao Worker existente. Eventos estruturados com dimensões fechadas e amostragem substituem a ausência de logs de aplicação; logs automáticos de invocação seguem desabilitados. Quotas do plano Free, privacidade, alertas manuais e rollback permanecem responsabilidades operacionais. Esta revisão não altera o status `Proposed` nem autoriza cutover.
+
+### Consolidação e reconciliação com a main — #365
+
+A main incorporou o inventário #311 de dez regras ativas antes do PR do gateway. O candidato de seis classes CSP requer uma regra exclusiva para `/notificacoes/`; a regra atual da classe Azure cobriria essa rota e bloquearia Turnstile. O [runbook consolidado](../security/cloudflare-final-runbook.md) propõe realocar a rota e combinar `Permissions-Policy` com a regra global de expressão idêntica para respeitar a quota Free, preservando os valores de todos os headers. A mudança é somente declarativa, depende de inspeção administrativa e aprovação específica e não altera o estado `Proposed`. Se a consolidação não puder ser comprovada, interromper a ativação da rota.
