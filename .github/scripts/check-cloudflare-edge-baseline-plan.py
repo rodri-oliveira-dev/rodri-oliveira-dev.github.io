@@ -28,7 +28,15 @@ def baseline_is_safe(messages: list[dict], exit_status: int) -> bool:
     if len(summaries) != 1:
         return False
     changes = summaries[0].get("changes", {})
-    if changes != {"add": 0, "change": 0, "remove": 0, "operation": "plan"}:
+    if changes != {
+        "add": 0,
+        "change": 0,
+        "import": 0,
+        "remove": 0,
+        "action_invocation": 0,
+        "action_fail": 0,
+        "operation": "plan",
+    }:
         return False
 
     output_messages = [message for message in messages if message.get("type") == "outputs"]
