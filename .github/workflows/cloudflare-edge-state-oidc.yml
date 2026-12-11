@@ -67,6 +67,12 @@ jobs:
           SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
         run: |
           set -euo pipefail
+          test "$GITHUB_REPOSITORY" = rodri-oliveira-dev/rodri-oliveira-dev.github.io
+          [[ "$GITHUB_REPOSITORY_OWNER_ID" =~ ^[0-9]+$ ]]
+          [[ "$GITHUB_REPOSITORY_ID" =~ ^[0-9]+$ ]]
+          repository_name="${GITHUB_REPOSITORY#*/}"
+          oidc_subject="repo:${GITHUB_REPOSITORY_OWNER}@${GITHUB_REPOSITORY_OWNER_ID}/${repository_name}@${GITHUB_REPOSITORY_ID}:environment:cloudflare-edge-state-production"
+          printf '::add-mask::%s\n' "$oidc_subject"
           for value in "$CLIENT_ID" "$TENANT_ID" "$SUBSCRIPTION_ID"; do
             [[ "$value" =~ ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$ ]]
             printf '::add-mask::%s\n' "$value"
