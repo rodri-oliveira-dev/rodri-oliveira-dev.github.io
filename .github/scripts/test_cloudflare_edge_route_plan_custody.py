@@ -3,6 +3,7 @@
 import importlib.util
 import json
 import unittest
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest.mock import patch
 
@@ -51,6 +52,47 @@ class RoutePlanCustodyTests(unittest.TestCase):
         with patch.object(MODULE, "run_private", side_effect=["{}", "{}"]):
             with self.assertRaises(RuntimeError):
                 MODULE.upload("stateaccount", "run/plan.tfplan", Path("plan.tfplan"))
+
+    def test_manifest_rejects_expiry_or_changed_state(self):
+        now = datetime.now(timezone.utc) - timedelta(minutes=2)
+        ctx = {"GITHUB_REPOSITORY": "rodri-oliveira-dev/rodri-oliveira-dev.github.io",
+               "GITHUB_SHA": "a" * 40, "GITHUB_RUN_ID": "123", "GITHUB_RUN_ATTEMPT": "1"}
+        expected = {"plan_digest": "b" * 64, "plan_version": "2026-12-11T12:34:56Z"}
+        manifest = {**ctx, "plan_sha256": expected["plan_digest"],
+                    "plan_version": expected["plan_version"],
+                    "state": {"lineage": "stable", "serial": 0},
+                    "configuration_sha256": "c" * 64,
+                    "terraform_version": "1.17.2",
+                    "created_at": now.isoformat(),
+                    "expires_at": (now + timedelta(hours=2)).isoformat()}
+        with patch.object(MODULE, "state_identity", return_value=manifest["state"]), \
+                patch.object(MODULE, "configuration_digest", return_value="c" * 64):
+            MODULE.verify_manifest(manifest, ctx, expected)
+            manifest["expires_at"] = (now + timedelta(minutes=1)).isoformat()
+            with self.assertRaises(RuntimeError):
+                MODULE.verify_manifest(manifest, ctx, expected)
+            manifest["expires_at"] = (now + timedelta(hours=2)).isoformat()
+            manifest["state"] = {"lineage": "changed", "serial": 1}
+            with self.assertRaises(RuntimeError):
+                MODULE.verify_manifest(manifest, ctx, expected)
+
+    def test_apply_requires_human_route_environment_approval(self):
+        ctx = {"GITHUB_REPOSITORY": "rodri-oliveira-dev/rodri-oliveira-dev.github.io",
+               "GITHUB_SHA": "a" * 40, "GITHUB_RUN_ID": "123", "GITHUB_RUN_ATTEMPT": "1"}
+        run = {"head_sha": ctx["GITHUB_SHA"], "head_branch": "main",
+               "event": "workflow_dispatch", "run_attempt": 1,
+               "path": ".github/workflows/cloudflare-edge-route-plan.yml",
+               "repository": {"full_name": ctx["GITHUB_REPOSITORY"]}}
+        jobs = {"total_count": 1, "jobs": [{
+            "name": "Seal one-Route Terraform plan in private storage",
+            "conclusion": "success", "run_attempt": 1}]}
+        with patch.object(MODULE, "github_api", side_effect=[run, [], jobs]):
+            with self.assertRaises(RuntimeError):
+                MODULE.verify_approval(ctx)
+        approvals = [{"state": "approved", "user": {"login": "rodri-oliveira-dev", "type": "User"},
+                      "environments": [{"name": "cloudflare-edge-route-production"}]}]
+        with patch.object(MODULE, "github_api", side_effect=[run, approvals, jobs]):
+            MODULE.verify_approval(ctx)
 
 
 if __name__ == "__main__":

@@ -2,7 +2,7 @@
 
 ## Status
 
-Proposed
+Accepted
 
 ## Context
 
@@ -19,7 +19,7 @@ O próximo plano pode criar uma Route produtiva. A aprovação da janela e o dia
 
 ## Decision
 
-Propõe-se um workflow manual na revisão exata da `main`, com concorrência `production-release`. O job de Plan usa o Environment protegido `cloudflare-edge-state-production`, a identidade OIDC dedicada e **nenhum token Cloudflare**. Exige a referência pública a um comentário de aprovação explícita da Route, o Zone ID privado e atestações humanas de reconciliação de regras e quotas Free. Antes do plano, confere State vazio, contêiner privado e ausência de Route conflitante por inventário autenticado separado. Um plano sem autenticação Cloudflare só prossegue se o provider o aceitar; falha não autoriza reutilizar o token de publicação nem remover controles.
+O proprietário aceitou em 11/12/2026 um workflow manual na revisão exata da `main`, com concorrência `production-release`. O job de Plan usa o Environment protegido `cloudflare-edge-state-production`, a identidade OIDC dedicada e **nenhum token Cloudflare**. Exige a referência pública a um comentário de aprovação explícita da Route, o Zone ID privado e atestações humanas de reconciliação de regras e quotas Free. Antes do plano, confere State vazio, contêiner privado e uma execução bem-sucedida do inventário autenticado protegido na mesma revisão. Um plano sem autenticação Cloudflare só prossegue se o provider o aceitar; falha não autoriza reutilizar o token de publicação nem remover controles.
 
 O Plan produz um `.tfplan` temporário, valida JSON completo e aceita exclusivamente `cloudflare_workers_route.web_push_api[0]` com ação `create`, padrão, script e zone aprovados, sem imports, moves, deletes, replacements ou outros recursos. O binário e um manifesto privado são gravados em nomes únicos por run/tentativa no contêiner `tfplans-cloudflare-edge`, com versões imutáveis, SHA-256, identidade do State, digest da configuração e das variáveis, versão Terraform e validade de duas horas. O resumo público contém somente digests, versões, run/tentativa e prazo; nem plano nem State entram em logs, artifacts ou Git.
 

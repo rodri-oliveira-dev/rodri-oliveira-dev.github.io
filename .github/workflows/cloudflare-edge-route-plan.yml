@@ -25,6 +25,10 @@ on:
         required: true
         default: false
         type: boolean
+      inventory_run_id:
+        description: Successful protected Route inventory run at the same main SHA
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -45,6 +49,7 @@ jobs:
       ACTIVATION_REFERENCE: ${{ inputs.activation_reference }}
       EDGE_RULES_RECONCILED: ${{ inputs.edge_rules_reconciled }}
       FREE_QUOTA_VERIFIED: ${{ inputs.free_quota_verified }}
+      INVENTORY_RUN_ID: ${{ inputs.inventory_run_id }}
     steps:
       - name: Require approved issue comment and exact revision
         shell: bash
@@ -53,12 +58,21 @@ jobs:
           test "$GITHUB_REPOSITORY" = rodri-oliveira-dev/rodri-oliveira-dev.github.io
           test "$GITHUB_EVENT_NAME" = workflow_dispatch
           test "$GITHUB_REF" = refs/heads/main
+          test "$GITHUB_RUN_ATTEMPT" = 1
           [[ "$REVISION" =~ ^[0-9a-f]{40}$ ]]
           test "$CONFIRMATION" = PLAN-CLOUDFLARE-EDGE-ROUTE
           test "$EDGE_RULES_RECONCILED" = true
           test "$FREE_QUOTA_VERIFIED" = true
+          [[ "$INVENTORY_RUN_ID" =~ ^[1-9][0-9]*$ ]]
           test "$REVISION" = "$GITHUB_SHA"
           test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$REVISION"
+          if ! gh api "repos/$GITHUB_REPOSITORY/actions/runs/$INVENTORY_RUN_ID" |
+            jq -e --arg sha "$REVISION" \
+              '.event == "workflow_dispatch" and .conclusion == "success" and .head_sha == $sha and .path == ".github/workflows/cloudflare-edge-route-inventory.yml"' \
+              > /dev/null; then
+            printf 'Protected Route inventory run does not match this revision.\n' >&2
+            exit 1
+          fi
           if [[ ! "$ACTIVATION_REFERENCE" =~ ^https://github\.com/rodri-oliveira-dev/rodri-oliveira-dev\.github\.io/issues/359#issuecomment-([0-9]+)$ ]]; then
             printf 'Route approval reference is invalid.\n' >&2
             exit 1
@@ -66,67 +80,26 @@ jobs:
           comment_id="${BASH_REMATCH[1]}"
           if ! gh api "repos/$GITHUB_REPOSITORY/issues/comments/$comment_id" |
             jq -e --arg sha "$REVISION" \
-              '.user.login == "rodri-oliveira-dev" and (.body | contains("AUTORIZO O CUTOVER DA ROUTE CLOUDFLARE NO COMMIT " + $sha))' \
+              '.user.login == "rodri-oliveira-dev" and .issue_url == "https://api.github.com/repos/rodri-oliveira-dev/rodri-oliveira-dev.github.io/issues/359" and (.body | contains("AUTORIZO O CUTOVER DA ROUTE CLOUDFLARE NO COMMIT " + $sha))' \
               > /dev/null; then
             printf 'Owner approval comment did not match this Route cutover revision.\n' >&2
             exit 1
           fi
 
-  inventory:
-    name: Recheck empty Cloudflare Route inventory
-    needs: preflight
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    environment: cloudflare-edge-route-production
-    permissions:
-      contents: read
-    outputs:
-      zone_digest: ${{ steps.routes.outputs.zone_digest }}
-    env:
-      GH_TOKEN: ${{ github.token }}
-      REVISION: ${{ inputs.revision }}
-      ZONE_ID: ${{ secrets.CLOUDFLARE_EDGE_ZONE_ID }}
-      ROUTE_TOKEN: ${{ secrets.CLOUDFLARE_EDGE_ROUTE_API_TOKEN }}
-    steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
-        with:
-          persist-credentials: false
-          ref: ${{ inputs.revision }}
-      - name: Read current zone Routes without publishing response
-        id: routes
-        shell: bash
-        run: |
-          set -euo pipefail
-          umask 077
-          [[ "$ZONE_ID" =~ ^[0-9a-f]{32}$ ]]
-          test -n "$ROUTE_TOKEN"
-          printf '::add-mask::%s\n' "$ZONE_ID"
-          test "$REVISION" = "$GITHUB_SHA"
-          test "$(git rev-parse HEAD)" = "$REVISION"
-          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$REVISION"
-          scratch="$(mktemp -d "$RUNNER_TEMP/cloudflare-edge-route-plan-inventory.XXXXXXXX")"
-          trap 'rm -rf -- "$scratch"' EXIT
-          if ! curl --fail-with-body --silent --show-error --max-time 20 --retry 2 \
-            --header "Authorization: Bearer $ROUTE_TOKEN" \
-            --header 'Accept: application/json' \
-            --output "$scratch/routes.json" \
-            "https://api.cloudflare.com/client/v4/zones/$ZONE_ID/workers/routes" \
-            2> "$scratch/curl.err"; then
-            printf 'Protected Cloudflare Route read failed; raw response withheld.\n' >&2
-            exit 1
-          fi
-          python3 .github/scripts/check-cloudflare-edge-route-inventory.py "$scratch/routes.json"
-          printf 'zone_digest=%s\n' "$(printf '%s' "$ZONE_ID" | sha256sum | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
-
   plan:
     name: Seal one-Route Terraform plan in private storage
-    needs: inventory
+    needs: preflight
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     environment: cloudflare-edge-state-production
     permissions:
       contents: read
       id-token: write
+    outputs:
+      plan_digest: ${{ steps.seal.outputs.plan_digest }}
+      plan_version: ${{ steps.seal.outputs.plan_version }}
+      manifest_digest: ${{ steps.seal.outputs.manifest_digest }}
+      manifest_version: ${{ steps.seal.outputs.manifest_version }}
     env:
       GH_TOKEN: ${{ github.token }}
       REVISION: ${{ inputs.revision }}
@@ -145,7 +118,6 @@ jobs:
       TF_VAR_edge_rules_reconciled: "true"
       TF_VAR_free_quota_verified: "true"
       TF_VAR_zone_id: ${{ secrets.CLOUDFLARE_EDGE_ZONE_ID }}
-      EXPECTED_ZONE_DIGEST: ${{ needs.inventory.outputs.zone_digest }}
       CLOUDFLARE_API_TOKEN: ""
       CLOUDFLARE_API_KEY: ""
       CLOUDFLARE_EMAIL: ""
@@ -160,8 +132,6 @@ jobs:
         run: |
           set -euo pipefail
           [[ "$TF_VAR_zone_id" =~ ^[0-9a-f]{32}$ ]]
-          [[ "$EXPECTED_ZONE_DIGEST" =~ ^[0-9a-f]{64}$ ]]
-          test "$(printf '%s' "$TF_VAR_zone_id" | sha256sum | cut -d ' ' -f 1)" = "$EXPECTED_ZONE_DIGEST"
           for value in "$STATE_RESOURCE_GROUP" "$STATE_STORAGE_ACCOUNT" "$STATE_CONTAINER" "$STATE_BLOB_KEY" "$TF_VAR_zone_id" "$ARM_CLIENT_ID" "$ARM_TENANT_ID" "$ARM_SUBSCRIPTION_ID"; do
             test -n "$value"
             printf '::add-mask::%s\n' "$value"
@@ -185,6 +155,7 @@ jobs:
           tenant-id: ${{ secrets.AZURE_TENANT_ID }}
           subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
       - name: Produce and seal allowlisted binary plan
+        id: seal
         shell: bash
         run: |
           set -euo pipefail
@@ -241,4 +212,97 @@ jobs:
           test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$REVISION"
           python3 .github/scripts/cloudflare-edge-route-plan-custody.py \
             --plan "$scratch/route.tfplan" --json "$scratch/plan.json"
-          printf 'Private binary Route plan sealed for human inspection. No Apply, Route or deploy ran.\n' >> "$GITHUB_STEP_SUMMARY"
+          printf 'Private binary Route plan sealed. Apply now waits for a separate protected approval.\n' >> "$GITHUB_STEP_SUMMARY"
+
+  apply:
+    name: Apply the exact reviewed Cloudflare Route plan
+    needs: plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: cloudflare-edge-route-production
+    permissions:
+      contents: read
+      id-token: write
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REVISION: ${{ inputs.revision }}
+      STATE_RESOURCE_GROUP: ${{ secrets.CLOUDFLARE_EDGE_STATE_RESOURCE_GROUP }}
+      STATE_STORAGE_ACCOUNT: ${{ secrets.CLOUDFLARE_EDGE_STATE_STORAGE_ACCOUNT }}
+      STATE_CONTAINER: ${{ secrets.CLOUDFLARE_EDGE_STATE_CONTAINER }}
+      STATE_BLOB_KEY: ${{ secrets.CLOUDFLARE_EDGE_STATE_BLOB_KEY }}
+      ARM_CLIENT_ID: ${{ secrets.CLOUDFLARE_EDGE_STATE_CLIENT_ID }}
+      ARM_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+      ARM_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      ARM_USE_OIDC: "true"
+      ARM_USE_AZUREAD: "true"
+      ARM_USE_CLI: "false"
+      TF_VAR_activate_route: "true"
+      TF_VAR_activation_reference: ${{ inputs.activation_reference }}
+      TF_VAR_edge_rules_reconciled: "true"
+      TF_VAR_free_quota_verified: "true"
+      TF_VAR_zone_id: ${{ secrets.CLOUDFLARE_EDGE_ZONE_ID }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_EDGE_ROUTE_API_TOKEN }}
+      CLOUDFLARE_API_KEY: ""
+      CLOUDFLARE_EMAIL: ""
+      APPROVED_PLAN_DIGEST: ${{ needs.plan.outputs.plan_digest }}
+      APPROVED_PLAN_VERSION: ${{ needs.plan.outputs.plan_version }}
+      APPROVED_MANIFEST_DIGEST: ${{ needs.plan.outputs.manifest_digest }}
+      APPROVED_MANIFEST_VERSION: ${{ needs.plan.outputs.manifest_version }}
+      AZURE_CORE_OUTPUT: none
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+          ref: ${{ inputs.revision }}
+      - name: Verify protected context and mask private coordinates
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_RUN_ATTEMPT" = 1
+          [[ "$TF_VAR_zone_id" =~ ^[0-9a-f]{32}$ ]]
+          for value in "$STATE_RESOURCE_GROUP" "$STATE_STORAGE_ACCOUNT" "$STATE_CONTAINER" "$STATE_BLOB_KEY" "$TF_VAR_zone_id" "$ARM_CLIENT_ID" "$ARM_TENANT_ID" "$ARM_SUBSCRIPTION_ID" "$CLOUDFLARE_API_TOKEN"; do
+            test -n "$value"
+            printf '::add-mask::%s\n' "$value"
+          done
+          location_digest="$(printf '%s\n' "$STATE_RESOURCE_GROUP" "$STATE_STORAGE_ACCOUNT" "$STATE_CONTAINER" "$STATE_BLOB_KEY" | sha256sum | cut -d ' ' -f 1)"
+          test "$location_digest" = 8eb34ca3a200ef87f41c59a952cec93cbb36c400932611631f8a37ec83a2acb5
+          test "$GITHUB_REF" = refs/heads/main
+          test "$REVISION" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD)" = "$REVISION"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$REVISION"
+          printf 'AZURE_CONFIG_DIR=%s/cloudflare-edge-route-apply-azure\n' "$RUNNER_TEMP" >> "$GITHUB_ENV"
+      - name: Set up Terraform
+        uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: 1.17.2
+          terraform_wrapper: false
+      - name: Authenticate dedicated State identity
+        uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
+        with:
+          client-id: ${{ secrets.CLOUDFLARE_EDGE_STATE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - name: Restore, verify and apply the exact approved binary
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          test "$(az account show --query tenantId --output tsv)" = "$ARM_TENANT_ID"
+          test "$(az account show --query id --output tsv)" = "$ARM_SUBSCRIPTION_ID"
+          test "$(az account show --query user.name --output tsv)" = "$ARM_CLIENT_ID"
+          scratch="$(mktemp -d "$RUNNER_TEMP/cloudflare-edge-route-apply.XXXXXXXX")"
+          trap 'rm -rf -- "$scratch"' EXIT
+          export TF_DATA_DIR="$scratch/terraform-data"
+          export TF_IN_AUTOMATION=true
+          printf 'resource_group_name = "%s"\nstorage_account_name = "%s"\ncontainer_name = "%s"\nkey = "%s"\n' \
+            "$STATE_RESOURCE_GROUP" "$STATE_STORAGE_ACCOUNT" "$STATE_CONTAINER" "$STATE_BLOB_KEY" > "$scratch/backend.hcl"
+          if ! terraform -chdir=infra/terraform/cloudflare-edge init \
+            -backend-config="$scratch/backend.hcl" -input=false -lockfile=readonly -no-color \
+            > "$scratch/init.log" 2>&1; then
+            printf 'Protected backend initialization failed; raw output withheld.\n' >&2
+            exit 1
+          fi
+          python3 .github/scripts/cloudflare-edge-route-plan-custody.py \
+            --restore "$scratch/route.tfplan" --apply-log "$scratch/apply.log"
+          printf 'Reviewed Cloudflare Route binary applied; verify production behavior and origin fallback.\n' >> "$GITHUB_STEP_SUMMARY"
