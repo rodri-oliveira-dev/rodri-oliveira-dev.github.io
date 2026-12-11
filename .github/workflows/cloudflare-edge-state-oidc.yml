@@ -1,0 +1,98 @@
+name: Verify Cloudflare Edge State OIDC
+
+on:
+  workflow_dispatch:
+    inputs:
+      revision:
+        description: Exact current main commit SHA
+        required: true
+        type: string
+      confirmation:
+        description: Enter VERIFY-CLOUDFLARE-EDGE-OIDC
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: production-release-${{ github.repository }}
+  cancel-in-progress: false
+
+jobs:
+  preflight:
+    name: Check manual request and current main
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REVISION: ${{ inputs.revision }}
+      CONFIRMATION: ${{ inputs.confirmation }}
+    steps:
+      - name: Require exact current main revision
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_EVENT_NAME" = workflow_dispatch
+          test "$GITHUB_REF" = refs/heads/main
+          [[ "$REVISION" =~ ^[0-9a-f]{40}$ ]]
+          test "$CONFIRMATION" = VERIFY-CLOUDFLARE-EDGE-OIDC
+          test "$REVISION" = "$GITHUB_SHA"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$REVISION"
+
+  probe:
+    name: Exchange protected GitHub token with Entra
+    needs: preflight
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: cloudflare-edge-state-production
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      AZURE_CORE_OUTPUT: none
+      REVISION: ${{ inputs.revision }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+          ref: ${{ inputs.revision }}
+
+      - name: Mask configuration and recheck main after approval
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CLIENT_ID: ${{ secrets.CLOUDFLARE_EDGE_STATE_CLIENT_ID }}
+          TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+        run: |
+          set -euo pipefail
+          for value in "$CLIENT_ID" "$TENANT_ID" "$SUBSCRIPTION_ID"; do
+            [[ "$value" =~ ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$ ]]
+            printf '::add-mask::%s\n' "$value"
+          done
+          test "$GITHUB_REF" = refs/heads/main
+          test "$REVISION" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD)" = "$REVISION"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$REVISION"
+          printf 'AZURE_CONFIG_DIR=%s/cloudflare-edge-state-azure\n' "$RUNNER_TEMP" >> "$GITHUB_ENV"
+
+      - name: Authenticate without a client secret
+        uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
+        with:
+          client-id: ${{ secrets.CLOUDFLARE_EDGE_STATE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Verify Entra account only
+        shell: bash
+        env:
+          CLIENT_ID: ${{ secrets.CLOUDFLARE_EDGE_STATE_CLIENT_ID }}
+          TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+        run: |
+          set -euo pipefail
+          test "$(az account show --query tenantId --output tsv)" = "$TENANT_ID"
+          test "$(az account show --query id --output tsv)" = "$SUBSCRIPTION_ID"
+          test "$(az account show --query user.name --output tsv)" = "$CLIENT_ID"
+          printf 'OIDC exchange verified for the protected Environment and current main revision. No Terraform, Blob, Cloudflare or deploy operation ran.\n' >> "$GITHUB_STEP_SUMMARY"
