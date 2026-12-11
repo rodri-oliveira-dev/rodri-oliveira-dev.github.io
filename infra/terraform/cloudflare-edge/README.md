@@ -17,6 +17,8 @@ O backend Azure existente guarda State com OIDC. Em operação futura, usar cont
 
 O [workflow de baseline](../../../.github/workflows/cloudflare-edge-baseline-plan.yml) é um diagnóstico manual separado: com o State vazio já inicializado, usa `activate_route=false`, `-refresh=false` e `-detailed-exitcode` para exigir zero mudanças em recursos. A criação das duas saídas declaradas é a única diferença permitida. Não recebe token Cloudflare, não salva plano binário e não prepara Apply. A [execução protegida de 11/12/2026](https://github.com/rodri-oliveira-dev/rodri-oliveira-dev.github.io/actions/runs/48822796484) passou nesse escopo, sem comprovar autenticação Cloudflare para uma futura Route. O acesso ao State e o lock podem gerar transações cobradas; cada novo despacho depende de autorização específica.
 
+O [workflow de Plan da Route](../../../.github/workflows/cloudflare-edge-route-plan.yml) prepara um binário privado somente após aprovação explícita da Route e inventário de zona vazio; a [ADR 0042](../../../docs/adr/0042-vincular-plano-binario-da-route-cloudflare-ao-apply.md) permanece `Proposed`. O estágio Apply do mesmo binário ainda não está implementado. Não disparar esse Plan antes de revisar a custódia, a inspeção privada e o Apply correspondente, nem antes de autorização específica para transações Azure Storage.
+
 ```text
 terraform -chdir=infra/terraform/cloudflare-edge fmt -check -recursive
 terraform -chdir=infra/terraform/cloudflare-edge init -backend=false -input=false
