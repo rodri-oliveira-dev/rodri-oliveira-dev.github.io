@@ -6,16 +6,43 @@ Este root é **independente** do workload Azure e gerencia somente `cloudflare_w
 
 | Recurso | Dono único | Estado nesta issue |
 | --- | --- | --- |
-| Worker script, versão, bindings e `workers.dev`/preview | Wrangler | Configuração e entrypoint de negação, sem deploy |
+| Worker script, versão, bindings e `workers.dev`/preview | Wrangler | Worker publicado de forma isolada; Route ainda inativa |
 | Rota `https://rodrioliveira.com/api/*` | Este root Terraform | `count=0` por padrão; não aplicada |
-| Widget Turnstile Managed e secret | Operador no painel Cloudflare | Não criado; secret fora de Terraform/State |
+| Widget Turnstile Managed e secret | Operador no painel Cloudflare | Widget produtivo existente; secret fora de Terraform/State |
 | Regras de resposta, WAF, DNS, TLS e cache atuais | Painel/runbook #311 | Fora deste root; nenhuma reconciliação automática |
 
 A ativação da rota exige aprovação operacional posterior, `activation_reference` apontando ao comentário de aprovação, zone exata, `free_quota_verified=true`, `edge_rules_reconciled=true` e Worker seguro já publicado. Esses booleanos são afirmações do operador, **não** consultas automáticas; sem evidência privada, mantê-los falsos. A validação de formato não verifica o conteúdo do comentário nem substitui a aprovação humana. `prevent_destroy` impede que um plano de rollback elimine a rota por engano; qualquer retirada exige revisão de código e aprovação próprias. Se já existir uma rota que capture `/api/*`, não criar duplicata nem importar State nesta issue: reconciliar ownership e conflito em plano privado revisado antes de qualquer alteração.
 
-O backend Azure existente guarda State com OIDC. Em operação futura, usar container/key **exclusivos** para este root, credencial OIDC separada e plano binário privado conforme ADR 0034. Uma sessão local `az login` não fornece automaticamente a assertion OIDC exigida pelo backend. O [workflow protegido](../../../.github/workflows/cloudflare-edge-state-oidc.yml) valida a federação da identidade dedicada; `state_read=true` consulta a existência do contêiner e `backend_init=true` exige blob ausente antes de `terraform init` e confere o State vazio criado depois. Cada modo exige confirmação distinta e autorização prévia para transações; a inicialização escreve State e pode gerar cobrança. Nenhum modo executa plan/apply ou acessa a Cloudflare. O fluxo operacional de State e plano ainda depende da [revisão da #359](../../../docs/specs/issue-359-cloudflare-edge-infrastructure.md) e de autorizações próprias. `backend.hcl.example` contém apenas placeholders. `terraform init -backend=false` e `terraform test` abaixo são locais, sem credenciais Cloudflare/Azure; não executar `plan` contra State real nesta etapa. Não adicionar `CLOUDFLARE_API_TOKEN`, variáveis reais, plano ou State ao Git.
+O backend Azure existente guarda State com OIDC, container/key **exclusivos** para este root e identidade dedicada. A ADR 0042 define a custódia privada do plano binário e a aprovação posterior dos mesmos bytes. Uma sessão local `az login` não fornece automaticamente a assertion OIDC exigida pelo backend. O [workflow protegido](../../../.github/workflows/cloudflare-edge-state-oidc.yml) valida a federação da identidade dedicada; `state_read=true` consulta a existência do contêiner e `backend_init=true` exige blob ausente antes de `terraform init` e confere o State vazio criado depois. Cada modo exige confirmação distinta e autorização prévia para transações; a inicialização escreve State e pode gerar cobrança. Nenhum modo executa plan/apply ou acessa a Cloudflare. O fluxo operacional ainda depende da [revisão da #359](../../../docs/specs/issue-359-cloudflare-edge-infrastructure.md) e de autorizações próprias. `backend.hcl.example` contém apenas placeholders. `terraform init -backend=false` e `terraform test` abaixo são locais, sem credenciais Cloudflare/Azure; não executar `plan` contra State real sem autorização específica. Não adicionar `CLOUDFLARE_API_TOKEN`, variáveis reais, plano ou State ao Git.
 
 O [workflow de baseline](../../../.github/workflows/cloudflare-edge-baseline-plan.yml) é um diagnóstico manual separado: com o State vazio já inicializado, usa `activate_route=false`, `-refresh=false` e `-detailed-exitcode` para exigir zero mudanças em recursos. A criação das duas saídas declaradas é a única diferença permitida. Não recebe token Cloudflare, não salva plano binário e não prepara Apply. A [execução protegida de 11/12/2026](https://github.com/rodri-oliveira-dev/rodri-oliveira-dev.github.io/actions/runs/48822796484) passou nesse escopo, sem comprovar autenticação Cloudflare para uma futura Route. O acesso ao State e o lock podem gerar transações cobradas; cada novo despacho depende de autorização específica.
+
+O [workflow de Plan e Apply da Route](../../../.github/workflows/cloudflare-edge-route-plan.yml) exige aprovação explícita da Route e inventário protegido vazio na mesma revisão. A [ADR 0042](../../../docs/adr/0042-vincular-plano-binario-da-route-cloudflare-ao-apply.md) foi aceita pelo proprietário. O Plan grava um binário privado e o Apply aguarda inspeção e aprovação separada no Environment de Route; usa os mesmos bytes. Não despachar sem autorização operacional e de custo específica, inclusive para transações Azure Storage.
+
+### Inspeção privada antes de aprovar o Apply
+
+Após um Plan autorizado, usar o run/tentativa e as versões do resumo do job de Plan. Em uma sessão local autenticada no Azure, baixar **as versões indicadas** do binário e do manifesto para um diretório privado fora do checkout; conferir os SHA-256 com os digests do resumo. Abrir o manifesto e o JSON integral do plano somente nesse diretório. O comando `terraform show` exige o provider instalado pelo `terraform init -backend=false` local, mas não acessa o State remoto. Não anexar o plano, manifesto ou JSON a issue, PR, artifact, chat ou log público.
+
+```powershell
+$account = '<conta de State do registro privado>'
+$run = '<run ID do Plan>'
+$attempt = '<tentativa do Plan>'
+$planVersion = '<plan_version do resumo>'
+$manifestVersion = '<manifest_version do resumo>'
+$privateReview = Join-Path $env:USERPROFILE '.codex\private\cloudflare-edge-plan-review'
+New-Item -ItemType Directory -Force -Path $privateReview | Out-Null
+$prefix = "$run/$attempt/cloudflare-edge"
+az storage blob download --account-name $account --container-name tfplans-cloudflare-edge --name "$prefix/route.tfplan" --version-id $planVersion --auth-mode login --file (Join-Path $privateReview 'route.tfplan') --overwrite false --no-progress --output none
+az storage blob download --account-name $account --container-name tfplans-cloudflare-edge --name "$prefix/manifest.json" --version-id $manifestVersion --auth-mode login --file (Join-Path $privateReview 'manifest.json') --overwrite false --no-progress --output none
+Get-FileHash -Algorithm SHA256 (Join-Path $privateReview 'route.tfplan')
+Get-FileHash -Algorithm SHA256 (Join-Path $privateReview 'manifest.json')
+terraform -chdir=infra/terraform/cloudflare-edge init -backend=false -input=false -lockfile=readonly
+$planPath = Join-Path $privateReview 'route.tfplan'
+$planJsonPath = Join-Path $privateReview 'plan.json'
+terraform -chdir=infra/terraform/cloudflare-edge show -json $planPath | Set-Content -LiteralPath $planJsonPath -Encoding utf8
+```
+
+Revisar no JSON uma única ação `create` para `cloudflare_workers_route.web_push_api[0]`, com o padrão, Worker e zone aprovados, sem outras mudanças. Aprovar o job pendente do Environment `cloudflare-edge-route-production` somente após essa revisão e a autorização operacional específica. Um plano expirado ou com menos de cinco minutos de validade remanescente exige novo despacho.
 
 ```text
 terraform -chdir=infra/terraform/cloudflare-edge fmt -check -recursive
