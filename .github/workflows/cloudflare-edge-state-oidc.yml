@@ -17,7 +17,7 @@ on:
         default: false
         type: boolean
       backend_init:
-        description: Initialize the private Azure backend; may incur charges or create State metadata
+        description: Initialize the private Azure backend; creates an empty State and may incur charges
         required: true
         default: false
         type: boolean
@@ -154,6 +154,7 @@ jobs:
         if: ${{ inputs.backend_init }}
         shell: bash
         env:
+          GH_TOKEN: ${{ github.token }}
           STATE_RESOURCE_GROUP: ${{ secrets.CLOUDFLARE_EDGE_STATE_RESOURCE_GROUP }}
           STATE_STORAGE_ACCOUNT: ${{ secrets.CLOUDFLARE_EDGE_STATE_STORAGE_ACCOUNT }}
           STATE_CONTAINER: ${{ secrets.CLOUDFLARE_EDGE_STATE_CONTAINER }}
@@ -184,7 +185,8 @@ jobs:
           export TF_IN_AUTOMATION=true
           printf 'resource_group_name = "%s"\nstorage_account_name = "%s"\ncontainer_name = "%s"\nkey = "%s"\n' \
             "$STATE_RESOURCE_GROUP" "$STATE_STORAGE_ACCOUNT" "$STATE_CONTAINER" "$STATE_BLOB_KEY" > "$scratch/backend.hcl"
-          check_state_absent() {
+          check_state_existence() {
+            local expected="$1"
             local exists_result
             if ! exists_result="$(az storage blob exists \
               --account-name "$STATE_STORAGE_ACCOUNT" \
@@ -197,17 +199,30 @@ jobs:
               printf 'Protected State existence check failed; inspect privately.\n' >&2
               exit 1
             fi
-            if test "${exists_result,,}" != false; then
-              printf 'State absence was not confirmed; backend initialization stopped.\n' >&2
+            if test "${exists_result,,}" != "$expected"; then
+              printf 'Protected State existence did not match the expected phase; inspect privately.\n' >&2
               exit 1
             fi
           }
-          check_state_absent
+          check_state_existence false
+          test "$GITHUB_REF" = refs/heads/main
+          test "$REVISION" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD)" = "$REVISION"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$REVISION"
           if ! terraform -chdir=infra/terraform/cloudflare-edge init \
             -backend-config="$scratch/backend.hcl" \
             -input=false -lockfile=readonly -no-color > "$scratch/init.log" 2>&1; then
             printf 'Protected backend initialization failed; raw Terraform output withheld.\n' >&2
             exit 1
           fi
-          check_state_absent
-          printf 'Protected Azure backend initialized under OIDC. State absence reconfirmed; no plan, apply, Cloudflare or deploy operation ran.\n' >> "$GITHUB_STEP_SUMMARY"
+          check_state_existence true
+          if ! terraform -chdir=infra/terraform/cloudflare-edge state list > "$scratch/state-list.log" 2>&1; then
+            printf 'Initialized State could not be inspected; raw Terraform output withheld.\n' >&2
+            exit 1
+          fi
+          if test -s "$scratch/state-list.log"; then
+            printf 'Initialized State was not empty; raw resource addresses withheld.\n' >&2
+            exit 1
+          fi
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$REVISION"
+          printf 'Protected Azure backend initialized under OIDC with an empty State. No plan, apply, Cloudflare or deploy operation ran.\n' >> "$GITHUB_STEP_SUMMARY"
