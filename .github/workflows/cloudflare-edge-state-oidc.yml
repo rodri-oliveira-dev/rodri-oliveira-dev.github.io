@@ -8,9 +8,14 @@ on:
         required: true
         type: string
       confirmation:
-        description: Enter VERIFY-CLOUDFLARE-EDGE-OIDC
+        description: Enter VERIFY-CLOUDFLARE-EDGE-OIDC or VERIFY-CLOUDFLARE-EDGE-STATE-READ
         required: true
         type: string
+      state_read:
+        description: Read container existence through Azure Blob data plane (may incur a transaction charge)
+        required: true
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -28,6 +33,7 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       REVISION: ${{ inputs.revision }}
       CONFIRMATION: ${{ inputs.confirmation }}
+      STATE_READ: ${{ inputs.state_read }}
     steps:
       - name: Require exact current main revision
         shell: bash
@@ -36,7 +42,11 @@ jobs:
           test "$GITHUB_EVENT_NAME" = workflow_dispatch
           test "$GITHUB_REF" = refs/heads/main
           [[ "$REVISION" =~ ^[0-9a-f]{40}$ ]]
-          test "$CONFIRMATION" = VERIFY-CLOUDFLARE-EDGE-OIDC
+          if test "$STATE_READ" = true; then
+            test "$CONFIRMATION" = VERIFY-CLOUDFLARE-EDGE-STATE-READ
+          else
+            test "$CONFIRMATION" = VERIFY-CLOUDFLARE-EDGE-OIDC
+          fi
           test "$REVISION" = "$GITHUB_SHA"
           test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$REVISION"
 
@@ -101,4 +111,25 @@ jobs:
           test "$(az account show --query tenantId --output tsv)" = "$TENANT_ID"
           test "$(az account show --query id --output tsv)" = "$SUBSCRIPTION_ID"
           test "$(az account show --query user.name --output tsv)" = "$CLIENT_ID"
-          printf 'OIDC exchange verified for the protected Environment and current main revision. No Terraform, Blob, Cloudflare or deploy operation ran.\n' >> "$GITHUB_STEP_SUMMARY"
+          printf 'OIDC exchange verified for the protected Environment and current main revision. No Terraform, Cloudflare or deploy operation ran.\n' >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Probe dedicated State container read access
+        if: ${{ inputs.state_read }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! container_exists="$(az storage container exists \
+            --account-name strotfstatepushdev \
+            --name tfstate-cloudflare-edge \
+            --auth-mode login \
+            --only-show-errors \
+            --query exists \
+            --output tsv 2>/dev/null)"; then
+            printf 'Protected Blob data-plane read failed; inspect privately.\n' >&2
+            exit 1
+          fi
+          if test "${container_exists,,}" != true; then
+            printf 'Dedicated State container was not confirmed; inspect privately.\n' >&2
+            exit 1
+          fi
+          printf 'Protected read-only Blob container probe succeeded. No State blob contents, Terraform, Cloudflare or deploy operation ran.\n' >> "$GITHUB_STEP_SUMMARY"
