@@ -134,7 +134,7 @@ test("dedicated PT-BR page owns Web Push controls and localized homes expose onl
   assert.match(config, /privacyNoticeUrl: privacyNoticeUrlForOrigin\(globalThis\.location\?\.origin\)/);
   assert.match(notifications, /href="\/privacidade-web-push\/" data-web-push-privacy/);
   assert.doesNotMatch(pt, /web-push-privacy-section|atualizada em 01\/12\/2026/);
-  assert.match(privacy, /atualizada em 09\/12\/2026/);
+  assert.match(privacy, /atualizada em 10\/12\/2026/);
   assert.match(notifications, /data-web-push-transfer-consent-input/);
   assert.match(privacy, /<h1 id="web-push-privacy-title">/);
   assert.match(privacy, /Notificações opcionais/);

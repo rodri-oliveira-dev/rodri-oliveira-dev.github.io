@@ -1,6 +1,6 @@
 # #358 — Baseline e contrato de segurança do Edge API Gateway
 
-Status: proposta para revisão humana, 09/12/2026 UTC. Baseline Git `4dfd42b209809de08d3b6dde15dee0a2195469cd` (merge do PR #375). Esta etapa é documental: não cria Worker, rota, secret, regra, app registration, deploy ou tráfego de teste. A revisão de 10/12/2026 esclarece que o site sempre teve somente um ambiente produtivo; qualquer menção anterior a ambientes permanentes adicionais nas etapas filhas foi substituída pela ADR 0040. Decisão arquitetural na [ADR 0040](../adr/0040-propor-gateway-edge-para-web-push.md), ainda `Proposed`.
+Status: baseline proposta em 09/12/2026 UTC; aceite humano formal das especificações #358–#365 em 10/12/2026, conforme ADR 0040 Accepted. Aceite não autoriza cutover nem elimina gates de privacidade e segurança. Baseline Git `4dfd42b209809de08d3b6dde15dee0a2195469cd` (merge do PR #375). Esta etapa é documental: não cria Worker, rota, secret, regra, app registration, deploy ou tráfego de teste. A revisão de 10/12/2026 esclarece que o site sempre teve somente um ambiente produtivo; qualquer menção anterior a ambientes permanentes adicionais nas etapas filhas foi substituída pela ADR 0040. Decisão arquitetural na [ADR 0040](../adr/0040-propor-gateway-edge-para-web-push.md), `Accepted` após decisão humana; o aceite não substitui os gates operacionais.
 
 ## Dependências e fontes locais
 

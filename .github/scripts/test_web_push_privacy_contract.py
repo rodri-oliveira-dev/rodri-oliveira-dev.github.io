@@ -43,6 +43,20 @@ class WebPushPrivacyContractTests(unittest.TestCase):
         self.assertTrue((ROOT / "docs/privacy/web-push/consent/1.0.0.md").is_file())
         self.assertIn("sem uso real demonstrado", self.read(f"docs/privacy/web-push/consent/{VERSION}.md"))
 
+    def test_turnstile_roles_and_review_boundaries_are_disclosed(self):
+        notice = self.read("privacidade-web-push/index.html")
+        inventory = self.read("docs/privacy/web-push/processing-inventory.md")
+        review = self.read("docs/privacy/web-push/governance-and-supplier-review.md")
+        self.assertIn("turnstile-privacy-policy/", notice)
+        self.assertIn("como operadora", notice)
+        self.assertIn("como controladora", notice)
+        self.assertIn("dpo@cloudflare.com", notice)
+        self.assertIn("retenção específica dos sinais Turnstile não foi confirmada", notice)
+        self.assertIn("Cloudflare Workers / rede de borda", inventory)
+        self.assertIn("Cloudflare Turnstile / Siteverify", inventory)
+        self.assertIn("Gate pendente antes da habilitação pública", review)
+        self.assertIn("NO-GO", review)
+
     def test_public_authorization_is_versioned_and_separate_from_runtime_controls(self):
         authorization = self.read(".github/scripts/web-push-authorization.py")
         gate = self.read(".github/workflows/web-push-post-release.yml")

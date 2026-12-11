@@ -2,7 +2,7 @@
 
 ## Estado e precedências
 
-A branch `feature/cloudflare-edge-api-gateway` contém as entregas #359–#363. Este documento descreve a implementação da #364, sem habilitar publicação, rota ou credenciais. A ADR 0040 permanece `Proposed`; a validação de CI não a aceita. A #311 mantém a reconciliação administrativa de regras Cloudflare. Os contratos PWA legados e Web Push da #363 continuam sujeitos à homologação em dispositivo e origem isolada. O fluxo DAST existente da #345/#351 permanece inalterado: varredura pública passiva e varredura ativa somente em host isolado quando autorizada; nenhuma nova exigência de DAST produtivo é criada.
+A branch `feature/cloudflare-edge-api-gateway` contém as entregas #359–#363. Este documento descreve a implementação da #364, sem habilitar publicação, rota ou credenciais. A ADR 0040 foi aceita por decisão humana em 10/12/2026; a validação de CI não substitui esse aceite nem autoriza cutover. A #311 mantém a reconciliação administrativa de regras Cloudflare. Os contratos PWA legados e Web Push da #363 continuam sujeitos à homologação em dispositivo e origem isolada. O fluxo DAST existente da #345/#351 permanece inalterado: varredura pública passiva e varredura ativa somente em host isolado quando autorizada; nenhuma nova exigência de DAST produtivo é criada.
 
 ## Pipeline e autorização
 
