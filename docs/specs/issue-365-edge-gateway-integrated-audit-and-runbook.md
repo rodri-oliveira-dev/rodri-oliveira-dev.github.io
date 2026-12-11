@@ -29,6 +29,10 @@ Os testes locais exercitam código versionado, mocks de Entra/Turnstile/Azure, f
 - Aceite formal da ADR 0040 e SDD #358–#365 registrado pelo proprietário em 10/12/2026, sem autorização de deploy/alterações produtivas. [Revisão documental 1.3.0](../privacy/web-push/governance-and-supplier-review.md) complementada; confirmação contratual, retenção e avaliação dos mecanismos aplicáveis continuam pendentes.
 - Retomada: etapa 8, reconfirmar imediatamente antes do Full a ausência de inscrições legadas ativas e abrir a janela; só então seguir para a etapa 9. Full, Route/CSP, homologação real e encerramento continuam pendentes; não liberar inscrições reais nem declarar GO sem cumprir os gates correspondentes. As etapas históricas abaixo são preservadas como procedimento reproduzível, não como comandos a repetir.
 
+## Atualização operacional — 11/12/2026
+
+O State OIDC segregado foi inicializado vazio e o diagnóstico de baseline confirmou zero mudanças em recursos. A [ADR 0041](../adr/0041-preparar-custodia-do-plano-da-route-cloudflare.md) documenta o contêiner privado de planos, o Environment protegido da Route e a federação OIDC; o proprietário aceitou a [ADR 0042](../adr/0042-vincular-plano-binario-da-route-cloudflare-ao-apply.md) para Plan sem token Cloudflare, inspeção privada e Apply dos mesmos bytes após aprovação separada. O token temporário da Route está no secret do Environment `cloudflare-edge-route-production`; o workflow de inventário é apenas de leitura. As referências históricas abaixo a token fora do workflow e a fluxo Plan/Apply ainda não implementado descrevem o desenho anterior. Nenhum Plan remoto, Apply, Route, Full ou deploy foi autorizado por esse aceite. A reconfirmação de inscrições legadas, regras/quotas, origem autenticada e homologação real continuam gates da janela.
+
 ## 1. Configuração manual Cloudflare
 
 1. Inventariar, em registro privado, zona proxied, plano Free efetivo, Workers existentes, nomes de scripts, namespaces dos três bindings, 10 Transform Rules da #311, rota `/api/*`, quotas e políticas de cache/WAF. Não copiar IDs operacionais ou respostas administrativas para o PR.
