@@ -8,7 +8,7 @@ on:
         required: true
         type: string
       confirmation:
-        description: Enter the exact confirmation for OIDC, State read or backend init
+        description: "OIDC: VERIFY-CLOUDFLARE-EDGE-OIDC; read: VERIFY-CLOUDFLARE-EDGE-STATE-READ; init: INITIALIZE-CLOUDFLARE-EDGE-BACKEND"
         required: true
         type: string
       state_read:
