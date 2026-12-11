@@ -51,7 +51,6 @@ jobs:
       id-token: write
     env:
       AZURE_CORE_OUTPUT: none
-      GH_TOKEN: ${{ github.token }}
       REVISION: ${{ inputs.revision }}
       CLIENT_ID: ${{ vars.CLOUDFLARE_EDGE_STATE_CLIENT_ID }}
       TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
@@ -64,6 +63,8 @@ jobs:
 
       - name: Mask configuration and recheck main after approval
         shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           for value in "$CLIENT_ID" "$TENANT_ID" "$SUBSCRIPTION_ID"; do
