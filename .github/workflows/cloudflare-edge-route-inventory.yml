@@ -1,0 +1,89 @@
+name: Inspect Cloudflare Edge Zone Routes
+
+on:
+  workflow_dispatch:
+    inputs:
+      revision:
+        description: Exact current main commit SHA
+        required: true
+        type: string
+      confirmation:
+        description: Enter INSPECT-CLOUDFLARE-EDGE-ROUTES
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: production-release-${{ github.repository }}
+  cancel-in-progress: false
+
+jobs:
+  preflight:
+    name: Check manual request and current main
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REVISION: ${{ inputs.revision }}
+      CONFIRMATION: ${{ inputs.confirmation }}
+    steps:
+      - name: Require exact current main revision
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY" = rodri-oliveira-dev/rodri-oliveira-dev.github.io
+          test "$GITHUB_EVENT_NAME" = workflow_dispatch
+          test "$GITHUB_REF" = refs/heads/main
+          [[ "$REVISION" =~ ^[0-9a-f]{40}$ ]]
+          test "$CONFIRMATION" = INSPECT-CLOUDFLARE-EDGE-ROUTES
+          test "$REVISION" = "$GITHUB_SHA"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$REVISION"
+
+  inspect:
+    name: Read Route inventory under protected Environment
+    needs: preflight
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: cloudflare-edge-route-production
+    permissions:
+      contents: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REVISION: ${{ inputs.revision }}
+      ZONE_ID: ${{ secrets.CLOUDFLARE_EDGE_ZONE_ID }}
+      ROUTE_TOKEN: ${{ secrets.CLOUDFLARE_EDGE_ROUTE_API_TOKEN }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+          ref: ${{ inputs.revision }}
+
+      - name: Inspect Routes without publishing response
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          [[ "$ZONE_ID" =~ ^[0-9a-f]{32}$ ]]
+          test -n "$ROUTE_TOKEN"
+          printf '::add-mask::%s\n' "$ZONE_ID"
+          test "$GITHUB_REF" = refs/heads/main
+          test "$REVISION" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD)" = "$REVISION"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$REVISION"
+          scratch="$(mktemp -d "$RUNNER_TEMP/cloudflare-route-inventory.XXXXXXXX")"
+          trap 'rm -rf -- "$scratch"' EXIT
+          if ! curl --fail-with-body --silent --show-error \
+            --max-time 20 --retry 2 \
+            --header "Authorization: Bearer $ROUTE_TOKEN" \
+            --header 'Accept: application/json' \
+            --output "$scratch/routes.json" \
+            "https://api.cloudflare.com/client/v4/zones/$ZONE_ID/workers/routes" \
+            2> "$scratch/curl.err"; then
+            printf 'Protected Cloudflare Route read failed; raw response withheld.\n' >&2
+            exit 1
+          fi
+          python3 .github/scripts/check-cloudflare-edge-route-inventory.py "$scratch/routes.json"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$REVISION"
+          printf 'Protected read-only Cloudflare Route inventory found zero existing Routes in the configured zone. No Terraform, Azure State, Route change or deploy ran.\n' >> "$GITHUB_STEP_SUMMARY"
