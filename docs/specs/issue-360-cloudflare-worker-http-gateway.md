@@ -1,6 +1,6 @@
 # #360 — Worker API Gateway e contrato HTTP
 
-Implementação local na branch `feature/cloudflare-edge-api-gateway`, dependente das entregas #358 (`ff292ff0f19df483e9d29cae3df0b954250b6388`) e #359 (`1f98af1bce68922cb0710cff713b24adc585974b`). A [ADR 0040](../adr/0040-propor-gateway-edge-para-web-push.md) permanece `Proposed`. Nenhuma rota, script, secret ou regra foi ativada na conta Cloudflare.
+Implementação local na branch `feature/cloudflare-edge-api-gateway`, dependente das entregas #358 (`ff292ff0f19df483e9d29cae3df0b954250b6388`) e #359 (`1f98af1bce68922cb0710cff713b24adc585974b`). A [ADR 0040](../adr/0040-propor-gateway-edge-para-web-push.md) foi aceita em 10/12/2026, sem autorizar cutover. Na revisão inicial desta implementação, nenhuma rota, script, secret ou regra havia sido ativada na conta Cloudflare.
 
 ## Contrato executado
 

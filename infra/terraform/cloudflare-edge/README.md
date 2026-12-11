@@ -1,6 +1,6 @@
 # Root Terraform da rota Cloudflare (#359)
 
-Este root é **independente** do workload Azure e gerencia somente `cloudflare_workers_route.web_push_api`. O valor padrão `activate_route=false` planeja **zero recursos**. O script e os bindings pertencem ao [Wrangler](../../../edge/cloudflare-worker/README.md); Turnstile Managed e seus secrets pertencem ao bootstrap manual, porque o recurso Terraform de widget expõe `secret` no State. Nenhum arquivo deste root altera DNS, proxy, TLS, HSTS, CSP, cache, WAF ou Transform Rules existentes. A [ADR 0040](../../../docs/adr/0040-propor-gateway-edge-para-web-push.md) continua `Proposed`.
+Este root é **independente** do workload Azure e gerencia somente `cloudflare_workers_route.web_push_api`. O valor padrão `activate_route=false` planeja **zero recursos**. O script e os bindings pertencem ao [Wrangler](../../../edge/cloudflare-worker/README.md); Turnstile Managed e seus secrets pertencem ao bootstrap manual, porque o recurso Terraform de widget expõe `secret` no State. Nenhum arquivo deste root altera DNS, proxy, TLS, HSTS, CSP, cache, WAF ou Transform Rules existentes. A [ADR 0040](../../../docs/adr/0040-propor-gateway-edge-para-web-push.md) foi aceita em 10/12/2026; a rota e o cutover ainda exigem aprovações operacionais próprias.
 
 ## Ownership e ativação futura
 
