@@ -43,7 +43,7 @@ Este diretório registra escolhas que alteram responsabilidades, infraestrutura 
 | [0037](0037-preservar-identidade-e-idioma-do-pwa-instalado.md) | Preservar identidade e idioma do PWA instalado | Proposed |
 | [0038](0038-propor-publicacao-editorial-incremental.md) | Propor publicação editorial incremental com evidência por revisão | Proposed |
 | [0039](0039-propor-cache-exato-dos-pdfs.md) | Propor cache exato e validado dos PDFs derivados | Proposed |
-| [0040](0040-propor-gateway-edge-para-web-push.md) | Gateway de borda para Web Push; ambiente único, cutover coordenado, IAM, State OIDC e baseline sem recursos validados, Turnstile e regras Free | Accepted |
+| [0040](0040-propor-gateway-edge-para-web-push.md) | Gateway de borda para Web Push; ambiente único, cutover coordenado com reinscrição de dispositivos próprios, IAM, State OIDC, Turnstile e regras Free | Accepted |
 | [0041](0041-preparar-custodia-do-plano-da-route-cloudflare.md) | Custódia privada configurada para o plano da Route Cloudflare e gate OIDC dedicado | Accepted |
 | [0042](0042-vincular-plano-binario-da-route-cloudflare-ao-apply.md) | Plano binário privado da Route Cloudflare, revisão humana e Apply dos mesmos bytes | Accepted |
 
