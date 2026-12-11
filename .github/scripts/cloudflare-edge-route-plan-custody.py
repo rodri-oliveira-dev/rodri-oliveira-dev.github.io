@@ -284,11 +284,16 @@ def main() -> int:
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--plan", type=Path)
     mode.add_argument("--restore", type=Path)
+    mode.add_argument("--verify-storage", action="store_true")
     parser.add_argument("--json", type=Path)
     parser.add_argument("--apply-log", type=Path)
     args = parser.parse_args()
     try:
-        if args.plan and args.json and not args.apply_log:
+        if args.verify_storage and not args.json and not args.apply_log:
+            context()
+            storage_account()
+            print("Private Route plan container verified before Terraform Plan.")
+        elif args.plan and args.json and not args.apply_log:
             seal(args.plan, args.json)
         elif args.restore and args.apply_log and not args.json:
             if apply_exact(args.restore, args.apply_log) != 0:

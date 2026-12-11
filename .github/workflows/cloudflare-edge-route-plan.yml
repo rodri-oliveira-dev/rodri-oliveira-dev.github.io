@@ -80,7 +80,7 @@ jobs:
           comment_id="${BASH_REMATCH[1]}"
           if ! gh api "repos/$GITHUB_REPOSITORY/issues/comments/$comment_id" |
             jq -e --arg sha "$REVISION" \
-              '.user.login == "rodri-oliveira-dev" and .issue_url == "https://api.github.com/repos/rodri-oliveira-dev/rodri-oliveira-dev.github.io/issues/359" and (.body | contains("AUTORIZO O CUTOVER DA ROUTE CLOUDFLARE NO COMMIT " + $sha))' \
+              '.user.login == "rodri-oliveira-dev" and .issue_url == "https://api.github.com/repos/rodri-oliveira-dev/rodri-oliveira-dev.github.io/issues/359" and (.body | split("\n") | any(gsub("\r$"; "") == ("AUTORIZO O CUTOVER DA ROUTE CLOUDFLARE NO COMMIT " + $sha)))' \
               > /dev/null; then
             printf 'Owner approval comment did not match this Route cutover revision.\n' >&2
             exit 1
@@ -132,6 +132,11 @@ jobs:
         run: |
           set -euo pipefail
           [[ "$TF_VAR_zone_id" =~ ^[0-9a-f]{32}$ ]]
+          [[ "$GITHUB_REPOSITORY_OWNER_ID" =~ ^[0-9]+$ ]]
+          [[ "$GITHUB_REPOSITORY_ID" =~ ^[0-9]+$ ]]
+          repository_name="${GITHUB_REPOSITORY#*/}"
+          oidc_subject="repo:${GITHUB_REPOSITORY_OWNER}@${GITHUB_REPOSITORY_OWNER_ID}/${repository_name}@${GITHUB_REPOSITORY_ID}:environment:cloudflare-edge-state-production"
+          printf '::add-mask::%s\n' "$oidc_subject"
           for value in "$STATE_RESOURCE_GROUP" "$STATE_STORAGE_ACCOUNT" "$STATE_CONTAINER" "$STATE_BLOB_KEY" "$TF_VAR_zone_id" "$ARM_CLIENT_ID" "$ARM_TENANT_ID" "$ARM_SUBSCRIPTION_ID"; do
             test -n "$value"
             printf '::add-mask::%s\n' "$value"
@@ -171,6 +176,7 @@ jobs:
           export TF_IN_AUTOMATION=true
           printf 'resource_group_name = "%s"\nstorage_account_name = "%s"\ncontainer_name = "%s"\nkey = "%s"\n' \
             "$STATE_RESOURCE_GROUP" "$STATE_STORAGE_ACCOUNT" "$STATE_CONTAINER" "$STATE_BLOB_KEY" > "$scratch/backend.hcl"
+          python3 .github/scripts/cloudflare-edge-route-plan-custody.py --verify-storage
           if ! state_exists="$(az storage blob exists \
             --account-name "$STATE_STORAGE_ACCOUNT" --container-name "$STATE_CONTAINER" \
             --name "$STATE_BLOB_KEY" --auth-mode login --only-show-errors \
@@ -261,6 +267,11 @@ jobs:
           set -euo pipefail
           test "$GITHUB_RUN_ATTEMPT" = 1
           [[ "$TF_VAR_zone_id" =~ ^[0-9a-f]{32}$ ]]
+          [[ "$GITHUB_REPOSITORY_OWNER_ID" =~ ^[0-9]+$ ]]
+          [[ "$GITHUB_REPOSITORY_ID" =~ ^[0-9]+$ ]]
+          repository_name="${GITHUB_REPOSITORY#*/}"
+          oidc_subject="repo:${GITHUB_REPOSITORY_OWNER}@${GITHUB_REPOSITORY_OWNER_ID}/${repository_name}@${GITHUB_REPOSITORY_ID}:environment:cloudflare-edge-route-production"
+          printf '::add-mask::%s\n' "$oidc_subject"
           for value in "$STATE_RESOURCE_GROUP" "$STATE_STORAGE_ACCOUNT" "$STATE_CONTAINER" "$STATE_BLOB_KEY" "$TF_VAR_zone_id" "$ARM_CLIENT_ID" "$ARM_TENANT_ID" "$ARM_SUBSCRIPTION_ID" "$CLOUDFLARE_API_TOKEN"; do
             test -n "$value"
             printf '::add-mask::%s\n' "$value"
