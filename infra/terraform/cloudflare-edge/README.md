@@ -8,7 +8,7 @@ Este root é **independente** do workload Azure e gerencia somente `cloudflare_w
 | --- | --- | --- |
 | Worker script, versão, bindings e `workers.dev`/preview | Wrangler | Worker publicado de forma isolada; Route ainda inativa |
 | Rota `https://rodrioliveira.com/api/*` | Este root Terraform | `count=0` por padrão; não aplicada |
-| Widget Turnstile Managed e secret | Operador no painel Cloudflare | Não criado; secret fora de Terraform/State |
+| Widget Turnstile Managed e secret | Operador no painel Cloudflare | Widget produtivo existente; secret fora de Terraform/State |
 | Regras de resposta, WAF, DNS, TLS e cache atuais | Painel/runbook #311 | Fora deste root; nenhuma reconciliação automática |
 
 A ativação da rota exige aprovação operacional posterior, `activation_reference` apontando ao comentário de aprovação, zone exata, `free_quota_verified=true`, `edge_rules_reconciled=true` e Worker seguro já publicado. Esses booleanos são afirmações do operador, **não** consultas automáticas; sem evidência privada, mantê-los falsos. A validação de formato não verifica o conteúdo do comentário nem substitui a aprovação humana. `prevent_destroy` impede que um plano de rollback elimine a rota por engano; qualquer retirada exige revisão de código e aprovação próprias. Se já existir uma rota que capture `/api/*`, não criar duplicata nem importar State nesta issue: reconciliar ownership e conflito em plano privado revisado antes de qualquer alteração.
