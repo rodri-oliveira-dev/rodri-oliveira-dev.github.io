@@ -8,8 +8,15 @@ param(
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '../..')).Path
 $policy = Get-Content -LiteralPath (Join-Path $root '.github/security-edge-policy.json') -Raw | ConvertFrom-Json
-if ($policy.targetHost -ne 'rodrioliveira.com' -or @($policy.htmlClasses.PSObject.Properties).Count -ne 5) {
-    throw 'Unexpected policy host or CSP class count.'
+if ($policy.targetHost -cne 'rodrioliveira.com') {
+    throw 'Unexpected policy host.'
+}
+$expectedCspClasses = @('institutionalWithAzure', 'notificationGateway', 'institutional', 'resume', 'offline', 'redirect')
+$actualCspClasses = @($policy.htmlClasses.PSObject.Properties.Name)
+$missingCspClasses = @($expectedCspClasses | Where-Object { $actualCspClasses -cnotcontains $_ })
+$unexpectedCspClasses = @($actualCspClasses | Where-Object { $expectedCspClasses -cnotcontains $_ })
+if ($missingCspClasses.Count -gt 0 -or $unexpectedCspClasses.Count -gt 0) {
+    throw "CSP class contract mismatch: missing=$($missingCspClasses -join ','); unexpectedCount=$($unexpectedCspClasses.Count)."
 }
 $rows = New-Object 'System.Collections.Generic.List[string]'
 function Add-Result([string]$message) { $script:rows.Add($message); Write-Output $message }
@@ -151,6 +158,36 @@ function Check-Route([string]$route, [string]$className, [string]$method) {
     $cache = Header-Value $response 'cache-control'
     Add-Control $(if ($cache) {'PASS'} else {'PENDENTE'}) 'Cache-Control' "$method $route" $(if ($cache) {'present; resource-specific review required'} else {'absent'})
 }
+function Get-RouteChecks([switch]$SampleMode) {
+    foreach ($group in $policy.htmlClasses.PSObject.Properties) {
+        $routes = @($group.Value.paths)
+        if ($SampleMode) { $routes = @($routes[0]) }
+        foreach ($route in $routes) {
+            foreach ($method in @('GET', 'HEAD')) {
+                [pscustomobject]@{ Route=$route; ClassName=$group.Name; Method=$method }
+            }
+            if ($route.EndsWith('/') -and (@($policy.corsHtmlRule.paths) -ccontains ($route + 'index.html'))) {
+                foreach ($method in @('GET', 'HEAD')) {
+                    [pscustomobject]@{ Route=($route + 'index.html'); ClassName=''; Method=$method }
+                }
+            }
+        }
+    }
+    $resources = @('/sw.js', '/site.webmanifest', '/sitemap.xml', '/robots.txt', '/llms.txt',
+        '/.well-known/ard.json', '/.well-known/ai-catalog.json', '/newsletter/feed.xml',
+        '/.well-known/agent-skills/discover-portfolio/SKILL.md',
+        '/assets/js/webmcp.js', '/assets/js/webmcp-tools.mjs', '/assets/brand/android-icon-192x192.png',
+        '/curriculo/rodrigo-de-oliveira.pdf', '/en/resume/rodrigo-de-oliveira.pdf',
+        '/es/curriculo/rodrigo-de-oliveira.pdf',
+        '/assets/contact/rodrigo-de-oliveira-pt-br.vcf', '/assets/contact/rodrigo-de-oliveira-en-us.vcf',
+        '/assets/contact/rodrigo-de-oliveira-es.vcf')
+    if ($SampleMode) { $resources = @('/sw.js', '/site.webmanifest', '/llms.txt', '/.well-known/ard.json', '/sitemap.xml') }
+    foreach ($route in $resources) {
+        foreach ($method in @('GET', 'HEAD')) {
+            [pscustomobject]@{ Route=$route; ClassName=''; Method=$method }
+        }
+    }
+}
 try {
     Add-Result "UTC=$([DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ')) policy=working-tree domain=$($policy.targetHost)"
     Add-Result 'Observations are HTTP samples, not proof of dashboard rule state or browser behavior.'
@@ -164,30 +201,8 @@ try {
         Check-Redirect '/en/resume/?check=1' 'https' 'rodri-oliveira-dev.github.io'
         Check-Tls '1.2'
         Check-Tls '1.3'
-        foreach ($group in $policy.htmlClasses.PSObject.Properties) {
-            $routes = @($group.Value.paths)
-            if ($Sample) { $routes = @($routes[0]) }
-            foreach ($route in $routes) {
-                Check-Route $route $group.Name 'GET'
-                Check-Route $route $group.Name 'HEAD'
-                if ($route.EndsWith('/') -and (@($policy.corsHtmlRule.paths) -ccontains ($route + 'index.html'))) {
-                    Check-Route ($route + 'index.html') '' 'GET'
-                    Check-Route ($route + 'index.html') '' 'HEAD'
-                }
-            }
-        }
-        $resources = @('/sw.js', '/site.webmanifest', '/sitemap.xml', '/robots.txt', '/llms.txt',
-            '/.well-known/ard.json', '/.well-known/ai-catalog.json', '/newsletter/feed.xml',
-            '/.well-known/agent-skills/discover-portfolio/SKILL.md',
-            '/assets/js/webmcp.js', '/assets/js/webmcp-tools.mjs', '/assets/brand/android-icon-192x192.png',
-            '/curriculo/rodrigo-de-oliveira.pdf', '/en/resume/rodrigo-de-oliveira.pdf',
-            '/es/curriculo/rodrigo-de-oliveira.pdf',
-            '/assets/contact/rodrigo-de-oliveira-pt-br.vcf', '/assets/contact/rodrigo-de-oliveira-en-us.vcf',
-            '/assets/contact/rodrigo-de-oliveira-es.vcf')
-        if ($Sample) { $resources = @('/sw.js', '/site.webmanifest', '/llms.txt', '/.well-known/ard.json', '/sitemap.xml') }
-        foreach ($route in $resources) {
-            Check-Route $route '' 'GET'
-            Check-Route $route '' 'HEAD'
+        foreach ($check in @(Get-RouteChecks -SampleMode:$Sample)) {
+            Check-Route $check.Route $check.ClassName $check.Method
         }
     }
     $rulesPath = "$ReportPath.rules.txt"
