@@ -116,6 +116,11 @@ jobs:
       - name: Test Function release packaging
         run: python3 -m unittest discover -s .github/scripts -p 'test_function_release.py'
 
+      - name: Test protected origin smoke and release recovery
+        run: |
+          python3 -m unittest discover -s .github/scripts -p 'test_verify_web_push_smoke.py'
+          python3 -m unittest discover -s .github/scripts -p 'test_gateway_release_contract.py'
+
       - name: Test Terraform release plan
         run: python3 -m unittest discover -s .github/scripts -p 'test_terraform_release_plan.py'
 

@@ -102,6 +102,28 @@ def was_not_deployed(job: dict) -> bool:
     return True
 
 
+def has_masked_failure_contract(sha: str) -> bool:
+    """Verify the historical workflow itself before interpreting masked conclusions."""
+    result = subprocess.run(["git", "show", f"{sha}:{WORKFLOW}"],
+                            capture_output=True, text=True, check=False)
+    if result.returncode != 0:
+        return False
+    # Only the bound backend job is relevant. Require the exact outcome gate
+    # and explicit failing command, not a generic failed job or skipped rollback.
+    match = re.search(r"(?ms)^  backend_deploy:\n(.*?)(?=^  [a-z_]+:\n|\Z)", result.stdout)
+    if not match:
+        return False
+    job = match.group(1)
+    deploy = re.search(r"(?m)^      - name: Deploy immutable package\n        id: deploy\n        continue-on-error: true$", job)
+    smoke = re.search(r"(?m)^      - name: Smoke test\n        id: smoke\n        if: steps\.deploy\.outcome == 'success'\n        continue-on-error: true$", job)
+    final = re.search(r"(?ms)^      - name: Verify result and preserve failure\n(.*?)(?=^      - name:|\Z)", job)
+    if not (deploy and smoke and final):
+        return False
+    gate = "if: ${{ !cancelled() && (steps.deploy.outcome == 'failure' || steps.smoke.outcome == 'failure') }}"
+    return (final.group(1).splitlines()[0].strip() == gate
+            and any(line.strip() == "exit 1" for line in final.group(1).splitlines()))
+
+
 def failed_protected_gateway_deploy(job: dict, sha: str, current_sha: str) -> bool:
     """Recognize a failed protected deploy without treating it as a successful baseline."""
     if sha == current_sha or subprocess.run(
@@ -116,10 +138,16 @@ def failed_protected_gateway_deploy(job: dict, sha: str, current_sha: str) -> bo
         return matches[0].get("conclusion")
     deploy = conclusion("Deploy immutable package")
     smoke = conclusion("Smoke test")
-    return (conclusion("Roll back failed backend deploy") == "skipped"
-            and conclusion("Verify result and preserve failure") == "failure"
-            and ((deploy == "success" and smoke == "failure")
-                 or (deploy == "failure" and smoke == "skipped")))
+    if (conclusion("Roll back failed backend deploy") != "skipped"
+            or conclusion("Verify result and preserve failure") != "failure"):
+        return False
+    if (deploy, smoke) in (("success", "failure"), ("failure", "skipped")):
+        return True
+    # GitHub exposes the adjusted conclusion, not the pre-continue-on-error
+    # outcome. The historical failure-only gate proves that one operation failed.
+    # This evidence permits a newly approved corrective Full, never a baseline.
+    return ((deploy, smoke) in (("success", "success"), ("success", "skipped"))
+            and has_masked_failure_contract(sha))
 
 
 def current_predeploy_job(job: dict) -> bool:

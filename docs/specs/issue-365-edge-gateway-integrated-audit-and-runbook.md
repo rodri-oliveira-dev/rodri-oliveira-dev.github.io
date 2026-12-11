@@ -110,17 +110,7 @@ gh workflow run edge-worker.yml --repo rodri-oliveira-dev/rodri-oliveira-dev.git
 gh run list --repo rodri-oliveira-dev/rodri-oliveira-dev.github.io --workflow edge-worker.yml --limit 5
 ```
 
-Somente após homologação, autorização separada da Route e plano privado revisado, o operador executa o root Terraform com credencial **temporária de rota**, nunca com o token de publicação. Os caminhos a seguir são arquivos privados fora do checkout e os valores não devem aparecer no terminal, PR ou artefatos:
-
-```powershell
-$privateBackend = '<arquivo-privado-backend.hcl>'
-$privateVars = '<arquivo-privado-gateway.tfvars>'
-$privatePlan = '<arquivo-privado-plano.tfplan>'
-terraform -chdir=infra/terraform/cloudflare-edge init "-backend-config=$privateBackend"
-terraform -chdir=infra/terraform/cloudflare-edge plan "-var-file=$privateVars" "-out=$privatePlan"
-# Conferir o plano em ambiente privado e obter aprovação humana antes do apply.
-terraform -chdir=infra/terraform/cloudflare-edge apply "$privatePlan"
-```
+**Revisão operacional de 10/12/2026:** o exemplo anterior de `terraform init/plan/apply` local não é executável com o backend OIDC apenas por meio de `az login`. Não executar Terraform remoto nesta etapa. A [revisão da #359](issue-359-cloudflare-edge-infrastructure.md) define os contratos de um workflow GitHub Actions dedicado para obter assertion OIDC, guardar o plano binário em contêiner privado, permitir sua inspeção integral e aplicar somente os mesmos bytes após aprovação humana posterior. Esse workflow ainda precisa ser implementado e revisado; identidade, Environment, RBAC, custódia de planos e token temporário de Route exigem autorizações próprias. O token do Worker não serve para a Route.
 
 O plano só deve conter a Route exata aprovada. Se indicar adoção, substituição ou remoção de recurso existente, **parar** e reconciliar ownership; não usar `terraform import` automaticamente. A verificação manual de fail mode closed e Transform Rules sucede o `apply` e precede o cutover.
 
