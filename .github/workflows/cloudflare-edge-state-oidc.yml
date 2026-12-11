@@ -8,11 +8,16 @@ on:
         required: true
         type: string
       confirmation:
-        description: Enter VERIFY-CLOUDFLARE-EDGE-OIDC or VERIFY-CLOUDFLARE-EDGE-STATE-READ
+        description: "OIDC: VERIFY-CLOUDFLARE-EDGE-OIDC; read: VERIFY-CLOUDFLARE-EDGE-STATE-READ; init: INITIALIZE-CLOUDFLARE-EDGE-BACKEND"
         required: true
         type: string
       state_read:
         description: Read container existence through Azure Blob data plane (may incur a transaction charge)
+        required: true
+        default: false
+        type: boolean
+      backend_init:
+        description: Initialize the private Azure backend; creates an empty State and may incur charges
         required: true
         default: false
         type: boolean
@@ -34,6 +39,7 @@ jobs:
       REVISION: ${{ inputs.revision }}
       CONFIRMATION: ${{ inputs.confirmation }}
       STATE_READ: ${{ inputs.state_read }}
+      BACKEND_INIT: ${{ inputs.backend_init }}
     steps:
       - name: Require exact current main revision
         shell: bash
@@ -42,7 +48,10 @@ jobs:
           test "$GITHUB_EVENT_NAME" = workflow_dispatch
           test "$GITHUB_REF" = refs/heads/main
           [[ "$REVISION" =~ ^[0-9a-f]{40}$ ]]
-          if test "$STATE_READ" = true; then
+          if test "$BACKEND_INIT" = true; then
+            test "$STATE_READ" = false
+            test "$CONFIRMATION" = INITIALIZE-CLOUDFLARE-EDGE-BACKEND
+          elif test "$STATE_READ" = true; then
             test "$CONFIRMATION" = VERIFY-CLOUDFLARE-EDGE-STATE-READ
           else
             test "$CONFIRMATION" = VERIFY-CLOUDFLARE-EDGE-OIDC
@@ -93,6 +102,13 @@ jobs:
           test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$REVISION"
           printf 'AZURE_CONFIG_DIR=%s/cloudflare-edge-state-azure\n' "$RUNNER_TEMP" >> "$GITHUB_ENV"
 
+      - name: Set up Terraform for dedicated backend
+        if: ${{ inputs.backend_init }}
+        uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: 1.17.2
+          terraform_wrapper: false
+
       - name: Authenticate without a client secret
         uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
         with:
@@ -133,3 +149,80 @@ jobs:
             exit 1
           fi
           printf 'Protected read-only Blob container probe succeeded. No State blob contents, Terraform, Cloudflare or deploy operation ran.\n' >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Initialize backend after checking for existing State
+        if: ${{ inputs.backend_init }}
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STATE_RESOURCE_GROUP: ${{ secrets.CLOUDFLARE_EDGE_STATE_RESOURCE_GROUP }}
+          STATE_STORAGE_ACCOUNT: ${{ secrets.CLOUDFLARE_EDGE_STATE_STORAGE_ACCOUNT }}
+          STATE_CONTAINER: ${{ secrets.CLOUDFLARE_EDGE_STATE_CONTAINER }}
+          STATE_BLOB_KEY: ${{ secrets.CLOUDFLARE_EDGE_STATE_BLOB_KEY }}
+          ARM_CLIENT_ID: ${{ secrets.CLOUDFLARE_EDGE_STATE_CLIENT_ID }}
+          ARM_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          ARM_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+          ARM_USE_OIDC: "true"
+          ARM_USE_AZUREAD: "true"
+          ARM_USE_CLI: "false"
+        run: |
+          set -euo pipefail
+          umask 077
+          for value in "$STATE_RESOURCE_GROUP" "$STATE_STORAGE_ACCOUNT" "$STATE_CONTAINER" "$STATE_BLOB_KEY"; do
+            test -n "$value"
+            printf '::add-mask::%s\n' "$value"
+          done
+          location_digest="$(printf '%s\n' "$STATE_RESOURCE_GROUP" "$STATE_STORAGE_ACCOUNT" "$STATE_CONTAINER" "$STATE_BLOB_KEY" | sha256sum | cut -d ' ' -f 1)"
+          if test "$location_digest" != 8eb34ca3a200ef87f41c59a952cec93cbb36c400932611631f8a37ec83a2acb5; then
+            printf 'Protected backend location does not match the approved configuration.\n' >&2
+            exit 1
+          fi
+          test ! -e infra/terraform/cloudflare-edge/terraform.tfstate
+          test ! -d infra/terraform/cloudflare-edge/.terraform
+          scratch="$(mktemp -d "$RUNNER_TEMP/cloudflare-edge-init.XXXXXXXX")"
+          trap 'rm -rf -- "$scratch"' EXIT
+          export TF_DATA_DIR="$scratch/terraform-data"
+          export TF_IN_AUTOMATION=true
+          printf 'resource_group_name = "%s"\nstorage_account_name = "%s"\ncontainer_name = "%s"\nkey = "%s"\n' \
+            "$STATE_RESOURCE_GROUP" "$STATE_STORAGE_ACCOUNT" "$STATE_CONTAINER" "$STATE_BLOB_KEY" > "$scratch/backend.hcl"
+          check_state_existence() {
+            local expected="$1"
+            local exists_result
+            if ! exists_result="$(az storage blob exists \
+              --account-name "$STATE_STORAGE_ACCOUNT" \
+              --container-name "$STATE_CONTAINER" \
+              --name "$STATE_BLOB_KEY" \
+              --auth-mode login \
+              --only-show-errors \
+              --query exists \
+              --output tsv 2>/dev/null)"; then
+              printf 'Protected State existence check failed; inspect privately.\n' >&2
+              exit 1
+            fi
+            if test "${exists_result,,}" != "$expected"; then
+              printf 'Protected State existence did not match the expected phase; inspect privately.\n' >&2
+              exit 1
+            fi
+          }
+          check_state_existence false
+          test "$GITHUB_REF" = refs/heads/main
+          test "$REVISION" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD)" = "$REVISION"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$REVISION"
+          if ! terraform -chdir=infra/terraform/cloudflare-edge init \
+            -backend-config="$scratch/backend.hcl" \
+            -input=false -lockfile=readonly -no-color > "$scratch/init.log" 2>&1; then
+            printf 'Protected backend initialization failed; raw Terraform output withheld.\n' >&2
+            exit 1
+          fi
+          check_state_existence true
+          if ! terraform -chdir=infra/terraform/cloudflare-edge state list > "$scratch/state-list.log" 2>&1; then
+            printf 'Initialized State could not be inspected; raw Terraform output withheld.\n' >&2
+            exit 1
+          fi
+          if test -s "$scratch/state-list.log"; then
+            printf 'Initialized State was not empty; raw resource addresses withheld.\n' >&2
+            exit 1
+          fi
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$REVISION"
+          printf 'Protected Azure backend initialized under OIDC with an empty State. No plan, apply, Cloudflare or deploy operation ran.\n' >> "$GITHUB_STEP_SUMMARY"
