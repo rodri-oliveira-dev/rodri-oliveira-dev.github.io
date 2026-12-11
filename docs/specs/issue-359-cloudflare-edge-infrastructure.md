@@ -1,6 +1,6 @@
 # #359 — Infraestrutura declarativa do gateway Cloudflare
 
-Status: implementação preparada, sem aplicação. Baseline [#358](issue-358-cloudflare-edge-api-gateway-baseline.md), commit `ff292ff0f19df483e9d29cae3df0b954250b6388` na branch `feature/cloudflare-edge-api-gateway`; main de origem `4dfd42b209809de08d3b6dde15dee0a2195469cd`. #358 permanece aberta até merge conforme roadmap; sua entrega documental, matriz e evidências foram verificadas antes desta etapa. A ADR 0040 continua `Proposed`.
+Status: implementação preparada, sem aplicação. Baseline [#358](issue-358-cloudflare-edge-api-gateway-baseline.md), commit `ff292ff0f19df483e9d29cae3df0b954250b6388` na branch `feature/cloudflare-edge-api-gateway`; main de origem `4dfd42b209809de08d3b6dde15dee0a2195469cd`. #358 permanece aberta até merge conforme roadmap; sua entrega documental, matriz e evidências foram verificadas antes desta etapa. A ADR 0040 foi aceita em 10/12/2026, sem autorizar aplicação ou cutover.
 
 ## Decisão de ownership
 

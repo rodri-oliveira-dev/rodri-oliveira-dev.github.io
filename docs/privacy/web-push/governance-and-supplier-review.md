@@ -1,6 +1,6 @@
 # Governança de privacidade e revisão documental dos fornecedores Web Push
 
-Este registro retrata a revisão de 02/12/2026 para o contrato 1.2.0. A versão 1.3.0 preparada na #363 acrescenta Cloudflare/Turnstile e exige revisão específica de termos, retenção e possível transferência internacional antes da habilitação pública; a conclusão histórica abaixo não a cobre.
+Este registro preserva a revisão histórica de 02/12/2026 para o contrato 1.2.0. A seção 9 registra a revisão documental complementar de 10/12/2026 para 1.3.0; a conclusão histórica não cobre automaticamente o novo fornecedor.
 
 | Metadado | Valor |
 | --- | --- |
@@ -130,3 +130,19 @@ Consultadas em 02/12/2026. As páginas públicas podem mudar; para prova contrat
 - [Consentimento 1.2.0](https://github.com/rodri-oliveira-dev/rodri-oliveira-dev.github.io/blob/main/docs/privacy/web-push/consent/1.2.0.md).
 - [Aviso de privacidade Web Push](https://github.com/rodri-oliveira-dev/rodri-oliveira-dev.github.io/blob/main/privacidade-web-push/index.html).
 - [Política de releases e rollback](https://github.com/rodri-oliveira-dev/rodri-oliveira-dev.github.io/blob/main/docs/release-workflows.md).
+
+## 9. Revisão complementar Cloudflare / Turnstile — 10/12/2026
+
+Escopo: contrato 1.3.0, roadmap #357 e cutover #365. Revisão técnica de fontes públicas, não parecer jurídico nem aceite operacional. O proprietário aprovou a arquitetura e as SDDs, não a ativação pública nem a suficiência jurídica dos tratamentos.
+
+| Aspecto | Evidência pública e limite |
+| --- | --- |
+| Turnstile | O adendo (18/06/2025) descreve IP, fingerprint TLS, User-Agent, Site Key e origem associada; a Cloudflare atua como operadora na proteção do site e controladora no aprimoramento da detecção de bots. Não assumir que os sinais sejam anônimos ou que o consentimento editorial legitime o tratamento próprio. |
+| Workers / rede | Roteamento da API e processamento transitório de dados de inscrição/cancelamento; FAQ LGPD indica processamento de metadados de rede nos EUA e Europa. Não comprova países de todas as operações do Worker ou Turnstile. |
+| Contrato | FAQ informa incorporação do DPA aos acordos Enterprise e Self-Serve. Não foram verificados os instrumentos efetivamente aplicáveis à conta Free, sua versão, entidade contratante ou anexos. |
+| Retenção | O adendo não informa prazo específico para os sinais Turnstile; retenção de logs do projeto não equivale à retenção própria do fornecedor. Confirmar subprocessadores, transferências subsequentes, exclusão e direitos. |
+| Transparência | Aviso 1.3.0 clarifica papéis, destinos possíveis, contato do fornecedor e incertezas. Como não há uso real demonstrado de 1.3.0 neste cutover, mantém-se o par de versões e os controles; reavaliar versionamento se houver evidência de uso anterior ou mudança material de finalidade/escopo. |
+
+**Gate pendente antes da habilitação pública:** confirmar privadamente termos aplicáveis (incluindo DPA), papéis por operação, retenção e mecanismos/base legal de transferência e de tratamento, inclusive o processamento próprio. Registrar conclusão fundamentada e solicitar revisão especializada quando necessário; não considerar o DPA público, o consentimento específico ou o aceite arquitetural como prova suficiente. Se obrigação indispensável não puder ser comprovada, manter NO-GO para a ativação pública. Nenhum segredo, identificador privado ou contrato particular deve ser copiado para o Git.
+
+Fontes oficiais consultadas em 10/12/2026: [Turnstile Privacy Addendum](https://www.cloudflare.com/pt-br/turnstile-privacy-policy/), [DPA Cloudflare](https://www.cloudflare.com/cloudflare-customer-dpa/), [FAQ LGPD Cloudflare](https://www.cloudflare.com/trust-hub/brazil-lgpd/) e [Resolução CD/ANPD 19/2024](https://www.gov.br/anpd/pt-br/acesso-a-informacao/institucional/atos-normativos/regulamentacoes_anpd/resolucao-cd-anpd-no-19-de-23-de-agosto-de-2024).
