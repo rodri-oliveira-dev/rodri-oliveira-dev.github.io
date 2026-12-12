@@ -306,14 +306,17 @@ internal sealed class ManualPushTestProcessor(
         if (!id.StartsWith("manual_", StringComparison.Ordinal)) return false;
         if (!ManualTestWindow.IsOpen(_options, timeProvider.GetUtcNow()))
         {
-            var closed = await repository.GetAsync(id, cancellationToken);
-            if (closed is not null && closed.Document.Status is not (ManualPushTestStatus.ProviderAccepted or ManualPushTestStatus.PermanentFailure or ManualPushTestStatus.OutcomeUnknown))
+            for (var attempt = 0; attempt < 3; attempt++)
             {
+                var closed = await repository.GetAsync(id, cancellationToken);
+                if (closed is null || closed.Document.Status is ManualPushTestStatus.ProviderAccepted or ManualPushTestStatus.PermanentFailure or ManualPushTestStatus.OutcomeUnknown)
+                    return true;
                 var closedStatus = closed.Document.Status is ManualPushTestStatus.Processing or ManualPushTestStatus.TransportStarted
                     ? ManualPushTestStatus.OutcomeUnknown : ManualPushTestStatus.PermanentFailure;
-                await repository.TrySetStatusAsync(closed, closedStatus, timeProvider.GetUtcNow(), cancellationToken);
+                if (await repository.TrySetStatusAsync(closed, closedStatus, timeProvider.GetUtcNow(), cancellationToken) is not null)
+                    return true;
             }
-            return true;
+            throw new InvalidOperationException("Manual test status could not be reconciled after concurrent updates.");
         }
         var stored = await repository.GetAsync(id, cancellationToken);
         if (stored is null || stored.Document.Status is ManualPushTestStatus.ProviderAccepted or ManualPushTestStatus.PermanentFailure or ManualPushTestStatus.OutcomeUnknown) return true;

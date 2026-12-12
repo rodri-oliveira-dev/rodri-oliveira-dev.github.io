@@ -49,6 +49,7 @@ Se falhar parcialmente: parar novos testes e alterações; executar `close` auto
 
 - Build/teste .NET com reflexão dos atributos, rotas, identidade, flag, expiração e consumidor; testes Python de pré voo do envio e abertura/fechamento com mocks; Terraform fmt, validate e test nos roots afetados; Worker allowlist/gateway; actionlint/zizmor; gates gerais do repositório e `git diff --check`.
 - O manifesto `function-switches.json` é a fonte dos nomes de App Settings Terraform. O teste .NET compara cada entrada ao assembly compilado, rejeita nomes fora de PascalCase, duplicatas e nomes antigos. Testes Terraform verificam valores fechados e rejeitam ativação por release.
+- Se a janela fechar entre a publicação na fila e a gravação de `Enqueued`, o consumidor relê o documento após conflito de ETag e registra o estado terminal sem reenviar. Conflitos persistentes falham o processamento para permitir nova tentativa da fila; o teste simula essa corrida.
 - Aceite antes do merge: PR sem segredo, checks obrigatórios aprovados, revisão CodeRabbitAI tratada e confirmação de que o merge não aciona deploy. Aceite operacional posterior: chaves novas válidas por função, Worker atualizado sob autorização, rotas e cancelamento funcionais, estado final fechado, ausência de drift validada por plano aprovado e evidência real da janela. Estes últimos não são demonstrados por CI.
 
 ## Riscos residuais

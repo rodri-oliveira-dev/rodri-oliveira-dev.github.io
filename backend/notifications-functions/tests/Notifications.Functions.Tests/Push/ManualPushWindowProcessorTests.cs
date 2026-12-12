@@ -19,6 +19,31 @@ public sealed class ManualPushWindowProcessorTests
     }
 
     [Fact]
+    public async Task ClosedWindowReconcilesAcceptedToEnqueuedProducerRace()
+    {
+        var clock = new MutableClock();
+        var repository = new FakeRepository(Document(ManualPushTestStatus.Accepted, clock.GetUtcNow()),
+            conflictsBeforeSuccess: 1, markEnqueuedOnFirstConflict: true);
+        var processor = Processor(repository, clock, clock.GetUtcNow().AddSeconds(-1), new FakeVapid(clock), new FakeTransport());
+
+        Assert.True(await processor.TryProcessAsync("manual_test", CancellationToken.None));
+        Assert.Equal(2, repository.StatusUpdateAttempts);
+        Assert.Equal(ManualPushTestStatus.PermanentFailure, repository.Stored.Document.Status);
+    }
+
+    [Fact]
+    public async Task ClosedWindowLeavesQueueMessageForRetryIfStatusKeepsChanging()
+    {
+        var clock = new MutableClock();
+        var repository = new FakeRepository(Document(ManualPushTestStatus.Enqueued, clock.GetUtcNow()), conflictsBeforeSuccess: 3);
+        var processor = Processor(repository, clock, clock.GetUtcNow().AddSeconds(-1), new FakeVapid(clock), new FakeTransport());
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => processor.TryProcessAsync("manual_test", CancellationToken.None));
+        Assert.Equal(3, repository.StatusUpdateAttempts);
+        Assert.Equal(ManualPushTestStatus.Enqueued, repository.Stored.Document.Status);
+    }
+
+    [Fact]
     public async Task WindowClosingDuringKeyReadPreventsTransport()
     {
         var clock = new MutableClock();
@@ -62,15 +87,25 @@ public sealed class ManualPushWindowProcessorTests
         public void Advance(TimeSpan duration) => _now += duration;
     }
 
-    private sealed class FakeRepository(ManualPushTestDocument document) : IManualPushTestRepository
+    private sealed class FakeRepository(ManualPushTestDocument document, int conflictsBeforeSuccess = 0, bool markEnqueuedOnFirstConflict = false) : IManualPushTestRepository
     {
+        private int _remainingConflicts = conflictsBeforeSuccess;
         public StoredManualPushTest Stored { get; private set; } = new(document, "etag");
+        public int StatusUpdateAttempts { get; private set; }
         public Task<(bool Created, StoredManualPushTest Stored)> CreateOrGetAsync(ManualPushTestDocument value, CancellationToken token) => throw new NotImplementedException();
         public Task<StoredManualPushTest?> GetAsync(string id, CancellationToken token) => Task.FromResult<StoredManualPushTest?>(Stored);
         public Task<StoredManualPushTest?> FindByCorrelationAsync(string id, CancellationToken token) => throw new NotImplementedException();
         public Task<StoredManualPushTest?> TrySetStatusAsync(StoredManualPushTest stored, ManualPushTestStatus status, DateTimeOffset now, CancellationToken token)
         {
-            Stored = new(stored.Document.WithStatus(status, now), "etag-next");
+            StatusUpdateAttempts++;
+            if (_remainingConflicts-- > 0)
+            {
+                if (markEnqueuedOnFirstConflict && StatusUpdateAttempts == 1)
+                    Stored = new(Stored.Document.WithStatus(ManualPushTestStatus.Enqueued, now), "etag-producer");
+                return Task.FromResult<StoredManualPushTest?>(null);
+            }
+            if (stored.ETag != Stored.ETag) return Task.FromResult<StoredManualPushTest?>(null);
+            Stored = new(stored.Document.WithStatus(status, now), $"etag-{StatusUpdateAttempts}");
             return Task.FromResult<StoredManualPushTest?>(Stored);
         }
     }
