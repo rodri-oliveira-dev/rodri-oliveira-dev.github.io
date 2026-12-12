@@ -12,6 +12,20 @@ run "least_privilege_oidc_contract" {
 
   assert {
     condition = (
+      azuread_application_federated_identity_credential.diagnostic_window.subject == "repo:rodri-oliveira-dev@3470248/rodri-oliveira-dev.github.io@1350159615:environment:terraform-dev" &&
+      azurerm_role_assignment.diagnostic_window.scope == "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/rg-portfolio-push-workload-dev/providers/Microsoft.Web/sites/func-portpush-dev-1350159615" &&
+      toset(azurerm_role_definition.diagnostic_window.permissions[0].actions) == toset([
+        "Microsoft.Web/sites/read",
+        "Microsoft.Web/sites/config/read",
+        "Microsoft.Web/sites/config/write",
+        "Microsoft.Web/sites/config/list/action",
+      ])
+    )
+    error_message = "A janela administrativa deve usar identidade própria e permissões ARM restritas à Function App."
+  }
+
+  assert {
+    condition = (
       azuread_application_federated_identity_credential.campaign_coordinator.subject ==
       "repo:rodri-oliveira-dev@3470248/rodri-oliveira-dev.github.io@1350159615:environment:web-push-notifications-dev" &&
       azuread_application_federated_identity_credential.queue_sender.subject ==

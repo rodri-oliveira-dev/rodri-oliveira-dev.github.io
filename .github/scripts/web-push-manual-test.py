@@ -91,6 +91,11 @@ def send() -> None:
     started = time.monotonic()
     bearer = token()
     base = required("WEB_PUSH_MANUAL_TEST_API_URL").rstrip("/")
+    window_status, window = request_json("GET", f"{base}/api/web-push/test/window/status", bearer)
+    if window_status == 200 and window.get("enabled") is False:
+        raise RuntimeError("Administrative diagnostic window is closed. Request an approved open operation before sending.")
+    if window_status != 200 or window.get("enabled") is not True:
+        raise RuntimeError(f"Unable to verify administrative diagnostic window (HTTP {window_status}); check API authorization and deployment.")
     status, response = request_json("POST", f"{base}/api/web-push/test", bearer, {
         "title": required("TITLE"), "body": required("BODY"), "url": required("TARGET_URL"),
         "subscriptionId": required("WEB_PUSH_TEST_SUBSCRIPTION_ID"),
@@ -100,7 +105,7 @@ def send() -> None:
         uncertain = 500 <= status <= 599
         append_summary([
             "## Web Push - Manual Test",
-            "- Autenticação/autorização: concluída; resultado sanitizado pelo endpoint",
+            "- Autenticação OIDC: concluída; autorização da API: solicitação rejeitada",
             f"- Aceitação: {'resultado incerto; não repetir sem verificar o dispositivo' if uncertain else 'rejeitada'}",
             f"- HTTP: `{status}`",
             "- Entrega visual no dispositivo: **não comprovada pela automação**",
@@ -134,6 +139,14 @@ def send() -> None:
             final_status = snapshot.get("status", final_status)
             if final_status in {"ProviderAccepted", "PermanentFailure", "OutcomeUnknown"}:
                 break
+        else:
+            append_summary([
+                "### Observação do processamento",
+                f"- Estado observado: **resultado incerto; consulta retornou HTTP {poll_status}**",
+                "- Não repita o POST; use a correlação acima e verifique o dispositivo.",
+                "- Entrega visual no dispositivo: **não comprovada pela automação**",
+            ])
+            raise RuntimeError("Manual test was accepted, but status observation was rejected.")
     duration = round(time.monotonic() - started, 1)
     labels = {
         "Accepted": "solicitação aceita", "Enqueued": "mensagem enfileirada", "Processing": "processamento iniciado", "TransportStarted": "processamento iniciado",

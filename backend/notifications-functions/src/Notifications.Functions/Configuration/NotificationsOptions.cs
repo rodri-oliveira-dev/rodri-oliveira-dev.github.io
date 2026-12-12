@@ -112,6 +112,8 @@ public sealed class ManualTestOptions : IValidatableObject
 
     public bool ManualTestEnabled { get; init; }
 
+    public DateTimeOffset ManualTestWindowClosesAtUtc { get; init; } = DateTimeOffset.UnixEpoch;
+
     [Required]
     public Uri? CampaignQueueUri { get; init; } = new("https://disabled.queue.core.windows.net/web-push-campaigns");
 

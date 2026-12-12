@@ -155,7 +155,7 @@ run "default_cost_and_security_baseline" {
   }
 
   assert {
-    condition     = local.function_app_settings["AzureWebJobs.register-subscription.Disabled"] == "true" && local.function_app_settings["AzureWebJobs.revoke-subscription.Disabled"] == "true"
+    condition     = local.function_app_settings["AzureWebJobs.RegisterSubscription.Disabled"] == "true" && local.function_app_settings["AzureWebJobs.RevokeSubscription.Disabled"] == "true"
     error_message = "Registro e revogação devem permanecer desabilitados até os gates humanos de piloto e produção."
   }
 
@@ -206,14 +206,14 @@ run "public_launch_enables_only_the_existing_flow" {
     condition = (
       local.function_app_settings["Notifications__PublicLaunchEnabled"] == "true" &&
       local.function_app_settings["AzureWebJobs.ProcessWebPushCampaign.Disabled"] == "false" &&
-      local.function_app_settings["AzureWebJobs.register-subscription.Disabled"] == "false" &&
-      local.function_app_settings["AzureWebJobs.revoke-subscription.Disabled"] == "false"
+      local.function_app_settings["AzureWebJobs.RegisterSubscription.Disabled"] == "false" &&
+      local.function_app_settings["AzureWebJobs.RevokeSubscription.Disabled"] == "false"
     )
     error_message = "A abertura pública deve habilitar configuração, inscrição, cancelamento e processamento no fluxo existente."
   }
 }
 
-run "manual_test_requires_explicit_identity_configuration" {
+run "manual_test_cannot_be_enabled_by_terraform" {
   command = plan
 
   variables {
@@ -224,20 +224,7 @@ run "manual_test_requires_explicit_identity_configuration" {
     manual_test_caller_object_id = "33333333-3333-3333-3333-333333333333"
   }
 
-  assert {
-    condition     = local.function_app_settings["Notifications__ManualTestEnabled"] == "true" && length(azapi_update_resource.function_auth_settings) == 1
-    error_message = "O teste manual deve exigir ativação e configuração Entra explícitas."
-  }
-
-  assert {
-    condition     = local.function_app_settings["AzureWebJobs.ProcessWebPushCampaign.Disabled"] == "false" && local.function_app_settings["Notifications__PublicLaunchEnabled"] == "false"
-    error_message = "O consumidor compartilhado deve processar testes manuais sem habilitar campanhas editoriais."
-  }
-
-  assert {
-    condition     = azapi_update_resource.function_auth_settings[0].body.properties.identityProviders.azureActiveDirectory.validation.allowedAudiences[0] == "22222222-2222-2222-2222-222222222222"
-    error_message = "Easy Auth deve restringir a audience administrativa exata."
-  }
+  expect_failures = [var.enable_manual_web_push_test]
 
 }
 

@@ -130,7 +130,7 @@ internal sealed class EasyAuthAdministrativeIdentityValidator(IOptions<ManualTes
 
     public bool IsAuthorized(HttpRequest request)
     {
-        if (!_options.ManualTestEnabled || !string.Equals(request.Headers["X-MS-CLIENT-PRINCIPAL-IDP"], "aad", StringComparison.Ordinal)) return false;
+        if (!string.Equals(request.Headers["X-MS-CLIENT-PRINCIPAL-IDP"], "aad", StringComparison.Ordinal)) return false;
         try
         {
             var encoded = request.Headers["X-MS-CLIENT-PRINCIPAL"].ToString();
@@ -154,6 +154,13 @@ internal sealed class EasyAuthAdministrativeIdentityValidator(IOptions<ManualTes
     private sealed record EasyAuthClaim([property: JsonPropertyName("typ")] string Type, [property: JsonPropertyName("val")] string Value);
 }
 
+internal static class ManualTestWindow
+{
+    public static bool IsOpen(ManualTestOptions options, DateTimeOffset now) =>
+        options.ManualTestEnabled && options.ManualTestWindowClosesAtUtc > now &&
+        options.ManualTestWindowClosesAtUtc <= now.AddHours(1);
+}
+
 internal sealed record ManualPushTestAccepted(string CorrelationId, string Status);
 public sealed record ManualPushTestSnapshot(string CorrelationId, string Status, bool VisualDeliveryProven = false);
 
@@ -175,7 +182,7 @@ internal sealed class ManualPushTestService(
 
     public async Task<(bool Accepted, string? CorrelationId)> AcceptAsync(string title, string body, string url, string subscriptionId, string idempotencyKey, CancellationToken cancellationToken)
     {
-        if (!_options.ManualTestEnabled || !ValidText(title, 80) || !ValidText(body, 160) || !PortfolioClickTargetPolicy.IsAllowed(url) ||
+        if (!ManualTestWindow.IsOpen(_options, timeProvider.GetUtcNow()) || !ValidText(title, 80) || !ValidText(body, 160) || !PortfolioClickTargetPolicy.IsAllowed(url) ||
             !WebPushSubscriptionValidator.IsValidSubscriptionId(subscriptionId) || !ValidIdempotencyKey(idempotencyKey)) return (false, null);
         var payloadProbe = JsonSerializer.Serialize(new { version = 1, title, body, url, lang = "pt-BR", expiresAtUtc = DateTimeOffset.MaxValue, kind = "manual-test" });
         if (Encoding.UTF8.GetByteCount(payloadProbe) > 4096) return (false, null);
@@ -217,8 +224,10 @@ internal sealed class ManualPushTestService(
 public sealed class ManualPushTestFunction(
     IManualPushTestService service,
     IAdministrativeIdentityValidator identity,
+    IOptions<ManualTestOptions> options,
     ILogger<ManualPushTestFunction> logger)
 {
+    private readonly ManualTestOptions _options = options.Value;
     private static readonly JsonSerializerOptions StrictJson = new(JsonSerializerDefaults.Web)
     {
         PropertyNameCaseInsensitive = false, UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow, MaxDepth = 4,
@@ -229,6 +238,7 @@ public sealed class ManualPushTestFunction(
     {
         SafeHeaders(request);
         if (!identity.IsAuthorized(request)) return new UnauthorizedResult();
+        if (!ManualTestWindow.IsOpen(_options, DateTimeOffset.UtcNow)) return new UnauthorizedResult();
         try
         {
             if (!request.HasJsonContentType() || request.ContentLength is > 4096) return new BadRequestResult();
@@ -253,8 +263,17 @@ public sealed class ManualPushTestFunction(
     {
         SafeHeaders(request);
         if (!identity.IsAuthorized(request)) return new UnauthorizedResult();
+        if (!ManualTestWindow.IsOpen(_options, DateTimeOffset.UtcNow)) return new UnauthorizedResult();
         var result = await service.GetAsync(correlationId, request.HttpContext.RequestAborted);
         return result is null ? new NotFoundResult() : new OkObjectResult(result);
+    }
+
+    [Function("GetManualWebPushWindow")]
+    public IActionResult GetWindow([HttpTrigger(AuthorizationLevel.Anonymous, "get", Route = "web-push/test/window/status")] HttpRequest request)
+    {
+        SafeHeaders(request);
+        if (!identity.IsAuthorized(request)) return new UnauthorizedResult();
+        return new OkObjectResult(new { enabled = ManualTestWindow.IsOpen(_options, DateTimeOffset.UtcNow) });
     }
 
     private static void SafeHeaders(HttpRequest request)
@@ -285,7 +304,20 @@ internal sealed class ManualPushTestProcessor(
     public async Task<bool> TryProcessAsync(string id, CancellationToken cancellationToken)
     {
         if (!id.StartsWith("manual_", StringComparison.Ordinal)) return false;
-        if (!_options.ManualTestEnabled) return true;
+        if (!ManualTestWindow.IsOpen(_options, timeProvider.GetUtcNow()))
+        {
+            for (var attempt = 0; attempt < 3; attempt++)
+            {
+                var closed = await repository.GetAsync(id, cancellationToken);
+                if (closed is null || closed.Document.Status is ManualPushTestStatus.ProviderAccepted or ManualPushTestStatus.PermanentFailure or ManualPushTestStatus.OutcomeUnknown)
+                    return true;
+                var closedStatus = closed.Document.Status is ManualPushTestStatus.Processing or ManualPushTestStatus.TransportStarted
+                    ? ManualPushTestStatus.OutcomeUnknown : ManualPushTestStatus.PermanentFailure;
+                if (await repository.TrySetStatusAsync(closed, closedStatus, timeProvider.GetUtcNow(), cancellationToken) is not null)
+                    return true;
+            }
+            throw new InvalidOperationException("Manual test status could not be reconciled after concurrent updates.");
+        }
         var stored = await repository.GetAsync(id, cancellationToken);
         if (stored is null || stored.Document.Status is ManualPushTestStatus.ProviderAccepted or ManualPushTestStatus.PermanentFailure or ManualPushTestStatus.OutcomeUnknown) return true;
         var now = timeProvider.GetUtcNow();
@@ -305,7 +337,25 @@ internal sealed class ManualPushTestProcessor(
         if (sending is null) return true;
         var expiration = sending.Document.ExpiresAtUtc < now.AddHours(24) ? sending.Document.ExpiresAtUtc : now.AddHours(24);
         var payload = JsonSerializer.Serialize(new { version = 1, title = sending.Document.Title, body = sending.Document.Body, url = sending.Document.Url, lang = "pt-BR", expiresAtUtc = expiration.UtcDateTime, kind = "manual-test" });
-        var result = await transport.SendAsync(subscription, payload, CampaignProcessor.CreateTopic(id), await vapidKeys.GetAsync(cancellationToken), cancellationToken);
+        var credentials = await vapidKeys.GetAsync(cancellationToken);
+        var beforeSend = timeProvider.GetUtcNow();
+        if (!ManualTestWindow.IsOpen(_options, beforeSend))
+        {
+            await repository.TrySetStatusAsync(sending, ManualPushTestStatus.PermanentFailure, beforeSend, cancellationToken);
+            return true;
+        }
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        deadline.CancelAfter(_options.ManualTestWindowClosesAtUtc - beforeSend);
+        PushDeliveryStatus result;
+        try
+        {
+            result = await transport.SendAsync(subscription, payload, CampaignProcessor.CreateTopic(id), credentials, deadline.Token);
+        }
+        catch (OperationCanceledException) when (deadline.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
+        {
+            await repository.TrySetStatusAsync(sending, ManualPushTestStatus.OutcomeUnknown, timeProvider.GetUtcNow(), cancellationToken);
+            return true;
+        }
         var status = result switch
         {
             PushDeliveryStatus.Succeeded => ManualPushTestStatus.ProviderAccepted,

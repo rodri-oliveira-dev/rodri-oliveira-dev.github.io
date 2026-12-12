@@ -111,10 +111,15 @@ variable "site_additional_origins" {
 }
 
 variable "enable_manual_web_push_test" {
-  description = "Enable the protected single-recipient manual diagnostic endpoint; remains independent and false by default."
+  description = "Legacy release input. Conventional Terraform runs must keep the administrative endpoint closed."
   type        = bool
   default     = false
   nullable    = false
+
+  validation {
+    condition     = !var.enable_manual_web_push_test
+    error_message = "The administrative window is managed only by its separate approved operation."
+  }
 
   validation {
     condition = (

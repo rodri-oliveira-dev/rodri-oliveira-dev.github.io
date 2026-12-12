@@ -45,7 +45,7 @@ public sealed class SubscriptionFunctions
         _logger = logger;
     }
 
-    [Function("register-subscription")]
+    [Function("RegisterSubscription")]
     public Task<IActionResult> RegisterAsync(
         [HttpTrigger(AuthorizationLevel.Function, "post", Route = "subscriptions")] HttpRequest request) =>
         ExecuteAsync(request, async cancellationToken =>
@@ -95,7 +95,7 @@ public sealed class SubscriptionFunctions
             };
         });
 
-    [Function("revoke-subscription")]
+    [Function("RevokeSubscription")]
     public Task<IActionResult> RevokeAsync(
         [HttpTrigger(AuthorizationLevel.Function, "delete", Route = "subscriptions")] HttpRequest request) =>
         ExecuteAsync(request, async cancellationToken =>
