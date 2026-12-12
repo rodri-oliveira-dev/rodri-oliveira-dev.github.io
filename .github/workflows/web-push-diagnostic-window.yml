@@ -71,7 +71,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: python3 .github/scripts/release-authorization.py verify --revision "$GITHUB_SHA"
       - name: Authenticate dedicated ARM operator
-        uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906
+        uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
         with:
           client-id: ${{ vars.AZURE_WEB_PUSH_WINDOW_CLIENT_ID }}
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
