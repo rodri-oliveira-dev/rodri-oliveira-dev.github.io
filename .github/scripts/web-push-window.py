@@ -40,12 +40,17 @@ def settings() -> dict[str, str]:
         raise RuntimeError("Obsolete Linux-incompatible Function settings remain; complete the approved name migration first.")
     if not all(name in result for name in (ENABLED, CLOSES, QUEUE, REGISTER, REVOKE, PUBLIC)):
         raise RuntimeError("Required app settings are missing; complete the approved backend migration first.")
+    if not all(isinstance(result[name], str) for name in (ENABLED, CLOSES, QUEUE, REGISTER, REVOKE, PUBLIC)):
+        raise RuntimeError("Required app-setting values are invalid.")
     return result
 
 
 def closes_at(values: dict[str, str]) -> dt.datetime:
     try:
-        return dt.datetime.fromisoformat(values[CLOSES].replace("Z", "+00:00"))
+        parsed = dt.datetime.fromisoformat(values[CLOSES].replace("Z", "+00:00"))
+        if parsed.utcoffset() != dt.timedelta(0):
+            raise ValueError("Expiry must be UTC")
+        return parsed
     except ValueError as error:
         raise RuntimeError("Administrative window expiry is invalid.") from error
 
