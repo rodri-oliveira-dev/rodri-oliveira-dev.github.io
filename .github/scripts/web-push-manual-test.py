@@ -139,6 +139,14 @@ def send() -> None:
             final_status = snapshot.get("status", final_status)
             if final_status in {"ProviderAccepted", "PermanentFailure", "OutcomeUnknown"}:
                 break
+        else:
+            append_summary([
+                "### Observação do processamento",
+                f"- Estado observado: **resultado incerto; consulta retornou HTTP {poll_status}**",
+                "- Não repita o POST; use a correlação acima e verifique o dispositivo.",
+                "- Entrega visual no dispositivo: **não comprovada pela automação**",
+            ])
+            raise RuntimeError("Manual test was accepted, but status observation was rejected.")
     duration = round(time.monotonic() - started, 1)
     labels = {
         "Accepted": "solicitação aceita", "Enqueued": "mensagem enfileirada", "Processing": "processamento iniciado", "TransportStarted": "processamento iniciado",

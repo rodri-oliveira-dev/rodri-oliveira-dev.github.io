@@ -115,6 +115,18 @@ class ManualWebPushWorkflowTests(unittest.TestCase):
                 MODULE.send()
             self.assertEqual(request.call_count, 1)
 
+    def test_closed_window_during_polling_is_uncertain(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            summary = Path(temporary) / "summary.md"
+            responses = [(200, {"enabled": True}), (202, {"correlationId": "corr_" + "A" * 24}), (401, {})]
+            with patch.dict(os.environ, self.environment() | {"GITHUB_STEP_SUMMARY": str(summary)}, clear=True), \
+                    patch.object(MODULE, "token", return_value="token"), \
+                    patch.object(MODULE, "request_json", side_effect=responses), \
+                    patch.object(MODULE.time, "sleep"):
+                with self.assertRaisesRegex(RuntimeError, "observation was rejected"):
+                    MODULE.send()
+            self.assertIn("resultado incerto", summary.read_text(encoding="utf-8"))
+
 
 if __name__ == "__main__":
     unittest.main()
