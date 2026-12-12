@@ -34,6 +34,11 @@ on:
         required: false
         type: boolean
         default: false
+      function_key_migration_confirmation:
+        description: Confirm new per-function keys and Worker secrets after backend deploy when function names changed
+        required: false
+        type: string
+        default: ''
 
 permissions:
   contents: read
@@ -121,6 +126,7 @@ jobs:
       rollback_sha: ${{ steps.rollback.outputs.rollback_sha }}
       rollback_digest: ${{ steps.rollback.outputs.rollback_digest }}
       rollback_recovery_digest: ${{ steps.rollback.outputs.rollback_recovery_digest }}
+      function_key_migration_required: ${{ steps.key_migration.outputs.required }}
       public_enabled: ${{ steps.config.outputs.web_push_public_enabled }}
       real_enabled: ${{ steps.config.outputs.web_push_real_processing_enabled }}
       sender_enabled: ${{ steps.config.outputs.web_push_sender_enabled }}
@@ -163,6 +169,24 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 .github/scripts/backend-rollback.py resolve
+      - name: Detect internal Function name migration against last successful Full
+        id: key_migration
+        shell: bash
+        env:
+          ROLLBACK_SHA: ${{ steps.rollback.outputs.rollback_sha }}
+          RELEASE_SHA: ${{ steps.plan.outputs.sha }}
+        run: |
+          set -euo pipefail
+          required=true
+          if [[ "$ROLLBACK_SHA" =~ ^[0-9a-f]{40}$ ]] && git cat-file -e "$ROLLBACK_SHA:infra/terraform/function-switches.json" 2>/dev/null; then
+            if git diff --quiet "$ROLLBACK_SHA" "$RELEASE_SHA" -- infra/terraform/function-switches.json; then required=false; fi
+          fi
+          echo "required=$required" >> "$GITHUB_OUTPUT"
+      - name: Require explicit Function Key migration acknowledgment
+        if: steps.key_migration.outputs.required == 'true'
+        env:
+          KEY_MIGRATION_CONFIRMATION: ${{ inputs.function_key_migration_confirmation }}
+        run: test "$KEY_MIGRATION_CONFIRMATION" = 'MIGRATE-FUNCTION-KEYS'
       - name: Publish sanitized authorization preview
         if: steps.plan.outcome == 'success'
         env:
@@ -635,10 +659,23 @@ jobs:
           echo 'Backend release failed; automatic rollback ran only if the prior package retained gateway authentication. Otherwise roll forward under a new approved release.' >&2
           exit 1
 
+  function_key_migration_approval:
+    name: Confirm Function Key migration after backend deploy
+    needs: [preflight, backend_deploy]
+    if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' && needs.preflight.outputs.function_key_migration_required == 'true' && needs.backend_deploy.result == 'success' }}
+    runs-on: ${{ vars.RUNNER_OS || 'ubuntu-26.04' }}
+    timeout-minutes: 10
+    environment: edge-worker-production
+    permissions: {}
+    steps:
+      - name: Record separate gateway key migration approval
+        run: |
+          printf '## Migração das Function Keys\n\n- SHA: %s\n- Run: %s\n- Revisão humana das novas chaves individuais e secrets do Worker: aprovada\n' "$GITHUB_SHA" "$GITHUB_RUN_ID" >> "$GITHUB_STEP_SUMMARY"
+
   build:
     name: Generate PDF and build static site
-    needs: [preflight, backend_deploy]
-    if: always() && !cancelled() && (github.event_name != 'workflow_dispatch' || inputs.validation_only == true || (needs.preflight.result == 'success' && needs.backend_deploy.result == 'success'))
+    needs: [preflight, backend_deploy, function_key_migration_approval]
+    if: always() && !cancelled() && (github.event_name != 'workflow_dispatch' || inputs.validation_only == true || (needs.preflight.result == 'success' && needs.backend_deploy.result == 'success' && (needs.preflight.outputs.function_key_migration_required != 'true' || needs.function_key_migration_approval.result == 'success')))
     runs-on: ${{ vars.RUNNER_OS || 'ubuntu-26.04' }}
     timeout-minutes: 20
     steps:

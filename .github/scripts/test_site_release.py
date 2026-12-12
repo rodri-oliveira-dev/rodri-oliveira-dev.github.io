@@ -98,6 +98,11 @@ class ReleaseWorkflowTests(unittest.TestCase):
     def test_manual_web_push_is_independent_and_fail_closed(self):
         workflow = (WORKFLOWS / "deploy-pages.yml").read_text(encoding="utf-8")
         self.assertNotIn("      enable_manual_web_push_test:", workflow)
+        self.assertIn("function_key_migration_approval:", workflow)
+        self.assertIn("needs: [preflight, backend_deploy, function_key_migration_approval]", workflow)
+        self.assertIn("needs.function_key_migration_approval.result == 'success'", workflow)
+        self.assertIn("MIGRATE-FUNCTION-KEYS", workflow)
+        self.assertIn("git diff --quiet \"$ROLLBACK_SHA\" \"$RELEASE_SHA\" -- infra/terraform/function-switches.json", workflow)
         self.assertIn("TF_VAR_enable_manual_web_push_test: ${{ needs.preflight.outputs.manual_test_enabled }}", workflow)
         for name in (
             "MANUAL_TEST_API_AUDIENCE",

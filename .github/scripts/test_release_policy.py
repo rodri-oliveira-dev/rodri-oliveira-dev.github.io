@@ -197,7 +197,7 @@ class ReleasePolicyTests(unittest.TestCase):
     def test_release_inputs_and_ci_stays_non_deploying(self):
         public = {"bump": "patch", "web_push_mode": "enqueue", "indexnow_mode": "submit"}
         for filename, extra in (
-            ("deploy-pages.yml", {"editorial_sha": '""', "validation_only": "false"}),
+            ("deploy-pages.yml", {"editorial_sha": '""', "validation_only": "false", "function_key_migration_confirmation": "''"}),
             ("deploy-site.yml", {"expected_sha": None}),
         ):
             with self.subTest(workflow=filename):

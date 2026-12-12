@@ -66,14 +66,19 @@ def update(changes: dict[str, str]) -> None:
 def operate(action: str, confirmation: str = "", minutes: int = 15) -> str:
     now = dt.datetime.now(dt.timezone.utc)
     current = settings()
+    expected_closed_queue = "false" if current[PUBLIC].lower() == "true" else "true"
     if action == "status":
-        if is_open(current, now) and current[QUEUE].lower() != "false":
-            raise RuntimeError("Window is enabled but processing is disabled; close and reconcile before testing.")
-        return "open" if is_open(current, now) else "closed"
+        if is_open(current, now):
+            if current[QUEUE].lower() != "false":
+                raise RuntimeError("Window is enabled but processing is disabled; close and reconcile before testing.")
+            return "open"
+        if current[ENABLED].lower() != "false" or current[CLOSES] != EPOCH or current[QUEUE].lower() != expected_closed_queue:
+            raise RuntimeError("Administrative window is not reconciled; run the approved close operation.")
+        return "closed"
     if action == "open":
         if confirmation != "OPEN-WEB-PUSH-WINDOW" or not 1 <= minutes <= 30:
             raise ValueError("Opening requires exact confirmation and a duration of 1–30 minutes.")
-        if is_open(current, now) or current[ENABLED].lower() != "false":
+        if is_open(current, now) or current[ENABLED].lower() != "false" or current[CLOSES] != EPOCH or current[QUEUE].lower() != expected_closed_queue:
             raise RuntimeError("Window is already enabled or inconsistent; close and reconcile first.")
         expiry = (now + dt.timedelta(minutes=minutes)).replace(microsecond=0).isoformat().replace("+00:00", "Z")
         update({CLOSES: expiry, QUEUE: "false", ENABLED: "true"})
@@ -81,7 +86,7 @@ def operate(action: str, confirmation: str = "", minutes: int = 15) -> str:
     elif action == "close":
         if confirmation != "CLOSE-WEB-PUSH-WINDOW":
             raise ValueError("Closing requires exact confirmation.")
-        queue_disabled = "false" if current[PUBLIC].lower() == "true" else "true"
+        queue_disabled = expected_closed_queue
         update({ENABLED: "false", CLOSES: EPOCH, QUEUE: queue_disabled})
         expected = "closed"
     else:

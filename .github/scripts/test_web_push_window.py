@@ -48,6 +48,9 @@ class WindowTests(unittest.TestCase):
         values[window.ENABLED] = "true"
         values[window.CLOSES] = (now - dt.timedelta(seconds=1)).isoformat()
         self.assertFalse(window.is_open(values, now))
+        with patch.object(window, "settings", return_value=values):
+            with self.assertRaisesRegex(RuntimeError, "not reconciled"):
+                window.operate("status")
         with patch.object(window, "settings", return_value=self.baseline()), patch.object(window, "update") as update:
             with self.assertRaises(ValueError):
                 window.operate("open", "wrong", 15)

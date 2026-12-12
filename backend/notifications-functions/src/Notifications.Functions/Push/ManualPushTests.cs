@@ -304,7 +304,17 @@ internal sealed class ManualPushTestProcessor(
     public async Task<bool> TryProcessAsync(string id, CancellationToken cancellationToken)
     {
         if (!id.StartsWith("manual_", StringComparison.Ordinal)) return false;
-        if (!ManualTestWindow.IsOpen(_options, timeProvider.GetUtcNow())) return true;
+        if (!ManualTestWindow.IsOpen(_options, timeProvider.GetUtcNow()))
+        {
+            var closed = await repository.GetAsync(id, cancellationToken);
+            if (closed is not null && closed.Document.Status is not (ManualPushTestStatus.ProviderAccepted or ManualPushTestStatus.PermanentFailure or ManualPushTestStatus.OutcomeUnknown))
+            {
+                var closedStatus = closed.Document.Status is ManualPushTestStatus.Processing or ManualPushTestStatus.TransportStarted
+                    ? ManualPushTestStatus.OutcomeUnknown : ManualPushTestStatus.PermanentFailure;
+                await repository.TrySetStatusAsync(closed, closedStatus, timeProvider.GetUtcNow(), cancellationToken);
+            }
+            return true;
+        }
         var stored = await repository.GetAsync(id, cancellationToken);
         if (stored is null || stored.Document.Status is ManualPushTestStatus.ProviderAccepted or ManualPushTestStatus.PermanentFailure or ManualPushTestStatus.OutcomeUnknown) return true;
         var now = timeProvider.GetUtcNow();
@@ -324,7 +334,25 @@ internal sealed class ManualPushTestProcessor(
         if (sending is null) return true;
         var expiration = sending.Document.ExpiresAtUtc < now.AddHours(24) ? sending.Document.ExpiresAtUtc : now.AddHours(24);
         var payload = JsonSerializer.Serialize(new { version = 1, title = sending.Document.Title, body = sending.Document.Body, url = sending.Document.Url, lang = "pt-BR", expiresAtUtc = expiration.UtcDateTime, kind = "manual-test" });
-        var result = await transport.SendAsync(subscription, payload, CampaignProcessor.CreateTopic(id), await vapidKeys.GetAsync(cancellationToken), cancellationToken);
+        var credentials = await vapidKeys.GetAsync(cancellationToken);
+        var beforeSend = timeProvider.GetUtcNow();
+        if (!ManualTestWindow.IsOpen(_options, beforeSend))
+        {
+            await repository.TrySetStatusAsync(sending, ManualPushTestStatus.PermanentFailure, beforeSend, cancellationToken);
+            return true;
+        }
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        deadline.CancelAfter(_options.ManualTestWindowClosesAtUtc - beforeSend);
+        PushDeliveryStatus result;
+        try
+        {
+            result = await transport.SendAsync(subscription, payload, CampaignProcessor.CreateTopic(id), credentials, deadline.Token);
+        }
+        catch (OperationCanceledException) when (deadline.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
+        {
+            await repository.TrySetStatusAsync(sending, ManualPushTestStatus.OutcomeUnknown, timeProvider.GetUtcNow(), cancellationToken);
+            return true;
+        }
         var status = result switch
         {
             PushDeliveryStatus.Succeeded => ManualPushTestStatus.ProviderAccepted,
