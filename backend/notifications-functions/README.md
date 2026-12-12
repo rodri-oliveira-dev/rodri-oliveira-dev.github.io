@@ -132,3 +132,5 @@ Os resumos do GitHub Actions registram somente contagens e classes estáveis; ID
 # Teste manual protegido
 
 O diagnóstico operacional permanece restrito ao controlador, protegido por autenticação e autorização dedicadas e desabilitado por padrão. Seus procedimentos, identificadores e critérios de execução não são publicados neste repositório. Nenhum endpoint administrativo aceita Function Key ou CORS como autenticação.
+
+No Linux, os nomes internos das funções controladas por `AzureWebJobs.<FunctionName>.Disabled` seguem PascalCase alfanumérico. Registro e revogação usam `RegisterSubscription` e `RevokeSubscription`, mantendo `POST` e `DELETE /api/subscriptions`. O manifesto `infra/terraform/function-switches.json` gera as chaves Terraform e é conferido contra o assembly compilado. A janela administrativa excepcional exige flag e expiração UTC, além da identidade Entra; o endpoint autenticado `GET /api/web-push/test/window/status` expõe apenas o estado efetivo para o workflow de envio.

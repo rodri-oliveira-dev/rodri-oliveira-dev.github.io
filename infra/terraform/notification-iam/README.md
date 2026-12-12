@@ -1,6 +1,6 @@
 # IAM declarativo do pós-release Web Push
 
-Este root isolado propõe duas identidades OIDC sem segredo para o Environment protegido `web-push-notifications-dev`:
+Este root isolado propõe duas identidades OIDC sem segredo para o Environment protegido `web-push-notifications-dev`, além da identidade separada da janela administrativa descrita abaixo:
 
 - `campaign_coordinator`: função Cosmos customizada somente no container `notifications/subscriptions`, com metadata, query/change feed e create/read/replace de itens, sem delete, necessária para baseline, campanhas, claims e reconciliação;
 - `queue_sender`: `Storage Queue Data Message Sender` somente em `web-push-campaigns`, cujo único `DataAction` é adicionar mensagem.
@@ -11,4 +11,8 @@ Os jobs `prepare` e `complete` autenticam o Campaign Coordinator no tenant e usa
 
 Referências: [Azure Login sem subscription](https://github.com/Azure/login#login-without-subscription), [DefaultAzureCredential](https://learn.microsoft.com/dotnet/api/azure.identity.defaultazurecredential), [Cosmos DB com Microsoft Entra ID](https://learn.microsoft.com/azure/cosmos-db/nosql/how-to-connect-role-based-access-control) e [QueueClient com DefaultAzureCredential](https://learn.microsoft.com/azure/storage/queues/storage-dotnet-how-to-use-queues).
 
-O root reutiliza o Entra ID, Cosmos DB, Storage Account, fila e container já previstos. Aplicar as quatro entidades de identidade/RBAC não adiciona serviço de runtime nem custo direto conhecido, mas propagação de RBAC, consumo de RU, transações de fila, execução de Functions e ingestão de logs continuam mensuráveis. Validar o plano efetivo e os custos na fase operacional; configuração declarativa não comprova permissões, retenção nem custo reais.
+O root reutiliza o Entra ID, Cosmos DB, Storage Account, fila e container já previstos. Aplicar as identidades e atribuições não adiciona serviço de runtime nem custo direto conhecido, mas propagação de RBAC, consumo de RU, transações de fila, execução de Functions e ingestão de logs continuam mensuráveis. Validar o plano efetivo e os custos na fase operacional; configuração declarativa não comprova permissões, retenção nem custo reais.
+
+# Janela administrativa #399
+
+Este root também modela uma identidade Entra federada distinta para `web-push-diagnostic-window.yml`. O subject usa o Environment existente `terraform-dev`; o job anterior requer autorização central no `release-dev`. A custom role contém apenas leitura da Function, leitura/listagem de configuração e escrita de configuração, atribuída exclusivamente à Function App. `config/list/action` permite ler valores sensíveis: o script consulta em memória, emite somente estado sanitizado e nunca grava a resposta. O client ID não secreto deve ser configurado como `AZURE_WEB_PUSH_WINDOW_CLIENT_ID` em `terraform-dev` apenas depois de Apply, revisão IAM e autorização operacional específicos. Esta documentação não autoriza o Apply nem a alteração de App Settings.

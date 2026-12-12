@@ -32,6 +32,9 @@ Consultar `.github/AUTOMATION.md` e `.github/workflows/`. Os gates principais in
 
 ## Verificação
 
+- Na revisão de Azure Functions Linux, conferir que cada nome do manifesto `infra/terraform/function-switches.json` existe como atributo `[Function(...)]`, usa PascalCase alfanumérico e tem App Setting correspondente. Conferir que as rotas HTTP e Function Keys específicas foram migradas sem abrir a origem.
+- Para operações administrativas excepcionais, revisar coerência entre o valor desejado Terraform, o estado efetivo, os três switches do workflow, prazo, autorização, fechamento e reconciliação. Uma release normal não pode habilitar `Notifications__ManualTestEnabled`.
+
 - Executar `actionlint` para YAML de workflow e `zizmor` para análise de segurança, conforme suas versões/configurações em CI.
 - Rodar testes unitários dos scripts modificados e `git diff --check`.
 - Para mudanças no PWA, testar respostas de rede enquanto a escrita do cache está lenta, recursos sem `Content-Length`, prazo vencido de mensagens assíncronas, duas abas salvando/removendo conteúdo e recuperação de páginas em cache sem índice local. Uma resposta HTTP 200 não deve virar fallback por demora de `cache.put`; uma operação expirada não deve aparecer como sucesso tardio.

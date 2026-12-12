@@ -14,7 +14,7 @@ public sealed class ManualPushTestFunctionTests
     public async Task Create_RequiresTheAdministrativeIdentity()
     {
         var service = new FakeService();
-        var function = new ManualPushTestFunction(service, new FixedIdentity(false), NullLogger<ManualPushTestFunction>.Instance);
+        var function = Function(service, false);
 
         var result = await function.CreateAsync(Request(ValidJson));
 
@@ -26,7 +26,7 @@ public sealed class ManualPushTestFunctionTests
     public async Task Create_AcceptsAValidatedRequestWithoutReturningTheRecipient()
     {
         var service = new FakeService();
-        var function = new ManualPushTestFunction(service, new FixedIdentity(true), NullLogger<ManualPushTestFunction>.Instance);
+        var function = Function(service, true);
         var request = Request(ValidJson);
         request.Headers["X-Idempotency-Key"] = "gh-12345678-1";
 
@@ -43,7 +43,7 @@ public sealed class ManualPushTestFunctionTests
     public async Task Create_AcceptsTheExplicitLegacyCompatibilityTarget()
     {
         var service = new FakeService();
-        var function = new ManualPushTestFunction(service, new FixedIdentity(true), NullLogger<ManualPushTestFunction>.Instance);
+        var function = Function(service, true);
         var request = Request(ValidJson.Replace("https://rodrioliveira.com/", "https://rodri-oliveira-dev.github.io/", StringComparison.Ordinal));
         request.Headers["X-Idempotency-Key"] = "gh-12345678-1";
 
@@ -57,12 +57,32 @@ public sealed class ManualPushTestFunctionTests
     public async Task Create_RejectsUnknownFieldsBeforeCallingTheService()
     {
         var service = new FakeService();
-        var function = new ManualPushTestFunction(service, new FixedIdentity(true), NullLogger<ManualPushTestFunction>.Instance);
+        var function = Function(service, true);
         var request = Request(ValidJson[..^1] + ",\"unexpected\":true}");
         request.Headers["X-Idempotency-Key"] = "gh-12345678-1";
 
         Assert.IsType<BadRequestObjectResult>(await function.CreateAsync(request));
         Assert.Equal(0, service.Calls);
+    }
+
+    [Fact]
+    public async Task ClosedOrExpiredWindowRejectsBeforeCallingService()
+    {
+        var service = new FakeService();
+        var request = Request(ValidJson);
+        Assert.IsType<UnauthorizedResult>(await Function(service, true, enabled: false).CreateAsync(request));
+        Assert.IsType<UnauthorizedResult>(await Function(service, true, closesAt: DateTimeOffset.UtcNow.AddSeconds(-1)).CreateAsync(Request(ValidJson)));
+        Assert.Equal(0, service.Calls);
+    }
+
+    [Fact]
+    public void WindowStatusRequiresIdentityAndReportsEffectiveState()
+    {
+        Assert.IsType<UnauthorizedResult>(Function(new FakeService(), false).GetWindow(Request(ValidJson)));
+        var closed = Assert.IsType<OkObjectResult>(Function(new FakeService(), true, enabled: false).GetWindow(Request(ValidJson)));
+        Assert.Contains("false", System.Text.Json.JsonSerializer.Serialize(closed.Value), StringComparison.OrdinalIgnoreCase);
+        var open = Assert.IsType<OkObjectResult>(Function(new FakeService(), true).GetWindow(Request(ValidJson)));
+        Assert.Contains("true", System.Text.Json.JsonSerializer.Serialize(open.Value), StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
@@ -88,6 +108,13 @@ public sealed class ManualPushTestFunctionTests
     private const string ValidJson = """
         {"title":"Teste de notificação","body":"Validando o Web Push do meu portfólio.","url":"https://rodrioliveira.com/","subscriptionId":"sub_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"}
         """;
+
+    private static ManualPushTestFunction Function(FakeService service, bool authorized, bool enabled = true, DateTimeOffset? closesAt = null) =>
+        new(service, new FixedIdentity(authorized), Options.Create(new ManualTestOptions
+        {
+            ManualTestEnabled = enabled,
+            ManualTestWindowClosesAtUtc = closesAt ?? DateTimeOffset.UtcNow.AddMinutes(30),
+        }), NullLogger<ManualPushTestFunction>.Instance);
 
     private static HttpRequest Request(string json)
     {

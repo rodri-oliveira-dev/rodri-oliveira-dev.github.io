@@ -8,6 +8,51 @@ locals {
   cosmos_container_scope   = "${local.cosmos_account_id}/dbs/notifications/colls/subscriptions"
   campaign_queue_scope     = "${local.resource_group_id}/providers/Microsoft.Storage/storageAccounts/stportpushdev1350159615/queueServices/default/queues/web-push-campaigns"
   queue_sender_role_id     = "c6a89b2d-59bc-44d0-9896-0f6e12d7b80a"
+  function_app_scope       = "${local.resource_group_id}/providers/Microsoft.Web/sites/func-portpush-dev-1350159615"
+}
+
+# Administrative ARM identity is separate from the notification sender and gateway.
+# Its role is assigned only at the existing Function App. The GitHub Environment
+# release-dev supplies central human approval; terraform-dev supplies OIDC.
+resource "azuread_application" "diagnostic_window" {
+  display_name            = "app-portfolio-push-diagnostic-window-dev"
+  prevent_duplicate_names = true
+  sign_in_audience        = "AzureADMyOrg"
+  lifecycle { prevent_destroy = true }
+}
+
+resource "azuread_service_principal" "diagnostic_window" {
+  client_id = azuread_application.diagnostic_window.client_id
+  lifecycle { prevent_destroy = true }
+}
+
+resource "azuread_application_federated_identity_credential" "diagnostic_window" {
+  application_id = azuread_application.diagnostic_window.id
+  audiences      = local.github_actions_audiences
+  display_name   = "github-web-push-diagnostic-window"
+  issuer         = local.github_actions_issuer
+  subject        = "repo:rodri-oliveira-dev@3470248/rodri-oliveira-dev.github.io@1350159615:environment:terraform-dev"
+}
+
+resource "azurerm_role_definition" "diagnostic_window" {
+  name        = "Portfolio Web Push Diagnostic Window Operator"
+  scope       = local.resource_group_id
+  description = "Read and reconcile app settings on the single Web Push Function App."
+  permissions {
+    actions = [
+      "Microsoft.Web/sites/read",
+      "Microsoft.Web/sites/config/read",
+      "Microsoft.Web/sites/config/write",
+      "Microsoft.Web/sites/config/list/action",
+    ]
+  }
+  assignable_scopes = [local.resource_group_id]
+}
+
+resource "azurerm_role_assignment" "diagnostic_window" {
+  scope              = local.function_app_scope
+  role_definition_id = azurerm_role_definition.diagnostic_window.role_definition_resource_id
+  principal_id       = azuread_service_principal.diagnostic_window.object_id
 }
 
 resource "azuread_application" "manual_test_api" {

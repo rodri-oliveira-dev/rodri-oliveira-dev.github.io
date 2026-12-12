@@ -47,6 +47,11 @@ Mudanças exclusivamente internas, como documentação de manutenção, skills, 
 
 ## Segurança, acessibilidade e compatibilidade
 
+### Azure Functions Linux e operações administrativas
+
+- Azure Functions em Linux que dependam de `AzureWebJobs.<FunctionName>.Disabled` devem usar nomes internos alfanuméricos em PascalCase, sem hífen. As rotas HTTP são contratos independentes e podem manter hífens. Atualize `infra/terraform/function-switches.json` e o teste de reflexão ao criar ou renomear um kill switch.
+- Estado desejado Terraform, estado efetivo Azure e condições dos workflows devem permanecer coerentes. Operações excepcionais exigem abertura autorizada, prazo, encerramento e reconciliação auditáveis; a release convencional mantém o teste manual desabilitado.
+
 - Aplicar [a política de classificação da informação](docs/information-classification.md) antes de publicar documentação, issues, PRs, comentários, logs ou artefatos. Sanitizar evidências públicas. Não publicar credenciais, secrets, dados pessoais de terceiros, identificadores operacionais desnecessários ou resultados brutos de consultas cloud autenticadas.
 - Não materializar valores sensíveis em documentação ou arquivos temporários adicionáveis ao Git; não reproduzir valores encontrados em auditorias, logs administrativos brutos ou detalhes INTERNAL em mensagens de erro. Preservar evidências necessárias em contexto privado, mediante plano aprovado quando houver transferência da única cópia.
 

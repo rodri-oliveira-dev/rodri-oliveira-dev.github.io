@@ -69,16 +69,14 @@ locals {
   ))
 
   # Apenas configuração não secreta; valores VAPID ficam exclusivamente no Key Vault.
-  function_app_settings = {
+  function_switch_names = jsondecode(file("${path.module}/function-switches.json"))
+  function_app_settings = merge({
     AzureWebJobsStorage__accountName                    = azurerm_storage_account.functions.name
     AzureWebJobsStorage__credential                     = "managedidentity"
     AzureWebJobsStorage__clientId                       = azurerm_user_assigned_identity.functions_runtime.client_id
     CampaignQueue__queueServiceUri                      = azurerm_storage_account.functions.primary_queue_endpoint
     CampaignQueue__credential                           = "managedidentity"
     CampaignQueue__clientId                             = azurerm_user_assigned_identity.functions_runtime.client_id
-    "AzureWebJobs.ProcessWebPushCampaign.Disabled"      = tostring(!(var.enable_public_web_push || var.enable_manual_web_push_test))
-    "AzureWebJobs.register-subscription.Disabled"       = tostring(!var.enable_public_web_push)
-    "AzureWebJobs.revoke-subscription.Disabled"         = tostring(!var.enable_public_web_push)
     Notifications__CosmosEndpoint                       = "https://${local.cosmos_account_name}.documents.azure.com:443/"
     Notifications__CosmosDatabaseName                   = local.subscriptions_database
     Notifications__CosmosContainerName                  = local.subscriptions_container
@@ -95,7 +93,8 @@ locals {
     Notifications__MaximumRequestBodyBytes              = "8192"
     Notifications__MaximumConcurrentRequestsPerInstance = "8"
     Notifications__CampaignQueueUri                     = "${azurerm_storage_account.functions.primary_queue_endpoint}${azurerm_storage_queue.campaigns.name}"
-    Notifications__ManualTestEnabled                    = tostring(var.enable_manual_web_push_test)
+    Notifications__ManualTestEnabled                    = "false"
+    Notifications__ManualTestWindowClosesAtUtc          = "1970-01-01T00:00:00Z"
     Notifications__ManualTestTimeToLiveSeconds          = "3600"
     Notifications__ManualTestRetentionSeconds           = "86400"
     Notifications__AdministrativeAudience               = var.manual_test_api_audience
@@ -106,7 +105,10 @@ locals {
     GatewayAuthentication__CallerObjectId               = var.gateway_caller_object_id
     GatewayAuthentication__CallerClientId               = var.gateway_client_id
     AZURE_CLIENT_ID                                     = azurerm_user_assigned_identity.functions_runtime.client_id
-  }
+    }, {
+    for function_name in local.function_switch_names :
+    "AzureWebJobs.${function_name}.Disabled" => tostring(!var.enable_public_web_push)
+  })
 
   function_service_plan_id_segments = split("/", azurerm_service_plan.functions.id)
 }

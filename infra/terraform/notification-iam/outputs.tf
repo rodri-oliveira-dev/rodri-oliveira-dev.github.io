@@ -47,3 +47,8 @@ output "gateway_caller_object_id" {
   description = "Object ID não secreto do service principal exclusivo do gateway."
   value       = azuread_service_principal.gateway.object_id
 }
+
+output "diagnostic_window_client_id" {
+  description = "Client ID não secreto para AZURE_WEB_PUSH_WINDOW_CLIENT_ID no Environment terraform-dev."
+  value       = azuread_application.diagnostic_window.client_id
+}

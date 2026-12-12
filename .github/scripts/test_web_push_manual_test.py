@@ -76,7 +76,7 @@ class ManualWebPushWorkflowTests(unittest.TestCase):
             values = self.environment() | {"GITHUB_STEP_SUMMARY": str(summary)}
             with patch.dict(os.environ, values, clear=True), \
                     patch.object(MODULE, "token", return_value="token"), \
-                    patch.object(MODULE, "request_json", return_value=(503, {})):
+                    patch.object(MODULE, "request_json", side_effect=[(200, {"enabled": True}), (503, {})]):
                 with self.assertRaisesRegex(RuntimeError, "uncertain"):
                     MODULE.send()
             text = summary.read_text(encoding="utf-8")
@@ -87,7 +87,7 @@ class ManualWebPushWorkflowTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             summary = Path(temporary) / "summary.md"
             values = self.environment() | {"GITHUB_STEP_SUMMARY": str(summary)}
-            responses = [(202, {"correlationId": "corr_" + "A" * 24, "status": "Accepted"})]
+            responses = [(200, {"enabled": True}), (202, {"correlationId": "corr_" + "A" * 24, "status": "Accepted"})]
             with patch.dict(os.environ, values, clear=True), \
                     patch.object(MODULE, "token", return_value="token"), \
                     patch.object(MODULE, "request_json", side_effect=responses + [TimeoutError()]), \
@@ -97,6 +97,23 @@ class ManualWebPushWorkflowTests(unittest.TestCase):
             text = summary.read_text(encoding="utf-8")
             self.assertIn("corr_" + "A" * 24, text)
             self.assertIn("polling indisponível", text)
+
+    def test_closed_window_stops_before_post(self):
+        with patch.dict(os.environ, self.environment(), clear=True), \
+                patch.object(MODULE, "token", return_value="token"), \
+                patch.object(MODULE, "request_json", return_value=(200, {"enabled": False})) as request:
+            with self.assertRaisesRegex(RuntimeError, "window is closed"):
+                MODULE.send()
+            self.assertEqual(request.call_count, 1)
+            self.assertEqual(request.call_args.args[0], "GET")
+
+    def test_status_unauthorized_is_not_reported_as_successful_api_auth(self):
+        with patch.dict(os.environ, self.environment(), clear=True), \
+                patch.object(MODULE, "token", return_value="token"), \
+                patch.object(MODULE, "request_json", return_value=(401, {})) as request:
+            with self.assertRaisesRegex(RuntimeError, "check API authorization"):
+                MODULE.send()
+            self.assertEqual(request.call_count, 1)
 
 
 if __name__ == "__main__":

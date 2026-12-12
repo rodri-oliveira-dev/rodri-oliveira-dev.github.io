@@ -28,6 +28,8 @@ O status administrativo distingue aceitação, enqueue, processamento, aceitaç�
 
 ## Consequences
 
+Atualização proposta em 12/12/2026 pela [ADR 0043](0043-governar-janela-administrativa-web-push.md): a janela administrativa deixa de ser habilitada pela mesma release das inscrições públicas. O Terraform mantém a flag falsa e a abertura/encerramento são operações excepcionais separadas, aprovadas e temporárias. Os controles de destinatário, identidade e finalidade abaixo permanecem aplicáveis. O texto histórico sobre ativação na mesma release não descreve o procedimento atual.
+
 Nenhum serviço Azure, capacidade provisionada, Always Ready ou retenção adicional é criado. O custo marginal é uma execução curta de Functions, poucas operações Cosmos/fila, uma leitura de chaves no Key Vault e telemetria sanitizada.
 
 Na abertura aprovada em 29/11/2026, o endpoint pode ser habilitado na mesma release das inscrições públicas. Isso não cria destinatário nem autoriza envio: `WEB_PUSH_TEST_SUBSCRIPTION_ID` somente pode ser configurado depois da inscrição real do controlador na janela pós-abertura, e a Action continua bloqueada sem o Secret, os três switches, `SEND-TEST-PUSH`, OIDC/app role e aprovação do Environment. Não existe piloto separado nem mecanismo especial de inscrição.

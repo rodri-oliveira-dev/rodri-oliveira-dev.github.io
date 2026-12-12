@@ -1,0 +1,83 @@
+name: Web Push - Diagnostic Window
+
+on:
+  workflow_dispatch:
+    inputs:
+      operation:
+        description: Consultar, abrir ou encerrar a janela administrativa
+        required: true
+        type: choice
+        options: [status, open, close]
+      minutes:
+        description: Duração da abertura, de 1 a 30 minutos
+        required: false
+        default: '15'
+        type: string
+      confirmation:
+        description: OPEN-WEB-PUSH-WINDOW ou CLOSE-WEB-PUSH-WINDOW para alterações
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: production-release-${{ github.repository }}
+  cancel-in-progress: false
+
+jobs:
+  authorize:
+    name: Authorize diagnostic window operation
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: release-dev
+    permissions: {}
+    steps:
+      - name: Record approval context
+        run: |
+          printf '## Janela administrativa Web Push\n\n- Operação: %s\n- SHA: %s\n- Run: %s\n' "$WINDOW_OPERATION" "$GITHUB_SHA" "$GITHUB_RUN_ID" >>"$GITHUB_STEP_SUMMARY"
+        env:
+          WINDOW_OPERATION: ${{ inputs.operation }}
+
+  operate:
+    name: Reconcile diagnostic window
+    needs: authorize
+    if: github.ref == 'refs/heads/main' && needs.authorize.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: terraform-dev
+    permissions:
+      actions: read
+      contents: read
+      deployments: read
+      id-token: write
+    env:
+      WINDOW_MINUTES: ${{ inputs.minutes }}
+      WINDOW_CONFIRMATION: ${{ inputs.confirmation }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - name: Check exact main revision and operation
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          case "$WINDOW_OPERATION" in status|open|close) ;; *) exit 1 ;; esac
+        env:
+          WINDOW_OPERATION: ${{ inputs.operation }}
+      - name: Verify centralized authorization
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/scripts/release-authorization.py verify --revision "$GITHUB_SHA"
+      - name: Authenticate dedicated ARM operator
+        uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v2
+        with:
+          client-id: ${{ vars.AZURE_WEB_PUSH_WINDOW_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Reconcile and verify effective settings
+        env:
+          AZURE_CORE_ONLY_SHOW_ERRORS: 'true'
+          WINDOW_OPERATION: ${{ inputs.operation }}
+        run: python3 .github/scripts/web-push-window.py "$WINDOW_OPERATION"

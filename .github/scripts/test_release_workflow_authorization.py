@@ -137,6 +137,7 @@ class ReleaseWorkflowAuthorizationTests(unittest.TestCase):
             "terraform-diagnostics.yml": ("diagnostics", "release_approval"),
             "reconcile-web-push.yml": ("reconcile", "release_approval"),
             "web-push-manual-test.yml": ("send", "release_approval"),
+            "web-push-diagnostic-window.yml": ("operate", "authorize"),
         }
         for name, (mutable, gate) in cases.items():
             with self.subTest(workflow=name):
@@ -156,6 +157,15 @@ class ReleaseWorkflowAuthorizationTests(unittest.TestCase):
         self.assertIn("WEB_PUSH_MANUAL_TEST_ENABLED", manual)
         self.assertIn("X-Idempotency-Key", client)
         self.assertIn("prepare idempotent enqueue manifest", post_release.lower())
+
+    def test_diagnostic_window_serializes_with_production_release_and_uses_distinct_identity(self):
+        workflow = read("web-push-diagnostic-window.yml")
+        sender = read("web-push-manual-test.yml")
+        self.assertIn("production-release-${{ github.repository }}", workflow)
+        self.assertIn("AZURE_WEB_PUSH_WINDOW_CLIENT_ID", workflow)
+        self.assertNotIn("AZURE_WEB_PUSH_WINDOW_CLIENT_ID", sender)
+        self.assertIn("environment: terraform-dev", workflow)
+        self.assertIn("environment: release-dev", workflow)
 
 
 if __name__ == "__main__":
