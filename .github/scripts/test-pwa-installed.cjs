@@ -94,11 +94,24 @@ const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
         assert.equal((await resumeColors()).canvas, "rgb(7, 11, 20)", `${resume} screen canvas`);
         assert.equal((await resumeColors()).paper, "rgb(17, 26, 45)");
         assert.equal((await resumeColors()).ink, "rgb(237, 242, 255)");
+        const assertSkipLinkHover = async (expectedText, expectedBackground) => {
+          const skip = page.locator(".skip-link");
+          await skip.focus();
+          await skip.hover();
+          assert.equal(await skip.evaluate(link => getComputedStyle(link).color), expectedText,
+            `${resume} skip link text on hover`);
+          assert.equal(await skip.evaluate(link => getComputedStyle(link).backgroundColor), expectedBackground,
+            `${resume} skip link background on hover`);
+          await page.mouse.move(0, 0);
+          await skip.evaluate(link => link.blur());
+        };
+        await assertSkipLinkHover("rgb(7, 11, 20)", "rgb(237, 242, 255)");
         const contrastToggle = page.locator("#contrast-preference");
         await contrastToggle.click();
         assert.equal(await contrastToggle.getAttribute("aria-checked"), "true");
         assert.equal((await resumeColors()).canvas, "rgb(0, 0, 0)");
         assert.equal((await resumeColors()).ink, "rgb(255, 255, 255)");
+        await assertSkipLinkHover("rgb(0, 0, 0)", "rgb(255, 255, 255)");
         await page.emulateMedia({ media: "print" });
         const print = await resumeColors();
         assert.equal(print.canvas, "rgb(255, 255, 255)");
