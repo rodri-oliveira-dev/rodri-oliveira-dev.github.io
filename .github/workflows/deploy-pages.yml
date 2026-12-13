@@ -397,6 +397,7 @@ jobs:
       id-token: write
     outputs:
       function_app_name: ${{ steps.coordinates.outputs.function_app_name }}
+      resource_group_name: ${{ steps.coordinates.outputs.resource_group_name }}
       health_url: ${{ steps.coordinates.outputs.health_url }}
       site_public_origin: ${{ steps.coordinates.outputs.site_public_origin }}
       site_additional_origins: ${{ steps.coordinates.outputs.site_additional_origins }}
@@ -507,6 +508,8 @@ jobs:
         id: coordinates
         run: |
           echo "function_app_name=$(terraform output -raw function_app_name)" >>"$GITHUB_OUTPUT"
+          resource_group_id="$(terraform output -raw resource_group_id)"
+          echo "resource_group_name=${resource_group_id##*/}" >>"$GITHUB_OUTPUT"
           echo "health_url=$(terraform output -raw function_app_health_url)" >>"$GITHUB_OUTPUT"
           SITE_PUBLIC_ORIGIN="$TF_VAR_site_public_origin" SITE_ADDITIONAL_ORIGINS="$TF_VAR_site_additional_origins" \
             python3 ../../.github/scripts/web_push_origins.py --github-output "$GITHUB_OUTPUT"
@@ -573,6 +576,8 @@ jobs:
       contents: read
       deployments: read
       id-token: write
+    outputs:
+      deployed_at: ${{ steps.deployed_at.outputs.value }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -659,18 +664,113 @@ jobs:
           echo 'Backend release failed; automatic rollback ran only if the prior package retained gateway authentication. Otherwise roll forward under a new approved release.' >&2
           exit 1
 
-  function_key_migration_approval:
-    name: Confirm Function Key migration after backend deploy
-    needs: [preflight, backend_deploy]
+      - name: Record successful backend deployment time
+        id: deployed_at
+        if: steps.deploy.outcome == 'success' && steps.smoke.outcome == 'success'
+        run: echo "value=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
+
+  function_key_migration_azure:
+    name: Verify named Azure Function Keys after backend deploy
+    needs: [preflight, backend_deploy, terraform_apply]
+    if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' && needs.preflight.outputs.function_key_migration_required == 'true' && needs.backend_deploy.result == 'success' }}
+    runs-on: ${{ vars.RUNNER_OS || 'ubuntu-26.04' }}
+    timeout-minutes: 10
+    environment: terraform-dev
+    permissions:
+      actions: read
+      contents: read
+      deployments: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+          ref: ${{ needs.preflight.outputs.sha }}
+      - uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Collect names only; never output Function Key values
+        env:
+          FUNCTION_APP_NAME: ${{ needs.terraform_apply.outputs.function_app_name }}
+          FUNCTION_APP_RESOURCE_GROUP: ${{ needs.terraform_apply.outputs.resource_group_name }}
+          BACKEND_DEPLOYED_AT: ${{ needs.backend_deploy.outputs.deployed_at }}
+          MIGRATION_EVIDENCE_PATH: ${{ runner.temp }}/migration-azure/evidence.json
+        run: python3 -B .github/scripts/web-push-migration-evidence.py azure
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: migration-azure-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/migration-azure/evidence.json
+          if-no-files-found: error
+          retention-days: 90
+
+  function_key_migration_worker:
+    name: Verify Worker secrets and 100 percent deployment
+    needs: [preflight, backend_deploy, terraform_apply]
     if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' && needs.preflight.outputs.function_key_migration_required == 'true' && needs.backend_deploy.result == 'success' }}
     runs-on: ${{ vars.RUNNER_OS || 'ubuntu-26.04' }}
     timeout-minutes: 10
     environment: edge-worker-production
-    permissions: {}
+    permissions:
+      actions: read
+      contents: read
+      deployments: read
     steps:
-      - name: Record separate gateway key migration approval
-        run: |
-          printf '## Migração das Function Keys\n\n- SHA: %s\n- Run: %s\n- Revisão humana das novas chaves individuais e secrets do Worker: aprovada\n' "$GITHUB_SHA" "$GITHUB_RUN_ID" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+          ref: ${{ needs.preflight.outputs.sha }}
+      - name: Read Worker metadata without secret values or mutations
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          BACKEND_DEPLOYED_AT: ${{ needs.backend_deploy.outputs.deployed_at }}
+          MIGRATION_EVIDENCE_PATH: ${{ runner.temp }}/migration-worker/evidence.json
+        run: python3 -B .github/scripts/web-push-migration-evidence.py worker
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: migration-worker-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/migration-worker/evidence.json
+          if-no-files-found: error
+          retention-days: 90
+
+  function_key_migration_approval:
+    name: Confirm owner-controlled registration and cancellation
+    needs: [preflight, backend_deploy, function_key_migration_azure, function_key_migration_worker]
+    if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' && needs.preflight.outputs.function_key_migration_required == 'true' && needs.backend_deploy.result == 'success' && needs.function_key_migration_azure.result == 'success' && needs.function_key_migration_worker.result == 'success' }}
+    runs-on: ${{ vars.RUNNER_OS || 'ubuntu-26.04' }}
+    timeout-minutes: 10
+    environment: edge-worker-production
+    permissions:
+      actions: read
+      contents: read
+      deployments: read
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+          ref: ${{ needs.preflight.outputs.sha }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: migration-azure-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/migration/azure
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: migration-worker-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/migration/worker
+      - name: Verify exact Full evidence and separate human review comment
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MIGRATION_EVIDENCE_DIR: ${{ runner.temp }}/migration
+          MIGRATION_EVIDENCE_PATH: ${{ runner.temp }}/migration-final/evidence.json
+        run: python3 -B .github/scripts/web-push-migration-evidence.py final
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: migration-approved-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/migration-final/evidence.json
+          if-no-files-found: error
+          retention-days: 90
 
   build:
     name: Generate PDF and build static site
