@@ -587,6 +587,7 @@ h2 {
   a:hover { color: var(--ink); }
   a:focus-visible { outline-color: var(--accent); }
   .skip-link { background: var(--ink); color: var(--canvas); }
+  .skip-link:hover { color: var(--canvas); }
   .topbar { background: var(--canvas); border-color: var(--line); }
   .topbar-label span, .eyebrow span { color: var(--muted); }
   .language-nav {
