@@ -146,6 +146,7 @@ jobs:
           python3 -m unittest discover -s .github/scripts -p 'test_release_authorization.py'
           python3 -m unittest discover -s .github/scripts -p 'test_release_workflow_authorization.py'
           python3 -m unittest discover -s .github/scripts -p 'test_web_push_manual_test.py'
+          python3 -m unittest discover -s .github/scripts -p 'test_web_push_migration_evidence.py'
           python3 -m unittest discover -s .github/scripts -p 'test_web_push_window.py'
           python3 -m unittest discover -s .github/scripts -p 'test_web_push_build.py'
           python3 -m unittest discover -s .github/scripts -p 'test_dotnet_sdk.py'
