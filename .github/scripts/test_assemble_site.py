@@ -46,6 +46,9 @@ class AssembleSiteTests(unittest.TestCase):
         (source / "AGENTS.md").write_text("repository instructions", encoding="utf-8")
         (source / "backend").mkdir()
         (source / "backend" / "secret.txt").write_text("private", encoding="utf-8")
+        draft = source / "content/articles/pt-BR/draft.md"
+        draft.parent.mkdir(parents=True)
+        draft.write_text("draft source", encoding="utf-8")
         return source
 
     def test_copies_allowlist_and_excludes_repository_internals(self):
@@ -63,6 +66,7 @@ class AssembleSiteTests(unittest.TestCase):
             self.assertEqual((destination / ".well-known/ai-catalog.json").read_text(encoding="utf-8"), "catalog")
             self.assertTrue((destination / "docs/contracts/webmcp-services.v1.json").is_file())
             self.assertFalse((destination / "backend").exists())
+            self.assertFalse((destination / "content").exists())
             self.assertFalse((destination / "AGENTS.md").exists())
 
     def test_rejects_symlink_in_public_tree(self):

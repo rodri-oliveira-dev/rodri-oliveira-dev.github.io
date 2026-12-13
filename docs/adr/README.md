@@ -47,6 +47,7 @@ Este diretório registra escolhas que alteram responsabilidades, infraestrutura 
 | [0041](0041-preparar-custodia-do-plano-da-route-cloudflare.md) | Custódia privada configurada para o plano da Route Cloudflare e gate OIDC dedicado | Accepted |
 | [0042](0042-vincular-plano-binario-da-route-cloudflare-ao-apply.md) | Plano binário privado da Route Cloudflare, revisão humana e Apply dos mesmos bytes | Accepted |
 | [0043](0043-governar-janela-administrativa-web-push.md) | Governar janela administrativa temporária de Web Push e nomes de Functions Linux | Accepted |
+| [0044](0044-adotar-fonte-markdown-para-artigos-autorais.md) | Adotar Markdown versionado para artigos autorais multilíngues | Proposed |
 
 ## Como manter
 
