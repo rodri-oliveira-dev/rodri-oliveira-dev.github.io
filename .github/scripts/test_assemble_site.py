@@ -49,6 +49,7 @@ class AssembleSiteTests(unittest.TestCase):
         draft = source / "content/articles/pt-BR/draft.md"
         draft.parent.mkdir(parents=True)
         draft.write_text("draft source", encoding="utf-8")
+        (draft.parent / "draft-cover.webp").write_bytes(b"draft asset fixture")
         return source
 
     def test_copies_allowlist_and_excludes_repository_internals(self):
@@ -68,6 +69,7 @@ class AssembleSiteTests(unittest.TestCase):
             self.assertTrue((destination / "docs/contracts/webmcp-services.v1.json").is_file())
             self.assertFalse((destination / "backend").exists())
             self.assertFalse((destination / "content").exists())
+            self.assertFalse((destination / "content/articles/pt-BR/draft-cover.webp").exists())
             self.assertFalse((destination / "AGENTS.md").exists())
 
     def test_rejects_symlink_in_public_tree(self):

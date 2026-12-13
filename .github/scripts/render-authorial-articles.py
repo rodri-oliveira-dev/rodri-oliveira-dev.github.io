@@ -102,6 +102,29 @@ class ImageInspector(HTMLParser):
             raise ContentError(f"Markdown image missing or symlinked: {src}")
 
 
+class ImageSources(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.sources: set[str] = set()
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if tag == "img":
+            source = dict(attrs).get("src")
+            if source:
+                self.sources.add(source)
+
+
+def validate_draft_assets(root: Path) -> None:
+    for article in load_articles(root, published_only=False):
+        if article["status"] != "draft":
+            continue
+        images = ImageSources()
+        images.feed(markdown.markdown(article["body"], extensions=["fenced_code", "tables", "sane_lists"]))
+        for source in images.sources | {article.get("cover_image") or ""}:
+            if source.startswith("/assets/") and (root / source.lstrip("/")).exists():
+                raise ContentError(f"Draft asset must remain outside public /assets/: {article['id']}: {source}")
+
+
 def render_markdown(body: str, root: Path) -> str:
     if re.search(r"^#{1}(?:\s|$)|^#{5,6}(?:\s|$)", body, re.MULTILINE):
         raise ContentError("Article body headings must use levels 2 through 4")
@@ -277,6 +300,7 @@ def output_path(root: Path, route: str) -> Path:
 
 
 def render(root: Path, check: bool = False) -> None:
+    validate_draft_assets(root)
     articles = load_articles(root)
     expected = {output_path(root, ROUTES[language]): index_page(language, articles) for language in LANG_ORDER}
     for article in articles:

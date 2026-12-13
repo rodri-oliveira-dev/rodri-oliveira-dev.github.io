@@ -126,6 +126,19 @@ print("ok")
         renderer.render(self.root)
         self.assertFalse(renderer.output_path(self.root, "/artigos/artigo/").exists())
 
+    def test_draft_media_cannot_leak_from_public_assets(self):
+        media = self.root / "assets/images/draft.webp"
+        media.parent.mkdir(parents=True)
+        media.write_bytes(b"draft-only fixture")
+        for body, extra in (
+            ("![Rascunho](/assets/images/draft.webp)", ""),
+            ("Texto de rascunho.", 'cover_image: "/assets/images/draft.webp"\ncover_alt: "Rascunho"\n'),
+        ):
+            with self.subTest(body=body):
+                self.write("draft-pt", "pt-BR", "rascunho", "draft", status="draft", body=body, extra=extra)
+                with self.assertRaisesRegex(ContentError, "Draft asset must remain outside public"):
+                    renderer.render(self.root)
+
     def test_unmanaged_public_file_is_rejected(self):
         renderer.render(self.root)
         file = self.root / "artigos/private.md"
