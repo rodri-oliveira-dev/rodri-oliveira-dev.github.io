@@ -37,8 +37,13 @@ try {
       await page.route(/^https?:\/\//, route => route.abort());
       // Load the linked stylesheet as a resource so the page's CSP stays enforced.
       await page.goto(pathToFileURL(htmlPath).href, { waitUntil: 'domcontentloaded' });
+      // Validate the actual print stylesheet, independent of the screen theme.
+      await page.emulateMedia({ media: 'print' });
       const stylesheetLoaded = await page.evaluate(() =>
-        getComputedStyle(document.body).backgroundColor === 'rgb(239, 243, 248)');
+        getComputedStyle(document.body).backgroundColor === 'rgb(255, 255, 255)' &&
+        getComputedStyle(document.body).color === 'rgb(21, 37, 55)' &&
+        getComputedStyle(document.querySelector('.sheet')).backgroundColor === 'rgb(255, 255, 255)' &&
+        getComputedStyle(document.querySelector('.topbar')).display === 'none');
       if (!stylesheetLoaded) throw new Error(`CSS do currículo ${resume.language} não carregou.`);
       await page.evaluate(() => document.fonts.ready);
       await page.pdf({
