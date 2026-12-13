@@ -152,9 +152,11 @@ const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
       }
       await page.locator("[data-web-push-cancel]").click();
       await page.waitForFunction(() => document.querySelector("[data-web-push-status]")?.textContent.includes("Cancelamento concluído"));
+      assert.equal(legacyAzureRequests, 0, "cancellation must use the same-origin gateway");
       await open("backend-unavailable");
       await page.locator("[data-web-push-cancel]").click();
       await page.waitForFunction(() => document.querySelector("[data-web-push]")?.dataset.state === "cancel-pending-remote");
+      assert.equal(legacyAzureRequests, 0, "cancellation failure must not call the Azure hostname");
       assert.match(await page.locator("[data-web-push-cancel]").textContent(), /Tentar cancelar novamente/);
       assert.equal(await page.locator("[data-web-push-retry]:visible").count(), 0);
       await open("recovery-required");
@@ -163,6 +165,7 @@ const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
       await page.locator("[data-web-push-recovery-capability]").fill("S".repeat(43));
       await page.locator("[data-web-push-recover]").click();
       await page.waitForFunction(() => document.querySelector("[data-web-push-status]")?.textContent.includes("Cancelamento concluído"));
+      assert.equal(legacyAzureRequests, 0, "recovery must use the same-origin gateway");
       assert.deepEqual(errors, []);
       console.log(`Notification UX passed in ${engineName}: 6 widths and synthetic states`);
     } finally { await browser.close(); }
