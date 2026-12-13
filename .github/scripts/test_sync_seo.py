@@ -58,8 +58,9 @@ status: {state}
 Fixture body.
 ''', encoding="utf-8")
             blocks = sync.authorial_sitemap_blocks("2026-12-13", {}, root)
-            self.assertEqual(blocks.count("<loc>"), 5)
+            self.assertEqual(blocks.count("<loc>"), 4)
             self.assertIn("https://rodrioliveira.com/en/articles/first/", blocks)
+            self.assertNotIn("<loc>https://rodrioliveira.com/es/articulos/</loc>", blocks)
             self.assertNotIn("/es/articulos/primero/", blocks)
             portuguese_article = blocks.split("<loc>https://rodrioliveira.com/artigos/primeiro/</loc>")[1].split("</url>")[0]
             self.assertIn('hreflang="en" href="https://rodrioliveira.com/en/articles/first/"', portuguese_article)

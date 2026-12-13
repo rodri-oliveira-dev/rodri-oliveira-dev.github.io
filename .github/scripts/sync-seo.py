@@ -857,18 +857,23 @@ def authorial_sitemap_blocks(today: str, existing_lastmods: dict[str, str], root
     groups: dict[str, dict[str, dict]] = {}
     for article in articles:
         groups.setdefault(article["translation_id"], {})[article["language"]] = article
-    index_urls = {language: SITE_URL.rstrip("/") + route for language, route in AUTHORIAL_ROUTES.items()}
+    active_languages = {article["language"] for article in articles}
+    index_urls = {language: SITE_URL.rstrip("/") + route for language, route in AUTHORIAL_ROUTES.items()
+                  if language in active_languages}
     blocks = []
     for language, route in AUTHORIAL_ROUTES.items():
         path = root / route.lstrip("/") / "index.html"
         if not path.is_file():
             raise SystemExit(f"Missing authorial index: {path}")
+        if language not in active_languages:
+            continue
         url = index_urls[language]
         alternates = "\n".join(
             f'    <xhtml:link rel="alternate" hreflang="{LANGUAGE_VARIANTS[code]["hreflang"]}" href="{escape(index_urls[code])}"/>'
-            for code in AUTHORIAL_ROUTES
+            for code in AUTHORIAL_ROUTES if code in active_languages
         )
-        alternates += f'\n    <xhtml:link rel="alternate" hreflang="x-default" href="{escape(index_urls["pt-BR"])}"/>'
+        if "pt-BR" in active_languages:
+            alternates += f'\n    <xhtml:link rel="alternate" hreflang="x-default" href="{escape(index_urls["pt-BR"])}"/>'
         blocks.append(f'''  <url>
     <loc>{escape(url)}</loc>
 {alternates}
@@ -886,10 +891,12 @@ def authorial_sitemap_blocks(today: str, existing_lastmods: dict[str, str], root
         )
         if "pt-BR" in variants:
             alternates += f'\n    <xhtml:link rel="alternate" hreflang="x-default" href="{escape(SITE_URL.rstrip("/") + variants["pt-BR"]["url"])}"/>'
+        editorial_lastmod = (article.get("modified_at") or article["published_at"] if url not in existing_lastmods
+                             else page_lastmod(url, path, today, existing_lastmods))
         blocks.append(f'''  <url>
     <loc>{escape(url)}</loc>
 {alternates}
-    <lastmod>{page_lastmod(url, path, today, existing_lastmods)}</lastmod>
+    <lastmod>{editorial_lastmod}</lastmod>
   </url>''')
     return "\n".join(blocks)
 
@@ -1111,6 +1118,8 @@ def write_sitemap(
         existing_resume_variants(), today, existing_lastmods
     )
     authorial_block = authorial_sitemap_blocks(today, existing_lastmods)
+    if authorial_block:
+        authorial_block += "\n"
 
     privacy_block = ""
     if PRIVACY_PAGE.is_file():
@@ -1140,8 +1149,7 @@ def write_sitemap(
 {home_blocks}
 {resume_block}
 {editorial_block}
-{authorial_block}
-{services_block}
+{authorial_block}{services_block}
 {case_blocks}{notifications_block}{privacy_block}
 </urlset>
 '''

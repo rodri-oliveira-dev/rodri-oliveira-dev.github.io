@@ -157,10 +157,11 @@ def switcher(language: str, variants: dict[str, dict] | None = None) -> str:
 
 
 def shell(language: str, title: str, description: str, path: str, body: str, variants: dict[str, dict] | None = None,
-          article: dict | None = None) -> str:
+          article: dict | None = None, indexable: bool = True) -> str:
     c = COPY[language]
     canonical = ORIGIN + path
-    social = ORIGIN + "/assets/social/" + SOCIAL[language]
+    social = ORIGIN + (article.get("cover_image") if article and article.get("cover_image") else
+                       "/assets/social/" + SOCIAL[language])
     og_type = "article" if article else "website"
     title_text = f"{title} | Rodrigo de Oliveira"
     structured = {"@context": "https://schema.org", "@type": "BlogPosting" if article else "CollectionPage",
@@ -168,13 +169,30 @@ def shell(language: str, title: str, description: str, path: str, body: str, var
                   "name": title, "description": description, "inLanguage": language,
                   "isPartOf": {"@id": ORIGIN + "/#website"}}
     if article:
-        structured.update({"headline": title, "author": {"@id": ORIGIN + "/#person", "name": article["author"]},
+        structured.update({"headline": title, "author": {"@type": "Person", "@id": ORIGIN + "/#person",
+                           "name": article["author"], "url": ORIGIN + "/"},
+                           "publisher": {"@id": ORIGIN + "/#person"},
+                           "mainEntityOfPage": {"@id": canonical}, "image": social,
                            "datePublished": article["published_at"]})
         if article.get("modified_at"):
             structured["dateModified"] = article["modified_at"]
+    crumbs = [(c["home"], HOME[language]), (c["title"], ROUTES[language])]
+    if article:
+        crumbs.append((title, path))
+    breadcrumb = {"@context": "https://schema.org", "@type": "BreadcrumbList", "@id": canonical + "#breadcrumb",
+                  "itemListElement": [{"@type": "ListItem", "position": position, "name": label,
+                                       "item": ORIGIN + url}
+                                      for position, (label, url) in enumerate(crumbs, 1)]}
+    article_meta = (f'<meta name="author" content="{escape(article["author"])}">\n'
+                    f'  <meta property="article:author" content="{ORIGIN}/">\n'
+                    f'  <meta property="article:published_time" content="{article["published_at"]}">\n'
+                    + (f'  <meta property="article:modified_time" content="{article["modified_at"]}">\n'
+                       if article.get("modified_at") else "")) if article else ""
     navigation = "".join(f'<a href="{url}">{escape(label)}</a>' for url, label in (
         (HOME[language], c["home"]), (RESUME[language], c["resume"]), (ROUTES[language], c["title"]),
         (PUBLICATIONS[language], c["publications"]), (SERVICES[language], c["services"])))
+    alternate_markup = alternate_links(variants if variants is not None else
+                                       {lang: {} for lang in LANG_ORDER}, index=article is None)
     return f'''<!doctype html>
 <html lang="{language}">
 <head>
@@ -182,12 +200,13 @@ def shell(language: str, title: str, description: str, path: str, body: str, var
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; object-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'none'; connect-src 'none'; frame-src 'none'; media-src 'none'; worker-src 'self'; form-action 'none'; trusted-types pwa-worker; require-trusted-types-for 'script'; upgrade-insecure-requests">
   <meta name="referrer" content="strict-origin-when-cross-origin">
-  <meta name="robots" content="index,follow,max-image-preview:large">
+  <meta name="robots" content="{'index,follow,max-image-preview:large' if indexable else 'noindex,follow'}">
   <meta name="color-scheme" content="dark"><meta name="theme-color" content="#070b14">
   <title>{escape(title_text)}</title>
   <meta name="description" content="{escape(description)}">
   <link rel="canonical" href="{canonical}">
-  {alternate_links(variants or {lang: {} for lang in LANG_ORDER}, index=article is None)}
+{alternate_markup}
+  <link rel="alternate" type="application/rss+xml" title="{escape(c['title'])} RSS" href="{ORIGIN}{ROUTES[language]}feed.xml">
   <link rel="icon" type="image/svg+xml" href="/favicon.svg">
   <link rel="manifest" href="/site.webmanifest">
   <link rel="stylesheet" href="/assets/css/site.css">
@@ -204,6 +223,7 @@ def shell(language: str, title: str, description: str, path: str, body: str, var
   <meta name="twitter:title" content="{escape(title_text)}">
   <meta name="twitter:description" content="{escape(description)}">
   <meta name="twitter:image" content="{social}">
+  {article_meta}<script type="application/ld+json">{json_script(breadcrumb)}</script>
   <script type="application/ld+json">{json_script(structured)}</script>
   <script src="/assets/js/contrast.js" defer></script>
 </head>
@@ -212,7 +232,7 @@ def shell(language: str, title: str, description: str, path: str, body: str, var
   <header class="site-header"><div class="container header-inner">
     <a class="brand" href="{HOME[language]}" aria-label="Rodrigo de Oliveira"><span class="brand-symbol brand-symbol-image" aria-hidden="true"></span><span class="brand-name">Rodrigo de Oliveira</span></a>
     <nav class="nav" aria-label="{c['navigation']}">{navigation}</nav>
-    {switcher(language, variants)}
+    {switcher(language, variants if article else None)}
   </div></header>
   {body}
   <footer class="site-footer"><div class="container footer-inner"><span>© Rodrigo de Oliveira</span><a class="text-link" href="{ROUTES[language]}">{c['back']}</a></div></footer>
@@ -252,7 +272,9 @@ def index_page(language: str, articles: list[dict]) -> str:
             f'<h1>{c["title"]}</h1><p class="authorial-lead">{c["lead"]}</p>{controls}'
             f'<p class="authorial-no-results" hidden role="status">{c["no_results"]}</p>'
             f'{empty}<div class="authorial-list">{entries}</div></div></main>')
-    return shell(language, c["title"], c["description"], ROUTES[language], body)
+    available = {code: {} for code in LANG_ORDER if any(item["language"] == code for item in articles)}
+    return shell(language, c["title"], c["description"], ROUTES[language], body,
+                 variants=available if selected else {}, indexable=bool(selected))
 
 
 def related(article: dict, articles: list[dict]) -> list[dict]:
@@ -309,7 +331,7 @@ def render(root: Path, check: bool = False) -> None:
         base = output_path(root, ROUTES[language]).parent
         if base.exists():
             for existing in base.rglob("*"):
-                if not existing.is_file() or existing in expected:
+                if not existing.is_file() or existing in expected or existing == base / "feed.xml":
                     continue
                 if existing.name != "index.html" or "<!-- AUTHORIAL_GENERATED -->" not in existing.read_text(encoding="utf-8"):
                     raise ContentError(f"Unmanaged public article file: {existing.relative_to(root)}")

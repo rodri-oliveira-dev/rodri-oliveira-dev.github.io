@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<rss xmlns:atom="http://www.w3.org/2005/Atom" version="2.0">
+  <channel>
+    <title>Artigos — Rodrigo de Oliveira</title>
+    <link>https://rodrioliveira.com/artigos/</link>
+    <description>Artigos autorais sobre arquitetura de software e engenharia.</description>
+    <language>pt-BR</language>
+    <atom:link href="https://rodrioliveira.com/artigos/feed.xml" rel="self" type="application/rss+xml" />
+  </channel>
+</rss>

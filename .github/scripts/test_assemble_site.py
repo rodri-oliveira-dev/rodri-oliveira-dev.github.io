@@ -50,6 +50,10 @@ class AssembleSiteTests(unittest.TestCase):
         draft.parent.mkdir(parents=True)
         draft.write_text("draft source", encoding="utf-8")
         (draft.parent / "draft-cover.webp").write_bytes(b"draft asset fixture")
+        for directory in ("artigos", "en/articles", "es/articulos"):
+            feed = source / directory / "feed.xml"
+            feed.parent.mkdir(parents=True, exist_ok=True)
+            feed.write_text("<rss><channel/></rss>", encoding="utf-8")
         return source
 
     def test_copies_allowlist_and_excludes_repository_internals(self):
@@ -64,6 +68,9 @@ class AssembleSiteTests(unittest.TestCase):
             self.assertTrue((destination / "notificacoes/index.html").is_file())
             self.assertTrue((destination / "publicacoes/index.html").is_file())
             self.assertTrue((destination / "artigos/index.html").is_file())
+            self.assertTrue((destination / "artigos/feed.xml").is_file())
+            self.assertTrue((destination / "en/articles/feed.xml").is_file())
+            self.assertTrue((destination / "es/articulos/feed.xml").is_file())
             self.assertTrue((destination / ".well-known/ard.json").is_file())
             self.assertEqual((destination / ".well-known/ai-catalog.json").read_text(encoding="utf-8"), "catalog")
             self.assertTrue((destination / "docs/contracts/webmcp-services.v1.json").is_file())

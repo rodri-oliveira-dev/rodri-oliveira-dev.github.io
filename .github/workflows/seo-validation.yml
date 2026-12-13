@@ -46,6 +46,11 @@ jobs:
             exit 1
           fi
 
+      - name: Validate authorial feeds and cross-artifact SEO
+        run: |
+          python3 .github/scripts/generate-authorial-feeds.py --check
+          python3 .github/scripts/validate-authorial-seo.py
+
       - name: Validate structured data and sitemap
         run: |
           python3 - <<'PY'
@@ -212,11 +217,15 @@ jobs:
               f"{site_origin}/publicacoes/",
               f"{site_origin}/en/publications/",
               f"{site_origin}/es/publicaciones/",
-              f"{site_origin}/artigos/",
-              f"{site_origin}/en/articles/",
-              f"{site_origin}/es/articulos/",
           }
           authorial = load_authorial_articles()
+          authorial_index_urls = {
+              "pt-BR": f"{site_origin}/artigos/",
+              "en": f"{site_origin}/en/articles/",
+              "es-419": f"{site_origin}/es/articulos/",
+          }
+          active_authorial_languages = {item["language"] for item in authorial}
+          expected_urls.update(authorial_index_urls[code] for code in active_authorial_languages)
           authorial_groups = {}
           for item in authorial:
               expected_urls.add(site_origin + item["url"])
@@ -278,11 +287,11 @@ jobs:
                   f"{site_origin}/artigos/", f"{site_origin}/en/articles/", f"{site_origin}/es/articulos/",
               }:
                   expected_sitemap_alternates = {
-                      "pt-BR": f"{site_origin}/artigos/",
-                      "en": f"{site_origin}/en/articles/",
-                      "es": f"{site_origin}/es/articulos/",
-                      "x-default": f"{site_origin}/artigos/",
+                      {"pt-BR": "pt-BR", "en": "en", "es-419": "es"}[code]: authorial_index_urls[code]
+                      for code in active_authorial_languages
                   }
+                  if "pt-BR" in active_authorial_languages:
+                      expected_sitemap_alternates["x-default"] = authorial_index_urls["pt-BR"]
               elif loc in {site_origin + item["url"] for item in authorial}:
                   item = next(item for item in authorial if site_origin + item["url"] == loc)
                   variants = authorial_groups[item["translation_id"]]

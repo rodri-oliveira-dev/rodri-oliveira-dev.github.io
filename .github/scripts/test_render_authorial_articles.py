@@ -50,6 +50,8 @@ class AuthorialRendererTests(unittest.TestCase):
             page = renderer.output_path(self.root, route).read_text(encoding="utf-8")
             self.assertIn(f'<html lang="{language}">', page)
             self.assertIn(renderer.COPY[language]["empty"], page)
+            self.assertIn('<meta name="robots" content="noindex,follow">', page)
+            self.assertIn(f'{renderer.ORIGIN}{route}feed.xml', page)
             self.assertNotIn('class="authorial-card"', page)
 
     def test_published_articles_are_sorted_and_drafts_never_render(self):

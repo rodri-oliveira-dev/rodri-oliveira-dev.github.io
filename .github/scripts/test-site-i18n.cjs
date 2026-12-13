@@ -368,6 +368,12 @@ const authorialArticlePages = ["artigos", "en/articles", "es/articulos"].flatMap
 });
 const authorialArticleUrls = authorialArticlePages.map((file) =>
   `${SITE_URL}/${file.replace(/index\.html$/, "")}`);
+const indexableAuthorialUrls = authorialUrls.filter((url) => authorialArticleUrls.some((article) => article.startsWith(url)));
+for (const url of authorialUrls) {
+  const relative = new URL(url).pathname.slice(1) + "index.html";
+  assert.ok(read(relative).includes(`<meta name="robots" content="${indexableAuthorialUrls.includes(url) ? "index,follow,max-image-preview:large" : "noindex,follow"}">`),
+    `${relative} indexing state`);
+}
 const editorialPages = ["publicacoes/index.html", "en/publications/index.html", "es/publicaciones/index.html"];
 const editorialCatalog = ["newsletter", "devto", "hashnode"].flatMap((source) => {
   const catalog = source === "newsletter" ? "newsletter-articles" : source === "devto" ? "devto-articles" : "hashnode-articles";
@@ -390,7 +396,7 @@ for (const [index, page] of editorialPages.entries()) {
 }
 const privacyUrl = `${SITE_URL}/privacidade-web-push/`;
 const notificationsUrl = `${SITE_URL}/notificacoes/`;
-expectedPages.push(...serviceUrls, ...resumeUrls, ...editorialUrls, ...authorialUrls,
+expectedPages.push(...serviceUrls, ...resumeUrls, ...editorialUrls, ...indexableAuthorialUrls,
   ...authorialArticleUrls, notificationsUrl, privacyUrl);
 for (const [file, language, route] of [
   ["curriculo/index.html", "pt-BR", "/curriculo/"],
@@ -435,9 +441,11 @@ for (const entry of sitemapEntries) {
       : isEditorial
         ? { "pt-BR": editorialUrls[0], en: editorialUrls[1], es: editorialUrls[2] }
       : isAuthorial
-        ? { "pt-BR": authorialUrls[0], en: authorialUrls[1], es: authorialUrls[2] }
+        ? Object.fromEntries(indexableAuthorialUrls.map((url) =>
+          [url === authorialUrls[0] ? "pt-BR" : url === authorialUrls[1] ? "en" : "es", url]))
       : Object.fromEntries(variants.map((variant) => [variant.hreflang, pageUrl(variant, slug)]));
-  expectedAlternates["x-default"] = isResume ? resumeUrls[0] : isServices ? serviceUrls[0] : isEditorial ? editorialUrls[0] : isAuthorial ? authorialUrls[0] : pageUrl(variants[0], slug);
+  if (!isAuthorial || indexableAuthorialUrls.includes(authorialUrls[0]))
+    expectedAlternates["x-default"] = isResume ? resumeUrls[0] : isServices ? serviceUrls[0] : isEditorial ? editorialUrls[0] : isAuthorial ? authorialUrls[0] : pageUrl(variants[0], slug);
   assert.deepEqual(entry.alternates, expectedAlternates, `${entry.loc} sitemap alternates`);
 }
 
