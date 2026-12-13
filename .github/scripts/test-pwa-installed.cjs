@@ -84,6 +84,51 @@ const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
         assert.equal(await page.locator('.installed-nav a[aria-current="page"]').getAttribute("data-destination"), "articles");
         await page.goto(origin + resume);
         assert.equal(await page.locator('.installed-nav a[aria-current="page"]').getAttribute("data-destination"), "resume");
+        const resumeColors = () => page.evaluate(() => ({
+          canvas: getComputedStyle(document.body).backgroundColor,
+          paper: getComputedStyle(document.querySelector(".sheet")).backgroundColor,
+          ink: getComputedStyle(document.body).color,
+          columns: getComputedStyle(document.querySelector(".columns")).display,
+          navigation: getComputedStyle(document.querySelector(".topbar")).display,
+        }));
+        assert.equal((await resumeColors()).canvas, "rgb(7, 11, 20)", `${resume} screen canvas`);
+        assert.equal((await resumeColors()).paper, "rgb(17, 26, 45)");
+        assert.equal((await resumeColors()).ink, "rgb(237, 242, 255)");
+        const assertSkipLinkHover = async (expectedText, expectedBackground) => {
+          const skip = page.locator(".skip-link");
+          await skip.focus();
+          await skip.hover();
+          assert.equal(await skip.evaluate(link => getComputedStyle(link).color), expectedText,
+            `${resume} skip link text on hover`);
+          assert.equal(await skip.evaluate(link => getComputedStyle(link).backgroundColor), expectedBackground,
+            `${resume} skip link background on hover`);
+          await page.mouse.move(0, 0);
+          await skip.evaluate(link => link.blur());
+        };
+        await assertSkipLinkHover("rgb(7, 11, 20)", "rgb(237, 242, 255)");
+        const contrastToggle = page.locator("#contrast-preference");
+        await contrastToggle.click();
+        assert.equal(await contrastToggle.getAttribute("aria-checked"), "true");
+        assert.equal((await resumeColors()).canvas, "rgb(0, 0, 0)");
+        assert.equal((await resumeColors()).ink, "rgb(255, 255, 255)");
+        await assertSkipLinkHover("rgb(0, 0, 0)", "rgb(255, 255, 255)");
+        await page.emulateMedia({ media: "print" });
+        const print = await resumeColors();
+        assert.equal(print.canvas, "rgb(255, 255, 255)");
+        assert.equal(print.paper, "rgb(255, 255, 255)");
+        assert.equal(print.ink, "rgb(21, 37, 55)");
+        assert.equal(print.columns, "block");
+        assert.equal(print.navigation, "none");
+        assert.equal(await page.locator(".installed-nav").isVisible(), false);
+        await page.emulateMedia({ media: "screen" });
+        await contrastToggle.click();
+        assert.equal(await contrastToggle.getAttribute("aria-checked"), "false");
+        for (const width of [320, 360, 390, 768, 1024, 1440]) {
+          await page.setViewportSize({ width, height: 844 });
+          assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1),
+            true, `${resume} ${width}px no horizontal overflow`);
+        }
+        await page.setViewportSize({ width: 390, height: 844 });
         if (process.env.PWA_EVIDENCE_DIR && home === "/") {
           fs.mkdirSync(process.env.PWA_EVIDENCE_DIR, { recursive: true });
           await page.screenshot({ path: path.join(process.env.PWA_EVIDENCE_DIR, "resume-standalone.png") });
