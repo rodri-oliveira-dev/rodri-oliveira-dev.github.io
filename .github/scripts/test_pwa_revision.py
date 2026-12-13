@@ -44,6 +44,15 @@ class RevisionPolicyTests(unittest.TestCase):
         self.assertLessEqual(sum(pwa.public_file(self.root, path).stat().st_size
                                  for path in pwa.policy_paths(self.root)), pwa.MAX_SHELL_BYTES)
 
+    def test_published_article_pages_stay_outside_institutional_shell(self):
+        for route in ("/artigos/", "/en/articles/", "/es/articulos/"):
+            self.assertNotIn(route, pwa.policy_paths(self.root))
+        for route in ("artigos/exemplo", "en/articles/example", "es/articulos/ejemplo"):
+            page = self.root / route / "index.html"
+            page.parent.mkdir(parents=True)
+            page.write_text("published fixture", encoding="utf-8")
+            self.assertNotIn("/" + route + "/", pwa.policy_paths(self.root))
+
     def test_rejects_missing_resource_and_stale_hash(self):
         pwa.public_file(self.root, "/assets/css/site.css").unlink()
         with self.assertRaises(FileNotFoundError):

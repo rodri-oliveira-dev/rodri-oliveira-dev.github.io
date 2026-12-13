@@ -68,14 +68,17 @@ def policy_paths(root: Path, policy_root: Path | None = None) -> list[str]:
                 (path.endswith(".css") and any(path.startswith(route) for route in institutional_routes))) or
            path.endswith((".pdf", ".vcf")) for path in policy["assets"]):
         raise ValueError("Nonessential or forbidden PWA shell asset")
-    if any("/case-studies/" in path or "/newsletter/" in path or "/api/" in path
+    if any("/case-studies/" in path or "/newsletter/" in path or "/api/" in path or
+           path.startswith(("/artigos/", "/en/articles/", "/es/articulos/"))
            for path in paths):
         raise ValueError("Editorial or API resource in PWA shell")
     discovered = {"/" if file == root / "index.html" else
                   "/" + file.parent.relative_to(root).as_posix() + "/"
                   for file in root.rglob("index.html")
                   if not any(part in {"node_modules", "case-studies", "newsletter", ".git"}
-                             for part in file.relative_to(root).parts)}
+                             for part in file.relative_to(root).parts)
+                  and file.relative_to(root).parts[0] != "artigos"
+                  and file.relative_to(root).parts[:2] not in {("en", "articles"), ("es", "articulos")}}
     if discovered != set(path for group in groups.values() for path in group) | set(policy["excluded_redirects"]):
         raise ValueError("Institutional page inventory differs from PWA policy")
     if policy["excluded_redirects"] != ["/pt-br/"]:

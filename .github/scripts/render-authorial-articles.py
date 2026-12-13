@@ -1,0 +1,317 @@
+#!/usr/bin/env python3
+"""Render only published authorial Markdown into deterministic Pages HTML."""
+
+from __future__ import annotations
+
+import argparse
+import html
+import json
+import re
+from datetime import date
+from html.parser import HTMLParser
+from pathlib import Path
+from urllib.parse import urlsplit
+
+import markdown
+import nh3
+
+from editorial_content import ContentError, ROOT, ROUTES, load_articles
+
+ORIGIN = "https://rodrioliveira.com"
+LANG_ORDER = ("pt-BR", "en", "es-419")
+HREFLANG = {"pt-BR": "pt-BR", "en": "en", "es-419": "es"}
+SOCIAL = {"pt-BR": "rodrigo-de-oliveira-og-pt-br.png", "en": "rodrigo-de-oliveira-og-en.png", "es-419": "rodrigo-de-oliveira-og.png"}
+LABELS = {"pt-BR": "PT", "en": "EN", "es-419": "ES"}
+HOME = {"pt-BR": "/", "en": "/en/", "es-419": "/es/"}
+RESUME = {"pt-BR": "/curriculo/", "en": "/en/resume/", "es-419": "/es/curriculo/"}
+PUBLICATIONS = {"pt-BR": "/publicacoes/", "en": "/en/publications/", "es-419": "/es/publicaciones/"}
+SERVICES = {"pt-BR": "/servicos/", "en": "/en/services/", "es-419": "/es/servicios/"}
+COPY = {
+    "pt-BR": {"title": "Artigos", "description": "Artigos autorais sobre arquitetura de software e engenharia.", "lead": "Textos autorais publicados neste site.", "home": "Início", "resume": "Currículo", "publications": "Publicações", "services": "Serviços", "search": "Buscar artigos", "tag": "Assunto", "all": "Todos os assuntos", "empty": "Ainda não há artigos publicados neste idioma.", "no_results": "Nenhum artigo corresponde à busca ou ao assunto selecionado.", "read": "Ler artigo", "minute": "min de leitura", "published": "Publicado em", "updated": "Atualizado em", "related": "Artigos relacionados", "share": "Compartilhar", "copy": "Copiar URL", "copied": "URL copiada.", "copy_help": "Selecione e copie a URL exibida.", "unavailable": "Tradução indisponível; abrir índice de artigos", "skip": "Ir para o conteúdo", "back": "Voltar aos artigos", "language": "Idioma", "navigation": "Navegação principal", "breadcrumbs": "Caminho de navegação"},
+    "en": {"title": "Articles", "description": "Original articles about software architecture and engineering.", "lead": "Original writing published on this site.", "home": "Home", "resume": "Resume", "publications": "Publications", "services": "Services", "search": "Search articles", "tag": "Topic", "all": "All topics", "empty": "No articles have been published in this language yet.", "no_results": "No articles match your search or selected topic.", "read": "Read article", "minute": "min read", "published": "Published", "updated": "Updated", "related": "Related articles", "share": "Share", "copy": "Copy URL", "copied": "URL copied.", "copy_help": "Select and copy the URL shown.", "unavailable": "Translation unavailable; open article index", "skip": "Skip to content", "back": "Back to articles", "language": "Language", "navigation": "Primary navigation", "breadcrumbs": "Breadcrumb"},
+    "es-419": {"title": "Artículos", "description": "Artículos propios sobre arquitectura de software e ingeniería.", "lead": "Textos propios publicados en este sitio.", "home": "Inicio", "resume": "Currículum", "publications": "Publicaciones", "services": "Servicios", "search": "Buscar artículos", "tag": "Tema", "all": "Todos los temas", "empty": "Todavía no hay artículos publicados en este idioma.", "no_results": "Ningún artículo coincide con la búsqueda o el tema seleccionado.", "read": "Leer artículo", "minute": "min de lectura", "published": "Publicado el", "updated": "Actualizado el", "related": "Artículos relacionados", "share": "Compartir", "copy": "Copiar URL", "copied": "URL copiada.", "copy_help": "Selecciona y copia la URL mostrada.", "unavailable": "Traducción no disponible; abrir índice de artículos", "skip": "Ir al contenido", "back": "Volver a los artículos", "language": "Idioma", "navigation": "Navegación principal", "breadcrumbs": "Ruta de navegación"},
+}
+MONTHS = {"pt-BR": ("jan.", "fev.", "mar.", "abr.", "mai.", "jun.", "jul.", "ago.", "set.", "out.", "nov.", "dez."),
+          "en": ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"),
+          "es-419": ("ene.", "feb.", "mar.", "abr.", "may.", "jun.", "jul.", "ago.", "sept.", "oct.", "nov.", "dic.")}
+TAGS = {"p", "h2", "h3", "h4", "ul", "ol", "li", "blockquote", "pre", "code", "table", "thead", "tbody", "tr", "th", "td", "a", "img", "em", "strong", "hr", "br"}
+
+
+def escape(value: str) -> str:
+    return html.escape(value, quote=True)
+
+
+def json_script(value: dict) -> str:
+    return json.dumps(value, ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c")
+
+
+def date_label(value: str, language: str) -> str:
+    parsed = date.fromisoformat(value)
+    month = MONTHS[language][parsed.month - 1]
+    return f"{month} {parsed.day}, {parsed.year}" if language == "en" else f"{parsed.day} {month} {parsed.year}"
+
+
+def reading_minutes(body: str) -> int:
+    return max(1, (len(re.findall(r"\b\w+\b", body, re.UNICODE)) + 199) // 200)
+
+
+def safe_link(value: str) -> bool:
+    if any(ord(char) < 32 for char in value) or "\\" in value or value.startswith("//"):
+        return False
+    if value.startswith("/") or value.startswith("#"):
+        return True
+    try:
+        parts = urlsplit(value)
+    except ValueError:
+        return False
+    return parts.scheme == "https" and bool(parts.hostname) and not parts.username and not parts.password
+
+
+def safe_image(value: str) -> bool:
+    return bool(re.fullmatch(r"/assets/[a-zA-Z0-9/_-]+\.(?:png|jpe?g|webp)", value)) and ".." not in value
+
+
+def filter_attribute(tag: str, name: str, value: str) -> str | None:
+    if tag == "a" and name == "href":
+        return value if safe_link(value) else None
+    if tag == "img" and name == "src":
+        return value if safe_image(value) else None
+    if tag == "code" and name == "class":
+        return value if re.fullmatch(r"language-[a-zA-Z0-9_-]+", value) else None
+    if tag in {"th", "td"} and name == "align":
+        return value if value in {"left", "center", "right"} else None
+    return value
+
+
+class ImageInspector(HTMLParser):
+    def __init__(self, root: Path):
+        super().__init__()
+        self.root = root
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if tag != "img":
+            return
+        image = dict(attrs)
+        src, alt = image.get("src"), image.get("alt")
+        if not src or not safe_image(src) or not alt or not alt.strip():
+            raise ContentError("Markdown image requires a local /assets/ source and meaningful alt text")
+        path = self.root / src.lstrip("/")
+        if not path.is_file() or not path.resolve().is_relative_to(self.root.resolve()) or any(
+            parent.is_symlink() for parent in (path, *path.parents) if parent != self.root.parent
+        ):
+            raise ContentError(f"Markdown image missing or symlinked: {src}")
+
+
+def render_markdown(body: str, root: Path) -> str:
+    if re.search(r"^#{1}(?:\s|$)|^#{5,6}(?:\s|$)", body, re.MULTILINE):
+        raise ContentError("Article body headings must use levels 2 through 4")
+    raw = markdown.markdown(body, extensions=["fenced_code", "tables", "sane_lists"], output_format="html")
+    clean = nh3.clean(raw, tags=TAGS, clean_content_tags={"script", "style", "iframe", "svg", "math", "object", "form", "template"},
+                     attributes={"a": {"href", "title"}, "img": {"src", "alt", "title"}, "code": {"class"}, "th": {"align"}, "td": {"align"}},
+                     attribute_filter=filter_attribute, url_schemes={"https"}, link_rel="noopener noreferrer")
+    ImageInspector(root).feed(clean)
+    return clean
+
+
+def alternate_links(variants: dict[str, dict], index: bool = False) -> str:
+    urls = {lang: ROUTES[lang] if index else article["url"] for lang, article in variants.items()}
+    links = [f'<link rel="alternate" hreflang="{HREFLANG[lang]}" href="{ORIGIN}{escape(urls[lang])}">' for lang in LANG_ORDER if lang in urls]
+    if "pt-BR" in urls:
+        links.append(f'<link rel="alternate" hreflang="x-default" href="{ORIGIN}{escape(urls["pt-BR"])}">')
+    return "\n".join(links)
+
+
+def switcher(language: str, variants: dict[str, dict] | None = None) -> str:
+    c = COPY[language]
+    parts = []
+    for target in LANG_ORDER:
+        published = variants is None or target in variants
+        url = ROUTES[target] if variants is None or not published else variants[target]["url"]
+        hint = "" if published else f' aria-label="{escape(LABELS[target] + ": " + c["unavailable"])}"'
+        current = ' class="lang-link active" aria-current="page"' if target == language else ' class="lang-link"'
+        parts.append(f'<a{current} href="{escape(url)}" lang="{target}"{hint}>{LABELS[target]}</a>')
+    return f'<div class="language-switcher" role="group" aria-label="{c["language"]}">' + "".join(parts) + "</div>"
+
+
+def shell(language: str, title: str, description: str, path: str, body: str, variants: dict[str, dict] | None = None,
+          article: dict | None = None) -> str:
+    c = COPY[language]
+    canonical = ORIGIN + path
+    social = ORIGIN + "/assets/social/" + SOCIAL[language]
+    og_type = "article" if article else "website"
+    title_text = f"{title} | Rodrigo de Oliveira"
+    structured = {"@context": "https://schema.org", "@type": "BlogPosting" if article else "CollectionPage",
+                  "@id": canonical + ("#article" if article else "#collection"), "url": canonical,
+                  "name": title, "description": description, "inLanguage": language,
+                  "isPartOf": {"@id": ORIGIN + "/#website"}}
+    if article:
+        structured.update({"headline": title, "author": {"@id": ORIGIN + "/#person", "name": article["author"]},
+                           "datePublished": article["published_at"]})
+        if article.get("modified_at"):
+            structured["dateModified"] = article["modified_at"]
+    navigation = "".join(f'<a href="{url}">{escape(label)}</a>' for url, label in (
+        (HOME[language], c["home"]), (RESUME[language], c["resume"]), (ROUTES[language], c["title"]),
+        (PUBLICATIONS[language], c["publications"]), (SERVICES[language], c["services"])))
+    return f'''<!doctype html>
+<html lang="{language}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; object-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'none'; connect-src 'none'; frame-src 'none'; media-src 'none'; worker-src 'self'; form-action 'none'; trusted-types pwa-worker; require-trusted-types-for 'script'; upgrade-insecure-requests">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <meta name="robots" content="index,follow,max-image-preview:large">
+  <meta name="color-scheme" content="dark"><meta name="theme-color" content="#070b14">
+  <title>{escape(title_text)}</title>
+  <meta name="description" content="{escape(description)}">
+  <link rel="canonical" href="{canonical}">
+  {alternate_links(variants or {lang: {} for lang in LANG_ORDER}, index=article is None)}
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="manifest" href="/site.webmanifest">
+  <link rel="stylesheet" href="/assets/css/site.css">
+  <link rel="stylesheet" href="/assets/css/mobile-enhancements.css">
+  <link rel="stylesheet" href="/assets/css/contrast.css">
+  <link rel="stylesheet" href="/assets/css/authorial.css">
+  <meta property="og:type" content="{og_type}">
+  <meta property="og:site_name" content="Rodrigo de Oliveira">
+  <meta property="og:title" content="{escape(title_text)}">
+  <meta property="og:description" content="{escape(description)}">
+  <meta property="og:url" content="{canonical}">
+  <meta property="og:image" content="{social}">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="{escape(title_text)}">
+  <meta name="twitter:description" content="{escape(description)}">
+  <meta name="twitter:image" content="{social}">
+  <script type="application/ld+json">{json_script(structured)}</script>
+  <script src="/assets/js/contrast.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">{c['skip']}</a>
+  <header class="site-header"><div class="container header-inner">
+    <a class="brand" href="{HOME[language]}" aria-label="Rodrigo de Oliveira"><span class="brand-symbol brand-symbol-image" aria-hidden="true"></span><span class="brand-name">Rodrigo de Oliveira</span></a>
+    <nav class="nav" aria-label="{c['navigation']}">{navigation}</nav>
+    {switcher(language, variants)}
+  </div></header>
+  {body}
+  <footer class="site-footer"><div class="container footer-inner"><span>© Rodrigo de Oliveira</span><a class="text-link" href="{ROUTES[language]}">{c['back']}</a></div></footer>
+  <script src="/assets/js/site.js" defer></script>
+  <script src="/assets/js/pwa-register.js" defer></script>
+  <script src="/assets/js/authorial.js" defer></script>
+</body>
+</html>
+'''
+
+
+def card(article: dict, language: str) -> str:
+    c = COPY[language]
+    tags = " ".join(f'<span class="authorial-tag">{escape(tag.replace("-", " "))}</span>' for tag in article["tags"])
+    return (f'<article class="authorial-card" data-tags="{escape(" ".join(article["tags"]))}">'
+            f'<p class="authorial-meta"><time datetime="{article["published_at"]}">{date_label(article["published_at"], language)}</time> · '
+            f'{reading_minutes(article["body"])} {c["minute"]}</p>'
+            f'<h2><a href="{article["url"]}">{escape(article["title"])}</a></h2>'
+            f'<p>{escape(article["description"])}</p><p class="authorial-tags">{tags}</p>'
+            f'<a class="text-link" href="{article["url"]}">{c["read"]}</a></article>')
+
+
+def index_page(language: str, articles: list[dict]) -> str:
+    c = COPY[language]
+    selected = [item for item in articles if item["language"] == language]
+    selected.sort(key=lambda item: (item["published_at"], item["url"]), reverse=True)
+    tags = sorted({tag for article in selected for tag in article["tags"]})
+    options = "".join(f'<option value="{escape(tag)}">{escape(tag.replace("-", " "))}</option>' for tag in tags)
+    entries = "\n".join(card(item, language) for item in selected)
+    empty = f'<p class="authorial-empty">{c["empty"]}</p>' if not selected else ""
+    controls = (f'<div class="authorial-controls" hidden><label for="article-search">{c["search"]}</label>'
+                f'<input id="article-search" type="search" autocomplete="off">'
+                f'<label for="article-tag">{c["tag"]}</label><select id="article-tag">'
+                f'<option value="">{c["all"]}</option>{options}</select></div>') if selected else ""
+    body = (f'<main id="main" class="section authorial-index"><div class="container">'
+            f'<nav class="authorial-breadcrumbs" aria-label="{c["breadcrumbs"]}"><a href="{HOME[language]}">{c["home"]}</a> / <span aria-current="page">{c["title"]}</span></nav>'
+            f'<h1>{c["title"]}</h1><p class="authorial-lead">{c["lead"]}</p>{controls}'
+            f'<p class="authorial-no-results" hidden role="status">{c["no_results"]}</p>'
+            f'{empty}<div class="authorial-list">{entries}</div></div></main>')
+    return shell(language, c["title"], c["description"], ROUTES[language], body)
+
+
+def related(article: dict, articles: list[dict]) -> list[dict]:
+    candidates = [item for item in articles if item["language"] == article["language"] and item["id"] != article["id"]]
+    candidates.sort(key=lambda item: (len(set(item["tags"]) & set(article["tags"])), item["published_at"], item["url"]), reverse=True)
+    return [item for item in candidates if set(item["tags"]) & set(article["tags"])][:3]
+
+
+def article_page(article: dict, articles: list[dict], root: Path) -> str:
+    language = article["language"]
+    c = COPY[language]
+    variants = {item["language"]: item for item in articles if item["translation_id"] == article["translation_id"]}
+    body_html = render_markdown(article["body"], root)
+    tags = " ".join(f'<span class="authorial-tag">{escape(tag.replace("-", " "))}</span>' for tag in article["tags"])
+    updated = (f'<span> · {c["updated"]} <time datetime="{article["modified_at"]}">{date_label(article["modified_at"], language)}</time></span>'
+               if article.get("modified_at") else "")
+    cover = (f'<img class="authorial-cover" src="{escape(article["cover_image"])}" alt="{escape(article["cover_alt"])}">'
+             if article.get("cover_image") else "")
+    if cover:
+        cover_path = root / article["cover_image"].lstrip("/")
+        if not cover_path.is_file() or not cover_path.resolve().is_relative_to(root.resolve()) or cover_path.is_symlink():
+            raise ContentError(f"Missing or unsafe cover image for {article['id']}")
+    related_articles = related(article, articles)
+    related_html = (f'<aside class="authorial-related"><h2>{c["related"]}</h2><ul>' +
+                    "".join(f'<li><a href="{item["url"]}">{escape(item["title"])}</a></li>' for item in related_articles) +
+                    '</ul></aside>') if related_articles else ""
+    body = (f'<main id="main" class="section authorial-reading"><div class="container">'
+            f'<nav class="authorial-breadcrumbs" aria-label="{c["breadcrumbs"]}"><a href="{HOME[language]}">{c["home"]}</a> / '
+            f'<a href="{ROUTES[language]}">{c["title"]}</a> / <span aria-current="page">{escape(article["title"])}</span></nav>'
+            f'<article><header><h1>{escape(article["title"])}</h1><p class="authorial-lead">{escape(article["description"])}</p>'
+            f'<p class="authorial-meta">{escape(article["author"])} · {c["published"]} '
+            f'<time datetime="{article["published_at"]}">{date_label(article["published_at"], language)}</time>{updated}'
+            f' · {reading_minutes(article["body"])} {c["minute"]}</p><p class="authorial-tags">{tags}</p></header>'
+            f'{cover}<div class="authorial-body">{body_html}</div></article>'
+            f'<div class="authorial-share"><button type="button" data-share hidden>{c["share"]}</button>'
+            f'<button type="button" data-copy hidden>{c["copy"]}</button>'
+            f'<label class="visually-hidden" for="share-url">URL</label><input id="share-url" readonly value="{ORIGIN}{article["url"]}">'
+            f'<p role="status" data-share-status data-copied="{c["copied"]}" data-copy-help="{c["copy_help"]}"></p></div>'
+            f'{related_html}<p><a class="text-link" href="{ROUTES[language]}">{c["back"]}</a></p></div></main>')
+    return shell(language, article["title"], article["description"], article["url"], body, variants, article)
+
+
+def output_path(root: Path, route: str) -> Path:
+    return root / route.lstrip("/") / "index.html"
+
+
+def render(root: Path, check: bool = False) -> None:
+    articles = load_articles(root)
+    expected = {output_path(root, ROUTES[language]): index_page(language, articles) for language in LANG_ORDER}
+    for article in articles:
+        expected[output_path(root, article["url"])] = article_page(article, articles, root)
+    for language in LANG_ORDER:
+        base = output_path(root, ROUTES[language]).parent
+        if base.exists():
+            for existing in base.rglob("*"):
+                if not existing.is_file() or existing in expected:
+                    continue
+                if existing.name != "index.html" or "<!-- AUTHORIAL_GENERATED -->" not in existing.read_text(encoding="utf-8"):
+                    raise ContentError(f"Unmanaged public article file: {existing.relative_to(root)}")
+                if check:
+                    raise ContentError(f"Stale authorial page: {existing.relative_to(root)}")
+                existing.unlink()
+                if not any(existing.parent.iterdir()):
+                    existing.parent.rmdir()
+    for path, content in expected.items():
+        content = content.replace("<!doctype html>", "<!doctype html>\n<!-- AUTHORIAL_GENERATED -->", 1)
+        data = content.encode("utf-8")
+        if not path.is_file() or path.read_bytes() != data:
+            if check:
+                raise ContentError(f"Authorial page is out of sync: {path.relative_to(root)}")
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(data)
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--root", type=Path, default=ROOT)
+    parser.add_argument("--check", action="store_true")
+    args = parser.parse_args()
+    render(args.root.resolve(), args.check)
+    print("Authorial pages are synchronized." if not args.check else "Authorial pages match source.")
+
+
+if __name__ == "__main__":
+    main()

@@ -4,7 +4,7 @@
 
 A fonte de artigos hospedados no site é `content/articles/<language>/<id>.md`, com diretórios `pt-BR`, `en` e `es-419`. Esses arquivos são internos e não entram no artefato Pages. O acervo de publicações importadas de DEV Community continua em `assets/data/devto-articles.json`; seus links externos, histórico e automações permanecem independentes. O mesmo vale para os catálogos LinkedIn e Hashnode. Não há migração de conteúdo entre essas fontes nesta etapa.
 
-O validador é `.github/scripts/editorial_content.py`. A interface de leitura para geradores é `load_articles(root, published_only=True)`, que valida **todos** os arquivos e retorna somente `published`. A seleção não altera os arquivos nem cria artefato público. O estado `draft` nunca deve ser passado a renderizadores de HTML, índice, busca, sitemap, RSS, WebMCP ou cache PWA. A montagem do Pages exclui `content/` por allowlist. O gate `Site validation` executa o validador e seus testes.
+O validador é `.github/scripts/editorial_content.py`. A interface de leitura para geradores é `load_articles(root, published_only=True)`, que valida **todos** os arquivos e retorna somente `published`. O estado `draft` nunca deve ser passado a renderizadores de HTML, índice, busca, sitemap, RSS, WebMCP ou cache PWA. A montagem do Pages exclui `content/` por allowlist. O gate `Site validation` executa o validador, o gerador estático e seus testes.
 
 ## Front matter
 
@@ -28,13 +28,23 @@ O arquivo UTF-8 começa com `---` na primeira linha e fecha o front matter com o
 
 ## URLs e internacionalização
 
-| Idioma | Índice futuro | Artigo futuro |
+| Idioma | Índice | Artigo |
 | --- | --- | --- |
 | Português brasileiro | `/artigos/` | `/artigos/<slug>/` |
 | Inglês | `/en/articles/` | `/en/articles/<slug>/` |
 | Espanhol latino-americano | `/es/articulos/` | `/es/articulos/<slug>/` |
 
-As URLs usam a origem canônica `https://rodrioliveira.com/`, sem data nem categoria. `lang` usa `pt-BR`, `en` ou `es-419`; `hreflang` usa `pt-BR`, `en` ou `es`. Canonical, metadados sociais, JSON-LD e links de tradução devem apontar apenas para HTML efetivamente publicado. Quando uma tradução faltar ou ainda for rascunho, não se anuncia sua URL. O índice externo `/publicacoes/` e equivalentes conserva a semântica atual de links importados; a navegação entre os dois acervos será decidida na etapa de interface.
+As URLs usam a origem canônica `https://rodrioliveira.com/`, sem data nem categoria. `lang` usa `pt-BR`, `en` ou `es-419`; `hreflang` usa `pt-BR`, `en` ou `es`. Canonical, metadados sociais, JSON-LD e links de tradução apontam apenas para HTML publicado. Quando uma tradução faltar ou ainda for rascunho, o seletor informa a indisponibilidade e leva ao índice do idioma escolhido. O índice externo `/publicacoes/` e equivalentes continua separado, com os links importados existentes. A navegação principal expõe ambos os acervos.
+
+## Geração e experiência de leitura
+
+Instalar as versões fixadas em `.github/requirements-editorial.txt` e executar `python3 .github/scripts/render-authorial-articles.py`. O comando valida todos os Markdown, transforma somente os publicados em HTML inicial e mantém os três índices mesmo quando vazios. `--check` verifica a correspondência sem alterar arquivos; páginas geradas de artigos que voltaram a rascunho são removidas na execução normal. Arquivos públicos não gerenciados dentro das rotas editoriais causam falha. Nenhum artigo autoral está publicado nesta etapa.
+
+O gerador usa Python-Markdown para blocos de código, tabelas, imagens, listas e citações, seguido de uma lista restrita de elementos e atributos em `nh3`. Links aceitam HTTPS, caminhos locais ou âncoras; imagens aceitam apenas arquivos locais em `/assets/`, com texto alternativo e existência verificada. O HTML final é escapado nos metadados e inclui CSP restritiva. A pesquisa e o filtro por assunto funcionam no navegador somente sobre os cartões já renderizados no idioma atual; sem JavaScript, o índice completo e o texto dos artigos permanecem disponíveis. A listagem é cronológica e os artigos relacionados exigem tags comuns no mesmo idioma. A página informa tempo estimado, autoria, datas, trilha de navegação e opções de compartilhamento e cópia.
+
+Depois de publicar ou revisar um Markdown, executar o gerador, `python3 .github/scripts/sync-seo.py`, `python3 .github/scripts/pwa_revision.py --write` quando recursos de shell mudarem, e os testes de site. Índices e artigos autorais não entram no precache nem no cache de navegação da PWA. O sitemap inclui apenas artigos publicados e alternates das traduções publicadas. O RSS e WebMCP autorais seguem reservados às próximas etapas.
+
+A interface foi revisada em 2026-12-13 com [HTML](https://developer.chrome.com/docs/modern-web-guidance/guides/html/html), [navegação responsiva](https://developer.chrome.com/docs/modern-web-guidance/guides/ui-components/navbar) e [tipografia](https://developer.chrome.com/docs/modern-web-guidance/guides/visual-design/typography) do Modern Web Guidance. A leitura usa HTML sem dependência de JavaScript e estilos com largura de texto e rolagem horizontal para código e tabelas.
 
 ## Fases e publicação
 

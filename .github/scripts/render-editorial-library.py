@@ -22,6 +22,7 @@ SOURCES = (
     ("hashnode", "Hashnode", "es-419", "assets/data/hashnode-articles.json", "es/index.html", "HASHNODE_ARTICLES"),
 )
 PAGES = {"pt-BR": "publicacoes/index.html", "en": "en/publications/index.html", "es-419": "es/publicaciones/index.html"}
+AUTHORIAL_INDEX = {"pt-BR": "/artigos/", "en": "/en/articles/", "es-419": "/es/articulos/"}
 LANGUAGE_ORDER = json.loads((ROOT / ".github/site-language-order.json").read_text(encoding="utf-8"))
 LANGUAGE_LABELS = {"pt-BR": "PT", "en": "EN", "es-419": "ES"}
 SOCIAL_IMAGE = {
@@ -213,7 +214,7 @@ def page_html(locale: str, publications: list[dict]) -> str:
   <a class="skip-link" href="#main">{skip}</a>
   <header class="site-header"><div class="container header-inner">
     <a class="brand" href="{home}" aria-label="Rodrigo de Oliveira"><span class="brand-symbol brand-symbol-image" aria-hidden="true"></span><span class="brand-name">Rodrigo de Oliveira</span></a>
-    <nav class="nav" aria-label="{c['title']}"><a href="{home}">{c['home']}</a><a href="{resume}">{c['resume']}</a><a href="{services}">{c['services']}</a></nav>
+    <nav class="nav" aria-label="{c['title']}"><a href="{home}">{c['home']}</a><a href="{resume}">{c['resume']}</a><a href="{AUTHORIAL_INDEX[locale]}">{c['title']}</a><a href="{canonical.removeprefix('https://rodrioliveira.com')}">{c['eyebrow']}</a><a href="{services}">{c['services']}</a></nav>
     <div class="language-switcher" role="group" aria-label="{language_label}">{languages}</div>
   </div></header>
   <main id="main" class="section editorial-library"><div class="container">

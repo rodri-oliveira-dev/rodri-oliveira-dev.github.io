@@ -25,12 +25,15 @@ function discoverLighthousePages(root = process.cwd()) {
     "publicacoes/index.html",
     "en/publications/index.html",
     "es/publicaciones/index.html",
+    "artigos/index.html",
+    "en/articles/index.html",
+    "es/articulos/index.html",
     "notificacoes/index.html",
     "privacidade-web-push/index.html",
   ];
   const pages = fixed.filter((file) => fs.existsSync(path.join(root, file)));
 
-  for (const languageRoot of ["case-studies", "en/case-studies", "es/case-studies"]) {
+  for (const languageRoot of ["case-studies", "en/case-studies", "es/case-studies", "artigos", "en/articles", "es/articulos"]) {
     const absoluteRoot = path.join(root, languageRoot);
     if (!fs.existsSync(absoluteRoot)) continue;
     for (const entry of fs.readdirSync(absoluteRoot, { withFileTypes: true })) {

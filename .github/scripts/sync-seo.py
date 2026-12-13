@@ -14,6 +14,7 @@ import xml.etree.ElementTree as ET
 from xml.sax.saxutils import escape
 
 from editorial_catalog import article_language
+from editorial_content import ROUTES as AUTHORIAL_ROUTES, load_articles as load_authorial_articles
 from site_domain import load_domain_config
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -42,6 +43,10 @@ EDITORIAL_URLS = {
     "pt-BR": load_domain_config()["canonicalOrigin"] + "/publicacoes/",
     "en": load_domain_config()["canonicalOrigin"] + "/en/publications/",
     "es-419": load_domain_config()["canonicalOrigin"] + "/es/publicaciones/",
+}
+AUTHORIAL_INDEX_PAGES = {
+    language: ROOT / route.lstrip("/") / "index.html"
+    for language, route in AUTHORIAL_ROUTES.items()
 }
 PRIVACY_PAGE = ROOT / "privacidade-web-push/index.html"
 NOTIFICATIONS_PAGE = ROOT / "notificacoes/index.html"
@@ -846,6 +851,49 @@ def page_lastmod(
     return existing_lastmod if existing_lastmod else git_last_modified(path)
 
 
+def authorial_sitemap_blocks(today: str, existing_lastmods: dict[str, str], root: Path = ROOT) -> str:
+    """Index only generated pages whose Markdown source is published."""
+    articles = load_authorial_articles(root)
+    groups: dict[str, dict[str, dict]] = {}
+    for article in articles:
+        groups.setdefault(article["translation_id"], {})[article["language"]] = article
+    index_urls = {language: SITE_URL.rstrip("/") + route for language, route in AUTHORIAL_ROUTES.items()}
+    blocks = []
+    for language, route in AUTHORIAL_ROUTES.items():
+        path = root / route.lstrip("/") / "index.html"
+        if not path.is_file():
+            raise SystemExit(f"Missing authorial index: {path}")
+        url = index_urls[language]
+        alternates = "\n".join(
+            f'    <xhtml:link rel="alternate" hreflang="{LANGUAGE_VARIANTS[code]["hreflang"]}" href="{escape(index_urls[code])}"/>'
+            for code in AUTHORIAL_ROUTES
+        )
+        alternates += f'\n    <xhtml:link rel="alternate" hreflang="x-default" href="{escape(index_urls["pt-BR"])}"/>'
+        blocks.append(f'''  <url>
+    <loc>{escape(url)}</loc>
+{alternates}
+    <lastmod>{page_lastmod(url, path, today, existing_lastmods)}</lastmod>
+  </url>''')
+    for article in articles:
+        variants = groups[article["translation_id"]]
+        path = root / article["url"].lstrip("/") / "index.html"
+        if not path.is_file():
+            raise SystemExit(f"Missing published authorial page: {path}")
+        url = SITE_URL.rstrip("/") + article["url"]
+        alternates = "\n".join(
+            f'    <xhtml:link rel="alternate" hreflang="{LANGUAGE_VARIANTS[code]["hreflang"]}" href="{escape(SITE_URL.rstrip("/") + variants[code]["url"])}"/>'
+            for code in AUTHORIAL_ROUTES if code in variants
+        )
+        if "pt-BR" in variants:
+            alternates += f'\n    <xhtml:link rel="alternate" hreflang="x-default" href="{escape(SITE_URL.rstrip("/") + variants["pt-BR"]["url"])}"/>'
+        blocks.append(f'''  <url>
+    <loc>{escape(url)}</loc>
+{alternates}
+    <lastmod>{page_lastmod(url, path, today, existing_lastmods)}</lastmod>
+  </url>''')
+    return "\n".join(blocks)
+
+
 def discover_case_studies(
     require_complete_spanish: bool = True,
 ) -> list[tuple[str, dict[str, Path]]]:
@@ -1062,6 +1110,7 @@ def write_sitemap(
     resume_block = resume_sitemap_blocks(
         existing_resume_variants(), today, existing_lastmods
     )
+    authorial_block = authorial_sitemap_blocks(today, existing_lastmods)
 
     privacy_block = ""
     if PRIVACY_PAGE.is_file():
@@ -1091,6 +1140,7 @@ def write_sitemap(
 {home_blocks}
 {resume_block}
 {editorial_block}
+{authorial_block}
 {services_block}
 {case_blocks}{notifications_block}{privacy_block}
 </urlset>

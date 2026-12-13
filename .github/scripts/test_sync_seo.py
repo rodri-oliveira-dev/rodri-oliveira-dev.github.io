@@ -26,6 +26,45 @@ class SeoWriterTests(unittest.TestCase):
             sync.write_utf8_lf_if_changed(path, "café\r\nnext\r\n")
             self.assertEqual(path.stat().st_mtime_ns, timestamp)
 
+    @patch.object(sync, "page_lastmod", return_value="2026-12-13")
+    def test_authorial_sitemap_excludes_drafts_and_unpublished_translations(self, _lastmod):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for route in ("artigos", "en/articles", "es/articulos", "artigos/primeiro", "en/articles/first"):
+                page = root / route / "index.html"
+                page.parent.mkdir(parents=True, exist_ok=True)
+                page.write_text("generated fixture", encoding="utf-8")
+            for language, identity, slug, state in (
+                ("pt-BR", "primeiro-pt", "primeiro", "published"),
+                ("en", "first-en", "first", "published"),
+                ("es-419", "primero-es", "primero", "draft"),
+            ):
+                source = root / "content/articles" / language / f"{identity}.md"
+                source.parent.mkdir(parents=True, exist_ok=True)
+                source.write_text(f'''---
+id: {identity}
+translation_id: first
+title: "Fixture {identity}"
+description: "Fixture description"
+language: {language}
+slug: {slug}
+author: "Rodrigo de Oliveira"
+tags:
+  - arquitetura
+published_at: 2026-12-01
+status: {state}
+---
+
+Fixture body.
+''', encoding="utf-8")
+            blocks = sync.authorial_sitemap_blocks("2026-12-13", {}, root)
+            self.assertEqual(blocks.count("<loc>"), 5)
+            self.assertIn("https://rodrioliveira.com/en/articles/first/", blocks)
+            self.assertNotIn("/es/articulos/primero/", blocks)
+            portuguese_article = blocks.split("<loc>https://rodrioliveira.com/artigos/primeiro/</loc>")[1].split("</url>")[0]
+            self.assertIn('hreflang="en" href="https://rodrioliveira.com/en/articles/first/"', portuguese_article)
+            self.assertNotIn('hreflang="es"', portuguese_article)
+
 
 class SitemapLastModifiedTests(unittest.TestCase):
     def setUp(self):

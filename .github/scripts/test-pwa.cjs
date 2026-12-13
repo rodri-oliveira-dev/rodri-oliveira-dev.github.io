@@ -727,6 +727,17 @@ test("gateway requests bypass the worker cache and offline fallback", async () =
   assert.ok((await runtime.keys()).every((key) => !key.includes("/api/")));
 });
 
+test("authorial indexes and articles bypass PWA caches after publication or withdrawal", async () => {
+  const worker = createWorker();
+  await worker.dispatch("install");
+  for (const route of ["/artigos/", "/en/articles/", "/es/articulos/",
+    "/artigos/exemplo/", "/en/articles/example/", "/es/articulos/ejemplo/"]) {
+    assert.equal(await worker.dispatch("fetch", worker.request(route)), null);
+  }
+  const runtime = await worker.caches.open(RUNTIME_CACHE);
+  assert.ok((await runtime.keys()).every((key) => !/\/(?:artigos|articles|articulos)\//.test(key)));
+});
+
 test("runtime entries are bounded and URLs with query strings are never cached", async () => {
   const worker = createWorker();
   await worker.dispatch("install");

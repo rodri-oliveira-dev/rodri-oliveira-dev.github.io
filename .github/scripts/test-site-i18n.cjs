@@ -183,6 +183,7 @@ assert.deepEqual(SITE_LANGUAGE_LABELS["es-419"], {
   home: "Inicio",
   projects: "Proyectos",
   articles: "Artículos",
+  publications: "Publicaciones",
   resume: "Currículum",
   offline: "Sin conexión",
   more: "Más",
@@ -237,14 +238,18 @@ const serviceRoutes = [
 ];
 for (const [index, variant] of variants.entries()) {
   const { route, label, file } = serviceRoutes[index];
+  const articleRoute = ["/artigos/", "/en/articles/", "/es/articulos/"][index];
+  const articleLabel = ["Artigos", "Articles", "Artículos"][index];
   const home = read(homePath(variant));
   const serviceHtml = read(file);
   const nav = home.match(/<nav class="nav"[^>]*>([\s\S]*?)<\/nav>/)?.[1] ?? "";
   const freelancer = home.match(/<section class="freelance-projects"[\s\S]*?<\/section>/)?.[0] ?? "";
   assert.ok(nav.includes(`href="${route}">${label}</a>`),
     `${variant.key} services link missing from desktop/mobile source nav`);
-  assert.equal((nav.match(/<a /g) ?? []).length, 7,
-    `${variant.key} expected six priority links and one notification action`);
+  assert.ok(nav.includes(`href="${articleRoute}">${articleLabel}</a>`),
+    `${variant.key} authorial link missing from desktop/mobile source nav`);
+  assert.equal((nav.match(/<a /g) ?? []).length, 8,
+    `${variant.key} expected seven priority links and one notification action`);
   assert.match(nav, /class="nav-notifications" href="\/notificacoes\/"/,
     `${variant.key} notification action missing from desktop/mobile source nav`);
   assert.ok(nav.includes(`<span>${variant.notificationLabel}</span>`),
@@ -354,6 +359,15 @@ const serviceUrls = [
 ];
 const resumeUrls = [`${SITE_URL}/curriculo/`, `${SITE_URL}/en/resume/`, `${SITE_URL}/es/curriculo/`];
 const editorialUrls = [`${SITE_URL}/publicacoes/`, `${SITE_URL}/en/publications/`, `${SITE_URL}/es/publicaciones/`];
+const authorialUrls = [`${SITE_URL}/artigos/`, `${SITE_URL}/en/articles/`, `${SITE_URL}/es/articulos/`];
+const authorialArticlePages = ["artigos", "en/articles", "es/articulos"].flatMap((directory) => {
+  const folder = path.join(ROOT, directory);
+  return fs.readdirSync(folder, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory() && fs.existsSync(path.join(folder, entry.name, "index.html")))
+    .map((entry) => `${directory}/${entry.name}/index.html`);
+});
+const authorialArticleUrls = authorialArticlePages.map((file) =>
+  `${SITE_URL}/${file.replace(/index\.html$/, "")}`);
 const editorialPages = ["publicacoes/index.html", "en/publications/index.html", "es/publicaciones/index.html"];
 const editorialCatalog = ["newsletter", "devto", "hashnode"].flatMap((source) => {
   const catalog = source === "newsletter" ? "newsletter-articles" : source === "devto" ? "devto-articles" : "hashnode-articles";
@@ -376,7 +390,8 @@ for (const [index, page] of editorialPages.entries()) {
 }
 const privacyUrl = `${SITE_URL}/privacidade-web-push/`;
 const notificationsUrl = `${SITE_URL}/notificacoes/`;
-expectedPages.push(...serviceUrls, ...resumeUrls, ...editorialUrls, notificationsUrl, privacyUrl);
+expectedPages.push(...serviceUrls, ...resumeUrls, ...editorialUrls, ...authorialUrls,
+  ...authorialArticleUrls, notificationsUrl, privacyUrl);
 for (const [file, language, route] of [
   ["curriculo/index.html", "pt-BR", "/curriculo/"],
   ["en/resume/index.html", "en", "/en/resume/"],
@@ -403,14 +418,26 @@ for (const entry of sitemapEntries) {
   const isResume = resumeUrls.includes(entry.loc);
   const isServices = serviceUrls.includes(entry.loc);
   const isEditorial = editorialUrls.includes(entry.loc);
+  const isAuthorial = authorialUrls.includes(entry.loc);
+  const authorialArticleIndex = authorialArticleUrls.indexOf(entry.loc);
+  if (authorialArticleIndex !== -1) {
+    const markup = read(authorialArticlePages[authorialArticleIndex]);
+    assert.ok(markup.includes(`rel="canonical" href="${entry.loc}"`), `${entry.loc} canonical`);
+    const publishedAlternates = Object.fromEntries([...markup.matchAll(/<link rel="alternate" hreflang="([^"]+)" href="([^"]+)">/g)]
+      .map((match) => [match[1], match[2]]));
+    assert.deepEqual(entry.alternates, publishedAlternates, `${entry.loc} sitemap alternates`);
+    continue;
+  }
   const expectedAlternates = isResume
     ? { "pt-BR": resumeUrls[0], en: resumeUrls[1], es: resumeUrls[2] }
     : isServices
       ? { "pt-BR": serviceUrls[0], en: serviceUrls[1], es: serviceUrls[2] }
       : isEditorial
         ? { "pt-BR": editorialUrls[0], en: editorialUrls[1], es: editorialUrls[2] }
+      : isAuthorial
+        ? { "pt-BR": authorialUrls[0], en: authorialUrls[1], es: authorialUrls[2] }
       : Object.fromEntries(variants.map((variant) => [variant.hreflang, pageUrl(variant, slug)]));
-  expectedAlternates["x-default"] = isResume ? resumeUrls[0] : isServices ? serviceUrls[0] : isEditorial ? editorialUrls[0] : pageUrl(variants[0], slug);
+  expectedAlternates["x-default"] = isResume ? resumeUrls[0] : isServices ? serviceUrls[0] : isEditorial ? editorialUrls[0] : isAuthorial ? authorialUrls[0] : pageUrl(variants[0], slug);
   assert.deepEqual(entry.alternates, expectedAlternates, `${entry.loc} sitemap alternates`);
 }
 
