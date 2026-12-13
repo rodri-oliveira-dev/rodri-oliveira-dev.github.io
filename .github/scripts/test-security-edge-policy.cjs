@@ -173,6 +173,11 @@ test("six exact Cloudflare expressions and report/enforcement values derive from
   }
   assert.equal(POLICY.htmlClasses.institutionalWithAzure.reportOnlyCsp.includes("connect-src 'self'"), false,
     "local image probe is governed by img-src; keep connect-src narrow until a fetch violation is reproduced");
+  assert.equal(POLICY.htmlClasses.institutionalWithAzure.reportOnlyCsp.includes("connect-src 'none'"), true);
+  assert.equal(POLICY.htmlClasses.notificationGateway.reportOnlyCsp.includes("connect-src 'self'"), true);
+  for (const group of Object.values(POLICY.htmlClasses)) {
+    assert.ok(!group.reportOnlyCsp.includes("azurewebsites.net"), "published CSP candidate must not allow the Azure origin");
+  }
   assert.equal(POLICY.htmlClasses.institutional.reportOnlyCsp.includes("connect-src 'none'"), true);
   const corsPaths = POLICY.corsHtmlRule.paths;
   assert.equal(corsPaths.length, 47);

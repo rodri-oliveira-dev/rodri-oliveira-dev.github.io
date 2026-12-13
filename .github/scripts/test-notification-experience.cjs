@@ -60,9 +60,11 @@ const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
         if (request.method() === "DELETE") return route.fulfill({ status: scenario === "backend-unavailable" ? 503 : 202, headers, body: "{}" });
         return route.abort();
       });
-      await context.route("https://func-portpush-dev-1350159615.azurewebsites.net/**", (route) => route.fulfill({
-        status: 200, headers: { "access-control-allow-origin": "*", "content-type": "application/json" }, body: '{"enabled":false}',
-      }));
+      let legacyAzureRequests = 0;
+      await context.route("https://func-portpush-dev-1350159615.azurewebsites.net/**", (route) => {
+        legacyAzureRequests++;
+        return route.abort();
+      });
       const page = await context.newPage();
       const errors = [];
       page.on("pageerror", (error) => errors.push(error.message));
@@ -107,6 +109,7 @@ const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
       await page.locator("[data-web-push-activate]").focus();
       await page.keyboard.press("Enter");
       await page.waitForFunction(() => document.querySelector("[data-web-push]")?.dataset.state === "active");
+      assert.equal(legacyAzureRequests, 0, "current frontend must use the same-origin gateway");
       assert.match(await page.locator("[data-web-push-status]").textContent(), /Inscrição confirmada/);
       let challengeLoads = 0;
       await context.route("https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit", (route) => {
