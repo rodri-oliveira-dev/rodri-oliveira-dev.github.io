@@ -12,6 +12,8 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from datetime import datetime, timezone
+from pathlib import Path
 
 from site_domain import load_domain_config
 
@@ -86,8 +88,29 @@ def append_summary(lines: list[str]) -> None:
         summary.write("\n".join(lines) + "\n")
 
 
+def record_evidence(correlation_id: str | None, observed_status: str) -> None:
+    """Persist only the opaque correlation and bounded status for run-scoped audit."""
+    allowed = {"Accepted", "Enqueued", "Processing", "TransportStarted", "ProviderAccepted",
+               "PermanentFailure", "OutcomeUnknown", "ObservationUnavailable", "ObservationIncomplete"}
+    if observed_status not in allowed or (correlation_id is not None and
+            not re.fullmatch(r"corr_[A-Za-z0-9_-]{1,64}", correlation_id)):
+        raise ValueError("Administrative evidence has an invalid status or correlation")
+    sha = required("GITHUB_SHA")
+    run, attempt = required("GITHUB_RUN_ID"), required("GITHUB_RUN_ATTEMPT")
+    if not re.fullmatch(r"[0-9a-f]{40}", sha) or not re.fullmatch(r"[1-9][0-9]*", run) or not re.fullmatch(r"[1-9][0-9]*", attempt):
+        raise ValueError("Administrative evidence context is invalid")
+    evidence = {"schemaVersion": 1, "sha": sha, "run": run, "attempt": attempt,
+                "correlationId": correlation_id, "observedStatus": observed_status,
+                "observedAtUtc": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
+                "visualDelivery": "not-verified-by-automation"}
+    destination = Path(required("WEB_PUSH_EVIDENCE_PATH"))
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    destination.write_text(json.dumps(evidence, sort_keys=True, separators=(",", ":")) + "\n", encoding="utf-8")
+
+
 def send() -> None:
     validate()
+    required("WEB_PUSH_EVIDENCE_PATH")
     started = time.monotonic()
     bearer = token()
     base = required("WEB_PUSH_MANUAL_TEST_API_URL").rstrip("/")
@@ -101,7 +124,7 @@ def send() -> None:
         "subscriptionId": required("WEB_PUSH_TEST_SUBSCRIPTION_ID"),
     })
     correlation_id = response.get("correlationId", "")
-    if status != 202 or not correlation_id.startswith("corr_"):
+    if status != 202 or not re.fullmatch(r"corr_[A-Za-z0-9_-]{1,64}", correlation_id):
         uncertain = 500 <= status <= 599
         append_summary([
             "## Web Push - Manual Test",
@@ -114,6 +137,7 @@ def send() -> None:
         raise RuntimeError(f"Administrative request {category} (HTTP {status}).")
 
     final_status = response.get("status", "Accepted")
+    record_evidence(correlation_id, "Accepted")
     append_summary([
         "## Web Push - Manual Test",
         f"- Correlação: `{correlation_id}`",
@@ -126,6 +150,7 @@ def send() -> None:
         try:
             poll_status, snapshot = request_json("GET", f"{base}/api/web-push/test/{urllib.parse.quote(correlation_id)}", bearer)
         except (TimeoutError, urllib.error.URLError):
+            record_evidence(correlation_id, "ObservationUnavailable")
             duration = round(time.monotonic() - started, 1)
             append_summary([
                 "### Observação do processamento",
@@ -140,6 +165,7 @@ def send() -> None:
             if final_status in {"ProviderAccepted", "PermanentFailure", "OutcomeUnknown"}:
                 break
         else:
+            record_evidence(correlation_id, "ObservationUnavailable")
             append_summary([
                 "### Observação do processamento",
                 f"- Estado observado: **resultado incerto; consulta retornou HTTP {poll_status}**",
@@ -156,6 +182,10 @@ def send() -> None:
         "### Observação do processamento", f"- Estado observado: **{labels.get(final_status, 'estado desconhecido')}**",
         f"- Duração: `{duration}s`", "- Entrega visual no dispositivo: **não comprovada pela automação**",
     ])
+    if final_status not in {"ProviderAccepted", "PermanentFailure", "OutcomeUnknown"}:
+        record_evidence(correlation_id, "ObservationIncomplete")
+        raise RuntimeError("Manual test did not reach a terminal observed status.")
+    record_evidence(correlation_id, final_status)
     if final_status in {"PermanentFailure", "OutcomeUnknown"}:
         raise RuntimeError(f"Manual test ended as {final_status}.")
 
