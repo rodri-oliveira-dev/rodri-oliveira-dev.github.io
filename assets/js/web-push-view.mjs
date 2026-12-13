@@ -82,9 +82,9 @@ export class WebPushView {
       this.actions.recover(bundle);
     });
     const consentChanged = () => {
-      const consented = this.consentInput.checked && this.transferConsentInput.checked;
+      const consented = this.root.dataset.state === "inactive" && this.consentInput.checked && this.transferConsentInput.checked;
       if (consented) this.challenge?.prepare();
-      else this.challenge?.reset();
+      else this.challenge?.invalidate();
       this.updateActivateButton();
     };
     this.consentInput?.addEventListener("change", consentChanged);
@@ -136,6 +136,7 @@ export class WebPushView {
     if (!inactive) {
       this.consentInput.checked = false;
       this.transferConsentInput.checked = false;
+      this.challenge?.invalidate();
     }
     this.updateActivateButton();
     this.cancelButton.hidden = !cancelable;
