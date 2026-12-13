@@ -50,8 +50,8 @@ export class WebPushTurnstile {
   }
 
   #loadScript() {
-    if (this.window.turnstile) return Promise.resolve();
     if (this.scriptLoading) return this.scriptLoading;
+    if (typeof this.window.turnstile?.render === "function") return Promise.resolve();
     const loading = new Promise((resolve, reject) => {
       const script = this.document.createElement("script");
       // A fixed URL and a dedicated Trusted Types policy keep this sink narrow.
