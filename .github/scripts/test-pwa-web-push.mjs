@@ -1074,6 +1074,157 @@ test("failed Turnstile reset keeps retry visible and allows a fresh widget", asy
   assert.equal(rendered, 2);
 });
 
+const createConsentChallenge = ({ removalFails = false } = {}) => {
+  const fixture = createViewFixture();
+  const elements = fixture.elements;
+  const element = name => elements.get(`[data-web-push-${name}]`);
+  let cleared = 0;
+  elements.set("[data-web-push-turnstile]", { replaceChildren: () => { cleared++; } });
+  elements.set("[data-web-push-turnstile-feedback]", { textContent: "" });
+  elements.set("[data-web-push-turnstile-retry]", { hidden: true, addEventListener() {} });
+  const scripts = [], callbacks = [], removed = [];
+  const windowLike = {};
+  const documentLike = { createElement: () => ({}), head: { append: script => scripts.push(script) } };
+  const challenge = new WebPushTurnstile(fixture.root, { windowLike, documentLike });
+  challenge.configure("test-site-key");
+  const view = new WebPushView(fixture.root, { documentLike: fixture.documentLike, urlLike: fixture.urlLike, config: CONFIG });
+  view.challenge = challenge;
+  challenge.onChange = () => view.updateActivateButton();
+  view.bind({});
+  view.render({ name: STATES.INACTIVE });
+  const consent = (first, second) => {
+    element("consent-input").checked = first;
+    element("transfer-consent-input").checked = second;
+    element("consent-input").dispatch("change");
+  };
+  const loaded = () => {
+    windowLike.turnstile = {
+      render: (_container, options) => { callbacks.push(options); return `widget-${callbacks.length}`; },
+      remove: id => { removed.push(id); if (removalFails) throw new Error("remove failed"); },
+      reset() {},
+    };
+    scripts.at(-1).onload();
+  };
+  return { challenge, view, element, consent, loaded, scripts, callbacks, removed, cleared: () => cleared };
+};
+
+test("prepare never loads a script without both consents", async () => {
+  const x = createConsentChallenge();
+  for (const [first, second] of [[false, false], [true, false], [false, true]]) {
+    x.consent(first, second);
+    await x.challenge.prepare();
+    assert.equal(x.scripts.length, 0);
+    assert.equal(x.challenge.ready, false);
+  }
+});
+
+test("withdrawal of either consent during script load prevents rendering", async () => {
+  for (const [first, second] of [[false, true], [true, false]]) {
+    const x = createConsentChallenge();
+    x.consent(true, true);
+    const pending = x.challenge.loading;
+    await Promise.resolve();
+    assert.equal(x.scripts.length, 1);
+    x.consent(first, second);
+    const feedback = x.element("turnstile-feedback").textContent;
+    x.loaded();
+    await pending;
+    assert.equal(x.callbacks.length, 0);
+    assert.equal(x.challenge.takeToken(), null);
+    assert.equal(x.element("turnstile-feedback").textContent, feedback);
+    assert.equal(x.element("activate").disabled, true);
+  }
+});
+
+test("rapid withdrawal and reconsent share script but render only the current generation", async () => {
+  const x = createConsentChallenge();
+  x.consent(true, true);
+  const stale = x.challenge.loading;
+  await Promise.resolve();
+  x.consent(false, true);
+  x.consent(true, true);
+  const current = x.challenge.loading;
+  assert.notEqual(stale, current);
+  await Promise.resolve();
+  assert.equal(x.scripts.length, 1);
+  x.loaded();
+  await Promise.all([stale, current]);
+  assert.equal(x.callbacks.length, 1);
+  x.callbacks[0].callback("fresh-token");
+  assert.equal(x.challenge.takeToken(), "fresh-token");
+  assert.equal(x.challenge.takeToken(), null);
+});
+
+test("withdrawal and failed removal invalidate all old callbacks and preserve the new verification", async () => {
+  for (const removalFails of [false, true]) {
+    const x = createConsentChallenge({ removalFails });
+    x.consent(true, true);
+    await Promise.resolve();
+    x.loaded();
+    await x.challenge.loading;
+    const old = x.callbacks[0];
+    old.callback("old-token");
+    assert.equal(x.element("activate").disabled, false);
+    x.consent(true, false);
+    assert.deepEqual(x.removed, ["widget-1"]);
+    assert.equal(x.cleared(), removalFails ? 1 : 0);
+    assert.equal(x.challenge.ready, false);
+    assert.equal(x.element("activate").disabled, true);
+    const feedback = x.element("turnstile-feedback").textContent;
+    old.callback("late-token");
+    for (const name of ["expired-callback", "timeout-callback", "error-callback"]) old[name]();
+    assert.equal(x.challenge.takeToken(), null);
+    assert.equal(x.element("turnstile-feedback").textContent, feedback);
+    x.consent(true, true);
+    await x.challenge.loading;
+    assert.equal(x.scripts.length, 1);
+    assert.equal(x.callbacks.length, 2);
+    x.callbacks[1].callback("new-token");
+    const freshFeedback = x.element("turnstile-feedback").textContent;
+    old.callback("late-token");
+    for (const name of ["expired-callback", "timeout-callback", "error-callback"]) old[name]();
+    assert.equal(x.element("turnstile-feedback").textContent, freshFeedback);
+    assert.equal(x.challenge.takeToken(), "new-token");
+  }
+});
+
+test("leaving inactive programmatically invalidates the challenge and activation controls", async () => {
+  const x = createConsentChallenge();
+  x.consent(true, true);
+  await Promise.resolve();
+  x.loaded();
+  await x.challenge.loading;
+  x.callbacks[0].callback("token");
+  x.view.render({ name: STATES.ACTIVATING });
+  assert.equal(x.element("consent-input").checked, false);
+  assert.equal(x.element("transfer-consent-input").checked, false);
+  assert.deepEqual(x.removed, ["widget-1"]);
+  x.callbacks[0].callback("late");
+  assert.equal(x.challenge.ready, false);
+  assert.equal(x.element("activate").disabled, true);
+});
+
+test("stale script failure does not overwrite current generation and retry can load again", async () => {
+  const x = createConsentChallenge();
+  x.consent(true, true);
+  const stale = x.challenge.loading;
+  await Promise.resolve();
+  x.consent(false, true);
+  x.consent(true, true);
+  const current = x.challenge.loading;
+  await Promise.resolve();
+  x.scripts[0].onerror();
+  await Promise.all([stale, current]);
+  assert.equal(x.element("turnstile-retry").hidden, false);
+  assert.equal(x.challenge.loading, null);
+  const retry = x.challenge.prepare();
+  await Promise.resolve();
+  assert.equal(x.scripts.length, 2);
+  x.loaded();
+  await retry;
+  assert.equal(x.callbacks.length, 1);
+});
+
 test("same-origin gateway and service worker bypass are explicit", () => {
   assert.match(read("assets/js/web-push-config.mjs"), /apiBaseUrl: "\/api\/"/);
   assert.match(read("sw.js"), /pathname\.startsWith\("\/api\/"\)\) return/);
