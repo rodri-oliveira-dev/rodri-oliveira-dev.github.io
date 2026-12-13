@@ -90,6 +90,9 @@ class ManualWebPushWorkflowTests(unittest.TestCase):
             text = summary.read_text(encoding="utf-8")
             self.assertIn("resultado incerto", text)
             self.assertNotIn("Aceitação: rejeitada", text)
+            evidence = json.loads(Path(self.evidence_path).read_text(encoding="utf-8"))
+            self.assertEqual(evidence["observedStatus"], "RequestUncertain")
+            self.assertIsNone(evidence["correlationId"])
 
     def test_accepted_correlation_is_written_before_polling_failure(self):
         with tempfile.TemporaryDirectory() as temporary:

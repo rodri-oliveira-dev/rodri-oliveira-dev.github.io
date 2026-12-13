@@ -91,7 +91,8 @@ def append_summary(lines: list[str]) -> None:
 def record_evidence(correlation_id: str | None, observed_status: str) -> None:
     """Persist only the opaque correlation and bounded status for run-scoped audit."""
     allowed = {"Accepted", "Enqueued", "Processing", "TransportStarted", "ProviderAccepted",
-               "PermanentFailure", "OutcomeUnknown", "ObservationUnavailable", "ObservationIncomplete"}
+               "PermanentFailure", "OutcomeUnknown", "ObservationUnavailable", "ObservationIncomplete",
+               "WindowUnavailable", "RequestRejected", "RequestUncertain"}
     if observed_status not in allowed or (correlation_id is not None and
             not re.fullmatch(r"corr_[A-Za-z0-9_-]{1,64}", correlation_id)):
         raise ValueError("Administrative evidence has an invalid status or correlation")
@@ -116,8 +117,10 @@ def send() -> None:
     base = required("WEB_PUSH_MANUAL_TEST_API_URL").rstrip("/")
     window_status, window = request_json("GET", f"{base}/api/web-push/test/window/status", bearer)
     if window_status == 200 and window.get("enabled") is False:
+        record_evidence(None, "WindowUnavailable")
         raise RuntimeError("Administrative diagnostic window is closed. Request an approved open operation before sending.")
     if window_status != 200 or window.get("enabled") is not True:
+        record_evidence(None, "WindowUnavailable")
         raise RuntimeError(f"Unable to verify administrative diagnostic window (HTTP {window_status}); check API authorization and deployment.")
     status, response = request_json("POST", f"{base}/api/web-push/test", bearer, {
         "title": required("TITLE"), "body": required("BODY"), "url": required("TARGET_URL"),
@@ -126,6 +129,7 @@ def send() -> None:
     correlation_id = response.get("correlationId", "")
     if status != 202 or not re.fullmatch(r"corr_[A-Za-z0-9_-]{1,64}", correlation_id):
         uncertain = 500 <= status <= 599
+        record_evidence(None, "RequestUncertain" if uncertain else "RequestRejected")
         append_summary([
             "## Web Push - Manual Test",
             "- Autenticação OIDC: concluída; autorização da API: solicitação rejeitada",
