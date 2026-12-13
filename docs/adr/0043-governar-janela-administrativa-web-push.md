@@ -2,7 +2,7 @@
 
 ## Status
 
-Proposed
+Accepted
 
 ## Context
 
@@ -24,4 +24,6 @@ Terraform mantém a janela fechada por padrão. Uma operação administrativa se
 
 ## Consequences
 
-Há uma identidade e role novas, sem serviço Azure adicional. O root `notification-iam` e os App Settings exigem operações futuras separadas e aprovadas; esta ADR não as autoriza. A migração das Function Keys e secrets do Worker depende de gates humanos e pode exigir roll-forward. A expiração não substitui a verificação de fechamento. A homologação física continua pendente.
+Há uma identidade e role novas, sem serviço Azure adicional. O root `notification-iam` e os App Settings continuam sujeitos a operações separadas e aprovadas; esta ADR não autoriza novas alterações produtivas. A migração das Function Keys e secrets do Worker depende de gates técnicos e humanos e pode exigir roll-forward. A expiração não substitui a verificação de fechamento.
+
+O mantenedor aprovou explicitamente esta ADR em 13/12/2026, após aceitar formalmente a homologação operacional. A [homologação da #399](https://github.com/rodri-oliveira-dev/rodri-oliveira-dev.github.io/issues/399#issuecomment-7674044861) registrou abertura autorizada, envio administrativo individual, recebimento visual confirmado pelo proprietário no iPhone, fechamento e reconciliação final da janela. O proprietário dispensou testes visuais adicionais em Windows e Android; eles não foram executados. O aceite desta decisão não substitui autorizações específicas para outro Full, Terraform Apply, mudanças produtivas Cloudflare ou novos envios.

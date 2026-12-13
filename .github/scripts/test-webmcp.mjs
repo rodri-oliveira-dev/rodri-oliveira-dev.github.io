@@ -330,7 +330,7 @@ test("page loading and CSP remain narrowly scoped and safe", () => {
     const html = read(PAGE[language]);
     assert.ok(html.includes('<script type="module" src="/assets/js/webmcp.js"></script>'));
     if (language === "pt-BR") {
-      assert.ok(html.includes("connect-src https://func-portpush-dev-1350159615.azurewebsites.net"));
+      assert.ok(html.includes("connect-src 'none'"));
     } else {
       assert.ok(html.includes("connect-src 'none'"));
     }
