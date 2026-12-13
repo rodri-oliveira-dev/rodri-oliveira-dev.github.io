@@ -27,14 +27,14 @@
       "order": 2,
       "operation": "Set static",
       "paths": ["/"],
-      "reportOnlyCsp": "default-src 'self'; base-uri 'none'; object-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'none'; connect-src https://func-portpush-dev-1350159615.azurewebsites.net; frame-src 'none'; frame-ancestors 'none'; media-src 'none'; worker-src 'self'; form-action 'none'; trusted-types pwa-worker; require-trusted-types-for 'script'; upgrade-insecure-requests",
+      "reportOnlyCsp": "default-src 'self'; base-uri 'none'; object-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'none'; connect-src 'none'; frame-src 'none'; frame-ancestors 'none'; media-src 'none'; worker-src 'self'; form-action 'none'; trusted-types pwa-worker; require-trusted-types-for 'script'; upgrade-insecure-requests",
       "dashboardName": "csp-institutional-azure"
     },
     "notificationGateway": {
       "order": 3,
       "operation": "Set static",
       "paths": ["/notificacoes/"],
-      "reportOnlyCsp": "default-src 'self'; base-uri 'none'; object-src 'none'; script-src 'self' https://challenges.cloudflare.com; style-src 'self'; img-src 'self'; font-src 'none'; connect-src 'self' https://func-portpush-dev-1350159615.azurewebsites.net; frame-src https://challenges.cloudflare.com; frame-ancestors 'none'; media-src 'none'; worker-src 'self'; form-action 'none'; trusted-types pwa-worker web-push-turnstile; require-trusted-types-for 'script'; upgrade-insecure-requests",
+      "reportOnlyCsp": "default-src 'self'; base-uri 'none'; object-src 'none'; script-src 'self' https://challenges.cloudflare.com; style-src 'self'; img-src 'self'; font-src 'none'; connect-src 'self'; frame-src https://challenges.cloudflare.com; frame-ancestors 'none'; media-src 'none'; worker-src 'self'; form-action 'none'; trusted-types pwa-worker web-push-turnstile; require-trusted-types-for 'script'; upgrade-insecure-requests",
       "dashboardName": "csp-notification-gateway"
     },
     "institutional": {
