@@ -128,7 +128,7 @@ def send() -> None:
     })
     correlation_id = response.get("correlationId", "")
     if status != 202 or not re.fullmatch(r"corr_[A-Za-z0-9_-]{1,64}", correlation_id):
-        uncertain = 500 <= status <= 599
+        uncertain = status == 202 or 500 <= status <= 599
         record_evidence(None, "RequestUncertain" if uncertain else "RequestRejected")
         append_summary([
             "## Web Push - Manual Test",

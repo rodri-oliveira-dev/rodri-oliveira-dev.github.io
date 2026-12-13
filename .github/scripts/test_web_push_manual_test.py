@@ -94,6 +94,17 @@ class ManualWebPushWorkflowTests(unittest.TestCase):
             self.assertEqual(evidence["observedStatus"], "RequestUncertain")
             self.assertIsNone(evidence["correlationId"])
 
+    def test_accepted_response_without_correlation_remains_uncertain(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            summary = Path(temporary) / "summary.md"
+            values = self.environment() | {"GITHUB_STEP_SUMMARY": str(summary)}
+            with patch.dict(os.environ, values, clear=True), \
+                    patch.object(MODULE, "token", return_value="token"), \
+                    patch.object(MODULE, "request_json", side_effect=[(200, {"enabled": True}), (202, {})]):
+                with self.assertRaisesRegex(RuntimeError, "uncertain"):
+                    MODULE.send()
+            self.assertEqual(json.loads(Path(self.evidence_path).read_text())["observedStatus"], "RequestUncertain")
+
     def test_accepted_correlation_is_written_before_polling_failure(self):
         with tempfile.TemporaryDirectory() as temporary:
             summary = Path(temporary) / "summary.md"
