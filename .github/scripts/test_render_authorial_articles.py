@@ -229,6 +229,23 @@ print("ok")
         self.assertTrue(shared.exists())
         self.assertIn("/artigos/other/", renderer.output_path(self.root, "/artigos/").read_text(encoding="utf-8"))
 
+    def test_withdrawal_of_article_with_exclusive_cover(self):
+        cover = self.root / "assets/images/cover.webp"
+        cover.parent.mkdir(parents=True)
+        cover.write_bytes(b"cover fixture")
+        extra = 'cover_image: "/assets/images/cover.webp"\ncover_alt: "Capa"\n'
+        article = self.write("covered-pt", "pt-BR", "covered", "covered", extra=extra)
+        renderer.render(self.root)
+        article.write_text(source("covered-pt", "pt-BR", "covered", "covered", status="draft", extra=extra), encoding="utf-8")
+        with self.assertRaisesRegex(ContentError, "Draft asset must remain outside public"):
+            renderer.render(self.root)
+        private_cover = self.root / "content/articles/pt-BR/cover.webp"
+        cover.rename(private_cover)
+        article.write_text(source("covered-pt", "pt-BR", "covered", "covered", status="draft"), encoding="utf-8")
+        renderer.render(self.root)
+        self.assertTrue(private_cover.exists())
+        self.assertFalse(renderer.output_path(self.root, "/artigos/covered/").exists())
+
     def test_removed_html_image_does_not_make_draft_media_shared(self):
         hidden = self.root / "assets/images/hidden.webp"
         hidden.parent.mkdir(parents=True)
