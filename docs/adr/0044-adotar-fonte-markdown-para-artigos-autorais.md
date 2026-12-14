@@ -26,3 +26,7 @@ Alternativas: CMS ou banco acrescentariam operação e infraestrutura desnecess�
 - `translation_id` permite variantes parciais, sem exigir três traduções de todo artigo. O seletor de idioma e `hreflang` devem anunciar somente variantes publicadas.
 - O contrato usa um subconjunto intencional de YAML para evitar dependência nova. Sintaxe adicional requer extensão testada do validador e decisão de compatibilidade.
 - Esta ADR permanece `Proposed` até aprovação humana explícita. A branch e seus commits não constituem merge, deploy ou aceite arquitetural.
+
+## Destaques autorais nas homepages em inglês e espanhol
+
+O build autoral gera os destaques e o JSON-LD de `/en/` e `/es/` a partir da mesma seleção de até quatro artigos publicados no idioma da página, em ordem decrescente de publicação. Essas homepages anunciam os feeds autorais dos seus idiomas. O fluxo externo continua mantendo os catálogos cumulativos e as páginas de publicações. A homepage em português continua com os destaques e a descoberta RSS da newsletter. A seleção vazia produz uma mensagem localizada e mantém o acesso à listagem autoral.

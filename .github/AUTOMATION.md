@@ -145,7 +145,7 @@ O [`seo-validation.yml`](workflows/seo-validation.yml) valida os artefatos SEO g
 
 Ele verifica que:
 
-- `index.html` e `en/index.html` possuem RSS autodiscovery, sem atribuir uma tradução inexistente à homepage espanhola;
+- as três homepages possuem descoberta RSS no próprio idioma. A portuguesa anuncia Café com código, a inglesa e a espanhola anunciam seus feeds autorais.
 - as três homepages e todos os estudos possuem canonical própria e alternates recíprocos `pt-BR`, `en`, `es` e `x-default`;
 - o JSON-LD estruturado permanece válido e consistente;
 - os estudos de caso reutilizam os `@id` canônicos de `Person` e `WebSite`, identificam a página principal e mantêm uma identidade estável para o repositório descrito como `SoftwareSourceCode`;
@@ -272,7 +272,7 @@ Cada execução usa uma branch derivada do `run-id`, evitando que uma nova impor
 
 O workflow não faz push direto para a `main`. Como ele já atualiza catálogo, homepage, RSS, JSON-LD e sitemap no mesmo ciclo da importação, o agendamento diário do `Sync newsletter articles` foi desativado por redundância.
 
-As automações preservam os idiomas de publicação: newsletter/LinkedIn renderiza PT-BR em `index.html`, DEV Community renderiza EN em `en/index.html` e Hashnode renderiza ES-419 em `es/index.html`. Cada fluxo valida que os catálogos e feeds dos outros idiomas não foram alterados; somente metadados SEO compartilhados e determinísticos podem ser atualizados. Não há tradução automática nem equivalência entre artigos externos. Como as três homepages integram o app shell, os três fluxos recalculam `sw.js` depois do SEO e incluem sua revisão gerada no PR. O rebase editorial restaura o worker da `main` antes desse cálculo. O Site Only admite essa revisão apenas quando o código do worker permanece idêntico ao da última release completa e os hashes validam; mudança de lógica continua bloqueada.
+A newsletter/LinkedIn renderiza os destaques de `index.html`. O build autoral renderiza os destaques, o JSON-LD e a descoberta RSS de `en/index.html` e `es/index.html` a partir do Markdown publicado. O lote DEV Community/Hashnode atualiza os catálogos e o acervo externo e rejeita mudanças nas homepages. As três homepages integram o app shell, por isso os fluxos recalculam `sw.js` depois do SEO. O rebase editorial restaura o worker da `main` antes desse cálculo. A elegibilidade Site Only exige revisão gerada e verificada e código do worker idêntico ao da última release completa.
 
 ### Sync RSS articles
 

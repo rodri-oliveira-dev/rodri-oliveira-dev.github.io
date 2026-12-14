@@ -25,8 +25,7 @@ PAGES = {
     "en": ("en/index.html", "en/publications/index.html"),
     "es-419": ("es/index.html", "es/publicaciones/index.html"),
 }
-HOME_MARKERS = dict(zip((pages[0] for pages in PAGES.values()),
-                        ("NEWSLETTER_ARTICLES", "COMMUNITY_ARTICLES", "HASHNODE_ARTICLES")))
+HOME_MARKERS = {"index.html": "NEWSLETTER_ARTICLES", "en/index.html": None, "es/index.html": None}
 EDITORIAL = set(CATALOGS) | {p for pages in PAGES.values() for p in pages} | {
     "newsletter/feed.xml", "sitemap.xml", "sw.js"}
 GATES = {
@@ -99,6 +98,8 @@ def block(text, marker):
 
 
 def strip_home(text, marker):
+    if marker is None:
+        return text  # External imports must preserve authorial homepages byte for byte.
     for name in (marker, "SEO_STRUCTURED_DATA"):
         content = block(text, name)
         text = text.replace(f"<!-- {name}:START -->{content}<!-- {name}:END -->",
@@ -159,11 +160,9 @@ def validate_generated(root=Path.cwd()):
     for locale, (_, library) in PAGES.items():
         if (root / library).read_text(encoding="utf-8") != renderer.page_html(locale, publications):
             raise ValueError("Editorial library drift")
-    for source, _, locale, _, home, marker in renderer.SOURCES:
+    for home, marker in HOME_MARKERS.items():
         content = (root / home).read_text(encoding="utf-8")
-        selected = [item for item in publications if item["source"] == source and item["language"] == locale][:4]
-        expected = "\n" + "\n".join(renderer.render_card(item, locale, "h3") for item in selected) + "\n"
-        if block(content, marker) != expected:
+        if marker and block(content, marker) != "\n" + renderer.newsletter_highlights(publications) + "\n":
             raise ValueError("Editorial homepage drift")
         seo = block(content, "SEO_STRUCTURED_DATA")
         match = re.fullmatch(r'\s*<script type="application/ld\+json">([\s\S]+)</script>\s*', seo)

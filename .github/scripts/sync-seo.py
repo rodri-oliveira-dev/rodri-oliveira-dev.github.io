@@ -9,12 +9,11 @@ from html import unescape
 import subprocess
 from datetime import date, datetime, timezone
 from pathlib import Path
-from urllib.parse import urlsplit
 import xml.etree.ElementTree as ET
 from xml.sax.saxutils import escape
 
 from editorial_catalog import article_language
-from editorial_content import ROUTES as AUTHORIAL_ROUTES, load_articles as load_authorial_articles
+from editorial_content import ROUTES as AUTHORIAL_ROUTES, homepage_highlights, load_articles as load_authorial_articles
 from site_domain import load_domain_config
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -28,8 +27,6 @@ def write_utf8_lf_if_changed(path: Path, content: str) -> None:
 
 
 DATA_PATH = ROOT / "assets/data/newsletter-articles.json"
-DEVTO_DATA_PATH = ROOT / "assets/data/devto-articles.json"
-HASHNODE_DATA_PATH = ROOT / "assets/data/hashnode-articles.json"
 PT_INDEX = ROOT / "index.html"
 EN_INDEX = ROOT / "en/index.html"
 ES_INDEX = ROOT / "es/index.html"
@@ -75,11 +72,8 @@ RESUME_URL = RESUME_URLS["pt-BR"]
 EN_URL = f"{SITE_URL}en/"
 ES_URL = f"{SITE_URL}es/"
 PT_FEED_URL = f"{SITE_URL}newsletter/feed.xml"
-EN_FEED_URL = "https://dev.to/feed/rodri-oliveira-dev"
-ES_FEED_URL = "https://rodri-oliveira-dev.hashnode.dev/rss.xml"
 DEV_PROFILE_URL = "https://dev.to/rodri-oliveira-dev"
 HASHNODE_PROFILE_URL = "https://hashnode.com/@rodri-oliveira-dev"
-HASHNODE_PUBLICATION_URL = "https://rodri-oliveira-dev.hashnode.dev/"
 NEWSLETTER_URL = (
     "https://www.linkedin.com/newsletters/"
     "caf%C3%A9-com-c%C3%B3digo-6880618748047314945/"
@@ -136,38 +130,13 @@ JSON_LD_PATTERN = re.compile(
 )
 
 
-def rss_discovery(language: str, devto_enabled: bool) -> str:
+def rss_discovery(language: str) -> str:
     if language == "pt-BR":
-        return (
-            '  <link rel="alternate" type="application/rss+xml" '
-            'title="Café com código — RSS" '
-            f'href="{PT_FEED_URL}">'
-        )
-
-    if language == "en":
-        if devto_enabled:
-            return (
-                '  <link rel="alternate" type="application/rss+xml" '
-                'title="Rodrigo de Oliveira on DEV Community — RSS" '
-                f'href="{EN_FEED_URL}">'
-            )
-
-        # Migration compatibility: until the DEV catalog is initialized by the
-        # dedicated sync workflow, keep the already-published English page stable.
-        return (
-            '  <link rel="alternate" type="application/rss+xml" '
-            'title="Café com código — RSS" '
-            f'href="{PT_FEED_URL}">'
-        )
-
-    if language == "es-419":
-        return (
-            '  <link rel="alternate" type="application/rss+xml" '
-            'title="Arquitectura en Código — RSS" '
-            f'href="{ES_FEED_URL}">'
-        )
-
-    raise SystemExit(f"Idioma sem RSS configurado: {language}.")
+        title, url = "Café com código — RSS", PT_FEED_URL
+    else:
+        title = {"en": "Articles RSS", "es-419": "Artículos RSS"}[language]
+        url = f"{AUTHORIAL_ROUTES[language]}feed.xml"
+    return f'  <link rel="alternate" type="application/rss+xml" title="{title}" href="{url}">'
 
 
 def existing_home_variants() -> dict[str, dict]:
@@ -213,39 +182,6 @@ def load_articles() -> list[dict]:
     return valid
 
 
-def load_hashnode_articles() -> list[dict]:
-    if not HASHNODE_DATA_PATH.exists():
-        return []
-    raw = json.loads(HASHNODE_DATA_PATH.read_text(encoding="utf-8"))
-    if not isinstance(raw, list):
-        raise SystemExit("hashnode-articles.json deve conter uma lista.")
-    valid: list[dict] = []
-    for article in raw:
-        if not isinstance(article, dict):
-            continue
-        title = str(article.get("title") or "").strip()
-        published_at = str(article.get("publishedAt") or "").strip()
-        url = str(article.get("url") or "").strip()
-        url_parts = urlsplit(url)
-        try:
-            parsed = datetime.fromisoformat(published_at.replace("Z", "+00:00"))
-        except ValueError:
-            continue
-        if (
-            title
-            and url_parts.scheme == "https"
-            and url_parts.hostname == "rodri-oliveira-dev.hashnode.dev"
-            and parsed.tzinfo is not None
-            and article_language(article.get("language")) == "es-419"
-        ):
-            valid.append(article)
-    valid.sort(
-        key=lambda article: (str(article["publishedAt"]), str(article["url"])),
-        reverse=True,
-    )
-    return valid
-
-
 def article_nodes(articles: list[dict]) -> tuple[list[dict], list[dict]]:
     nodes: list[dict] = []
     refs: list[dict] = []
@@ -276,35 +212,28 @@ def article_nodes(articles: list[dict]) -> tuple[list[dict], list[dict]]:
     return nodes, refs
 
 
-def hashnode_article_nodes(articles: list[dict]) -> tuple[list[dict], list[dict]]:
-    nodes: list[dict] = []
-    refs: list[dict] = []
-    for article in articles[:4]:
-        url = str(article["url"]).strip()
+def authorial_article_nodes(articles: list[dict], language: str) -> tuple[list[dict], list[dict]]:
+    nodes = []
+    refs = []
+    for article in homepage_highlights(articles, language):
+        url = SITE_URL.rstrip("/") + article["url"]
         node_id = f"{url}#article"
-        node: dict = {
+        nodes.append({
             "@type": "Article",
             "@id": node_id,
             "url": url,
-            "headline": str(article["title"]).strip(),
-            "datePublished": str(article["publishedAt"]).strip(),
-            "inLanguage": "es-419",
+            "headline": article["title"],
+            "description": article["description"],
+            "datePublished": article["published_at"],
+            "inLanguage": language,
             "author": {"@id": PERSON_ID},
-            "isPartOf": {
-                "@type": "Periodical",
-                "name": "Arquitectura en Código",
-                "url": HASHNODE_PUBLICATION_URL,
-            },
-        }
-        description = str(article.get("description") or "").strip()
-        if description:
-            node["description"] = description
-        nodes.append(node)
+            "isPartOf": {"@id": WEBSITE_ID},
+        })
         refs.append({"@id": node_id})
     return nodes, refs
 
 
-def person_node(language: str, devto_enabled: bool) -> dict:
+def person_node(language: str) -> dict:
     is_pt = language == "pt-BR"
     is_es = language == "es-419"
     same_as = [
@@ -312,7 +241,7 @@ def person_node(language: str, devto_enabled: bool) -> dict:
         "https://www.linkedin.com/in/rodri-oliveira-dev",
         HASHNODE_PROFILE_URL,
     ]
-    if not is_pt and devto_enabled:
+    if not is_pt:
         same_as.append(DEV_PROFILE_URL)
     same_as.extend(
         [
@@ -408,9 +337,7 @@ def person_node(language: str, devto_enabled: bool) -> dict:
 def structured_data(
     language: str,
     articles: list[dict],
-    devto_enabled: bool,
     available_languages: tuple[str, ...] | None = None,
-    hashnode_articles: list[dict] | None = None,
 ) -> dict:
     is_pt = language == "pt-BR"
     is_es = language == "es-419"
@@ -419,10 +346,8 @@ def structured_data(
     profile_id = variant["profile_id"]
     if is_pt:
         article_graph, article_refs = article_nodes(articles)
-    elif is_es:
-        article_graph, article_refs = hashnode_article_nodes(hashnode_articles or [])
     else:
-        article_graph, article_refs = ([], [])
+        article_graph, article_refs = authorial_article_nodes(articles, language)
     available_languages = available_languages or tuple(existing_home_variants())
 
     website = {
@@ -460,7 +385,7 @@ def structured_data(
         "@graph": [
             website,
             profile,
-            person_node(language, devto_enabled),
+            person_node(language),
             *article_graph,
         ],
     }
@@ -469,17 +394,13 @@ def structured_data(
 def structured_block(
     language: str,
     articles: list[dict],
-    devto_enabled: bool,
     available_languages: tuple[str, ...] | None = None,
-    hashnode_articles: list[dict] | None = None,
 ) -> str:
     payload = json.dumps(
         structured_data(
             language,
             articles,
-            devto_enabled,
             available_languages,
-            hashnode_articles,
         ),
         ensure_ascii=False,
         separators=(",", ":"),
@@ -498,16 +419,12 @@ def replace_structured_data(
     html: str,
     language: str,
     articles: list[dict],
-    devto_enabled: bool,
     available_languages: tuple[str, ...] | None = None,
-    hashnode_articles: list[dict] | None = None,
 ) -> str:
     block = structured_block(
         language,
         articles,
-        devto_enabled,
         available_languages,
-        hashnode_articles,
     )
 
     if SEO_START in html and SEO_END in html:
@@ -525,12 +442,8 @@ def replace_structured_data(
     return updated
 
 
-def ensure_rss_discovery(
-    html: str,
-    language: str,
-    devto_enabled: bool,
-) -> str:
-    expected = rss_discovery(language, devto_enabled)
+def ensure_rss_discovery(html: str, language: str) -> str:
+    expected = rss_discovery(language)
     updated, count = RSS_DISCOVERY_PATTERN.subn(expected, html, count=1)
     if count == 1:
         return updated
@@ -561,13 +474,10 @@ def synchronize_html(
     path: Path,
     language: str,
     articles: list[dict],
-    devto_enabled: bool,
     available_languages: tuple[str, ...],
-    hashnode_articles: list[dict],
 ) -> None:
     html = path.read_text(encoding="utf-8")
-    if language in ("pt-BR", "en", "es-419"):
-        html = ensure_rss_discovery(html, language, devto_enabled)
+    html = ensure_rss_discovery(html, language)
     if "es-419" in available_languages:
         html = synchronize_hreflang(
             html,
@@ -580,9 +490,7 @@ def synchronize_html(
         html,
         language,
         articles,
-        devto_enabled,
         available_languages,
-        hashnode_articles,
     )
     write_utf8_lf_if_changed(path, html)
 
@@ -1166,10 +1074,7 @@ def validate_json_ld(path: Path) -> None:
 
 def main() -> None:
     articles = load_articles()
-    hashnode_articles = load_hashnode_articles()
-    devto_enabled = DEVTO_DATA_PATH.exists()
-    pt_dirty = file_was_dirty(PT_INDEX)
-    en_dirty = file_was_dirty(EN_INDEX)
+    authorial_articles = load_authorial_articles()
     home_variants = existing_home_variants()
     available_languages = tuple(home_variants)
     case_studies = discover_case_studies()
@@ -1178,10 +1083,8 @@ def main() -> None:
         synchronize_html(
             variant["index"],
             language,
-            articles,
-            devto_enabled if language != "pt-BR" else False,
+            articles if language == "pt-BR" else authorial_articles,
             available_languages,
-            hashnode_articles,
         )
     for language, path in existing_service_variants().items():
         synchronize_service_page(language, path)
@@ -1191,8 +1094,8 @@ def main() -> None:
             synchronize_case_study_structured_data(path)
     write_sitemap(
         articles,
-        pt_dirty,
-        en_dirty,
+        file_was_dirty(PT_INDEX),
+        file_was_dirty(EN_INDEX),
         case_studies,
         home_variants,
     )
@@ -1209,11 +1112,7 @@ def main() -> None:
 
     print("SEO artifacts synchronized:")
     print("- index.html: WebSite/ProfilePage/Person + latest Article entities + PT-BR RSS discovery")
-    if devto_enabled:
-        print("- en/index.html: WebSite/ProfilePage/Person + DEV Community RSS discovery")
-    else:
-        print("- en/index.html: migration-compatible newsletter RSS discovery (DEV catalog not initialized)")
-    print("- es/index.html: WebSite/ProfilePage/Person + Hashnode Article entities + RSS discovery")
+    print("- en/index.html and es/index.html: authorial highlights in JSON-LD and local RSS discovery")
     print("- case studies: canonical Article/Person/WebSite/SoftwareSourceCode entity relationships")
     print("- service pages: reciprocal hreflang + WebPage/Service/BreadcrumbList")
     print("- resume pages: reciprocal hreflang + localized ProfilePage/Person/BreadcrumbList")

@@ -13,7 +13,6 @@ from datetime import datetime
 from pathlib import Path
 
 from editorial_catalog import merge_articles
-from editorial_html import count_articles
 
 SOURCES = {
     "devto": "assets/data/devto-articles.json",
@@ -166,22 +165,6 @@ def collect(path):
     report(results, changed)
 
 
-def validate_homepage(module, source, rows):
-    language = "en" if source == "devto" else "es-419"
-    page = (module.EN_INDEX if source == "devto" else module.ES_INDEX).read_text(encoding="utf-8")
-    if page.count(module.START) != 1 or page.count(module.END) != 1:
-        raise RuntimeError("Missing or duplicate article markers")
-    start, end = page.index(module.START), page.index(module.END)
-    block = page[start:end]
-    expected = min(4, sum(item.get("language") == language for item in rows))
-    if end <= start or count_articles(block) != expected or block.count('target="_blank"') != expected:
-        raise RuntimeError("Rendered article count or external link mismatch")
-    if module.FEED_URL not in page:
-        raise RuntimeError("RSS autodiscovery missing")
-    if source == "devto" and "Read my articles on Medium" in page:
-        raise RuntimeError("Legacy Medium call-to-action detected")
-
-
 def apply(path):
     batch = json.loads(path.read_text(encoding="utf-8"))
     if not isinstance(batch, dict) or set(batch) != {"version", "base", "sources"} or batch["version"] != 1:
@@ -212,28 +195,14 @@ def apply(path):
         for source, rows in changed.items():
             adapters[source].write_catalog(rows)
         sibling("editorial-rebase.py").main("rss", tuple(changed))
-        for source, rows in changed.items():
-            validate_homepage(adapters[source], source, rows)
         allowed = {
             *(SOURCES[source] for source in changed),
-            "index.html", "en/index.html", "es/index.html", "publicacoes/index.html",
+            "publicacoes/index.html",
             "en/publications/index.html", "es/publicaciones/index.html", "sitemap.xml", "sw.js",
         }
         actual = set(git("diff", "--name-only", "--no-renames").splitlines())
         if not actual.issubset(allowed):
             raise RuntimeError("RSS batch changed paths outside its editorial scope")
-        # Other homepages may change only in deterministic SEO metadata.
-        seo = r"<!-- SEO_STRUCTURED_DATA:START -->.*?<!-- SEO_STRUCTURED_DATA:END -->"
-        protected = ["index.html"]
-        if "devto" not in changed:
-            protected.append("en/index.html")
-        if "hashnode" not in changed:
-            protected.append("es/index.html")
-        for filename in protected:
-            before = git("show", f"HEAD:{filename}")
-            after = Path(filename).read_text(encoding="utf-8").strip()
-            if re.sub(seo, "<SEO_BLOCK>", before, flags=re.S) != re.sub(seo, "<SEO_BLOCK>", after, flags=re.S):
-                raise RuntimeError("RSS batch modified unrelated homepage content")
     report(results, changed)
 
 

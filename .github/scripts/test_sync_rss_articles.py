@@ -151,7 +151,7 @@ class BatchTests(unittest.TestCase):
                     # Exercise application and rendering orchestration without a live repository.
                     with patch.object(rss, "modules", return_value=adapters), patch.object(rss, "at_revision", return_value=previous), \
                             patch.object(rss.subprocess, "run"), patch.object(rss, "sibling") as renderer, \
-                            patch.object(rss, "validate_homepage"), patch.object(rss, "git", return_value=""), \
+                            patch.object(rss, "git", return_value="") as git, \
                             patch.object(rss.Path, "read_text", autospec=True, side_effect=lambda p, **kw: json.dumps({"version": 1, "base": "a" * 40, "sources": results}) if p == batch_path else ""), \
                             patch.object(rss, "report"):
                         rss.apply(batch_path)
@@ -159,6 +159,9 @@ class BatchTests(unittest.TestCase):
                             self.assertEqual(module.write_catalog.call_count, int(source in changed))
                         if changed:
                             renderer.return_value.main.assert_called_once_with("rss", changed)
+                            git.return_value = "en/index.html"
+                            with self.assertRaisesRegex(RuntimeError, "outside its editorial scope"):
+                                rss.apply(batch_path)
                         else:
                             renderer.assert_not_called()
 

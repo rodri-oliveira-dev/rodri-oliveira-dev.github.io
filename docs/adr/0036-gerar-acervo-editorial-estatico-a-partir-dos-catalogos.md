@@ -21,3 +21,7 @@ Na revisão editorial da issue #330, a apresentação passou a selecionar artigo
 - Não há backend, chamada externa no navegador, taxonomia temática ou nova dependência. O volume do shell aumenta pelas três páginas e pelos dois recursos editoriais; o orçamento existente continua obrigatório.
 - Decisão aceita explicitamente pelo mantenedor em 06/12/2026, após a integração do PR #315 e confirmação da implementação na `main`. O aceite arquitetural não equivale a nova homologação física, autorização de deploy ou aprovação automática de outras ADRs.
 - A evolução da issue #330 preserva o status e o histórico desta ADR; ela especifica a classificação linguística e o acervo cumulativo da implementação, sem alterar a arquitetura estática nem o contrato de Web Push.
+
+## Integração com os destaques autorais
+
+A mudança registrada na [ADR 0044](0044-adotar-fonte-markdown-para-artigos-autorais.md#destaques-autorais-nas-homepages-em-inglês-e-espanhol) transfere a geração dos destaques de `/en/` e `/es/` ao build de Markdown. Os importadores continuam alimentando o acervo externo cumulativo e a newsletter continua gerando os destaques em português.

@@ -66,16 +66,19 @@ jobs:
 
           site_origin = load_domain_config()["canonicalOrigin"]
 
-          home_pages = [Path("index.html"), Path("en/index.html"), Path("es/index.html")]
-          for path in home_pages:
+          home_feeds = {
+              Path("index.html"): f"{site_origin}/newsletter/feed.xml",
+              Path("en/index.html"): "/en/articles/feed.xml",
+              Path("es/index.html"): "/es/articulos/feed.xml",
+          }
+          for path, feed in home_feeds.items():
               if not path.is_file():
                   raise SystemExit(f"Required localized homepage missing: {path}")
               page = path.as_posix()
               html = Path(page).read_text(encoding="utf-8")
-              if 'type="application/rss+xml"' not in html:
-                  raise SystemExit(f"RSS autodiscovery missing in {page}")
-              if page == "es/index.html" and "https://rodri-oliveira-dev.hashnode.dev/rss.xml" not in html:
-                  raise SystemExit("Spanish RSS autodiscovery does not point to Hashnode")
+              feeds = re.findall(r'<link rel="alternate" type="application/rss\+xml"[^>]* href="([^"]+)"', html)
+              if feeds != [feed]:
+                  raise SystemExit(f"Unexpected RSS autodiscovery in {page}")
 
               match = re.search(
                   r'<!-- SEO_STRUCTURED_DATA:START -->\s*<script type="application/ld\+json">\s*(\{.*?\})\s*</script>\s*<!-- SEO_STRUCTURED_DATA:END -->',

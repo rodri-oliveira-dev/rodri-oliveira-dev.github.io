@@ -3,6 +3,7 @@
 import importlib.util
 import hashlib
 import json
+import re
 import tempfile
 import unittest
 from pathlib import Path
@@ -56,6 +57,49 @@ class AuthorialRendererTests(unittest.TestCase):
             self.assertIn('<meta name="robots" content="noindex,follow">', page)
             self.assertIn(f'{renderer.ORIGIN}{route}feed.xml', page)
             self.assertNotIn('class="authorial-card"', page)
+
+    def test_homepage_highlights_follow_published_markdown_and_keep_portuguese_bytes(self):
+        template = "<main><!-- AUTHORIAL_HIGHLIGHTS:START -->old<!-- AUTHORIAL_HIGHLIGHTS:END --></main>"
+        for folder in ("en", "es"):
+            page = self.root / folder / "index.html"
+            page.parent.mkdir()
+            page.write_text(template, encoding="utf-8")
+        portuguese = self.root / "index.html"
+        original = b"Newsletter\r\n"
+        portuguese.write_bytes(original)
+
+        for day in (1, 5, 3, 2, 4):
+            slug = f"english-{day}"
+            self.write(slug, "en", slug, slug, published=f"2026-12-0{day}")
+        self.write("spanish", "es-419", "espanol", "spanish", published="2026-12-06")
+        self.write("portuguese", "pt-BR", "portugues", "portuguese", published="2026-12-08")
+        self.write("draft-en", "en", "draft-en", "draft-en", status="draft", published="2026-12-09")
+        draft = self.write("draft-es", "es-419", "borrador", "draft-es", status="draft", published="2026-12-09")
+
+        renderer.render(self.root)
+        english = self.root / "en/index.html"
+        spanish = self.root / "es/index.html"
+        self.assertEqual(re.findall(r'href="([^"]+)"', english.read_text(encoding="utf-8")),
+                         [f"/en/articles/english-{day}/" for day in (5, 4, 3, 2)])
+        self.assertEqual(re.findall(r'href="([^"]+)"', spanish.read_text(encoding="utf-8")), ["/es/articulos/espanol/"])
+        self.assertNotIn("target=", english.read_text(encoding="utf-8"))
+        self.assertEqual(portuguese.read_bytes(), original)
+        renderer.render(self.root, check=True)
+
+        draft.write_text(draft.read_text(encoding="utf-8").replace("status: draft", "status: published"), encoding="utf-8")
+        renderer.render(self.root)
+        self.assertEqual(re.findall(r'href="([^"]+)"', spanish.read_text(encoding="utf-8")),
+                         ["/es/articulos/borrador/", "/es/articulos/espanol/"])
+        self.assertEqual(portuguese.read_bytes(), original)
+        renderer.render(self.root, check=True)
+
+    def test_empty_homepage_has_localized_state_without_external_fallback(self):
+        for language in ("en", "es-419"):
+            template = "<main><!-- AUTHORIAL_HIGHLIGHTS:START --><!-- AUTHORIAL_HIGHLIGHTS:END --></main>"
+            page = renderer.render_homepage(template, language, [])
+            self.assertIn(renderer.COPY[language]["empty"], page)
+            self.assertNotIn("<article", page)
+            self.assertNotIn("href=", page)
 
     def test_asset_change_revises_offline_catalog_without_changing_article_html(self):
         image = self.root / "assets/images/diagram.webp"

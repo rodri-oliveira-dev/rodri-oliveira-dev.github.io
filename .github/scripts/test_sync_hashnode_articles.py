@@ -13,23 +13,7 @@ assert SPEC is not None and SPEC.loader is not None
 sync = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(sync)
 
-HOMEPAGE = f"""<!doctype html>
-<html lang="es-419"><head>
-  <link rel="alternate" hreflang="x-default" href="{sync.SITE_ORIGIN}/">
-</head><body>
-    <section class="section writing-section" id="writing">
-      <div class="container writing-grid">
-        <div class="section-heading"><p>Texto editorial preservado.</p></div>
-        <div class="writing-cards article-list">
-        <!-- HASHNODE_ARTICLES:START -->
-          <article>Anterior</article>
-        <!-- HASHNODE_ARTICLES:END -->
-        </div>
-      </div>
-    </section>
-    <section class="section about-section"><p>Contenido no relacionado.</p></section>
-</body></html>
-"""
+HOMEPAGE = b'<link rel="alternate" type="application/rss+xml" href="/es/articulos/feed.xml">\n'
 
 
 def rss_item(title: str, url: str, published: str) -> str:
@@ -57,16 +41,16 @@ class HashnodeParsingTests(unittest.TestCase):
             homepage = Path(directory) / "index.html"
             catalog.write_text(json.dumps([{"title": "Artículo anterior", "url": "https://rodri-oliveira-dev.hashnode.dev/anterior",
                 "publishedAt": "2026-09-01T10:00:00Z", "language": "es-419"}]) + "\n", encoding="utf-8")
-            homepage.write_text(HOMEPAGE, encoding="utf-8")
-            with patch.object(sync, "DATA_PATH", catalog), patch.object(sync, "ES_INDEX", homepage), patch.object(sync, "fetch_feed",
+            homepage.write_bytes(HOMEPAGE)
+            with patch.object(sync, "DATA_PATH", catalog), patch.object(sync, "ES_INDEX", homepage, create=True), patch.object(sync, "fetch_feed",
                     return_value=f"<rss><channel>{incoming}</channel></rss>".encode()):
                 sync.main()
             rows = json.loads(catalog.read_text(encoding="utf-8"))
             self.assertEqual(len(rows), 2)
             self.assertEqual(rows[0]["title"], "Artículo nuevo")
             self.assertEqual(rows[0]["language"], "und")
-            self.assertIn("Artículo anterior", homepage.read_text(encoding="utf-8"))
-            self.assertNotIn("Artículo nuevo", homepage.read_text(encoding="utf-8"))
+            self.assertEqual(rows[1]["title"], "Artículo anterior")
+            self.assertEqual(homepage.read_bytes(), HOMEPAGE)
 
     def test_supports_atom_and_rejects_invalid_dates_and_origins(self):
         atom = b"""<feed xmlns="http://www.w3.org/2005/Atom">
@@ -91,64 +75,6 @@ class HashnodeParsingTests(unittest.TestCase):
                 with self.assertRaises(SystemExit):
                     sync.main()
             self.assertEqual(catalog.read_text(encoding="utf-8"), '[{"title":"preservado"}]\n')
-
-    def test_homepage_validation_failure_does_not_replace_existing_catalog(self):
-        payload = (
-            "<rss><channel>"
-            + rss_item(
-                "Artículo válido",
-                "https://rodri-oliveira-dev.hashnode.dev/valido",
-                "Mon, 26 Oct 2026 10:00:00 GMT",
-            )
-            + "</channel></rss>"
-        ).encode()
-        with tempfile.TemporaryDirectory() as directory:
-            catalog = Path(directory) / "catalog.json"
-            homepage = Path(directory) / "index.html"
-            catalog.write_text('[{"title":"preservado"}]\n', encoding="utf-8")
-            homepage.write_text(HOMEPAGE.replace(sync.START, ""), encoding="utf-8")
-            with (
-                patch.object(sync, "DATA_PATH", catalog),
-                patch.object(sync, "ES_INDEX", homepage),
-                patch.object(sync, "fetch_feed", return_value=payload),
-            ):
-                with self.assertRaises(SystemExit):
-                    sync.main()
-            self.assertEqual(catalog.read_text(encoding="utf-8"), '[{"title":"preservado"}]\n')
-
-
-class HashnodeRenderingTests(unittest.TestCase):
-    @staticmethod
-    def article(index: int) -> dict:
-        return {
-            "title": f"Artículo <{index}> & arquitectura",
-            "url": f"https://rodri-oliveira-dev.hashnode.dev/articulo-{index}",
-            "publishedAt": f"2026-10-{index + 10:02d}T10:00:00Z",
-        }
-
-    def test_renders_at_most_four_articles_and_escapes_titles(self):
-        result = sync.synchronize_writing_section(HOMEPAGE, [self.article(index) for index in range(5)])
-        self.assertEqual(result.count("<article>"), 4)
-        self.assertIn("Artículo &lt;0&gt; &amp; arquitectura", result)
-        self.assertNotIn("articulo-4", result)
-        self.assertIn('lang="es-419"', result)
-        self.assertIn('hreflang="es"', result)
-
-    def test_rendering_and_rss_discovery_are_idempotent(self):
-        once = sync.synchronize_writing_section(HOMEPAGE, [self.article(1)])
-        self.assertEqual(sync.synchronize_writing_section(once, [self.article(1)]), once)
-        discovered = sync.synchronize_rss_discovery(HOMEPAGE)
-        self.assertEqual(sync.synchronize_rss_discovery(discovered), discovered)
-        self.assertIn(sync.FEED_URL, discovered)
-
-    def test_rejects_missing_or_reversed_markers(self):
-        cases = (
-            HOMEPAGE.replace(sync.START, ""), HOMEPAGE.replace(sync.END, ""),
-            HOMEPAGE.replace(sync.START, "PLACEHOLDER").replace(sync.END, sync.START).replace("PLACEHOLDER", sync.END),
-        )
-        for document in cases:
-            with self.subTest(document=document), self.assertRaises(SystemExit):
-                sync.synchronize_writing_section(document, [self.article(1)])
 
 
 if __name__ == "__main__":

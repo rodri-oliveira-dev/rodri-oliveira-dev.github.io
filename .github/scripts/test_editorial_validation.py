@@ -110,7 +110,7 @@ class PolicyTests(unittest.TestCase):
                 base = commit()
                 new = row | {"language": "pt-BR"}
                 write(CATALOG, json.dumps([new]))
-                write("en/index.html", Path("en/index.html").read_text().replace("old", "new"))
+                write("en/publications/index.html", "Updated library")
                 write("sw.js", "revision 2")
                 head = commit()
                 renderer = Mock(valid_url=lambda value, source: value)

@@ -146,6 +146,18 @@ def load_articles(root: Path = ROOT, published_only: bool = True) -> list[dict]:
     return records
 
 
+def published_in_language(articles: list[dict], language: str) -> list[dict]:
+    return sorted(
+        (item for item in articles if item["language"] == language and item["status"] == "published"),
+        key=lambda item: (item["published_at"], item["url"]),
+        reverse=True,
+    )
+
+
+def homepage_highlights(articles: list[dict], language: str) -> list[dict]:
+    return published_in_language(articles, language)[:4]
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Validate authorial Markdown content")
     parser.add_argument("--root", type=Path, default=ROOT)

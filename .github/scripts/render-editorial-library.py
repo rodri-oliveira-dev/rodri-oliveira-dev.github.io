@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Render the static editorial library and homepage selections from existing catalogs.
+"""Render the static editorial library and Portuguese newsletter highlights.
 
 This presentation step does not change import identifiers or publication events.
 """
@@ -17,9 +17,9 @@ from editorial_catalog import article_language
 
 ROOT = Path(__file__).resolve().parents[2]
 SOURCES = (
-    ("linkedin", "LinkedIn", "pt-BR", "assets/data/newsletter-articles.json", "index.html", "NEWSLETTER_ARTICLES"),
-    ("devto", "DEV Community", "en", "assets/data/devto-articles.json", "en/index.html", "COMMUNITY_ARTICLES"),
-    ("hashnode", "Hashnode", "es-419", "assets/data/hashnode-articles.json", "es/index.html", "HASHNODE_ARTICLES"),
+    ("linkedin", "LinkedIn", "assets/data/newsletter-articles.json"),
+    ("devto", "DEV Community", "assets/data/devto-articles.json"),
+    ("hashnode", "Hashnode", "assets/data/hashnode-articles.json"),
 )
 PAGES = {"pt-BR": "publicacoes/index.html", "en": "en/publications/index.html", "es-419": "es/publicaciones/index.html"}
 AUTHORIAL_INDEX = {"pt-BR": "/artigos/", "en": "/en/articles/", "es-419": "/es/articulos/"}
@@ -93,7 +93,7 @@ def publication_date(value: object) -> datetime | None:
 def load_publications(root: Path = ROOT) -> list[dict]:
     publications = []
     seen = set()
-    for source, platform, _, catalog, _, _ in SOURCES:
+    for source, platform, catalog in SOURCES:
         raw = json.loads((root / catalog).read_text(encoding="utf-8"))
         if not isinstance(raw, list):
             raise ValueError(f"Expected a list in {catalog}")
@@ -150,6 +150,11 @@ def replace_block(path: Path, marker: str, rendered: str) -> None:
                      lambda _: f"{start}\n{rendered}\n{end}", source, count=1)
     if updated != source:
         path.write_text(updated, encoding="utf-8")
+
+
+def newsletter_highlights(publications: list[dict]) -> str:
+    selected = [item for item in publications if item["source"] == "linkedin" and item["language"] == "pt-BR"][:4]
+    return "\n".join(render_card(item, "pt-BR", "h3") for item in selected)
 
 
 def page_html(locale: str, publications: list[dict]) -> str:
@@ -245,10 +250,8 @@ def main() -> None:
         rendered = page_html(locale, publications)
         if not path.exists() or path.read_text(encoding="utf-8") != rendered:
             path.write_text(rendered, encoding="utf-8")
-    for source, _, locale, _, home, marker in SOURCES:
-        selection = [item for item in publications if item["source"] == source and item["language"] == locale][:4]
-        replace_block(ROOT / home, marker, "\n".join(render_card(item, locale, "h3") for item in selection))
-    print(f"Rendered {len(publications)} distinct publication URLs in three library pages and three homepage selections.")
+    replace_block(ROOT / "index.html", "NEWSLETTER_ARTICLES", newsletter_highlights(publications))
+    print(f"Rendered {len(publications)} distinct publication URLs in three library pages and Portuguese newsletter highlights.")
 
 
 if __name__ == "__main__":

@@ -122,18 +122,12 @@ class ArticleLanguageSeoTests(unittest.TestCase):
     def test_home_structured_data_uses_only_articles_in_the_home_language(self):
         with tempfile.TemporaryDirectory() as directory:
             pt_catalog = Path(directory) / "newsletter.json"
-            es_catalog = Path(directory) / "hashnode.json"
             pt_catalog.write_text(json.dumps([
                 {"title": "Português", "url": "https://www.linkedin.com/pulse/pt", "publishedAt": "2026-11-01", "language": "pt-BR"},
                 {"title": "English", "url": "https://www.linkedin.com/pulse/en", "publishedAt": "2026-11-02", "language": "en"},
             ]), encoding="utf-8")
-            es_catalog.write_text(json.dumps([
-                {"title": "Español", "url": "https://rodri-oliveira-dev.hashnode.dev/es", "publishedAt": "2026-11-01T00:00:00Z", "language": "es-419"},
-                {"title": "Unknown", "url": "https://rodri-oliveira-dev.hashnode.dev/unknown", "publishedAt": "2026-11-02T00:00:00Z", "language": "und"},
-            ]), encoding="utf-8")
-            with patch.object(sync, "DATA_PATH", pt_catalog), patch.object(sync, "HASHNODE_DATA_PATH", es_catalog):
+            with patch.object(sync, "DATA_PATH", pt_catalog):
                 self.assertEqual([item["title"] for item in sync.load_articles()], ["Português"])
-                self.assertEqual([item["title"] for item in sync.load_hashnode_articles()], ["Español"])
 
 
 class SpanishInfrastructureTests(unittest.TestCase):
@@ -144,7 +138,7 @@ class SpanishInfrastructureTests(unittest.TestCase):
             "es-419": "Senior",
         }
         for language, senior_term in senior_terms.items():
-            person = sync.person_node(language, True)
+            person = sync.person_node(language)
 
             self.assertEqual(person["jobTitle"], "Senior Software Architect")
             self.assertIn(senior_term, person["description"])
@@ -174,7 +168,7 @@ class SpanishInfrastructureTests(unittest.TestCase):
             },
         }
         for language, topics in expected_topics.items():
-            person = sync.person_node(language, True)
+            person = sync.person_node(language)
             self.assertTrue(topics.issubset(set(person["knowsAbout"])))
 
     def test_spanish_uses_latin_american_html_language_and_seo_hreflang(self):
@@ -182,7 +176,6 @@ class SpanishInfrastructureTests(unittest.TestCase):
         payload = sync.structured_data(
             "es-419",
             [],
-            False,
             ("pt-BR", "en", "es-419"),
         )
         profile = next(node for node in payload["@graph"] if node["@type"] == "ProfilePage")
@@ -192,41 +185,49 @@ class SpanishInfrastructureTests(unittest.TestCase):
         self.assertEqual(profile["inLanguage"], "es-419")
         self.assertEqual(profile["url"], sync.ES_URL)
 
-    def test_spanish_rss_and_hashnode_articles_are_structured_from_catalog(self):
-        articles = [{
-            "title": "Arquitectura & código",
-            "url": "https://rodri-oliveira-dev.hashnode.dev/arquitectura",
-            "publishedAt": "2026-10-26T20:50:14Z",
-            "description": "Contenido original en español.",
-        }]
-        payload = sync.structured_data("es-419", [], True, ("pt-BR", "en", "es-419"), articles)
-        profile = next(node for node in payload["@graph"] if node["@type"] == "ProfilePage")
-        article = next(node for node in payload["@graph"] if node["@type"] == "Article")
-        person = next(node for node in payload["@graph"] if node["@type"] == "Person")
-        self.assertEqual(sync.rss_discovery("es-419", True).count(sync.ES_FEED_URL), 1)
-        self.assertEqual(profile["hasPart"], [{"@id": article["@id"]}])
-        self.assertEqual(article["inLanguage"], "es-419")
-        self.assertEqual(article["headline"], "Arquitectura & código")
-        self.assertIn(sync.HASHNODE_PROFILE_URL, person["sameAs"])
+    def test_authorial_rss_and_schema_follow_the_same_published_highlights(self):
+        articles = []
+        for language, route in (("en", "/en/articles/"), ("es-419", "/es/articulos/")):
+            for day in (2, 5, 4, 1, 3, 6):
+                articles.append({
+                    "title": f"Article {day}",
+                    "url": f"{route}article-{day}/",
+                    "published_at": f"2026-12-0{day}",
+                    "description": "Description",
+                    "language": language,
+                    "status": "draft" if day == 6 else "published",
+                })
+        for language, route in (("en", "/en/articles/"), ("es-419", "/es/articulos/")):
+            with self.subTest(language=language):
+                graph = sync.structured_data(language, articles)["@graph"]
+                profile = next(node for node in graph if node["@type"] == "ProfilePage")
+                nodes = [node for node in graph if node["@type"] == "Article"]
+                urls = [sync.SITE_URL.rstrip("/") + route + f"article-{day}/" for day in (5, 4, 3, 2)]
+                self.assertEqual([node["url"] for node in nodes], urls)
+                self.assertEqual(profile["hasPart"], [{"@id": url + "#article"} for url in urls])
+                self.assertEqual({node["inLanguage"] for node in nodes}, {language})
+                self.assertIn(f'href="{route}feed.xml"', sync.rss_discovery(language))
+                person = next(node for node in graph if node["@type"] == "Person")
+                self.assertIn(sync.HASHNODE_PROFILE_URL, person["sameAs"])
+                self.assertIn(sync.DEV_PROFILE_URL, person["sameAs"])
+                empty = sync.structured_data(language, [])["@graph"]
+                self.assertFalse(any(node["@type"] == "Article" or "hasPart" in node for node in empty))
 
-    def test_hashnode_title_cannot_terminate_json_ld_script(self):
+    def test_authorial_title_cannot_terminate_json_ld_script(self):
         title = "Arquitectura </script><script>alert(1)</script>"
         articles = [{
             "title": title,
-            "url": "https://rodri-oliveira-dev.hashnode.dev/arquitectura-segura",
-            "publishedAt": "2026-10-26T20:50:14Z",
+            "url": "/es/articulos/arquitectura-segura/",
+            "published_at": "2026-10-26",
             "description": "Contenido original en español.",
+            "language": "es-419",
+            "status": "published",
         }]
-
-        block = sync.structured_block(
-            "es-419", [], True, ("pt-BR", "en", "es-419"), articles
-        )
+        block = sync.structured_block("es-419", articles)
         json_text = block.split('<script type="application/ld+json">\n', 1)[1].rsplit(
             "\n  </script>", 1
         )[0]
-        payload = json.loads(json_text)
-        article = next(node for node in payload["@graph"] if node["@type"] == "Article")
-
+        article = next(node for node in json.loads(json_text)["@graph"] if node["@type"] == "Article")
         self.assertNotIn("</script>", json_text.lower())
         self.assertIn("\\u003c/script>", json_text)
         self.assertEqual(article["headline"], title)

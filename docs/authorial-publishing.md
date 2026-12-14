@@ -1,6 +1,6 @@
 # Publicação de artigos autorais
 
-Este guia descreve a publicação de artigos escritos para o site. As publicações importadas do DEV.to continuam no catálogo independente de **Publicações**. A [ADR 0044](adr/0044-adotar-fonte-markdown-para-artigos-autorais.md) registra a decisão arquitetural; o [contrato editorial](specs/editorial-content-contract.md) define os campos e formatos.
+Este guia descreve a publicação de artigos escritos para o site. As publicações externas continuam no acervo de **Publicações**, com os catálogos do LinkedIn, DEV Community e Hashnode. A [ADR 0044](adr/0044-adotar-fonte-markdown-para-artigos-autorais.md) registra a decisão arquitetural. O [contrato editorial](specs/editorial-content-contract.md) define os campos e formatos.
 
 ## Criar e traduzir
 
@@ -11,6 +11,8 @@ Este guia descreve a publicação de artigos escritos para o site. As publicaç�
 5. Para imagens de rascunho, mantenha os arquivos sob `content/articles/`. Ao publicar, coloque apenas as imagens aprovadas sob `/assets/` e referencie caminhos locais absolutos, por exemplo `![Descrição](/assets/images/nome.webp)`. Toda imagem Markdown precisa de texto alternativo. Se usar `cover_image`, preencha também `cover_alt`; a capa local vira imagem social. Evite recursos remotos e HTML incorporado. Blocos de código usam cercas Markdown com identificador de linguagem opcional.
 
 Os arquivos finais geram `/artigos/<slug>/`, `/en/articles/<slug>/` e `/es/articulos/<slug>/`. Cada versão publicada recebe sua própria canonical. Não use datas ou categorias no caminho.
+
+O build também atualiza os destaques de `/en/` e `/es/`. Cada homepage usa os quatro artigos autorais publicados mais recentes do próprio idioma, com um aviso quando a seleção está vazia. O HTML, o JSON-LD, o sitemap e a revisão PWA acompanham o build. A descoberta de RSS aponta para `/en/articles/feed.xml` e `/es/articulos/feed.xml`. A homepage em português continua sendo alimentada pela newsletter Café com código.
 
 ## Validar e abrir o PR editorial
 
