@@ -8,7 +8,7 @@ Escopo: branch `feat/multilingual-editorial-platform`, comparada com `main`; roa
 | 02, #412 | `169acce`, `aff36da` | Gerador estático trilíngue, leitura sem JavaScript, sanitização, navegação, fixtures e proteção de mídia de rascunho. |
 | 03, #413 | `c7a97d2` | Canonical por idioma, hreflang recíproco, JSON-LD, sitemap, RSS e descoberta. O escopo de SEO foi antecipado conforme a solicitação da etapa. |
 | 04, #414 | `d76d23d`, `505434f` | Cache offline explícito, catálogo WebMCP, classificação Site Only, gates e segurança local. |
-| 05, #415 | `54b278b` e este relatório | Homologação integrada, manual de operação, modelos e prompt. Evidências e estado dos gates constam no PR. |
+| 05, #415 | `54b278b` e este relatório | Homologação integrada. Evidências e estado dos gates constam no PR. |
 
 ## Matriz de homologação
 
@@ -32,7 +32,7 @@ bash .github/scripts/product-coverage.sh
 git diff --check
 ```
 
-O build de conteúdo é o único comando necessário para atualizar os artefatos derivados de um artigo aprovado. A [operação passo a passo](../authorial-publishing.md) registra criação, revisão, PR e reversão.
+O build de conteúdo é o comando que atualiza os artefatos derivados de um artigo aprovado. O contrato editorial define a fonte Markdown, os campos obrigatórios e a validação; criação, revisão, PR e reversão seguem os gates e a governança do repositório.
 
 ## Resultados locais observados em 13 e 14/12/2026
 
@@ -43,7 +43,7 @@ O build de conteúdo é o único comando necessário para atualizar os artefatos
 | Produto, PWA e WebMCP | 156 testes de produto, incluindo 4 do cliente autoral, e 26 do Worker aprovados com LCOV; 50 testes PWA e 14 WebMCP aprovados; bundle do Worker em dry-run, sem deploy. |
 | Navegador e acessibilidade | Fixture autoral aprovada em seis larguras, com três traduções, fallback, compartilhamento, código/tabela focáveis e leitura sem JavaScript; navegação instalada simulada aprovada em Chromium, Firefox e WebKit; 296 verificações responsivas em 34 páginas; Pa11y 44/44 URLs sem erros; contraste (47 verificações), adaptações de texto e árvore de acessibilidade (706 verificações) e `html-validate` aprovados. |
 | Preservação e segurança | 25 testes de sincronização de publicações externas, 7 de política edge e 40 testes locais de guardrails DAST aprovados. |
-| Release e Pages | 30 testes Site Only, 15 de reconstrução editorial, 9 de revisão PWA e 6 da montagem Pages aprovados (2 skips já previstos); montagem real confirmou ausência de fonte e modelos privados. |
+| Release e Pages | 30 testes Site Only, 15 de reconstrução editorial, 9 de revisão PWA e 6 da montagem Pages aprovados (2 skips já previstos); montagem real confirmou ausência da fonte Markdown privada. |
 
 As fixtures de reconstrução Git dos testes de release exigiram, no host Windows, `python3` temporário no `PATH`, Git Bash, `commit.gpgsign=false` e `core.autocrlf=false` **somente nos subprocessos de teste**. A execução inicial sem esses ajustes falhou por alias da Microsoft Store, assinatura GPG e conversão de linhas; a reexecução com os ajustes passou. A CI Linux continua sendo a evidência decisiva para os gates de PR. `editorial-validation.py accessibility` e `seo` são planejadores de workflow que exigem variáveis de execução do GitHub Actions; `validate` foi executado localmente. O validador externo de links, Lighthouse CI e os cabeçalhos reais da borda serão verificados pelos gates e pelo procedimento pós-release, sem alegação de aprovação local.
 
