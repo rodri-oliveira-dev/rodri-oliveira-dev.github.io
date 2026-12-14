@@ -14,7 +14,7 @@ Os arquivos finais geram `/artigos/<slug>/`, `/en/articles/<slug>/` e `/es/artic
 
 ## Validar e abrir o PR editorial
 
-Instale as dependências fixadas em `.github/requirements-editorial.txt` no ambiente local. Para o teste de navegador, instale também a dependência usada pelo workflow de acessibilidade com `npm install --ignore-scripts --no-save --package-lock=false pa11y-ci@4.1.1` e disponibilize Chrome ou Chromium. Após criar ou revisar os arquivos, execute na raiz:
+Instale as dependências fixadas em `.github/requirements-editorial.txt` no ambiente local. Para o teste de navegador, instale também a dependência usada pelo workflow de acessibilidade com `npm install --ignore-scripts --no-save --package-lock=false pa11y-ci@4.1.1` e defina `PUPPETEER_EXECUTABLE_PATH` com o caminho absoluto do Chrome ou Chromium local, como faz o workflow. Após criar ou revisar os arquivos, execute na raiz:
 
 ```sh
 python3 .github/scripts/build-authorial-site.py
