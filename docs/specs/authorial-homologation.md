@@ -40,8 +40,8 @@ O build de conteúdo é o único comando necessário para atualizar os artefatos
 | --- | --- |
 | Contrato, gerador e SEO autoral | 4, 10 e 8 testes aprovados; build `--check`, RSS e validação cruzada de HTML/sitemap/`llms.txt` aprovados. |
 | Sitemap e domínio | 29 testes de sincronização SEO e 9 de domínio aprovados; `sync-seo.py` não alterou o sitemap nesta etapa, restrita a testes e documentação. |
-| Produto, PWA e WebMCP | 148 testes de produto e 26 do Worker aprovados com LCOV; 46 testes PWA e 14 WebMCP aprovados; bundle do Worker em dry-run, sem deploy. |
-| Navegador e acessibilidade | Fixture autoral aprovada em seis larguras, com três traduções, fallback, compartilhamento e leitura sem JavaScript; 296 verificações responsivas em 34 páginas; Pa11y 44/44 URLs sem erros; contraste e `html-validate` aprovados. |
+| Produto, PWA e WebMCP | 152 testes de produto, incluindo 4 do cliente autoral, e 26 do Worker aprovados com LCOV; 46 testes PWA e 14 WebMCP aprovados; bundle do Worker em dry-run, sem deploy. |
+| Navegador e acessibilidade | Fixture autoral aprovada em seis larguras, com três traduções, fallback, compartilhamento e leitura sem JavaScript; navegação instalada simulada aprovada em Chromium, Firefox e WebKit; 296 verificações responsivas em 34 páginas; Pa11y 44/44 URLs sem erros; contraste e `html-validate` aprovados. |
 | Preservação e segurança | 25 testes de sincronização de publicações externas, 7 de política edge e 40 testes locais de guardrails DAST aprovados. |
 | Release e Pages | 30 testes Site Only, 15 de reconstrução editorial, 9 de revisão PWA e 6 da montagem Pages aprovados (2 skips já previstos); montagem real confirmou ausência de fonte e modelos privados. |
 
