@@ -10,6 +10,7 @@ assert.match(origin, /^http:\/\/127\.0\.0\.1:\d+$/);
 const engine = process.env.PWA_BROWSER || "chromium";
 const evidence = engine === "chromium" && process.env.NOT_FOUND_EVIDENCE_DIR;
 const probe = "__test_not_found__";
+const languageNavigation = "Páginas iniciais por idioma";
 const locales = {
   "pt-BR": ["/", "Página não encontrada", "Página inicial", "/artigos/", "Explorar artigos", "Alto contraste"],
   en: ["/en/", "Page not found", "Home", "/en/articles/", "Explore articles", "High contrast"],
@@ -94,6 +95,7 @@ async function checkLayout(page, language) {
     for (const [route, language] of missing) {
       await check404(page, route, language);
       assert.deepEqual(await page.evaluate(() => window.violations), [], route);
+      assert.equal(await page.getByRole("navigation", { name: languageNavigation }).count(), 0);
     }
     // Real language roots are valid. Replay the fixture's actual 404 response
     // at the slashless paths to exercise locale selection without removing them.
@@ -138,8 +140,26 @@ async function checkLayout(page, language) {
     assert.equal(await page.getByRole("main").count(), 1);
     await context.close();
 
-    const noScript = await browser.newContext({ javaScriptEnabled: false });
+    const noScript = await browser.newContext({ javaScriptEnabled: false, viewport: { width: 320, height: 720 } });
     const fallback = await noScript.newPage();
+    for (const [route, label, destination, language, hreflang] of [
+      ["/es/" + probe, "Português", "/", null, "pt-BR"],
+      ["/en/" + probe, "English", "/en/", "en", "en"],
+      ["/es/" + probe, "Español", "/es/", "es-419", "es"],
+    ]) {
+      await check404(fallback, route, "pt-BR");
+      const navigation = fallback.getByRole("navigation", { name: languageNavigation });
+      const link = navigation.getByRole("link", { name: label });
+      assert.equal(await link.getAttribute("href"), destination);
+      assert.equal(await link.getAttribute("lang"), language);
+      assert.equal(await link.getAttribute("hreflang"), hreflang);
+      const bounds = await link.boundingBox();
+      assert.ok(bounds && bounds.x >= 0 && bounds.x + bounds.width <= 320 && bounds.height >= 44, label);
+      await link.focus();
+      assert.equal(await link.evaluate((element) => getComputedStyle(element).outlineStyle), "solid");
+      await fallback.keyboard.press("Enter");
+      await fallback.waitForURL(origin + destination);
+    }
     await check404(fallback, "/es/" + probe, "pt-BR");
     await fallback.getByRole("link", { name: "Explorar artigos" }).click();
     await fallback.waitForURL(origin + "/artigos/");
