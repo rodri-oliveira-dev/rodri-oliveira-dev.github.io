@@ -87,6 +87,7 @@ locals {
     Notifications__VapidPublicKeySecretName             = "vapid-public-key"
     Notifications__VapidPrivateKeySecretName            = "vapid-private-key"
     Notifications__PublicLaunchEnabled                  = tostring(var.enable_public_web_push)
+    Notifications__AuthorialDestinationsEnabled         = tostring(var.enable_authorial_web_push)
     Notifications__PushTimeToLiveSeconds                = "86400"
     Notifications__RequestTimeoutSeconds                = "15"
     Notifications__AllowedOriginsJson                   = jsonencode(local.site_allowed_origins)

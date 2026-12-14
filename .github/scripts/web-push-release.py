@@ -126,15 +126,15 @@ def require_public_bytes(url: str, expected: bytes, media_types: set[str]) -> No
         raise RuntimeError("Artefato autoral indisponível na URL pública esperada") from None
 
 
-def require_authorial_gateway(origin: str) -> None:
+def require_authorial_gateway(origin: str, *, enabled: bool = True) -> None:
     url = origin + "/api/web-push/config"
     request = urllib.request.Request(url, headers={"Accept": "application/json", "Cache-Control": "no-cache"})
     try:
         with urllib.request.build_opener(NoRedirect()).open(request, timeout=8) as response:
             if (response.status != 200 or response.geturl() != url or
                     response.headers.get_content_type() != "application/json" or
-                    response.headers.get_all("X-Web-Push-Authorial-Click") != ["1"]):
-                raise RuntimeError("O gateway publicado não anuncia a configuração autoral ativa")
+                    response.headers.get_all("X-Web-Push-Authorial-Click", []) != (["1"] if enabled else [])):
+                raise RuntimeError("O gateway publicado não corresponde à configuração autoral esperada")
     except OSError:
         raise RuntimeError("Configuração pública de Web Push indisponível") from None
 
@@ -260,7 +260,14 @@ def main() -> None:
     gate_parser.add_argument("--repo", required=True)
     resolve_parser = subparsers.add_parser("resolve")
     resolve_parser.add_argument("--repo", required=True)
+    gateway_parser = subparsers.add_parser("verify-authorial-gateway")
+    gateway_parser.add_argument("--expected", choices=("true", "false"), required=True)
     args = parser.parse_args()
+
+    if args.command == "verify-authorial-gateway":
+        require_authorial_gateway(load_domain_config()["canonicalOrigin"], enabled=args.expected == "true")
+        print("A configuração autoral efetiva corresponde ao valor esperado.")
+        return
 
     if args.command == "gate":
         real_processing_gate(

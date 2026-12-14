@@ -84,6 +84,18 @@ variable "enable_public_web_push" {
   nullable    = false
 }
 
+variable "enable_authorial_web_push" {
+  description = "Allow the Function to advertise and deliver authorial destinations through the approved Full release."
+  type        = bool
+  default     = false
+  nullable    = false
+
+  validation {
+    condition     = !var.enable_authorial_web_push || var.enable_public_web_push
+    error_message = "Authorial destinations require public Web Push to be enabled."
+  }
+}
+
 variable "site_public_origin" {
   description = "Origem HTTPS pública principal do site, sem barra final, caminho ou porta."
   type        = string

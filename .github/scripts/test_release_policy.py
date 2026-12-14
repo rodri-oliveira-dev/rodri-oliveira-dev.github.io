@@ -163,6 +163,20 @@ class SiteOnlyEligibilityPolicyTests(unittest.TestCase):
 
 
 class ReleasePolicyTests(unittest.TestCase):
+    def test_authorial_app_flag_defaults_off_without_enabling_the_sender(self):
+        values = dict.fromkeys(config.NAMES, "false")
+        self.assertFalse(config.resolve(values)[config.AUTHORIAL_APP])
+        self.assertFalse(config.resolve({**values, config.AUTHORIAL_APP: ""})[config.AUTHORIAL_APP])
+        with self.assertRaisesRegex(ValueError, "public Web Push"):
+            config.resolve({**values, config.AUTHORIAL_APP: "true"})
+        public = {**values, "WEB_PUSH_PUBLIC_ENABLED": "true"}
+        with self.assertRaisesRegex(ValueError, config.AUTHORIAL_APP):
+            config.resolve({**public, config.AUTHORIAL_APP: "TRUE"})
+        staged = config.resolve({**public, config.AUTHORIAL_APP: "true"})
+        self.assertTrue(staged[config.AUTHORIAL_APP])
+        self.assertFalse(staged["WEB_PUSH_REAL_PROCESSING_ENABLED"])
+        self.assertFalse(staged["WEB_PUSH_SENDER_ENABLED"])
+
     def test_boolean_configuration_is_explicit_and_manual_endpoint_stays_off(self):
         values = {name: "true" for name in config.NAMES}
         values["MANUAL_WEB_PUSH_TEST_ENABLED"] = "false"

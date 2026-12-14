@@ -192,13 +192,15 @@ class WebPushReleaseTests(unittest.TestCase):
         origin = "https://rodrioliveira.com"
         url = origin + "/api/web-push/config"
 
-        for status, final_url, media, values, accepted in (
-            (200, url, "application/json", ["1"], True),
-            (200, url, "application/json", [], False),
-            (200, url, "application/json", ["1", "1"], False),
-            (200, url, "text/html", ["1"], False),
-            (200, origin, "application/json", ["1"], False),
-            (503, url, "application/json", ["1"], False),
+        for status, final_url, media, values, enabled, accepted in (
+            (200, url, "application/json", ["1"], True, True),
+            (200, url, "application/json", [], True, False),
+            (200, url, "application/json", [], False, True),
+            (200, url, "application/json", ["1"], False, False),
+            (200, url, "application/json", ["1", "1"], True, False),
+            (200, url, "text/html", ["1"], True, False),
+            (200, origin, "application/json", ["1"], True, False),
+            (503, url, "application/json", ["1"], True, False),
         ):
             with self.subTest(status=status, final_url=final_url, media=media, values=values), \
                     patch.object(release.urllib.request, "build_opener") as opener:
@@ -210,10 +212,10 @@ class WebPushReleaseTests(unittest.TestCase):
                 for value in values:
                     response.headers["X-Web-Push-Authorial-Click"] = value
                 if accepted:
-                    release.require_authorial_gateway(origin)
+                    release.require_authorial_gateway(origin, enabled=enabled)
                 else:
                     with self.assertRaisesRegex(RuntimeError, "configuração autoral"):
-                        release.require_authorial_gateway(origin)
+                        release.require_authorial_gateway(origin, enabled=enabled)
 
     def test_real_gate_requires_all_switches_without_issue_state_dependency(self):
         with patch.object(release, "api", side_effect=AssertionError("issue API must not be called")):
