@@ -44,6 +44,7 @@ const createHarness = ({
   unsubscribeResults = [true],
   now = Date.parse("2026-11-27T12:00:00Z"),
   challengeToken = "synthetic-token",
+  authorialClickVersion = null,
 } = {}) => {
   const calls = { permission: 0, subscribe: 0, unsubscribe: 0, register: 0, revoke: 0, waits: [], writes: [], clears: 0, renders: [], downloads: [] };
   let stored = record;
@@ -58,6 +59,7 @@ const createHarness = ({
       currentSubscription = { synthetic: true };
       return currentSubscription;
     },
+    getAuthorialClickVersion: async () => authorialClickVersion,
     unsubscribe: async () => {
       calls.unsubscribe += 1;
       const result = unsubscribeResults[Math.min(calls.unsubscribe - 1, unsubscribeResults.length - 1)];
@@ -100,6 +102,38 @@ const createHarness = ({
   });
   return { lifecycle, calls, actions: () => actions, getStored: () => stored, setStored: (value) => { stored = value; } };
 };
+
+test("authorial click capability needs the released API gate and the currently active canonical worker", async () => {
+  const origin = "https://rodrioliveira.com";
+  const worker = { scriptURL: origin + "/sw.js", postMessage: (_, [port]) => { port.postMessage(1); port.close(); } };
+  const registration = { scope: origin + "/", active: worker };
+  const gateway = new WebPushBrowserGateway({
+    windowLike: { location: { origin }, MessageChannel, setTimeout: (callback) => setTimeout(callback, 20), clearTimeout },
+    navigatorLike: { serviceWorker: { getRegistration: async () => registration } },
+  });
+  assert.equal(await gateway.getAuthorialClickVersion(), 1);
+  worker.postMessage = () => { throw new Error("worker changed"); };
+  assert.equal(await gateway.getAuthorialClickVersion(), null);
+  worker.postMessage = (_, [port]) => { registration.active = null; port.postMessage(1); port.close(); };
+  assert.equal(await gateway.getAuthorialClickVersion(), null);
+  assert.equal(await gateway.getAuthorialClickVersion(), null);
+
+  for (const enabled of [true, false]) {
+    const client = new WebPushApiClient({
+      baseUrl: "https://api.fixture.invalid/api/",
+      fetchLike: async () => new Response(JSON.stringify({ enabled: true, vapidPublicKey: CONFIG.vapidPublicKey }),
+        { headers: enabled ? { "X-Web-Push-Authorial-Click": "1" } : {} }),
+    });
+    const remote = await client.getPublicConfiguration();
+    assert.equal(remote.authorialClickEnabled, enabled ? true : undefined);
+    for (const version of [1, null]) {
+      const { lifecycle, calls } = createHarness({ config: { ...CONFIG, ...remote }, authorialClickVersion: version });
+      await lifecycle.initialize();
+      await lifecycle.activate(true, true);
+      assert.equal(calls.registrationPayload?.authorialClickVersion, enabled && version === 1 ? 1 : undefined);
+    }
+  }
+});
 
 test("dedicated PT-BR page owns Web Push controls and localized homes expose only access links", () => {
   const pt = read("index.html");

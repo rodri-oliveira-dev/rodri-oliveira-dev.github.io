@@ -23,8 +23,9 @@ internal sealed record CampaignDefinition(
         DateTimeOffset audienceCutoffUtc,
         string portfolioOrigin) => new(
             Truncate(article.Title, 80),
-            "Novo artigo em português publicado no portfólio.",
-            portfolioOrigin + "/",
+            article.Origin == ArticleOrigin.Authorial
+                ? Truncate(article.Description, 160) : "Novo artigo em português publicado no portfólio.",
+            article.Origin == ArticleOrigin.Authorial ? article.CanonicalUrl : portfolioOrigin + "/",
             CampaignIdentity.ForArticle(article.Id),
             article.Id,
             article.Origin,

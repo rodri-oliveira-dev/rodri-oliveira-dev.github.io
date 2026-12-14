@@ -245,7 +245,10 @@ function validEndpoint(value: unknown): boolean {
 
 function validInput(method: Route["method"], value: unknown): boolean {
   if (method === "POST") {
-    if (!exactKeys(value, ["endpoint", "keys", "locale", "purposeId", "consentVersion", "privacyNoticeVersion", "consentGranted", "consentMethod", "internationalTransferConsentGranted"])) return false;
+    const fields = ["endpoint", "keys", "locale", "purposeId", "consentVersion", "privacyNoticeVersion",
+      "consentGranted", "consentMethod", "internationalTransferConsentGranted"];
+    if (!exactKeys(value, fields) &&
+      !(exactKeys(value, [...fields, "authorialClickVersion"]) && value.authorialClickVersion === 1)) return false;
     if (!exactKeys(value.keys, ["p256Dh", "auth"])) return false;
     const keys = value.keys;
     return validEndpoint(value.endpoint) &&
@@ -402,7 +405,11 @@ async function handleRequest(request: Request, env: Env, id: string): Promise<Re
     try { data = JSON.parse(responseText); }
     catch { return fail(unavailable, id, origin); }
     if (!validUpstreamBody(route, upstream.status, data)) return fail(unavailable, id, origin);
-    return new Response(JSON.stringify(data), { status: upstream.status, headers: headers(id, origin) });
+    const responseHeaders = headers(id, origin);
+    if (route.method === "GET" && upstream.headers.get("X-Web-Push-Authorial-Click") === "1") {
+      responseHeaders.set("X-Web-Push-Authorial-Click", "1");
+    }
+    return new Response(JSON.stringify(data), { status: upstream.status, headers: responseHeaders });
 }
 
 // Emit only bounded, server-selected dimensions. Request data, headers, bodies,

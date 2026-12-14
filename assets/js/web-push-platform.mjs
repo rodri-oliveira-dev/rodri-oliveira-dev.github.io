@@ -62,6 +62,29 @@ export class WebPushBrowserGateway {
     });
   }
 
+  async getAuthorialClickVersion() {
+    const origin = "https://rodrioliveira.com";
+    if (this.window.location?.origin !== origin || typeof this.window.MessageChannel !== "function") return null;
+    const registration = await this.navigator.serviceWorker.getRegistration?.(origin + "/");
+    const active = registration?.active;
+    if (registration?.scope !== origin + "/" || active?.scriptURL !== origin + "/sw.js") return null;
+    const channel = new this.window.MessageChannel();
+    return new Promise((resolve) => {
+      const finish = (version) => {
+        this.window.clearTimeout(timeout);
+        channel.port1.close();
+        resolve(version);
+      };
+      const timeout = this.window.setTimeout(() => finish(null), 1000);
+      channel.port1.onmessage = ({ data }) => finish(data === 1 && registration.active === active ? 1 : null);
+      try {
+        active.postMessage({ type: "WEB_PUSH_AUTHORIAL_CLICK_VERSION" }, [channel.port2]);
+      } catch {
+        finish(null);
+      }
+    });
+  }
+
   unsubscribe(subscription) {
     return subscription.unsubscribe();
   }
@@ -183,7 +206,8 @@ export class WebPushApiClient {
       if (!exactPublicConfiguration(data)) {
         throw new WebPushApiError("configuration-invalid");
       }
-      return Object.freeze(data);
+      const authorialClickEnabled = data.enabled && response.headers?.get("X-Web-Push-Authorial-Click") === "1";
+      return Object.freeze(authorialClickEnabled ? { ...data, authorialClickEnabled } : data);
     } finally {
       this.clearTimeout(timeout);
     }

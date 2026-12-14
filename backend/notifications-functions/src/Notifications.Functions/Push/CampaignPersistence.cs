@@ -414,17 +414,23 @@ internal sealed class CampaignRepository : ICampaignRepository
 
     private static void ValidateCampaign(CampaignDefinition campaign)
     {
+        var validDestination = campaign.Origin switch
+        {
+            Publications.ArticleOrigin.Authorial => PortfolioClickTargetPolicy.IsAuthorial(campaign.Url) &&
+                campaign.Url == campaign.CanonicalArticleUrl,
+            Publications.ArticleOrigin.LinkedIn => PortfolioClickTargetPolicy.IsAllowed(campaign.Url) &&
+                Uri.TryCreate(campaign.CanonicalArticleUrl, UriKind.Absolute, out var canonical) &&
+                canonical.Scheme == Uri.UriSchemeHttps &&
+                string.Equals(canonical.Host, "www.linkedin.com", StringComparison.OrdinalIgnoreCase),
+            _ => false,
+        };
         if (!CampaignIdentity.IsValidCampaignId(campaign.CampaignId) ||
             !campaign.ArticleId.StartsWith("article_", StringComparison.Ordinal) ||
-            campaign.Locale != "pt-BR" || campaign.Origin != Publications.ArticleOrigin.LinkedIn ||
+            campaign.Locale != "pt-BR" || !validDestination ||
             campaign.PublicationSha.Length != 40 || !campaign.PublicationSha.All(char.IsAsciiHexDigit) ||
             campaign.PublicationSequence <= 0 ||
             campaign.AudienceCutoffUtc.Offset != TimeSpan.Zero ||
-            !IsBoundedText(campaign.Title, 80) || !IsBoundedText(campaign.Body, 160) ||
-            !PortfolioClickTargetPolicy.IsAllowed(campaign.Url) ||
-            !Uri.TryCreate(campaign.CanonicalArticleUrl, UriKind.Absolute, out var canonical) ||
-            canonical.Scheme != Uri.UriSchemeHttps ||
-            !string.Equals(canonical.Host, "www.linkedin.com", StringComparison.OrdinalIgnoreCase))
+            !IsBoundedText(campaign.Title, 80) || !IsBoundedText(campaign.Body, 160))
         {
             throw new ArgumentException("A campanha persistida é inválida.", nameof(campaign));
         }

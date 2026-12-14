@@ -1,8 +1,12 @@
 import importlib.util
+import hashlib
 import json
 import tempfile
 import unittest
 from pathlib import Path
+from datetime import datetime, timezone
+from email.message import Message
+from io import BytesIO
 from unittest.mock import patch
 
 spec = importlib.util.spec_from_file_location("web_push_release", Path(__file__).with_name("web-push-release.py"))
@@ -107,6 +111,76 @@ class WebPushReleaseTests(unittest.TestCase):
         with patch.object(release, "api", side_effect=fixture_api(deployment_ref="feature")):
             with self.assertRaisesRegex(RuntimeError, "main"):
                 release.build_evidence("owner/repo", root, SHA)
+
+    def test_authorial_proof_checks_the_exact_public_html_and_worker_only_when_enabled(self):
+        temporary, root = self.catalog_root()
+        self.addCleanup(temporary.cleanup)
+        page = b"expected public HTML"
+        url = "/artigos/eventos/"
+        manifest = [{"url": url, "sha256": hashlib.sha256(page).hexdigest()}]
+        article = {"url": url, "language": "pt-BR", "id": "eventos-pt", "slug": "eventos",
+                   "translation_id": "events", "title": "Eventos", "description": "Descrição",
+                   "published_at": "2026-11-27"}
+        blobs = {
+            "artigos/eventos/index.html": page,
+            "content/articles/pt-BR/eventos-pt.md": b"source",
+            "sw.js": b"expected active-capable worker",
+            release.AUTHORIAL_CATALOG: json.dumps(manifest).encode(),
+        }
+        with (
+            patch.object(release, "api", side_effect=fixture_api()),
+            patch.object(release, "load_articles", return_value=[article]),
+            patch.object(release, "load_domain_config", return_value={"canonicalOrigin": "https://rodrioliveira.com"}),
+            patch.object(release, "tracked_bytes", side_effect=lambda used_root, sha, path: blobs[path]) as read,
+            patch.object(release, "require_public_bytes") as probe,
+        ):
+            evidence, counts, _ = release.build_evidence("owner/repo", root, SHA)
+            self.assertFalse(evidence["authorialDestinationsVerified"])
+            self.assertEqual(2, counts["pt-BR"])
+            self.assertEqual("events", json.loads(evidence["catalogs"]["authorialJson"])[0]["translationId"])
+            probe.assert_not_called()
+            evidence, _, _ = release.build_evidence("owner/repo", root, SHA, verify_authorial=True)
+            self.assertTrue(evidence["authorialDestinationsVerified"])
+            probe.assert_any_call("https://rodrioliveira.com/sw.js", blobs["sw.js"],
+                                  {"application/javascript", "text/javascript"})
+            probe.assert_any_call("https://rodrioliveira.com" + url, page, {"text/html"})
+            self.assertTrue(all(call.args[1] == SHA for call in read.call_args_list))
+            self.assertEqual([], release.authorial_catalog(root, SHA,
+                             datetime(2026, 11, 26, tzinfo=timezone.utc), verify_public=False))
+            blobs["artigos/eventos/index.html"] = b"unmatched article"
+            with self.assertRaisesRegex(RuntimeError, "hash editorial"):
+                release.build_evidence("owner/repo", root, SHA, verify_authorial=True)
+
+    def test_200_redirect_unavailable_stale_and_unprotected_html_are_distinguished(self):
+        url = "https://rodrioliveira.com/artigos/eventos/"
+        headers = Message()
+        headers["Content-Type"] = "text/html"
+        headers["Content-Security-Policy"] = (
+            "frame-ancestors 'none'; require-trusted-types-for 'script'; script-src 'self'; style-src 'self'")
+
+        class Response(BytesIO):
+            def __init__(self, content, status=200, redirected=False, protected=True):
+                super().__init__(content)
+                self.status = status
+                self.final_url = url if not redirected else "https://rodrioliveira.com/"
+                self.headers = headers if protected else Message()
+                if not protected:
+                    self.headers["Content-Type"] = "text/html"
+
+            def geturl(self):
+                return self.final_url
+
+        for response in [Response(b"stale"), Response(b"expected", 404), Response(b"expected", redirected=True),
+                         Response(b"expected", protected=False)]:
+            with self.subTest(response=response), patch.object(release.urllib.request, "build_opener") as opener:
+                opener.return_value.open.return_value = response
+                with self.assertRaises(RuntimeError):
+                    release.require_public_bytes(url, b"expected", {"text/html"})
+        opener = release.NoRedirect()
+        self.assertIsNone(opener.redirect_request(None, None, 302, "", headers, "https://example.invalid/"))
+        with patch.object(release.urllib.request, "build_opener") as opener:
+            opener.return_value.open.return_value = Response(b"expected")
+            release.require_public_bytes(url, b"expected", {"text/html"})
 
     def test_real_gate_requires_all_switches_without_issue_state_dependency(self):
         with patch.object(release, "api", side_effect=AssertionError("issue API must not be called")):

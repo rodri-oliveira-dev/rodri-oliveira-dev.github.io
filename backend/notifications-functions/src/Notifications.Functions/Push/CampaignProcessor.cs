@@ -5,6 +5,7 @@ using System.Text.RegularExpressions;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Notifications.Functions.Configuration;
+using Notifications.Functions.Publications;
 using Notifications.Functions.Subscriptions;
 
 namespace Notifications.Functions.Push;
@@ -73,6 +74,13 @@ internal sealed partial class CampaignProcessor : ICampaignProcessor
             return new(null);
         }
 
+        var authorial = campaign.Origin == ArticleOrigin.Authorial;
+        if (authorial && (!_options.AuthorialDestinationsEnabled ||
+            !PortfolioClickTargetPolicy.IsAuthorial(campaign.Url) || campaign.Url != campaign.CanonicalArticleUrl))
+        {
+            throw new InvalidOperationException("O transporte autoral está pausado ou o destino é inválido.");
+        }
+
         var campaignId = campaign.CampaignId;
         var topic = CreateTopic(campaignId);
         var credentials = await _vapidKeys.GetAsync(cancellationToken);
@@ -83,6 +91,7 @@ internal sealed partial class CampaignProcessor : ICampaignProcessor
         var transientFailures = 0;
         var uncertainOutcomes = 0;
         var duplicates = 0;
+        var unsupported = 0;
 
         var page = await _subscriptions.ListActivePageAsync(
             WebPushSubscriptionValidator.SupportedLocale,
@@ -104,6 +113,11 @@ internal sealed partial class CampaignProcessor : ICampaignProcessor
             {
                 continue;
             }
+            if (authorial && initiallyEligible.Subscription.AuthorialClickVersion != 1)
+            {
+                unsupported++;
+                continue;
+            }
 
             var claim = await _campaigns.TryClaimAsync(
                 campaign,
@@ -122,7 +136,7 @@ internal sealed partial class CampaignProcessor : ICampaignProcessor
                 claim.SubscriptionId,
                 claim.Generation,
                 cancellationToken);
-            if (eligible is null)
+            if (eligible is null || (authorial && eligible.Subscription.AuthorialClickVersion != 1))
             {
                 await RequirePersistedOutcomeAsync(
                     claim,
@@ -197,13 +211,13 @@ internal sealed partial class CampaignProcessor : ICampaignProcessor
         }
 
         _logger.LogInformation(
-            "Campanha concluída: sucesso={Succeeded}, expiradas={Expired}, permanentes={Permanent}, transitórias={Transient}, incertas={Unknown}, duplicadas={Duplicates}.",
+            "Campanha concluída: sucesso={Succeeded}, expiradas={Expired}, permanentes={Permanent}, transitórias={Transient}, incertas={Unknown}, duplicadas={Duplicates}, sem capacidade autoral={Unsupported}.",
             succeeded,
             expired,
             permanentFailures,
             transientFailures,
             uncertainOutcomes,
-            duplicates);
+            duplicates, unsupported);
 
         if (transientFailures > 0)
         {

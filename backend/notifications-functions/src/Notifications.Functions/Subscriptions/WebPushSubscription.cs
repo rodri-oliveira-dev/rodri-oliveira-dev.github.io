@@ -15,7 +15,8 @@ public sealed record WebPushSubscriptionInput(
     string PrivacyNoticeVersion,
     bool ConsentGranted,
     string ConsentMethod,
-    bool InternationalTransferConsentGranted);
+    bool InternationalTransferConsentGranted,
+    int? AuthorialClickVersion = null);
 
 public sealed record SubscriptionRecord(
     string Id,
@@ -75,6 +76,11 @@ public static partial class WebPushSubscriptionValidator
             !string.Equals(input.ConsentMethod, SupportedConsentMethod, StringComparison.Ordinal))
         {
             throw new ArgumentException("O consentimento informado não é aceito.", nameof(input));
+        }
+
+        if (input.AuthorialClickVersion is not (null or 1))
+        {
+            throw new ArgumentException("A capacidade de navegação editorial é inválida.", nameof(input));
         }
 
         return input with { Endpoint = endpoint };

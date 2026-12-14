@@ -169,6 +169,48 @@ public sealed class CampaignEnqueueReconciliationTests
     }
 
     [Fact]
+    public async Task AuthorialEnqueuePausesAndRechecksAnArticleBeforeClaimingAgain()
+    {
+        const string url = "https://rodrioliveira.com/artigos/artigo/";
+        var catalog = new PublicationCatalogSnapshot("[]", "[]", "[]",
+            System.Text.Json.JsonSerializer.Serialize(new[] { new
+            {
+                translationId = "article", locale = "pt-BR", slug = "artigo", canonicalUrl = url,
+                publishedAt = Now.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture),
+                status = "published", title = "Artigo", description = "Descrição",
+            } }));
+        var reader = new JsonArticleCatalogReader();
+        var store = new InMemoryCampaignDocumentStore();
+        var repository = new CampaignRepository(store);
+        var article = Assert.Single(reader.Read(catalog));
+        await repository.CreateAsync(CampaignDefinition.FromArticle(article, new string('a', 40), 42, Now,
+            "https://rodrioliveira.com"), CancellationToken.None);
+        var service = new CampaignReconciliationService(new ReplayPublicationCoordinator(), reader,
+            new PtBrNotificationEligibilityPolicy(), repository, new FixedTimeProvider(Now),
+            NullLogger<CampaignReconciliationService>.Instance);
+        var revision = new PublishedRevision(new string('a', 40), 43, Now, "refs/heads/main",
+            PublicationConclusion.Succeeded, true, catalog);
+        var options = new CampaignReconciliationOptions();
+        var paused = await service.PrepareAsync(revision, options, CancellationToken.None);
+        Assert.False(paused.NoWork);
+        Assert.Empty(paused.Manifest);
+        Assert.Equal(CampaignEnqueueStatus.Pending, Assert.Single(store.Campaigns).EnqueueStatus);
+
+        var resumed = await service.PrepareAsync(revision with { AuthorialDestinationsVerified = true },
+            options, CancellationToken.None);
+        var claimed = Assert.Single(resumed.Manifest);
+        await repository.CompleteEnqueueAsync(new CampaignEnqueueClaim(claimed.CampaignId, claimed.ClaimId,
+            claimed.AttemptCount, claimed.LeaseUntilUtc), CampaignEnqueueFailure.Transient, Now, Now, 3, CancellationToken.None);
+
+        var removed = await service.PrepareAsync(revision with
+            { AuthorialDestinationsVerified = true, Catalogs = catalog with { AuthorialJson = "[]" } },
+            options, CancellationToken.None);
+        Assert.Empty(removed.Manifest);
+        Assert.Equal(1, removed.SupersededCampaigns);
+        Assert.Equal(CampaignEnqueueStatus.Exhausted, Assert.Single(store.Campaigns).EnqueueStatus);
+    }
+
+    [Fact]
     public async Task EmptyReconciliationProvesNoWorkButActiveClaimsAndBackoffDoNot()
     {
         var store = new InMemoryCampaignDocumentStore();

@@ -13,6 +13,7 @@ tags:
   - transactional-outbox
 published_at: 2026-12-14
 status: published
+original_url: "https://www.linkedin.com/pulse/eventos-de-dom%C3%ADnio-escrevendo-c%C3%B3digo-que-expressa-o-de-oliveira-trahf/"
 cover_image: "/assets/images/articles/domain-events/cover.webp"
 cover_alt: "Ilustração abstrata de um agregado que muda de estado e emite um evento encaminhado a dois componentes."
 ---

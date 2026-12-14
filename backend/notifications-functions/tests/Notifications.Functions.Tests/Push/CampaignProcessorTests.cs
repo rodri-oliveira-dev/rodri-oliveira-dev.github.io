@@ -3,6 +3,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Options;
 using Notifications.Functions.Configuration;
 using Notifications.Functions.Push;
+using Notifications.Functions.Publications;
 using Notifications.Functions.Subscriptions;
 using System.Text.Json;
 
@@ -10,6 +11,39 @@ namespace Notifications.Functions.Tests.Push;
 
 public sealed class CampaignProcessorTests
 {
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AuthorialCampaignRequiresSenderSwitchAndCompatibleSubscription(bool enabled)
+    {
+        const string url = "https://rodrioliveira.com/artigos/eventos-de-dominio/";
+        var now = new DateTimeOffset(2026, 11, 27, 12, 0, 0, TimeSpan.Zero);
+        var legacy = CreateRecord("older-worker", now.AddDays(-1));
+        var compatible = CreateRecord("updated-worker", now.AddDays(-1));
+        compatible = compatible with { Subscription = compatible.Subscription with { AuthorialClickVersion = 1 } };
+        var subscriptions = new FakeRepository([legacy, compatible]);
+        var transport = new FakeTransport(PushDeliveryStatus.Succeeded);
+        var campaigns = new CampaignRepository(new InMemoryCampaignDocumentStore());
+        var campaign = CampaignDefinition.FromArticle(
+            new PublishedArticle("article_fixture", ArticleOrigin.Authorial, "pt-BR", url, "Título", "Descrição"),
+            new string('a', 40), 1, now, "https://rodrioliveira.com");
+        await campaigns.CreateAsync(campaign, CancellationToken.None);
+        var processor = CreateProcessor(subscriptions, transport, new CollectingLogger<CampaignProcessor>(),
+            new AdvancingTimeProvider(now), campaigns, authorialEnabled: enabled);
+        if (!enabled)
+        {
+            await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                processor.ProcessAsync(new(campaign.CampaignId), CancellationToken.None));
+            Assert.Empty(transport.Deliveries);
+            return;
+        }
+
+        await processor.ProcessAsync(new(campaign.CampaignId), CancellationToken.None);
+        using var payload = JsonDocument.Parse(Assert.Single(transport.Deliveries).Payload);
+        Assert.Equal(url, payload.RootElement.GetProperty("url").GetString());
+        Assert.Equal("Descrição", payload.RootElement.GetProperty("body").GetString());
+    }
+
     [Fact]
     public async Task ProcessAsync_SendsCompactPtBrPayloadWithoutSensitiveLogs()
     {
@@ -227,14 +261,15 @@ public sealed class CampaignProcessorTests
         ILogger<CampaignProcessor> logger,
         TimeProvider? timeProvider = null,
         ICampaignRepository? campaignRepository = null,
-        ICampaignCatalog? catalog = null) => new(
+        ICampaignCatalog? catalog = null,
+        bool authorialEnabled = false) => new(
             catalog ?? new FakeCampaignCatalog(),
             campaignRepository ?? new CampaignRepository(new InMemoryCampaignDocumentStore()),
             repository,
             new FakeVapidKeyProvider(),
             transport,
             logger,
-            Options.Create(new WebPushOptions { PushTimeToLiveSeconds = 86400 }),
+            Options.Create(new WebPushOptions { PushTimeToLiveSeconds = 86400, AuthorialDestinationsEnabled = authorialEnabled }),
             timeProvider ?? TimeProvider.System);
 
     private static SubscriptionRecord CreateRecord(string endpointSuffix = "test-only", DateTimeOffset? createdAt = null)
