@@ -159,7 +159,7 @@ def render_markdown(body: str, root: Path, language: str) -> str:
                      attribute_filter=filter_attribute, url_schemes={"https"}, link_rel="noopener noreferrer")
     ImageInspector(root).feed(clean)
     code_label, table_label = SCROLL_LABELS[language]
-    return (clean.replace("<pre>", f'<pre tabindex="0" aria-label="{code_label}">')
+    return (clean.replace("<pre>", f'<pre tabindex="0" role="group" aria-label="{code_label}">')
             .replace("<table>", f'<table tabindex="0" aria-label="{table_label}">'))
 
 
@@ -340,7 +340,7 @@ def article_page(article: dict, articles: list[dict], root: Path) -> str:
             f'{cover}<div class="authorial-body">{body_html}</div></article>'
             f'<div class="authorial-share"><button type="button" data-share hidden>{c["share"]}</button>'
             f'<button type="button" data-copy hidden>{c["copy"]}</button>'
-            f'<label class="visually-hidden" for="share-url">URL</label><input id="share-url" readonly value="{ORIGIN}{article["url"]}">'
+            f'<label class="visually-hidden" for="share-url">URL</label><input id="share-url" type="url" readonly value="{ORIGIN}{article["url"]}">'
             f'<p role="status" data-share-status data-copied="{c["copied"]}" data-copy-help="{c["copy_help"]}"></p></div>'
             f'{related_html}<p><a class="text-link" href="{ROUTES[language]}">{c["back"]}</a></p></div></main>')
     return shell(language, article["title"], article["description"], article["url"], body, variants, article)
