@@ -5,6 +5,7 @@ import pathlib
 import tempfile
 import threading
 import unittest
+import xml.etree.ElementTree as ET
 from unittest import mock
 
 import zap_dast as dast
@@ -36,22 +37,47 @@ class InventoryTests(unittest.TestCase):
         self.assertIn("github.event_name == 'schedule' && 'none'", workflow)
 
     def test_frontend_inventory_covers_sitemap_and_pwa(self):
+        sitemap = ET.parse(dast.ROOT / "sitemap.xml")
+        namespace = {"sm": "http://www.sitemaps.org/schemas/sitemap/0.9"}
+        expected = [entry.text for entry in sitemap.findall("sm:url/sm:loc", namespace)]
+        expected.extend(dast.FRONTEND_ORIGIN + path for path in ("/site.webmanifest", "/sw.js"))
         requests = dast.frontend_inventory()
-        self.assertEqual(37, len(requests))
-        self.assertTrue({"/", "/en/", "/es/", "/curriculo/", "/en/resume/", "/es/curriculo/", "/publicacoes/", "/en/publications/", "/es/publicaciones/", "/case-studies/engenharia-dotnet/", "/en/case-studies/engenharia-dotnet/", "/es/case-studies/engenharia-dotnet/", "/case-studies/portfolio/", "/en/case-studies/portfolio/", "/es/case-studies/portfolio/", "/site.webmanifest", "/sw.js"}.issubset(
-            {dast.urllib.parse.urlsplit(item["url"]).path for item in requests}))
-        self.assertTrue(all(item["method"] == "GET" for item in requests))
+        self.assertEqual([{"method": "GET", "url": url, "headers": {}} for url in expected], requests)
+        watched_routes = {
+            "/", "/en/", "/es/", "/curriculo/", "/en/resume/", "/es/curriculo/",
+            "/publicacoes/", "/en/publications/", "/es/publicaciones/",
+            "/case-studies/engenharia-dotnet/", "/en/case-studies/engenharia-dotnet/",
+            "/es/case-studies/engenharia-dotnet/", "/case-studies/portfolio/",
+            "/en/case-studies/portfolio/", "/es/case-studies/portfolio/",
+            "/site.webmanifest", "/sw.js",
+        }
+        self.assertLessEqual(watched_routes, {dast.urllib.parse.urlsplit(item["url"]).path for item in requests})
 
     def test_frontend_budget_reserves_two_pwa_requests(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = pathlib.Path(temporary)
+            sitemap = root / "sitemap.xml"
             paths = ["/", "/en/", "/es/", "/curriculo/", "/en/resume/", "/es/curriculo/"]
-            paths.extend(f"/page-{number}/" for number in range(32))
-            sitemap = "<urlset xmlns='urn:test'>" + "".join(
-                f"<url><loc>{dast.FRONTEND_ORIGIN}{path}</loc></url>" for path in paths) + "</urlset>"
-            (root / "sitemap.xml").write_text(sitemap, encoding="utf-8")
-            with mock.patch.object(dast, "ROOT", root), self.assertRaises(dast.DastError):
-                dast.frontend_inventory()
+            paths.extend(f"/page-{number}/" for number in range(dast.FRONTEND_PAGE_BUDGET - len(paths)))
+            for asset in ("site.webmanifest", "sw.js"):
+                (root / asset).touch()
+
+            def write_sitemap(routes):
+                content = "<urlset xmlns='urn:test'>" + "".join(
+                    f"<url><loc>{dast.FRONTEND_ORIGIN}{path}</loc></url>" for path in routes)
+                sitemap.write_text(content + "</urlset>", encoding="utf-8")
+
+            with mock.patch.object(dast, "ROOT", root):
+                write_sitemap(paths)
+                requests = dast.frontend_inventory()
+                self.assertEqual(58, len(requests))
+                self.assertEqual([dast.FRONTEND_ORIGIN + path for path in ("/site.webmanifest", "/sw.js")],
+                                 [request["url"] for request in requests[-2:]])
+                for routes in (paths + ["/over-budget/"], paths[:-1] + [paths[0]], []):
+                    with self.subTest(size=len(routes)):
+                        write_sitemap(routes)
+                        with self.assertRaisesRegex(dast.DastError, "56-page budget"):
+                            dast.frontend_inventory()
 
     def test_backend_inventory_is_bounded_and_read_only(self):
         requests = dast.backend_inventory()
@@ -64,7 +90,7 @@ class InventoryTests(unittest.TestCase):
         destination = dast.frontend_origin("destination")
         self.assertEqual(dast.FRONTEND_ORIGIN, destination)
         inventory = dast.frontend_inventory(destination)
-        self.assertEqual(37, len(inventory))
+        self.assertEqual(dast.frontend_inventory(), inventory)
         self.assertTrue(all(item["url"].startswith(destination + "/") for item in inventory))
         allowed = dast.backend_allowed_origins("legacy")
         self.assertEqual(12, len(dast.backend_inventory(allowed)))
@@ -147,15 +173,16 @@ class InventoryTests(unittest.TestCase):
     def test_frontend_request_budget_covers_full_inventory(self):
         origin = dast.frontend_origin()
         request = {"method": "GET", "url": origin + "/case-studies/portfolio/", "headers": {}}
-        dast.validate_request("frontend", request, 38, origin)
+        dast.validate_request("frontend", request, 57, origin)
         with self.assertRaises(dast.DastError):
-            dast.validate_request("frontend", request, 39, origin)
+            dast.validate_request("frontend", request, 58, origin)
 
         with tempfile.TemporaryDirectory() as temporary:
             output = pathlib.Path(temporary) / "dast-frontend"
             dast.write_report(output, "frontend", "PASS", [], [], "sha", "passive", 1)
             manifest = json.loads((output / "manifest.json").read_text(encoding="utf-8"))
-            self.assertEqual(39, manifest["requestBudget"])
+            self.assertEqual(58, manifest["requestBudget"])
+            self.assertEqual(56, manifest["sitemapPageBudget"])
 
     def test_history_ignores_only_matching_request_only_site_entries(self):
         expected = [{"method": "GET", "path": "/en/", "status": 200}]
