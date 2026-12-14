@@ -699,6 +699,28 @@ test("transient 5xx failures use cached HTML or a localized fallback, not a fals
   assert.equal(missingPage.status, 404, "a valid 404 must not become a success response");
 });
 
+test("a missing navigation remains uncached and can become a valid page", async () => {
+  const worker = createWorker();
+  await worker.dispatch("install");
+  const request = worker.request("/en/not-yet-published/");
+  const directErrorDocument = worker.request("/404.html");
+  const runtime = await worker.caches.open(RUNTIME_CACHE);
+
+  worker.setServerStatus(404);
+  assert.equal((await worker.dispatch("fetch", request)).status, 404);
+  assert.equal(await runtime.match(request.url), undefined);
+
+  worker.setOffline(true);
+  assert.equal(await (await worker.dispatch("fetch", request)).text(), "shell:/en/offline.html");
+
+  worker.setOffline(false);
+  worker.setServerStatus(200);
+  assert.equal((await worker.dispatch("fetch", request)).status, 200);
+  assert.equal((await runtime.match(request.url)).status, 200);
+  assert.equal((await worker.dispatch("fetch", directErrorDocument)).status, 200);
+  assert.equal(await runtime.match(directErrorDocument.url), undefined);
+});
+
 test("private and no-store responses must not enter runtime cache", async () => {
   const worker = createWorker();
   await worker.dispatch("install");

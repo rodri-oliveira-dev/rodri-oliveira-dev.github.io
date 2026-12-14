@@ -412,6 +412,13 @@ for (const [file, language, route] of [
 }
 assert.equal(sitemapEntries.length, expectedPages.length, "Sitemap URL count");
 assert.deepEqual(new Set(sitemapEntries.map((entry) => entry.loc)), new Set(expectedPages), "Sitemap URL correspondence and uniqueness");
+for (const file of [
+  "sitemap.xml", "llms.txt", "robots.txt", ".well-known/ai-catalog.json",
+  "artigos/feed.xml", "en/articles/feed.xml", "es/articulos/feed.xml", "newsletter/feed.xml",
+  "assets/data/authorial-articles.json", "assets/js/webmcp-articles-data.mjs", ".github/pwa-shell-policy.json",
+]) {
+  assert.doesNotMatch(fs.readFileSync(path.join(ROOT, file), "utf8"), /\/404\.html|__test_not_found__/, file);
+}
 for (const entry of sitemapEntries) {
   assert.match(entry.lastmod ?? "", /^\d{4}-\d{2}-\d{2}$/, `${entry.loc} sitemap lastmod`);
   if ([privacyUrl, notificationsUrl].includes(entry.loc)) {

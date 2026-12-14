@@ -32,6 +32,21 @@ class TestSiteHandler(SimpleHTTPRequestHandler):
             return
         super().do_GET()
 
+    def send_error(self, code, message=None, explain=None):
+        # Pages serves the root error document at the requested URL.
+        fallback = Path(self.directory) / "404.html"
+        if code != 404 or not fallback.is_file():
+            super().send_error(code, message, explain)
+            return
+        body = fallback.read_bytes()
+        self.send_response(404)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        if self.command != "HEAD":
+            self.wfile.write(body)
+
 
 def main() -> None:
     parser = argparse.ArgumentParser()

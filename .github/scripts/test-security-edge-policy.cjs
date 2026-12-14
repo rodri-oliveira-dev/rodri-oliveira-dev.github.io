@@ -139,11 +139,30 @@ test("proposed policy has exact host, safe operations and no premature activatio
 test("existing edge HTML classes preserve their CSP candidates; authorial edge coverage is pending", () => {
   const routes = validate(POLICY);
   const expected = siteHtmlFiles().filter((file) => file !== "google03f812d1021f07e7.html" &&
+      file !== "404.html" &&
       !/^(?:artigos\/|en\/articles\/|es\/articulos\/)/.test(file))
     .map((file) => file.endsWith("index.html") ? `/${file.slice(0, -"index.html".length)}` : `/${file}`);
   assert.deepEqual([...routes].sort(), expected.sort());
   assert.equal(routes.size, 42);
   for (const file of HTML_ROOTS) assert.ok(expected.includes(`/${file.replace(/index\.html$/, "")}`));
+});
+
+test("the Pages 404 has its own enforcement independently of exact edge routes", () => {
+  const html = fs.readFileSync(path.join(ROOT, "404.html"), "utf8");
+  assert.deepEqual(Object.fromEntries(directives(META.exec(html)[1])), {
+    "default-src": "'none'",
+    "base-uri": "'none'",
+    "object-src": "'none'",
+    "script-src": "'self'",
+    "style-src": "'self'",
+    "img-src": "'self'",
+    "form-action": "'none'",
+    "trusted-types": "'none'",
+    "require-trusted-types-for": "'script'",
+  });
+  assert.ok(!/\s(?:style|on[a-z]+)\s*=/i.test(html));
+  assert.ok(!/<script\b[^>]*>(?!\s*<\/script>)/i.test(html));
+  assert.ok(!validate(POLICY).has("/404.html"), "arbitrary 404 responses do not match an exact-path class");
 });
 
 test("candidate CORS removal is limited to reviewed HTML routes", () => {

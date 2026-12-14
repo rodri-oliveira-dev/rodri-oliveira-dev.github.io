@@ -55,5 +55,6 @@ module.exports = {
     ].filter(([file]) => fs.existsSync(file)).map(([, url]) => url),
     ...caseStudyUrls,
     ...languageRoots.map((root) => `${localOrigin}/${root ? `${root}/` : ""}offline.html`),
+    ...languageRoots.map((root) => `${localOrigin}/${root ? `${root}/` : ""}__test_not_found__/`),
   ],
 };

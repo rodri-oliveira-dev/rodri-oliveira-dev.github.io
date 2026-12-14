@@ -63,6 +63,7 @@ class AssembleSiteTests(unittest.TestCase):
             destination = root / "site"
             module.assemble(source, destination)
             self.assertTrue((destination / "index.html").is_file())
+            self.assertEqual((destination / "404.html").read_bytes(), (source / "404.html").read_bytes())
             self.assertEqual((destination / "llms.txt").read_bytes(), (source / "llms.txt").read_bytes())
             self.assertTrue((destination / "privacidade-web-push/index.html").is_file())
             self.assertTrue((destination / "notificacoes/index.html").is_file())
