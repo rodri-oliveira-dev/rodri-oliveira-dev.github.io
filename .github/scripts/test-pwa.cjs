@@ -190,6 +190,7 @@ function createWorker(origin = ORIGIN) {
   let quotaFailure = false;
   let oversizedImage = false;
   let runtimePutGate = null;
+  let nextDigestGate = null;
   const savedResponses = new Map();
   class WorkerDate extends Date {
     static now() { return currentTime; }
@@ -261,6 +262,12 @@ function createWorker(origin = ORIGIN) {
     URL, Response, Headers, AbortController, clearTimeout, ReadableStream, TextEncoder, TextDecoder, Date: WorkerDate,
     crypto: { subtle: { async digest(_algorithm, data) {
       if (!Buffer.from(data).toString().startsWith("shell:")) {
+        if (nextDigestGate) {
+          const blocked = nextDigestGate;
+          nextDigestGate = null;
+          blocked.entered();
+          await blocked.gate;
+        }
         const digest = createHash("sha256").update(Buffer.from(data)).digest();
         return digest.buffer.slice(digest.byteOffset, digest.byteOffset + digest.byteLength);
       }
@@ -274,9 +281,11 @@ function createWorker(origin = ORIGIN) {
     async fetch(request, { signal } = {}) {
       if (typeof request === "string") {
         if (stallCatalogBody && request === "/assets/data/authorial-articles.json") {
-          return new Response(new ReadableStream({ start() {} }), {
+          const response = new Response(new ReadableStream({ start() {} }), {
             status: 200, headers: { "content-type": "application/json" }
           });
+          Object.defineProperty(response, "url", { value: new URL(request, origin).href });
+          return response;
         }
         const saved = savedResponses.get(request)?.clone();
         if (saved) {
@@ -390,6 +399,14 @@ function createWorker(origin = ORIGIN) {
       let release;
       runtimePutGate = new Promise((resolve) => { release = resolve; });
       return () => { runtimePutGate = null; release(); };
+    },
+    blockNextDigest() {
+      let entered;
+      let release;
+      const ready = new Promise((resolve) => { entered = resolve; });
+      const gate = new Promise((resolve) => { release = resolve; });
+      nextDigestGate = { entered, gate };
+      return { ready, release };
     },
     setSavedResponse(pathname, response) { savedResponses.set(pathname, response); },
     closeWindow(client) { windowClients.splice(windowClients.indexOf(client), 1); },
@@ -829,7 +846,9 @@ test("stalled catalog read does not block activation or an offline save", async 
   const worker = createWorker();
   await worker.dispatch("install");
   worker.setStalledCatalog(true);
+  const started = Date.now();
   await worker.dispatch("activate");
+  assert.ok(Date.now() - started >= 40, "activation must reach the stalled catalog body before timing out");
   const route = "/artigos/offline/";
   const client = worker.addWindow(ORIGIN + route);
   const replies = [];
@@ -838,6 +857,39 @@ test("stalled catalog read does not block activation or an offline save", async 
     ports: [{ postMessage(value) { replies.push(value); } }]
   });
   assert.equal(replies.at(-1).ok, false);
+});
+
+test("online revalidation cannot delete an article saved during that navigation", async () => {
+  const worker = createWorker();
+  await worker.dispatch("install");
+  const route = "/en/articles/concurrent/";
+  const oldBody = "<h1>Old edition</h1>";
+  const newBody = "<h1>New edition</h1>";
+  const sha256 = createHash("sha256").update(newBody).digest("hex");
+  const revision = createHash("sha256").update(sha256 + "{}").digest("hex");
+  const saved = await worker.caches.open("rodrigo-portfolio-pwa-saved-v1");
+  await saved.put(route, new Response(oldBody, { headers: {
+    "content-type": "text/html",
+    "x-pwa-saved-digest": createHash("sha256").update(oldBody).digest("hex"),
+    "x-pwa-saved-revision": "0".repeat(64)
+  } }));
+  worker.setSavedResponse("/assets/data/authorial-articles.json", new Response(JSON.stringify([{
+    url: route, sha256, revision, assets: {}, status: "published"
+  }]), { headers: { "content-type": "application/json" } }));
+  worker.setSavedResponse(route, new Response(newBody, { headers: { "content-type": "text/html" } }));
+  const gate = worker.blockNextDigest();
+  const navigation = worker.dispatch("fetch", worker.request(route));
+  await gate.ready;
+  const client = worker.addWindow(ORIGIN + route);
+  const replies = [];
+  await worker.dispatch("message", undefined, {
+    source: client, data: { type: "PWA_SAVE", path: route, assets: [], deadline: Date.now() + 32000 },
+    ports: [{ postMessage(value) { replies.push(value); } }]
+  });
+  assert.equal(replies.at(-1).ok, true);
+  gate.release();
+  assert.equal((await navigation).status, 200);
+  assert.equal(await (await saved.match(route)).text(), newBody);
 });
 
 test("failed article replacement restores its earlier page and shared image", async () => {

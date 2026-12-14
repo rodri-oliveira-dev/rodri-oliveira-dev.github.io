@@ -38,9 +38,9 @@ O build de conteúdo é o único comando necessário para atualizar os artefatos
 
 | Gate | Resultado |
 | --- | --- |
-| Contrato, gerador e SEO autoral | 4, 13 e 10 testes aprovados; build `--check`, RSS e validação cruzada de HTML/sitemap/`llms.txt` aprovados. |
+| Contrato, gerador e SEO autoral | 4, 14 e 10 testes aprovados; build `--check`, RSS e validação cruzada de HTML/sitemap/`llms.txt` aprovados. |
 | Sitemap e domínio | 29 testes de sincronização SEO e 9 de domínio aprovados; `sync-seo.py` não alterou o sitemap nesta etapa, restrita a testes e documentação. |
-| Produto, PWA e WebMCP | 155 testes de produto, incluindo 4 do cliente autoral, e 26 do Worker aprovados com LCOV; 49 testes PWA e 14 WebMCP aprovados; bundle do Worker em dry-run, sem deploy. |
+| Produto, PWA e WebMCP | 156 testes de produto, incluindo 4 do cliente autoral, e 26 do Worker aprovados com LCOV; 50 testes PWA e 14 WebMCP aprovados; bundle do Worker em dry-run, sem deploy. |
 | Navegador e acessibilidade | Fixture autoral aprovada em seis larguras, com três traduções, fallback, compartilhamento, código/tabela focáveis e leitura sem JavaScript; navegação instalada simulada aprovada em Chromium, Firefox e WebKit; 296 verificações responsivas em 34 páginas; Pa11y 44/44 URLs sem erros; contraste (47 verificações), adaptações de texto e árvore de acessibilidade (706 verificações) e `html-validate` aprovados. |
 | Preservação e segurança | 25 testes de sincronização de publicações externas, 7 de política edge e 40 testes locais de guardrails DAST aprovados. |
 | Release e Pages | 30 testes Site Only, 15 de reconstrução editorial, 9 de revisão PWA e 6 da montagem Pages aprovados (2 skips já previstos); montagem real confirmou ausência de fonte e modelos privados. |
@@ -50,6 +50,8 @@ As fixtures de reconstrução Git dos testes de release exigiram, no host Window
 A descoberta agregada `python -m unittest discover -s .github/scripts -p 'test_*.py'` executou **591 testes**, com **2 erros e 2 skips** no Windows. Os erros ocorreram apenas nas fixtures que chamam `os.symlink` em `test_resume_pdf_cache.py` e `test_web_push_build.py`: o host não concede o privilégio de criar links simbólicos (`WinError 1314`). Os testes pertinentes ao editorial, SEO, release, PWA e segurança listados acima passaram em execuções próprias. Não foi alterado código, threshold ou gate para ocultar a limitação; o `Site validation` no runner Linux precisa confirmar a suíte integral.
 
 O primeiro ciclo de CI do [PR 416](https://github.com/rodri-oliveira-dev/rodri-oliveira-dev.github.io/pull/416) confirmou Site validation, SEO, ADR Guard, segurança de Actions, acessibilidade, PWA em Chromium/Firefox/WebKit e Sonar Quality Gate. A revisão do CodeRabbit apontou casos de borda válidos de Markdown e cache offline; as correções foram incorporadas à branch. O Lighthouse falhou somente nas três listagens autorais vazias: o `noindex` exigido pelo contrato reduz a nota `is-crawlable` para 63%, enquanto todas as 35 páginas indexáveis avaliadas alcançaram ao menos 95% em SEO. O inventário do Lighthouse passou a excluir apenas índices autorais vazios com `noindex`, sem alterar thresholds; cada índice entra automaticamente quando recebe publicação. O validador SEO mantém a exigência de `noindex` no estado vazio, e Pa11y continua a avaliar essas páginas. O novo head precisa confirmar os checks. Nenhum deploy foi executado.
+
+O ciclo de CI no head `15fdbd5` passou, inclusive o Lighthouse com 35 URLs, 70 execuções e nota mínima de SEO de 100%. A segunda revisão do CodeRabbit apontou uma disputa entre salvamento e invalidação offline, além de dois casos menores de validação; as correções foram reproduzidas em testes e aguardam CI no head subsequente.
 
 ## Pendências antes da publicação produtiva
 

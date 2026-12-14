@@ -229,6 +229,17 @@ print("ok")
         self.assertTrue(shared.exists())
         self.assertIn("/artigos/other/", renderer.output_path(self.root, "/artigos/").read_text(encoding="utf-8"))
 
+    def test_removed_html_image_does_not_make_draft_media_shared(self):
+        hidden = self.root / "assets/images/hidden.webp"
+        hidden.parent.mkdir(parents=True)
+        hidden.write_bytes(b"hidden")
+        self.write("published-pt", "pt-BR", "published", "published",
+                   body='<script><img src="/assets/images/hidden.webp"></script>\n\n## Visível')
+        self.write("draft-pt", "pt-BR", "draft", "draft", status="draft",
+                   body="![Rascunho](/assets/images/hidden.webp)")
+        with self.assertRaisesRegex(ContentError, "Draft asset must remain outside public"):
+            renderer.render(self.root)
+
     def test_unmanaged_public_file_is_rejected(self):
         renderer.render(self.root)
         file = self.root / "artigos/private.md"

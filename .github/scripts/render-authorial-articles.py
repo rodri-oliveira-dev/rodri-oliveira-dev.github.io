@@ -130,7 +130,7 @@ def validate_draft_assets(root: Path) -> None:
         if article["status"] != "published":
             continue
         images = ImageSources()
-        images.feed(markdown.markdown(article["body"], extensions=["fenced_code", "tables", "sane_lists"]))
+        images.feed(render_markdown(article["body"], root, article["language"]))
         published_images.update(images.sources)
         if article.get("cover_image"):
             published_images.add(article["cover_image"])
