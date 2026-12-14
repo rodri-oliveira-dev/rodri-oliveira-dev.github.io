@@ -4,12 +4,27 @@ const path = require("node:path");
 
 const policy = JSON.parse(fs.readFileSync(path.join(__dirname, "../security-edge-policy.json"), "utf8"));
 
-function expression(host, paths) {
+function expression(host, paths, pathPrefixes = []) {
   if (!/^[a-z0-9.-]+$/.test(host) || !Array.isArray(paths) || !paths.length ||
-      paths.some((item) => !/^\/[a-z0-9/.-]*$/.test(item))) {
-    throw new Error("Invalid exact host or path in edge policy");
+      paths.some((item) => !/^\/[a-z0-9/.-]*$/.test(item)) || !Array.isArray(pathPrefixes) ||
+      pathPrefixes.some((item) => !/^\/[a-z0-9/.-]+\/$/.test(item))) {
+    throw new Error("Invalid host, exact path or path prefix in edge policy");
   }
-  return `(http.host eq "${host}" and http.request.uri.path in {${paths.map((item) => `"${item}"`).join(" ")}})`;
+  const exact = `http.request.uri.path in {${paths.map((item) => `"${item}"`).join(" ")}}`;
+  const prefixes = pathPrefixes.map((prefix) => `starts_with(http.request.uri.path, "${prefix}")`);
+  const scope = prefixes.length ? `(${[exact, ...prefixes].join(" or ")})` : exact;
+  return `(http.host eq "${host}" and ${scope})`;
+}
+
+function notFoundExpression(host, group) {
+  if (host !== "rodrioliveira.com" || group.responseStatus !== 404 || group.mediaType !== "text/html" ||
+      !Array.isArray(group.paths) || group.paths.length !== 1 || group.paths[0] !== "/404.html") {
+    throw new Error("Invalid HTML 404 scope in edge policy");
+  }
+  return `(http.host eq "${host}" and ssl and not starts_with(http.request.uri.path, "/api/")` +
+    ' and not cf.response.error_type in {"managed_challenge" "iuam" "legacy_challenge" "country_challenge" "precursor_interstitial"}' +
+    ` and http.response.content_type.media_type eq "${group.mediaType}"` +
+    ` and (http.response.code eq ${group.responseStatus} or http.request.uri.path eq "${group.paths[0]}"))`;
 }
 
 function rules() {
@@ -19,27 +34,26 @@ function rules() {
     dashboardName: group.dashboardName,
     order: group.order,
     operation: group.operation,
-    expression: expression(policy.targetHost, group.paths),
+    expression: name === "notFound" ? notFoundExpression(policy.targetHost, group) :
+      expression(policy.targetHost, group.paths, group.pathPrefixes),
     // upgrade-insecure-requests has no effect in Report-Only. Keep it for enforcement.
     reportOnlyHeader: "Content-Security-Policy-Report-Only",
-    reportOnlyValue: group.reportOnlyCsp.replace(/; upgrade-insecure-requests(?=;|$)/, ""),
+    reportOnlyValue: group.enforcementCsp.replace(/; upgrade-insecure-requests(?=;|$)/, ""),
     enforcementHeader: "Content-Security-Policy",
-    enforcementValue: group.reportOnlyCsp
+    enforcementValue: group.enforcementCsp
   }));
 }
 
-function inventoryLines(redactAzure = false) {
+function inventoryLines() {
   const blocks = [];
   const add = (order, ...lines) => blocks.push({ order, lines });
   const baseline = policy.baselineRule;
   add(baseline.order, `${baseline.order}. security-baseline-headers | ${baseline.operation}`,
     `Expression: ${baseline.expression}`, ...Object.entries(baseline.headers).map(([name, value]) => `${name}: ${value}`));
   for (const rule of rules()) {
-    const redact = redactAzure && ["csp-institutionalWithAzure", "csp-notificationGateway"].includes(rule.name);
-    const placeholder = "[copiar o valor literal completo do gerador no SHA publicado]";
     add(rule.order, `${rule.order}. ${rule.dashboardName} | ${rule.operation}`, `Expression: ${rule.expression}`,
-      `${rule.reportOnlyHeader}: ${redact ? placeholder : rule.reportOnlyValue}`,
-      `${rule.enforcementHeader} (after approval): ${redact ? placeholder : rule.enforcementValue}`);
+      `${rule.enforcementHeader}: ${rule.enforcementValue}`,
+      `${rule.reportOnlyHeader} (rollback reference): ${rule.reportOnlyValue}`);
   }
   const cors = policy.corsHtmlRule;
   add(cors.order, `${cors.order}. cors-html | ${cors.operation} | candidateEnabled=${cors.enabled} | observed=${policy.observedHttp.listedHtmlAcao}; variants=${policy.observedHttp.indexHtmlAcao}`,
@@ -53,8 +67,8 @@ function inventoryLines(redactAzure = false) {
   add(discovery.order, `${discovery.order}. ${discovery.name} | ${discovery.operation} | reportedActive=${discovery.reportedActive}`,
     `Expression: ${expression(policy.targetHost, discovery.paths)}`, `${discovery.header}: ${discovery.value}`);
   return [
-    `Candidate policy enabled=${policy.enabled}; HTTP observation ${policy.observedHttp.dateUtc}; dashboardVerified=${policy.observedHttp.dashboardVerified}`,
-    `Dashboard inventory ${policy.dashboardInventory.activeRules}/${policy.dashboardInventory.quota}; evidence ${policy.dashboardInventory.dateUtc}`,
+    `Reference policy enabled=${policy.enabled}; CSP homologation ${policy.cspHomologation.date}; dashboardVerified=${policy.observedHttp.dashboardVerified}`,
+    `Reported quota preserved: ${policy.cspHomologation.quotaPreserved}/${policy.dashboardInventory.quota}; historical dashboard inventory: ${policy.dashboardInventory.dateUtc}`,
     ...blocks.sort((a, b) => a.order - b.order).flatMap((block) => block.lines)
   ];
 }

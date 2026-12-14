@@ -36,7 +36,7 @@ Este diretório registra escolhas que alteram responsabilidades, infraestrutura 
 | [0030](0030-orientar-compatibilidade-frontend-pela-web-platform-baseline.md) | Orientar adoção de recursos Web pela Baseline e por evidência de compatibilidade | Proposed |
 | [0031](0031-centralizar-identidade-publica-do-dominio.md) | Centralizar a identidade pública do domínio para a migração | Proposed |
 | [0032](0032-preparar-cliques-web-push-entre-origens.md) | Preparar cliques Web Push durante a transição de origem | Proposed |
-| [0033](0033-preparar-politicas-de-seguranca-por-classe-de-recurso.md) | Preparar políticas de segurança por classe de recurso; reconciliação do inventário e riscos aceitos em 09/12/2026 | Proposed |
+| [0033](0033-preparar-politicas-de-seguranca-por-classe-de-recurso.md) | Preparar políticas de segurança por classe de recurso, com reconciliação operacional em 14/12/2026 | Proposed |
 | [0034](0034-aprovar-plano-terraform-binario-antes-do-apply.md) | Aprovar plano Terraform binário antes do Apply | Proposed |
 | [0035](0035-expor-biblioteca-offline-no-shell-institucional.md) | Expor biblioteca offline no shell institucional com disponibilidade verificada | Accepted |
 | [0036](0036-gerar-acervo-editorial-estatico-a-partir-dos-catalogos.md) | Gerar acervo editorial estático, cumulativo e classificado pelo idioma dos artigos | Accepted |
@@ -49,6 +49,7 @@ Este diretório registra escolhas que alteram responsabilidades, infraestrutura 
 | [0043](0043-governar-janela-administrativa-web-push.md) | Governar janela administrativa temporária de Web Push e nomes de Functions Linux | Accepted |
 | [0044](0044-adotar-fonte-markdown-para-artigos-autorais.md) | Adotar Markdown versionado para artigos autorais multilíngues | Proposed |
 | [0045](0045-propor-web-push-para-artigos-autorais-pt-br.md) | Integrar artigos autorais PT-BR à reconciliação Web Push e preservar a compatibilidade dos clientes | Proposed |
+| [0046](0046-propor-release-de-configuracao-no-mesmo-sha.md) | Propor release de configuração no mesmo SHA com evidência e recuperação próprias | Proposed |
 
 ## Como manter
 

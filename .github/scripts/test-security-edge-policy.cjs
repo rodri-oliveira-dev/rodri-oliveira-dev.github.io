@@ -7,6 +7,7 @@ const ROOT = path.resolve(__dirname, "../..");
 const POLICY = JSON.parse(fs.readFileSync(path.join(ROOT, ".github/security-edge-policy.json"), "utf8"));
 const { expression, rules, inventoryLines } = require("./print-security-edge-rules.cjs");
 const HTML_ROOTS = ["index.html", "offline.html", "pt-br/index.html", "biblioteca-offline/index.html", "en/offline-library/index.html", "es/biblioteca-offline/index.html"];
+const ARTICLE_PREFIXES = ["/artigos/", "/en/articles/", "/es/articulos/"];
 const META = /<meta http-equiv="Content-Security-Policy" content="([^"]+)"/;
 
 function directives(value) {
@@ -36,6 +37,24 @@ function siteHtmlFiles(directory = ROOT) {
   return files;
 }
 
+function assertMetaCsp(route, expected, className) {
+  const html = fs.readFileSync(routeFile(route), "utf8");
+  const meta = META.exec(html)?.[1];
+  assert.ok(meta, `Missing meta CSP: ${route}`);
+  const metaDirectives = directives(meta);
+  assert.ok(!metaDirectives.has("frame-ancestors"), `meta cannot set frame-ancestors: ${route}`);
+  metaDirectives.set("frame-ancestors", "'none'");
+  assert.deepEqual(expected, metaDirectives, `HTTP CSP must preserve the full meta policy: ${route}`);
+  if (className === "resume") {
+    assert.equal(metaDirectives.get("script-src"), "'self'");
+    assert.equal(metaDirectives.get("style-src"), "'self'");
+    assert.equal(metaDirectives.get("connect-src"), "'none'");
+    assert.ok(!/\s(?:style|on[a-z]+)\s*=/i.test(html), `inline style or event handler: ${route}`);
+    assert.ok(!/<script(?![^>]*type="application\/ld\+json")[^>]*>(?!\s*<\/script>)/i.test(html),
+      `executable inline script: ${route}`);
+  }
+}
+
 function validate(policy) {
   assert.equal(policy.schemaVersion, 1);
   assert.equal(policy.status, "proposed");
@@ -43,10 +62,12 @@ function validate(policy) {
   assert.equal(policy.enabled, false);
   assert.deepEqual(policy.observedHttp, {
     dateUtc: "2026-12-09", dashboardVerified: false,
-    azureClassExtraConnectSource: "absent-in-sampled-routes",
     listedHtmlAcao: "absent-in-reviewed-samples-including-three-offline-libraries; full-47-probe-pending",
-    indexHtmlAcao: "publication-variants-absent-in-samples; remaining-variants-unverified",
-    cspEnforcement: "present-in-samples-of-five-classes"
+    indexHtmlAcao: "publication-variants-absent-in-samples; remaining-variants-unverified"
+  });
+  assert.deepEqual(policy.cspHomologation, {
+    date: "2026-12-14", source: "maintainer-reported",
+    httpAndCsp: { pass: 16, fail: 0 }, fullCspComparison: { pass: 7, fail: 0 }, quotaPreserved: 10
   });
   assert.deepEqual(policy.dashboardInventory, {"dateUtc":"2026-12-09","source":"owner-dashboard-list-and-reported-changes","activeRules":10,"quota":10,"corsFilterEvidence":"44-path-filter-provided-plus-three-library-paths-revalidated; final full expression not independently reread","allRuleFiltersVerified":false});
   assert.equal(policy.baselineRule.expression, 'http.host eq "rodrioliveira.com"');
@@ -90,41 +111,34 @@ function validate(policy) {
   assert.ok(!Object.keys(policy.baselineRule.headers).some((key) =>
     /^(strict-transport-security|access-control-allow-origin|content-security-policy)$/i.test(key)));
   const routes = new Set();
+  assert.deepEqual(policy.htmlClasses.institutional.pathPrefixes, ARTICLE_PREFIXES);
+  assert.deepEqual(policy.htmlClasses.notificationGateway.paths, ["/notificacoes/"]);
+  assert.ok(policy.htmlClasses.institutional.paths.includes("/"));
   for (const [className, group] of Object.entries(policy.htmlClasses)) {
-    assert.equal(group.order, ({"institutionalWithAzure":2,"notificationGateway":3,"institutional":4,"resume":8,"offline":9,"redirect":5})[className]);
-    assert.equal(group.dashboardName, ({"institutionalWithAzure":"csp-institutional-azure","notificationGateway":"csp-notification-gateway","institutional":"csp-institutional","resume":"csp-resume","offline":"csp-offline","redirect":"csp-redirect"})[className]);
-    assert.equal(group.operation, "Set static");
+    assert.equal(group.order, ({"notFound":2,"notificationGateway":3,"institutional":4,"resume":8,"offline":9,"redirect":5})[className]);
+    assert.equal(group.dashboardName, ({"notFound":"csp-404","notificationGateway":"csp-notification-gateway","institutional":"csp-institutional","resume":"csp-resume","offline":"csp-offline","redirect":"csp-redirect"})[className]);
+    assert.equal(group.operation, className === "notFound" ? "Add static" : "Set static");
     assert.ok(Array.isArray(group.paths) && group.paths.length);
-    const candidate = directives(group.reportOnlyCsp);
+    if (className !== "institutional") assert.equal(group.pathPrefixes, undefined);
+    if (className === "notFound") {
+      assert.deepEqual(group.paths, ["/404.html"]);
+      assert.equal(group.responseStatus, 404);
+      assert.equal(group.mediaType, "text/html");
+    } else {
+      assert.equal(group.responseStatus, undefined);
+      assert.equal(group.mediaType, undefined);
+    }
+    const candidate = directives(group.enforcementCsp);
     assert.equal(candidate.get("frame-ancestors"), "'none'");
     assert.equal(candidate.get("base-uri"), "'none'");
-    assert.ok(!/unsafe-inline|unsafe-eval|\*/.test(group.reportOnlyCsp));
+    assert.ok(!/unsafe-inline|unsafe-eval|\*/.test(group.enforcementCsp));
     for (const route of group.paths) {
       assert.match(route, /^\/[a-z0-9/.-]*$/);
-      assert.ok(!routes.has(route), `Duplicate route: ${route}`);
-      routes.add(route);
-      const html = fs.readFileSync(routeFile(route), "utf8");
-      const meta = META.exec(html)?.[1];
-      assert.ok(meta, `Missing meta CSP: ${route}`);
-      const metaDirectives = directives(meta);
-      assert.ok(!metaDirectives.has("frame-ancestors"), `meta cannot set frame-ancestors: ${route}`);
-      const allowedAdditions = { "frame-ancestors": "'none'" };
-      for (const [name, value] of metaDirectives) {
-        assert.equal(candidate.get(name), value, `candidate must preserve meta ${name}: ${route}`);
-      }
-      for (const [name, value] of candidate) {
-        if (!metaDirectives.has(name)) assert.equal(allowedAdditions[name], value, `unapproved CSP directive ${name}: ${route}`);
-      }
-      for (const [name, value] of Object.entries(allowedAdditions)) {
-        assert.equal(candidate.get(name), value, `missing approved CSP directive ${name}: ${route}`);
-      }
-      if (className === "resume") {
-        assert.equal(metaDirectives.get("script-src"), "'self'");
-        assert.equal(metaDirectives.get("style-src"), "'self'");
-        assert.equal(metaDirectives.get("connect-src"), "'none'");
-        assert.ok(!/\s(?:style|on[a-z]+)\s*=/i.test(html), `inline style or event handler: ${route}`);
-        assert.ok(!/<script(?![^>]*type="application\/ld\+json")[^>]*>(?!\s*<\/script>)/i.test(html),
-          `executable inline script: ${route}`);
+      assert.ok(!ARTICLE_PREFIXES.some((prefix) => route.startsWith(prefix)), `Route overlaps article prefix: ${route}`);
+      assertMetaCsp(route, candidate, className);
+      if (className !== "notFound") {
+        assert.ok(!routes.has(route), `Duplicate route: ${route}`);
+        routes.add(route);
       }
     }
   }
@@ -136,18 +150,24 @@ test("proposed policy has exact host, safe operations and no premature activatio
   validate(POLICY);
 });
 
-test("existing edge HTML classes preserve their CSP candidates; authorial edge coverage is pending", () => {
+test("the CSP keeps all existing exact routes and covers every published article HTML", () => {
   const routes = validate(POLICY);
-  const expected = siteHtmlFiles().filter((file) => file !== "google03f812d1021f07e7.html" &&
-      file !== "404.html" &&
-      !/^(?:artigos\/|en\/articles\/|es\/articulos\/)/.test(file))
+  const htmlRoutes = siteHtmlFiles().filter((file) => !["google03f812d1021f07e7.html", "404.html"].includes(file))
     .map((file) => file.endsWith("index.html") ? `/${file.slice(0, -"index.html".length)}` : `/${file}`);
-  assert.deepEqual([...routes].sort(), expected.sort());
+  const institutional = directives(POLICY.htmlClasses.institutional.enforcementCsp);
+  for (const prefix of ARTICLE_PREFIXES) {
+    assert.ok(htmlRoutes.includes(prefix));
+    for (const route of htmlRoutes.filter((item) => item.startsWith(prefix))) {
+      assertMetaCsp(route, institutional, "institutional");
+    }
+  }
+  const exactRoutes = htmlRoutes.filter((route) => !ARTICLE_PREFIXES.some((prefix) => route.startsWith(prefix)));
+  assert.deepEqual([...routes].sort(), exactRoutes.sort());
   assert.equal(routes.size, 42);
-  for (const file of HTML_ROOTS) assert.ok(expected.includes(`/${file.replace(/index\.html$/, "")}`));
+  for (const file of HTML_ROOTS) assert.ok(exactRoutes.includes(`/${file.replace(/index\.html$/, "")}`));
 });
 
-test("the Pages 404 has its own enforcement independently of exact edge routes", () => {
+test("the 404 CSP preserves the Pages fallback meta and only adds frame-ancestors", () => {
   const html = fs.readFileSync(path.join(ROOT, "404.html"), "utf8");
   assert.deepEqual(Object.fromEntries(directives(META.exec(html)[1])), {
     "default-src": "'none'",
@@ -162,7 +182,7 @@ test("the Pages 404 has its own enforcement independently of exact edge routes",
   });
   assert.ok(!/\s(?:style|on[a-z]+)\s*=/i.test(html));
   assert.ok(!/<script\b[^>]*>(?!\s*<\/script>)/i.test(html));
-  assert.ok(!validate(POLICY).has("/404.html"), "arbitrary 404 responses do not match an exact-path class");
+  assertMetaCsp("/404.html", directives(POLICY.htmlClasses.notFound.enforcementCsp), "notFound");
 });
 
 test("candidate CORS removal is limited to reviewed HTML routes", () => {
@@ -173,43 +193,52 @@ test("candidate CORS removal is limited to reviewed HTML routes", () => {
     assert.equal(wouldRemoveAcao(route, false), false, "candidate is disabled");
     assert.equal(wouldRemoveAcao(route, true), true);
   }
-  for (const route of [...POLICY.corsPositiveControls, "/assets/js/webmcp.js", "/newsletter/feed.xml", "/curriculo/rodrigo-de-oliveira.pdf", "/en/index.html", "/assets/data/devto-articles.json"]) {
+  for (const route of [...POLICY.corsPositiveControls, ...ARTICLE_PREFIXES, "/404.html", "/assets/js/webmcp.js", "/newsletter/feed.xml", "/curriculo/rodrigo-de-oliveira.pdf", "/en/index.html", "/assets/data/devto-articles.json"]) {
     assert.equal(wouldRemoveAcao(route, true), false, `preserve machine-readable CORS pending consumer review: ${route}`);
   }
   assert.equal(corsRoutes.size, 47);
   assert.equal(expression(POLICY.targetHost, [...corsRoutes]).includes("/sw.js"), true);
 });
 
-test("six exact Cloudflare expressions and report/enforcement values derive from policy", () => {
+test("six Cloudflare filters preserve exact paths, article prefixes and an HTML 404 scope", () => {
   const generated = rules();
   assert.equal(generated.length, 6);
   for (const rule of generated) {
     const group = POLICY.htmlClasses[rule.name.slice(4)];
-    assert.equal(rule.expression, expression(POLICY.targetHost, group.paths));
-    assert.equal(rule.enforcementValue, group.reportOnlyCsp);
+    if (rule.name === "csp-notFound") {
+      assert.equal(rule.expression, '(http.host eq "rodrioliveira.com" and ssl and not starts_with(http.request.uri.path, "/api/")' +
+        ' and not cf.response.error_type in {"managed_challenge" "iuam" "legacy_challenge" "country_challenge" "precursor_interstitial"}' +
+        ' and http.response.content_type.media_type eq "text/html" and (http.response.code eq 404 or http.request.uri.path eq "/404.html"))');
+    } else {
+      assert.equal(rule.expression, expression(POLICY.targetHost, group.paths, group.pathPrefixes));
+    }
+    assert.equal(rule.enforcementValue, group.enforcementCsp);
     assert.ok(!rule.reportOnlyValue.includes("upgrade-insecure-requests"));
-    assert.equal(rule.reportOnlyValue, group.reportOnlyCsp.replace(/; upgrade-insecure-requests(?=;|$)/, ""));
+    assert.equal(rule.reportOnlyValue, group.enforcementCsp.replace(/; upgrade-insecure-requests(?=;|$)/, ""));
     assert.match(rule.enforcementValue, /frame-ancestors 'none'/);
   }
-  assert.equal(POLICY.htmlClasses.institutionalWithAzure.reportOnlyCsp.includes("connect-src 'self'"), false,
-    "local image probe is governed by img-src; keep connect-src narrow until a fetch violation is reproduced");
-  assert.equal(POLICY.htmlClasses.institutionalWithAzure.reportOnlyCsp.includes("connect-src 'none'"), true);
-  assert.equal(directives(POLICY.htmlClasses.notificationGateway.reportOnlyCsp).get("connect-src"), "'self'");
+  const institutional = generated.find((rule) => rule.name === "csp-institutional");
+  const exactPaths = POLICY.htmlClasses.institutional.paths.map((route) => `"${route}"`).join(" ");
+  const prefixes = ARTICLE_PREFIXES.map((prefix) => `starts_with(http.request.uri.path, "${prefix}")`).join(" or ");
+  assert.equal(institutional.expression, `(http.host eq "rodrioliveira.com" and (http.request.uri.path in {${exactPaths}} or ${prefixes}))`);
+  assert.throws(() => expression(POLICY.targetHost, ["/"], ["/artigos"]), /path prefix/);
+  assert.ok(generated.findIndex((rule) => rule.name === "csp-notFound") < generated.indexOf(institutional));
+  assert.equal(directives(POLICY.htmlClasses.notificationGateway.enforcementCsp).get("connect-src"), "'self'");
   for (const group of Object.values(POLICY.htmlClasses)) {
-    assert.ok(!group.reportOnlyCsp.includes("azurewebsites.net"), "published CSP candidate must not allow the Azure origin");
+    assert.ok(!group.enforcementCsp.includes("azurewebsites.net"), "published CSP candidate must not allow the Azure origin");
   }
-  assert.equal(POLICY.htmlClasses.institutional.reportOnlyCsp.includes("connect-src 'none'"), true);
+  assert.equal(POLICY.htmlClasses.institutional.enforcementCsp.includes("connect-src 'none'"), true);
   const corsPaths = POLICY.corsHtmlRule.paths;
   assert.equal(corsPaths.length, 47);
   assert.equal(corsPaths.filter((route) => route.endsWith("/index.html")).length, 3);
   assert.ok(expression(POLICY.targetHost, corsPaths).includes("/publicacoes/index.html"));
 });
 
-test("manual runbook matches generated literals while keeping the cloud resource in the generator", () => {
+test("manual runbook matches the generated reference rules", () => {
   const runbook = fs.readFileSync(path.join(ROOT, "docs/security/cloudflare-final-runbook.md"), "utf8");
-  const snapshot = runbook.match(/## Literais gerados para copiar no painel[\s\S]*?```text\r?\n([\s\S]*?)\r?\n```/);
+  const snapshot = runbook.match(/## Literais gerados para conferência[\s\S]*?```text\r?\n([\s\S]*?)\r?\n```/);
   assert.ok(snapshot, "literal output block missing");
-  const generated = inventoryLines(true).join("\n");
+  const generated = inventoryLines().join("\n");
   assert.equal(snapshot[1].replaceAll("\r\n", "\n").trimEnd(), generated.replaceAll("\r\n", "\n").trimEnd());
 });
 
@@ -230,11 +259,17 @@ test("invalid origins, widened CSP and stale coverage fail closed", () => {
     (copy) => { copy.baselineRule.headers["Strict-Transport-Security"] = "max-age=31536000"; },
     (copy) => { copy.hsts.promotionApproved = true; },
     (copy) => { copy.referrerPolicyProposal.approved = true; },
-    (copy) => { copy.htmlClasses.resume.reportOnlyCsp += "; script-src 'unsafe-inline'"; },
-    (copy) => { copy.htmlClasses.resume.reportOnlyCsp += "; script-src 'self'"; },
-    (copy) => { copy.htmlClasses.institutional.reportOnlyCsp += "; SCRIPT-SRC 'self'"; },
-    (copy) => { copy.htmlClasses.institutional.reportOnlyCsp += "; script-src-elem 'self' https://example.org"; },
-    (copy) => { copy.htmlClasses.offline.reportOnlyCsp += "; img-src https://example.org"; },
+    (copy) => { copy.htmlClasses.resume.enforcementCsp += "; script-src 'unsafe-inline'"; },
+    (copy) => { copy.htmlClasses.resume.enforcementCsp += "; script-src 'self'"; },
+    (copy) => { copy.htmlClasses.institutional.enforcementCsp += "; SCRIPT-SRC 'self'"; },
+    (copy) => { copy.htmlClasses.institutional.enforcementCsp += "; script-src-elem 'self' https://example.org"; },
+    (copy) => { copy.htmlClasses.institutional.pathPrefixes.pop(); },
+    (copy) => { copy.htmlClasses.institutional.pathPrefixes.push("/api/"); },
+    (copy) => { copy.htmlClasses.notificationGateway.pathPrefixes = ["/notificacoes/"]; },
+    (copy) => { copy.htmlClasses.notFound.responseStatus = 403; },
+    (copy) => { copy.htmlClasses.notFound.mediaType = "application/json"; },
+    (copy) => { copy.htmlClasses.notFound.enforcementCsp = copy.htmlClasses.institutional.enforcementCsp; },
+    (copy) => { copy.htmlClasses.offline.enforcementCsp += "; img-src https://example.org"; },
     (copy) => { copy.htmlClasses.resume.paths.push("/"); },
     (copy) => { copy.htmlClasses.resume.paths.pop(); },
   ]) {
@@ -244,26 +279,5 @@ test("invalid origins, widened CSP and stale coverage fail closed", () => {
       const routes = validate(copy);
       assert.equal(routes.size, 42);
     });
-  }
-});
-
-test("authorial routes retain the restrictive CSP and document edge header verification", () => {
-  const institutional = directives(POLICY.htmlClasses.institutional.reportOnlyCsp);
-  for (const route of ["artigos/", "en/articles/", "es/articulos/"]) {
-    const html = fs.readFileSync(path.join(ROOT, route, "index.html"), "utf8");
-    const csp = directives(html.match(META)?.[1] || "");
-    for (const directive of ["default-src", "base-uri", "object-src", "script-src", "style-src",
-      "img-src", "font-src", "connect-src", "frame-src", "media-src", "worker-src", "form-action",
-      "trusted-types", "require-trusted-types-for"]) {
-      assert.equal(csp.get(directive), institutional.get(directive), `${route}: ${directive}`);
-    }
-    assert.equal(csp.get("connect-src"), "'none'");
-    assert.ok(!html.includes("'unsafe-inline'") && !html.includes("'unsafe-eval'"));
-  }
-  assert.equal(POLICY.baselineRule.expression, 'http.host eq "rodrioliveira.com"');
-  assert.equal(POLICY.dashboardInventory.activeRules, POLICY.dashboardInventory.quota);
-  const runbook = fs.readFileSync(path.join(ROOT, "docs/specs/authorial-infrastructure.md"), "utf8");
-  for (const route of ["/artigos/", "/en/articles/", "/es/articulos/"]) {
-    assert.ok(runbook.includes(`starts_with(http.request.uri.path, "${route}")`));
   }
 });

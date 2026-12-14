@@ -11,19 +11,34 @@ const cspMode = process.env.EDGE_CSP_MODE || "report";
 assert.ok(["report", "enforce"].includes(cspMode));
 const origin = process.env.PWA_TEST_ORIGIN || "http://127.0.0.1:8765";
 assert.match(origin, /^http:\/\/127\.0\.0\.1:876[56]$/, "browser test origin must be a local fixture");
+const cspRules = rules().reverse();
+const cspHeader = cspMode === "report" ? "content-security-policy-report-only" : "content-security-policy";
 const cases = [
-  ["/", "institutionalWithAzure"],
+  ["/", "institutional"],
   ["/notificacoes/", "notificationGateway"],
   ["/en/", "institutional"],
   ["/es/", "institutional"],
+  ["/artigos/", "institutional"],
+  ["/en/articles/", "institutional"],
+  ["/es/articulos/", "institutional"],
   ["/en/services/", "institutional"],
   ["/curriculo/", "resume"],
   ["/en/resume/", "resume"],
   ["/es/curriculo/", "resume"],
   ["/offline.html", "offline"],
   ["/en/offline.html", "offline"],
-  ["/es/offline.html", "offline"]
+  ["/es/offline.html", "offline"],
+  ["/404.html", "notFound"],
+  ["/__edge-contract-probe__/", "notFound", 404],
+  ["/artigos/__edge-contract-probe__/", "institutional", 404],
+  ["/en/articles/__edge-contract-probe__/", "institutional", 404],
+  ["/es/articulos/__edge-contract-probe__/", "institutional", 404]
 ];
+
+function fixtureCsp(rule) {
+  const value = cspMode === "report" ? rule.reportOnlyValue : rule.enforcementValue;
+  return value.replace(/; upgrade-insecure-requests(?=;|$)/, "");
+}
 
 (async () => {
   const browser = await playwright[browserName].launch({ headless: true });
@@ -32,17 +47,23 @@ const cases = [
     await context.route(`${origin}/**`, async (route) => {
       if (route.request().resourceType() !== "document") return route.continue();
       const url = new URL(route.request().url());
-      const match = Object.entries(POLICY.htmlClasses).find(([, entry]) => entry.paths.includes(url.pathname));
-      if (!match) return route.continue();
       const response = await route.fetch();
-      const candidate = rules().find((rule) => rule.name === `csp-${match[0]}`)[cspMode === "report" ? "reportOnlyValue" : "enforcementValue"];
+      const match = cspRules.find((rule) => {
+        const group = POLICY.htmlClasses[rule.name.slice(4)];
+        if (group.responseStatus) {
+          return !url.pathname.startsWith("/api/") &&
+            response.headers()["content-type"]?.split(";")[0].trim() === group.mediaType &&
+            (response.status() === group.responseStatus || group.paths.includes(url.pathname));
+        }
+        return group.paths.includes(url.pathname) || group.pathPrefixes?.some((prefix) => url.pathname.startsWith(prefix));
+      });
+      if (!match) return route.fulfill({ response });
       const headers = {
         ...response.headers(),
         ...Object.fromEntries(Object.entries(POLICY.baselineRule.headers).map(([key, value]) => [key.toLowerCase(), value])),
         "permissions-policy": POLICY.permissionsPolicyRule.value,
         "strict-transport-security": POLICY.hsts.observed,
-        [cspMode === "report" ? "content-security-policy-report-only" : "content-security-policy"]:
-          candidate.replace(/; upgrade-insecure-requests(?=;|$)/, "")
+        [cspHeader]: fixtureCsp(match)
       };
       // The fixture is HTTP localhost. In production HTTPS this upgrade directive
       // has no navigation effect; WebKit otherwise upgrades the meta-refresh URL.
@@ -61,17 +82,17 @@ const cases = [
           disposition: event.disposition });
       });
     });
-    for (const [route, className] of cases) {
+    for (const [route, className, status = 200] of cases) {
       const response = await page.goto(origin + route, { waitUntil: "load" });
-      assert.equal(response.status(), 200, route);
+      assert.equal(response.status(), status, route);
+      assert.equal(page.url(), origin + route);
       assert.match(response.headers()["content-type"] || "", /^text\/html\b/, `HTML MIME: ${route}`);
       assert.equal(response.headers()["x-content-type-options"], "nosniff", route);
       assert.equal(response.headers()["x-frame-options"], "DENY", route);
       assert.equal(response.headers()["referrer-policy"], "strict-origin-when-cross-origin", route);
       assert.equal(response.headers()["permissions-policy"], "camera=(), microphone=(), geolocation=()", route);
       assert.equal(response.headers()["strict-transport-security"], POLICY.hsts.observed, route);
-      const cspHeader = cspMode === "report" ? "content-security-policy-report-only" : "content-security-policy";
-      assert.ok(response.headers()[cspHeader]?.includes("frame-ancestors 'none'"), route);
+      assert.equal(response.headers()[cspHeader], fixtureCsp(cspRules.find((rule) => rule.name === `csp-${className}`)), route);
       assert.ok(await page.locator("main").count(), `main landmark: ${route}`);
       await page.waitForTimeout(100);
       const violations = await page.evaluate(() => window.__edgeCspViolations);
@@ -87,7 +108,7 @@ const cases = [
     });
     await page.goto(origin + "/pt-br/", { waitUntil: "load" });
     assert.equal(redirectResponses.length, 1, `${browserName}: redirect class response`);
-    assert.ok(redirectResponses[0].headers()[cspMode === "report" ? "content-security-policy-report-only" : "content-security-policy"]?.includes("frame-ancestors 'none'"));
+    assert.ok(redirectResponses[0].headers()[cspHeader]?.includes("frame-ancestors 'none'"));
     assert.equal(await page.locator('a[href="/"]').count(), 1, `${browserName}: redirect fallback link`);
     if (browserName !== "webkit") {
       await page.locator('a[href="/"]').click();
@@ -115,7 +136,7 @@ const cases = [
       }
     }
     await context.close();
-    console.log(`Proposed header compatibility passed: ${browserName}, ${cases.length} routes + redirect, ${cspMode}`);
+    console.log(`Edge CSP fixture passed: ${browserName}, ${cases.length} routes + redirect, ${cspMode}`);
   } finally {
     await browser.close();
   }
