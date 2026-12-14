@@ -122,7 +122,8 @@ internal interface ICampaignRepository
         DateTimeOffset now,
         int maximumAttempts,
         int limit,
-        CancellationToken cancellationToken) => throw new NotSupportedException();
+        CancellationToken cancellationToken,
+        bool includeAuthorial = true) => throw new NotSupportedException();
     // Missing implementation cannot prove absence of work.
     Task<bool> HasPendingEnqueueAsync(CancellationToken cancellationToken) => Task.FromResult(true);
     Task<CampaignEnqueueClaim?> TryClaimEnqueueAsync(
@@ -200,14 +201,15 @@ internal sealed class CampaignRepository : ICampaignRepository
         DateTimeOffset now,
         int maximumAttempts,
         int limit,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool includeAuthorial = true)
     {
         if (maximumAttempts is < 1 or > 10 || limit is < 1 or > 100)
         {
             throw new ArgumentOutOfRangeException(nameof(limit));
         }
 
-        var stored = await _store.ListCampaignsForEnqueueAsync(now, maximumAttempts, limit, cancellationToken);
+        var stored = await _store.ListCampaignsForEnqueueAsync(now, maximumAttempts, limit, includeAuthorial, cancellationToken);
         return stored.Select(item => new CampaignEnqueueCandidate(
             item.Definition,
             item.Document.EnqueueStatus,
@@ -635,7 +637,7 @@ internal interface ICampaignDocumentStore
 {
     Task<CampaignWriteResult> CreateCampaignAsync(CampaignDocument document, CancellationToken cancellationToken);
     Task<StoredCampaignDocument?> ReadCampaignAsync(string id, string partitionKey, CancellationToken cancellationToken);
-    Task<IReadOnlyList<StoredCampaignDocument>> ListCampaignsForEnqueueAsync(DateTimeOffset now, int maximumAttempts, int limit, CancellationToken cancellationToken);
+    Task<IReadOnlyList<StoredCampaignDocument>> ListCampaignsForEnqueueAsync(DateTimeOffset now, int maximumAttempts, int limit, bool includeAuthorial, CancellationToken cancellationToken);
     Task<bool> HasPendingEnqueueAsync(CancellationToken cancellationToken) => Task.FromResult(true);
     Task<CampaignWriteResult> ReplaceCampaignAsync(CampaignDocument document, string expectedETag, CancellationToken cancellationToken);
     Task<CampaignWriteResult> CreateDeliveryAsync(CampaignDeliveryDocument document, CancellationToken cancellationToken);
@@ -665,10 +667,12 @@ internal sealed class CosmosCampaignDocumentStore(Container container) : ICampai
         DateTimeOffset now,
         int maximumAttempts,
         int limit,
+        bool includeAuthorial,
         CancellationToken cancellationToken)
     {
         var query = new QueryDefinition(
             "SELECT TOP @limit * FROM c WHERE c.type = 'campaign' " +
+            "AND (@includeAuthorial OR NOT IS_DEFINED(c.origin) OR c.origin != @authorial) " +
             "AND (NOT IS_DEFINED(c.enqueueStatus) OR " +
             "(c.enqueueStatus != @enqueued AND c.enqueueStatus != @exhausted)) " +
             "AND (NOT IS_DEFINED(c.enqueueAttemptCount) OR c.enqueueAttemptCount < @maximumAttempts) " +
@@ -677,6 +681,8 @@ internal sealed class CosmosCampaignDocumentStore(Container container) : ICampai
             "NOT IS_DEFINED(c.enqueueLeaseUntilUtc) OR c.enqueueLeaseUntilUtc <= @now) " +
             "ORDER BY c.createdAtUtc ASC")
             .WithParameter("@limit", limit)
+            .WithParameter("@includeAuthorial", includeAuthorial)
+            .WithParameter("@authorial", nameof(Publications.ArticleOrigin.Authorial))
             .WithParameter("@enqueued", (int)CampaignEnqueueStatus.Enqueued)
             .WithParameter("@exhausted", (int)CampaignEnqueueStatus.Exhausted)
             .WithParameter("@claimed", (int)CampaignEnqueueStatus.Claimed)

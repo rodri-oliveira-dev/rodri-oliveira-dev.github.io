@@ -211,6 +211,43 @@ public sealed class CampaignEnqueueReconciliationTests
     }
 
     [Fact]
+    public async Task PausedAuthorialCampaignsDoNotOccupyTheLegacyCandidateLimit()
+    {
+        var store = new InMemoryCampaignDocumentStore();
+        var repository = new CampaignRepository(store);
+        var older = Now.AddHours(-1);
+        foreach (var sequence in Enumerable.Range(1, 100))
+        {
+            var slug = $"artigo-{sequence}";
+            var article = new PublishedArticle(
+                JsonArticleCatalogReader.DeriveArticleId(ArticleOrigin.Authorial, "pt-BR", slug),
+                ArticleOrigin.Authorial, "pt-BR", $"https://rodrioliveira.com/artigos/{slug}/", "Artigo", "Descrição");
+            await repository.CreateAsync(CampaignDefinition.FromArticle(article, new string('a', 40), 1, older,
+                "https://rodrioliveira.com"), CancellationToken.None);
+        }
+
+        var legacy = CreateCampaign("linked-in");
+        await repository.CreateAsync(legacy, CancellationToken.None);
+        var linkedIn = System.Text.Json.JsonSerializer.Serialize(new[]
+        {
+            new { title = legacy.Title, description = legacy.Body, finalUrl = legacy.CanonicalArticleUrl },
+        });
+        var service = new CampaignReconciliationService(new ReplayPublicationCoordinator(), new JsonArticleCatalogReader(),
+            new PtBrNotificationEligibilityPolicy(), repository, new FixedTimeProvider(Now),
+            NullLogger<CampaignReconciliationService>.Instance);
+        var revision = new PublishedRevision(new string('a', 40), 42, Now, "refs/heads/main",
+            PublicationConclusion.Succeeded, true, new PublicationCatalogSnapshot(linkedIn, "[]", "[]"));
+
+        var result = await service.PrepareAsync(revision, new CampaignReconciliationOptions(), CancellationToken.None);
+
+        Assert.Equal(legacy.CampaignId, Assert.Single(result.Manifest).CampaignId);
+        Assert.False(result.ProcessingLimitReached);
+        var paused = store.Campaigns.Where(item => item.Origin == nameof(ArticleOrigin.Authorial)).ToArray();
+        Assert.Equal(100, paused.Length);
+        Assert.All(paused, item => Assert.Equal(CampaignEnqueueStatus.Pending, item.EnqueueStatus));
+    }
+
+    [Fact]
     public async Task EmptyReconciliationProvesNoWorkButActiveClaimsAndBackoffDoNot()
     {
         var store = new InMemoryCampaignDocumentStore();

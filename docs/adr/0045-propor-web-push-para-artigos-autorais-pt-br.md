@@ -16,7 +16,7 @@ Propor a reconciliação dos artigos autorais PT-BR no fluxo pós-release existe
 
 A Push API não informa ao backend qual versão do worker receberá a mensagem. A opção adotada acrescenta uma declaração opcional de capacidade ao registro existente. A página de notificações registra a versão 1 só quando o gateway anuncia a capacidade e o worker ativo canônico responde pelo canal local. Registros antigos permanecem válidos e recebem o fluxo legado. O consumidor exige a capacidade na leitura imediatamente anterior ao transporte autoral. O registro conserva o mesmo consentimento, período de validade e contrato de revogação. A mensagem mantém o formato v1, em português, com uma rota canônica autoral estrita.
 
-O suporte tem autorização separada no pós-release e configuração desabilitada por padrão no aplicativo. As opções de enviar o destino novo para todas as inscrições, reclassificar o aceite do provedor como prova do cliente ou forçar a ativação de todos os workers foram consideradas inadequadas. O [runbook](../specs/authorial-web-push.md) detalha a ordem, as evidências, as filas pendentes e a reversão.
+O suporte tem autorização separada no pós-release e configuração desabilitada por padrão no aplicativo. A ativação depende de incorporar o ajuste ao plano Full protegido e confirmar que o gateway publicado anuncia a capacidade antes do enqueue. As opções de enviar o destino novo para todas as inscrições, reclassificar o aceite do provedor como prova do cliente ou forçar a ativação de todos os workers foram consideradas inadequadas. O [runbook](../specs/authorial-web-push.md) detalha a ordem, as evidências, as filas pendentes e a reversão.
 
 ## Consequences
 

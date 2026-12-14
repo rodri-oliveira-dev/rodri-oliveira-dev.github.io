@@ -94,14 +94,13 @@ internal sealed class CampaignReconciliationService(
             timeProvider.GetUtcNow(),
             options.MaximumAttempts,
             100,
-            cancellationToken);
-        var available = candidates.Where(candidate => candidate.Definition.Origin != ArticleOrigin.Authorial ||
-            revision.AuthorialDestinationsVerified).ToArray();
-        var limitReached = available.Length > options.MaximumCampaignsPerRound;
+            cancellationToken,
+            includeAuthorial: revision.AuthorialDestinationsVerified);
+        var limitReached = candidates.Count > options.MaximumCampaignsPerRound;
         var manifest = new List<CampaignEnqueueManifestItem>(options.MaximumCampaignsPerRound);
         var superseded = 0;
 
-        foreach (var candidate in available.Take(options.MaximumCampaignsPerRound))
+        foreach (var candidate in candidates.Take(options.MaximumCampaignsPerRound))
         {
             var definition = candidate.Definition;
             var authorial = definition.Origin == ArticleOrigin.Authorial;

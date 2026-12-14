@@ -126,6 +126,19 @@ def require_public_bytes(url: str, expected: bytes, media_types: set[str]) -> No
         raise RuntimeError("Artefato autoral indisponível na URL pública esperada") from None
 
 
+def require_authorial_gateway(origin: str) -> None:
+    url = origin + "/api/web-push/config"
+    request = urllib.request.Request(url, headers={"Accept": "application/json", "Cache-Control": "no-cache"})
+    try:
+        with urllib.request.build_opener(NoRedirect()).open(request, timeout=8) as response:
+            if (response.status != 200 or response.geturl() != url or
+                    response.headers.get_content_type() != "application/json" or
+                    response.headers.get_all("X-Web-Push-Authorial-Click") != ["1"]):
+                raise RuntimeError("O gateway publicado não anuncia a configuração autoral ativa")
+    except OSError:
+        raise RuntimeError("Configuração pública de Web Push indisponível") from None
+
+
 def authorial_catalog(root: Path, sha: str, published_at: datetime, verify_public: bool) -> list[dict]:
     articles = load_articles(root)
     if not articles and not (root / AUTHORIAL_CATALOG).is_file():
@@ -155,6 +168,7 @@ def authorial_catalog(root: Path, sha: str, published_at: datetime, verify_publi
         if language == "pt-BR":
             public_pages.append((origin + path, page))
     if verify_public and public_pages:
+        require_authorial_gateway(origin)
         require_public_bytes(origin + "/sw.js", tracked_bytes(root, sha, "sw.js"),
                              {"application/javascript", "text/javascript"})
         for url, page in public_pages:

@@ -107,8 +107,13 @@ test("authorial click capability needs the released API gate and the currently a
   const origin = "https://rodrioliveira.com";
   const worker = { scriptURL: origin + "/sw.js", postMessage: (_, [port]) => { port.postMessage(1); port.close(); } };
   const registration = { scope: origin + "/", active: worker };
+  let expireCapabilityRequest;
   const gateway = new WebPushBrowserGateway({
-    windowLike: { location: { origin }, MessageChannel, setTimeout: (callback) => setTimeout(callback, 20), clearTimeout },
+    windowLike: {
+      location: { origin }, MessageChannel,
+      setTimeout: (callback) => { expireCapabilityRequest = callback; return 1; },
+      clearTimeout: () => { expireCapabilityRequest = undefined; },
+    },
     navigatorLike: { serviceWorker: { getRegistration: async () => registration } },
   });
   assert.equal(await gateway.getAuthorialClickVersion(), 1);
@@ -117,6 +122,14 @@ test("authorial click capability needs the released API gate and the currently a
   worker.postMessage = (_, [port]) => { registration.active = null; port.postMessage(1); port.close(); };
   assert.equal(await gateway.getAuthorialClickVersion(), null);
   assert.equal(await gateway.getAuthorialClickVersion(), null);
+  registration.active = worker;
+  const silentWorkerReached = new Promise((resolve) => {
+    worker.postMessage = (_, [port]) => { port.close(); resolve(); };
+  });
+  const unanswered = gateway.getAuthorialClickVersion();
+  await silentWorkerReached;
+  expireCapabilityRequest();
+  assert.equal(await unanswered, null);
 
   for (const enabled of [true, false]) {
     const client = new WebPushApiClient({

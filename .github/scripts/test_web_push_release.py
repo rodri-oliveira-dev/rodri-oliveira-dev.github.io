@@ -133,18 +133,24 @@ class WebPushReleaseTests(unittest.TestCase):
             patch.object(release, "load_domain_config", return_value={"canonicalOrigin": "https://rodrioliveira.com"}),
             patch.object(release, "tracked_bytes", side_effect=lambda used_root, sha, path: blobs[path]) as read,
             patch.object(release, "require_public_bytes") as probe,
+            patch.object(release, "require_authorial_gateway") as gateway,
         ):
             evidence, counts, _ = release.build_evidence("owner/repo", root, SHA)
             self.assertFalse(evidence["authorialDestinationsVerified"])
             self.assertEqual(2, counts["pt-BR"])
             self.assertEqual("events", json.loads(evidence["catalogs"]["authorialJson"])[0]["translationId"])
             probe.assert_not_called()
+            gateway.assert_not_called()
             evidence, _, _ = release.build_evidence("owner/repo", root, SHA, verify_authorial=True)
             self.assertTrue(evidence["authorialDestinationsVerified"])
+            gateway.assert_called_once_with("https://rodrioliveira.com")
             probe.assert_any_call("https://rodrioliveira.com/sw.js", blobs["sw.js"],
                                   {"application/javascript", "text/javascript"})
             probe.assert_any_call("https://rodrioliveira.com" + url, page, {"text/html"})
             self.assertTrue(all(call.args[1] == SHA for call in read.call_args_list))
+            gateway.side_effect = RuntimeError("configuração autoral")
+            with self.assertRaisesRegex(RuntimeError, "configuração autoral"):
+                release.build_evidence("owner/repo", root, SHA, verify_authorial=True)
             self.assertEqual([], release.authorial_catalog(root, SHA,
                              datetime(2026, 11, 26, tzinfo=timezone.utc), verify_public=False))
             blobs["artigos/eventos/index.html"] = b"unmatched article"
@@ -181,6 +187,33 @@ class WebPushReleaseTests(unittest.TestCase):
         with patch.object(release.urllib.request, "build_opener") as opener:
             opener.return_value.open.return_value = Response(b"expected")
             release.require_public_bytes(url, b"expected", {"text/html"})
+
+    def test_authorial_gateway_requires_single_capability_header_on_direct_json_response(self):
+        origin = "https://rodrioliveira.com"
+        url = origin + "/api/web-push/config"
+
+        for status, final_url, media, values, accepted in (
+            (200, url, "application/json", ["1"], True),
+            (200, url, "application/json", [], False),
+            (200, url, "application/json", ["1", "1"], False),
+            (200, url, "text/html", ["1"], False),
+            (200, origin, "application/json", ["1"], False),
+            (503, url, "application/json", ["1"], False),
+        ):
+            with self.subTest(status=status, final_url=final_url, media=media, values=values), \
+                    patch.object(release.urllib.request, "build_opener") as opener:
+                response = opener.return_value.open.return_value.__enter__.return_value
+                response.status = status
+                response.geturl.return_value = final_url
+                response.headers = Message()
+                response.headers["Content-Type"] = media
+                for value in values:
+                    response.headers["X-Web-Push-Authorial-Click"] = value
+                if accepted:
+                    release.require_authorial_gateway(origin)
+                else:
+                    with self.assertRaisesRegex(RuntimeError, "configuração autoral"):
+                        release.require_authorial_gateway(origin)
 
     def test_real_gate_requires_all_switches_without_issue_state_dependency(self):
         with patch.object(release, "api", side_effect=AssertionError("issue API must not be called")):
