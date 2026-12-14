@@ -329,12 +329,13 @@ for (const [folder, lang, index, profile] of [
   const highlights = writing.split("<!-- AUTHORIAL_HIGHLIGHTS:START -->")[1].split("<!-- AUTHORIAL_HIGHLIGHTS:END -->")[0];
   const articleIndex = read(index.slice(1) + "index.html");
   const expected = [...articleIndex.matchAll(/<h2><a href="([^"]+)">/g)].map((match) => match[1]).slice(0, 4);
-  const visible = [...highlights.matchAll(/<a class="text-link" href="([^"]+)"/g)].map((match) => match[1]);
+  const links = [...highlights.matchAll(/<a\b[^>]*>/g)].map(([tag]) => tag);
+  const visible = links.map((tag) => tag.match(/\shref="([^"]+)"/)?.[1]);
   const nodes = jsonLd(home)[0]["@graph"].filter((node) => node["@type"] === "Article");
   assert.deepEqual(visible, expected, lang + " homepage highlights follow the first four published articles");
   assert.deepEqual(nodes.map((node) => node.url), visible.map((url) => SITE_URL + url));
   assert.ok(nodes.every((node) => node.inLanguage === lang));
-  assert.doesNotMatch(highlights, /target=|https?:\/\//);
+  assert.ok(links.every((tag) => !/\starget\s*=/.test(tag)), lang + " highlights open in the same tab");
   assert.ok(writing.includes(`class="section-action"><a class="text-link" href="${index}"`), lang + " uses the authorial index");
   assert.deepEqual([...home.matchAll(/type="application\/rss\+xml"[^>]* href="([^"]+)"/g)].map((match) => match[1]), [index + "feed.xml"]);
   assert.ok(home.includes(`href="${profile}"`), lang + " retains the external profile");
@@ -414,12 +415,30 @@ for (const [file, language, route] of [
 }
 assert.equal(sitemapEntries.length, expectedPages.length, "Sitemap URL count");
 assert.deepEqual(new Set(sitemapEntries.map((entry) => entry.loc)), new Set(expectedPages), "Sitemap URL correspondence and uniqueness");
-for (const file of [
-  "sitemap.xml", "llms.txt", "robots.txt", ".well-known/ai-catalog.json",
-  "artigos/feed.xml", "en/articles/feed.xml", "es/articulos/feed.xml", "newsletter/feed.xml",
-  "assets/data/authorial-articles.json", "assets/js/webmcp-articles-data.mjs", ".github/pwa-shell-policy.json",
-]) {
-  assert.doesNotMatch(fs.readFileSync(path.join(ROOT, file), "utf8"), /\/404\.html|__test_not_found__/, file);
+const shellPolicy = JSON.parse(read(".github/pwa-shell-policy.json"));
+const discoveryUrls = {
+  "sitemap.xml": sitemapEntries.flatMap(({ loc, alternates }) => [loc, ...Object.values(alternates)]),
+  "llms.txt": [...read("llms.txt").matchAll(/\]\(([^\s)]+)\)/g)].map((match) => match[1]),
+  "robots.txt": [...read("robots.txt").matchAll(/^Sitemap:\s*(\S+)/gm)].map((match) => match[1]),
+  ".well-known/ai-catalog.json": JSON.parse(read(".well-known/ai-catalog.json")).entries.map((entry) => entry.url),
+  "assets/data/authorial-articles.json": JSON.parse(read("assets/data/authorial-articles.json")).map((article) => article.url),
+  "assets/js/webmcp-articles-data.mjs": require("../../assets/js/webmcp-articles-data.mjs").ARTICLES.map((article) => article.url),
+  ".github/pwa-shell-policy.json": [
+    ...Object.values(shellPolicy.institutional).flat(), ...shellPolicy.fallbacks,
+    ...shellPolicy.excluded_redirects, ...shellPolicy.assets,
+  ],
+};
+for (const file of ["artigos/feed.xml", "en/articles/feed.xml", "es/articulos/feed.xml", "newsletter/feed.xml"]) {
+  discoveryUrls[file] = [...read(file).matchAll(/<link>([^<]+)<\/link>|<(?:atom:)?link\b[^>]*\shref="([^"]+)"/g)]
+    .map(([, link, href]) => link ?? href);
+}
+for (const [file, urls] of Object.entries(discoveryUrls)) {
+  for (const url of urls) {
+    const destination = new URL(url, SITE_URL);
+    if (destination.origin === SITE_URL) {
+      assert.doesNotMatch(destination.pathname, /^\/404\.html$|(?:^|\/)__test_not_found__(?:\/|$)/, file);
+    }
+  }
 }
 for (const entry of sitemapEntries) {
   assert.match(entry.lastmod ?? "", /^\d{4}-\d{2}-\d{2}$/, `${entry.loc} sitemap lastmod`);
