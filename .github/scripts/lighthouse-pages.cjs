@@ -42,7 +42,14 @@ function discoverLighthousePages(root = process.cwd()) {
     }
   }
 
-  return [...new Set(pages)].sort().map((file) => ({ file, url: toUrl(file) }));
+  const authorialIndices = new Set(["artigos/index.html", "en/articles/index.html", "es/articulos/index.html"]);
+  return [...new Set(pages)].filter((file) => {
+    if (!authorialIndices.has(file)) return true;
+    // An empty index intentionally carries noindex. Lighthouse penalizes that
+    // directive as uncrawlable; the editorial SEO gate checks it explicitly.
+    return !fs.readFileSync(path.join(root, file), "utf8")
+      .includes('<meta name="robots" content="noindex,follow">');
+  }).sort().map((file) => ({ file, url: toUrl(file) }));
 }
 
 module.exports = { ORIGIN, discoverLighthousePages, toUrl };
