@@ -9,11 +9,13 @@
 .authorial-controls label { font-weight: 700; }
 .authorial-controls input,
 .authorial-controls select,
-.authorial-share input { width: 100%; min-width: 0; padding: .7rem .85rem; border: 1px solid var(--line-strong); border-radius: .5rem; color: var(--text); background: var(--surface-soft); font: inherit; }
+.authorial-share input { width: 100%; min-width: 0; padding: .7rem .85rem; border: 1px solid var(--muted); border-radius: .5rem; color: var(--text); background: var(--surface-soft); font: inherit; }
 .authorial-controls input:focus-visible,
 .authorial-controls select:focus-visible,
 .authorial-share input:focus-visible,
-.authorial-share button:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+.authorial-share button:focus-visible,
+.authorial-body pre:focus-visible,
+.authorial-body table:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
 .authorial-controls label[for="article-search"] { grid-column: 1; grid-row: 1; }
 .authorial-controls #article-search { grid-column: 1; grid-row: 2; }
 .authorial-controls label[for="article-tag"] { grid-column: 2; grid-row: 1; }

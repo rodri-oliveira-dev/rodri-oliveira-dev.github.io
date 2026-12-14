@@ -34,7 +34,8 @@ class AgentReadinessTests(unittest.TestCase):
         origin = self.domain["canonicalOrigin"]
         published = load_authorial_articles(ROOT)
         self.assertTrue(text.startswith(f"# {self.config['identity']['name']}\n\n> "))
-        self.assertEqual(text.count("## "), len(self.config["skills"]) + 1 + bool(published))
+        self.assertEqual(sum(line.startswith("## ") for line in text.splitlines()),
+                         len(self.config["skills"]) + 1 + bool(published))
         for entry in self.index["skills"]:
             skill = (ROOT / entry["url"].lstrip("/")).read_text(encoding="utf-8")
             for path in re.findall(r"\]\((/[^)\s]*)\)", skill):
@@ -50,6 +51,12 @@ class AgentReadinessTests(unittest.TestCase):
         self.assertNotIn(self.domain["legacyOrigin"], text)
         self.assertNotIn("/.github/", text)
         self.assertNotIn("/.agents/", text)
+
+    def test_authorial_titles_escape_markdown_link_delimiters(self):
+        article = {"id": "escaped", "status": "published", "title": "A \\ [B]",
+                   "language": "en", "url": "/en/articles/escaped/", "published_at": "2026-12-14"}
+        text = sync.build_llms(self.config, self.domain["canonicalOrigin"], [article]).decode("utf-8")
+        self.assertIn(r"[A \\ \[B\] (en)]", text)
 
     def test_discovery_index_and_digests_match_public_skills(self):
         self.assertEqual(

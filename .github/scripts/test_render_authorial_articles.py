@@ -157,9 +157,11 @@ print("ok")
                    extra="modified_at: 2026-12-02\n")
         renderer.render(self.root)
         page = renderer.output_path(self.root, "/artigos/artigo/").read_text(encoding="utf-8")
-        for fragment in ('<h2>Decisões</h2>', '<blockquote>', '<ul>', '<table>', '<pre><code',
+        for fragment in ('<h2>Decisões</h2>', '<blockquote>', '<ul>', '<table tabindex="0"', '<pre tabindex="0"',
                          'src="/assets/images/diagram.webp"', 'dateModified', 'data-copy'):
             self.assertIn(fragment, page)
+        self.assertIn('aria-label="Tabela com rolagem horizontal"', page)
+        self.assertIn('aria-label="Bloco de código com rolagem horizontal"', page)
         for unsafe in ("<script>alert", "onclick", "javascript:"):
             self.assertNotIn(unsafe, page)
         self.assertIn('rel="noopener noreferrer"', page)

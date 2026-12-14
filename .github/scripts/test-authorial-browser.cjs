@@ -38,7 +38,8 @@ const text = (page, selector) => page.$eval(selector, (node) => node.textContent
   let browser;
   let server;
   try {
-    writeArticle("primeiro-pt", "first", "pt-BR", "primeiro", "published", "2026-12-01", "## Leitura\n\nTexto inicial em português.");
+    writeArticle("primeiro-pt", "first", "pt-BR", "primeiro", "published", "2026-12-01",
+      "## Leitura\n\nTexto inicial em português.\n\n| Coluna | Valor |\n| --- | --- |\n| A | B |\n\n```js\nconsole.log('leitura');\n```");
     writeArticle("primeiro-en", "first", "en", "first", "published", "2026-12-01", "## Reading\n\nInitial text in English.");
     writeArticle("primeiro-es", "first", "es-419", "primero", "published", "2026-12-01", "## Lectura\n\nTexto inicial en español.");
     writeArticle("segundo-pt", "second", "pt-BR", "segundo", "published", "2026-12-02", "## Mais\n\nOutro texto.", "sistemas");
@@ -74,6 +75,10 @@ const text = (page, selector) => page.$eval(selector, (node) => node.textContent
       assert.equal(await count(page, ".authorial-no-results:not([hidden])"), 1);
       await page.goto(origin + "/artigos/primeiro/", { waitUntil: "domcontentloaded" });
       assert.equal(await text(page, ".authorial-body h2"), "Leitura");
+      assert.equal(await count(page, '.authorial-body pre[tabindex="0"][aria-label]'), 1);
+      assert.equal(await count(page, '.authorial-body table[tabindex="0"][aria-label]'), 1);
+      await page.focus(".authorial-body pre");
+      assert.equal(await page.evaluate(() => document.activeElement.matches(".authorial-body pre")), true);
       assert.equal(await count(page, 'a[lang="en"][href="/en/articles/first/"]'), 1);
       assert.equal(await count(page, 'a[lang="es-419"][href="/es/articulos/primero/"]'), 1);
       assert.equal(await count(page, ".authorial-related a"), 0);

@@ -65,6 +65,8 @@ def safe_link(value: str) -> bool:
         parts = urlsplit(value)
     except ValueError:
         return False
+    if not parts.scheme and not parts.netloc and parts.path and not parts.query:
+        return True
     return parts.scheme == "https" and bool(parts.hostname) and not parts.username and not parts.password
 
 
@@ -142,14 +144,23 @@ def validate_draft_assets(root: Path) -> None:
                 raise ContentError(f"Draft asset must remain outside public /assets/: {article['id']}: {source}")
 
 
-def render_markdown(body: str, root: Path) -> str:
+SCROLL_LABELS = {
+    "pt-BR": ("Bloco de código com rolagem horizontal", "Tabela com rolagem horizontal"),
+    "en": ("Horizontally scrollable code block", "Horizontally scrollable table"),
+    "es-419": ("Bloque de código con desplazamiento horizontal", "Tabla con desplazamiento horizontal"),
+}
+
+
+def render_markdown(body: str, root: Path, language: str) -> str:
     raw = markdown.markdown(body, extensions=["fenced_code", "tables", "sane_lists"], output_format="html")
     HeadingInspector().feed(raw)
     clean = nh3.clean(raw, tags=TAGS, clean_content_tags={"script", "style", "iframe", "svg", "math", "object", "form", "template"},
                      attributes={"a": {"href", "title"}, "img": {"src", "alt", "title"}, "code": {"class"}, "th": {"align"}, "td": {"align"}},
                      attribute_filter=filter_attribute, url_schemes={"https"}, link_rel="noopener noreferrer")
     ImageInspector(root).feed(clean)
-    return clean
+    code_label, table_label = SCROLL_LABELS[language]
+    return (clean.replace("<pre>", f'<pre tabindex="0" aria-label="{code_label}">')
+            .replace("<table>", f'<table tabindex="0" aria-label="{table_label}">'))
 
 
 def alternate_links(variants: dict[str, dict], index: bool = False) -> str:
@@ -305,7 +316,7 @@ def article_page(article: dict, articles: list[dict], root: Path) -> str:
     language = article["language"]
     c = COPY[language]
     variants = {item["language"]: item for item in articles if item["translation_id"] == article["translation_id"]}
-    body_html = render_markdown(article["body"], root)
+    body_html = render_markdown(article["body"], root, language)
     tags = " ".join(f'<span class="authorial-tag">{escape(tag.replace("-", " "))}</span>' for tag in article["tags"])
     updated = (f'<span> · {c["updated"]} <time datetime="{article["modified_at"]}">{date_label(article["modified_at"], language)}</time></span>'
                if article.get("modified_at") else "")

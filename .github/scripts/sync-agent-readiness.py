@@ -98,7 +98,7 @@ def build_llms(config: dict, origin: str, articles: list[dict] | None = None) ->
     if published:
         lines.extend(["## Authorial articles", ""])
         for article in sorted(published, key=lambda item: (item["published_at"], item["url"]), reverse=True):
-            title = " ".join(article["title"].split()).replace("[", "\\[").replace("]", "\\]")
+            title = " ".join(article["title"].split()).replace("\\", "\\\\").replace("[", "\\[").replace("]", "\\]")
             lines.append(f"- [{title} ({article['language']})]({origin}{article['url']})")
         lines.append("")
     lines.extend([

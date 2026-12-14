@@ -172,6 +172,16 @@ class AuthorialSeoTests(unittest.TestCase):
             seo.validate_links(self.root, seo.ORIGIN + "/artigos/exemplo/",
                                seo.Page('<a href="/curriculo/outro.pdf">Outro</a>'))
 
+    def test_relative_local_links_remain_safe_and_are_checked(self):
+        self.write_article("first-pt", "pt-BR", "primeiro", "first",
+                           body="## Primeira seção\n\n[Próximo](../segundo/)")
+        self.write_article("second-pt", "pt-BR", "segundo", "second")
+        self.generate()
+        seo.validate(self.root)
+        page = (self.root / "artigos/primeiro/index.html").read_text(encoding="utf-8")
+        self.assertIn('href="../segundo/"', page)
+        self.assertNotIn("javascript:", page)
+
     def test_drift_and_broken_links_fail_the_quality_gate(self):
         self.write_article("first-pt", "pt-BR", "primeiro", "first",
                            body="## Seção\n\n[Inexistente](/artigos/ausente/)")
