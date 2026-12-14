@@ -36,6 +36,7 @@ for (const record of records) {
 }
 for (const required of [
   'sw.js', 'assets/js/site.js', 'assets/js/authorial.js', 'assets/js/home-screen-install.js', 'assets/js/contrast.js',
+  'assets/js/not-found.js',
   'assets/js/pwa-register.js', 'assets/js/web-push-lifecycle.mjs', 'assets/js/web-push-platform.mjs',
   'assets/js/web-push-view.mjs', 'assets/js/webmcp-tools.mjs', 'assets/js/webmcp-services.mjs',
 ]) {
