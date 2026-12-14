@@ -95,7 +95,7 @@ The aggregate no longer needs to know every consequence of approval. Its primary
 
 Coupling remains. Consumers still depend on the event's meaning and contract. The producer no longer needs to know each consumer directly.
 
-## Modeling domain events in C#
+## Modeling domain events in C\#
 
 A domain event implementation can start without frameworks, messaging libraries, or sophisticated infrastructure.
 

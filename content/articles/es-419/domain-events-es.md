@@ -95,7 +95,7 @@ El agregado deja de conocer directamente todas las consecuencias de la aprobaci√
 
 El acoplamiento sigue existiendo. Los consumidores dependen del significado y del contrato del evento. El productor deja de necesitar conocer directamente a cada consumidor.
 
-## Modelar eventos de dominio en C#
+## Modelar eventos de dominio en C\#
 
 Para empezar a implementar eventos de dominio podemos prescindir de frameworks, bibliotecas de mensajer√≠a e infraestructura sofisticada.
 

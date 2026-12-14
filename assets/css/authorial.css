@@ -9,10 +9,10 @@
 .authorial-controls label { font-weight: 700; }
 .authorial-controls input,
 .authorial-controls select,
-.authorial-share input { width: 100%; min-width: 0; padding: .7rem .85rem; border: 1px solid var(--muted); border-radius: .5rem; color: var(--text); background: var(--surface-soft); font: inherit; }
+.authorial-share textarea { width: 100%; min-width: 0; padding: .7rem .85rem; border: 1px solid var(--muted); border-radius: .5rem; color: var(--text); background: var(--surface-soft); font: inherit; }
 .authorial-controls input:focus-visible,
 .authorial-controls select:focus-visible,
-.authorial-share input:focus-visible,
+.authorial-share textarea:focus-visible,
 .authorial-share button:focus-visible,
 .authorial-body pre:focus-visible,
 .authorial-body table:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
@@ -38,13 +38,13 @@
 .authorial-body blockquote { padding: .2rem 1.2rem; border-left: 3px solid var(--accent); color: var(--text); }
 .authorial-body pre { max-width: 100%; overflow-x: auto; padding: 1rem; border: 1px solid var(--line-strong); border-radius: .5rem; background: var(--surface-soft); font-size: .9rem; line-height: 1.5; tab-size: 2; }
 .authorial-body code { overflow-wrap: anywhere; }
-.authorial-body pre code { overflow-wrap: normal; white-space: pre; }
+.authorial-body pre code { display: block; overflow-wrap: normal; white-space: pre; }
 .authorial-body table { display: block; width: max-content; max-width: 100%; margin: 1.5rem 0; overflow-x: auto; border-collapse: collapse; }
 .authorial-body th, .authorial-body td { padding: .55rem .75rem; border: 1px solid var(--line-strong); text-align: left; }
 .authorial-body img { max-width: 100%; height: auto; }
 .authorial-share { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; margin: 2rem 0; }
 .authorial-share button { padding: .6rem .9rem; border: 1px solid var(--line-strong); border-radius: .5rem; color: var(--text); background: var(--surface-soft); font: inherit; cursor: pointer; }
-.authorial-share input { flex: 1 1 15rem; }
+.authorial-share textarea { flex: 1 1 15rem; overflow-wrap: anywhere; resize: vertical; }
 .authorial-share p { flex-basis: 100%; margin: 0; }
 .authorial-related { margin: 2rem 0; padding-top: 1rem; border-top: 1px solid var(--line-strong); }
 @media (max-width: 600px) {

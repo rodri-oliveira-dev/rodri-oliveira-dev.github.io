@@ -95,7 +95,7 @@ O agregado deixa de conhecer diretamente todas as consequências da aprovação.
 
 É importante perceber que o acoplamento não desaparece completamente. Os consumidores continuam dependendo do significado e do contrato do evento. O que eliminamos é a necessidade de o produtor conhecer diretamente cada consumidor.
 
-## Modelando eventos de domínio em C#
+## Modelando eventos de domínio em C\#
 
 Uma implementação de eventos de domínio não precisa começar com frameworks, bibliotecas de mensageria ou infraestrutura sofisticada.
 

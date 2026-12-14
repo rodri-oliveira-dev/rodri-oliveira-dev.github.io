@@ -159,7 +159,7 @@ print("ok")
         page = renderer.output_path(self.root, "/artigos/artigo/").read_text(encoding="utf-8")
         for fragment in ('<h2>Decisões</h2>', '<blockquote>', '<ul>', '<table tabindex="0"', '<pre tabindex="0" role="group"',
                          'src="/assets/images/diagram.webp"', 'dateModified', 'data-copy',
-                         '<input id="share-url" type="url" readonly'):
+                         '<textarea id="share-url" rows="2" readonly'):
             self.assertIn(fragment, page)
         self.assertIn('aria-label="Tabela com rolagem horizontal"', page)
         self.assertIn('aria-label="Bloco de código com rolagem horizontal"', page)
