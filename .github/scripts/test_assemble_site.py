@@ -140,6 +140,10 @@ class AssembleSiteTests(unittest.TestCase):
             shutil.copy2(root / revision_module.POLICY, copy / revision_module.POLICY)
             (copy / "pt-br").mkdir()
             shutil.copy2(root / "pt-br/index.html", copy / "pt-br/index.html")
+            for route in ("artigos", "en/articles", "es/articulos"):
+                page = copy / route / "index.html"
+                page.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(root / route / "index.html", page)
             for url in revision_module.shell_paths((root / "sw.js").read_text(encoding="utf-8")):
                 source = revision_module.public_file(root, url)
                 target = copy / source.relative_to(root)

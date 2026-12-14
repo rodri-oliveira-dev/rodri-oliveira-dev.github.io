@@ -1,5 +1,7 @@
 # PWA offline do portfólio
 
+Artigos autorais publicados podem ser salvos explicitamente na biblioteca offline nos três idiomas, sob os mesmos limites dos estudos de caso. Os índices editoriais não são armazenados para navegação offline e as páginas dos artigos não entram no precache obrigatório. O worker verifica o catálogo de publicações e o hash do HTML antes de salvar, remove cópias retiradas ou alteradas na revisão da PWA e usa rede primeiro nas visitas online. A política e os limites estão em [authorial-infrastructure.md](specs/authorial-infrastructure.md).
+
 Este projeto permanece estático, sem backend e sem framework de aplicativo. O manifest existente habilita a instalação e o Service Worker adiciona resiliência de navegação no GitHub Pages.
 
 ## Comportamento e escopo

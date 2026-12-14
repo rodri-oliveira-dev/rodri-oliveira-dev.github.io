@@ -11,10 +11,26 @@ import { createWebMCPRegistry } from "../../assets/js/webmcp.js";
 
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 const read = (relative) => readFileSync(path.join(ROOT, relative), "utf8");
-const NAMES = ["getProfile", "getSkills", "searchProjects", "getProjectDetails", "getResume", "getContactInfo"];
+const NAMES = ["searchArticles", "getProfile", "getSkills", "searchProjects", "getProjectDetails", "getResume", "getContactInfo"];
 const PAGE = { "pt-BR": "index.html", en: "en/index.html", "es-419": "es/index.html" };
 const tools = (language) => createPortfolioTools(language);
 const call = (language, name, input = {}) => tools(language).find((tool) => tool.name === name).execute(input);
+
+test("authorial search respects language, tags, canonical URLs and publication state", () => {
+  const fixture = [
+    { id: "pt", language: "pt-BR", status: "published", title: "Arquitetura segura", description: "Sistemas", tags: ["seguranca"], url: "/artigos/arquitetura-segura/" },
+    { id: "en", language: "en", status: "published", title: "Secure architecture", description: "Systems", tags: ["security"], url: "/en/articles/secure-architecture/" },
+    { id: "es", language: "es-419", status: "published", title: "Arquitectura segura", description: "Sistemas", tags: ["seguridad"], url: "/es/articulos/arquitectura-segura/" },
+    { id: "draft", language: "pt-BR", status: "draft", title: "Segredo", description: "Rascunho", tags: ["seguranca"], url: "/artigos/segredo/" },
+  ];
+  const search = createPortfolioTools("pt-BR", fixture).find((tool) => tool.name === "searchArticles");
+  assert.deepEqual(search.execute({ query: "arquitetura" }).articles.map((item) => item.id), ["pt"]);
+  assert.deepEqual(search.execute({ language: "en", tag: "security" }).articles.map((item) => item.url), [SITE_URL + fixture[1].url]);
+  assert.deepEqual(search.execute({ language: "es-419", query: "segura" }).articles.map((item) => item.id), ["es"]);
+  assert.equal(search.execute({ query: "segredo" }).total, 0);
+  expectError(search.execute({ language: "fr" }), "UNSUPPORTED_LANGUAGE", "pt-BR");
+  expectError(search.execute({ limit: 21 }), "INVALID_INPUT", "pt-BR");
+});
 
 /** Assert that a failed tool call returns a localized, serializable error. */
 function expectError(output, code, language) {
@@ -385,11 +401,11 @@ test("registry handles feature detection, abort and registration failures", asyn
   // Returning through the bfcache restores all six tools with a new signal.
   listeners.get("pageshow")({ persisted: true });
   assert.equal(registered.length, NAMES.length * 2);
-  assert.deepEqual(registered.slice(6).map((item) => item.tool.name), NAMES);
-  const restoredSignal = registered[6].options.signal;
+  assert.deepEqual(registered.slice(NAMES.length).map((item) => item.tool.name), NAMES);
+  const restoredSignal = registered[NAMES.length].options.signal;
   assert.notEqual(restoredSignal, signal);
   assert.ok(!restoredSignal.aborted);
-  assert.ok(registered.slice(6).every((item) => item.options.signal === restoredSignal));
+  assert.ok(registered.slice(NAMES.length).every((item) => item.options.signal === restoredSignal));
 
   // Duplicate pageshow events must not register the same tools twice.
   listeners.get("pageshow")({ persisted: true });
@@ -400,11 +416,11 @@ test("registry handles feature detection, abort and registration failures", asyn
   assert.ok(restoredSignal.aborted);
   listeners.get("pageshow")({ persisted: true });
   assert.equal(registered.length, NAMES.length * 3);
-  assert.notEqual(registered[12].options.signal, restoredSignal);
-  assert.deepEqual(registered.slice(12).map((item) => item.tool.name), NAMES);
+  assert.notEqual(registered[NAMES.length * 2].options.signal, restoredSignal);
+  assert.deepEqual(registered.slice(NAMES.length * 2).map((item) => item.tool.name), NAMES);
 
   registry.dispose();
-  assert.ok(registered[12].options.signal.aborted);
+  assert.ok(registered[NAMES.length * 2].options.signal.aborted);
   await assert.rejects(registry.registerTool(tools("pt-BR")[0]), /no longer active/);
   assert.equal(createWebMCPRegistry({ documentElement: { lang: "es-419" }, modelContext: document.modelContext }, window).language, "es-419");
   assert.equal(createWebMCPRegistry({ documentElement: { lang: "fr" }, modelContext: document.modelContext }, window), null);
@@ -419,7 +435,7 @@ test("registry handles feature detection, abort and registration failures", asyn
   failing.dispose();
 });
 
-test("browser module automatically registers six tools in the presence of WebMCP", () => {
+test("browser module automatically registers read-only tools in the presence of WebMCP", () => {
   const runner = [
     "const registrations = []; const handlers = new Map();",
     "globalThis.document = { documentElement: { lang: 'en' }, modelContext: {",
@@ -431,9 +447,9 @@ test("browser module automatically registers six tools in the presence of WebMCP
     "const after = registrations[0].signal.aborted;",
     "handlers.get('pageshow')({ persisted: false }); const nonCachedCount = registrations.length;",
     "handlers.get('pageshow')({ persisted: true }); await Promise.resolve();",
-    "const restored = registrations.slice(6).map((r) => r.name);",
-    "const freshSignal = registrations[6].signal !== registrations[0].signal && !registrations[6].signal.aborted;",
-    "process.stdout.write(JSON.stringify({ names: registrations.slice(0, 6).map((r) => r.name),",
+    "const restored = registrations.slice(7).map((r) => r.name);",
+    "const freshSignal = registrations[7].signal !== registrations[0].signal && !registrations[7].signal.aborted;",
+    "process.stdout.write(JSON.stringify({ names: registrations.slice(0, 7).map((r) => r.name),",
     " statuses: outcomes.map((r) => r.status), before, after, nonCachedCount, restored, freshSignal }));",
   ].join("\n");
   const result = JSON.parse(execFileSync(process.execPath, ["--input-type=module", "--eval", runner],

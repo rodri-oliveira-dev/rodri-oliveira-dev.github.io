@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import html
 import json
+import hashlib
 import re
 from datetime import date
 from html.parser import HTMLParser
@@ -239,6 +240,8 @@ def shell(language: str, title: str, description: str, path: str, body: str, var
   <script src="/assets/js/site.js" defer></script>
   <script src="/assets/js/pwa-register.js" defer></script>
   <script src="/assets/js/authorial.js" defer></script>
+  <script src="/assets/js/offline-reading.js" defer></script>
+  <script type="module" src="/assets/js/webmcp.js"></script>
 </body>
 </html>
 '''
@@ -327,6 +330,26 @@ def render(root: Path, check: bool = False) -> None:
     expected = {output_path(root, ROUTES[language]): index_page(language, articles) for language in LANG_ORDER}
     for article in articles:
         expected[output_path(root, article["url"])] = article_page(article, articles, root)
+    records = []
+    for article in articles:
+        page_html = expected[output_path(root, article["url"])].replace(
+            "<!doctype html>", "<!doctype html>\n<!-- AUTHORIAL_GENERATED -->", 1)
+        page = page_html.encode("utf-8")
+        images = ImageSources()
+        images.feed(page_html)
+        assets = {source: hashlib.sha256((root / source.lstrip("/")).read_bytes()).hexdigest()
+                  for source in sorted(images.sources)}
+        page_hash = hashlib.sha256(page).hexdigest()
+        revision = hashlib.sha256((page_hash + json.dumps(assets, sort_keys=True)).encode("utf-8")).hexdigest()
+        records.append({key: article[key] for key in
+                        ("id", "language", "title", "description", "tags", "url", "status")}
+                       | {"sha256": page_hash, "revision": revision, "assets": assets})
+    records.sort(key=lambda item: (item["language"], item["url"]))
+    manifest = json.dumps(records, ensure_ascii=False, sort_keys=True, separators=(",", ":")) + "\n"
+    expected[root / "assets/data/authorial-articles.json"] = manifest
+    expected[root / "assets/js/webmcp-articles-data.mjs"] = (
+        "// Generated from published authorial Markdown. Do not edit.\n"
+        "export const ARTICLES = Object.freeze(" + manifest.strip().replace("</", "<\\/") + ");\n")
     for language in LANG_ORDER:
         base = output_path(root, ROUTES[language]).parent
         if base.exists():
@@ -341,7 +364,8 @@ def render(root: Path, check: bool = False) -> None:
                 if not any(existing.parent.iterdir()):
                     existing.parent.rmdir()
     for path, content in expected.items():
-        content = content.replace("<!doctype html>", "<!doctype html>\n<!-- AUTHORIAL_GENERATED -->", 1)
+        if path.suffix == ".html":
+            content = content.replace("<!doctype html>", "<!doctype html>\n<!-- AUTHORIAL_GENERATED -->", 1)
         data = content.encode("utf-8")
         if not path.is_file() or path.read_bytes() != data:
             if check:

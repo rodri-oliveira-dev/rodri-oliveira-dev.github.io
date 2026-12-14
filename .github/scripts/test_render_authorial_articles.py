@@ -1,6 +1,8 @@
 """Static article generation, translation and XSS boundaries with isolated fixtures."""
 
 import importlib.util
+import hashlib
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -46,6 +48,7 @@ class AuthorialRendererTests(unittest.TestCase):
     def test_empty_indices_are_localized_and_stable(self):
         renderer.render(self.root)
         renderer.render(self.root, check=True)
+        self.assertEqual(json.loads((self.root / "assets/data/authorial-articles.json").read_text()), [])
         for language, route in renderer.ROUTES.items():
             page = renderer.output_path(self.root, route).read_text(encoding="utf-8")
             self.assertIn(f'<html lang="{language}">', page)
@@ -53,6 +56,40 @@ class AuthorialRendererTests(unittest.TestCase):
             self.assertIn('<meta name="robots" content="noindex,follow">', page)
             self.assertIn(f'{renderer.ORIGIN}{route}feed.xml', page)
             self.assertNotIn('class="authorial-card"', page)
+
+    def test_asset_change_revises_offline_catalog_without_changing_article_html(self):
+        image = self.root / "assets/images/diagram.webp"
+        image.parent.mkdir(parents=True)
+        image.write_bytes(b"first image")
+        self.write("image-pt", "pt-BR", "image", "image", body="![Diagram](/assets/images/diagram.webp)")
+        renderer.render(self.root)
+        catalog_path = self.root / "assets/data/authorial-articles.json"
+        before = json.loads(catalog_path.read_text(encoding="utf-8"))[0]
+        image.write_bytes(b"updated image")
+        with self.assertRaisesRegex(ContentError, "out of sync"):
+            renderer.render(self.root, check=True)
+        renderer.render(self.root)
+        after = json.loads(catalog_path.read_text(encoding="utf-8"))[0]
+        self.assertEqual(before["sha256"], after["sha256"])
+        self.assertNotEqual(before["revision"], after["revision"])
+        self.assertNotEqual(before["assets"], after["assets"])
+
+    def test_public_catalog_is_deterministic_and_excludes_drafts_in_three_languages(self):
+        for language, slug in (("pt-BR", "texto"), ("en", "text"), ("es-419", "texto")):
+            self.write("article-" + language.lower(), language, slug, "shared")
+        self.write("draft-pt", "pt-BR", "secret", "other", status="draft")
+        renderer.render(self.root)
+        catalog = json.loads((self.root / "assets/data/authorial-articles.json").read_text(encoding="utf-8"))
+        self.assertEqual(len(catalog), 3)
+        self.assertEqual({item["language"] for item in catalog}, {"pt-BR", "en", "es-419"})
+        self.assertTrue(all(item["status"] == "published" for item in catalog))
+        for item in catalog:
+            page = self.root / item["url"].lstrip("/") / "index.html"
+            self.assertEqual(item["sha256"], hashlib.sha256(page.read_bytes()).hexdigest())
+            self.assertFalse("secret" in item["url"])
+        self.assertIn('export const ARTICLES = Object.freeze(',
+                      (self.root / "assets/js/webmcp-articles-data.mjs").read_text(encoding="utf-8"))
+        renderer.render(self.root, check=True)
 
     def test_published_articles_are_sorted_and_drafts_never_render(self):
         self.write("older-pt", "pt-BR", "antigo", "older", published="2026-11-01")
@@ -67,6 +104,9 @@ class AuthorialRendererTests(unittest.TestCase):
         self.assertNotIn("newer-en", index)
         self.assertFalse(renderer.output_path(self.root, "/artigos/oculto/").exists())
         article = renderer.output_path(self.root, "/artigos/novo/").read_text(encoding="utf-8")
+        self.assertIn('src="/assets/js/offline-reading.js"', article)
+        self.assertIn('type="module" src="/assets/js/webmcp.js"', article)
+        self.assertIn("connect-src 'none'", article)
         self.assertIn('href="https://rodrioliveira.com/en/articles/new-article/"', article)
         self.assertIn('href="/en/articles/new-article/" lang="en"', article)
         self.assertIn('href="/es/articulos/" lang="es-419"', article)

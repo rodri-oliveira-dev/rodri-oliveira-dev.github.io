@@ -132,7 +132,10 @@ class Dependencies(HTMLParser):
 def verify_dependencies(root: Path, paths: list[str], groups: dict, fallbacks: list[str]) -> None:
     shell = set(paths)
     required: set[str] = set()
-    for page in [path for group in groups.values() for path in group] + fallbacks:
+    # Authorial indexes are mutable and stay outside the shell. Their shared
+    # reading assets still need a stable offline copy for explicitly saved pages.
+    authorial_indexes = ["/artigos/", "/en/articles/", "/es/articulos/"]
+    for page in [path for group in groups.values() for path in group] + fallbacks + authorial_indexes:
         parser = Dependencies(page)
         parser.feed(public_file(root, page).read_text(encoding="utf-8"))
         required.update(parser.paths)

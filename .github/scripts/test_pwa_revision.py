@@ -20,7 +20,8 @@ class RevisionPolicyTests(unittest.TestCase):
         self.root = Path(self.temp.name)
         source = (SOURCE / "sw.js").read_text(encoding="utf-8")
         paths = pwa.shell_paths(source) + ["/curriculo/", "/en/resume/", "/es/curriculo/",
-                                           "/servicos/", "/en/services/", "/es/servicios/", "/pt-br/"]
+                                           "/servicos/", "/en/services/", "/es/servicios/", "/pt-br/",
+                                           "/artigos/", "/en/articles/", "/es/articulos/"]
         for path in set(paths):
             target = self.root / pwa.public_file(SOURCE, path).relative_to(SOURCE)
             target.parent.mkdir(parents=True, exist_ok=True)
@@ -38,6 +39,11 @@ class RevisionPolicyTests(unittest.TestCase):
         (self.root / pwa.POLICY).write_text(json.dumps(policy), encoding="utf-8")
 
     def test_deterministic_generation_and_artifact_verification(self):
+        paths = pwa.shell_paths((self.root / "sw.js").read_text(encoding="utf-8"))
+        self.assertIn("/assets/css/authorial.css", paths)
+        self.assertIn("/assets/js/authorial.js", paths)
+        self.assertIn("/assets/js/webmcp-articles-data.mjs", paths)
+        self.assertNotIn("/artigos/", paths)
         first = pwa.expected_source(self.root)
         self.assertEqual(first, pwa.expected_source(self.root))
         pwa.verify(self.root)

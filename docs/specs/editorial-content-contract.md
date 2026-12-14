@@ -28,6 +28,8 @@ O arquivo UTF-8 começa com `---` na primeira linha e fecha o front matter com o
 
 ## URLs e internacionalização
 
+O pipeline de infraestrutura, salvamento offline, WebMCP e classificação de release está documentado em [authorial-infrastructure.md](authorial-infrastructure.md).
+
 | Idioma | Índice | Artigo |
 | --- | --- | --- |
 | Português brasileiro | `/artigos/` | `/artigos/<slug>/` |

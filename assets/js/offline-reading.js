@@ -18,33 +18,36 @@
   const MAX_PAGE_BYTES = 2 * 1024 * 1024;
   const MAX_TOTAL_BYTES = 12 * 1024 * 1024;
   const path = location.pathname;
-  const eligible = /^\/(?:en\/|es\/)?case-studies\/[a-z0-9]+(?:-[a-z0-9]+)*\/$/.test(path);
+  const eligible = /^\/(?:en\/|es\/)?case-studies\/[a-z0-9]+(?:-[a-z0-9]+)*\/$/.test(path) ||
+    /^\/(?:artigos|en\/articles|es\/articulos)\/[a-z0-9]+(?:-[a-z0-9]+)*\/$/.test(path);
+  const article = /^\/(?:artigos|en\/articles|es\/articulos)\//.test(path);
   const lang = document.documentElement.lang;
   const labels = lang.startsWith("en") ? {
-    heading: "Case studies saved for offline reading", save: "Save this case study", remove: "Remove", saved: "Saved for offline reading.",
+    heading: "Saved for offline reading", save: article ? "Save this article" : "Save this case study", remove: "Remove", saved: "Saved for offline reading.",
     removed: "Removed from offline reading.", failed: "Could not complete the download. Try again while online.",
     limit: "Offline reading limit reached. Remove an item before saving another.",
-    note: "Institutional pages are prepared automatically online. Case studies need to be saved here. Your browser may clear offline data.",
-    empty: "No saved case studies are available offline.", saving: "Saving case study…", removing: "Removing case study…",
+    note: "Institutional pages are prepared automatically online. Save articles and case studies here. Your browser may clear offline data.",
+    empty: "No saved articles or case studies are available offline.", saving: "Saving for offline reading…", removing: "Removing saved page…",
     storage: "Offline storage is unavailable. Try again later.", library: "Open offline library"
   } : lang.startsWith("es") ? {
-    heading: "Estudios de caso guardados para leer sin conexión", save: "Guardar este estudio de caso", remove: "Quitar", saved: "Disponible para leer sin conexión.",
+    heading: "Guardados para leer sin conexión", save: article ? "Guardar este artículo" : "Guardar este estudio de caso", remove: "Quitar", saved: "Disponible para leer sin conexión.",
     removed: "Se quitó de la lectura sin conexión.", failed: "No se pudo completar la descarga. Inténtalo de nuevo con conexión.",
     limit: "Se alcanzó el límite de lectura sin conexión. Quita un elemento antes de guardar otro.",
-    note: "Las páginas institucionales se preparan automáticamente con conexión. Los estudios de caso se guardan aquí. El navegador puede borrar los datos sin conexión.",
-    empty: "No hay estudios de caso guardados disponibles sin conexión.", saving: "Guardando el estudio de caso…", removing: "Quitando el estudio de caso…",
+    note: "Las páginas institucionales se preparan automáticamente con conexión. Guarda aquí artículos y estudios de caso. El navegador puede borrar los datos sin conexión.",
+    empty: "No hay artículos ni estudios de caso guardados sin conexión.", saving: "Guardando para leer sin conexión…", removing: "Quitando la página guardada…",
     storage: "El almacenamiento sin conexión no está disponible. Inténtalo más tarde.", library: "Abrir biblioteca sin conexión"
   } : {
-    heading: "Estudos de caso salvos para leitura offline", save: "Salvar este estudo de caso", remove: "Remover", saved: "Disponível para leitura offline.",
+    heading: "Salvos para leitura offline", save: article ? "Salvar este artigo" : "Salvar este estudo de caso", remove: "Remover", saved: "Disponível para leitura offline.",
     removed: "Removido da leitura offline.", failed: "Não foi possível concluir o download. Tente novamente com conexão.",
     limit: "Limite de leitura offline atingido. Remova um item antes de salvar outro.",
-    note: "As páginas institucionais são preparadas automaticamente com internet. Estudos de caso precisam ser salvos aqui. O navegador pode apagar os dados offline.",
-    empty: "Nenhum estudo de caso salvo está disponível offline.", saving: "Salvando estudo de caso…", removing: "Removendo estudo de caso…",
+    note: "As páginas institucionais são preparadas automaticamente com internet. Salve artigos e estudos de caso aqui. O navegador pode apagar os dados offline.",
+    empty: "Nenhum artigo ou estudo de caso salvo está disponível offline.", saving: "Salvando para leitura offline…", removing: "Removendo página salva…",
     storage: "O armazenamento offline está indisponível. Tente novamente mais tarde.", library: "Abrir biblioteca offline"
   };
 
   const validPath = (value) => typeof value === "string" &&
-    /^\/(?:en\/|es\/)?case-studies\/[a-z0-9]+(?:-[a-z0-9]+)*\/$/.test(value);
+    (/^\/(?:en\/|es\/)?case-studies\/[a-z0-9]+(?:-[a-z0-9]+)*\/$/.test(value) ||
+    /^\/(?:artigos|en\/articles|es\/articulos)\/[a-z0-9]+(?:-[a-z0-9]+)*\/$/.test(value));
   const readIndex = () => {
     try {
       const items = JSON.parse(localStorage.getItem(INDEX) || "[]");
@@ -105,7 +108,7 @@
     saveButton.textContent = labels.save;
     saveButton.className = "button secondary pwa-save-action";
     saveButton.hidden = false;
-    const hero = document.querySelector(".case-study-hero .container");
+    const hero = document.querySelector(".case-study-hero .container") || document.querySelector(".authorial-body");
     if (hero) hero.append(saveButton, status);
     else document.querySelector("main")?.prepend(saveButton, status);
   }

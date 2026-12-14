@@ -4,6 +4,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
+const { createHash } = require("node:crypto");
 
 const ROOT = path.resolve(__dirname, "../..");
 const read = (file) => fs.readFileSync(path.join(ROOT, file), "utf8");
@@ -250,8 +251,12 @@ function createWorker(origin = ORIGIN) {
       addEventListener(type, callback) { listeners.set(type, callback); }
     },
     caches,
-    URL, Response, Headers, AbortController, clearTimeout, ReadableStream, TextEncoder, Date: WorkerDate,
-    crypto: { subtle: { async digest() {
+    URL, Response, Headers, AbortController, clearTimeout, ReadableStream, TextEncoder, TextDecoder, Date: WorkerDate,
+    crypto: { subtle: { async digest(_algorithm, data) {
+      if (!Buffer.from(data).toString().startsWith("shell:")) {
+        const digest = createHash("sha256").update(Buffer.from(data)).digest();
+        return digest.buffer.slice(digest.byteOffset, digest.byteOffset + digest.byteLength);
+      }
       const hex = badShellDigest ? "00".repeat(32) : Object.values(shellHashes)[shellDigestIndex++ % Object.keys(shellHashes).length];
       return Uint8Array.from(hex.match(/.{2}/g), byte => Number.parseInt(byte, 16)).buffer;
     } } },
@@ -727,15 +732,67 @@ test("gateway requests bypass the worker cache and offline fallback", async () =
   assert.ok((await runtime.keys()).every((key) => !key.includes("/api/")));
 });
 
-test("authorial indexes and articles bypass PWA caches after publication or withdrawal", async () => {
+test("authorial indexes bypass caches and unsaved articles cannot enter the runtime cache", async () => {
   const worker = createWorker();
   await worker.dispatch("install");
   for (const route of ["/artigos/", "/en/articles/", "/es/articulos/",
     "/artigos/exemplo/", "/en/articles/example/", "/es/articulos/ejemplo/"]) {
-    assert.equal(await worker.dispatch("fetch", worker.request(route)), null);
+    const response = await worker.dispatch("fetch", worker.request(route));
+    if (["/artigos/", "/en/articles/", "/es/articulos/"].includes(route)) assert.equal(response, null);
+    else assert.equal(response.status, 200);
   }
   const runtime = await worker.caches.open(RUNTIME_CACHE);
   assert.ok((await runtime.keys()).every((key) => !/\/(?:artigos|articles|articulos)\//.test(key)));
+});
+
+test("published articles in three languages can be saved offline and withdrawn copies are purged", async () => {
+  for (const route of ["/artigos/texto/", "/en/articles/text/", "/es/articulos/texto/"]) {
+    const worker = createWorker();
+    await worker.dispatch("install");
+    const body = "<h1>Published article</h1>";
+    const sha256 = createHash("sha256").update(body).digest("hex");
+    const revision = createHash("sha256").update(sha256 + "{}").digest("hex");
+    const catalog = [{ url: route, sha256, revision, assets: {}, status: "published" }];
+    worker.setSavedResponse("/assets/data/authorial-articles.json", new Response(JSON.stringify(catalog), {
+      headers: { "content-type": "application/json" }
+    }));
+    worker.setSavedResponse(route, new Response(body, { headers: { "content-type": "text/html" } }));
+    const client = worker.addWindow(ORIGIN + route);
+    const replies = [];
+    await worker.dispatch("message", undefined, {
+      source: client, data: { type: "PWA_SAVE", path: route, assets: [], deadline: Date.now() + 32000 },
+      ports: [{ postMessage(value) { replies.push(value); } }]
+    });
+    assert.equal(replies.at(-1).ok, true, route);
+    worker.setOffline(true);
+    assert.equal(await (await worker.dispatch("fetch", worker.request(route))).text(), body);
+    worker.setOffline(false);
+    worker.setSavedResponse("/assets/data/authorial-articles.json", new Response("[]", {
+      headers: { "content-type": "application/json" }
+    }));
+    await worker.dispatch("activate");
+    assert.equal(await (await worker.caches.open("rodrigo-portfolio-pwa-saved-v1")).match(route), undefined);
+    await worker.dispatch("message", undefined, {
+      source: client, data: { type: "PWA_SAVE", path: route, assets: [], deadline: Date.now() + 32000 },
+      ports: [{ postMessage(value) { replies.push(value); } }]
+    });
+    assert.equal(replies.at(-1).ok, false, "withdrawn page must not be saved");
+  }
+});
+
+test("an online article revision invalidates an older explicit offline copy", async () => {
+  const route = "/en/articles/revised/";
+  const worker = createWorker();
+  await worker.dispatch("install");
+  const saved = await worker.caches.open("rodrigo-portfolio-pwa-saved-v1");
+  await saved.put(ORIGIN + route, new Response("<h1>Old version</h1>", {
+    headers: { "content-type": "text/html", "x-pwa-saved-digest": createHash("sha256").update("<h1>Old version</h1>").digest("hex") }
+  }));
+  const response = await worker.dispatch("fetch", worker.request(route));
+  assert.equal(response.status, 200);
+  assert.equal(await saved.match(route), undefined);
+  const runtime = await worker.caches.open(RUNTIME_CACHE);
+  assert.equal(await runtime.match(route), undefined);
 });
 
 test("runtime entries are bounded and URLs with query strings are never cached", async () => {
