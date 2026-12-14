@@ -41,7 +41,7 @@ Revisão já publicada ou sem diferença editorial não gera nova release. Candi
 
 ## Fonte de verdade operacional
 
-As quatro variables **não secretas de repositório** abaixo são a única fonte declarativa do estado desejado da release. O preflight e os jobs sensíveis exigem literalmente `true` ou `false`; ausência ou outro valor bloqueia. Essa centralização evita depender de variables de Environment em jobs fora de seu escopo. Não configurar estes valores durante esta mudança de código.
+As variables **não secretas de repositório** abaixo definem o estado desejado da release. O preflight e os jobs sensíveis só aceitam `true` ou `false`. A ausência de configuração para os destinos autorais mantém a Function no estado padrão `false`. Essa centralização evita depender de variables de Environment em jobs fora de seu escopo.
 
 | Variable | Escopo | Valor desejado após GO | Uso |
 | --- | --- | --- | --- |
@@ -49,8 +49,11 @@ As quatro variables **não secretas de repositório** abaixo são a única fonte
 | `WEB_PUSH_REAL_PROCESSING_ENABLED` | Repository | `true` | Kill switch de reconciliação real. |
 | `WEB_PUSH_SENDER_ENABLED` | Repository | `true` | Kill switch do sender. |
 | `MANUAL_WEB_PUSH_TEST_ENABLED` | Repository | `false` | Endpoint administrativo excepcional; a release normal rejeita `true`. |
+| `WEB_PUSH_AUTHORIAL_APP_ENABLED` | Repository | `false` até homologação | Somente Full. Alimenta o plano Terraform protegido e, quando ativado, exige comprovação pelo gateway antes de Pages. |
 
-`WEB_PUSH_MANUAL_TEST_ENABLED` no Environment `web-push-notifications-dev` é o kill switch já existente do **workflow administrativo de teste**, distinto do estado do endpoint Terraform. As variables de identidades, Cosmos e fila permanecem nos respectivos Environments; não se copiam credenciais para `release-dev`. A política pública não muda em `dry-run`, inclusive se já estiver habilitada. Se os valores acima faltarem, uma release convencional para no preflight para evitar desativação acidental.
+`WEB_PUSH_AUTHORIAL_APP_ENABLED` configura a Function pela release Full. Em modo `enqueue`, `WEB_PUSH_AUTHORIAL_DESTINATIONS_ENABLED` exige a prova autoral no pós-release. Com a prova exigida, a Function precisa estar habilitada para destinos autorais e o gateway canônico precisa encaminhar `X-Web-Push-Authorial-Click: 1`. Se o indicador faltar, o pós-release falha antes de enfileirar campanhas. A homologação por etapas e o rollback estão no [runbook de Web Push autoral](specs/authorial-web-push.md#homologação-e-ativação).
+
+`WEB_PUSH_MANUAL_TEST_ENABLED` no Environment `web-push-notifications-dev` é o kill switch já existente do **workflow administrativo de teste**, distinto do estado do endpoint Terraform. As variables de identidades, Cosmos e fila permanecem nos respectivos Environments; não se copiam credenciais para `release-dev`. O modo `dry-run` controla a reconciliação após a release. As quatro variables operacionais preexistentes continuam obrigatórias no preflight.
 
 A janela excepcional de diagnóstico usa `web-push-diagnostic-window.yml`, separada da release Full. Terraform declara `Notifications__ManualTestEnabled=false` e expiração vencida; qualquer `enable_manual_web_push_test=true` é rejeitado no plano. A identidade ARM da janela é distinta da identidade de envio, federada ao Environment protegido `terraform-dev` e atribuída apenas à Function App; o job anterior exige aprovação central no `release-dev`. Uma abertura dura de 1 a 30 minutos e o backend nega testes após a expiração, inclusive se o fechamento operacional for interrompido. O operador executa `status`, `open`, testes individuais em `web-push-manual-test.yml`, `close` e novamente `status`; cada alteração exige confirmação exata e aprovação dos Environments. O status efetivo usado pelo emissor vem de `GET /api/web-push/test/window/status` com o mesmo token Entra e papel administrativo, sem acesso ARM. A janela pode causar reinicialização da Function e drift temporário; uma release convencional concorrente compartilha o lock e pode reconciliar para fechado. Após interrupção, executar `close` autorizado e verificar tanto o estado ARM quanto a API; não inferir fechamento só do prazo.
 

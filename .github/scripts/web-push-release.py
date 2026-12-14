@@ -2,15 +2,23 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import re
 import subprocess
+import urllib.error
+import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import quote
 
+from editorial_content import SOURCE, load_articles
+from site_domain import CONFIG_PATH, SCHEMA_PATH, load_domain_config
+
 SHA = re.compile(r"[0-9a-f]{40}")
+AUTHORIAL_CATALOG = "assets/data/authorial-articles.json"
+PUBLIC_PROOF_LIMIT = 1_048_576
 CATALOGS = {
     "linkedInPtBrJson": ("assets/data/newsletter-articles.json", "pt-BR"),
     "devCommunityEnglishJson": ("assets/data/devto-articles.json", "en"),
@@ -87,12 +95,97 @@ def read_catalogs(root: Path) -> tuple[dict[str, str], dict[str, int]]:
     return contents, counts
 
 
+def tracked_bytes(root: Path, sha: str, path: str) -> bytes:
+    expected = subprocess.check_output(["git", "show", f"{sha}:{path}"], cwd=root, stderr=subprocess.DEVNULL)
+    if (root / path).read_bytes() != expected:
+        raise RuntimeError("Artefato autoral diverge do SHA publicado")
+    return expected
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+def require_public_bytes(url: str, expected: bytes, media_types: set[str]) -> None:
+    request = urllib.request.Request(url, headers={"Accept-Encoding": "identity", "Cache-Control": "no-cache"})
+    try:
+        with urllib.request.build_opener(NoRedirect()).open(request, timeout=8) as response:
+            if (response.status != 200 or response.geturl() != url or
+                    response.headers.get_content_type() not in media_types or
+                    response.read(PUBLIC_PROOF_LIMIT + 1) != expected):
+                raise RuntimeError("A versão pública do artefato autoral não corresponde ao SHA")
+            if "text/html" in media_types:
+                policy = response.headers.get("Content-Security-Policy", "")
+                directives = {part.strip() for part in policy.split(";")}
+                if (not {"frame-ancestors 'none'", "require-trusted-types-for 'script'",
+                         "script-src 'self'", "style-src 'self'"} <= directives or
+                        "'unsafe-inline'" in policy or "'unsafe-eval'" in policy):
+                    raise RuntimeError("Os cabeçalhos HTTP da edição autoral ainda não foram homologados")
+    except (OSError, urllib.error.URLError):
+        raise RuntimeError("Artefato autoral indisponível na URL pública esperada") from None
+
+
+def require_authorial_gateway(origin: str, *, enabled: bool = True) -> None:
+    url = origin + "/api/web-push/config"
+    request = urllib.request.Request(url, headers={"Accept": "application/json", "Cache-Control": "no-cache"})
+    try:
+        with urllib.request.build_opener(NoRedirect()).open(request, timeout=8) as response:
+            if (response.status != 200 or response.geturl() != url or
+                    response.headers.get_content_type() != "application/json" or
+                    response.headers.get_all("X-Web-Push-Authorial-Click", []) != (["1"] if enabled else [])):
+                raise RuntimeError("O gateway publicado não corresponde à configuração autoral esperada")
+    except OSError:
+        raise RuntimeError("Configuração pública de Web Push indisponível") from None
+
+
+def authorial_catalog(root: Path, sha: str, published_at: datetime, verify_public: bool) -> list[dict]:
+    articles = load_articles(root)
+    if not articles and not (root / AUTHORIAL_CATALOG).is_file():
+        return []
+    origin = load_domain_config(root / ".github" / CONFIG_PATH.name, root / ".github" / SCHEMA_PATH.name)["canonicalOrigin"]
+    rows = json.loads(tracked_bytes(root, sha, AUTHORIAL_CATALOG))
+    manifest = {row["url"]: row for row in rows}
+    if len(manifest) != len(rows) or set(manifest) != {item["url"] for item in articles}:
+        raise RuntimeError("Catálogo público diverge das fontes autorais")
+    result = []
+    public_pages = []
+    for article in articles:
+        path = article["url"]
+        language = article["language"]
+        tracked_bytes(root, sha, (SOURCE / language / (article["id"] + ".md")).as_posix())
+        page = tracked_bytes(root, sha, path.lstrip("/") + "index.html")
+        if manifest[path]["sha256"] != hashlib.sha256(page).hexdigest():
+            raise RuntimeError("O hash editorial não corresponde ao HTML publicado")
+        day = article["published_at"]
+        if day > published_at.date().isoformat():
+            continue
+        result.append({
+            "translationId": article["translation_id"], "locale": language, "slug": article["slug"],
+            "canonicalUrl": origin + path, "title": article["title"], "description": article["description"],
+            "status": "published", "publishedAt": day, "originalUrl": article.get("original_url"),
+        })
+        if language == "pt-BR":
+            public_pages.append((origin + path, page))
+    if verify_public and public_pages:
+        require_authorial_gateway(origin)
+        require_public_bytes(origin + "/sw.js", tracked_bytes(root, sha, "sw.js"),
+                             {"application/javascript", "text/javascript"})
+        for url, page in public_pages:
+            require_public_bytes(url, page, {"text/html"})
+    return result
+
+
 def build_evidence(repo: str, root: Path, expected_sha: str | None,
-                   expected_tag: str | None = None) -> tuple[dict, dict[str, int], dict]:
+                   expected_tag: str | None = None, *, verify_authorial: bool = False) -> tuple[dict, dict[str, int], dict]:
     deployment, status, release = resolve_publication(repo, expected_sha, expected_tag)
     sha = deployment["sha"]
     published_at = datetime.fromisoformat(status["created_at"].replace("Z", "+00:00"))
     catalogs, counts = read_catalogs(root)
+    authorial = authorial_catalog(root, sha, published_at, verify_authorial)
+    catalogs["authorialJson"] = json.dumps(authorial, ensure_ascii=False, separators=(",", ":"))
+    for row in authorial:
+        counts[row["locale"]] += 1
     evidence = {
         "sha": sha,
         "sequence": int(deployment["id"]),
@@ -100,6 +193,7 @@ def build_evidence(repo: str, root: Path, expected_sha: str | None,
         "sourceRef": "refs/heads/main",
         "conclusion": "succeeded",
         "isLatestSuccessfulDeployment": True,
+        "authorialDestinationsVerified": verify_authorial,
         "catalogs": catalogs,
     }
     return evidence, counts, release
@@ -166,7 +260,14 @@ def main() -> None:
     gate_parser.add_argument("--repo", required=True)
     resolve_parser = subparsers.add_parser("resolve")
     resolve_parser.add_argument("--repo", required=True)
+    gateway_parser = subparsers.add_parser("verify-authorial-gateway")
+    gateway_parser.add_argument("--expected", choices=("true", "false"), required=True)
     args = parser.parse_args()
+
+    if args.command == "verify-authorial-gateway":
+        require_authorial_gateway(load_domain_config()["canonicalOrigin"], enabled=args.expected == "true")
+        print("A configuração autoral efetiva corresponde ao valor esperado.")
+        return
 
     if args.command == "gate":
         real_processing_gate(
@@ -186,7 +287,10 @@ def main() -> None:
 
     if args.expected_sha and not SHA.fullmatch(args.expected_sha):
         raise RuntimeError("SHA esperado inválido")
-    evidence, counts, release = build_evidence(args.repo, args.root, args.expected_sha, args.expected_tag)
+    evidence, counts, release = build_evidence(
+        args.repo, args.root, args.expected_sha, args.expected_tag,
+        verify_authorial=args.mode == "enqueue" and os.environ.get("WEB_PUSH_AUTHORIAL_DESTINATIONS_ENABLED") == "true",
+    )
     args.output.write_text(json.dumps(evidence, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     write_summary(args.summary, evidence, counts, release, args.mode)
     output("sha", evidence["sha"])

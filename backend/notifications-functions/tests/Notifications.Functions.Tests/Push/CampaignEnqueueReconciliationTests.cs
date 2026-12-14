@@ -169,6 +169,85 @@ public sealed class CampaignEnqueueReconciliationTests
     }
 
     [Fact]
+    public async Task AuthorialEnqueuePausesAndRechecksAnArticleBeforeClaimingAgain()
+    {
+        const string url = "https://rodrioliveira.com/artigos/artigo/";
+        var catalog = new PublicationCatalogSnapshot("[]", "[]", "[]",
+            System.Text.Json.JsonSerializer.Serialize(new[] { new
+            {
+                translationId = "article", locale = "pt-BR", slug = "artigo", canonicalUrl = url,
+                publishedAt = Now.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture),
+                status = "published", title = "Artigo", description = "Descrição",
+            } }));
+        var reader = new JsonArticleCatalogReader();
+        var store = new InMemoryCampaignDocumentStore();
+        var repository = new CampaignRepository(store);
+        var article = Assert.Single(reader.Read(catalog));
+        await repository.CreateAsync(CampaignDefinition.FromArticle(article, new string('a', 40), 42, Now,
+            "https://rodrioliveira.com"), CancellationToken.None);
+        var service = new CampaignReconciliationService(new ReplayPublicationCoordinator(), reader,
+            new PtBrNotificationEligibilityPolicy(), repository, new FixedTimeProvider(Now),
+            NullLogger<CampaignReconciliationService>.Instance);
+        var revision = new PublishedRevision(new string('a', 40), 43, Now, "refs/heads/main",
+            PublicationConclusion.Succeeded, true, catalog);
+        var options = new CampaignReconciliationOptions();
+        var paused = await service.PrepareAsync(revision, options, CancellationToken.None);
+        Assert.False(paused.NoWork);
+        Assert.Empty(paused.Manifest);
+        Assert.Equal(CampaignEnqueueStatus.Pending, Assert.Single(store.Campaigns).EnqueueStatus);
+
+        var resumed = await service.PrepareAsync(revision with { AuthorialDestinationsVerified = true },
+            options, CancellationToken.None);
+        var claimed = Assert.Single(resumed.Manifest);
+        await repository.CompleteEnqueueAsync(new CampaignEnqueueClaim(claimed.CampaignId, claimed.ClaimId,
+            claimed.AttemptCount, claimed.LeaseUntilUtc), CampaignEnqueueFailure.Transient, Now, Now, 3, CancellationToken.None);
+
+        var removed = await service.PrepareAsync(revision with
+            { AuthorialDestinationsVerified = true, Catalogs = catalog with { AuthorialJson = "[]" } },
+            options, CancellationToken.None);
+        Assert.Empty(removed.Manifest);
+        Assert.Equal(1, removed.SupersededCampaigns);
+        Assert.Equal(CampaignEnqueueStatus.Exhausted, Assert.Single(store.Campaigns).EnqueueStatus);
+    }
+
+    [Fact]
+    public async Task PausedAuthorialCampaignsDoNotOccupyTheLegacyCandidateLimit()
+    {
+        var store = new InMemoryCampaignDocumentStore();
+        var repository = new CampaignRepository(store);
+        var older = Now.AddHours(-1);
+        foreach (var sequence in Enumerable.Range(1, 100))
+        {
+            var slug = $"artigo-{sequence}";
+            var article = new PublishedArticle(
+                JsonArticleCatalogReader.DeriveArticleId(ArticleOrigin.Authorial, "pt-BR", slug),
+                ArticleOrigin.Authorial, "pt-BR", $"https://rodrioliveira.com/artigos/{slug}/", "Artigo", "Descrição");
+            await repository.CreateAsync(CampaignDefinition.FromArticle(article, new string('a', 40), 1, older,
+                "https://rodrioliveira.com"), CancellationToken.None);
+        }
+
+        var legacy = CreateCampaign("linked-in");
+        await repository.CreateAsync(legacy, CancellationToken.None);
+        var linkedIn = System.Text.Json.JsonSerializer.Serialize(new[]
+        {
+            new { title = legacy.Title, description = legacy.Body, finalUrl = legacy.CanonicalArticleUrl },
+        });
+        var service = new CampaignReconciliationService(new ReplayPublicationCoordinator(), new JsonArticleCatalogReader(),
+            new PtBrNotificationEligibilityPolicy(), repository, new FixedTimeProvider(Now),
+            NullLogger<CampaignReconciliationService>.Instance);
+        var revision = new PublishedRevision(new string('a', 40), 42, Now, "refs/heads/main",
+            PublicationConclusion.Succeeded, true, new PublicationCatalogSnapshot(linkedIn, "[]", "[]"));
+
+        var result = await service.PrepareAsync(revision, new CampaignReconciliationOptions(), CancellationToken.None);
+
+        Assert.Equal(legacy.CampaignId, Assert.Single(result.Manifest).CampaignId);
+        Assert.False(result.ProcessingLimitReached);
+        var paused = store.Campaigns.Where(item => item.Origin == nameof(ArticleOrigin.Authorial)).ToArray();
+        Assert.Equal(100, paused.Length);
+        Assert.All(paused, item => Assert.Equal(CampaignEnqueueStatus.Pending, item.EnqueueStatus));
+    }
+
+    [Fact]
     public async Task EmptyReconciliationProvesNoWorkButActiveClaimsAndBackoffDoNot()
     {
         var store = new InMemoryCampaignDocumentStore();

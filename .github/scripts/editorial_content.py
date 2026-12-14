@@ -7,15 +7,16 @@ import json
 import re
 from datetime import date
 from pathlib import Path
+from urllib.parse import unquote
 
 ROOT = Path(__file__).resolve().parents[2]
 SOURCE = Path("content/articles")
 ROUTES = {"pt-BR": "/artigos/", "en": "/en/articles/", "es-419": "/es/articulos/"}
 FIELDS = {
     "id", "translation_id", "title", "description", "language", "slug", "author",
-    "tags", "published_at", "modified_at", "status", "cover_image", "cover_alt",
+    "tags", "published_at", "modified_at", "status", "cover_image", "cover_alt", "original_url",
 }
-REQUIRED = FIELDS - {"modified_at", "cover_image", "cover_alt"}
+REQUIRED = FIELDS - {"modified_at", "cover_image", "cover_alt", "original_url"}
 IDENTIFIER = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*\Z")
 SLUG = IDENTIFIER
 KEY = re.compile(r"([a-z_]+):(?: (.*))?\Z")
@@ -109,6 +110,17 @@ def validate_article(path: Path, source_root: Path) -> dict:
     published = _iso_date(data["published_at"], "published_at")
     if "modified_at" in data and _iso_date(data["modified_at"], "modified_at") < published:
         raise ContentError(f"{relative}: modified_at precedes published_at")
+    original = data.get("original_url")
+    if original is not None and (data["language"] != "pt-BR" or not isinstance(original, str)
+                                 or not re.fullmatch(r"https://www\.linkedin\.com/pulse/(?:[a-zA-Z0-9_-]|%[0-9A-Fa-f]{2})+/?", original)):
+        raise ContentError(f"{relative}: original_url must identify a LinkedIn article of the Portuguese edition")
+    if original is not None:
+        try:
+            slug = unquote(original.rstrip("/").rsplit("/", 1)[1], errors="strict")
+        except UnicodeDecodeError as error:
+            raise ContentError(f"{relative}: original_url contains invalid UTF-8") from error
+        if not slug or any(not (char.isalnum() or char in "_-") for char in slug):
+            raise ContentError(f"{relative}: original_url contains an ambiguous slug")
     cover = data.get("cover_image")
     alt = data.get("cover_alt")
     if bool(cover) != bool(alt):
@@ -144,6 +156,18 @@ def load_articles(root: Path = ROOT, published_only: bool = True) -> list[dict]:
         if not published_only or article["status"] == "published":
             records.append(article)
     return records
+
+
+def published_in_language(articles: list[dict], language: str) -> list[dict]:
+    return sorted(
+        (item for item in articles if item["language"] == language and item["status"] == "published"),
+        key=lambda item: (item["published_at"], item["url"]),
+        reverse=True,
+    )
+
+
+def homepage_highlights(articles: list[dict], language: str) -> list[dict]:
+    return published_in_language(articles, language)[:4]
 
 
 def main() -> None:

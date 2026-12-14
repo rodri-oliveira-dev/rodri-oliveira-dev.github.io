@@ -145,7 +145,7 @@ O [`seo-validation.yml`](workflows/seo-validation.yml) valida os artefatos SEO g
 
 Ele verifica que:
 
-- `index.html` e `en/index.html` possuem RSS autodiscovery, sem atribuir uma tradução inexistente à homepage espanhola;
+- as três homepages possuem descoberta RSS no próprio idioma. A portuguesa anuncia Café com código, a inglesa e a espanhola anunciam seus feeds autorais.
 - as três homepages e todos os estudos possuem canonical própria e alternates recíprocos `pt-BR`, `en`, `es` e `x-default`;
 - o JSON-LD estruturado permanece válido e consistente;
 - os estudos de caso reutilizam os `@id` canônicos de `Person` e `WebSite`, identificam a página principal e mantêm uma identidade estável para o repositório descrito como `SoftwareSourceCode`;
@@ -157,6 +157,8 @@ Ele verifica que:
 Esse último ponto funciona como um gate de drift: se catálogo, homepage, dados estruturados ou sitemap ficarem fora de sincronia, o Pull Request falha antes do merge.
 
 ### Accessibility
+
+O fallback do Pages é auditado pelo Pa11y, axe e HTML_CodeSniffer em três URLs locais inexistentes. O servidor de testes entrega o HTML de `404.html` com status 404 e mantém o caminho solicitado. O workflow PWA cross-browser valida esse contrato, o idioma e a separação do fallback offline. A execução Chromium disponibiliza seis capturas como artefato `localized-404-screenshots`. Para auditorias Lighthouse que exigem 200, o arquivo estático direto na fixture permite medir o documento, com a auditoria de indexabilidade necessariamente reprovada pelo `noindex` intencional. As URLs indexáveis continuam com os thresholds do workflow normal. A comprovação de headers da borda permanece no [runbook](../docs/security/cloudflare-final-runbook.md#fallback-404-do-github-pages).
 
 O check `WCAG 2 AA accessibility` é publicado em todos os PRs. O job sempre executa os testes unitários do seletor de impacto e compara os SHAs do PR via Git (three-dot diff, incluindo exclusões e os dois caminhos de renomes). Quando todos os arquivos alterados pertencem à lista conservadora de entradas internas (por exemplo Terraform, documentação interna e workflows de infraestrutura), registra sucesso sem instalar Pa11y, iniciar servidor ou executar navegador. Qualquer entrada desconhecida, alteração de site, dependência compartilhada, configuração ou ferramenta da auditoria exige a suíte completa. Contexto ausente ou falha de comparação também exige auditoria completa. Em todo push para `main` e em execução manual a suíte completa continua obrigatória, independentemente do diff. Não há filtro de paths no gatilho nem alteração de thresholds; o resumo explicita quando não houve scan. O seletor e seus testes ficam em `scripts/select-accessibility-impact.cjs` e `scripts/test-select-accessibility-impact.cjs`.
 
@@ -270,7 +272,7 @@ Cada execução usa uma branch derivada do `run-id`, evitando que uma nova impor
 
 O workflow não faz push direto para a `main`. Como ele já atualiza catálogo, homepage, RSS, JSON-LD e sitemap no mesmo ciclo da importação, o agendamento diário do `Sync newsletter articles` foi desativado por redundância.
 
-As automações preservam os idiomas de publicação: newsletter/LinkedIn renderiza PT-BR em `index.html`, DEV Community renderiza EN em `en/index.html` e Hashnode renderiza ES-419 em `es/index.html`. Cada fluxo valida que os catálogos e feeds dos outros idiomas não foram alterados; somente metadados SEO compartilhados e determinísticos podem ser atualizados. Não há tradução automática nem equivalência entre artigos externos. Como as três homepages integram o app shell, os três fluxos recalculam `sw.js` depois do SEO e incluem sua revisão gerada no PR. O rebase editorial restaura o worker da `main` antes desse cálculo. O Site Only admite essa revisão apenas quando o código do worker permanece idêntico ao da última release completa e os hashes validam; mudança de lógica continua bloqueada.
+A newsletter/LinkedIn renderiza os destaques de `index.html`. O build autoral renderiza os destaques, o JSON-LD e a descoberta RSS de `en/index.html` e `es/index.html` a partir do Markdown publicado. O lote DEV Community/Hashnode atualiza os catálogos e o acervo externo e rejeita mudanças nas homepages. As três homepages integram o app shell, por isso os fluxos recalculam `sw.js` depois do SEO. O rebase editorial restaura o worker da `main` antes desse cálculo. A elegibilidade Site Only exige revisão gerada e verificada e código do worker idêntico ao da última release completa.
 
 ### Sync RSS articles
 

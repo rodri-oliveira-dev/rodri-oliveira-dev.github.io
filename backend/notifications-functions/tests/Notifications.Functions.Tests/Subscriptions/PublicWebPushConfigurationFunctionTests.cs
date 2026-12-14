@@ -39,6 +39,22 @@ public sealed class PublicWebPushConfigurationFunctionTests
         Assert.False(request.HttpContext.Response.Headers.ContainsKey("Access-Control-Allow-Credentials"));
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AuthorialCapabilityUsesOnlyAHeaderAndRespectsPublicLaunch(bool enabled)
+    {
+        var request = CreateRequest("GET", "https://rodrioliveira.com");
+        var configuration = new PublicWebPushConfiguration(enabled, enabled ? PublicKey : null)
+        {
+            AuthorialDestinationsEnabled = true,
+        };
+        var result = Assert.IsType<OkObjectResult>(await CreateFunction(new FixedProvider(configuration)).GetAsync(request));
+        using var payload = JsonDocument.Parse(JsonSerializer.Serialize(result.Value));
+        Assert.Equal(enabled ? 2 : 1, payload.RootElement.EnumerateObject().Count());
+        Assert.Equal(enabled, request.HttpContext.Response.Headers.ContainsKey("X-Web-Push-Authorial-Click"));
+    }
+
     [Fact]
     public async Task Get_FailsClosedWhenConfigurationCannotBeVerified()
     {

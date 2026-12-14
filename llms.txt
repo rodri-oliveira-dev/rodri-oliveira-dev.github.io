@@ -34,6 +34,12 @@ Use the localized public pages as the source of truth. Project and case-study cl
 - [resume (en)](https://rodrioliveira.com/en/resume/)
 - [currículum (es-419)](https://rodrioliveira.com/es/curriculo/)
 
+## Authorial articles
+
+- [Eventos de dominio: escribir código que expresa el negocio (es-419)](https://rodrioliveira.com/es/articulos/eventos-de-dominio/)
+- [Domain events: writing code that expresses the business (en)](https://rodrioliveira.com/en/articles/domain-events/)
+- [Eventos de domínio: escrevendo código que expressa o negócio (pt-BR)](https://rodrioliveira.com/artigos/eventos-de-dominio/)
+
 ## Optional
 
 - [Sitemap](https://rodrioliveira.com/sitemap.xml): Complete inventory of indexable pages, including localized case studies.

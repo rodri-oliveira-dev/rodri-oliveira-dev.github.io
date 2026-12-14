@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using Notifications.Functions.Publications;
 using Notifications.Functions.Push;
 
 namespace Notifications.Functions.Tests.Push;
@@ -33,11 +34,13 @@ internal sealed class InMemoryCampaignDocumentStore : ICampaignDocumentStore
         DateTimeOffset now,
         int maximumAttempts,
         int limit,
+        bool includeAuthorial,
         CancellationToken cancellationToken)
     {
         var results = _items.Values
             .Where(value => value.Document is CampaignDocument)
             .Select(value => (Document: (CampaignDocument)value.Document, value.Version))
+            .Where(value => includeAuthorial || value.Document.Origin != nameof(ArticleOrigin.Authorial))
             .Where(value => value.Document.EnqueueStatus is not CampaignEnqueueStatus.Enqueued and not CampaignEnqueueStatus.Exhausted &&
                 value.Document.EnqueueAttemptCount < maximumAttempts &&
                 (value.Document.NextEnqueueAttemptAtUtc is null || value.Document.NextEnqueueAttemptAtUtc <= now) &&

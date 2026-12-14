@@ -34,6 +34,13 @@ class AuthorialSeoTests(unittest.TestCase):
             page = self.root / route.lstrip("/") / "index.html"
             page.parent.mkdir(parents=True, exist_ok=True)
             page.write_text('<html><body id="main"></body></html>', encoding="utf-8")
+        for folder, language in (("en", "en"), ("es", "es-419")):
+            (self.root / folder / "index.html").write_text(
+                f'<html><head>{sitemap.rss_discovery(language)}\n{sitemap.structured_block(language, [])}</head>'
+                '<body id="main">'
+                '<!-- AUTHORIAL_HIGHLIGHTS:START --><!-- AUTHORIAL_HIGHLIGHTS:END --></body></html>',
+                encoding="utf-8",
+            )
         for image in renderer.SOCIAL.values():
             file = self.root / "assets/social" / image
             file.parent.mkdir(parents=True, exist_ok=True)
@@ -55,6 +62,10 @@ class AuthorialSeoTests(unittest.TestCase):
             '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" '
             'xmlns:xhtml="http://www.w3.org/1999/xhtml">\n' + blocks + '\n</urlset>\n', encoding="utf-8")
         published = load_articles(self.root)
+        for folder, language in (("en", "en"), ("es", "es-419")):
+            home = self.root / folder / "index.html"
+            source = home.read_text(encoding="utf-8")
+            home.write_text(sitemap.replace_structured_data(source, language, published), encoding="utf-8")
         (self.root / "llms.txt").write_text(
             "\n".join(seo.ORIGIN + item["url"] for item in published), encoding="utf-8")
 
@@ -69,6 +80,20 @@ class AuthorialSeoTests(unittest.TestCase):
             self.assertIn('<meta name="robots" content="noindex,follow">', page)
             self.assertNotIn('hreflang=', page)
             self.assertEqual(len(ET.parse(feeds.feed_path(self.root, language)).findall("./channel/item")), 0)
+
+    def test_homepage_feed_and_structured_data_drift_fail_validation(self):
+        self.write_article("first-en", "en", "first", "first")
+        self.generate()
+        seo.validate(self.root)
+        path = self.root / "en/index.html"
+        source = path.read_text(encoding="utf-8")
+        for original, invalid, expected in [
+            ('href="/en/articles/feed.xml"', 'href="/newsletter/feed.xml"', "RSS drift"),
+            ('"headline":"Título first-en"', '"headline":"Stale title"', "JSON-LD drift"),
+        ]:
+            path.write_text(source.replace(original, invalid), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, expected):
+                seo.validate(self.root)
 
     def test_published_partial_translations_have_canonicals_jsonld_sitemap_rss_and_llms(self):
         self.write_article("first-pt", "pt-BR", "primeiro", "first", extra="modified_at: 2026-12-02\n")

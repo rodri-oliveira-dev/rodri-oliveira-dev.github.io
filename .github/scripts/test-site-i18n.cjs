@@ -316,28 +316,30 @@ const redirect = read("pt-br/index.html");
 assert.match(redirect, /<meta name="robots" content="noindex,\s*follow">/);
 assert.match(redirect, new RegExp(`<link rel="canonical" href="${SITE_URL}/">`));
 
-const spanishHome = read("es/index.html");
 const portugueseWriting = read("index.html").match(/<section class="section writing-section"[\s\S]*?<\/section>/)?.[0] ?? "";
-const englishWriting = read("en/index.html").match(/<section class="section writing-section"[\s\S]*?<\/section>/)?.[0] ?? "";
-const hashnodeCatalog = JSON.parse(read("assets/data/hashnode-articles.json"));
-const renderedHashnodeUrls = [...spanishHome.matchAll(/<a class="text-link" href="(https:\/\/rodri-oliveira-dev\.hashnode\.dev\/[^"]+)"/g)]
-  .map((match) => match[1]);
-assert.deepEqual(renderedHashnodeUrls, hashnodeCatalog.filter((article) => article.language === "es-419").slice(0, 4).map((article) => article.url),
-  "Spanish homepage must render only the latest Hashnode articles");
-assert.ok(spanishHome.includes('href="https://rodri-oliveira-dev.hashnode.dev/rss.xml"'),
-  "Spanish RSS autodiscovery must point to Hashnode");
-assert.ok(!spanishHome.includes("https://www.linkedin.com/pulse/"),
-  "Spanish homepage must not render Portuguese newsletter articles");
-assert.ok(!spanishHome.includes("https://dev.to/rodri-oliveira-dev/"),
-  "Spanish homepage must not render English DEV Community articles");
-assert.equal(jsonLd(spanishHome)[0]["@graph"].filter((node) => node["@type"] === "Article").length,
-  Math.min(4, hashnodeCatalog.filter((article) => article.language === "es-419").length), "Spanish JSON-LD must describe rendered Hashnode articles");
 assert.ok(portugueseWriting.includes("https://www.linkedin.com/pulse/"), "PT-BR writing source must remain LinkedIn");
-assert.ok(!portugueseWriting.includes("hashnode.dev/") && !portugueseWriting.includes("https://dev.to/"),
-  "PT-BR writing section must remain isolated from EN and ES sources");
-assert.ok(englishWriting.includes("https://dev.to/rodri-oliveira-dev/"), "English writing source must remain DEV Community");
-assert.ok(!englishWriting.includes("hashnode.dev/") && !englishWriting.includes("linkedin.com/pulse/"),
-  "English writing section must remain isolated from PT-BR and ES sources");
+assert.doesNotMatch(portugueseWriting, /hashnode\.dev|https:\/\/dev\.to/);
+
+for (const [folder, lang, index, profile] of [
+  ["en", "en", "/en/articles/", "https://dev.to/rodri-oliveira-dev"],
+  ["es", "es-419", "/es/articulos/", "https://hashnode.com/@rodri-oliveira-dev"],
+]) {
+  const home = read(folder + "/index.html");
+  const writing = home.match(/<section class="section writing-section"[\s\S]*?<\/section>/)[0];
+  const highlights = writing.split("<!-- AUTHORIAL_HIGHLIGHTS:START -->")[1].split("<!-- AUTHORIAL_HIGHLIGHTS:END -->")[0];
+  const articleIndex = read(index.slice(1) + "index.html");
+  const expected = [...articleIndex.matchAll(/<h2><a href="([^"]+)">/g)].map((match) => match[1]).slice(0, 4);
+  const links = [...highlights.matchAll(/<a\b[^>]*>/g)].map(([tag]) => tag);
+  const visible = links.map((tag) => tag.match(/\shref="([^"]+)"/)?.[1]);
+  const nodes = jsonLd(home)[0]["@graph"].filter((node) => node["@type"] === "Article");
+  assert.deepEqual(visible, expected, lang + " homepage highlights follow the first four published articles");
+  assert.deepEqual(nodes.map((node) => node.url), visible.map((url) => SITE_URL + url));
+  assert.ok(nodes.every((node) => node.inLanguage === lang));
+  assert.ok(links.every((tag) => !/\starget\s*=/.test(tag)), lang + " highlights open in the same tab");
+  assert.ok(writing.includes(`class="section-action"><a class="text-link" href="${index}"`), lang + " uses the authorial index");
+  assert.deepEqual([...home.matchAll(/type="application\/rss\+xml"[^>]* href="([^"]+)"/g)].map((match) => match[1]), [index + "feed.xml"]);
+  assert.ok(home.includes(`href="${profile}"`), lang + " retains the external profile");
+}
 
 const sitemapEntries = [...read("sitemap.xml").matchAll(/<url>\s*([\s\S]*?)\s*<\/url>/g)].map((match) => {
   const block = match[1];
@@ -392,7 +394,8 @@ for (const [index, page] of editorialPages.entries()) {
   assert.ok(!/<main[\s\S]*?href="[^"]*offline[^\"]*"/.test(markup), `${page} article section has no offline link`);
   assert.ok(markup.includes('src="/assets/js/editorial-search.js"'), `${page} progressive search`);
   assert.ok(!markup.includes('data-tag=') && !markup.includes('class="tag-filter"'), `${page} has no thematic UI`);
-  assert.ok(read(["index.html", "en/index.html", "es/index.html"][index]).includes(`href="${new URL(editorialUrls[index]).pathname}"`));
+  const from = index === 0 ? "index.html" : new URL(authorialUrls[index]).pathname.slice(1) + "index.html";
+  assert.ok(read(from).includes(`href="${new URL(editorialUrls[index]).pathname}"`));
 }
 const privacyUrl = `${SITE_URL}/privacidade-web-push/`;
 const notificationsUrl = `${SITE_URL}/notificacoes/`;
@@ -412,6 +415,31 @@ for (const [file, language, route] of [
 }
 assert.equal(sitemapEntries.length, expectedPages.length, "Sitemap URL count");
 assert.deepEqual(new Set(sitemapEntries.map((entry) => entry.loc)), new Set(expectedPages), "Sitemap URL correspondence and uniqueness");
+const shellPolicy = JSON.parse(read(".github/pwa-shell-policy.json"));
+const discoveryUrls = {
+  "sitemap.xml": sitemapEntries.flatMap(({ loc, alternates }) => [loc, ...Object.values(alternates)]),
+  "llms.txt": [...read("llms.txt").matchAll(/\]\(([^\s)]+)\)/g)].map((match) => match[1]),
+  "robots.txt": [...read("robots.txt").matchAll(/^Sitemap:\s*(\S+)/gm)].map((match) => match[1]),
+  ".well-known/ai-catalog.json": JSON.parse(read(".well-known/ai-catalog.json")).entries.map((entry) => entry.url),
+  "assets/data/authorial-articles.json": JSON.parse(read("assets/data/authorial-articles.json")).map((article) => article.url),
+  "assets/js/webmcp-articles-data.mjs": require("../../assets/js/webmcp-articles-data.mjs").ARTICLES.map((article) => article.url),
+  ".github/pwa-shell-policy.json": [
+    ...Object.values(shellPolicy.institutional).flat(), ...shellPolicy.fallbacks,
+    ...shellPolicy.excluded_redirects, ...shellPolicy.assets,
+  ],
+};
+for (const file of ["artigos/feed.xml", "en/articles/feed.xml", "es/articulos/feed.xml", "newsletter/feed.xml"]) {
+  discoveryUrls[file] = [...read(file).matchAll(/<link>([^<]+)<\/link>|<(?:atom:)?link\b[^>]*\shref="([^"]+)"/g)]
+    .map(([, link, href]) => link ?? href);
+}
+for (const [file, urls] of Object.entries(discoveryUrls)) {
+  for (const url of urls) {
+    const destination = new URL(url, SITE_URL);
+    if (destination.origin === SITE_URL) {
+      assert.doesNotMatch(destination.pathname, /^\/404\.html$|(?:^|\/)__test_not_found__(?:\/|$)/, file);
+    }
+  }
+}
 for (const entry of sitemapEntries) {
   assert.match(entry.lastmod ?? "", /^\d{4}-\d{2}-\d{2}$/, `${entry.loc} sitemap lastmod`);
   if ([privacyUrl, notificationsUrl].includes(entry.loc)) {

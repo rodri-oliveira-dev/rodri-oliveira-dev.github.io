@@ -114,6 +114,18 @@ class ReleaseWorkflowAuthorizationTests(unittest.TestCase):
             with self.subTest(job=job):
                 self.assertRegex(blocks[job], rf"(?m)^    needs: .*\b{dependency}\b")
 
+    def test_authorial_app_setting_is_frozen_for_plan_apply_and_probed_before_pages(self):
+        blocks = jobs(read("deploy-pages.yml"))
+        self.assertIn("steps.config.outputs.web_push_authorial_app_enabled", blocks["preflight"])
+        for job in ("terraform_plan", "terraform_apply"):
+            with self.subTest(job=job):
+                self.assertIn("TF_VAR_enable_authorial_web_push: ${{ needs.preflight.outputs.authorial_app_enabled }}", blocks[job])
+                self.assertIn('test "$WEB_PUSH_AUTHORIAL_APP_ENABLED" = "$TF_VAR_enable_authorial_web_push"', blocks[job])
+        smoke = blocks["backend_deploy"].split("      - name: Smoke test", 1)[1].split("      - name:", 1)[0]
+        self.assertIn("needs.preflight.outputs.authorial_app_enabled", smoke)
+        self.assertIn("verify-authorial-gateway --expected true", smoke)
+        self.assertIn("needs.backend_deploy.result == 'success'", blocks["build"])
+
     def test_reusable_mutations_require_api_backed_authorization(self):
         diagnostics = read("terraform-diagnostics-reusable.yml")
         web_push = read("web-push-post-release.yml")

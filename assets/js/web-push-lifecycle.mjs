@@ -257,6 +257,8 @@ export class WebPushLifecycle {
       let subscription;
       try {
         subscription = await this.browser.subscribe(this.config.vapidPublicKey);
+        const clickVersion = this.config.authorialClickEnabled
+          ? await this.browser.getAuthorialClickVersion?.().catch(() => null) : null;
         const response = await this.api.register({
           subscription: this.browser.serializeSubscription(subscription),
           locale: this.config.locale,
@@ -264,6 +266,7 @@ export class WebPushLifecycle {
           consentVersion: this.config.consentVersion,
           privacyNoticeVersion: this.config.privacyNoticeVersion,
           internationalTransferConsentGranted: transferConsentGranted,
+          ...(clickVersion === 1 ? { authorialClickVersion: 1 } : {}),
           turnstileToken,
         });
         if (response.status !== 201) {

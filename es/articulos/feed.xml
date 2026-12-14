@@ -1,10 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
-<rss xmlns:atom="http://www.w3.org/2005/Atom" version="2.0">
+<rss xmlns:atom="http://www.w3.org/2005/Atom" xmlns:dc="http://purl.org/dc/elements/1.1/" version="2.0">
   <channel>
     <title>Artículos — Rodrigo de Oliveira</title>
     <link>https://rodrioliveira.com/es/articulos/</link>
     <description>Artículos propios sobre arquitectura de software e ingeniería.</description>
     <language>es-419</language>
     <atom:link href="https://rodrioliveira.com/es/articulos/feed.xml" rel="self" type="application/rss+xml" />
+    <item>
+      <title>Eventos de dominio: escribir código que expresa el negocio</title>
+      <link>https://rodrioliveira.com/es/articulos/eventos-de-dominio/</link>
+      <guid isPermaLink="false">urn:rodrioliveira:article:domain-events-es</guid>
+      <description>Aprende a modelar eventos de dominio en C#, definir límites transaccionales, publicar eventos de integración con Outbox y probar el comportamiento del agregado.</description>
+      <pubDate>Mon, 14 Dec 2026 00:00:00 GMT</pubDate>
+      <dc:creator>Rodrigo de Oliveira</dc:creator>
+    </item>
   </channel>
 </rss>

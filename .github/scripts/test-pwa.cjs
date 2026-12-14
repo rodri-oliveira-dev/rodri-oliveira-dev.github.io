@@ -547,6 +547,59 @@ test("notification click focuses and navigates an existing window to the authori
   assert.deepEqual(worker.openedWindows, []);
 });
 
+test("Portuguese authorial push opens the exact page and reuses a matching window first", async () => {
+  const worker = createWorker();
+  const target = ORIGIN + "/artigos/eventos-de-dominio/";
+  await worker.dispatch("push", undefined, { data: pushData(validPushPayload({ url: target })) });
+  const { data, tag } = worker.notifications[0].options;
+  assert.equal(data.url, target);
+  const other = worker.addWindow(ORIGIN + "/");
+  const exact = worker.addWindow(target);
+  await worker.dispatch("notificationclick", undefined, { notification: { data, tag, close() {} } });
+  assert.equal(exact.focusCalls, 1);
+  assert.deepEqual(other.navigateCalls, []);
+  const fallback = createWorker();
+  fallback.addWindow(ORIGIN + "/", { navigateFails: true });
+  await fallback.dispatch("notificationclick", undefined, { notification: { data, tag, close() {} } });
+  assert.deepEqual(fallback.openedWindows, [target]);
+});
+
+test("authorial clicks reject manual payloads, unsafe paths and legacy-origin workers", async () => {
+  const target = ORIGIN + "/artigos/eventos-de-dominio/";
+  const worker = createWorker();
+  const legacy = createWorker(LEGACY_ORIGIN);
+  await legacy.dispatch("push", undefined, { data: pushData(validPushPayload({ url: target })) });
+  await worker.dispatch("push", undefined, { data: pushData(validPushPayload({ url: target, kind: "manual-test" })) });
+  for (const url of [
+    target + "\n", target + "?next=https://attacker.example/", target + "#fragment",
+    ORIGIN + "/artigos/../notificacoes/", ORIGIN + "/artigos/%2farticle/", ORIGIN + "/artigos/artigo%5c/",
+    ORIGIN + "/en/articles/domain-events/", LEGACY_ORIGIN + "/artigos/eventos-de-dominio/",
+  ]) {
+    await worker.dispatch("push", undefined, { data: pushData(validPushPayload({ url })) });
+    await worker.dispatch("notificationclick", undefined, {
+      notification: { tag: "new-article-pt-br", data: { url }, close() {} },
+    });
+  }
+  await worker.dispatch("notificationclick", undefined, {
+    notification: { tag: "manual-test-pt-br", data: { url: target }, close() {} },
+  });
+  assert.deepEqual(worker.notifications, []);
+  assert.deepEqual(legacy.notifications, []);
+  assert.deepEqual(worker.openedWindows, []);
+});
+
+test("only the canonical notification page receives the active worker capability", async () => {
+  const worker = createWorker();
+  const reported = [];
+  for (const url of [ORIGIN + "/", ORIGIN + "/notificacoes/", LEGACY_ORIGIN + "/notificacoes/"]) {
+    await worker.dispatch("message", undefined, {
+      origin: new URL(url).origin, source: { url }, ports: [{ postMessage: (version) => reported.push(version) }],
+      data: { type: "WEB_PUSH_AUTHORIAL_CLICK_VERSION" },
+    });
+  }
+  assert.deepEqual(reported, [1]);
+});
+
 test("notification click opens a new window only for an authorized target", async () => {
   const worker = createWorker();
   await worker.dispatch("notificationclick", undefined, {
@@ -697,6 +750,28 @@ test("transient 5xx failures use cached HTML or a localized fallback, not a fals
   worker.setServerStatus(404);
   const missingPage = await worker.dispatch("fetch", worker.request("/es/case-studies/unknown/"));
   assert.equal(missingPage.status, 404, "a valid 404 must not become a success response");
+});
+
+test("a missing navigation remains uncached and can become a valid page", async () => {
+  const worker = createWorker();
+  await worker.dispatch("install");
+  const request = worker.request("/en/not-yet-published/");
+  const directErrorDocument = worker.request("/404.html");
+  const runtime = await worker.caches.open(RUNTIME_CACHE);
+
+  worker.setServerStatus(404);
+  assert.equal((await worker.dispatch("fetch", request)).status, 404);
+  assert.equal(await runtime.match(request.url), undefined);
+
+  worker.setOffline(true);
+  assert.equal(await (await worker.dispatch("fetch", request)).text(), "shell:/en/offline.html");
+
+  worker.setOffline(false);
+  worker.setServerStatus(200);
+  assert.equal((await worker.dispatch("fetch", request)).status, 200);
+  assert.equal((await runtime.match(request.url)).status, 200);
+  assert.equal((await worker.dispatch("fetch", directErrorDocument)).status, 200);
+  assert.equal(await runtime.match(directErrorDocument.url), undefined);
 });
 
 test("private and no-store responses must not enter runtime cache", async () => {

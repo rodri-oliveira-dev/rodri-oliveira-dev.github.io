@@ -10,6 +10,7 @@ from pathlib import Path
 from unittest.mock import patch
 from urllib.parse import urlsplit
 
+from editorial_content import ROUTES, load_articles
 from site_domain import (
     ROOT,
     SCHEMA_PATH,
@@ -97,7 +98,13 @@ class SiteDomainTests(unittest.TestCase):
         namespace = "{http://www.sitemaps.org/schemas/sitemap/0.9}"
         alternate = "{http://www.w3.org/1999/xhtml}link"
         urls = sitemap.findall(namespace + "url")
-        self.assertEqual(len(urls), 35)
+        articles = load_articles(ROOT)
+        editorial_routes = {article["url"] for article in articles}
+        editorial_routes.update(ROUTES[article["language"]] for article in articles)
+        locations = {entry.findtext(namespace + "loc") for entry in urls}
+        self.assertEqual(len(locations), len(urls))
+        self.assertEqual(len(urls), 35 + len(editorial_routes))
+        self.assertLessEqual({canonical + route for route in editorial_routes}, locations)
         for entry in urls:
             loc = entry.findtext(namespace + "loc")
             self.assertTrue(loc.startswith(canonical + "/"), loc)

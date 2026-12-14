@@ -16,7 +16,7 @@ Este diretório registra escolhas que alteram responsabilidades, infraestrutura 
 | [0010](0010-tratar-acessibilidade-como-requisito-transversal.md) | Tratar acessibilidade como requisito transversal | Proposed |
 | [0011](0011-preferencias-de-contraste-locais.md) | Preferências locais de contraste | Proposed |
 | [0012](0012-controlar-publicacao-por-release-manual.md) | Coordenar releases manuais do monorepo | Accepted |
-| [0013](0013-sonarqube-cloud-no-ci.md) | Executar análise SonarQube Cloud no CI | Proposed |
+| [0013](0013-sonarqube-cloud-no-ci.md) | Executar análise SonarQube Cloud no CI e delimitar a duplicação de HTML autoral gerado | Proposed |
 | [0014](0014-gerenciar-cosmos-sem-chaves-e-separar-iam.md) | Gerenciar Cosmos sem chaves e separar o IAM de runtime | Accepted |
 | [0015](0015-segregar-resource-groups-state-workload.md) | Segregar os Resource Groups de State e workload | Accepted |
 | [0016](0016-gerenciar-flex-via-azapi-sem-credenciais.md) | Gerenciar Function Flex via AzAPI sem credenciais de publicação | Accepted |
@@ -48,6 +48,7 @@ Este diretório registra escolhas que alteram responsabilidades, infraestrutura 
 | [0042](0042-vincular-plano-binario-da-route-cloudflare-ao-apply.md) | Plano binário privado da Route Cloudflare, revisão humana e Apply dos mesmos bytes | Accepted |
 | [0043](0043-governar-janela-administrativa-web-push.md) | Governar janela administrativa temporária de Web Push e nomes de Functions Linux | Accepted |
 | [0044](0044-adotar-fonte-markdown-para-artigos-autorais.md) | Adotar Markdown versionado para artigos autorais multilíngues | Proposed |
+| [0045](0045-propor-web-push-para-artigos-autorais-pt-br.md) | Integrar artigos autorais PT-BR à reconciliação Web Push e preservar a compatibilidade dos clientes | Proposed |
 
 ## Como manter
 

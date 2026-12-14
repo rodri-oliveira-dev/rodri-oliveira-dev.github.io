@@ -11,8 +11,8 @@ description: >-
 ## Canais e artefatos
 
 - Newsletter/LinkedIn → `assets/data/newsletter-articles.json` → homepage `index.html`, `newsletter/feed.xml` e SEO.
-- DEV Community (inglês) → `assets/data/devto-articles.json` → `en/index.html` e SEO.
-- Hashnode (espanhol) → `assets/data/hashnode-articles.json` → `es/index.html` e SEO.
+- DEV Community e Hashnode → catálogos cumulativos em `assets/data/` → acervo externo nas páginas de publicações.
+- Markdown autoral publicado em inglês e espanhol → índices, feeds próprios e destaques com JSON-LD em `en/index.html` e `es/index.html`.
 - Scripts: `.github/scripts/import-newsletter.py`, `render-newsletter.py`, `generate-newsletter-feed.py`, `sync-devto-articles.py`, `sync-hashnode-articles.py` e `sync-seo.py`.
 
 ## Fluxo seguro

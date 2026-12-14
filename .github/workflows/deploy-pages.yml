@@ -130,6 +130,7 @@ jobs:
       public_enabled: ${{ steps.config.outputs.web_push_public_enabled }}
       real_enabled: ${{ steps.config.outputs.web_push_real_processing_enabled }}
       sender_enabled: ${{ steps.config.outputs.web_push_sender_enabled }}
+      authorial_app_enabled: ${{ steps.config.outputs.web_push_authorial_app_enabled }}
       manual_test_enabled: ${{ steps.config.outputs.manual_web_push_test_enabled }}
       indexnow_mode: ${{ steps.indexnow.outputs.mode }}
     steps:
@@ -144,6 +145,7 @@ jobs:
           WEB_PUSH_PUBLIC_ENABLED: ${{ vars.WEB_PUSH_PUBLIC_ENABLED }}
           WEB_PUSH_REAL_PROCESSING_ENABLED: ${{ vars.WEB_PUSH_REAL_PROCESSING_ENABLED }}
           WEB_PUSH_SENDER_ENABLED: ${{ vars.WEB_PUSH_SENDER_ENABLED }}
+          WEB_PUSH_AUTHORIAL_APP_ENABLED: ${{ vars.WEB_PUSH_AUTHORIAL_APP_ENABLED }}
           MANUAL_WEB_PUSH_TEST_ENABLED: ${{ vars.MANUAL_WEB_PUSH_TEST_ENABLED }}
           WEB_PUSH_MODE: ${{ inputs.web_push_mode }}
         run: python3 .github/scripts/release-config.py
@@ -196,6 +198,7 @@ jobs:
           WEB_PUSH_MODE: ${{ inputs.web_push_mode }}
           INDEXNOW_MODE: ${{ steps.indexnow.outputs.mode }}
           WEB_PUSH_PUBLIC_ENABLED: ${{ steps.config.outputs.web_push_public_enabled }}
+          WEB_PUSH_AUTHORIAL_APP_ENABLED: ${{ steps.config.outputs.web_push_authorial_app_enabled }}
           ROLLBACK_RUN_ID: ${{ steps.rollback.outputs.rollback_run_id }}
           ROLLBACK_SHA: ${{ steps.rollback.outputs.rollback_sha }}
           ROLLBACK_RECOVERY_DIGEST: ${{ steps.rollback.outputs.rollback_recovery_digest }}
@@ -256,9 +259,11 @@ jobs:
       TF_VAR_create_function_app: 'true'
       TF_VAR_enable_manual_web_push_test: ${{ needs.preflight.outputs.manual_test_enabled }}
       TF_VAR_enable_public_web_push: ${{ needs.preflight.outputs.public_enabled }}
+      TF_VAR_enable_authorial_web_push: ${{ needs.preflight.outputs.authorial_app_enabled }}
       WEB_PUSH_PUBLIC_ENABLED: ${{ vars.WEB_PUSH_PUBLIC_ENABLED }}
       WEB_PUSH_REAL_PROCESSING_ENABLED: ${{ vars.WEB_PUSH_REAL_PROCESSING_ENABLED }}
       WEB_PUSH_SENDER_ENABLED: ${{ vars.WEB_PUSH_SENDER_ENABLED }}
+      WEB_PUSH_AUTHORIAL_APP_ENABLED: ${{ vars.WEB_PUSH_AUTHORIAL_APP_ENABLED || 'false' }}
       MANUAL_WEB_PUSH_TEST_ENABLED: ${{ vars.MANUAL_WEB_PUSH_TEST_ENABLED }}
       WEB_PUSH_MODE: ${{ inputs.web_push_mode }}
       TF_PLAN_STORAGE_ACCOUNT: ${{ vars.TF_PLAN_STORAGE_ACCOUNT }}
@@ -304,6 +309,7 @@ jobs:
           test "$WEB_PUSH_PUBLIC_ENABLED" = "${{ needs.preflight.outputs.public_enabled }}"
           test "$WEB_PUSH_REAL_PROCESSING_ENABLED" = "${{ needs.preflight.outputs.real_enabled }}"
           test "$WEB_PUSH_SENDER_ENABLED" = "${{ needs.preflight.outputs.sender_enabled }}"
+          test "$WEB_PUSH_AUTHORIAL_APP_ENABLED" = "$TF_VAR_enable_authorial_web_push"
           test "$MANUAL_WEB_PUSH_TEST_ENABLED" = "${{ needs.preflight.outputs.manual_test_enabled }}"
           if [ "$WEB_PUSH_PUBLIC_ENABLED" = true ]; then python3 .github/scripts/web-push-authorization.py; fi
       - uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
@@ -421,6 +427,7 @@ jobs:
       TF_VAR_create_function_app: 'true'
       TF_VAR_enable_manual_web_push_test: ${{ needs.preflight.outputs.manual_test_enabled }}
       TF_VAR_enable_public_web_push: ${{ needs.preflight.outputs.public_enabled }}
+      TF_VAR_enable_authorial_web_push: ${{ needs.preflight.outputs.authorial_app_enabled }}
       TF_VAR_manual_test_api_audience: ${{ vars.MANUAL_TEST_API_AUDIENCE || 'disabled' }}
       TF_VAR_manual_test_api_client_id: ${{ vars.MANUAL_TEST_API_CLIENT_ID || 'disabled' }}
       TF_VAR_manual_test_api_issuer: ${{ vars.MANUAL_TEST_API_ISSUER || 'disabled' }}
@@ -428,6 +435,7 @@ jobs:
       WEB_PUSH_PUBLIC_ENABLED: ${{ vars.WEB_PUSH_PUBLIC_ENABLED }}
       WEB_PUSH_REAL_PROCESSING_ENABLED: ${{ vars.WEB_PUSH_REAL_PROCESSING_ENABLED }}
       WEB_PUSH_SENDER_ENABLED: ${{ vars.WEB_PUSH_SENDER_ENABLED }}
+      WEB_PUSH_AUTHORIAL_APP_ENABLED: ${{ vars.WEB_PUSH_AUTHORIAL_APP_ENABLED || 'false' }}
       MANUAL_WEB_PUSH_TEST_ENABLED: ${{ vars.MANUAL_WEB_PUSH_TEST_ENABLED }}
       WEB_PUSH_MODE: ${{ inputs.web_push_mode }}
       TF_PLAN_STORAGE_ACCOUNT: ${{ vars.TF_PLAN_STORAGE_ACCOUNT }}
@@ -460,6 +468,7 @@ jobs:
           test "$WEB_PUSH_PUBLIC_ENABLED" = "${{ needs.preflight.outputs.public_enabled }}"
           test "$WEB_PUSH_REAL_PROCESSING_ENABLED" = "${{ needs.preflight.outputs.real_enabled }}"
           test "$WEB_PUSH_SENDER_ENABLED" = "${{ needs.preflight.outputs.sender_enabled }}"
+          test "$WEB_PUSH_AUTHORIAL_APP_ENABLED" = "$TF_VAR_enable_authorial_web_push"
           test "$MANUAL_WEB_PUSH_TEST_ENABLED" = "${{ needs.preflight.outputs.manual_test_enabled }}"
           if [ "$WEB_PUSH_PUBLIC_ENABLED" = true ]; then python3 .github/scripts/web-push-authorization.py; fi
       - uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
@@ -645,9 +654,16 @@ jobs:
         env:
           HEALTH_URL: ${{ needs.terraform_apply.outputs.health_url }}
           PUBLIC_WEB_PUSH_ENABLED: ${{ needs.preflight.outputs.public_enabled }}
+          AUTHORIAL_APP_ENABLED: ${{ needs.preflight.outputs.authorial_app_enabled }}
           SITE_PUBLIC_ORIGIN: ${{ needs.terraform_apply.outputs.site_public_origin }}
           SITE_ADDITIONAL_ORIGINS: ${{ needs.terraform_apply.outputs.site_additional_origins }}
-        run: python3 .github/scripts/verify-web-push-smoke.py --base-url "${HEALTH_URL%/api/health}" --public-enabled "$PUBLIC_WEB_PUSH_ENABLED" --gateway-protected
+        run: |
+          set -euo pipefail
+          python3 .github/scripts/verify-web-push-smoke.py --base-url "${HEALTH_URL%/api/health}" --public-enabled "$PUBLIC_WEB_PUSH_ENABLED" --gateway-protected
+          if [ "$AUTHORIAL_APP_ENABLED" = true ]; then
+            python3 .github/scripts/web-push-release.py verify-authorial-gateway --expected true
+            echo 'A configuração autoral efetiva foi confirmada pelo gateway canônico.' >> "$GITHUB_STEP_SUMMARY"
+          fi
       - name: Roll back failed backend deploy
         if: ${{ !cancelled() && steps.rollback_policy.outputs.authenticated_rollback == 'true' && (steps.deploy.outcome == 'failure' || steps.smoke.outcome == 'failure') }}
         uses: Azure/functions-action@c5060b3b8bb1ebbcb531abd00c822ecbaa8ea656 # v1.5.7

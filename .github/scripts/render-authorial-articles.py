@@ -16,7 +16,7 @@ from urllib.parse import urlsplit
 import markdown
 import nh3
 
-from editorial_content import ContentError, ROOT, ROUTES, load_articles
+from editorial_content import ContentError, ROOT, ROUTES, homepage_highlights, load_articles, published_in_language
 
 ORIGIN = "https://rodrioliveira.com"
 LANG_ORDER = ("pt-BR", "en", "es-419")
@@ -159,7 +159,7 @@ def render_markdown(body: str, root: Path, language: str) -> str:
                      attribute_filter=filter_attribute, url_schemes={"https"}, link_rel="noopener noreferrer")
     ImageInspector(root).feed(clean)
     code_label, table_label = SCROLL_LABELS[language]
-    return (clean.replace("<pre>", f'<pre tabindex="0" aria-label="{code_label}">')
+    return (clean.replace("<pre>", f'<pre tabindex="0" role="group" aria-label="{code_label}">')
             .replace("<table>", f'<table tabindex="0" aria-label="{table_label}">'))
 
 
@@ -286,8 +286,7 @@ def card(article: dict, language: str) -> str:
 
 def index_page(language: str, articles: list[dict]) -> str:
     c = COPY[language]
-    selected = [item for item in articles if item["language"] == language]
-    selected.sort(key=lambda item: (item["published_at"], item["url"]), reverse=True)
+    selected = published_in_language(articles, language)
     tags = sorted({tag for article in selected for tag in article["tags"]})
     options = "".join(f'<option value="{escape(tag)}">{escape(tag.replace("-", " "))}</option>' for tag in tags)
     entries = "\n".join(card(item, language) for item in selected)
@@ -340,7 +339,7 @@ def article_page(article: dict, articles: list[dict], root: Path) -> str:
             f'{cover}<div class="authorial-body">{body_html}</div></article>'
             f'<div class="authorial-share"><button type="button" data-share hidden>{c["share"]}</button>'
             f'<button type="button" data-copy hidden>{c["copy"]}</button>'
-            f'<label class="visually-hidden" for="share-url">URL</label><input id="share-url" readonly value="{ORIGIN}{article["url"]}">'
+            f'<label class="visually-hidden" for="share-url">URL</label><textarea id="share-url" rows="2" readonly>{ORIGIN}{article["url"]}</textarea>'
             f'<p role="status" data-share-status data-copied="{c["copied"]}" data-copy-help="{c["copy_help"]}"></p></div>'
             f'{related_html}<p><a class="text-link" href="{ROUTES[language]}">{c["back"]}</a></p></div></main>')
     return shell(language, article["title"], article["description"], article["url"], body, variants, article)
@@ -348,6 +347,28 @@ def article_page(article: dict, articles: list[dict], root: Path) -> str:
 
 def output_path(root: Path, route: str) -> Path:
     return root / route.lstrip("/") / "index.html"
+
+
+def render_homepage(source: str, language: str, articles: list[dict]) -> str:
+    start, end = "<!-- AUTHORIAL_HIGHLIGHTS:START -->", "<!-- AUTHORIAL_HIGHLIGHTS:END -->"
+    if source.count(start) != 1 or source.count(end) != 1 or source.index(start) >= source.index(end):
+        raise ContentError(f"Invalid authorial highlight markers: {HOME[language]}")
+    copy = COPY[language]
+    entries = []
+    for article in homepage_highlights(articles, language):
+        title = escape(article["title"])
+        published = article["published_at"]
+        entries.append(
+            f'<article class="editorial-entry"><p class="editorial-meta">'
+            f'<time datetime="{published}">{date_label(published, language)}</time></p>'
+            f'<h3>{title}</h3><p>{escape(article["description"])}</p>'
+            f'<a class="text-link" href="{escape(article["url"])}">{copy["read"]}'
+            f'<span class="visually-hidden">: {title}</span></a></article>'
+        )
+    rendered = "\n".join(entries) if entries else f'<p>{copy["empty"]}</p>'
+    before, tail = source.split(start, 1)
+    _, after = tail.split(end, 1)
+    return f"{before}{start}\n{rendered}\n{end}{after}"
 
 
 def render(root: Path, check: bool = False) -> None:
@@ -400,6 +421,16 @@ def render(root: Path, check: bool = False) -> None:
                 raise ContentError(f"Authorial page is out of sync: {path.relative_to(root)}")
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(data)
+    for language in ("en", "es-419"):
+        path = output_path(root, HOME[language])
+        if not path.is_file():
+            continue  # Article-only fixtures do not include institutional pages.
+        source = path.read_text(encoding="utf-8")
+        updated = render_homepage(source, language, articles)
+        if updated != source:
+            if check:
+                raise ContentError(f"Authorial highlights are out of sync: {path.relative_to(root)}")
+            path.write_bytes(updated.encode("utf-8"))
 
 
 def main() -> None:

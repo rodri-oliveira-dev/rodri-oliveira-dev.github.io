@@ -156,6 +156,7 @@ jobs:
           python3 -m unittest discover -s .github/scripts -p 'test_editorial_deploy_workflow.py'
           python3 -m unittest discover -s .github/scripts -p 'test_release_authorization.py'
           python3 -m unittest discover -s .github/scripts -p 'test_release_workflow_authorization.py'
+          python3 -m unittest discover -s .github/scripts -p 'test_web_push_release.py'
           python3 -m unittest discover -s .github/scripts -p 'test_web_push_manual_test.py'
           python3 -m unittest discover -s .github/scripts -p 'test_web_push_migration_evidence.py'
           python3 -m unittest discover -s .github/scripts -p 'test_web_push_window.py'
@@ -187,7 +188,7 @@ jobs:
       - name: Validate HTML
         shell: bash
         run: |
-          pages=(index.html en/index.html es/index.html pt-br/index.html curriculo/index.html en/resume/index.html es/curriculo/index.html servicos/index.html en/services/index.html es/servicios/index.html biblioteca-offline/index.html en/offline-library/index.html es/biblioteca-offline/index.html notificacoes/index.html privacidade-web-push/index.html artigos/index.html en/articles/index.html es/articulos/index.html)
+          pages=(404.html index.html en/index.html es/index.html pt-br/index.html curriculo/index.html en/resume/index.html es/curriculo/index.html servicos/index.html en/services/index.html es/servicios/index.html biblioteca-offline/index.html en/offline-library/index.html es/biblioteca-offline/index.html notificacoes/index.html privacidade-web-push/index.html artigos/index.html en/articles/index.html es/articulos/index.html)
           mapfile -t case_studies < <(find case-studies en/case-studies es/case-studies -mindepth 2 -maxdepth 2 -name index.html -print | sort)
           mapfile -t authorial_articles < <(find artigos en/articles es/articulos -mindepth 2 -maxdepth 2 -name index.html -print | sort)
           npx --no-install html-validate "${pages[@]}" "${case_studies[@]}" "${authorial_articles[@]}"

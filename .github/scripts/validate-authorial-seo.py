@@ -13,7 +13,7 @@ from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import unquote, urljoin, urlsplit
 
-from editorial_content import ROOT, ROUTES, load_articles
+from editorial_content import ROOT, ROUTES, homepage_highlights, load_articles
 from site_domain import load_domain_config
 
 ORIGIN = load_domain_config()["canonicalOrigin"]
@@ -201,9 +201,34 @@ def validate_rss(root: Path, articles: list[dict]) -> None:
                     date.fromisoformat(article["published_at"]), f"Invalid RSS item: {article['id']}")
 
 
+def validate_homepage(root: Path, route: str, language: str, articles: list[dict]) -> None:
+    path = local_file(root, route)
+    if not path.is_file():
+        return
+    homepage = Page(path.read_text(encoding="utf-8"))
+    feed = ROUTES[language] + "feed.xml"
+    require(homepage.feeds == [feed], f"Authorial homepage RSS drift: {route}")
+    selected = homepage_highlights(articles, language)
+    urls = [ORIGIN + item["url"] for item in selected]
+    graph = [node for payload in homepage.jsonld for node in payload.get("@graph", [])]
+    nodes = [node for node in graph if node.get("@type") == "Article"]
+    profiles = [node for node in graph if node.get("@type") == "ProfilePage"]
+    require(len(profiles) == 1, f"Missing or duplicate authorial homepage profile: {route}")
+    require(profiles[0].get("hasPart", []) == [{"@id": url + "#article"} for url in urls],
+            f"Authorial homepage article references drift: {route}")
+    require(
+        [(node.get("url"), node.get("headline"), node.get("description"), node.get("datePublished"), node.get("inLanguage"))
+         for node in nodes]
+        == [(url, item["title"], item["description"], item["published_at"], language) for url, item in zip(urls, selected)],
+        f"Authorial homepage JSON-LD drift: {route}",
+    )
+
+
 def validate(root: Path) -> None:
     records = load_articles(root, published_only=False)
     articles = [item for item in records if item["status"] == "published"]
+    validate_homepage(root, "/en/", "en", articles)
+    validate_homepage(root, "/es/", "es-419", articles)
     groups: dict[str, dict[str, dict]] = {}
     for article in articles:
         groups.setdefault(article["translation_id"], {})[article["language"]] = article

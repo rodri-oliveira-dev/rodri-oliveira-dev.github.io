@@ -20,6 +20,8 @@ public sealed class WebPushOptions : IValidatableObject
 
     public bool PublicLaunchEnabled { get; init; }
 
+    public bool AuthorialDestinationsEnabled { get; init; }
+
     [Range(60, 86400)]
     public int PushTimeToLiveSeconds { get; init; } = 86400;
 

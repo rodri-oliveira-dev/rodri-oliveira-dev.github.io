@@ -171,12 +171,13 @@ class GitProofTests(unittest.TestCase):
 import json
 import html
 def main(source, rss_sources=(), seo_runner=None):
-    names = {'linkedin': ('newsletter','index.html','NEWSLETTER_ARTICLES','publicacoes/index.html'), 'devto': ('devto','en/index.html','COMMUNITY_ARTICLES','en/publications/index.html'), 'hashnode': ('hashnode','es/index.html','HASHNODE_ARTICLES','es/publicaciones/index.html')}
+    names = {'linkedin': ('newsletter','publicacoes/index.html'), 'devto': ('devto','en/publications/index.html'), 'hashnode': ('hashnode','es/publicaciones/index.html')}
     for selected in (['linkedin'] if source == 'newsletter' else rss_sources):
-        catalog, home, marker, library = names[selected]
+        catalog, library = names[selected]
         rows = json.loads(Path('assets/data/'+catalog+'-articles.json').read_text())
         title = html.escape(rows[-1]['title'])
-        Path(home).write_text(f'<main><!-- {marker}:START -->{title}<!-- {marker}:END --></main>\\n<!-- SEO_STRUCTURED_DATA:START -->old<!-- SEO_STRUCTURED_DATA:END -->\\n')
+        if selected == 'linkedin':
+            Path('index.html').write_text(f'<main><!-- NEWSLETTER_ARTICLES:START -->{title}<!-- NEWSLETTER_ARTICLES:END --></main>\\n<!-- SEO_STRUCTURED_DATA:START -->old<!-- SEO_STRUCTURED_DATA:END -->\\n')
         Path(library).write_text(title+'\\n')
     seo_runner()
     Path('sw.js').write_text('worker revision generated\\n')
@@ -250,7 +251,7 @@ def main():
                     self.write(path, value)
                 self.git("add", "-A")
                 self.git("commit", "--amend", "--no-edit")
-                with self.assertRaisesRegex(ValueError, "Reconstruction|reconstruction"):
+                with self.assertRaisesRegex(ValueError, "Reconstruction|reconstruction|Non-generated homepage change"):
                     self.prove(self.git("rev-parse", "HEAD"), "automation/sync-rss-articles")
 
     def test_forged_pr_branch_foreign_repo_and_direct_commit_rejected(self):

@@ -43,6 +43,30 @@ Comparar GET e HEAD dos 47 caminhos (incluindo variantes de publicação), recur
 
 O acompanhamento futuro do HSTS é distinto da reconciliação atual, mas não está dispensado. Manter #311 aberta até coleta, merge e disposição explícita do acompanhamento residual.
 
+## Fallback 404 do GitHub Pages
+
+O build inclui `/404.html` na raiz publicada. O Pages usa esse documento para servir HTTP 404 no endereço solicitado. A meta CSP restringe recursos à mesma origem, bloqueia scripts e estilos inline e exige Trusted Types sem permitir a criação de políticas. `frame-ancestors` requer header HTTP. As classes de CSP por caminho exato e a expressão exclusiva `http.request.uri.path eq "/404.html"` deixam de fora os caminhos inexistentes arbitrários. O hostname direto do Pages fica fora do proxy Cloudflare. [GitHub Pages](https://docs.github.com/en/pages/getting-started-with-github-pages/creating-a-custom-404-page-for-your-github-pages-site)
+
+Para revisão do mantenedor, validar o seguinte candidato em **Modify Response Header**, condicionado à disponibilidade dos campos como filtro no plano, à ordem e à quota. Usar **Add static** para preservar eventuais CSPs existentes e conferir se nenhuma regra posterior as substitui. A expressão deixa de fora a API e os desafios. O caso literal do arquivo cobre apenas seu acesso direto.
+
+```text
+http.host eq "rodrioliveira.com" and ssl
+and not starts_with(http.request.uri.path, "/api/")
+and not cf.response.error_type in {"managed_challenge" "iuam" "legacy_challenge" "country_challenge" "precursor_interstitial"}
+and http.response.content_type.media_type eq "text/html"
+and (http.response.code eq 404 or http.request.uri.path eq "/404.html")
+```
+
+Header `Content-Security-Policy` em enforcement
+
+```text
+default-src 'none'; base-uri 'none'; object-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; form-action 'none'; trusted-types 'none'; require-trusted-types-for 'script'; frame-ancestors 'none'
+```
+
+O último inventário documentado não demonstra vaga para essa regra. Confirmar cobertura equivalente ou obter aprovação para acomodá-la preservando os controles atuais. Se expressão, ordem, quota ou cobertura continuarem pendentes, bloquear a homologação da borda e submeter o ajuste à revisão do mantenedor. O candidato está documentado para análise, sem provisionamento pelo PR. [Campos de resposta](https://developers.cloudflare.com/rules/transform/response-header-modification/reference/fields-functions/) · [Transform Rules](https://developers.cloudflare.com/rules/transform/response-header-modification/) · [Exclusão de desafios](https://developers.cloudflare.com/cloudflare-challenges/challenge-types/challenge-pages/additional-configuration/)
+
+Após publicação autorizada, registrar SHA e resultados sanitizados de GET e HEAD para caminho inexistente na raiz, nos três espaços de artigos, em caminho profundo e com query sintética. Verificar status 404 sem `Location`, corpo correto, CSP HTTP enforcement com `frame-ancestors 'none'`, headers-base, recursos same-origin com MIME correto e ausência de violações em navegador. Usar uma rota válida de cada idioma, os fallbacks offline e a API como controles. Confirmar no navegador a URL original, o idioma, os links, a distinção offline com Service Worker ativo e o comportamento após a publicação de uma URL testada anteriormente. Verificar o TTL efetivo de erros no CDN, pois os ajustes de headers de resposta ocorrem após a decisão de cache. A fixture local comprova a aplicação e o teste de headers candidatos, e a coleta autorizada no domínio comprova a borda. Registrar apenas os status, as diretivas esperadas e o resultado por cenário.
+
 ## Candidato de migração do gateway — #365
 
 O site sempre teve um único ambiente produtivo. Esta proposta usa apenas o Worker e widget produtivos; testes locais ou efêmeros não acrescentam regras permanentes. A ordem de publicação e os critérios de GO/NO-GO estão no [runbook #365](../specs/issue-365-edge-gateway-integrated-audit-and-runbook.md); o candidato de regras continua desativado.

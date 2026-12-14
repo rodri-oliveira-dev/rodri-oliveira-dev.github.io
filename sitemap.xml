@@ -74,6 +74,54 @@
     <lastmod>2026-12-13</lastmod>
   </url>
   <url>
+    <loc>https://rodrioliveira.com/artigos/</loc>
+    <xhtml:link rel="alternate" hreflang="pt-BR" href="https://rodrioliveira.com/artigos/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://rodrioliveira.com/en/articles/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://rodrioliveira.com/es/articulos/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://rodrioliveira.com/artigos/"/>
+    <lastmod>2026-12-14</lastmod>
+  </url>
+  <url>
+    <loc>https://rodrioliveira.com/en/articles/</loc>
+    <xhtml:link rel="alternate" hreflang="pt-BR" href="https://rodrioliveira.com/artigos/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://rodrioliveira.com/en/articles/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://rodrioliveira.com/es/articulos/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://rodrioliveira.com/artigos/"/>
+    <lastmod>2026-12-14</lastmod>
+  </url>
+  <url>
+    <loc>https://rodrioliveira.com/es/articulos/</loc>
+    <xhtml:link rel="alternate" hreflang="pt-BR" href="https://rodrioliveira.com/artigos/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://rodrioliveira.com/en/articles/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://rodrioliveira.com/es/articulos/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://rodrioliveira.com/artigos/"/>
+    <lastmod>2026-12-14</lastmod>
+  </url>
+  <url>
+    <loc>https://rodrioliveira.com/en/articles/domain-events/</loc>
+    <xhtml:link rel="alternate" hreflang="pt-BR" href="https://rodrioliveira.com/artigos/eventos-de-dominio/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://rodrioliveira.com/en/articles/domain-events/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://rodrioliveira.com/es/articulos/eventos-de-dominio/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://rodrioliveira.com/artigos/eventos-de-dominio/"/>
+    <lastmod>2026-12-14</lastmod>
+  </url>
+  <url>
+    <loc>https://rodrioliveira.com/es/articulos/eventos-de-dominio/</loc>
+    <xhtml:link rel="alternate" hreflang="pt-BR" href="https://rodrioliveira.com/artigos/eventos-de-dominio/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://rodrioliveira.com/en/articles/domain-events/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://rodrioliveira.com/es/articulos/eventos-de-dominio/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://rodrioliveira.com/artigos/eventos-de-dominio/"/>
+    <lastmod>2026-12-14</lastmod>
+  </url>
+  <url>
+    <loc>https://rodrioliveira.com/artigos/eventos-de-dominio/</loc>
+    <xhtml:link rel="alternate" hreflang="pt-BR" href="https://rodrioliveira.com/artigos/eventos-de-dominio/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://rodrioliveira.com/en/articles/domain-events/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://rodrioliveira.com/es/articulos/eventos-de-dominio/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://rodrioliveira.com/artigos/eventos-de-dominio/"/>
+    <lastmod>2026-12-14</lastmod>
+  </url>
+  <url>
     <loc>https://rodrioliveira.com/servicos/</loc>
     <xhtml:link rel="alternate" hreflang="pt-BR" href="https://rodrioliveira.com/servicos/"/>
     <xhtml:link rel="alternate" hreflang="en" href="https://rodrioliveira.com/en/services/"/>
@@ -267,7 +315,7 @@
   </url>
   <url>
     <loc>https://rodrioliveira.com/notificacoes/</loc>
-    <lastmod>2026-12-13</lastmod>
+    <lastmod>2026-12-14</lastmod>
   </url>
   <url>
     <loc>https://rodrioliveira.com/privacidade-web-push/</loc>

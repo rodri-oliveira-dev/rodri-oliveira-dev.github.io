@@ -20,6 +20,46 @@ function element() {
     classList: { add() {} },
   };
 }
+
+test("the 404 only localizes known first path segments", () => {
+  const cases = [
+    ["/en", "en", "Page not found", "Skip to content", "/en/", "Home", "/en/articles/", "Explore articles"],
+    ["/en/deep/path", "en", "Page not found", "Skip to content", "/en/", "Home", "/en/articles/", "Explore articles"],
+    ["/es", "es-419", "Página no encontrada", "Saltar al contenido", "/es/", "Inicio", "/es/articulos/", "Explorar artículos"],
+    ["/es/articulos/ausente/", "es-419", "Página no encontrada", "Saltar al contenido", "/es/", "Inicio", "/es/articulos/", "Explorar artículos"],
+  ];
+  for (const [pathname, lang, title, skip, home, homeLabel, articles, articlesLabel] of cases) {
+    const nodes = {
+      ".hero-actions .primary": {},
+      ".hero-actions .secondary": {},
+      ".hero-copy": {},
+      ".skip-link": {},
+      ".brand": {},
+      "#error-title": {},
+    };
+    const document = {
+      documentElement: { lang: "pt-BR" },
+      getElementById: (id) => nodes[`#${id}`],
+      querySelector: (selector) => nodes[selector],
+    };
+    const location = { pathname, search: "?marker=query", hash: "#marker" };
+    execute("not-found.js", { window: { location }, document });
+    assert.equal(document.documentElement.lang, lang, pathname);
+    assert.equal(document.title, title + " | Rodrigo de Oliveira");
+    assert.equal(nodes["#error-title"].textContent, title);
+    assert.match(nodes[".hero-copy"].textContent, /^(The address|Es posible)/);
+    assert.equal(nodes[".skip-link"].textContent, skip);
+    assert.equal(nodes[".brand"].href, home);
+    assert.deepEqual(nodes[".hero-actions .primary"], { textContent: homeLabel, href: home });
+    assert.deepEqual(nodes[".hero-actions .secondary"], { textContent: articlesLabel, href: articles });
+  }
+
+  for (const pathname of ["/", "/portugues/", "/english/", "/es-419/", "/EN/", "/%65n/", "/404.html"]) {
+    const document = { documentElement: { lang: "pt-BR" }, title: "Página não encontrada" };
+    execute("not-found.js", { window: { location: { pathname } }, document });
+    assert.deepEqual(document, { documentElement: { lang: "pt-BR" }, title: "Página não encontrada" }, pathname);
+  }
+});
 function siteNavigation({ withLanguageSwitcher }) {
   const created = [];
   const makeElement = (tagName = "div") => {

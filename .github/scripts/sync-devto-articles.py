@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Synchronize the English homepage with Rodrigo's DEV Community RSS feed."""
+"""Refresh the cumulative DEV Community publication catalog."""
 
 from __future__ import annotations
 
@@ -19,7 +19,6 @@ from editorial_catalog import article_language, merge_articles, without_repeated
 from site_domain import load_domain_config
 
 ROOT = Path(__file__).resolve().parents[2]
-EN_INDEX = ROOT / "en/index.html"
 DATA_PATH = ROOT / "assets/data/devto-articles.json"
 SITE_ORIGIN = load_domain_config()["canonicalOrigin"]
 SITE_HOST = urlsplit(SITE_ORIGIN).hostname
@@ -30,29 +29,6 @@ API_PAGE_SIZE = 100  # Request size, not a retention limit.
 API_FETCH_DEADLINE_SECONDS = 300  # Operational bound; never truncate the stored catalog.
 ALLOWED_HOST = "dev.to"
 ALLOWED_PATH_PREFIX = "/rodri-oliveira-dev/"
-
-RSS_TAG = (
-    '  <link rel="alternate" type="application/rss+xml" '
-    'title="Rodrigo de Oliveira on DEV Community — RSS" '
-    f'href="{FEED_URL}">'
-)
-RSS_PATTERN = re.compile(
-    r'^\s*<link rel="alternate" type="application/rss\+xml"[^>]*>\s*$',
-    re.MULTILINE,
-)
-
-SECTION_PATTERN = re.compile(
-    r'^    <section class="section writing-section" id="writing">.*?^    </section>',
-    re.MULTILINE | re.DOTALL,
-)
-
-START = "<!-- COMMUNITY_ARTICLES:START -->"
-END = "<!-- COMMUNITY_ARTICLES:END -->"
-
-MONTHS_EN = (
-    "Jan", "Feb", "Mar", "Apr", "May", "Jun",
-    "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
-)
 
 TAG_PATTERN = re.compile(r"<[^>]+>")
 SPACE_PATTERN = re.compile(r"\s+")
@@ -313,68 +289,6 @@ def write_catalog(articles: list[dict]) -> None:
     DATA_PATH.write_text(payload, encoding="utf-8")
 
 
-def parse_iso_utc(value: str) -> datetime:
-    return datetime.fromisoformat(value.replace("Z", "+00:00"))
-
-
-def format_date(value: str) -> str:
-    published = parse_iso_utc(value)
-    return f"{MONTHS_EN[published.month - 1]} {published.day}, {published.year}"
-
-
-def render_article(article: dict) -> str:
-    # Article titles are inserted as element text, so quotes can remain literal.
-    # Escape markup and ampersands without splitting contractions for CSpell.
-    title = html.escape(str(article["title"]).strip(), quote=False)
-    url = html.escape(str(article["url"]).strip(), quote=True)
-    published_at = format_date(str(article["publishedAt"]).strip())
-
-    return f"""          <article>
-            <span>DEV Community · {published_at} · English</span>
-            <h3>{title}</h3>
-            <a class="text-link" href="{url}" target="_blank" rel="noreferrer">Read on DEV Community ↗</a>
-          </article>"""
-
-
-def synchronize_rss_discovery(document: str) -> str:
-    updated, count = RSS_PATTERN.subn(RSS_TAG, document, count=1)
-    if count == 1:
-        return updated
-
-    anchor = (
-        '  <link rel="alternate" hreflang="x-default" '
-        f'href="{SITE_ORIGIN}/">'
-    )
-    if anchor not in document:
-        raise SystemExit("Could not find an anchor for the English RSS discovery tag.")
-    return document.replace(anchor, f"{anchor}\n{RSS_TAG}", 1)
-
-
-def synchronize_writing_section(document: str, articles: list[dict]) -> str:
-    """Update only generated article markup, preserving curated homepage copy."""
-    if document.count(START) != 1 or document.count(END) != 1:
-        raise SystemExit("Expected exactly one pair of DEV Community article markers.")
-
-    section = SECTION_PATTERN.search(document)
-    if section is None:
-        raise SystemExit("Could not locate the English writing section in en/index.html.")
-
-    start = document.index(START)
-    end = document.index(END)
-    if not (section.start() <= start < end < section.end()):
-        raise SystemExit("DEV Community article markers must be ordered within the writing section.")
-
-    rendered = "\n" + "\n".join(render_article(article) for article in articles[:4]) + "\n"
-    return document[:start + len(START)] + rendered + document[end:]
-
-
-def synchronize_homepage(articles: list[dict]) -> None:
-    document = EN_INDEX.read_text(encoding="utf-8")
-    document = synchronize_rss_discovery(document)
-    document = synchronize_writing_section(document, articles)
-    EN_INDEX.write_text(document, encoding="utf-8")
-
-
 def main() -> None:
     fetched = fetch_api()
     existing = json.loads(DATA_PATH.read_text(encoding="utf-8")) if DATA_PATH.exists() else []
@@ -382,13 +296,8 @@ def main() -> None:
         raise SystemExit("DEV Community catalog must contain a list.")
     articles = merge_articles(existing, fetched, lambda item: normalize_url(str(item.get("url") or "")))
     write_catalog(articles)
-    english = [item for item in articles if item.get("language") == "en"]
-    synchronize_homepage(english)
-
     print(f"Synchronized {len(articles)} DEV Community article(s).")
-    print(f"Rendered {min(4, len(english))} article(s) into en/index.html.")
-    for article in english[:4]:
-        print(f"- {article['publishedAt']}: {article['title']}")
+
 
 
 if __name__ == "__main__":

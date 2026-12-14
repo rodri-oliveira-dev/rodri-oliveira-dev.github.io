@@ -205,12 +205,37 @@ run "public_launch_enables_only_the_existing_flow" {
   assert {
     condition = (
       local.function_app_settings["Notifications__PublicLaunchEnabled"] == "true" &&
+      local.function_app_settings["Notifications__AuthorialDestinationsEnabled"] == "false" &&
       local.function_app_settings["AzureWebJobs.ProcessWebPushCampaign.Disabled"] == "false" &&
       local.function_app_settings["AzureWebJobs.RegisterSubscription.Disabled"] == "false" &&
       local.function_app_settings["AzureWebJobs.RevokeSubscription.Disabled"] == "false"
     )
     error_message = "A abertura pública deve habilitar configuração, inscrição, cancelamento e processamento no fluxo existente."
   }
+}
+
+run "authorial_destinations_require_explicit_opt_in" {
+  command = plan
+
+  variables {
+    enable_public_web_push    = true
+    enable_authorial_web_push = true
+  }
+
+  assert {
+    condition     = local.function_app_settings["Notifications__AuthorialDestinationsEnabled"] == "true"
+    error_message = "O ajuste autoral deve chegar à configuração da Function quando autorizado."
+  }
+}
+
+run "authorial_destinations_require_public_web_push" {
+  command = plan
+
+  variables {
+    enable_authorial_web_push = true
+  }
+
+  expect_failures = [var.enable_authorial_web_push]
 }
 
 run "manual_test_cannot_be_enabled_by_terraform" {

@@ -2,6 +2,8 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using System.Globalization;
+using Notifications.Functions.Push;
 
 namespace Notifications.Functions.Publications;
 
@@ -10,6 +12,7 @@ public enum ArticleOrigin
     LinkedIn,
     DevCommunity,
     Hashnode,
+    Authorial,
 }
 
 public sealed record PublishedArticle(
@@ -18,12 +21,22 @@ public sealed record PublishedArticle(
     string Locale,
     string CanonicalUrl,
     string Title,
-    string Description);
+    string Description,
+    string? AuthorialId = null,
+    DateOnly? PublishedOn = null)
+{
+    internal bool WasPublishedBy(DateTimeOffset instant) =>
+        PublishedOn is not { } day || day <= DateOnly.FromDateTime(instant.UtcDateTime);
+
+    internal bool IsKnown(IReadOnlySet<string> known) =>
+        known.Contains(Id) || (AuthorialId is not null && known.Contains(AuthorialId));
+}
 
 public sealed record PublicationCatalogSnapshot(
     string LinkedInPtBrJson,
     string DevCommunityEnglishJson,
-    string HashnodeSpanishJson);
+    string HashnodeSpanishJson,
+    string? AuthorialJson = null);
 
 public interface IArticleCatalogReader
 {
@@ -42,8 +55,14 @@ internal sealed partial class JsonArticleCatalogReader : IArticleCatalogReader
         ReadCatalog(snapshot.LinkedInPtBrJson, ArticleOrigin.LinkedIn, "pt-BR", articles);
         ReadCatalog(snapshot.DevCommunityEnglishJson, ArticleOrigin.DevCommunity, "en", articles);
         ReadCatalog(snapshot.HashnodeSpanishJson, ArticleOrigin.Hashnode, "es-419", articles);
+        if (snapshot.AuthorialJson is not null)
+        {
+            ReadAuthorial(snapshot.AuthorialJson, articles);
+        }
 
-        if (articles.Select(article => article.Id).Distinct(StringComparer.Ordinal).Count() != articles.Count)
+        if (articles.Select(article => (article.Origin, article.Id)).Distinct().Count() != articles.Count ||
+            articles.Where(article => article.AuthorialId is not null)
+                .GroupBy(article => article.AuthorialId).Any(group => group.Count() > 1))
         {
             throw new InvalidDataException("O catálogo contém identidades de artigo duplicadas.");
         }
@@ -57,29 +76,60 @@ internal sealed partial class JsonArticleCatalogReader : IArticleCatalogReader
         return $"article_{Base64Url(SHA256.HashData(Encoding.UTF8.GetBytes(material)))}";
     }
 
+    private static void ReadAuthorial(string json, List<PublishedArticle> destination)
+    {
+        using var document = ParseCatalog(json);
+        foreach (var item in document.RootElement.EnumerateArray())
+        {
+            if (item.ValueKind != JsonValueKind.Object)
+                throw new InvalidDataException("Item inválido no catálogo autoral.");
+
+            var translationId = GetRequiredString(item, "translationId", 160);
+            var slug = GetRequiredString(item, "slug", 160);
+            var locale = GetRequiredString(item, "locale", 16);
+            var url = GetRequiredString(item, "canonicalUrl", 512);
+            var date = GetRequiredString(item, "publishedAt", 10);
+            var route = locale switch
+            {
+                "pt-BR" => "/artigos/",
+                "en" => "/en/articles/",
+                "es-419" => "/es/articulos/",
+                _ => throw new InvalidDataException("Idioma inválido no catálogo autoral."),
+            };
+            if (!EditorialSlug().IsMatch(translationId) || !EditorialSlug().IsMatch(slug) ||
+                url != PortfolioClickTargetPolicy.CanonicalOrigin + route + slug + "/" ||
+                GetRequiredString(item, "status", 16) != "published" ||
+                !DateOnly.TryParseExact(date, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var day))
+            {
+                throw new InvalidDataException("Metadados inconsistentes no catálogo autoral.");
+            }
+
+            var original = item.TryGetProperty("originalUrl", out var alias) && alias.ValueKind != JsonValueKind.Null
+                ? GetRequiredString(item, "originalUrl", 2048) : null;
+            if (original is not null && locale != "pt-BR")
+                throw new InvalidDataException("A referência original pertence à edição em português.");
+            if (original is not null && (!AuthorialOriginal().IsMatch(original) ||
+                !Uri.UnescapeDataString(original.TrimEnd('/').Split('/')[^1]).All(
+                    character => char.IsLetterOrDigit(character) || character is '_' or '-')))
+                throw new InvalidDataException("Referência original ambígua no catálogo autoral.");
+
+            // Keep the historical LinkedIn campaign key for syndicated articles.
+            // The independent translation alias survives a slug change or a later explicit link.
+            var editorial = DeriveArticleId(ArticleOrigin.Authorial, locale, translationId);
+            var id = original is null ? editorial :
+                DeriveArticleId(ArticleOrigin.LinkedIn, locale, NormalizeUrl(original, ArticleOrigin.LinkedIn));
+            destination.Add(new(id, ArticleOrigin.Authorial, locale, url,
+                GetRequiredString(item, "title", 300), GetRequiredString(item, "description", 2_000), editorial, day));
+        }
+    }
+
     private static void ReadCatalog(
         string json,
         ArticleOrigin origin,
         string locale,
-        ICollection<PublishedArticle> destination)
+        List<PublishedArticle> destination)
     {
-        if (string.IsNullOrWhiteSpace(json) || Encoding.UTF8.GetByteCount(json) > MaximumCatalogBytes)
-        {
-            throw new InvalidDataException("O catálogo editorial está ausente ou excede o limite aceito.");
-        }
-
-        using var document = JsonDocument.Parse(json, new JsonDocumentOptions
-        {
-            AllowTrailingCommas = false,
-            CommentHandling = JsonCommentHandling.Disallow,
-            MaxDepth = 8,
-        });
-        if (document.RootElement.ValueKind != JsonValueKind.Array ||
-            document.RootElement.GetArrayLength() > MaximumArticlesPerCatalog)
-        {
-            throw new InvalidDataException("O catálogo editorial deve ser uma lista limitada.");
-        }
-
+        using var document = ParseCatalog(json);
         foreach (var item in document.RootElement.EnumerateArray())
         {
             if (item.ValueKind != JsonValueKind.Object)
@@ -101,6 +151,20 @@ internal sealed partial class JsonArticleCatalogReader : IArticleCatalogReader
                 title,
                 description));
         }
+    }
+
+    private static JsonDocument ParseCatalog(string json)
+    {
+        if (string.IsNullOrWhiteSpace(json) || Encoding.UTF8.GetByteCount(json) > MaximumCatalogBytes)
+            throw new InvalidDataException("O catálogo editorial está ausente ou excede o limite aceito.");
+
+        var document = JsonDocument.Parse(json, new JsonDocumentOptions { MaxDepth = 8 });
+        if (document.RootElement.ValueKind == JsonValueKind.Array &&
+            document.RootElement.GetArrayLength() <= MaximumArticlesPerCatalog)
+            return document;
+
+        document.Dispose();
+        throw new InvalidDataException("O catálogo editorial deve ser uma lista limitada.");
     }
 
     private static string GetRequiredString(JsonElement item, string propertyName, int maximumLength)
@@ -165,6 +229,12 @@ internal sealed partial class JsonArticleCatalogReader : IArticleCatalogReader
 
     [GeneratedRegex("^/[a-z0-9]+(?:-[a-z0-9]+)*/?$", RegexOptions.CultureInvariant)]
     private static partial Regex HashnodePath();
+
+    [GeneratedRegex(@"\A[a-z0-9]+(?:-[a-z0-9]+)*\z", RegexOptions.CultureInvariant)]
+    private static partial Regex EditorialSlug();
+
+    [GeneratedRegex(@"\Ahttps://www\.linkedin\.com/pulse/(?:[a-zA-Z0-9_-]|%[0-9A-Fa-f]{2})+/?\z", RegexOptions.CultureInvariant)]
+    private static partial Regex AuthorialOriginal();
 }
 
 public interface INotificationEligibilityPolicy
@@ -175,6 +245,6 @@ public interface INotificationEligibilityPolicy
 internal sealed class PtBrNotificationEligibilityPolicy : INotificationEligibilityPolicy
 {
     public bool IsEligible(PublishedArticle article) =>
-        article.Origin == ArticleOrigin.LinkedIn &&
+        article.Origin is ArticleOrigin.LinkedIn or ArticleOrigin.Authorial &&
         string.Equals(article.Locale, "pt-BR", StringComparison.Ordinal);
 }

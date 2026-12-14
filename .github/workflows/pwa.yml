@@ -115,6 +115,20 @@ jobs:
       - name: Verify installation, visited pages, offline fallback and reconnect
         run: node .github/scripts/test-pwa-browser.cjs
 
+      - name: Verify the Pages 404 document with and without a Service Worker
+        env:
+          NOT_FOUND_EVIDENCE_DIR: ${{ runner.temp }}/not-found
+        run: node .github/scripts/test-pwa-not-found.cjs
+
+      - name: Upload localized 404 screenshots
+        if: matrix.browser == 'chromium'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: localized-404-screenshots
+          path: ${{ runner.temp }}/not-found/*.png
+          if-no-files-found: error
+          retention-days: 14
+
       - name: Verify installed navigation and language resume
         env:
           PWA_TEST_ENGINE: ${{ matrix.browser }}

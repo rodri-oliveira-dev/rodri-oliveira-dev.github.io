@@ -118,6 +118,8 @@ jobs:
             if (!fs.existsSync(route)) throw new Error(`Missing offline page: ${route}`);
             expected.add(`${origin}/${route.split(path.sep).join("/")}`);
           }
+          if (!fs.existsSync("404.html")) throw new Error("Missing Pages 404 document");
+          for (const prefix of ["", "en/", "es/"]) expected.add(`${origin}/${prefix}__test_not_found__/`);
           for (const route of ["curriculo/", "en/resume/", "es/curriculo/"]) {
             if (!fs.existsSync(`${route}index.html`)) throw new Error(`Missing resume page: ${route}`);
             expected.add(`${origin}/${route}`);
@@ -211,7 +213,7 @@ jobs:
         if: steps.plan.outputs.run != 'false'
         id: site
         run: |
-          python3 -m http.server 8080 --bind 127.0.0.1 > /tmp/portfolio-http.log 2>&1 &
+          python3 .github/scripts/serve-test-site.py --port 8080 --bind 127.0.0.1 > /tmp/portfolio-http.log 2>&1 &
           echo $! > /tmp/portfolio-http.pid
 
           for _ in {1..20}; do
