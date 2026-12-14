@@ -28,7 +28,7 @@ O arquivo UTF-8 começa com `---` na primeira linha e fecha o front matter com o
 
 ## URLs e internacionalização
 
-O pipeline de infraestrutura, salvamento offline, WebMCP e classificação de release está documentado em [authorial-infrastructure.md](authorial-infrastructure.md).
+O [guia de publicação](../authorial-publishing.md) descreve a operação editorial. O pipeline de infraestrutura, salvamento offline, WebMCP e classificação de release está documentado em [authorial-infrastructure.md](authorial-infrastructure.md).
 
 | Idioma | Índice | Artigo |
 | --- | --- | --- |
@@ -46,7 +46,7 @@ O gerador usa Python-Markdown para blocos de código, tabelas, imagens, listas e
 
 Guardar imagens de rascunhos em `content/articles/` até a publicação. O gerador rejeita rascunhos cuja capa ou imagem Markdown referencie um arquivo já presente em `/assets/`. Ao publicar, mover os arquivos necessários para `/assets/` e atualizar as referências. A montagem do Pages exclui `content/`, inclusive esses arquivos de mídia.
 
-Depois de publicar ou revisar um Markdown, executar o gerador, `python3 .github/scripts/generate-authorial-feeds.py`, `python3 .github/scripts/sync-agent-readiness.py`, `python3 .github/scripts/sync-seo.py`, `python3 .github/scripts/pwa_revision.py --write` quando recursos de shell mudarem, e os testes de site. Índices e artigos autorais não entram no precache nem no cache de navegação da PWA. O WebMCP autoral segue reservado à próxima etapa.
+Depois de publicar ou revisar um Markdown, executar `python3 .github/scripts/build-authorial-site.py` e os testes de site. Esse comando coordena o gerador, RSS, `llms.txt`, sitemap, catálogo WebMCP e revisão PWA. Índices e artigos autorais não entram no precache nem no cache de navegação da PWA; páginas publicadas podem ser salvas explicitamente para leitura offline.
 
 ## SEO e descoberta autoral
 
@@ -56,7 +56,7 @@ Os três índices continuam acessíveis pelo menu, mesmo vazios. Um índice vazi
 
 Os feeds RSS 2.0 `/artigos/feed.xml`, `/en/articles/feed.xml` e `/es/articulos/feed.xml` são independentes da newsletter e dos importadores externos. Mesmo vazios, contêm canal, idioma e link `atom:self` válidos. Cada item publicado usa URL absoluta e `guid` estável derivado do `id`, sem depender do slug. Índices e artigos anunciam seu feed por `rel="alternate"`. O `llms.txt` lista dinamicamente apenas URLs de artigos publicados. O ARD continua como catálogo das cinco skills públicas; ele já aponta à skill de descoberta de escrita e não é um inventário de artigos, portanto não recebe entradas por publicação. O gate `.github/scripts/validate-authorial-seo.py` confronta Markdown, HTML, RSS, sitemap e `llms.txt`.
 
-Estas escolhas seguem a documentação consultada em 2026-12-13: Google Search Central sobre [versões localizadas](https://developers.google.com/search/docs/specialty/international/localized-versions), [canonicals](https://developers.google.com/search/docs/crawling-indexing/consolidate-duplicate-urls), [dados estruturados de artigos](https://developers.google.com/search/docs/appearance/structured-data/article), [sitemaps e `lastmod`](https://developers.google.com/search/docs/crawling-indexing/sitemaps/build-sitemap) e [`noindex`](https://developers.google.com/search/docs/crawling-indexing/block-indexing); RSS Advisory Board sobre [RSS 2.0](https://www.rssboard.org/rss-specification) e [descoberta automática](https://www.rssboard.org/rss-autodiscovery). O escopo pedido para a terceira etapa adiantou SEO e RSS previstos inicialmente na issue #414; WebMCP e revisão de release permanecem para a quarta etapa.
+Estas escolhas seguem a documentação consultada em 2026-12-13: Google Search Central sobre [versões localizadas](https://developers.google.com/search/docs/specialty/international/localized-versions), [canonicals](https://developers.google.com/search/docs/crawling-indexing/consolidate-duplicate-urls), [dados estruturados de artigos](https://developers.google.com/search/docs/appearance/structured-data/article), [sitemaps e `lastmod`](https://developers.google.com/search/docs/crawling-indexing/sitemaps/build-sitemap) e [`noindex`](https://developers.google.com/search/docs/crawling-indexing/block-indexing); RSS Advisory Board sobre [RSS 2.0](https://www.rssboard.org/rss-specification) e [descoberta automática](https://www.rssboard.org/rss-autodiscovery). O escopo pedido para a terceira etapa adiantou SEO e RSS previstos inicialmente na issue #414; a quarta etapa entregou WebMCP e revisão de release.
 
 A interface foi revisada em 2026-12-13 com [HTML](https://developer.chrome.com/docs/modern-web-guidance/guides/html/html), [navegação responsiva](https://developer.chrome.com/docs/modern-web-guidance/guides/ui-components/navbar) e [tipografia](https://developer.chrome.com/docs/modern-web-guidance/guides/visual-design/typography) do Modern Web Guidance. A leitura usa HTML sem dependência de JavaScript e estilos com largura de texto e rolagem horizontal para código e tabelas.
 
@@ -66,6 +66,6 @@ A interface foi revisada em 2026-12-13 com [HTML](https://developer.chrome.com/d
 2. Gerador estático, índices e páginas trilingues, com seleção pública estrita e testes de ausência de rascunhos.
 3. Integração de navegação, busca e paridade de experiência, preservando a biblioteca externa.
 4. Integração de SEO, RSS, WebMCP, PWA e quality gates; revisar classificadores de release antes de publicação.
-5. Homologação integrada, documentação e PR único. Merge e deploy continuam fora do escopo desta sequência sem autorização própria.
+5. Homologação integrada, documentação e PR único. Merge e deploy exigem aprovação e release próprios.
 
 O roadmap GitHub desta iniciativa registra as issues por etapa. Nenhuma etapa deve inserir artigos fictícios nem modificar o conteúdo editorial existente.
