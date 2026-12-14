@@ -47,7 +47,7 @@ const ready = () => new Promise((resolve) => {
         await page.goto(origin + "/biblioteca-offline/");
         await page.waitForFunction(() => document.querySelectorAll("[data-pwa-institutional] li").length === 4);
         assert.equal(await page.locator("[data-pwa-saved] li").count(), 1);
-        assert.match(await page.locator("[data-pwa-saved]").innerText(), /Nenhum estudo/);
+        assert.match(await page.locator("[data-pwa-saved]").innerText(), /Nenhum artigo ou estudo de caso salvo/);
         for (const width of [320, 360, 390, 768, 1024, 1440]) {
           await page.setViewportSize({ width, height: 844 });
           assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true,
@@ -76,7 +76,7 @@ const ready = () => new Promise((resolve) => {
         await page.reload();
         await page.waitForFunction(() => document.querySelector("[data-pwa-saved]")?.textContent.includes("Da decisão"));
         await page.getByRole("button", { name: "Remover" }).click();
-        await page.waitForFunction(() => document.querySelector("[data-pwa-saved]")?.textContent.includes("Nenhum estudo"));
+        await page.waitForFunction(() => document.querySelector("[data-pwa-saved]")?.textContent.includes("Nenhum artigo ou estudo de caso salvo"));
         await page.goto(origin + "/case-studies/adr-guard/");
         await page.getByRole("button", { name: "Salvar este estudo de caso" }).click();
         await page.waitForFunction(() => document.querySelector(".case-study-hero p[role='status']")?.textContent.includes("Disponível"));
@@ -85,7 +85,7 @@ const ready = () => new Promise((resolve) => {
           await cache.delete("/case-studies/adr-guard/");
         });
         await page.goto(origin + "/biblioteca-offline/");
-        await page.waitForFunction(() => document.querySelector("[data-pwa-saved]")?.textContent.includes("Nenhum estudo"));
+        await page.waitForFunction(() => document.querySelector("[data-pwa-saved]")?.textContent.includes("Nenhum artigo ou estudo de caso salvo"));
         const missing = await page.goto(origin + "/case-studies/not-present/");
         assert.equal(missing.status(), 404);
         await context.setOffline(true);

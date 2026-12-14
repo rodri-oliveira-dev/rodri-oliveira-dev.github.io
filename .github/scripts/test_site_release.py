@@ -218,7 +218,9 @@ class SiteOnlyReleaseTests(unittest.TestCase):
         for path in ("index.html", "assets/contact/contact.vcf", ".well-known/ai-catalog.json",
                      ".github/scripts/generate-vcards.cjs", ".github/scripts/test-pwa-browser.cjs",
                      "notificacoes/index.html", "assets/css/web-push.css", "docs/adr/0012.md",
-                     "AGENTS.md"):
+                     "AGENTS.md", "content/articles/pt-BR/entry.md", "content/articles/en/entry.md",
+                     "content/articles/es-419/entry.md", "artigos/index.html",
+                     "assets/data/authorial-articles.json", "assets/js/webmcp-articles-data.mjs"):
             self.assertTrue(site_only.allowed_path(path), path)
         for path in ("backend/notifications-functions/Program.cs", "infra/terraform/main.tf",
                      ".github/workflows/deploy-pages.yml", ".github/workflows/deploy-site.yml",
@@ -227,7 +229,7 @@ class SiteOnlyReleaseTests(unittest.TestCase):
                      "assets/js/web-push-platform.mjs", "assets/js/web-push-new-module.mjs",
                      "docs/contracts/web-push/new-contract.json", "docs/privacy/web-push/operational-go.json",
                      "sw.js", "unknown.txt", "AGENTS.md.bak", "backend/AGENTS.md",
-                     "infra/AGENTS.md"):
+                     "infra/AGENTS.md", "content/articles/fr/entry.md", "content/articles/pt-BR/entry.html"):
             self.assertFalse(site_only.allowed_path(path), path)
 
     def test_site_workflow_preserves_common_build_and_action_versions(self):

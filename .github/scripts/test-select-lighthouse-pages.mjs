@@ -7,6 +7,7 @@ import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
 const { parseNameStatus, planForEvent, selectAffectedPages } = require("./select-lighthouse-pages.cjs");
+const { discoverLighthousePages } = require("./lighthouse-pages.cjs");
 
 const pages = [
   { file: "index.html", url: "http://127.0.0.1:8080/" },
@@ -99,6 +100,23 @@ test("scheduled and manual events run all pages three times", () => {
       assert.equal(result.runs, 3);
       assert.equal(result.pages.length, 1);
     }
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("empty noindex authorial indices leave the SEO audit and return on publication", () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "lighthouse-editorial-"));
+  try {
+    for (const file of ["artigos/index.html", "en/articles/index.html", "es/articulos/index.html"]) {
+      const target = path.join(root, file);
+      fs.mkdirSync(path.dirname(target), { recursive: true });
+      fs.writeFileSync(target, '<meta name="robots" content="noindex,follow">');
+    }
+    assert.deepEqual(discoverLighthousePages(root), []);
+    fs.writeFileSync(path.join(root, "en/articles/index.html"),
+      '<meta name="robots" content="index,follow,max-image-preview:large">');
+    assert.deepEqual(discoverLighthousePages(root).map((page) => page.file), ["en/articles/index.html"]);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }

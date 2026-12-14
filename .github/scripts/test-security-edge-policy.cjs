@@ -136,9 +136,10 @@ test("proposed policy has exact host, safe operations and no premature activatio
   validate(POLICY);
 });
 
-test("every published HTML class has a CSP candidate without weakening its meta policy", () => {
+test("existing edge HTML classes preserve their CSP candidates; authorial edge coverage is pending", () => {
   const routes = validate(POLICY);
-  const expected = siteHtmlFiles().filter((file) => file !== "google03f812d1021f07e7.html")
+  const expected = siteHtmlFiles().filter((file) => file !== "google03f812d1021f07e7.html" &&
+      !/^(?:artigos\/|en\/articles\/|es\/articulos\/)/.test(file))
     .map((file) => file.endsWith("index.html") ? `/${file.slice(0, -"index.html".length)}` : `/${file}`);
   assert.deepEqual([...routes].sort(), expected.sort());
   assert.equal(routes.size, 42);
@@ -224,5 +225,26 @@ test("invalid origins, widened CSP and stale coverage fail closed", () => {
       const routes = validate(copy);
       assert.equal(routes.size, 42);
     });
+  }
+});
+
+test("authorial routes retain the restrictive CSP and document edge header verification", () => {
+  const institutional = directives(POLICY.htmlClasses.institutional.reportOnlyCsp);
+  for (const route of ["artigos/", "en/articles/", "es/articulos/"]) {
+    const html = fs.readFileSync(path.join(ROOT, route, "index.html"), "utf8");
+    const csp = directives(html.match(META)?.[1] || "");
+    for (const directive of ["default-src", "base-uri", "object-src", "script-src", "style-src",
+      "img-src", "font-src", "connect-src", "frame-src", "media-src", "worker-src", "form-action",
+      "trusted-types", "require-trusted-types-for"]) {
+      assert.equal(csp.get(directive), institutional.get(directive), `${route}: ${directive}`);
+    }
+    assert.equal(csp.get("connect-src"), "'none'");
+    assert.ok(!html.includes("'unsafe-inline'") && !html.includes("'unsafe-eval'"));
+  }
+  assert.equal(POLICY.baselineRule.expression, 'http.host eq "rodrioliveira.com"');
+  assert.equal(POLICY.dashboardInventory.activeRules, POLICY.dashboardInventory.quota);
+  const runbook = fs.readFileSync(path.join(ROOT, "docs/specs/authorial-infrastructure.md"), "utf8");
+  for (const route of ["/artigos/", "/en/articles/", "/es/articulos/"]) {
+    assert.ok(runbook.includes(`starts_with(http.request.uri.path, "${route}")`));
   }
 });

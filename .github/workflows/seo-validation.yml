@@ -40,11 +40,16 @@ jobs:
         run: |
           git diff --check
 
-          if ! git diff --quiet -- index.html en/index.html es/index.html curriculo/index.html en/resume/index.html es/curriculo/index.html case-studies en/case-studies es/case-studies servicos en/services es/servicios publicacoes en/publications es/publicaciones sitemap.xml; then
+          if ! git diff --quiet -- index.html en/index.html es/index.html curriculo/index.html en/resume/index.html es/curriculo/index.html case-studies en/case-studies es/case-studies servicos en/services es/servicios publicacoes en/publications es/publicaciones artigos en/articles es/articulos sitemap.xml; then
             echo "SEO artifacts are out of sync. Run: python3 .github/scripts/sync-seo.py"
-            git diff -- index.html en/index.html es/index.html curriculo/index.html en/resume/index.html es/curriculo/index.html case-studies en/case-studies es/case-studies servicos en/services es/servicios publicacoes en/publications es/publicaciones sitemap.xml
+            git diff -- index.html en/index.html es/index.html curriculo/index.html en/resume/index.html es/curriculo/index.html case-studies en/case-studies es/case-studies servicos en/services es/servicios publicacoes en/publications es/publicaciones artigos en/articles es/articulos sitemap.xml
             exit 1
           fi
+
+      - name: Validate authorial feeds and cross-artifact SEO
+        run: |
+          python3 .github/scripts/generate-authorial-feeds.py --check
+          python3 .github/scripts/validate-authorial-seo.py
 
       - name: Validate structured data and sitemap
         run: |
@@ -57,6 +62,7 @@ jobs:
 
           sys.path.insert(0, str(Path(".github/scripts").resolve()))
           from site_domain import load_domain_config
+          from editorial_content import load_articles as load_authorial_articles
 
           site_origin = load_domain_config()["canonicalOrigin"]
 
@@ -212,6 +218,18 @@ jobs:
               f"{site_origin}/en/publications/",
               f"{site_origin}/es/publicaciones/",
           }
+          authorial = load_authorial_articles()
+          authorial_index_urls = {
+              "pt-BR": f"{site_origin}/artigos/",
+              "en": f"{site_origin}/en/articles/",
+              "es-419": f"{site_origin}/es/articulos/",
+          }
+          active_authorial_languages = {item["language"] for item in authorial}
+          expected_urls.update(authorial_index_urls[code] for code in active_authorial_languages)
+          authorial_groups = {}
+          for item in authorial:
+              expected_urls.add(site_origin + item["url"])
+              authorial_groups.setdefault(item["translation_id"], {})[item["language"]] = item
           case_pages = sorted(Path("case-studies").glob("*/index.html"))
           english_pages = sorted(Path("en/case-studies").glob("*/index.html"))
           spanish_pages = sorted(Path("es/case-studies").glob("*/index.html"))
@@ -265,6 +283,24 @@ jobs:
                       "es": f"{site_origin}/es/publicaciones/",
                       "x-default": f"{site_origin}/publicacoes/",
                   }
+              elif loc in {
+                  f"{site_origin}/artigos/", f"{site_origin}/en/articles/", f"{site_origin}/es/articulos/",
+              }:
+                  expected_sitemap_alternates = {
+                      {"pt-BR": "pt-BR", "en": "en", "es-419": "es"}[code]: authorial_index_urls[code]
+                      for code in active_authorial_languages
+                  }
+                  if "pt-BR" in active_authorial_languages:
+                      expected_sitemap_alternates["x-default"] = authorial_index_urls["pt-BR"]
+              elif loc in {site_origin + item["url"] for item in authorial}:
+                  item = next(item for item in authorial if site_origin + item["url"] == loc)
+                  variants = authorial_groups[item["translation_id"]]
+                  expected_sitemap_alternates = {
+                      {"pt-BR": "pt-BR", "en": "en", "es-419": "es"}[code]: site_origin + variant["url"]
+                      for code, variant in variants.items()
+                  }
+                  if "pt-BR" in variants:
+                      expected_sitemap_alternates["x-default"] = site_origin + variants["pt-BR"]["url"]
               elif "/case-studies/" in loc:
                   slug = loc.rstrip("/").split("/")[-1]
                   expected_sitemap_alternates = {

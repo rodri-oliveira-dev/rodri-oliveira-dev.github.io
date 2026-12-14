@@ -4,10 +4,10 @@
 
 ## Objetivo y alcance
 
-El sitio ofrece seis herramientas generales **de solo lectura** y cuatro herramientas adicionales para servicios mediante la [API imperativa de WebMCP](https://developer.chrome.com/docs/ai/webmcp/imperative-api). Se registran dentro de una pestaña de un navegador compatible mediante `document.modelContext.registerTool`. No son endpoints REST ni un servidor MCP remoto. La apariencia del sitio no cambia.
+El sitio ofrece siete herramientas generales **de solo lectura** y cuatro herramientas adicionales para servicios mediante la [API imperativa de WebMCP](https://developer.chrome.com/docs/ai/webmcp/imperative-api). Se registran dentro de una pestaña de un navegador compatible mediante `document.modelContext.registerTool`. No son endpoints REST ni un servidor MCP remoto. La apariencia del sitio no cambia.
 
 - Idiomas: `pt-BR`, `en` y `es-419`. Las descripciones de las herramientas siguen el idioma de la página, pero cada llamada puede solicitar otro idioma.
-- Páginas: inicio, siete estudios de caso y currículum en portugués, inglés y español; servicios en `/servicos/`, `/en/services/` y `/es/servicios/`.
+- Páginas: inicio, siete estudios de caso y currículum en portugués, inglés y español; servicios, índices y artículos originales en los tres idiomas.
 - Datos: información profesional pública, siete proyectos destacados y cuatro servicios de consultoría; sin credenciales, análisis de usuarios, peticiones externas ni operaciones de escritura.
 - Compatibilidad: si la API no existe o el contexto no es seguro, el sitio continúa funcionando normalmente sin registrar herramientas.
 - Currículum: existen documentos HTML y PDF propios en `pt-BR`, `en` y `es-419`; `getResume` devuelve la versión correspondiente a `language`.
@@ -31,7 +31,7 @@ El sitio ofrece seis herramientas generales **de solo lectura** y cuatro herrami
 | [`.github/workflows/site-validation.yml`](../.github/workflows/site-validation.yml) | Ejecutar pruebas WebMCP en pull requests y cambios a `main` |
 | [`.github/workflows/deploy-pages.yml`](../.github/workflows/deploy-pages.yml) | Verificar los módulos y la documentación en el sitio estático generado |
 
-Las páginas cargan `/assets/js/webmcp.js` como módulo ECMAScript nativo. Solo las tres rutas de servicios importan bajo demanda `webmcp-services.mjs`, ofreciendo hasta diez herramientas; las demás conservan las seis generales. No se requiere backend, empaquetador ni dependencias adicionales. Se mantiene la política de seguridad CSP: `script-src 'self'` y `connect-src 'none'`.
+Las páginas cargan `/assets/js/webmcp.js` como módulo ECMAScript nativo. Solo las tres rutas de servicios importan bajo demanda `webmcp-services.mjs`, ofreciendo hasta once herramientas; las demás conservan las siete generales. No se requiere backend, empaquetador ni dependencias adicionales. Se mantiene la política de seguridad CSP: `script-src 'self'` y `connect-src 'none'`.
 
 ## Herramientas disponibles
 
@@ -40,6 +40,7 @@ Las páginas cargan `/assets/js/webmcp.js` como módulo ECMAScript nativo. Solo 
 | `getProfile` | `language?` | Nombre, cargo, resumen, cinco hitos de la trayectoria profesional (`careerHighlights`), experiencia y URL del sitio |
 | `getSkills` | `language?` | Competencias técnicas publicadas |
 | `searchProjects` | `query?`, `technology?`, `limit?`, `language?` | Total y resultados de búsqueda de proyectos |
+| `searchArticles` | `query?`, `tag?`, `limit?`, `language?` | Artículos originales publicados en el idioma solicitado; busca títulos, descripciones y etiquetas y devuelve URL canónicas |
 | `getProjectDetails` | `projectId`, `language?` | Información de un proyecto, repositorio y estudio de caso |
 | `getResume` | `language?` | Enlaces HTML/PDF localizados y `availableLanguages` con `pt-BR`, `en` y `es-419` |
 | `getContactInfo` | `language?` | Correo, LinkedIn, GitHub y sitio público |
@@ -89,7 +90,7 @@ node --test .github/scripts/test-webmcp-services.mjs
 node .github/scripts/test-site-i18n.cjs
 ```
 
-La primera prueba verifica las seis herramientas generales. La segunda cubre las cuatro herramientas de servicios, el contrato JSON Schema v1.0.0, los tres idiomas, los errores, el registro restringido por ruta, la restauración mediante bfcache y la coherencia entre los datos y el HTML de las tres páginas de servicios.
+La primera prueba verifica las siete herramientas generales. La segunda cubre las cuatro herramientas de servicios, el contrato JSON Schema v1.0.0, los tres idiomas, los errores, el registro restringido por ruta, la restauración mediante bfcache y la coherencia entre los datos y el HTML de las tres páginas de servicios.
 
 El workflow de GitHub Actions `Site validation` ejecuta estas pruebas con Node.js 24. El build de GitHub Pages verifica la presencia de los módulos generales y de servicios, además de las guías. Las pruebas simuladas **no demuestran compatibilidad en un navegador real**.
 
@@ -111,7 +112,7 @@ const result = await context.executeTool(details, {
 console.log(result);
 ```
 
-Deben aparecer **diez herramientas** en cada página de servicios: seis generales y cuatro específicas. La consulta devolverá la descripción de revisión arquitectónica en español. En `/`, `/en/` y `/es/`, deben aparecer **solo seis**. Comprueba además `getServices`, `getEngagementProcess`, `getConsultingContact` y `SERVICE_NOT_FOUND` para un servicio desconocido. Al salir de la página se cancelan los registros; al volver desde bfcache se restauran sin duplicados.
+Deben aparecer **once herramientas** en cada página de servicios: siete generales y cuatro específicas. La consulta devolverá la descripción de revisión arquitectónica en español. En `/`, `/en/` y `/es/`, deben aparecer **solo siete**. Comprueba además `getServices`, `getEngagementProcess`, `getConsultingContact` y `SERVICE_NOT_FOUND` para un servicio desconocido. Al salir de la página se cancelan los registros; al volver desde bfcache se restauran sin duplicados.
 
 Esta es una **prueba manual en navegador nativo**, no una verificación realizada por las pruebas automatizadas con simulaciones. Las versiones, opciones experimentales e inspectores de Chrome pueden cambiar; consulta la documentación oficial.
 
@@ -141,7 +142,7 @@ const result = await ctx.executeTool(search, {
 console.log(result);
 ```
 
-6. Repite desde `/en/` y `/` con `language: "es-419"`. Comprueba también `INVALID_INPUT`, `UNSUPPORTED_LANGUAGE` y `PROJECT_NOT_FOUND`. Al salir de una página se aborta el `AbortSignal` de su registro. Al regresar mediante el historial, si el navegador restaura el documento desde bfcache (`pageshow.persisted`), las seis herramientas se registran de nuevo con una señal nueva.
+6. Repite desde `/en/` y `/` con `language: "es-419"`. Comprueba también `INVALID_INPUT`, `UNSUPPORTED_LANGUAGE` y `PROJECT_NOT_FOUND`. Al salir de una página se aborta el `AbortSignal` de su registro. Al regresar mediante el historial, si el navegador restaura el documento desde bfcache (`pageshow.persisted`), las siete herramientas se registran de nuevo con una señal nueva.
 
 Algunos navegadores no exponen `getTools()` y `executeTool()` directamente en DevTools. En ese caso utiliza el inspector WebMCP disponible para esa versión. Una flag local no activa automáticamente WebMCP para todos los agentes externos.
 

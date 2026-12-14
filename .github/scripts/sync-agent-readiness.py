@@ -10,6 +10,7 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 from site_domain import load_domain_config
+from editorial_content import load_articles as load_authorial_articles
 
 ROOT = Path(__file__).resolve().parents[2]
 CONFIG_PATH = ROOT / ".github" / "agent-readiness.json"
@@ -64,7 +65,7 @@ def validate_config(config: dict) -> None:
         raise ValueError("Public skill names must follow the Agent Skills naming rules")
 
 
-def build_llms(config: dict, origin: str) -> bytes:
+def build_llms(config: dict, origin: str, articles: list[dict] | None = None) -> bytes:
     """Project the existing public skill links into a lightweight Markdown index."""
     lines = [
         f"# {config['identity']['name']}",
@@ -91,6 +92,14 @@ def build_llms(config: dict, origin: str) -> bytes:
             if parsed.fragment and f'id="{parsed.fragment}"' not in page.read_text(encoding="utf-8"):
                 raise ValueError(f"Missing public page fragment: {path}")
             lines.append(f"- [{label} ({language})]({origin}{path})")
+        lines.append("")
+    published = [item for item in (load_authorial_articles() if articles is None else articles)
+                 if item["status"] == "published"]
+    if published:
+        lines.extend(["## Authorial articles", ""])
+        for article in sorted(published, key=lambda item: (item["published_at"], item["url"]), reverse=True):
+            title = " ".join(article["title"].split()).replace("\\", "\\\\").replace("[", "\\[").replace("]", "\\]")
+            lines.append(f"- [{title} ({article['language']})]({origin}{article['url']})")
         lines.append("")
     lines.extend([
         "## Optional",

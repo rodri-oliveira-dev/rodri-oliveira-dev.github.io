@@ -7,7 +7,7 @@ const SITE_LANGUAGE_LABELS = Object.freeze({
     notificationsLabel: "Gerenciar avisos de novos artigos",
     notificationsFooter: "Notificações de artigos",
     installedNavigation: "Navegação do aplicativo",
-    home: "Início", projects: "Projetos", articles: "Artigos", resume: "Currículo", offline: "Offline", more: "Mais", services: "Serviços", contact: "Contato",
+    home: "Início", projects: "Projetos", articles: "Artigos", publications: "Publicações", resume: "Currículo", offline: "Offline", more: "Mais", services: "Serviços", contact: "Contato",
     installHelp: "Ajuda de instalação",
   }),
   en: Object.freeze({
@@ -18,7 +18,7 @@ const SITE_LANGUAGE_LABELS = Object.freeze({
     notificationsLabel: "Manage notifications for new articles in Brazilian Portuguese",
     notificationsFooter: "Notifications for articles in Brazilian Portuguese",
     installedNavigation: "App navigation",
-    home: "Home", projects: "Projects", articles: "Articles", resume: "Resume", offline: "Offline", more: "More", services: "Services", contact: "Contact",
+    home: "Home", projects: "Projects", articles: "Articles", publications: "Publications", resume: "Resume", offline: "Offline", more: "More", services: "Services", contact: "Contact",
     installHelp: "Installation help",
   }),
   "es-419": Object.freeze({
@@ -29,7 +29,7 @@ const SITE_LANGUAGE_LABELS = Object.freeze({
     notificationsLabel: "Gestionar notificaciones de nuevos artículos en portugués brasileño",
     notificationsFooter: "Notificaciones de artículos en portugués brasileño",
     installedNavigation: "Navegación de la aplicación",
-    home: "Inicio", projects: "Proyectos", articles: "Artículos", resume: "Currículum", offline: "Sin conexión", more: "Más", services: "Servicios", contact: "Contacto",
+    home: "Inicio", projects: "Proyectos", articles: "Artículos", publications: "Publicaciones", resume: "Currículum", offline: "Sin conexión", more: "Más", services: "Servicios", contact: "Contacto",
     installHelp: "Ayuda de instalación",
   }),
 });
@@ -43,19 +43,18 @@ const resolveSiteLanguage = (language = "") => {
 };
 
 const SITE_LANGUAGE_PATHS = Object.freeze({
-  "pt-BR": Object.freeze({ home: "/", articles: "/publicacoes/", resume: "/curriculo/", services: "/servicos/", offline: "/biblioteca-offline/" }),
-  en: Object.freeze({ home: "/en/", articles: "/en/publications/", resume: "/en/resume/", services: "/en/services/", offline: "/en/offline-library/" }),
-  "es-419": Object.freeze({ home: "/es/", articles: "/es/publicaciones/", resume: "/es/curriculo/", services: "/es/servicios/", offline: "/es/biblioteca-offline/" }),
+  "pt-BR": Object.freeze({ home: "/", articles: "/artigos/", publications: "/publicacoes/", resume: "/curriculo/", services: "/servicos/", offline: "/biblioteca-offline/" }),
+  en: Object.freeze({ home: "/en/", articles: "/en/articles/", publications: "/en/publications/", resume: "/en/resume/", services: "/en/services/", offline: "/en/offline-library/" }),
+  "es-419": Object.freeze({ home: "/es/", articles: "/es/articulos/", publications: "/es/publicaciones/", resume: "/es/curriculo/", services: "/es/servicios/", offline: "/es/biblioteca-offline/" }),
 });
 
 const currentInstalledDestination = (pathname, hash, paths) => {
   if (pathname === paths.home) {
     if (hash === "#projects") return "projects";
-    if (hash === "#writing") return "articles";
     return "home";
   }
   if (pathname.includes("/case-studies/")) return "projects";
-  if (Object.values(SITE_LANGUAGE_PATHS).some((entry) => pathname === entry.articles)) return "articles";
+  if (Object.values(SITE_LANGUAGE_PATHS).some((entry) => pathname.startsWith(entry.articles))) return "articles";
   if (Object.values(SITE_LANGUAGE_PATHS).some((entry) => pathname === entry.resume)) return "resume";
   return "";
 };
@@ -127,6 +126,13 @@ const createInstalledNavigation = (labels, paths, mobileNav) => {
 };
 
 const addSiteLinks = (desktopNav, labels, language, homePath, isInstalled) => {
+  const articlePath = SITE_LANGUAGE_PATHS[language].articles;
+  if (!desktopNav.querySelector(`a[href="${articlePath}"]`)) {
+    const articleLink = document.createElement("a");
+    articleLink.href = articlePath;
+    articleLink.textContent = labels.articles;
+    desktopNav.appendChild(articleLink);
+  }
   if (!desktopNav.querySelector('a[href="/notificacoes/"]')) {
     const notificationLink = document.createElement("a");
     notificationLink.className = "nav-notifications";
@@ -173,6 +179,7 @@ const createResumeInstalledMenu = (labels, paths) => {
   menu.setAttribute("aria-hidden", "true");
   for (const [label, href] of [
     [labels.offline, paths.offline], [labels.services, paths.services],
+    [labels.publications, paths.publications],
     [labels.contact, paths.home + "#contact"], [labels.notifications, "/notificacoes/"],
   ]) {
     const link = document.createElement("a");

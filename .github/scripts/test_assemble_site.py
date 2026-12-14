@@ -46,6 +46,14 @@ class AssembleSiteTests(unittest.TestCase):
         (source / "AGENTS.md").write_text("repository instructions", encoding="utf-8")
         (source / "backend").mkdir()
         (source / "backend" / "secret.txt").write_text("private", encoding="utf-8")
+        draft = source / "content/articles/pt-BR/draft.md"
+        draft.parent.mkdir(parents=True)
+        draft.write_text("draft source", encoding="utf-8")
+        (draft.parent / "draft-cover.webp").write_bytes(b"draft asset fixture")
+        for directory in ("artigos", "en/articles", "es/articulos"):
+            feed = source / directory / "feed.xml"
+            feed.parent.mkdir(parents=True, exist_ok=True)
+            feed.write_text("<rss><channel/></rss>", encoding="utf-8")
         return source
 
     def test_copies_allowlist_and_excludes_repository_internals(self):
@@ -59,10 +67,16 @@ class AssembleSiteTests(unittest.TestCase):
             self.assertTrue((destination / "privacidade-web-push/index.html").is_file())
             self.assertTrue((destination / "notificacoes/index.html").is_file())
             self.assertTrue((destination / "publicacoes/index.html").is_file())
+            self.assertTrue((destination / "artigos/index.html").is_file())
+            self.assertTrue((destination / "artigos/feed.xml").is_file())
+            self.assertTrue((destination / "en/articles/feed.xml").is_file())
+            self.assertTrue((destination / "es/articulos/feed.xml").is_file())
             self.assertTrue((destination / ".well-known/ard.json").is_file())
             self.assertEqual((destination / ".well-known/ai-catalog.json").read_text(encoding="utf-8"), "catalog")
             self.assertTrue((destination / "docs/contracts/webmcp-services.v1.json").is_file())
             self.assertFalse((destination / "backend").exists())
+            self.assertFalse((destination / "content").exists())
+            self.assertFalse((destination / "content/articles/pt-BR/draft-cover.webp").exists())
             self.assertFalse((destination / "AGENTS.md").exists())
 
     def test_rejects_symlink_in_public_tree(self):
@@ -126,6 +140,10 @@ class AssembleSiteTests(unittest.TestCase):
             shutil.copy2(root / revision_module.POLICY, copy / revision_module.POLICY)
             (copy / "pt-br").mkdir()
             shutil.copy2(root / "pt-br/index.html", copy / "pt-br/index.html")
+            for route in ("artigos", "en/articles", "es/articulos"):
+                page = copy / route / "index.html"
+                page.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(root / route / "index.html", page)
             for url in revision_module.shell_paths((root / "sw.js").read_text(encoding="utf-8")):
                 source = revision_module.public_file(root, url)
                 target = copy / source.relative_to(root)

@@ -35,7 +35,7 @@ FULL_JOBS = {
     "Deploy and verify notifications backend",
 }
 PUBLIC_PREFIXES = (
-    ".well-known/", "assets/", "biblioteca-offline/", "case-studies/", "curriculo/", "en/", "es/",
+    ".well-known/", "artigos/", "assets/", "biblioteca-offline/", "case-studies/", "curriculo/", "en/", "es/",
     "newsletter/", "notificacoes/", "pt-br/", "servicos/", "publicacoes/", "privacidade-web-push/", "docs/",
 )
 SITE_FILES = {
@@ -59,6 +59,11 @@ SITE_FILES = {
     ".github/scripts/test-select-accessibility-impact.cjs",
     ".github/scripts/test-select-lighthouse-pages.mjs", ".github/scripts/test-services.cjs",
     ".github/scripts/test-webmcp.mjs", ".github/scripts/test-webmcp-services.mjs",
+    ".github/scripts/editorial_content.py", ".github/scripts/test_editorial_content.py",
+    ".github/scripts/render-authorial-articles.py", ".github/scripts/test_render_authorial_articles.py",
+    ".github/scripts/generate-authorial-feeds.py", ".github/scripts/test_authorial_seo.py",
+    ".github/scripts/validate-authorial-seo.py", ".github/scripts/test-authorial-browser.cjs",
+    ".github/scripts/build-authorial-site.py",
     ".github/scripts/check-contrast.mjs", ".github/scripts/product-coverage.sh",
     ".github/scripts/select-accessibility-impact.cjs",
     ".github/scripts/select-lighthouse-pages.cjs", ".github/scripts/serve-test-site.py",
@@ -169,6 +174,11 @@ def classify_path(path):
         if Path(path).suffix in DRAFT_SUFFIXES or name in ("render_diagrams.py", "render_previews.py"):
             return "eligible", "editorial draft", "non-published editorial source or local renderer"
         return "unknown", "editorial draft", "draft file type requires review"
+    if path.startswith("content/articles/"):
+        parts = path.split("/")
+        if len(parts) == 4 and parts[2] in {"pt-BR", "en", "es-419"} and path.endswith(".md"):
+            return "eligible", "authorial source", "validated Markdown source for static site"
+        return "unknown", "authorial source", "unreviewed editorial content path"
     if path in SITE_TOOLING:
         return "eligible", "site tooling", "reviewed site content, evidence, validation or DAST script"
     if path.startswith(".github/skills/portfolio-") and path.endswith(".md"):

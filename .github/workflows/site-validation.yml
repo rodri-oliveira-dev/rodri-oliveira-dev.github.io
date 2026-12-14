@@ -86,8 +86,19 @@ jobs:
       - name: Test external article synchronization boundaries
         run: python3 -m unittest discover -s .github/scripts -p 'test_sync_*articles.py'
 
+      - name: Install pinned authorial renderer dependencies
+        run: python3 -m pip install --no-deps -r .github/requirements-editorial.txt
+
       - name: Test editorial library and case study presentation
         run: |
+          python3 -m unittest discover -s .github/scripts -p 'test_editorial_content.py'
+          python3 .github/scripts/editorial_content.py
+          python3 -m unittest discover -s .github/scripts -p 'test_render_authorial_articles.py'
+          python3 -m unittest discover -s .github/scripts -p 'test_authorial_seo.py'
+          python3 .github/scripts/render-authorial-articles.py --check
+          python3 .github/scripts/generate-authorial-feeds.py --check
+          python3 .github/scripts/validate-authorial-seo.py
+          python3 .github/scripts/build-authorial-site.py --check
           python3 -m unittest discover -s .github/scripts -p 'test_editorial_catalog.py'
           python3 -m unittest discover -s .github/scripts -p 'test_editorial_library.py'
           python3 -m unittest discover -s .github/scripts -p 'test_editorial_html.py'
@@ -176,9 +187,10 @@ jobs:
       - name: Validate HTML
         shell: bash
         run: |
-          pages=(index.html en/index.html es/index.html pt-br/index.html curriculo/index.html en/resume/index.html es/curriculo/index.html servicos/index.html en/services/index.html es/servicios/index.html biblioteca-offline/index.html en/offline-library/index.html es/biblioteca-offline/index.html notificacoes/index.html privacidade-web-push/index.html)
+          pages=(index.html en/index.html es/index.html pt-br/index.html curriculo/index.html en/resume/index.html es/curriculo/index.html servicos/index.html en/services/index.html es/servicios/index.html biblioteca-offline/index.html en/offline-library/index.html es/biblioteca-offline/index.html notificacoes/index.html privacidade-web-push/index.html artigos/index.html en/articles/index.html es/articulos/index.html)
           mapfile -t case_studies < <(find case-studies en/case-studies es/case-studies -mindepth 2 -maxdepth 2 -name index.html -print | sort)
-          npx --no-install html-validate "${pages[@]}" "${case_studies[@]}"
+          mapfile -t authorial_articles < <(find artigos en/articles es/articulos -mindepth 2 -maxdepth 2 -name index.html -print | sort)
+          npx --no-install html-validate "${pages[@]}" "${case_studies[@]}" "${authorial_articles[@]}"
 
       # Keep the general link gate strict; GitHub file links are handled
       # separately because GitHub may return intermittent 503s to CI crawlers.
@@ -220,6 +232,12 @@ jobs:
             './en/services/index.html'
             './es/servicios/index.html'
             './case-studies/**/*.html'
+            './artigos/index.html'
+            './en/articles/index.html'
+            './es/articulos/index.html'
+            './artigos/**/*.html'
+            './en/articles/**/*.html'
+            './es/articulos/**/*.html'
             './en/case-studies/**/*.html'
             './es/**/*.html'
             './README.md'
@@ -261,6 +279,9 @@ jobs:
             './en/services/index.html'
             './es/servicios/index.html'
             './case-studies/**/*.html'
+            './artigos/**/*.html'
+            './en/articles/**/*.html'
+            './es/articulos/**/*.html'
             './en/case-studies/**/*.html'
             './es/case-studies/**/*.html'
             './README.md'

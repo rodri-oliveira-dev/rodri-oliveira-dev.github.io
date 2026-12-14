@@ -56,9 +56,9 @@ const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
       const errors = [];
       page.on("pageerror", (error) => errors.push(error.message));
       for (const [home, articles, offline, resume] of [
-        ["/", "/publicacoes/", "/biblioteca-offline/", "/curriculo/"],
-        ["/en/", "/en/publications/", "/en/offline-library/", "/en/resume/"],
-        ["/es/", "/es/publicaciones/", "/es/biblioteca-offline/", "/es/curriculo/"],
+        ["/", "/artigos/", "/biblioteca-offline/", "/curriculo/"],
+        ["/en/", "/en/articles/", "/en/offline-library/", "/en/resume/"],
+        ["/es/", "/es/articulos/", "/es/biblioteca-offline/", "/es/curriculo/"],
       ]) {
         await page.goto(origin + home);
         assert.equal(await page.locator(".installed-nav").isVisible(), true,
@@ -174,7 +174,7 @@ const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
       await page.goto(origin + "/#projects");
       assert.equal(new URL(page.url()).hash, "#projects", "deep link keeps its destination");
       assert.equal(await page.locator('.installed-nav a[aria-current="page"]').getAttribute("data-destination"), "projects");
-      await page.goto(origin + "/publicacoes/");
+      await page.goto(origin + "/artigos/");
       await page.goBack();
       assert.equal(new URL(page.url()).hash, "#projects", "back restores the deep link");
       assert.equal(await page.locator('.installed-nav a[aria-current="page"]').getAttribute("data-destination"), "projects");

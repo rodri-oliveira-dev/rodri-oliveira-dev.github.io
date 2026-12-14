@@ -25,12 +25,15 @@ function discoverLighthousePages(root = process.cwd()) {
     "publicacoes/index.html",
     "en/publications/index.html",
     "es/publicaciones/index.html",
+    "artigos/index.html",
+    "en/articles/index.html",
+    "es/articulos/index.html",
     "notificacoes/index.html",
     "privacidade-web-push/index.html",
   ];
   const pages = fixed.filter((file) => fs.existsSync(path.join(root, file)));
 
-  for (const languageRoot of ["case-studies", "en/case-studies", "es/case-studies"]) {
+  for (const languageRoot of ["case-studies", "en/case-studies", "es/case-studies", "artigos", "en/articles", "es/articulos"]) {
     const absoluteRoot = path.join(root, languageRoot);
     if (!fs.existsSync(absoluteRoot)) continue;
     for (const entry of fs.readdirSync(absoluteRoot, { withFileTypes: true })) {
@@ -39,7 +42,14 @@ function discoverLighthousePages(root = process.cwd()) {
     }
   }
 
-  return [...new Set(pages)].sort().map((file) => ({ file, url: toUrl(file) }));
+  const authorialIndices = new Set(["artigos/index.html", "en/articles/index.html", "es/articulos/index.html"]);
+  return [...new Set(pages)].filter((file) => {
+    if (!authorialIndices.has(file)) return true;
+    // An empty index intentionally carries noindex. Lighthouse penalizes that
+    // directive as uncrawlable; the editorial SEO gate checks it explicitly.
+    return !fs.readFileSync(path.join(root, file), "utf8")
+      .includes('<meta name="robots" content="noindex,follow">');
+  }).sort().map((file) => ({ file, url: toUrl(file) }));
 }
 
 module.exports = { ORIGIN, discoverLighthousePages, toUrl };
