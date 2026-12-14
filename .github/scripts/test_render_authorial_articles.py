@@ -250,12 +250,14 @@ print("ok")
         hidden = self.root / "assets/images/hidden.webp"
         hidden.parent.mkdir(parents=True)
         hidden.write_bytes(b"hidden")
-        self.write("published-pt", "pt-BR", "published", "published",
-                   body='<script><img src="/assets/images/hidden.webp"></script>\n\n## Visível')
-        self.write("draft-pt", "pt-BR", "draft", "draft", status="draft",
-                   body="![Rascunho](/assets/images/hidden.webp)")
-        with self.assertRaisesRegex(ContentError, "Draft asset must remain outside public"):
-            renderer.render(self.root)
+        for tag in ("script", "template"):
+            with self.subTest(tag=tag):
+                self.write("published-pt", "pt-BR", "published", "published",
+                           body=f'<{tag}><img src="/assets/images/hidden.webp"></{tag}>\n\n## Visível')
+                self.write("draft-pt", "pt-BR", "draft", "draft", status="draft",
+                           body="![Rascunho](/assets/images/hidden.webp)")
+                with self.assertRaisesRegex(ContentError, "Draft asset must remain outside public"):
+                    renderer.render(self.root)
 
     def test_unmanaged_public_file_is_rejected(self):
         renderer.render(self.root)

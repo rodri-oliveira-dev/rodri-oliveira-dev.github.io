@@ -176,6 +176,7 @@ function createWorker(origin = ORIGIN) {
   let matchAllFails = false;
   let openWindowFails = false;
   let lastWaitUntilCount = 0;
+  let lastPending = [];
   let currentTime = Date.now();
   let shellDigestIndex = 0;
   let badShellDigest = false;
@@ -339,6 +340,7 @@ function createWorker(origin = ORIGIN) {
   const dispatch = async (type, request, properties = {}, awaitPending = true) => {
     let response;
     const pending = [];
+    lastPending = pending;
     listeners.get(type)({
       request,
       origin,
@@ -417,7 +419,8 @@ function createWorker(origin = ORIGIN) {
     get badgeCleared() { return badgeCleared; },
     get responseWasAborted() { return responseWasAborted; },
     get claimed() { return claimed; },
-    get lastWaitUntilCount() { return lastWaitUntilCount; }
+    get lastWaitUntilCount() { return lastWaitUntilCount; },
+    get lastPending() { return lastPending; }
   };
 }
 
@@ -890,6 +893,60 @@ test("online revalidation cannot delete an article saved during that navigation"
   gate.release();
   assert.equal((await navigation).status, 200);
   assert.equal(await (await saved.match(route)).text(), newBody);
+});
+
+test("article navigation does not wait for an unrelated offline save before serving 200 or 404", async () => {
+  for (const status of [200, 404]) {
+    const worker = createWorker();
+    await worker.dispatch("install");
+    const savingRoute = "/artigos/saving/";
+    const visitingRoute = "/en/articles/visiting/";
+    const savingBody = "<h1>Saving</h1>";
+    const sha256 = createHash("sha256").update(savingBody).digest("hex");
+    const revision = createHash("sha256").update(sha256 + "{}").digest("hex");
+    worker.setSavedResponse("/assets/data/authorial-articles.json", new Response(JSON.stringify([{
+      url: savingRoute, sha256, revision, assets: {}, status: "published"
+    }]), { headers: { "content-type": "application/json" } }));
+    worker.setSavedResponse(savingRoute, new Response(savingBody, { headers: { "content-type": "text/html" } }));
+    const saved = await worker.caches.open("rodrigo-portfolio-pwa-saved-v1");
+    await saved.put(visitingRoute, new Response("<h1>Old version</h1>", { headers: {
+      "content-type": "text/html",
+      "x-pwa-saved-digest": createHash("sha256").update("<h1>Old version</h1>").digest("hex")
+    } }));
+    const gate = worker.blockNextDigest();
+    const client = worker.addWindow(ORIGIN + savingRoute);
+    const replies = [];
+    const saving = worker.dispatch("message", undefined, {
+      source: client, data: { type: "PWA_SAVE", path: savingRoute, assets: [], deadline: Date.now() + 32000 },
+      ports: [{ postMessage(value) { replies.push(value); } }]
+    });
+    await gate.ready;
+    worker.setServerStatus(status);
+    const navigation = worker.dispatch("fetch", worker.request(visitingRoute), {}, false);
+    let timer;
+    let response;
+    let pending;
+    try {
+      response = await Promise.race([
+        navigation,
+        new Promise((resolve) => { timer = setTimeout(() => resolve(null), 500); })
+      ]);
+      pending = worker.lastPending;
+    } finally {
+      clearTimeout(timer);
+      gate.release();
+    }
+    await saving;
+    assert.equal(replies.at(-1).ok, true);
+    if (!response) {
+      await navigation;
+      assert.fail(`${status} navigation waited for an unrelated savedWrite`);
+    }
+    assert.equal(response.status, status);
+    if (status === 200) assert.match(await response.text(), /^network:/);
+    await Promise.all(pending);
+    assert.equal(await saved.match(visitingRoute), undefined, "the observed stale copy must be invalidated");
+  }
 });
 
 test("failed article replacement restores its earlier page and shared image", async () => {
