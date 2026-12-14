@@ -12,6 +12,6 @@ published_at: YYYY-MM-DD
 status: draft
 ---
 
-# Substitua pelo conteúdo original em português
+## Substitua pelo conteúdo original em português
 
 Escreva o artigo aqui. Remova todos os marcadores antes de publicar.

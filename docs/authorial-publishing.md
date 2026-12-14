@@ -14,7 +14,7 @@ Os arquivos finais geram `/artigos/<slug>/`, `/en/articles/<slug>/` e `/es/artic
 
 ## Validar e abrir o PR editorial
 
-Instale as dependências fixadas em `.github/requirements-editorial.txt` no ambiente local. Após criar ou revisar os arquivos, execute na raiz:
+Instale as dependências fixadas em `.github/requirements-editorial.txt` no ambiente local. Para o teste de navegador, instale também a dependência usada pelo workflow de acessibilidade com `npm install --ignore-scripts --no-save --package-lock=false pa11y-ci@4.1.1` e disponibilize Chrome ou Chromium. Após criar ou revisar os arquivos, execute na raiz:
 
 ```sh
 python3 .github/scripts/build-authorial-site.py
@@ -38,7 +38,7 @@ Revise o HTML inicial, as três listagens, links de tradução, canonical, hrefl
 
 Para atualizar um artigo, altere o Markdown da versão afetada e preencha `modified_at` com a data da revisão publicada, igual ou posterior a `published_at`. Execute novamente o build e os testes. Uma correção de tradução deve preservar `translation_id`, `id` e a URL salvo quando houver estratégia explícita de redirecionamento. Verifique que hreflang aponta somente para traduções publicadas.
 
-Para reverter uma publicação, prepare um PR de reversão do commit de conteúdo e artefatos, execute o build e valide sitemap, RSS, busca, WebMCP e PWA. Se a intenção for retirar apenas uma versão, altere `status` para `draft` e gere os artefatos; o gerador remove sua página e referências públicas. Cópias offline antigas são invalidadas na próxima revisão da PWA ou verificação online, conforme a [política de cache](specs/authorial-infrastructure.md). A reversão também exige aprovação e release; não edite produção diretamente.
+Para reverter uma publicação, prepare um PR de reversão do commit de conteúdo e artefatos, execute o build e valide sitemap, RSS, busca, WebMCP e PWA. Se a intenção for retirar apenas uma versão, altere `status` para `draft` e gere os artefatos; o gerador remove sua página e referências públicas. Mova imagens exclusivas desse rascunho para fora de `/assets/` e atualize as referências Markdown; imagens compartilhadas com artigos publicados podem permanecer públicas. Cópias offline antigas são invalidadas na próxima revisão da PWA ou verificação online, conforme a [política de cache](specs/authorial-infrastructure.md). A reversão também exige aprovação e release; não edite produção diretamente.
 
 ## Limites da homologação
 

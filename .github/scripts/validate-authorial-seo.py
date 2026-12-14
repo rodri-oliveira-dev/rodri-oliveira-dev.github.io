@@ -97,6 +97,11 @@ def local_file(root: Path, path: str) -> Path:
 
 
 def validate_links(root: Path, page_url: str, page: Page) -> None:
+    generated_resumes = {
+        "/curriculo/rodrigo-de-oliveira.pdf",
+        "/en/resume/rodrigo-de-oliveira.pdf",
+        "/es/curriculo/rodrigo-de-oliveira.pdf",
+    }
     for href in page.links:
         absolute = urljoin(page_url, href)
         parsed = urlsplit(absolute)
@@ -104,6 +109,8 @@ def validate_links(root: Path, page_url: str, page: Page) -> None:
             require(parsed.scheme == "https" and bool(parsed.netloc), f"Unsafe link: {href}")
             continue
         target = local_file(root, parsed.path)
+        if parsed.path in generated_resumes and not parsed.fragment and not target.exists():
+            continue  # The existing Pages assembly generates these PDFs from the resume HTML.
         require(target.is_file(), f"Broken internal link: {href} in {page_url}")
         if parsed.fragment:
             ids = page.ids if absolute.split("#", 1)[0] == page_url else Page(target.read_text(encoding="utf-8")).ids

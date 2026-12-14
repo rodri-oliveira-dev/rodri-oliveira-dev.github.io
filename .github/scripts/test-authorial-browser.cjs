@@ -48,7 +48,7 @@ const text = (page, selector) => page.$eval(selector, (node) => node.textContent
       const file = fileFor(new URL(request.url, "http://localhost").pathname);
       if (!file) { response.writeHead(404); response.end(); return; }
       const ext = path.extname(file);
-      const mime = { ".html": "text/html", ".css": "text/css", ".js": "text/javascript", ".json": "application/json", ".svg": "image/svg+xml", ".webp": "image/webp", ".png": "image/png" }[ext] || "application/octet-stream";
+      const mime = { ".html": "text/html", ".css": "text/css", ".js": "text/javascript", ".mjs": "text/javascript", ".json": "application/json", ".svg": "image/svg+xml", ".webp": "image/webp", ".png": "image/png" }[ext] || "application/octet-stream";
       let bytes = fs.readFileSync(file);
       if (ext === ".html") bytes = Buffer.from(bytes.toString("utf8").replace("; upgrade-insecure-requests", ""));
       response.writeHead(200, { "Content-Type": mime }); response.end(bytes);
@@ -80,7 +80,10 @@ const text = (page, selector) => page.$eval(selector, (node) => node.textContent
       await page.click("[data-copy]");
       await page.waitForFunction(() => document.querySelector("[data-share-status]").textContent.length > 0);
       assert.equal((await text(page, "[data-share-status]")).length > 0, true);
-      await page.click('a[lang="en"][href="/en/articles/first/"]');
+      await Promise.all([
+        page.waitForNavigation({ waitUntil: "domcontentloaded" }),
+        page.click('a[lang="en"][href="/en/articles/first/"]')
+      ]);
       assert.equal(await text(page, ".authorial-body h2"), "Reading");
       await page.goto(origin + "/es/articulos/primero/", { waitUntil: "domcontentloaded" });
       assert.equal(await text(page, ".authorial-body h2"), "Lectura");

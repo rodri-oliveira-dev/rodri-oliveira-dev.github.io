@@ -34,13 +34,13 @@ git diff --check
 
 O build de conteúdo é o único comando necessário para atualizar os artefatos derivados de um artigo aprovado. A [operação passo a passo](../authorial-publishing.md) registra criação, revisão, PR e reversão.
 
-## Resultados locais observados em 13/12/2026
+## Resultados locais observados em 13 e 14/12/2026
 
 | Gate | Resultado |
 | --- | --- |
-| Contrato, gerador e SEO autoral | 4, 10 e 8 testes aprovados; build `--check`, RSS e validação cruzada de HTML/sitemap/`llms.txt` aprovados. |
+| Contrato, gerador e SEO autoral | 4, 13 e 9 testes aprovados; build `--check`, RSS e validação cruzada de HTML/sitemap/`llms.txt` aprovados. |
 | Sitemap e domínio | 29 testes de sincronização SEO e 9 de domínio aprovados; `sync-seo.py` não alterou o sitemap nesta etapa, restrita a testes e documentação. |
-| Produto, PWA e WebMCP | 152 testes de produto, incluindo 4 do cliente autoral, e 26 do Worker aprovados com LCOV; 46 testes PWA e 14 WebMCP aprovados; bundle do Worker em dry-run, sem deploy. |
+| Produto, PWA e WebMCP | 155 testes de produto, incluindo 4 do cliente autoral, e 26 do Worker aprovados com LCOV; 49 testes PWA e 14 WebMCP aprovados; bundle do Worker em dry-run, sem deploy. |
 | Navegador e acessibilidade | Fixture autoral aprovada em seis larguras, com três traduções, fallback, compartilhamento e leitura sem JavaScript; navegação instalada simulada aprovada em Chromium, Firefox e WebKit; 296 verificações responsivas em 34 páginas; Pa11y 44/44 URLs sem erros; contraste e `html-validate` aprovados. |
 | Preservação e segurança | 25 testes de sincronização de publicações externas, 7 de política edge e 40 testes locais de guardrails DAST aprovados. |
 | Release e Pages | 30 testes Site Only, 15 de reconstrução editorial, 9 de revisão PWA e 6 da montagem Pages aprovados (2 skips já previstos); montagem real confirmou ausência de fonte e modelos privados. |
@@ -48,6 +48,8 @@ O build de conteúdo é o único comando necessário para atualizar os artefatos
 As fixtures de reconstrução Git dos testes de release exigiram, no host Windows, `python3` temporário no `PATH`, Git Bash, `commit.gpgsign=false` e `core.autocrlf=false` **somente nos subprocessos de teste**. A execução inicial sem esses ajustes falhou por alias da Microsoft Store, assinatura GPG e conversão de linhas; a reexecução com os ajustes passou. A CI Linux continua sendo a evidência decisiva para os gates de PR. `editorial-validation.py accessibility` e `seo` são planejadores de workflow que exigem variáveis de execução do GitHub Actions; `validate` foi executado localmente. O validador externo de links, Lighthouse CI e os cabeçalhos reais da borda serão verificados pelos gates e pelo procedimento pós-release, sem alegação de aprovação local.
 
 A descoberta agregada `python -m unittest discover -s .github/scripts -p 'test_*.py'` executou **591 testes**, com **2 erros e 2 skips** no Windows. Os erros ocorreram apenas nas fixtures que chamam `os.symlink` em `test_resume_pdf_cache.py` e `test_web_push_build.py`: o host não concede o privilégio de criar links simbólicos (`WinError 1314`). Os testes pertinentes ao editorial, SEO, release, PWA e segurança listados acima passaram em execuções próprias. Não foi alterado código, threshold ou gate para ocultar a limitação; o `Site validation` no runner Linux precisa confirmar a suíte integral.
+
+O primeiro ciclo de CI do [PR 416](https://github.com/rodri-oliveira-dev/rodri-oliveira-dev.github.io/pull/416) confirmou Site validation, SEO, ADR Guard, segurança de Actions, acessibilidade, PWA em Chromium/Firefox/WebKit e Sonar Quality Gate. A revisão do CodeRabbit apontou casos de borda válidos de Markdown e cache offline; as correções foram incorporadas à branch e precisam de nova confirmação dos checks no head final. Lighthouse ainda estava em andamento no momento deste registro. Nenhum deploy foi executado.
 
 ## Pendências antes da publicação produtiva
 

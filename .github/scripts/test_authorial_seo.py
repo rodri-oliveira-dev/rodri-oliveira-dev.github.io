@@ -161,6 +161,17 @@ class AuthorialSeoTests(unittest.TestCase):
         self.assertIn('<meta name="robots" content="noindex,follow">', portuguese)
         self.assertEqual(len(ET.parse(self.root / "sitemap.xml").getroot().findall(f"{{{seo.SM}}}url")), 2)
 
+    def test_generated_resume_pdfs_are_explicitly_allowed_but_other_missing_files_fail(self):
+        for href in ("/curriculo/rodrigo-de-oliveira.pdf",
+                     "/en/resume/rodrigo-de-oliveira.pdf",
+                     "/es/curriculo/rodrigo-de-oliveira.pdf"):
+            with self.subTest(href=href):
+                seo.validate_links(self.root, seo.ORIGIN + "/artigos/exemplo/",
+                                   seo.Page(f'<a href="{href}">Currículo</a>'))
+        with self.assertRaisesRegex(ValueError, "Broken internal link"):
+            seo.validate_links(self.root, seo.ORIGIN + "/artigos/exemplo/",
+                               seo.Page('<a href="/curriculo/outro.pdf">Outro</a>'))
+
     def test_drift_and_broken_links_fail_the_quality_gate(self):
         self.write_article("first-pt", "pt-BR", "primeiro", "first",
                            body="## Seção\n\n[Inexistente](/artigos/ausente/)")

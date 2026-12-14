@@ -12,6 +12,6 @@ published_at: YYYY-MM-DD
 status: draft
 ---
 
-# Reemplaza por el artículo en español
+## Reemplaza por el artículo en español
 
 Escribe o adapta el artículo aquí. Elimina todos los marcadores antes de publicar.

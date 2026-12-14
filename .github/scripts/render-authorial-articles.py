@@ -115,21 +115,36 @@ class ImageSources(HTMLParser):
                 self.sources.add(source)
 
 
+class HeadingInspector(HTMLParser):
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if tag in {"h1", "h5", "h6"}:
+            raise ContentError("Article body headings must use levels 2 through 4")
+
+
 def validate_draft_assets(root: Path) -> None:
-    for article in load_articles(root, published_only=False):
+    articles = load_articles(root, published_only=False)
+    published_images = set()
+    for article in articles:
+        if article["status"] != "published":
+            continue
+        images = ImageSources()
+        images.feed(markdown.markdown(article["body"], extensions=["fenced_code", "tables", "sane_lists"]))
+        published_images.update(images.sources)
+        if article.get("cover_image"):
+            published_images.add(article["cover_image"])
+    for article in articles:
         if article["status"] != "draft":
             continue
         images = ImageSources()
         images.feed(markdown.markdown(article["body"], extensions=["fenced_code", "tables", "sane_lists"]))
         for source in images.sources | {article.get("cover_image") or ""}:
-            if source.startswith("/assets/") and (root / source.lstrip("/")).exists():
+            if source.startswith("/assets/") and source not in published_images and (root / source.lstrip("/")).exists():
                 raise ContentError(f"Draft asset must remain outside public /assets/: {article['id']}: {source}")
 
 
 def render_markdown(body: str, root: Path) -> str:
-    if re.search(r"^#{1}(?:\s|$)|^#{5,6}(?:\s|$)", body, re.MULTILINE):
-        raise ContentError("Article body headings must use levels 2 through 4")
     raw = markdown.markdown(body, extensions=["fenced_code", "tables", "sane_lists"], output_format="html")
+    HeadingInspector().feed(raw)
     clean = nh3.clean(raw, tags=TAGS, clean_content_tags={"script", "style", "iframe", "svg", "math", "object", "form", "template"},
                      attributes={"a": {"href", "title"}, "img": {"src", "alt", "title"}, "code": {"class"}, "th": {"align"}, "td": {"align"}},
                      attribute_filter=filter_attribute, url_schemes={"https"}, link_rel="noopener noreferrer")
@@ -354,10 +369,12 @@ def render(root: Path, check: bool = False) -> None:
         base = output_path(root, ROUTES[language]).parent
         if base.exists():
             for existing in base.rglob("*"):
-                if not existing.is_file() or existing in expected or existing == base / "feed.xml":
+                if not existing.is_file() or existing == base / "feed.xml":
                     continue
                 if existing.name != "index.html" or "<!-- AUTHORIAL_GENERATED -->" not in existing.read_text(encoding="utf-8"):
                     raise ContentError(f"Unmanaged public article file: {existing.relative_to(root)}")
+                if existing in expected:
+                    continue
                 if check:
                     raise ContentError(f"Stale authorial page: {existing.relative_to(root)}")
                 existing.unlink()

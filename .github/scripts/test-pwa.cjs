@@ -168,6 +168,8 @@ function createWorker(origin = ORIGIN) {
   let serverStatus = 200;
   let cacheDirective = null;
   let stallResponseBody = false;
+  let stallCatalogBody = false;
+  let savedPagePutFailure = false;
   let responseWasAborted = false;
   let claimed = false;
   let showNotificationFails = false;
@@ -202,6 +204,11 @@ function createWorker(origin = ORIGIN) {
       },
       async put(request, response) {
         if (quotaFailure && name === RUNTIME_CACHE) throw new Error("QuotaExceededError");
+        if (savedPagePutFailure && name === "rodrigo-portfolio-pwa-saved-v1" &&
+            /\/(?:artigos|en\/articles|es\/articulos)\//.test(keyOf(request))) {
+          savedPagePutFailure = false;
+          throw new Error("Synthetic saved page write failure");
+        }
         if (name === RUNTIME_CACHE && runtimePutGate) await runtimePutGate;
         store.set(keyOf(request), response.clone());
       },
@@ -262,10 +269,15 @@ function createWorker(origin = ORIGIN) {
     } } },
     setTimeout(callback, timeout, ...args) {
       // Shorten the deadline only for the intentionally stalled-body fixture.
-      return setTimeout(callback, stallResponseBody ? Math.min(timeout, 50) : timeout, ...args);
+      return setTimeout(callback, stallResponseBody || stallCatalogBody ? Math.min(timeout, 50) : timeout, ...args);
     },
     async fetch(request, { signal } = {}) {
       if (typeof request === "string") {
+        if (stallCatalogBody && request === "/assets/data/authorial-articles.json") {
+          return new Response(new ReadableStream({ start() {} }), {
+            status: 200, headers: { "content-type": "application/json" }
+          });
+        }
         const saved = savedResponses.get(request)?.clone();
         if (saved) {
           Object.defineProperty(saved, "url", { value: new URL(request, origin).href });
@@ -362,6 +374,8 @@ function createWorker(origin = ORIGIN) {
     setServerStatus(value) { serverStatus = value; },
     setCacheControl(value) { cacheDirective = value; },
     setStalledBody(value) { stallResponseBody = value; },
+    setStalledCatalog(value) { stallCatalogBody = value; },
+    failNextSavedPagePut() { savedPagePutFailure = true; },
     setShowNotificationFails(value) { showNotificationFails = value; },
     setMatchAllFails(value) { matchAllFails = value; },
     setOpenWindowFails(value) { openWindowFails = value; },
@@ -793,6 +807,73 @@ test("an online article revision invalidates an older explicit offline copy", as
   assert.equal(await saved.match(route), undefined);
   const runtime = await worker.caches.open(RUNTIME_CACHE);
   assert.equal(await runtime.match(route), undefined);
+});
+
+test("stalled article body falls back to its explicit saved copy before the deadline", async () => {
+  const worker = createWorker();
+  await worker.dispatch("install");
+  const route = "/en/articles/offline/";
+  const body = "<h1>Saved article</h1>";
+  const saved = await worker.caches.open("rodrigo-portfolio-pwa-saved-v1");
+  await saved.put(route, new Response(body, { headers: {
+    "content-type": "text/html",
+    "x-pwa-saved-digest": createHash("sha256").update(body).digest("hex")
+  } }));
+  worker.setStalledBody(true);
+  assert.equal(await (await worker.dispatch("fetch", worker.request(route))).text(), body);
+  assert.ok(await saved.match(route), "a timeout must not delete the saved copy");
+  assert.equal(worker.responseWasAborted, true);
+});
+
+test("stalled catalog read does not block activation or an offline save", async () => {
+  const worker = createWorker();
+  await worker.dispatch("install");
+  worker.setStalledCatalog(true);
+  await worker.dispatch("activate");
+  const route = "/artigos/offline/";
+  const client = worker.addWindow(ORIGIN + route);
+  const replies = [];
+  await worker.dispatch("message", undefined, {
+    source: client, data: { type: "PWA_SAVE", path: route, assets: [], deadline: Date.now() + 32000 },
+    ports: [{ postMessage(value) { replies.push(value); } }]
+  });
+  assert.equal(replies.at(-1).ok, false);
+});
+
+test("failed article replacement restores its earlier page and shared image", async () => {
+  const worker = createWorker();
+  await worker.dispatch("install");
+  const route = "/artigos/revisado/";
+  const asset = "/assets/images/shared.webp";
+  const oldPage = "<h1>Earlier edition</h1>";
+  const oldImage = "old-image";
+  const newPage = "<h1>New edition</h1>";
+  const newImage = "new-image";
+  const sha256 = createHash("sha256").update(newPage).digest("hex");
+  const revision = createHash("sha256").update(newImage).digest("hex");
+  worker.setSavedResponse("/assets/data/authorial-articles.json", new Response(JSON.stringify([{
+    url: route, sha256, revision, assets: { [asset]: revision }, status: "published"
+  }]), { headers: { "content-type": "application/json" } }));
+  worker.setSavedResponse(route, new Response(newPage, { headers: { "content-type": "text/html" } }));
+  worker.setSavedResponse(asset, new Response(newImage, { headers: { "content-type": "image/webp" } }));
+  const saved = await worker.caches.open("rodrigo-portfolio-pwa-saved-v1");
+  await saved.put(route, new Response(oldPage, { headers: {
+    "content-type": "text/html", "x-pwa-saved-revision": "0".repeat(64),
+    "x-pwa-saved-size": String(oldPage.length)
+  } }));
+  await saved.put(asset, new Response(oldImage, { headers: {
+    "content-type": "image/webp", "x-pwa-saved-size": String(oldImage.length)
+  } }));
+  const client = worker.addWindow(ORIGIN + route);
+  const replies = [];
+  worker.failNextSavedPagePut();
+  await worker.dispatch("message", undefined, {
+    source: client, data: { type: "PWA_SAVE", path: route, assets: [asset], deadline: Date.now() + 32000 },
+    ports: [{ postMessage(value) { replies.push(value); } }]
+  });
+  assert.equal(replies.at(-1).ok, false);
+  assert.equal(await (await saved.match(route)).text(), oldPage);
+  assert.equal(await (await saved.match(asset)).text(), oldImage);
 });
 
 test("runtime entries are bounded and URLs with query strings are never cached", async () => {

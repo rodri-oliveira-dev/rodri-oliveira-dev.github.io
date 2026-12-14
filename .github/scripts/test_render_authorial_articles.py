@@ -164,6 +164,18 @@ print("ok")
             self.assertNotIn(unsafe, page)
         self.assertIn('rel="noopener noreferrer"', page)
 
+    def test_heading_levels_check_rendered_markdown_without_rejecting_code(self):
+        self.write("article-pt", "pt-BR", "artigo", "article",
+                   body="## Seção\n\n```markdown\n# Heading in code\n```\n\nTexto.")
+        renderer.render(self.root)
+        page = renderer.output_path(self.root, "/artigos/artigo/").read_text(encoding="utf-8")
+        self.assertIn("# Heading in code", page)
+        for body in ("# Primeiro nível", "Primeiro nível\n==============", "##### Quinto nível"):
+            with self.subTest(body=body):
+                self.write("article-pt", "pt-BR", "artigo", "article", body=body)
+                with self.assertRaisesRegex(ContentError, "headings must use levels 2 through 4"):
+                    renderer.render(self.root)
+
     def test_missing_or_unsafe_images_fail(self):
         for body in ('![Alt](/assets/images/missing.webp)', '![](/assets/images/missing.webp)',
                      '![Alt](https://example.org/image.png)', '<img src="x" onerror="alert(2)">'):
@@ -194,12 +206,42 @@ print("ok")
                 with self.assertRaisesRegex(ContentError, "Draft asset must remain outside public"):
                     renderer.render(self.root)
 
+    def test_withdrawal_keeps_shared_media_and_requires_exclusive_media_to_leave_assets(self):
+        shared = self.root / "assets/images/shared.webp"
+        exclusive = self.root / "assets/images/exclusive.webp"
+        shared.parent.mkdir(parents=True)
+        shared.write_bytes(b"shared")
+        exclusive.write_bytes(b"exclusive")
+        original = self.write("original-pt", "pt-BR", "original", "original",
+                              body="![Shared](/assets/images/shared.webp)\n\n![Exclusive](/assets/images/exclusive.webp)")
+        self.write("other-pt", "pt-BR", "other", "other",
+                   body="![Shared](/assets/images/shared.webp)")
+        renderer.render(self.root)
+        original.write_text(source("original-pt", "pt-BR", "original", "original", status="draft",
+                                   body="![Shared](/assets/images/shared.webp)\n\n![Exclusive](/assets/images/exclusive.webp)"), encoding="utf-8")
+        with self.assertRaisesRegex(ContentError, "Draft asset must remain outside public"):
+            renderer.render(self.root)
+        exclusive.unlink()
+        renderer.render(self.root)
+        self.assertFalse(renderer.output_path(self.root, "/artigos/original/").exists())
+        self.assertTrue(shared.exists())
+        self.assertIn("/artigos/other/", renderer.output_path(self.root, "/artigos/").read_text(encoding="utf-8"))
+
     def test_unmanaged_public_file_is_rejected(self):
         renderer.render(self.root)
         file = self.root / "artigos/private.md"
         file.write_text("not generated", encoding="utf-8")
         with self.assertRaisesRegex(ContentError, "Unmanaged public article file"):
             renderer.render(self.root, check=True)
+
+    def test_unmanaged_file_at_expected_article_path_is_not_overwritten(self):
+        self.write("article-pt", "pt-BR", "artigo", "article")
+        renderer.render(self.root)
+        page = renderer.output_path(self.root, "/artigos/artigo/")
+        page.write_text("Unmanaged article", encoding="utf-8")
+        with self.assertRaisesRegex(ContentError, "Unmanaged public article file"):
+            renderer.render(self.root)
+        self.assertEqual(page.read_text(encoding="utf-8"), "Unmanaged article")
 
 
 if __name__ == "__main__":

@@ -12,6 +12,6 @@ published_at: YYYY-MM-DD
 status: draft
 ---
 
-# Replace with the English article
+## Replace with the English article
 
 Write or adapt the article here. Remove every placeholder before publication.
