@@ -86,31 +86,6 @@ export function createPortfolioTools(pageLocale = "pt-BR", articles = ARTICLES) 
 
   return [
     definition(
-      "searchArticles",
-      text.tools.searchArticles,
-      schema(text, {
-        query: { type: "string", maxLength: 120, description: text.parameters.articleQuery },
-        tag: { type: "string", maxLength: 80, description: text.parameters.articleTag },
-        limit: { type: "integer", minimum: 1, maximum: 20, description: text.parameters.articleLimit },
-      }),
-      common("searchArticles", ["query", "tag", "limit"], (input, language) => {
-        if ((input.query !== undefined && (typeof input.query !== "string" || input.query.length > 120)) ||
-            (input.tag !== undefined && (typeof input.tag !== "string" || input.tag.length > 80)) ||
-            (input.limit !== undefined && (!Number.isInteger(input.limit) || input.limit < 1 || input.limit > 20))) {
-          return inputError(language, "searchArticles");
-        }
-        const query = normalized(input.query);
-        const tag = normalized(input.tag);
-        const matches = articles.filter((article) => article.status === "published" && article.language === language &&
-          (!query || normalized([article.title, article.description, ...article.tags].join(" ")).includes(query)) &&
-          (!tag || article.tags.some((value) => normalized(value) === tag)));
-        return { language, total: matches.length, articles: matches.slice(0, input.limit ?? 20).map((article) => ({
-          id: article.id, title: article.title, description: article.description,
-          tags: [...article.tags], url: SITE_URL + article.url,
-        })) };
-      })
-    ),
-    definition(
       "getProfile",
       text.tools.getProfile,
       schema(text),
@@ -227,6 +202,31 @@ export function createPortfolioTools(pageLocale = "pt-BR", articles = ARTICLES) 
         githubUrl: "https://github.com/rodri-oliveira-dev",
         websiteUrl: urlFor(language),
       }))
+    ),
+    definition(
+      "searchArticles",
+      text.tools.searchArticles,
+      schema(text, {
+        query: { type: "string", maxLength: 120, description: text.parameters.articleQuery },
+        tag: { type: "string", maxLength: 80, description: text.parameters.articleTag },
+        limit: { type: "integer", minimum: 1, maximum: 20, description: text.parameters.articleLimit },
+      }),
+      common("searchArticles", ["query", "tag", "limit"], (input, language) => {
+        if ((input.query !== undefined && (typeof input.query !== "string" || input.query.length > 120)) ||
+            (input.tag !== undefined && (typeof input.tag !== "string" || input.tag.length > 80)) ||
+            (input.limit !== undefined && (!Number.isInteger(input.limit) || input.limit < 1 || input.limit > 20))) {
+          return inputError(language, "searchArticles");
+        }
+        const query = normalized(input.query);
+        const tag = normalized(input.tag);
+        const matches = articles.filter((article) => article.status === "published" && article.language === language &&
+          (!query || normalized([article.title, article.description, ...article.tags].join(" ")).includes(query)) &&
+          (!tag || article.tags.some((value) => normalized(value) === tag)));
+        return { language, total: matches.length, articles: matches.slice(0, input.limit ?? 20).map((article) => ({
+          id: article.id, title: article.title, description: article.description,
+          tags: [...article.tags], url: SITE_URL + article.url,
+        })) };
+      })
     ),
   ];
 }

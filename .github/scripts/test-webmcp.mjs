@@ -11,7 +11,7 @@ import { createWebMCPRegistry } from "../../assets/js/webmcp.js";
 
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 const read = (relative) => readFileSync(path.join(ROOT, relative), "utf8");
-const NAMES = ["searchArticles", "getProfile", "getSkills", "searchProjects", "getProjectDetails", "getResume", "getContactInfo"];
+const NAMES = ["getProfile", "getSkills", "searchProjects", "getProjectDetails", "getResume", "getContactInfo", "searchArticles"];
 const PAGE = { "pt-BR": "index.html", en: "en/index.html", "es-419": "es/index.html" };
 const tools = (language) => createPortfolioTools(language);
 const call = (language, name, input = {}) => tools(language).find((tool) => tool.name === name).execute(input);

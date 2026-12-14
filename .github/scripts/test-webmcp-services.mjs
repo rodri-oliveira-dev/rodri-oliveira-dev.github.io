@@ -26,7 +26,7 @@ const TOOL_NAMES = [
   "getServices", "getServiceDetails", "getEngagementProcess", "getConsultingContact",
 ];
 const GENERAL_NAMES = [
-  "searchArticles", "getProfile", "getSkills", "searchProjects", "getProjectDetails", "getResume", "getContactInfo",
+  "getProfile", "getSkills", "searchProjects", "getProjectDetails", "getResume", "getContactInfo", "searchArticles",
 ];
 const PAGES = Object.freeze({
   "pt-BR": "servicos/index.html",
