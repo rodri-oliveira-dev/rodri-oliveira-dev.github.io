@@ -40,6 +40,7 @@ const text = (page, selector) => page.$eval(selector, (node) => node.textContent
   try {
     writeArticle("primeiro-pt", "first", "pt-BR", "primeiro", "published", "2026-12-01", "## Leitura\n\nTexto inicial em português.");
     writeArticle("primeiro-en", "first", "en", "first", "published", "2026-12-01", "## Reading\n\nInitial text in English.");
+    writeArticle("primeiro-es", "first", "es-419", "primero", "published", "2026-12-01", "## Lectura\n\nTexto inicial en español.");
     writeArticle("segundo-pt", "second", "pt-BR", "segundo", "published", "2026-12-02", "## Mais\n\nOutro texto.", "sistemas");
     writeArticle("oculto-pt", "hidden", "pt-BR", "oculto", "draft", "2026-12-03", "## Rascunho\n\nNão publicar.");
     execFileSync(python, [...pythonArgs, path.join(root, ".github/scripts/render-authorial-articles.py"), "--root", fixture]);
@@ -74,13 +75,18 @@ const text = (page, selector) => page.$eval(selector, (node) => node.textContent
       await page.goto(origin + "/artigos/primeiro/", { waitUntil: "domcontentloaded" });
       assert.equal(await text(page, ".authorial-body h2"), "Leitura");
       assert.equal(await count(page, 'a[lang="en"][href="/en/articles/first/"]'), 1);
-      assert.equal(await count(page, 'a[lang="es-419"][href="/es/articulos/"]'), 1);
+      assert.equal(await count(page, 'a[lang="es-419"][href="/es/articulos/primero/"]'), 1);
       assert.equal(await count(page, ".authorial-related a"), 0);
       await page.click("[data-copy]");
       await page.waitForFunction(() => document.querySelector("[data-share-status]").textContent.length > 0);
       assert.equal((await text(page, "[data-share-status]")).length > 0, true);
       await page.click('a[lang="en"][href="/en/articles/first/"]');
       assert.equal(await text(page, ".authorial-body h2"), "Reading");
+      await page.goto(origin + "/es/articulos/primero/", { waitUntil: "domcontentloaded" });
+      assert.equal(await text(page, ".authorial-body h2"), "Lectura");
+      assert.equal(await count(page, 'a[lang="pt-BR"][href="/artigos/primeiro/"]'), 1);
+      await page.goto(origin + "/artigos/segundo/", { waitUntil: "domcontentloaded" });
+      assert.equal(await count(page, 'a[lang="es-419"][href="/es/articulos/"]'), 1);
       await page.goto(origin + "/artigos/primeiro/", { waitUntil: "domcontentloaded" });
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, "overflow at " + width);
       if (width <= 768) {
@@ -101,12 +107,25 @@ const text = (page, selector) => page.$eval(selector, (node) => node.textContent
       }
       await page.close();
     }
+    const nativeShare = await browser.newPage();
+    await nativeShare.evaluateOnNewDocument(() => {
+      window.__sharedArticle = null;
+      Object.defineProperty(navigator, "share", {
+        value: async (payload) => { window.__sharedArticle = payload; }, configurable: true,
+      });
+    });
+    await nativeShare.goto(origin + "/artigos/primeiro/", { waitUntil: "domcontentloaded" });
+    await nativeShare.click("[data-share]");
+    await nativeShare.waitForFunction(() => window.__sharedArticle !== null);
+    assert.equal(await nativeShare.evaluate(() => window.__sharedArticle.url),
+      "https://rodrioliveira.com/artigos/primeiro/");
+    await nativeShare.close();
     const withoutJs = await browser.newPage();
     await withoutJs.setJavaScriptEnabled(false);
     await withoutJs.goto(origin + "/artigos/primeiro/");
     assert.equal((await text(withoutJs, ".authorial-body")).includes("Texto inicial em português."), true);
-    await withoutJs.goto(origin + "/es/articulos/");
-    assert.equal((await text(withoutJs, ".authorial-empty")).includes("Todavía no hay artículos"), true);
+    await withoutJs.goto(origin + "/es/articulos/primero/");
+    assert.equal((await text(withoutJs, ".authorial-body")).includes("Texto inicial en español."), true);
     await withoutJs.close();
     console.log("Authorial browser checks passed at six widths, including no-JavaScript reading.");
   } finally {

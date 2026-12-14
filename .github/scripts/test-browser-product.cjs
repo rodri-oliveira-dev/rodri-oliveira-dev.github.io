@@ -130,7 +130,7 @@ test("mobile navigation initializes with and without a language switcher", () =>
     const panel = app.created.find((node) => node.className === "mobile-nav-panel");
     assert.ok(toggle);
     assert.ok(panel);
-    assert.equal(panel.children.length, 4);
+    assert.equal(panel.children.length, 5);
     assert.equal(panel.children.at(-1).className, "installed-more-offline");
     assert.equal(app.footer.children.length, 2);
     assert.equal(app.footer.children[0].href, "/notificacoes/");
@@ -601,7 +601,7 @@ test("offline reading saves, lists and removes only a local case study", async (
   const save = hero.children[0];
   const list = details.children[2];
   const status = hero.children[1];
-  assert.equal(details.children[0].textContent, "Estudos de caso salvos para leitura offline");
+  assert.equal(details.children[0].textContent, "Salvos para leitura offline");
   assert.equal(save.hidden, false);
   await save.events.click();
   assert.equal(save.hidden, true);

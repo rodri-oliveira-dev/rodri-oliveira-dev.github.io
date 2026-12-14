@@ -114,6 +114,19 @@ class AuthorialRendererTests(unittest.TestCase):
         self.assertIn('href="/publicacoes/"', index)
         self.assertIn('href="/artigos/antigo/"', article)
 
+    def test_related_articles_and_reading_metadata_stay_in_the_current_language(self):
+        self.write("first-pt", "pt-BR", "primeiro", "first", body="## Primeiro\n\nTexto.")
+        self.write("second-pt", "pt-BR", "segundo", "second", body="## Segundo\n\nTexto.")
+        self.write("first-en", "en", "first", "first", body="## First\n\nText.")
+        renderer.render(self.root)
+        page = renderer.output_path(self.root, "/artigos/primeiro/").read_text(encoding="utf-8")
+        self.assertIn('class="authorial-related"', page)
+        self.assertIn('href="/artigos/segundo/"', page)
+        self.assertNotIn('href="/en/articles/first/"', page.split('class="authorial-related"', 1)[1])
+        self.assertIn("min de leitura", page)
+        self.assertIn("Rodrigo de Oliveira", page)
+        self.assertIn('aria-label="Caminho de navegação"', page)
+
     def test_markdown_features_are_in_initial_html_and_sanitized(self):
         image = self.root / "assets/images/diagram.webp"
         image.parent.mkdir(parents=True)

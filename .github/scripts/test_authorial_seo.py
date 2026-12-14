@@ -97,6 +97,59 @@ class AuthorialSeoTests(unittest.TestCase):
             '<loc>https://rodrioliveira.com/artigos/primeiro/</loc>')[1].split("</url>")[0]
         self.assertIn("<lastmod>2026-12-02</lastmod>", article_block)
 
+    def test_complete_translation_lifecycle_stays_consistent_across_public_artifacts(self):
+        cover = self.root / "assets/images/editorial-cover.webp"
+        cover.parent.mkdir(parents=True)
+        cover.write_bytes(b"isolated cover fixture")
+        body = ('## Section\n\n![Diagram](/assets/images/editorial-cover.webp)\n\n'
+                '```python\nprint("safe")\n```\n\n<script>alert(1)</script>')
+        variants = (
+            ("pt-BR", "primeiro-artigo", "first-pt"),
+            ("en", "first-article", "first-en"),
+            ("es-419", "primer-articulo", "first-es"),
+        )
+        for language, slug, identity in variants:
+            self.write_article(identity, language, slug, "first", body=body,
+                               extra='cover_image: "/assets/images/editorial-cover.webp"\n'
+                                     'cover_alt: "Diagram"\n')
+        self.write_article("private-pt", "pt-BR", "private", "private", status="draft")
+        self.generate()
+        seo.validate(self.root)
+        renderer.render(self.root, check=True)
+        feeds.generate(self.root, check=True)
+
+        sitemap_xml = (self.root / "sitemap.xml").read_text(encoding="utf-8")
+        llms = (self.root / "llms.txt").read_text(encoding="utf-8")
+        webmcp = (self.root / "assets/js/webmcp-articles-data.mjs").read_text(encoding="utf-8")
+        for language, slug, identity in variants:
+            route = renderer.ROUTES[language] + slug + "/"
+            page = (self.root / route.lstrip("/") / "index.html").read_text(encoding="utf-8")
+            self.assertIn(f'<html lang="{language}">', page)
+            self.assertIn(f'<link rel="canonical" href="{seo.ORIGIN}{route}">', page)
+            self.assertIn("<code", page)
+            self.assertIn('src="/assets/images/editorial-cover.webp"', page)
+            self.assertNotIn("<script>alert(1)</script>", page)
+            self.assertIn(seo.ORIGIN + route, sitemap_xml)
+            self.assertIn(seo.ORIGIN + route, llms)
+            self.assertIn(f'"url":"{route}"', webmcp)
+            feed = ET.parse(feeds.feed_path(self.root, language))
+            self.assertEqual(feed.findtext("./channel/item/guid"), f"urn:rodrioliveira:article:{identity}")
+            self.assertEqual(len(feed.findall("./channel/item")), 1)
+        self.assertNotIn("/private/", sitemap_xml + llms + webmcp)
+        self.assertFalse((self.root / "artigos/private/index.html").exists())
+
+        self.write_article("first-pt", "pt-BR", "primeiro-artigo", "first", body=body + "\n\nUpdated.",
+                           extra='modified_at: 2026-12-03\n'
+                                 'cover_image: "/assets/images/editorial-cover.webp"\n'
+                                 'cover_alt: "Diagram"\n')
+        self.generate()
+        seo.validate(self.root)
+        updated = (self.root / "artigos/primeiro-artigo/index.html").read_text(encoding="utf-8")
+        self.assertIn('article:modified_time" content="2026-12-03"', updated)
+        article_block = (self.root / "sitemap.xml").read_text(encoding="utf-8").split(
+            '<loc>https://rodrioliveira.com/artigos/primeiro-artigo/</loc>')[1].split("</url>")[0]
+        self.assertIn("<lastmod>2026-12-03</lastmod>", article_block)
+
     def test_index_with_only_english_content_omits_portuguese_x_default(self):
         self.write_article("first-en", "en", "first", "first")
         self.generate()
