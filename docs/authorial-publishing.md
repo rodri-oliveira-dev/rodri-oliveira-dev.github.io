@@ -12,6 +12,8 @@ Este guia descreve a publicação de artigos escritos para o site. As publicaç�
 
 Os arquivos finais geram `/artigos/<slug>/`, `/en/articles/<slug>/` e `/es/articulos/<slug>/`. Cada versão publicada recebe sua própria canonical. Não use datas ou categorias no caminho.
 
+Na variante PT-BR de um artigo publicado também no LinkedIn, declare o permalink em `original_url` no Markdown. Preserve essa referência e o `translation_id` em futuras edições. O [fluxo Web Push autoral](specs/authorial-web-push.md) usa essa equivalência para evitar campanhas duplicadas e requer publicação, compatibilidade e autorização operacionais.
+
 O build também atualiza os destaques de `/en/` e `/es/`. Cada homepage usa os quatro artigos autorais publicados mais recentes do próprio idioma, com um aviso quando a seleção está vazia. O HTML, o JSON-LD, o sitemap e a revisão PWA acompanham o build. A descoberta de RSS aponta para `/en/articles/feed.xml` e `/es/articulos/feed.xml`. A homepage em português continua sendo alimentada pela newsletter Café com código.
 
 ## Validar e abrir o PR editorial
