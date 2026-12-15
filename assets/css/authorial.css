@@ -124,6 +124,11 @@
 .authorial-share p { flex-basis: 100%; margin: 0; }
 .authorial-related { margin-block: 2rem; padding-top: 1rem; border-top: 1px solid var(--line-strong); }
 
+@media screen and (min-width: 901px) and (pointer: fine) and (display-mode: browser) {
+  :root:not(.pwa-standalone) .authorial-reading { --article-measure: 100%; }
+  :root:not(.pwa-standalone) .authorial-reading .authorial-lead { max-width: 100%; }
+}
+
 html:where(.authorial-article) { color-scheme: dark; }
 
 @media (prefers-color-scheme: light) {
