@@ -59,6 +59,7 @@ SITE_FILES = {
     ".github/scripts/test-select-accessibility-impact.cjs",
     ".github/scripts/test-select-lighthouse-pages.mjs", ".github/scripts/test-services.cjs",
     ".github/scripts/test-webmcp.mjs", ".github/scripts/test-webmcp-services.mjs",
+    ".github/scripts/webmcp_origin_trial.py",
     ".github/scripts/editorial_content.py", ".github/scripts/test_editorial_content.py",
     ".github/scripts/render-authorial-articles.py", ".github/scripts/test_render_authorial_articles.py",
     ".github/scripts/generate-authorial-feeds.py", ".github/scripts/test_authorial_seo.py",
@@ -106,9 +107,11 @@ PROTECTED_FILES = {
     ".github/scripts/editorial-deploy.py", ".github/scripts/editorial-smoke.py",
     ".github/scripts/editorial-routing.py",
     ".github/scripts/editorial-validation.py", ".github/scripts/resume-pdf-cache.py",
+    ".github/scripts/test_resume_pdf_cache.py",
     ".github/scripts/indexnow-mode.py", ".github/scripts/indexnow-payload.py",
     ".github/scripts/indexnow-recovery.py", ".github/scripts/test_indexnow_recovery.py",
     ".github/scripts/function-release.py", ".github/scripts/backend-rollback.py",
+    ".github/scripts/test_gateway_release_contract.py",
     ".github/scripts/web-push-release.py", ".github/scripts/web-push-authorization.py",
     ".github/scripts/release_http.py", ".github/scripts/verify-web-push-smoke.py",
     ".github/scripts/release-config.py", ".github/scripts/release-authorization.py",
@@ -121,7 +124,9 @@ PROTECTED_FILES = {
     "zizmor.yml", "sonar-project.properties",
 }
 SITE_ROOT_CONFIG = {".cspell.json", "lighthouserc.cjs"}
-SITE_GITHUB_CONFIG = {".github/agent-readiness.json", ".github/site-language-order.json"}
+SITE_GITHUB_CONFIG = {
+    ".github/agent-readiness.json", ".github/site-language-order.json", ".github/webmcp-origin-trial.json",
+}
 DRAFT_SUFFIXES = {".md", ".svg", ".html"}
 PROTECTED_SCRIPT_PREFIXES = (
     ".github/scripts/terraform-", ".github/scripts/test_terraform_",
@@ -167,7 +172,7 @@ def classify_path(path):
     if path == ".github/security-edge-policy.json":
         return "eligible", "edge validation proposal", "declarative frontend proposal; disabled state verified at preflight"
     if path in SITE_GITHUB_CONFIG:
-        return "eligible", "site metadata", "static agent-readiness or language contract"
+        return "eligible", "site metadata", "versioned configuration for static site metadata"
     if path in SITE_ROOT_CONFIG or (path.startswith(".cspell/") and path.endswith(".txt")):
         return "eligible", "frontend quality", "CSpell or Lighthouse site configuration"
     if path.startswith(".github/drafts/"):

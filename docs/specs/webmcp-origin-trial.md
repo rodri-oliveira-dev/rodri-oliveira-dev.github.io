@@ -15,8 +15,10 @@ O formato da meta e a ordem de entrega seguem o [guia de Origin Trials do Chrome
 
 ## Renovação e remoção
 
+A configuração do token e os artefatos estáticos gerados podem integrar uma publicação Site Only quando o diff acumulado for elegível. O PR inicial inclui mudanças em rotinas protegidas de release. Uma Full aprovada deve estabelecer a nova baseline para as manutenções seguintes. [Elegibilidade no runbook de releases](../release-workflows.md#elegibilidade-do-site-only)
+
 1. Antes da data limite, abra **My Registrations** no Chrome Origin Trials e confira a validade da inscrição. Se o trial oferecer renovação, solicite um token de primeira parte para a mesma origem, com escopo exato. Substitua `token` e `expiresAt` em `.github/webmcp-origin-trial.json`. Use a expiração UTC codificada no novo token. A validade efetiva também depende do estado do trial no Chrome. [Renovação e validade](https://developer.chrome.com/docs/web-platform/origin-trial-troubleshooting)
-2. Para retirar o trial, defina `token` e `expiresAt` como `null`. A regeneração remove a meta dos HTMLs. O registro progressivo continua disponível quando o navegador oferece a API.
+2. Para retirar o trial, defina `token` e `expiresAt` como `null`. A regeneração remove a meta dos HTMLs. Atualize no mesmo PR as afirmações de participação no trial nos guias [PT-BR](../webmcp.pt-BR.md), [EN](../webmcp.en.md) e [ES-419](../webmcp.es-419.md) e revise os links de homologação. O registro progressivo continua disponível quando o navegador oferece a API.
 3. Execute a sequência abaixo com as dependências editoriais já versionadas em `.github/requirements-editorial.txt`. Inspecione o diff dos HTMLs, sitemap, digests dos artigos e revisão do worker. Inclua os artefatos no mesmo PR. A validação de SEO pede renovação ou remoção se a expiração codificada for atingida.
 
 ```bash
