@@ -24,43 +24,60 @@ const editions = ["domain-events", "ef-core-11-complex-types"].flatMap((key) => 
 const widths = [320, 360, 390, 768, 900, 901, 1024, 1440, 1920];
 
 async function checkColumn(page, width, context, standalone = false) {
-  const trace = await page.evaluate((installed) => {
+  const trace = await page.evaluate(() => {
     const root = document.documentElement;
     const reading = document.querySelector(".authorial-reading");
     const rect = (element) => element.getBoundingClientRect();
     const blocks = [...reading.querySelectorAll(".authorial-code")];
     const prose = reading.querySelectorAll("article > header > *, .authorial-body > :is(p, ul, ol, blockquote, h2, h3, h4, hr)");
-    // Exercise the installed layout as well as the browser at the same viewport.
-    const wasInstalled = root.classList.contains("pwa-standalone");
-    root.classList.toggle("pwa-standalone", installed);
-    try {
-      const paragraph = rect(reading.querySelector(".authorial-body > p"));
-      const misaligned = [...prose, ...blocks].filter((element) => {
-        const { left, right } = rect(element);
-        return Math.abs(left - paragraph.left) >= 1 || Math.abs(right - paragraph.right) >= 1;
-      });
-      return {
-        rem: parseFloat(getComputedStyle(root).fontSize),
-        available: rect(reading.querySelector("article")).width,
-        column: paragraph.width,
-        scrollWidth: document.scrollingElement.scrollWidth,
-        misaligned: misaligned.map((element) => element.className || element.tagName),
-        contained: blocks.length > 0 && blocks.every((block) => {
-          const pre = block.querySelector("pre");
-          return rect(block).width <= paragraph.width && block.scrollWidth <= block.clientWidth &&
-            getComputedStyle(pre).overflowX === "auto" && getComputedStyle(pre.querySelector("code")).whiteSpace === "pre";
-        }),
-      };
-    } finally {
-      root.classList.toggle("pwa-standalone", wasInstalled);
-    }
-  }, standalone);
+    const paragraph = rect(reading.querySelector(".authorial-body > p"));
+    const misaligned = [...prose, ...blocks].filter((element) => {
+      const { left, right } = rect(element);
+      return Math.abs(left - paragraph.left) >= 1 || Math.abs(right - paragraph.right) >= 1;
+    });
+    return {
+      installed: root.classList.contains("pwa-standalone"),
+      rem: parseFloat(getComputedStyle(root).fontSize),
+      available: rect(reading.querySelector("article")).width,
+      column: paragraph.width,
+      scrollWidth: document.scrollingElement.scrollWidth,
+      misaligned: misaligned.map((element) => element.className || element.tagName),
+      contained: blocks.length > 0 && blocks.every((block) => {
+        const pre = block.querySelector("pre");
+        return rect(block).width <= paragraph.width && block.scrollWidth <= block.clientWidth &&
+          getComputedStyle(pre).overflowX === "auto" && getComputedStyle(pre.querySelector("code")).whiteSpace === "pre";
+      }),
+    };
+  });
+  assert.equal(trace.installed, standalone, `Installed context: ${context}`);
   const limit = !standalone && width >= 901 ? 52 : 42;
   const expected = Math.min(trace.available, limit * trace.rem);
   assert.ok(Math.abs(trace.column - expected) < 1, `Column ${trace.column}px, expected ${expected}px: ${context}`);
   assert.deepEqual(trace.misaligned, [], `Both edges must align with the text: ${context}`);
   assert.ok(trace.contained, `Code must scroll inside the reading column: ${context}`);
   assert.ok(trace.scrollWidth <= width, `Page overflow: ${context}`);
+}
+
+async function checkInstalledColumns(context, errors) {
+  const page = await context.newPage();
+  page.on("pageerror", (error) => errors.push(error.message));
+  // Mirror test-pwa-installed.cjs so site.js selects the installed layout at startup.
+  await page.addInitScript(() => Object.defineProperty(navigator, "standalone", { value: true, configurable: true }));
+  try {
+    for (const edition of editions) {
+      const response = await page.goto(origin + edition.url, { waitUntil: "load" });
+      assert.equal(response.status(), 200);
+      await page.locator("html.pwa-standalone .authorial-reading").waitFor();
+      for (const width of widths) {
+        await page.setViewportSize({ width, height: 900 });
+        await page.waitForFunction((expected) => innerWidth === expected, width);
+        await checkColumn(page, width, `${browserName} ${edition.url} ${width}px standalone`, true);
+      }
+      assert.deepEqual(await page.evaluate(() => window.violations), [], `CSP violations for installed ${edition.url}`);
+    }
+  } finally {
+    await page.close();
+  }
 }
 
 async function checkLayout(page, width, edition, theme) {
@@ -126,7 +143,6 @@ async function checkLayout(page, width, edition, theme) {
   assert.ok(Math.abs(trace.h1.left - trace.paragraph.left) < 2, `Prose alignment: ${context}`);
   assert.ok(Math.abs(trace.h1.left - trace.breadcrumb.left) < 2, `Breadcrumb alignment: ${context}`);
   await checkColumn(page, width, context);
-  if (theme === "dark") await checkColumn(page, width, `${context} standalone`, true);
   if (width === 320) assert.ok(trace.scrollableCode, `Oversized code should scroll inside its frame: ${context}`);
   assert.ok(trace.colors >= minColors && trace.contrast >= 4.5,
     `Syntax color and contrast: ${context}, ${trace.colors} colors at ${trace.contrast.toFixed(2)}:1 minimum`);
@@ -268,6 +284,7 @@ async function verifyOffline(browser) {
     await page.waitForFunction((previous) => document.documentElement.dataset.contrast === "normal" &&
       getComputedStyle(document.querySelector(".syntax-keyword")).color !== previous, highColor);
     await checkLayout(page, widths.at(-1), editions.at(-1), "light");
+    await checkInstalledColumns(context, errors);
     assert.deepEqual(errors, []);
     assert.deepEqual(external, [], "Article UI must use only local resources");
     await context.close();

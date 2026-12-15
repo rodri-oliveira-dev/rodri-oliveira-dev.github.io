@@ -28,8 +28,12 @@
 .authorial-tag { display: inline-block; padding: .15rem .55rem; border: 1px solid var(--line-strong); border-radius: 1rem; color: var(--text); font-size: .85rem; }
 .authorial-card[hidden], .authorial-controls[hidden], .authorial-no-results[hidden], .authorial-share [hidden] { display: none; }
 .authorial-reading {
-  --article-measure: 42rem;
   padding-block: clamp(1.75rem, 5vw, 4rem) clamp(3rem, 7vw, 5rem);
+}
+.authorial-reading,
+.pwa-standalone .authorial-reading { --article-measure: 42rem; }
+@media screen and (min-width: 901px) and (pointer: fine) and (display-mode: browser) {
+  .authorial-reading { --article-measure: 52rem; }
 }
 .authorial-reading > .container { max-inline-size: 64rem; }
 .authorial-reading .authorial-breadcrumbs,
@@ -123,10 +127,6 @@
 .authorial-share textarea { flex: 1 1 15rem; overflow-wrap: anywhere; resize: vertical; }
 .authorial-share p { flex-basis: 100%; margin: 0; }
 .authorial-related { margin-block: 2rem; padding-top: 1rem; border-top: 1px solid var(--line-strong); }
-
-@media screen and (min-width: 901px) and (pointer: fine) and (display-mode: browser) {
-  :root:not(.pwa-standalone) .authorial-reading { --article-measure: 52rem; }
-}
 
 html:where(.authorial-article) { color-scheme: dark; }
 
