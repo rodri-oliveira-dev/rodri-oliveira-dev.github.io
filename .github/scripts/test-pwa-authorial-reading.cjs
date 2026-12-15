@@ -1,0 +1,220 @@
+"use strict";
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const playwright = require("playwright");
+
+const browserName = process.env.PWA_BROWSER || "chromium";
+const origin = process.env.PWA_TEST_ORIGIN || "http://127.0.0.1:8765";
+const evidence = process.env.AUTHORIAL_EVIDENCE_DIR;
+assert.match(origin, /^http:\/\/127\.0\.0\.1:876[56]$/);
+assert.ok(["chromium", "firefox", "webkit"].includes(browserName));
+const editions = [
+  { lang: "pt-BR", folder: "/artigos/", slug: "eventos-de-dominio", source: "domain-events-pt.md", breadcrumb: "Caminho de navegação", back: "Voltar aos artigos", index: "Artigos", copy: "Copiar código", copied: "Código copiado." },
+  { lang: "en", folder: "/en/articles/", slug: "domain-events", source: "domain-events-en.md", breadcrumb: "Breadcrumb", back: "Back to articles", index: "Articles", copy: "Copy code", copied: "Code copied." },
+  { lang: "es-419", folder: "/es/articulos/", slug: "eventos-de-dominio", source: "domain-events-es.md", breadcrumb: "Ruta de navegación", back: "Volver a los artículos", index: "Artículos", copy: "Copiar código", copied: "Código copiado." },
+];
+const widths = [320, 360, 390, 768, 1024, 1440];
+
+async function checkLayout(page, width, edition, theme) {
+  const context = `${browserName} ${edition.lang} ${width}px ${theme}`;
+  const colorScheme = theme === "high" ? "dark" : theme;
+  const compact = width <= 640;
+  // WebKit applies updated viewport and preference media in the next render.
+  await page.waitForFunction(({ compact, colorScheme }) => {
+    const back = document.querySelector(".authorial-crumb-back");
+    return back && (getComputedStyle(back).display !== "none") === compact &&
+      getComputedStyle(document.documentElement).colorScheme === colorScheme;
+  }, { compact, colorScheme }, { timeout: 5000 }).catch(async (error) => {
+    const layout = await page.evaluate(() => ({
+      viewport: innerWidth,
+      scheme: getComputedStyle(document.documentElement).colorScheme,
+      compact: matchMedia("(max-width: 640px)").matches,
+    }));
+    throw new Error(`Article layout did not settle at ${context}: ${JSON.stringify(layout)}`, { cause: error });
+  });
+  const breadcrumb = page.getByRole("navigation", { name: edition.breadcrumb, exact: true });
+  assert.equal(await breadcrumb.getByRole("list").count(), 1);
+  const label = compact ? edition.back : edition.index;
+  const index = breadcrumb.getByRole("link", { name: label, exact: true });
+  assert.equal(await breadcrumb.getByRole("link").count(), compact ? 1 : 2, context);
+  if (await index.count() !== 1) throw new Error(`Breadcrumb label ${label} at ${context}\n${await breadcrumb.ariaSnapshot()}`);
+  assert.equal(await index.getAttribute("href"), edition.folder);
+  assert.equal(await breadcrumb.locator('[aria-current="page"]').isVisible(), !compact);
+  const trace = await page.evaluate(() => {
+    const h1 = document.querySelector(".authorial-reading h1");
+    const code = document.querySelector(".authorial-code pre");
+    const paragraph = document.querySelector(".authorial-body > p");
+    const breadcrumb = document.querySelector(".authorial-reading .authorial-breadcrumbs");
+    const rect = (element) => element.getBoundingClientRect().toJSON();
+    const luminance = (rgb) => rgb.match(/\d+(?:\.\d+)?/g).slice(0, 3)
+      .map(Number).map((value) => value / 255)
+      .map((value) => value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4)
+      .reduce((total, value, channel) => total + value * [0.2126, 0.7152, 0.0722][channel], 0);
+    const background = luminance(getComputedStyle(code).backgroundColor);
+    const colors = new Set([...document.querySelectorAll('.authorial-code code [class^="syntax-"]')]
+      .map((token) => getComputedStyle(token).color));
+    const ratios = [...colors].map((color) => {
+      const foreground = luminance(color);
+      return (Math.max(foreground, background) + 0.05) / (Math.min(foreground, background) + 0.05);
+    });
+    const blocks = [...document.querySelectorAll(".authorial-code pre")];
+    return {
+      font: parseFloat(getComputedStyle(h1).fontSize),
+      scheme: getComputedStyle(document.documentElement).colorScheme,
+      scrollWidth: document.scrollingElement.scrollWidth,
+      h1: rect(h1), code: rect(code), paragraph: rect(paragraph), breadcrumb: rect(breadcrumb),
+      colors: colors.size, contrast: Math.min(...ratios),
+      scrollableCode: blocks.some((block) => block.scrollWidth > block.clientWidth),
+    };
+  });
+  assert.equal(trace.scheme, colorScheme, context);
+  assert.ok(trace.font >= 26 && trace.font <= 48, `${context}: H1 ${trace.font}px`);
+  assert.ok(trace.scrollWidth <= width && trace.code.right <= width && trace.h1.right <= width, `Page overflow: ${context}`);
+  assert.ok(Math.abs(trace.h1.left - trace.paragraph.left) < 2, `Prose alignment: ${context}`);
+  assert.ok(Math.abs(trace.h1.left - trace.breadcrumb.left) < 2, `Breadcrumb alignment: ${context}`);
+  if (width >= 1024) assert.ok(trace.code.width - trace.paragraph.width > 100, `Code should use the wider measure: ${context}`);
+  if (width === 320) assert.ok(trace.scrollableCode, `Oversized code should scroll inside its frame: ${context}`);
+  assert.ok(trace.colors >= (theme === "high" ? 3 : 4) && trace.contrast >= 4.5,
+    `Syntax color and contrast: ${context}, ${trace.colors} colors at ${trace.contrast.toFixed(2)}:1 minimum`);
+}
+
+async function copyFromKeyboard(page, edition) {
+  const original = fs.readFileSync(path.resolve(__dirname, `../../content/articles/${edition.lang}/${edition.source}`), "utf8")
+    .replaceAll("\r\n", "\n").match(/^```csharp\n([\s\S]*?)^```/m)[1];
+  const firstBlock = page.locator(".authorial-code").first();
+  const button = firstBlock.getByRole("button", { name: edition.copy, exact: true });
+  const code = firstBlock.locator("pre > code");
+  assert.equal(await code.textContent(), original);
+  assert.equal(await firstBlock.locator(".authorial-code-header span").textContent(), "C#");
+  await button.press("Enter");
+  await page.waitForFunction((expected) => window.copiedCode === expected, original);
+  await page.waitForFunction((expected) => document.querySelector(".authorial-code-status").textContent === expected, edition.copied);
+  await page.evaluate(() => { window.rejectCopy = true; });
+  await button.press("Space");
+  await page.waitForFunction(() => document.activeElement.matches(".authorial-code pre"));
+  assert.equal(await page.evaluate(() => window.getSelection().getRangeAt(0).cloneContents().textContent), original);
+  assert.equal(await code.locator("..").evaluate((pre) => getComputedStyle(pre).outlineWidth), "3px");
+  const status = firstBlock.getByRole("status");
+  assert.equal(await status.textContent(), await status.getAttribute("data-copy-help"));
+  await page.evaluate(() => { window.rejectCopy = false; });
+}
+
+async function verifyOffline(browser) {
+  const context = await browser.newContext({ serviceWorkers: "allow", permissions: ["clipboard-read", "clipboard-write"] });
+  try {
+    const page = await context.newPage();
+    const url = origin + editions[0].folder + editions[0].slug + "/";
+    // Start the same way as the PWA fixtures. The saved article stays byte-for-byte intact.
+    await page.route(origin + "/", async (route) => {
+      const response = await route.fetch();
+      await route.fulfill({ response, body: (await response.text()).replace("; upgrade-insecure-requests", "") });
+    }, { times: 1 });
+    await page.goto(origin + "/", { waitUntil: "load" });
+    await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller), null, { timeout: 20000 });
+    await page.goto(url, { waitUntil: "load" });
+    await page.locator(".pwa-save-action").click();
+    await page.waitForFunction((route) => JSON.parse(localStorage.getItem("pwa-saved-pages-v1") || "[]")
+      .some((item) => item.path === route), new URL(url).pathname);
+    await context.setOffline(true);
+    const response = await page.reload({ waitUntil: "load" });
+    assert.equal(response.fromServiceWorker(), true, "The saved article should be served by the Service Worker");
+    assert.equal(response.status(), 200);
+    const code = page.locator(".authorial-code pre > code").first();
+    assert.ok((await code.locator("span").count()) > 0);
+    const token = code.locator("span").first();
+    assert.notEqual(await token.evaluate((span) => getComputedStyle(span).color), await code.evaluate((item) => getComputedStyle(item).color));
+    await page.getByRole("button", { name: editions[0].copy, exact: true }).first().click();
+    await page.waitForFunction(() => document.querySelector(".authorial-code-status").textContent === "Código copiado.");
+    const pasted = await page.evaluate(() => navigator.clipboard.readText());
+    assert.equal(pasted.replaceAll("\r\n", "\n"), await code.textContent());
+  } finally {
+    await context.close();
+  }
+}
+
+(async () => {
+  if (evidence) fs.mkdirSync(evidence, { recursive: true });
+  const browser = await playwright[browserName].launch();
+  try {
+    const context = await browser.newContext({ serviceWorkers: "block", reducedMotion: "reduce", contrast: "no-preference" });
+    const external = [];
+    const errors = [];
+    await context.route("**/*", async (route) => {
+      if (new URL(route.request().url()).origin !== origin) {
+        external.push(route.request().url());
+        return route.abort();
+      }
+      if (browserName === "webkit" && route.request().isNavigationRequest()) {
+        // WebKit can upgrade the fixture's loopback subresources to HTTPS.
+        const response = await route.fetch();
+        const body = (await response.text()).replace("; upgrade-insecure-requests", "");
+        return route.fulfill({ response, body });
+      }
+      return route.continue();
+    });
+    await context.addInitScript(() => {
+      window.violations = [];
+      document.addEventListener("securitypolicyviolation", (event) => window.violations.push(event.effectiveDirective));
+      Object.defineProperty(navigator.clipboard, "writeText", { value: async (value) => {
+        if (window.rejectCopy) throw new Error("Clipboard permission denied in fixture");
+        window.copiedCode = value;
+      } });
+    });
+    let page;
+    for (const width of widths) {
+      page = await context.newPage();
+      page.on("pageerror", (error) => errors.push(error.message));
+      await page.setViewportSize({ width, height: 900 });
+      for (const edition of editions) {
+        await page.emulateMedia({ colorScheme: "dark" });
+        const response = await page.goto(origin + edition.folder + edition.slug + "/", { waitUntil: "load" });
+        assert.equal(response.status(), 200);
+        assert.equal(await page.locator("html").getAttribute("lang"), edition.lang);
+        assert.equal(await page.getByRole("heading", { level: 1 }).count(), 1);
+        for (const theme of ["dark", "light"]) {
+          await page.emulateMedia({ colorScheme: theme });
+          await checkLayout(page, width, edition, theme);
+          if (evidence && [390, 768, 1440].includes(width)) {
+            await page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }));
+            await page.screenshot({ path: path.join(evidence, `${edition.lang}-${width}-${theme}.png`) });
+            if (edition.lang === "pt-BR" && width === 1440) {
+              await page.locator(".authorial-code").first().screenshot({ path: path.join(evidence, `codigo-${theme}.png`) });
+            }
+          }
+        }
+        if (width === 390) await copyFromKeyboard(page, edition);
+        if (width === 320 || width === 1440) {
+          await page.evaluate(() => {
+            const longTitle = "Título extenso com palavras e um identificador ".repeat(6) + "Identificador".repeat(12);
+            document.querySelector(".authorial-reading h1").textContent = longTitle;
+            document.querySelector(".authorial-breadcrumbs [aria-current='page']").textContent = longTitle;
+          });
+          await checkLayout(page, width, edition, "light");
+          if (width === 1440) {
+            assert.ok(await page.locator(".authorial-breadcrumbs [aria-current='page']")
+              .evaluate((item) => item.scrollWidth > item.clientWidth));
+          }
+        }
+        assert.deepEqual(await page.evaluate(() => window.violations), [], `CSP violations for ${edition.lang} at ${width}px`);
+      }
+      if (width !== widths.at(-1)) await page.close();
+    }
+    const contrast = page.getByRole("switch", { name: "Alto contraste" });
+    await contrast.click();
+    await checkLayout(page, 1440, editions[2], "high");
+    const highColor = await page.locator(".syntax-keyword").first().evaluate((token) => getComputedStyle(token).color);
+    await contrast.click();
+    await page.waitForFunction((previous) => document.documentElement.dataset.contrast === "normal" &&
+      getComputedStyle(document.querySelector(".syntax-keyword")).color !== previous, highColor);
+    await checkLayout(page, 1440, editions[2], "light");
+    assert.deepEqual(errors, []);
+    assert.deepEqual(external, [], "Article UI must use only local resources");
+    await context.close();
+    if (browserName === "chromium") await verifyOffline(browser);
+    console.log(`${browserName}: three languages, six widths, both themes, syntax colors, keyboard copy, CSP and local resources verified.`);
+    if (browserName === "chromium") console.log("Chromium: saved article, syntax styles and clipboard verified offline.");
+  } finally {
+    await browser.close();
+  }
+})().catch((error) => { console.error(browserName, error); process.exitCode = 1; });

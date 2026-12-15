@@ -30,3 +30,11 @@ Alternativas: CMS ou banco acrescentariam operação e infraestrutura desnecess�
 ## Destaques autorais nas homepages em inglês e espanhol
 
 O build autoral gera os destaques e o JSON-LD de `/en/` e `/es/` a partir da mesma seleção de até quatro artigos publicados no idioma da página, em ordem decrescente de publicação. Essas homepages anunciam os feeds autorais dos seus idiomas. O fluxo externo continua mantendo os catálogos cumulativos e as páginas de publicações. A homepage em português continua com os destaques e a descoberta RSS da newsletter. A seleção vazia produz uma mensagem localizada e mantém o acesso à listagem autoral.
+
+## Apresentação e realce de código
+
+A apresentação usa o template comum aos três idiomas. O título usa uma escala responsiva e o texto corrido ocupa uma coluna de até `42rem`, compartilhada com os títulos e metadados. Capa, código e tabelas podem usar uma área mais larga. O breadcrumb mantém uma única navegação em lista. Em telas estreitas, o mesmo link do índice vira a ação de voltar aos artigos. O esquema de cores segue a preferência claro ou escuro do sistema nas páginas de artigo e respeita a preferência de contraste existente.
+
+O build Python usa Pygments com versão fixa para realce lexical. Os tokens são escapados e recebem classes CSS locais. O sanitizador continua processando o HTML vindo do Markdown antes da inclusão dos controles gerados. A seleção de lexers é explícita, e a renderização preserva tabs, espaços e linhas do trecho. Blocos sem lexer suportado mantêm texto simples. O botão usa a Clipboard API mediante interação do leitor e seleciona o texto para cópia manual quando a API falha.
+
+Shiki poderia produzir classes por meio de um transformador. Seu uso acrescentaria uma etapa Node e gramáticas ao ambiente que já renderiza Markdown em Python. O realce no navegador acrescentaria dependências ao momento de leitura e ao cache. Pygments permite concentrar a transformação no build e reaproveitar o CSS e o JavaScript autorais já incluídos no cache do PWA. O service worker conserva sua lógica e recebe apenas a revisão e os hashes gerados. [Formatadores do Pygments](https://pygments.org/docs/formatters/) · [Transformadores do Shiki](https://shiki.style/packages/transformers)

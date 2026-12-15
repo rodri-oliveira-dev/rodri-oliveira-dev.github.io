@@ -15,6 +15,10 @@ from urllib.parse import urlsplit
 
 import markdown
 import nh3
+from markdown.extensions.fenced_code import FencedBlockPreprocessor
+from markdown.preprocessors import NormalizeWhitespace
+from pygments.lexers import get_lexer_by_name
+from pygments.token import Comment, Generic, Keyword, Name, Number, Operator, String
 
 from editorial_content import ContentError, ROOT, ROUTES, homepage_highlights, load_articles, published_in_language
 
@@ -80,7 +84,7 @@ def filter_attribute(tag: str, name: str, value: str) -> str | None:
     if tag == "img" and name == "src":
         return value if safe_image(value) else None
     if tag == "code" and name == "class":
-        return value if re.fullmatch(r"language-[a-zA-Z0-9_-]+", value) else None
+        return value if re.fullmatch(r"language-[a-zA-Z0-9_#+.\-]{1,40}", value) else None
     if tag in {"th", "td"} and name == "align":
         return value if value in {"left", "center", "right"} else None
     return value
@@ -149,16 +153,90 @@ SCROLL_LABELS = {
     "en": ("Horizontally scrollable code block", "Horizontally scrollable table"),
     "es-419": ("Bloque de código con desplazamiento horizontal", "Tabla con desplazamiento horizontal"),
 }
+CODE_LABELS = {
+    "pt-BR": ("Código", "Copiar código", "Código copiado.", "Código selecionado. Use o comando de copiar do dispositivo."),
+    "en": ("Code", "Copy code", "Code copied.", "Code selected. Use your device’s copy command."),
+    "es-419": ("Código", "Copiar código", "Código copiado.", "Código seleccionado. Usa el comando de copiar del dispositivo."),
+}
+CODE_LANGUAGES = {
+    "csharp": ("C#", ("cs", "c#")), "javascript": ("JavaScript", ("js",)),
+    "typescript": ("TypeScript", ("ts",)), "html": ("HTML", ()), "css": ("CSS", ()),
+    "sql": ("SQL", ()), "json": ("JSON", ()), "yaml": ("YAML", ("yml",)), "xml": ("XML", ()),
+    "bash": ("Bash", ("sh", "shell")), "powershell": ("PowerShell", ("ps1", "pwsh")),
+    "terraform": ("Terraform / HCL", ("hcl", "tf")), "dockerfile": ("Dockerfile", ("docker",)),
+    "python": ("Python", ("py",)), "markdown": ("Markdown", ("md",)),
+}
+CODE_LEXERS = {alias: (lexer, label) for lexer, (label, aliases) in CODE_LANGUAGES.items() for alias in (lexer, *aliases)}
+TOKEN_CLASSES = (
+    (Comment, "comment"), (String, "string"), (Number, "number"),
+    (Keyword.Type, "type"), (Name.Class, "type"), (Name.Namespace, "type"), (Name.Builtin, "type"),
+    (Name.Function, "callable"), (Name.Decorator, "callable"), (Name.Attribute, "callable"),
+    (Keyword, "keyword"), (Name.Tag, "keyword"), (Generic.Heading, "keyword"), (Operator, "operator"),
+)
+CODE_BLOCK = re.compile(r'<pre><code(?: class="language-([a-zA-Z0-9_#+.\-]{1,40})")?>([^<]*)</code></pre>')
+
+
+class PreserveFencedWhitespace(NormalizeWhitespace):
+    """Keep fenced tabs and space-only lines through Markdown's whitespace pass."""
+
+    def run(self, lines: list[str]) -> list[str]:
+        source = "\n".join(lines).replace("\r\n", "\n").replace("\r", "\n")
+        prefix = "AUTHORIAL_FENCE_"
+        while prefix in source:
+            prefix += "_"
+        contents = []
+
+        def protect(match: re.Match[str]) -> str:
+            code = match["code"].replace("\x02", "").replace("\x03", "")
+            before = source[match.start():match.start("code")]
+            after = source[match.end("code"):match.end()]
+            contents.append(code)
+            return f"{before}{prefix}{len(contents) - 1}_\n{after}"
+
+        protected = FencedBlockPreprocessor.FENCED_BLOCK_RE.sub(protect, source)
+        normalized = "\n".join(super().run(protected.split("\n")))
+        restored = re.sub(rf"{prefix}(\d+)_\n", lambda match: contents[int(match[1])], normalized)
+        return restored.split("\n")
+
+
+def highlight_code(code: str, lexer_name: str) -> str:
+    lexer = get_lexer_by_name(lexer_name, stripnl=False, ensurenl=False)
+    tokens = list(lexer.get_tokens(code))
+    if "".join(value for _, value in tokens) != code:
+        return escape(code)
+    parts = []
+    for token, value in tokens:
+        css = next((name for group, name in TOKEN_CLASSES if token in group), None)
+        parts.append(f'<span class="syntax-{css}">{escape(value)}</span>' if css and value else escape(value))
+    return "".join(parts)
+
+
+def code_block(match: re.Match[str], language: str) -> str:
+    fallback, button, copied, help_text = CODE_LABELS[language]
+    declared = match[1]
+    code = html.unescape(match[2])
+    lexer = CODE_LEXERS.get(declared.lower()) if declared else None
+    label = lexer[1] if lexer else declared or fallback
+    content = highlight_code(code, lexer[0]) if lexer else escape(code)
+    css = f' class="language-{escape(declared)}"' if declared else ""
+    return (f'<div class="authorial-code"><div class="authorial-code-header">'
+            f'<span>{escape(label)}</span><button type="button" data-copy-code hidden>{escape(button)}</button></div>'
+            f'<p class="authorial-code-status" role="status" data-copied="{escape(copied)}" data-copy-help="{escape(help_text)}"></p>'
+            f'<pre tabindex="0" role="group" aria-label="{SCROLL_LABELS[language][0]}">'
+            f'<code{css}>{content}</code></pre></div>')
 
 
 def render_markdown(body: str, root: Path, language: str) -> str:
-    raw = markdown.markdown(body, extensions=["fenced_code", "tables", "sane_lists"], output_format="html")
+    parser = markdown.Markdown(extensions=["fenced_code", "tables", "sane_lists"], output_format="html")
+    parser.preprocessors.register(PreserveFencedWhitespace(parser), "normalize_whitespace", 30)
+    raw = parser.convert(body)
     HeadingInspector().feed(raw)
     clean = nh3.clean(raw, tags=TAGS, clean_content_tags={"script", "style", "iframe", "svg", "math", "object", "form", "template"},
                      attributes={"a": {"href", "title"}, "img": {"src", "alt", "title"}, "code": {"class"}, "th": {"align"}, "td": {"align"}},
                      attribute_filter=filter_attribute, url_schemes={"https"}, link_rel="noopener noreferrer")
     ImageInspector(root).feed(clean)
     code_label, table_label = SCROLL_LABELS[language]
+    clean = CODE_BLOCK.sub(lambda match: code_block(match, language), clean)
     return (clean.replace("<pre>", f'<pre tabindex="0" role="group" aria-label="{code_label}">')
             .replace("<table>", f'<table tabindex="0" aria-label="{table_label}">'))
 
@@ -220,15 +298,16 @@ def shell(language: str, title: str, description: str, path: str, body: str, var
         (PUBLICATIONS[language], c["publications"]), (SERVICES[language], c["services"])))
     alternate_markup = alternate_links(variants if variants is not None else
                                        {lang: {} for lang in LANG_ORDER}, index=article is None)
+    article_class = ' class="authorial-article"' if article else ""
     return f'''<!doctype html>
-<html lang="{language}">
+<html lang="{language}"{article_class}>
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; object-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'none'; connect-src 'none'; frame-src 'none'; media-src 'none'; worker-src 'self'; form-action 'none'; trusted-types pwa-worker; require-trusted-types-for 'script'; upgrade-insecure-requests">
   <meta name="referrer" content="strict-origin-when-cross-origin">
   <meta name="robots" content="{'index,follow,max-image-preview:large' if indexable else 'noindex,follow'}">
-  <meta name="color-scheme" content="dark"><meta name="theme-color" content="#070b14">
+  <meta name="color-scheme" content="{'dark light' if article else 'dark'}"><meta name="theme-color" content="#070b14">
   <title>{escape(title_text)}</title>
   <meta name="description" content="{escape(description)}">
   <link rel="canonical" href="{canonical}">
@@ -330,8 +409,13 @@ def article_page(article: dict, articles: list[dict], root: Path) -> str:
                     "".join(f'<li><a href="{item["url"]}">{escape(item["title"])}</a></li>' for item in related_articles) +
                     '</ul></aside>') if related_articles else ""
     body = (f'<main id="main" class="section authorial-reading"><div class="container">'
-            f'<nav class="authorial-breadcrumbs" aria-label="{c["breadcrumbs"]}"><a href="{HOME[language]}">{c["home"]}</a> / '
-            f'<a href="{ROUTES[language]}">{c["title"]}</a> / <span aria-current="page">{escape(article["title"])}</span></nav>'
+            f'<nav class="authorial-breadcrumbs" aria-label="{c["breadcrumbs"]}"><ol>'
+            f'<li><a href="{HOME[language]}">{c["home"]}</a></li><li><a href="{ROUTES[language]}">'
+            f'<span class="authorial-crumb-index">{c["title"]}</span><span class="authorial-crumb-back">'
+            '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true" focusable="false">'
+            '<path d="M13 8H3m0 0 4-4M3 8l4 4" stroke="currentColor" stroke-width="1.5" '
+            'stroke-linecap="round" stroke-linejoin="round"/></svg>'
+            f'{c["back"]}</span></a></li><li aria-current="page">{escape(article["title"])}</li></ol></nav>'
             f'<article><header><h1>{escape(article["title"])}</h1><p class="authorial-lead">{escape(article["description"])}</p>'
             f'<p class="authorial-meta">{escape(article["author"])} · {c["published"]} '
             f'<time datetime="{article["published_at"]}">{date_label(article["published_at"], language)}</time>{updated}'
@@ -341,7 +425,7 @@ def article_page(article: dict, articles: list[dict], root: Path) -> str:
             f'<button type="button" data-copy hidden>{c["copy"]}</button>'
             f'<label class="visually-hidden" for="share-url">URL</label><textarea id="share-url" rows="2" readonly>{ORIGIN}{article["url"]}</textarea>'
             f'<p role="status" data-share-status data-copied="{c["copied"]}" data-copy-help="{c["copy_help"]}"></p></div>'
-            f'{related_html}<p><a class="text-link" href="{ROUTES[language]}">{c["back"]}</a></p></div></main>')
+            f'{related_html}<p class="authorial-back"><a class="text-link" href="{ROUTES[language]}">{c["back"]}</a></p></div></main>')
     return shell(language, article["title"], article["description"], article["url"], body, variants, article)
 
 

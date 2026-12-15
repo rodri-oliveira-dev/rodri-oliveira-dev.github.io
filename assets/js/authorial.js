@@ -24,6 +24,28 @@
     topic.addEventListener("change", filter);
   }
 
+  for (const button of document.querySelectorAll("[data-copy-code]")) {
+    const block = button.closest(".authorial-code");
+    const status = block.querySelector("[role='status']");
+    const code = block.querySelector("pre > code");
+    button.hidden = false;
+    button.addEventListener("click", async () => {
+      status.textContent = "";
+      try {
+        await navigator.clipboard.writeText(code.textContent);
+        status.textContent = status.dataset.copied;
+      } catch {
+        code.parentElement.focus({ preventScroll: true });
+        const selection = window.getSelection();
+        const range = document.createRange();
+        range.selectNodeContents(code);
+        selection.removeAllRanges();
+        selection.addRange(range);
+        status.textContent = status.dataset.copyHelp;
+      }
+    });
+  }
+
   const share = document.querySelector("[data-share]");
   const copy = document.querySelector("[data-copy]");
   const url = document.querySelector("#share-url");

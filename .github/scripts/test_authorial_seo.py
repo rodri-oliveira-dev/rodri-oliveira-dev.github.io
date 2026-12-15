@@ -149,7 +149,7 @@ class AuthorialSeoTests(unittest.TestCase):
         for language, slug, identity in variants:
             route = renderer.ROUTES[language] + slug + "/"
             page = (self.root / route.lstrip("/") / "index.html").read_text(encoding="utf-8")
-            self.assertIn(f'<html lang="{language}">', page)
+            self.assertIn(f'<html lang="{language}" class="authorial-article">', page)
             self.assertIn(f'<link rel="canonical" href="{seo.ORIGIN}{route}">', page)
             self.assertIn("<code", page)
             self.assertIn('src="/assets/images/editorial-cover.webp"', page)
