@@ -231,9 +231,15 @@ builder.Property(customer <span class="syntax-operator">=&gt;</span> customer.Id
 <h2>When the domain has a composite identity</h2>
 <p>The benefits become clearer when we work with composite identifiers.</p>
 <p>Imagine a multitenant system in which a customer is identified by the combination of their organization and their individual ID.</p>
+<p>In this variant, <code>Customer</code> uses <code>Identity</code> in place of the earlier example's <code>Id</code>.</p>
 <div class="authorial-code"><div class="authorial-code-header"><span>C#</span><button type="button" data-copy-code hidden>Copy code</button></div><p class="authorial-code-status" role="status" data-copied="Code copied." data-copy-help="Code selected. Use your device’s copy command."></p><pre tabindex="0" role="group" aria-label="Horizontally scrollable code block"><code class="language-csharp"><span class="syntax-keyword">public</span> <span class="syntax-keyword">readonly</span> <span class="syntax-keyword">record</span> <span class="syntax-keyword">struct</span> <span class="syntax-callable">CustomerIdentity</span>(
     Guid TenantId,
     Guid CustomerId);
+
+<span class="syntax-keyword">public</span> <span class="syntax-keyword">sealed</span> <span class="syntax-keyword">class</span> <span class="syntax-type">Customer</span>
+{
+    <span class="syntax-keyword">public</span> CustomerIdentity Identity { <span class="syntax-keyword">get</span>; <span class="syntax-keyword">init</span>; }
+}
 </code></pre></div>
 <p>We can encapsulate those two properties under one domain concept instead of scattering them across the entity.</p>
 <p>The composite key configuration mirrors that structure:</p>

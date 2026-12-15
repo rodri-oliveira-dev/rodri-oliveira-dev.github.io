@@ -231,9 +231,15 @@ builder.Property(customer <span class="syntax-operator">=&gt;</span> customer.Id
 <h2>Cuando el propio dominio tiene una identidad compuesta</h2>
 <p>Las ventajas se ven con mayor claridad al trabajar con identificadores compuestos.</p>
 <p>Imagina un sistema multiinquilino en el que un cliente se identifica con la combinación de la organización a la que pertenece y su identificador individual.</p>
+<p>En esta variante, <code>Customer</code> usa <code>Identity</code> en lugar del <code>Id</code> del ejemplo anterior.</p>
 <div class="authorial-code"><div class="authorial-code-header"><span>C#</span><button type="button" data-copy-code hidden>Copiar código</button></div><p class="authorial-code-status" role="status" data-copied="Código copiado." data-copy-help="Código seleccionado. Usa el comando de copiar del dispositivo."></p><pre tabindex="0" role="group" aria-label="Bloque de código con desplazamiento horizontal"><code class="language-csharp"><span class="syntax-keyword">public</span> <span class="syntax-keyword">readonly</span> <span class="syntax-keyword">record</span> <span class="syntax-keyword">struct</span> <span class="syntax-callable">CustomerIdentity</span>(
     Guid TenantId,
     Guid CustomerId);
+
+<span class="syntax-keyword">public</span> <span class="syntax-keyword">sealed</span> <span class="syntax-keyword">class</span> <span class="syntax-type">Customer</span>
+{
+    <span class="syntax-keyword">public</span> CustomerIdentity Identity { <span class="syntax-keyword">get</span>; <span class="syntax-keyword">init</span>; }
+}
 </code></pre></div>
 <p>Podemos encapsular las dos propiedades bajo un único concepto del dominio y evitar que queden dispersas en la entidad.</p>
 <p>La configuración de la clave compuesta refleja esa estructura:</p>

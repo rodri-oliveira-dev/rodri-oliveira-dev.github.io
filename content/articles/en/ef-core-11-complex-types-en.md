@@ -300,10 +300,17 @@ The benefits become clearer when we work with composite identifiers.
 
 Imagine a multitenant system in which a customer is identified by the combination of their organization and their individual ID.
 
+In this variant, `Customer` uses `Identity` in place of the earlier example's `Id`.
+
 ```csharp
 public readonly record struct CustomerIdentity(
     Guid TenantId,
     Guid CustomerId);
+
+public sealed class Customer
+{
+    public CustomerIdentity Identity { get; init; }
+}
 ```
 
 We can encapsulate those two properties under one domain concept instead of scattering them across the entity.

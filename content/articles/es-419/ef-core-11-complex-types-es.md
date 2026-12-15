@@ -300,10 +300,17 @@ Las ventajas se ven con mayor claridad al trabajar con identificadores compuesto
 
 Imagina un sistema multiinquilino en el que un cliente se identifica con la combinación de la organización a la que pertenece y su identificador individual.
 
+En esta variante, `Customer` usa `Identity` en lugar del `Id` del ejemplo anterior.
+
 ```csharp
 public readonly record struct CustomerIdentity(
     Guid TenantId,
     Guid CustomerId);
+
+public sealed class Customer
+{
+    public CustomerIdentity Identity { get; init; }
+}
 ```
 
 Podemos encapsular las dos propiedades bajo un único concepto del dominio y evitar que queden dispersas en la entidad.

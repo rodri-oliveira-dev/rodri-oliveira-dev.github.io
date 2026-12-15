@@ -301,10 +301,17 @@ Os benefícios dessa funcionalidade ficam ainda mais evidentes quando trabalhamo
 
 Imagine um sistema multi-tenant no qual um cliente é identificado pela combinação entre a organização à qual pertence e seu identificador individual.
 
+Nesta variante, `Customer` usa `Identity` no lugar do `Id` do exemplo anterior.
+
 ```csharp
 public readonly record struct CustomerIdentity(
     Guid TenantId,
     Guid CustomerId);
+
+public sealed class Customer
+{
+    public CustomerIdentity Identity { get; init; }
+}
 ```
 
 Em vez de espalhar essas duas propriedades pela entidade, podemos encapsulá-las em um único conceito do domínio.
