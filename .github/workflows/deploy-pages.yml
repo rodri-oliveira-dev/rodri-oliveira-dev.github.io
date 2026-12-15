@@ -603,9 +603,8 @@ jobs:
           github-token: ${{ github.token }}
           repository: ${{ github.repository }}
           run-id: ${{ needs.preflight.outputs.rollback_run_id }}
-          pattern: notifications-function-*
+          name: notifications-function-${{ needs.preflight.outputs.rollback_sha }}
           path: ${{ runner.temp }}/rollback-package
-          merge-multiple: true
       - name: Verify package lineage
         env:
           RELEASE_SHA: ${{ needs.preflight.outputs.sha }}
@@ -665,19 +664,41 @@ jobs:
             echo 'A configuração autoral efetiva foi confirmada pelo gateway canônico.' >> "$GITHUB_STEP_SUMMARY"
           fi
       - name: Roll back failed backend deploy
+        id: restore
         if: ${{ !cancelled() && steps.rollback_policy.outputs.authenticated_rollback == 'true' && (steps.deploy.outcome == 'failure' || steps.smoke.outcome == 'failure') }}
         uses: Azure/functions-action@c5060b3b8bb1ebbcb531abd00c822ecbaa8ea656 # v1.5.7
         with:
           app-name: ${{ needs.terraform_apply.outputs.function_app_name }}
           package: ${{ runner.temp }}/rollback-package/notifications-function.zip
-      - name: Verify result and preserve failure
-        if: ${{ !cancelled() && (steps.deploy.outcome == 'failure' || steps.smoke.outcome == 'failure') }}
+      - name: Verify restored backend health and origin protection
+        id: rollback_smoke
+        if: ${{ !cancelled() && steps.restore.outcome == 'success' }}
         env:
           HEALTH_URL: ${{ needs.terraform_apply.outputs.health_url }}
+          PUBLIC_WEB_PUSH_ENABLED: ${{ needs.preflight.outputs.public_enabled }}
+          SITE_PUBLIC_ORIGIN: ${{ needs.terraform_apply.outputs.site_public_origin }}
+          SITE_ADDITIONAL_ORIGINS: ${{ needs.terraform_apply.outputs.site_additional_origins }}
+        run: python3 .github/scripts/verify-web-push-smoke.py --base-url "${HEALTH_URL%/api/health}" --public-enabled "$PUBLIC_WEB_PUSH_ENABLED" --gateway-protected
+      - name: Record verified rollback
+        id: rollback_evidence
+        if: ${{ !cancelled() && steps.rollback_smoke.outcome == 'success' }}
+        env:
           ROLLBACK_RUN_ID: ${{ needs.preflight.outputs.rollback_run_id }}
+          ROLLBACK_SHA: ${{ needs.preflight.outputs.rollback_sha }}
+          ROLLBACK_DIGEST: ${{ needs.preflight.outputs.rollback_digest }}
+        run: python3 .github/scripts/backend-rollback.py record
+      - name: Upload verified rollback
+        if: ${{ !cancelled() && steps.rollback_evidence.outcome == 'success' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: backend-rollback-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/rollback.json
+          if-no-files-found: error
+          retention-days: 90
+      - name: Verify result and preserve failure
+        if: ${{ !cancelled() && (steps.deploy.outcome == 'failure' || steps.smoke.outcome == 'failure') }}
         run: |
-          if [ -n "$ROLLBACK_RUN_ID" ]; then curl --fail --silent --show-error --retry 8 --retry-delay 5 --retry-all-errors --max-time 15 "$HEALTH_URL" | jq -e '.status == "healthy"' >/dev/null; fi
-          echo 'Backend release failed; automatic rollback ran only if the prior package retained gateway authentication. Otherwise roll forward under a new approved release.' >&2
+          echo 'Backend release failed. Check the rollback, post-rollback smoke and evidence steps before attempting recovery.' >&2
           exit 1
 
       - name: Record successful backend deployment time

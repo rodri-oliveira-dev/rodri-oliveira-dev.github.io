@@ -1,5 +1,6 @@
 import importlib.util
 import contextlib
+import hashlib
 import io
 import json
 import os
@@ -288,16 +289,19 @@ class BackendRollbackTests(unittest.TestCase):
              "expired": expired, "workflow_run": {"id": 42}}]},
         ]
 
-    def run_candidate(self, evidence, protected=False, current_sha=None, **context):
+    def run_candidate(self, evidence, protected=False, current_sha=None, receipt=None, **context):
         def fake_run(command, **_kwargs):
             if command[:2] == ["gh", "run"]:
                 root = Path(command[-1])
-                (root / "notifications-function.zip").write_bytes(b"package")
-                (root / "manifest.json").write_text(json.dumps({
-                    "revision": self.deployed, "run_id": self.run_id,
-                    "package": "notifications-function.zip",
-                    "sha256": rollback.package.digest(root / "notifications-function.zip"),
-                }), encoding="utf-8")
+                if command[command.index("--name") + 1].startswith("backend-rollback-"):
+                    (root / "rollback.json").write_text(json.dumps(receipt), encoding="utf-8")
+                else:
+                    (root / "notifications-function.zip").write_bytes(b"package")
+                    (root / "manifest.json").write_text(json.dumps({
+                        "revision": self.deployed, "run_id": self.run_id,
+                        "package": "notifications-function.zip",
+                        "sha256": rollback.package.digest(root / "notifications-function.zip"),
+                    }), encoding="utf-8")
             return type("Result", (), {"returncode": 0})()
         with patch.object(rollback, "read", side_effect=evidence), patch.object(
             rollback.subprocess, "run", side_effect=fake_run
@@ -380,6 +384,73 @@ class BackendRollbackTests(unittest.TestCase):
                                    protected=True, current_sha="c" * 40)
         with self.assertRaisesRegex(RuntimeError, "manual recovery"):
             self.run_candidate(evidence, protected=False, current_sha="c" * 40)
+
+    def restored_evidence(self):
+        evidence = self.with_newer(deploy="success", smoke="failure", rollback_step="success")
+        evidence[2]["conclusion"] = "failure"
+        job = evidence[3]["jobs"][0]
+        for name in ("Verify package lineage", "Reject anonymous backend package as automatic rollback",
+                     "Verify approval before backend deployment", "Recheck approved revision before backend deploy",
+                     rollback.ROLLBACK_CHECKS, rollback.ROLLBACK_RECORD, rollback.ROLLBACK_UPLOAD):
+            job["steps"].append({"name": name, "status": "completed", "conclusion": "success"})
+        job["steps"].append({"name": "Record successful backend deployment time", "status": "completed",
+                             "conclusion": "skipped"})
+        evidence[0][0]["performed_via_github_app"] = {"slug": "github-actions"}
+        evidence.insert(4, {"total_count": 1, "artifacts": [
+            {"name": "backend-rollback-43-1", "expired": False, "workflow_run": {"id": 43}}]})
+        receipt = {"run_id": "43", "attempt": "1", "sha": self.current, "scope": "package-only",
+                   "restored": {"run_id": self.run_id, "sha": self.deployed,
+                                "sha256": hashlib.sha256(b"package").hexdigest()}}
+        return evidence, receipt
+
+    def test_verified_rollback_allows_new_full_with_the_original_ancestor_as_baseline(self):
+        evidence, receipt = self.restored_evidence()
+        release = self.run_candidate(evidence, receipt=receipt, protected=True, current_sha="c" * 40)
+        self.assertEqual(release[:3], (self.run_id, self.deployed, receipt["restored"]["sha256"]))
+        self.assertNotEqual(release[3], self.run_candidate(self.evidence())[3])
+        # Re-read and bind the same rollback proof before the new deployment.
+        self.assertEqual(release, self.run_candidate(
+            evidence, receipt=receipt, protected=True, current_sha="c" * 40,
+            current_run_id="44", current_attempt=1, verifying=True))
+
+    def test_rollback_requires_approval_postchecks_and_a_completed_attempt(self):
+        for step_name, outcome in (
+            ("Roll back failed backend deploy", "failure"),
+            ("Roll back failed backend deploy", "cancelled"),
+            ("Verify approval before backend deployment", "skipped"),
+            ("Verify package lineage", "failure"),
+            (rollback.ROLLBACK_CHECKS, "failure"),
+            (rollback.ROLLBACK_UPLOAD, "skipped"),
+            ("Record successful backend deployment time", "success"),
+        ):
+            evidence, receipt = self.restored_evidence()
+            job = evidence[3]["jobs"][0]
+            next(step for step in job["steps"] if step["name"] == step_name)["conclusion"] = outcome
+            with self.subTest(step=step_name, outcome=outcome), self.assertRaisesRegex(RuntimeError, "recovery required"):
+                self.run_candidate(evidence, receipt=receipt, protected=True, current_sha="c" * 40)
+        evidence, receipt = self.restored_evidence()
+        evidence[2]["run_attempt"] = 2
+        with self.assertRaisesRegex(RuntimeError, "attempt evidence"):
+            self.run_candidate(evidence, receipt=receipt, protected=True, current_sha="c" * 40)
+
+    def test_rollback_rejects_replaced_missing_or_mismatched_evidence(self):
+        for update, error in (
+            ({"attempt": "2"}, "failed deployment"),
+            ({"scope": "infrastructure"}, "failed deployment"),
+            ({"sha": "d" * 40}, "failed deployment"),
+        ):
+            evidence, receipt = self.restored_evidence()
+            with self.subTest(update=update), self.assertRaisesRegex(RuntimeError, error):
+                self.run_candidate(evidence, receipt=receipt | update, protected=True, current_sha="c" * 40)
+        for update in ({"sha256": "0" * 64}, {"run_id": "45"}, {"sha": "d" * 40}):
+            evidence, receipt = self.restored_evidence()
+            receipt["restored"].update(update)
+            with self.subTest(update=update), self.assertRaisesRegex(RuntimeError, "last successful backend"):
+                self.run_candidate(evidence, receipt=receipt, protected=True, current_sha="c" * 40)
+        evidence, receipt = self.restored_evidence()
+        evidence[4]["artifacts"][0]["expired"] = True
+        with self.assertRaisesRegex(RuntimeError, "expired"):
+            self.run_candidate(evidence, receipt=receipt, protected=True, current_sha="c" * 40)
 
     def test_uncertain_or_mutating_failures_and_concurrent_runs_block(self):
         for changes in (dict(deploy="failure"), dict(deploy="success"), dict(rollback_step="success"),

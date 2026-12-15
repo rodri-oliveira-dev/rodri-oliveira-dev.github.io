@@ -110,6 +110,7 @@ PROTECTED_FILES = {
     ".github/scripts/indexnow-recovery.py", ".github/scripts/test_indexnow_recovery.py",
     ".github/scripts/function-release.py", ".github/scripts/backend-rollback.py",
     ".github/scripts/web-push-release.py", ".github/scripts/web-push-authorization.py",
+    ".github/scripts/release_http.py", ".github/scripts/verify-web-push-smoke.py",
     ".github/scripts/release-config.py", ".github/scripts/release-authorization.py",
     ".github/scripts/prepare-web-push-manual-fixture.py",
     ".github/scripts/fixtures/web-push-manual.html",

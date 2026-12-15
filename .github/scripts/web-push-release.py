@@ -7,13 +7,12 @@ import json
 import os
 import re
 import subprocess
-import urllib.error
-import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import quote
 
 from editorial_content import SOURCE, load_articles
+from release_http import ProbeError, probe, response_details
 from site_domain import CONFIG_PATH, SCHEMA_PATH, load_domain_config
 
 SHA = re.compile(r"[0-9a-f]{40}")
@@ -102,41 +101,41 @@ def tracked_bytes(root: Path, sha: str, path: str) -> bytes:
     return expected
 
 
-class NoRedirect(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        return None
-
-
 def require_public_bytes(url: str, expected: bytes, media_types: set[str]) -> None:
-    request = urllib.request.Request(url, headers={"Accept-Encoding": "identity", "Cache-Control": "no-cache"})
-    try:
-        with urllib.request.build_opener(NoRedirect()).open(request, timeout=8) as response:
-            if (response.status != 200 or response.geturl() != url or
-                    response.headers.get_content_type() not in media_types or
-                    response.read(PUBLIC_PROOF_LIMIT + 1) != expected):
-                raise RuntimeError("A versão pública do artefato autoral não corresponde ao SHA")
-            if "text/html" in media_types:
-                policy = response.headers.get("Content-Security-Policy", "")
-                directives = {part.strip() for part in policy.split(";")}
-                if (not {"frame-ancestors 'none'", "require-trusted-types-for 'script'",
-                         "script-src 'self'", "style-src 'self'"} <= directives or
-                        "'unsafe-inline'" in policy or "'unsafe-eval'" in policy):
-                    raise RuntimeError("Os cabeçalhos HTTP da edição autoral ainda não foram homologados")
-    except (OSError, urllib.error.URLError):
-        raise RuntimeError("Artefato autoral indisponível na URL pública esperada") from None
+    def inspect(response):
+        headers = response.headers
+        if len(headers.get_all("Content-Type", [])) != 1 or headers.get_content_type() not in media_types:
+            raise ProbeError("Content-Type inesperado no artefato autoral", status=200, headers=headers)
+        if response.read(PUBLIC_PROOF_LIMIT + 1) != expected:
+            raise ProbeError("A versão pública do artefato autoral não corresponde ao SHA", status=200, headers=headers)
+        if "text/html" in media_types:
+            policies = headers.get_all("Content-Security-Policy", [])
+            if len(policies) != 1:
+                raise ProbeError("Content-Security-Policy ausente ou duplicado", status=200, headers=headers)
+            policy = policies[0]
+            directives = {part.strip() for part in policy.split(";")}
+            if (not {"frame-ancestors 'none'", "require-trusted-types-for 'script'",
+                     "script-src 'self'", "style-src 'self'"} <= directives or
+                    "'unsafe-inline'" in policy or "'unsafe-eval'" in policy):
+                raise ProbeError("Content-Security-Policy inválido", status=200, headers=headers)
+
+    probe(url, inspect, headers={"Accept-Encoding": "identity", "Cache-Control": "no-cache"})
 
 
 def require_authorial_gateway(origin: str, *, enabled: bool = True) -> None:
-    url = origin + "/api/web-push/config"
-    request = urllib.request.Request(url, headers={"Accept": "application/json", "Cache-Control": "no-cache"})
-    try:
-        with urllib.request.build_opener(NoRedirect()).open(request, timeout=8) as response:
-            if (response.status != 200 or response.geturl() != url or
-                    response.headers.get_content_type() != "application/json" or
-                    response.headers.get_all("X-Web-Push-Authorial-Click", []) != (["1"] if enabled else [])):
-                raise RuntimeError("O gateway publicado não corresponde à configuração autoral esperada")
-    except OSError:
-        raise RuntimeError("Configuração pública de Web Push indisponível") from None
+    def inspect(response):
+        headers = response.headers
+        if len(headers.get_all("Content-Type", [])) != 1 or headers.get_content_type() != "application/json":
+            raise ProbeError("Content-Type inesperado na configuração autoral", status=200, headers=headers)
+        values = headers.get_all("X-Web-Push-Authorial-Click", [])
+        if values != (["1"] if enabled else []):
+            detail = "ausente" if not values else "duplicado" if len(values) > 1 else "inválido"
+            raise ProbeError(f"X-Web-Push-Authorial-Click {detail}", status=200, headers=headers)
+        return response_details(response.status, headers)
+
+    details = probe(origin + "/api/web-push/config", inspect,
+                    headers={"Accept": "application/json", "Cache-Control": "no-cache"})
+    print(f"Configuração pública de Web Push verificada ({details}).", flush=True)
 
 
 def authorial_catalog(root: Path, sha: str, published_at: datetime, verify_public: bool) -> list[dict]:
@@ -266,7 +265,6 @@ def main() -> None:
 
     if args.command == "verify-authorial-gateway":
         require_authorial_gateway(load_domain_config()["canonicalOrigin"], enabled=args.expected == "true")
-        print("A configuração autoral efetiva corresponde ao valor esperado.")
         return
 
     if args.command == "gate":
@@ -298,4 +296,7 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except ProbeError as error:
+        raise SystemExit(str(error)) from None

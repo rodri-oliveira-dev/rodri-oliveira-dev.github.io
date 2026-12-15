@@ -24,6 +24,7 @@ release = sibling("site_release_for_rollback", "site-release.py")
 package = sibling("function_release_for_rollback", "function-release.py")
 gateway_policy = sibling("gateway_policy_for_rollback", "gateway-rollback-policy.py")
 SHA = re.compile(r"[0-9a-f]{40}")
+DIGEST = re.compile(r"[0-9a-f]{64}")
 RUN_URL = re.compile(r"https://github\.com/([^/]+/[^/]+)/actions/runs/([1-9][0-9]*)/job/([1-9][0-9]*)")
 WORKFLOW = ".github/workflows/deploy-pages.yml"
 BACKEND_JOB = "Deploy and verify notifications backend"
@@ -34,6 +35,19 @@ def read(repo: str, endpoint: str):
 
 
 MUTATION_STEPS = ("Deploy immutable package", "Roll back failed backend deploy")
+ROLLBACK_CHECKS = "Verify restored backend health and origin protection"
+ROLLBACK_RECORD = "Record verified rollback"
+ROLLBACK_UPLOAD = "Upload verified rollback"
+# Exact workflow whose rollback health assertion predates a standalone check.
+LEGACY_WORKFLOW_DIGEST = "1a15e15d77df7035d19bc5966a5292f9e513e92c540352fd6f46a8286e3e9fe6"
+LEGACY_VERIFY_GROUP = ('##[group]Run python3 .github/scripts/function-release.py verify '
+                       '"$RUNNER_TEMP/current-package/notifications-function.zip" '
+                       '"$RUNNER_TEMP/current-package/manifest.json" --revision "$RELEASE_SHA"')
+LEGACY_HEALTH_GROUP = ('##[group]Run if [ -n "$ROLLBACK_RUN_ID" ]; then curl --fail --silent --show-error '
+                       '--retry 8 --retry-delay 5 --retry-all-errors --max-time 15 "$HEALTH_URL" '
+                       '| jq -e \'.status == "healthy"\' >/dev/null; fi')
+LEGACY_HEALTH_MARKER = ("Backend release failed; automatic rollback ran only if the prior package retained "
+                        "gateway authentication. Otherwise roll forward under a new approved release.")
 
 
 def all_run_jobs(repo: str, run_id: str) -> list[dict]:
@@ -102,15 +116,17 @@ def was_not_deployed(job: dict) -> bool:
     return True
 
 
+def workflow_source(sha: str) -> str:
+    result = subprocess.run(["git", "show", f"{sha}:{WORKFLOW}"],
+                            capture_output=True, text=True, encoding="utf-8", check=False)
+    return result.stdout if result.returncode == 0 else ""
+
+
 def has_masked_failure_contract(sha: str) -> bool:
     """Verify the historical workflow itself before interpreting masked conclusions."""
-    result = subprocess.run(["git", "show", f"{sha}:{WORKFLOW}"],
-                            capture_output=True, text=True, check=False)
-    if result.returncode != 0:
-        return False
     # Only the bound backend job is relevant. Require the exact outcome gate
     # and explicit failing command, not a generic failed job or skipped rollback.
-    match = re.search(r"(?ms)^  backend_deploy:\n(.*?)(?=^  [a-z_]+:\n|\Z)", result.stdout)
+    match = re.search(r"(?ms)^  backend_deploy:\n(.*?)(?=^  [a-z_]+:\n|\Z)", workflow_source(sha))
     if not match:
         return False
     job = match.group(1)
@@ -124,22 +140,23 @@ def has_masked_failure_contract(sha: str) -> bool:
             and any(line.strip() == "exit 1" for line in final.group(1).splitlines()))
 
 
-def failed_protected_gateway_deploy(job: dict, sha: str, current_sha: str) -> bool:
+def step_conclusion(job: dict, name: str) -> str | None:
+    matches = [step for step in job.get("steps", []) if step.get("name") == name]
+    if len(matches) != 1 or matches[0].get("status") != "completed":
+        return None
+    return matches[0].get("conclusion")
+
+
+def failed_protected_gateway_deploy(job: dict, sha: str, current_sha: str, *, rollback: str = "skipped") -> bool:
     """Recognize a failed protected deploy without treating it as a successful baseline."""
     if sha == current_sha or subprocess.run(
         ["git", "merge-base", "--is-ancestor", sha, current_sha], check=False
     ).returncode != 0 or not gateway_policy.authenticated_rollback(sha):
         return False
-    steps = job.get("steps", [])
-    def conclusion(name: str) -> str | None:
-        matches = [step for step in steps if step.get("name") == name]
-        if len(matches) != 1 or matches[0].get("status") != "completed":
-            return None
-        return matches[0].get("conclusion")
-    deploy = conclusion("Deploy immutable package")
-    smoke = conclusion("Smoke test")
-    if (conclusion("Roll back failed backend deploy") != "skipped"
-            or conclusion("Verify result and preserve failure") != "failure"):
+    deploy = step_conclusion(job, "Deploy immutable package")
+    smoke = step_conclusion(job, "Smoke test")
+    if (step_conclusion(job, "Roll back failed backend deploy") != rollback
+            or step_conclusion(job, "Verify result and preserve failure") != "failure"):
         return False
     if (deploy, smoke) in (("success", "failure"), ("failure", "skipped")):
         return True
@@ -148,6 +165,105 @@ def failed_protected_gateway_deploy(job: dict, sha: str, current_sha: str) -> bo
     # This evidence permits a newly approved corrective Full, never a baseline.
     return ((deploy, smoke) in (("success", "success"), ("success", "skipped"))
             and has_masked_failure_contract(sha))
+
+
+def artifact(repo: str, run_id: str, name: str, directory: str) -> None:
+    response = read(repo, f"actions/runs/{run_id}/artifacts?per_page=100")
+    if response.get("total_count") != len(response.get("artifacts", [])):
+        raise RuntimeError("Incomplete backend artifact evidence")
+    eligible = [item for item in response["artifacts"]
+                if item.get("name") == name and item.get("expired") is False
+                and item.get("workflow_run", {}).get("id") == int(run_id)]
+    if len(eligible) != 1:
+        raise RuntimeError("Rollback artifact is missing, expired or ambiguous")
+    subprocess.run(["gh", "run", "download", run_id, "--repo", repo,
+                    "--name", name, "--dir", directory], check=True, stdout=subprocess.DEVNULL)
+
+
+def verified_package(directory: Path, sha: str, run_id: str) -> str:
+    manifest = directory / "manifest.json"
+    if package.verify(directory / "notifications-function.zip", manifest, sha) != sha:
+        raise RuntimeError("Invalid rollback package")
+    data = json.loads(manifest.read_text(encoding="utf-8"))
+    if str(data.get("run_id")) != run_id:
+        raise RuntimeError("Rollback manifest belongs to a different run")
+    return data["sha256"]
+
+
+def legacy_receipt(log: str) -> dict:
+    """Read only the runner's fixed markers and three non-secret package fields."""
+    lines = [re.sub(r"\x1b\[[0-9;]*m", "", line.partition(" ")[2]) for line in log.splitlines()]
+
+    def group(marker):
+        starts = [index for index, line in enumerate(lines) if line == marker]
+        if len(starts) != 1:
+            raise RuntimeError("Missing or ambiguous legacy rollback logs")
+        start = starts[0]
+        end = lines.index("##[endgroup]", start + 1) if "##[endgroup]" in lines[start + 1:] else len(lines)
+        if end == len(lines) or any(line.startswith("##[group]") for line in lines[start + 1:end]):
+            raise RuntimeError("Incomplete legacy rollback logs")
+        return start, end, lines[start + 1:end]
+
+    def value(key, pattern, block):
+        prefix = f"  {key}: "
+        matches = [line.removeprefix(prefix) for line in block if line.startswith(prefix)]
+        if len(matches) != 1 or not pattern.fullmatch(matches[0]):
+            raise RuntimeError("Invalid legacy rollback package binding")
+        return matches[0]
+
+    _, verified_end, verified = group(LEGACY_VERIFY_GROUP)
+    health_start, health_end, health = group(LEGACY_HEALTH_GROUP)
+    # The real marker is emitted after the shell preamble; the printed shell
+    # script contains the same text, even when the health assertion fails.
+    if (verified_end >= health_start or lines[health_end + 1:health_end + 2] != [LEGACY_HEALTH_MARKER]
+            or health.count("shell: /usr/bin/bash -e {0}") != 1):
+        raise RuntimeError("Legacy post-rollback health check is indeterminate")
+    id_pattern = re.compile(r"[1-9][0-9]*")
+    run_id = value("ROLLBACK_RUN_ID", id_pattern, verified)
+    if value("ROLLBACK_RUN_ID", id_pattern, health) != run_id:
+        raise RuntimeError("Legacy health check is not bound to the restored package")
+    return {"run_id": run_id, "sha": value("ROLLBACK_SHA", SHA, verified),
+            "sha256": value("ROLLBACK_DIGEST", DIGEST, verified)}
+
+
+def restored_package(repo: str, run_id: str, run: dict, job: dict, sha: str) -> dict:
+    """Read the rollback proof of this failed attempt, independently of the baseline."""
+    required = ("Verify package lineage", "Reject anonymous backend package as automatic rollback",
+                "Verify approval before backend deployment", "Recheck approved revision before backend deploy")
+    if (run.get("conclusion") != "failure" or job["run_attempt"] != run["run_attempt"]
+            or step_conclusion(job, "Record successful backend deployment time") != "skipped"
+            or any(step_conclusion(job, name) != "success" for name in required)):
+        raise RuntimeError("Rollback approval or attempt evidence is incomplete; manual recovery required")
+
+    durable_steps = (ROLLBACK_CHECKS, ROLLBACK_RECORD, ROLLBACK_UPLOAD)
+    if all(step_conclusion(job, name) == "success" for name in durable_steps):
+        attempt = job["run_attempt"]
+        with tempfile.TemporaryDirectory() as directory:
+            artifact(repo, run_id, f"backend-rollback-{run_id}-{attempt}", directory)
+            receipt = json.loads((Path(directory) / "rollback.json").read_text(encoding="utf-8"))
+        if (not isinstance(receipt, dict) or receipt.get("run_id") != run_id
+                or receipt.get("attempt") != str(attempt)
+                or receipt.get("sha") != sha or receipt.get("scope") != "package-only"):
+            raise RuntimeError("Rollback receipt does not match the failed deployment")
+        restored = receipt.get("restored")
+    elif (any(step.get("name") in durable_steps for step in job.get("steps", []))
+          or hashlib.sha256(workflow_source(sha).encode()).hexdigest() != LEGACY_WORKFLOW_DIGEST):
+        raise RuntimeError("Post-rollback verification is incomplete; manual recovery required")
+    else:
+        result = subprocess.run(["gh", "api", f"repos/{repo}/actions/jobs/{job['id']}/logs"],
+                                stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=30, check=False)
+        if result.returncode != 0 or len(result.stdout) > 2_097_152:
+            raise RuntimeError("Legacy rollback logs unavailable; manual recovery required")
+        restored = legacy_receipt(result.stdout.decode("utf-8"))
+    if (not isinstance(restored, dict) or set(restored) != {"run_id", "sha", "sha256"}
+            or any(not isinstance(value, str) for value in restored.values())
+            or not re.fullmatch(r"[1-9][0-9]*", restored["run_id"])
+            or not SHA.fullmatch(restored["sha"]) or not DIGEST.fullmatch(restored["sha256"])):
+        raise RuntimeError("Invalid restored package identity")
+    package.verify_lineage(sha, restored["sha"])
+    if not gateway_policy.authenticated_rollback(restored["sha"]):
+        raise RuntimeError("Restored package did not preserve gateway authentication")
+    return restored
 
 
 def current_predeploy_job(job: dict) -> bool:
@@ -192,6 +308,9 @@ def deployed_backend(repo: str, current_sha: str, *, current_run_id: str = "",
         if state == "success":
             if job.get("conclusion") != "success":
                 raise RuntimeError("Backend deploy job did not succeed")
+            if (any("restored" in item for item in recovery)
+                    and (deployment.get("performed_via_github_app") or {}).get("slug") != "github-actions"):
+                raise RuntimeError("Restored backend baseline is not a GitHub Actions deployment")
             return run_id, sha, job, recovery
 
         trusted_app = (deployment.get("performed_via_github_app") or {}).get("slug") == "github-actions"
@@ -221,12 +340,17 @@ def deployed_backend(repo: str, current_sha: str, *, current_run_id: str = "",
 
         if (trusted_app and state in ("failure", "error")
                 and prior_completed_run and run.get("status") == "completed"
-                and job.get("status") == "completed" and job.get("conclusion") == "failure"
-                and failed_protected_gateway_deploy(job, sha, current_sha)):
-            recovery.append({"deployment_id": deployment["id"], "run_id": run_id,
-                             "run_attempt": job["run_attempt"], "job_id": job["id"],
-                             "sha": sha, "state": state})
-            continue
+                and job.get("status") == "completed" and job.get("conclusion") == "failure"):
+            evidence = {"deployment_id": deployment["id"], "run_id": run_id,
+                        "run_attempt": job["run_attempt"], "job_id": job["id"],
+                        "sha": sha, "state": state}
+            if failed_protected_gateway_deploy(job, sha, current_sha):
+                recovery.append(evidence)
+                continue
+            if failed_protected_gateway_deploy(job, sha, current_sha, rollback="success"):
+                evidence["restored"] = restored_package(repo, run_id, run, job, sha)
+                recovery.append(evidence)
+                continue
 
         raise RuntimeError("Latest backend deployment did not succeed; manual recovery required")
     raise RuntimeError("No durable successful backend deployment evidence")
@@ -246,28 +370,12 @@ def candidate(repo: str, current_sha: str, *, current_run_id: str = "",
         ["git", "merge-base", "--is-ancestor", sha, current_sha], check=False
     ).returncode != 0:
         raise RuntimeError("Deployed backend is not a distinct ancestor of this release")
-    artifacts = read(repo, f"actions/runs/{run_id}/artifacts?per_page=100")
-    if artifacts.get("total_count") != len(artifacts.get("artifacts", [])):
-        raise RuntimeError("Incomplete backend artifact evidence")
-    artifact_name = f"notifications-function-{sha}"
-    eligible = [item for item in artifacts["artifacts"]
-                if item.get("name") == artifact_name and item.get("expired") is False
-                and item.get("workflow_run", {}).get("id") == int(run_id)]
-    if len(eligible) != 1:
-        raise RuntimeError("Rollback package is missing, expired or ambiguous")
     with tempfile.TemporaryDirectory() as directory:
-        subprocess.run(["gh", "run", "download", run_id, "--repo", repo,
-                        "--name", artifact_name, "--dir", directory], check=True,
-                       stdout=subprocess.DEVNULL)
-        root = Path(directory)
-        manifest = root / "manifest.json"
-        archive = root / "notifications-function.zip"
-        if package.verify(archive, manifest, sha) != sha:
-            raise RuntimeError("Invalid rollback package")
-        data = json.loads(manifest.read_text(encoding="utf-8"))
-        if str(data.get("run_id")) != run_id:
-            raise RuntimeError("Rollback manifest belongs to a different run")
-        digest = data["sha256"]
+        artifact(repo, run_id, f"notifications-function-{sha}", directory)
+        digest = verified_package(Path(directory), sha, run_id)
+    expected = {"run_id": run_id, "sha": sha, "sha256": digest}
+    if any(item["restored"] != expected for item in recovery if "restored" in item):
+        raise RuntimeError("Restored package does not match the last successful backend deployment")
     recovery_digest = hashlib.sha256(json.dumps(recovery, sort_keys=True).encode()).hexdigest()
     return run_id, sha, digest, recovery_digest
 
@@ -275,13 +383,23 @@ def candidate(repo: str, current_sha: str, *, current_run_id: str = "",
 def main() -> None:
     repo, sha = os.environ["GITHUB_REPOSITORY"], os.environ["GITHUB_SHA"]
     mode = sys.argv[1]
-    if mode not in ("resolve", "verify"):
-        raise ValueError("Expected resolve or verify")
+    if mode not in ("resolve", "verify", "record"):
+        raise ValueError("Expected resolve, verify or record")
     run, attempt = os.environ["GITHUB_RUN_ID"], os.environ["GITHUB_RUN_ATTEMPT"]
     if not re.fullmatch(r"[1-9][0-9]*", run) or not re.fullmatch(r"[1-9][0-9]*", attempt):
         raise ValueError("Invalid current workflow run or attempt")
-    if mode == "verify" and os.environ.get("GITHUB_JOB") != "backend_deploy":
+    if mode in ("verify", "record") and os.environ.get("GITHUB_JOB") != "backend_deploy":
         raise RuntimeError("Rollback verification must run in the backend deploy job")
+    if mode == "record":
+        temp = Path(os.environ["RUNNER_TEMP"])
+        restored_sha, restored_run = os.environ["ROLLBACK_SHA"], os.environ["ROLLBACK_RUN_ID"]
+        digest = verified_package(temp / "rollback-package", restored_sha, restored_run)
+        if digest != os.environ["ROLLBACK_DIGEST"]:
+            raise RuntimeError("Restored package checksum changed")
+        receipt = {"run_id": run, "attempt": attempt, "sha": sha, "scope": "package-only",
+                   "restored": {"run_id": restored_run, "sha": restored_sha, "sha256": digest}}
+        (temp / "rollback.json").write_text(json.dumps(receipt, sort_keys=True) + "\n", encoding="utf-8")
+        return
     run_id, rollback_sha, digest, recovery_digest = candidate(
         repo, sha, current_run_id=run, current_attempt=int(attempt), verifying=mode == "verify",
     )
