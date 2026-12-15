@@ -22,6 +22,7 @@ from pygments.lexers import get_lexer_by_name
 from pygments.token import Comment, Generic, Keyword, Name, Number, Operator, String
 
 from editorial_content import ContentError, ROOT, ROUTES, homepage_highlights, load_articles, published_in_language
+from webmcp_origin_trial import meta_line
 
 ORIGIN = "https://rodrioliveira.com"
 LANG_ORDER = ("pt-BR", "en", "es-419")
@@ -305,7 +306,7 @@ def shell(language: str, title: str, description: str, path: str, body: str, var
 <html lang="{language}"{article_class}>
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+{meta_line()}  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; object-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'none'; connect-src 'none'; frame-src 'none'; media-src 'none'; worker-src 'self'; form-action 'none'; trusted-types pwa-worker; require-trusted-types-for 'script'; upgrade-insecure-requests">
   <meta name="referrer" content="strict-origin-when-cross-origin">
   <meta name="robots" content="{'index,follow,max-image-preview:large' if indexable else 'noindex,follow'}">

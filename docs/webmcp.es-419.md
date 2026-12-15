@@ -12,7 +12,7 @@ El sitio ofrece siete herramientas generales **de solo lectura** y cuatro herram
 - Compatibilidad: si la API no existe o el contexto no es seguro, el sitio continúa funcionando normalmente sin registrar herramientas.
 - Currículum: existen documentos HTML y PDF propios en `pt-BR`, `en` y `es-419`; `getResume` devuelve la versión correspondiente a `language`.
 
-**WebMCP todavía es experimental.** No sustituye al SEO, al HTML semántico, a los datos estructurados ni al sitemap, y no garantiza que los agentes descubran o recomienden el sitio. Su disponibilidad depende del navegador, versión y configuración. Este repositorio no incorpora un token de prueba de origen (*origin trial*).
+**WebMCP todavía es experimental.** Complementa el SEO, el HTML semántico, los datos estructurados y el sitemap. Las páginas que registran herramientas incluyen la metaetiqueta pública del programa Chrome Origin Trial para `https://rodrioliveira.com:443`. La disponibilidad depende del navegador, de su versión y del estado de la prueba. [Verificar la prueba de origen en Chrome sin flags](https://github.com/rodri-oliveira-dev/rodri-oliveira-dev.github.io/blob/main/docs/specs/webmcp-origin-trial.md#homologação-manual-no-chrome-devtools)
 
 ## Arquitectura
 
@@ -116,7 +116,7 @@ Deben aparecer **once herramientas** en cada página de servicios: siete general
 
 Esta es una **prueba manual en navegador nativo**, no una verificación realizada por las pruebas automatizadas con simulaciones. Las versiones, opciones experimentales e inspectores de Chrome pueden cambiar; consulta la documentación oficial.
 
-## Prueba manual en un navegador compatible
+## Prueba local opcional con una flag experimental
 
 1. Utiliza una versión de Chrome compatible con la API WebMCP experimental. Si está disponible, habilita la opción de prueba en `chrome://flags/#enable-webmcp-testing` y reinicia el navegador. Comprueba los requisitos actuales en [Chrome Developers: WebMCP](https://developer.chrome.com/docs/ai/webmcp).
 2. En la raíz de la branch del PR, ejecuta `python3 -m http.server 8000` y abre `http://localhost:8000/es/`. `localhost` funciona como contexto seguro. No abras el archivo con `file://`.

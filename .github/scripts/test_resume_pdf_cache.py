@@ -63,6 +63,17 @@ class PdfCacheTests(unittest.TestCase):
             self.assertNotEqual(old, self.fingerprint())
             self.write(path, original)
 
+    def test_origin_trial_meta_keeps_the_resume_cache_key_exact(self):
+        path = cache.HTML[0]
+        original = (self.root / path).read_bytes()
+        first = self.fingerprint()
+        with_trial = original.replace(b"<head>", b'<head><meta http-equiv="origin-trial" content="trial">')
+        self.write(path, with_trial)
+        self.assertNotEqual(first, self.fingerprint())
+        self.write(path, with_trial.replace(b"origin-trial", b"refresh"))
+        with self.assertRaisesRegex(cache.Uncertain, "Active metadata"):
+            self.fingerprint()
+
     def test_added_removed_and_renamed_dependency(self):
         first = self.fingerprint()
         self.write("curriculo/new.png", "new")

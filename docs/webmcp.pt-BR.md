@@ -12,7 +12,7 @@ O site expõe sete ferramentas gerais **somente de leitura** e quatro ferramenta
 - Compatibilidade: sem WebMCP ou sem contexto seguro, o site funciona normalmente e não registra ferramentas.
 - Currículo: HTML e PDF próprios em `pt-BR`, `en` e `es-419`; `getResume` devolve a versão correspondente ao parâmetro `language`.
 
-O WebMCP é **experimental**. Ele não substitui SEO, JSON-LD, sitemap nem os links HTML; não garante indexação, descoberta ou recomendações por agentes. O suporte depende do navegador/cliente, versão e eventuais permissões/flags. Este repositório **não configura token de origin trial**.
+O WebMCP é **experimental**. A integração complementa SEO, JSON-LD, sitemap e navegação HTML. As páginas que registram ferramentas fornecem a meta pública do Chrome Origin Trial para `https://rodrioliveira.com:443`. A disponibilidade depende do navegador, da versão e do estado do trial. [Roteiro do Origin Trial no Chrome sem flags](https://github.com/rodri-oliveira-dev/rodri-oliveira-dev.github.io/blob/main/docs/specs/webmcp-origin-trial.md#homologação-manual-no-chrome-devtools)
 
 ## Arquitetura
 
@@ -118,7 +118,7 @@ São esperadas **onze ferramentas** em cada página de serviços (sete gerais e 
 
 Este roteiro é **manual e dependente de um navegador com WebMCP nativo habilitado**. Ele não é executado nem comprovado pelo CI com mocks. A API, a flag e o inspector podem variar de acordo com a versão do Chrome; consulte a documentação oficial antes de testar.
 
-## Smoke test manual em navegador compatível
+## Smoke test local opcional com flag experimental
 
 1. Abra uma versão do Chrome que disponibilize a API experimental, acesse `chrome://flags/#enable-webmcp-testing`, habilite a flag e reinicie. A disponibilidade da flag e os requisitos de versão podem mudar; consulte [Chrome Developers: WebMCP](https://developer.chrome.com/docs/ai/webmcp).
 2. Faça checkout da branch do PR. Na raiz, execute `python3 -m http.server 8000` e abra `http://localhost:8000/` (origem local considerada contexto seguro). Para testar a versão em inglês, abra `http://localhost:8000/en/`. Não abra o HTML diretamente via `file://`.
@@ -148,7 +148,7 @@ console.log(output);
 6. Repita em `/en/` com `language: "pt-BR"` e em `/es/` com `language: "es-419"`. Valide também erros `UNSUPPORTED_LANGUAGE`, `INVALID_INPUT` e `PROJECT_NOT_FOUND`.
 7. Confirme que as sete ferramentas aparecem nas três versões. Navegue para fora da página e verifique que `pagehide` cancela os registros. Ao voltar pelo histórico, caso a página seja restaurada do bfcache (`pageshow.persisted`), as sete ferramentas devem ser registradas novamente com um novo `AbortSignal`.
 
-Se o navegador não expuser `getTools()` ou `executeTool()` à página/DevTools, use o [Model Context Tool Inspector](https://developer.chrome.com/docs/ai/webmcp) ou a ferramenta equivalente do navegador compatível. Não exponha tokens, nem realize alterações em produção para habilitar o teste. O funcionamento da flag não implica disponibilidade universal a agentes externos.
+Se o navegador expuser o registro, mas reservar `getTools()` e `executeTool()` ao inspetor, use a ferramenta equivalente da versão instalada. A flag habilita apenas este teste local. [WebMCP no Chrome](https://developer.chrome.com/docs/ai/webmcp)
 
 ## Manutenção
 
