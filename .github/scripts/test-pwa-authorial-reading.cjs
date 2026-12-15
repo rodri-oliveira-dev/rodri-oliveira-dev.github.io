@@ -20,16 +20,21 @@ async function checkLayout(page, width, edition, theme) {
   const context = `${browserName} ${edition.lang} ${width}px ${theme}`;
   const colorScheme = theme === "high" ? "dark" : theme;
   const compact = width <= 640;
-  // WebKit applies updated viewport and preference media in the next render.
-  await page.waitForFunction(({ compact, colorScheme }) => {
+  const minColors = theme === "high" ? 3 : 4;
+  // The viewport, color scheme and inherited token colors can settle in separate frames.
+  await page.waitForFunction(({ compact, colorScheme, minColors }) => {
     const back = document.querySelector(".authorial-crumb-back");
-    return back && (getComputedStyle(back).display !== "none") === compact &&
-      getComputedStyle(document.documentElement).colorScheme === colorScheme;
-  }, { compact, colorScheme }, { timeout: 5000 }).catch(async (error) => {
+    if (!back || (getComputedStyle(back).display !== "none") !== compact ||
+      getComputedStyle(document.documentElement).colorScheme !== colorScheme) return false;
+    const colors = [...document.querySelectorAll('.authorial-code code [class^="syntax-"]')]
+      .map((token) => getComputedStyle(token).color);
+    return new Set(colors).size >= minColors;
+  }, { compact, colorScheme, minColors }, { timeout: 5000 }).catch(async (error) => {
     const layout = await page.evaluate(() => ({
       viewport: innerWidth,
       scheme: getComputedStyle(document.documentElement).colorScheme,
       compact: matchMedia("(max-width: 640px)").matches,
+      contrast: document.documentElement.dataset.contrast,
     }));
     throw new Error(`Article layout did not settle at ${context}: ${JSON.stringify(layout)}`, { cause: error });
   });
@@ -75,7 +80,7 @@ async function checkLayout(page, width, edition, theme) {
   assert.ok(Math.abs(trace.h1.left - trace.breadcrumb.left) < 2, `Breadcrumb alignment: ${context}`);
   if (width >= 1024) assert.ok(trace.code.width - trace.paragraph.width > 100, `Code should use the wider measure: ${context}`);
   if (width === 320) assert.ok(trace.scrollableCode, `Oversized code should scroll inside its frame: ${context}`);
-  assert.ok(trace.colors >= (theme === "high" ? 3 : 4) && trace.contrast >= 4.5,
+  assert.ok(trace.colors >= minColors && trace.contrast >= 4.5,
     `Syntax color and contrast: ${context}, ${trace.colors} colors at ${trace.contrast.toFixed(2)}:1 minimum`);
 }
 
