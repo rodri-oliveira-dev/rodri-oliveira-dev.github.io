@@ -1,13 +1,13 @@
 <!doctype html>
 <!-- AUTHORIAL_GENERATED -->
-<html lang="en">
+<html lang="en" class="authorial-article">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; object-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'none'; connect-src 'none'; frame-src 'none'; media-src 'none'; worker-src 'self'; form-action 'none'; trusted-types pwa-worker; require-trusted-types-for 'script'; upgrade-insecure-requests">
   <meta name="referrer" content="strict-origin-when-cross-origin">
   <meta name="robots" content="index,follow,max-image-preview:large">
-  <meta name="color-scheme" content="dark"><meta name="theme-color" content="#070b14">
+  <meta name="color-scheme" content="dark light"><meta name="theme-color" content="#070b14">
   <title>Domain events: writing code that expresses the business | Rodrigo de Oliveira</title>
   <meta name="description" content="Model domain events in C#, define transaction boundaries, publish integration events with an outbox, and test aggregate behavior.">
   <link rel="canonical" href="https://rodrioliveira.com/en/articles/domain-events/">
@@ -46,7 +46,7 @@
     <nav class="nav" aria-label="Primary navigation"><a href="/en/">Home</a><a href="/en/resume/">Resume</a><a href="/en/articles/">Articles</a><a href="/en/publications/">Publications</a><a href="/en/services/">Services</a></nav>
     <div class="language-switcher" role="group" aria-label="Language"><a class="lang-link" href="/artigos/eventos-de-dominio/" lang="pt-BR">PT</a><a class="lang-link active" aria-current="page" href="/en/articles/domain-events/" lang="en">EN</a><a class="lang-link" href="/es/articulos/eventos-de-dominio/" lang="es-419">ES</a></div>
   </div></header>
-  <main id="main" class="section authorial-reading"><div class="container"><nav class="authorial-breadcrumbs" aria-label="Breadcrumb"><a href="/en/">Home</a> / <a href="/en/articles/">Articles</a> / <span aria-current="page">Domain events: writing code that expresses the business</span></nav><article><header><h1>Domain events: writing code that expresses the business</h1><p class="authorial-lead">Model domain events in C#, define transaction boundaries, publish integration events with an outbox, and test aggregate behavior.</p><p class="authorial-meta">Rodrigo de Oliveira · Published <time datetime="2026-12-14">Dec 14, 2026</time> · 12 min read</p><p class="authorial-tags"><span class="authorial-tag">ddd</span> <span class="authorial-tag">domain events</span> <span class="authorial-tag">csharp</span> <span class="authorial-tag">transactional outbox</span></p></header><img class="authorial-cover" src="/assets/images/articles/domain-events/cover.webp" alt="Abstract illustration of an aggregate changing state and raising an event that is routed to two components."><div class="authorial-body"><p>Imagine you're building a lending application. When a loan is approved, the system needs to generate a contract, record audit information, notify the customer, and prepare the next steps in the process.</p>
+  <main id="main" class="section authorial-reading"><div class="container"><nav class="authorial-breadcrumbs" aria-label="Breadcrumb"><ol><li><a href="/en/">Home</a></li><li><a href="/en/articles/"><span class="authorial-crumb-index">Articles</span><span class="authorial-crumb-back"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true" focusable="false"><path d="M13 8H3m0 0 4-4M3 8l4 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>Back to articles</span></a></li><li aria-current="page">Domain events: writing code that expresses the business</li></ol></nav><article><header><h1>Domain events: writing code that expresses the business</h1><p class="authorial-lead">Model domain events in C#, define transaction boundaries, publish integration events with an outbox, and test aggregate behavior.</p><p class="authorial-meta">Rodrigo de Oliveira · Published <time datetime="2026-12-14">Dec 14, 2026</time> · 12 min read</p><p class="authorial-tags"><span class="authorial-tag">ddd</span> <span class="authorial-tag">domain events</span> <span class="authorial-tag">csharp</span> <span class="authorial-tag">transactional outbox</span></p></header><img class="authorial-cover" src="/assets/images/articles/domain-events/cover.webp" alt="Abstract illustration of an aggregate changing state and raising an event that is routed to two components."><div class="authorial-body"><p>Imagine you're building a lending application. When a loan is approved, the system needs to generate a contract, record audit information, notify the customer, and prepare the next steps in the process.</p>
 <p>Your first instinct might be to write a method that coordinates all of these operations. It works, the tests pass, and the application carries on.</p>
 <p>Then a new rule comes along. Then another. And another.</p>
 <p>Little by little, that relatively simple method starts taking on responsibilities that may belong elsewhere. Each new feature requires changes to code that was already working, which increases coupling and the risk of regressions.</p>
@@ -74,19 +74,19 @@
 <p>The distinction may seem small, but it changes how we organize our applications.</p>
 <h2>The problem with concentrating responsibilities</h2>
 <p>Consider a simplified implementation of a loan approval service.</p>
-<pre tabindex="0" role="group" aria-label="Horizontally scrollable code block"><code class="language-csharp">public async Task ApproveLoanAsync(Guid loanId, DateTimeOffset occurredAt)
+<div class="authorial-code"><div class="authorial-code-header"><span>C#</span><button type="button" data-copy-code hidden>Copy code</button></div><p class="authorial-code-status" role="status" data-copied="Code copied." data-copy-help="Code selected. Use your device’s copy command."></p><pre tabindex="0" role="group" aria-label="Horizontally scrollable code block"><code class="language-csharp"><span class="syntax-keyword">public</span> <span class="syntax-keyword">async</span> Task <span class="syntax-callable">ApproveLoanAsync</span>(Guid loanId, DateTimeOffset occurredAt)
 {
-    var loan = await repository.GetByIdAsync(loanId);
+    <span class="syntax-type">var</span> loan <span class="syntax-operator">=</span> <span class="syntax-keyword">await</span> repository.GetByIdAsync(loanId);
 
     loan.Approve(occurredAt);
 
-    await repository.SaveAsync(loan);
+    <span class="syntax-keyword">await</span> repository.SaveAsync(loan);
 
-    await contractService.GenerateAsync(loan);
-    await notificationService.NotifyAsync(loan);
-    await auditService.RegisterAsync(loan);
+    <span class="syntax-keyword">await</span> contractService.GenerateAsync(loan);
+    <span class="syntax-keyword">await</span> notificationService.NotifyAsync(loan);
+    <span class="syntax-keyword">await</span> auditService.RegisterAsync(loan);
 }
-</code></pre>
+</code></pre></div>
 <p>There's nothing inherently wrong with this implementation. In a simple application with few responsibilities and a well-defined workflow, it may be a good fit.</p>
 <p>The problem starts when those responsibilities have different reasons to change.</p>
 <p>The approval service now knows about contract generation, customer communication, and audit mechanisms. We also need to consider what happens when one of those operations fails after the loan has been approved.</p>
@@ -98,67 +98,67 @@
 <h2>Modeling domain events in C#</h2>
 <p>A domain event implementation can start without frameworks, messaging libraries, or sophisticated infrastructure.</p>
 <p>We can begin with a simple contract.</p>
-<pre tabindex="0" role="group" aria-label="Horizontally scrollable code block"><code class="language-csharp">public interface IDomainEvent
+<div class="authorial-code"><div class="authorial-code-header"><span>C#</span><button type="button" data-copy-code hidden>Copy code</button></div><p class="authorial-code-status" role="status" data-copied="Code copied." data-copy-help="Code selected. Use your device’s copy command."></p><pre tabindex="0" role="group" aria-label="Horizontally scrollable code block"><code class="language-csharp"><span class="syntax-keyword">public</span> <span class="syntax-keyword">interface</span> IDomainEvent
 {
-    DateTimeOffset OccurredAt { get; }
+    DateTimeOffset OccurredAt { <span class="syntax-keyword">get</span>; }
 }
-</code></pre>
+</code></pre></div>
 <p>Then we define a specific event.</p>
-<pre tabindex="0" role="group" aria-label="Horizontally scrollable code block"><code class="language-csharp">public sealed record LoanApproved(
+<div class="authorial-code"><div class="authorial-code-header"><span>C#</span><button type="button" data-copy-code hidden>Copy code</button></div><p class="authorial-code-status" role="status" data-copied="Code copied." data-copy-help="Code selected. Use your device’s copy command."></p><pre tabindex="0" role="group" aria-label="Horizontally scrollable code block"><code class="language-csharp"><span class="syntax-keyword">public</span> <span class="syntax-keyword">sealed</span> <span class="syntax-keyword">record</span> <span class="syntax-callable">LoanApproved</span>(
     Guid LoanId,
-    decimal Amount,
+    <span class="syntax-type">decimal</span> Amount,
     DateTimeOffset OccurredAt
 ) : IDomainEvent;
-</code></pre>
+</code></pre></div>
 <p>A <code>record</code> with init-only properties is a convenient choice for this kind of object. If the event holds references to other objects, those objects' data also needs to meet the intended immutability guarantee.</p>
 <p>After all, we're representing a fact. Changing the amount inside an event after it's created would misrepresent what was approved.</p>
 <p>The event should carry only the information relevant to what happened. There's no need to carry the entire aggregate, its dependencies, or everything we know about the customer.</p>
 <p>We can now create a base class for our aggregate roots.</p>
-<pre tabindex="0" role="group" aria-label="Horizontally scrollable code block"><code class="language-csharp">public abstract class AggregateRoot
+<div class="authorial-code"><div class="authorial-code-header"><span>C#</span><button type="button" data-copy-code hidden>Copy code</button></div><p class="authorial-code-status" role="status" data-copied="Code copied." data-copy-help="Code selected. Use your device’s copy command."></p><pre tabindex="0" role="group" aria-label="Horizontally scrollable code block"><code class="language-csharp"><span class="syntax-keyword">public</span> <span class="syntax-keyword">abstract</span> <span class="syntax-keyword">class</span> <span class="syntax-type">AggregateRoot</span>
 {
-    private readonly List&lt;IDomainEvent&gt; _domainEvents = new();
+    <span class="syntax-keyword">private</span> <span class="syntax-keyword">readonly</span> List<span class="syntax-operator">&lt;</span>IDomainEvent<span class="syntax-operator">&gt;</span> _domainEvents <span class="syntax-operator">=</span> <span class="syntax-keyword">new</span>();
 
-    public IReadOnlyCollection&lt;IDomainEvent&gt; DomainEvents
-        =&gt; _domainEvents.AsReadOnly();
+    <span class="syntax-keyword">public</span> IReadOnlyCollection<span class="syntax-operator">&lt;</span>IDomainEvent<span class="syntax-operator">&gt;</span> DomainEvents
+        <span class="syntax-operator">=&gt;</span> _domainEvents.AsReadOnly();
 
-    protected void RaiseDomainEvent(IDomainEvent domainEvent)
+    <span class="syntax-keyword">protected</span> <span class="syntax-keyword">void</span> <span class="syntax-callable">RaiseDomainEvent</span>(IDomainEvent domainEvent)
     {
         _domainEvents.Add(domainEvent);
     }
 
-    public void ClearDomainEvents()
+    <span class="syntax-keyword">public</span> <span class="syntax-keyword">void</span> <span class="syntax-callable">ClearDomainEvents</span>()
     {
         _domainEvents.Clear();
     }
 }
-</code></pre>
+</code></pre></div>
 <p>This structure lets aggregates record events independently of the mechanism that dispatches them.</p>
 <p>The <code>Loan</code> class is the root of the loan aggregate. The following excerpt shows the state transition and omits loan creation and rehydration, along with the <code>LoanStatus</code> enum definition.</p>
-<pre tabindex="0" role="group" aria-label="Horizontally scrollable code block"><code class="language-csharp">public sealed class Loan : AggregateRoot
+<div class="authorial-code"><div class="authorial-code-header"><span>C#</span><button type="button" data-copy-code hidden>Copy code</button></div><p class="authorial-code-status" role="status" data-copied="Code copied." data-copy-help="Code selected. Use your device’s copy command."></p><pre tabindex="0" role="group" aria-label="Horizontally scrollable code block"><code class="language-csharp"><span class="syntax-keyword">public</span> <span class="syntax-keyword">sealed</span> <span class="syntax-keyword">class</span> <span class="syntax-type">Loan</span> : AggregateRoot
 {
-    public Guid Id { get; private set; }
+    <span class="syntax-keyword">public</span> Guid Id { <span class="syntax-keyword">get</span>; <span class="syntax-keyword">private</span> <span class="syntax-keyword">set</span>; }
 
-    public decimal Amount { get; private set; }
+    <span class="syntax-keyword">public</span> <span class="syntax-type">decimal</span> Amount { <span class="syntax-keyword">get</span>; <span class="syntax-keyword">private</span> <span class="syntax-keyword">set</span>; }
 
-    public LoanStatus Status { get; private set; }
+    <span class="syntax-keyword">public</span> LoanStatus Status { <span class="syntax-keyword">get</span>; <span class="syntax-keyword">private</span> <span class="syntax-keyword">set</span>; }
 
-    public void Approve(DateTimeOffset occurredAt)
+    <span class="syntax-keyword">public</span> <span class="syntax-keyword">void</span> <span class="syntax-callable">Approve</span>(DateTimeOffset occurredAt)
     {
-        if (Status != LoanStatus.Pending)
+        <span class="syntax-keyword">if</span> (Status <span class="syntax-operator">!=</span> LoanStatus.Pending)
         {
-            throw new InvalidOperationException(
-                "Loan cannot be approved in its current state."
+            <span class="syntax-keyword">throw</span> <span class="syntax-keyword">new</span> <span class="syntax-callable">InvalidOperationException</span>(
+                <span class="syntax-string">&quot;Loan cannot be approved in its current state.&quot;</span>
             );
         }
 
-        Status = LoanStatus.Approved;
+        Status <span class="syntax-operator">=</span> LoanStatus.Approved;
 
         RaiseDomainEvent(
-            new LoanApproved(Id, Amount, occurredAt)
+            <span class="syntax-keyword">new</span> <span class="syntax-callable">LoanApproved</span>(Id, Amount, occurredAt)
         );
     }
 }
-</code></pre>
+</code></pre></div>
 <p>Notice the order of operations.</p>
 <p>First, we check whether approval is allowed. Then we change the aggregate's state. Finally, we record the event that represents what happened.</p>
 <p>The aggregate leaves messaging and HTTP calls to other components and has no dependency on external services.</p>
@@ -169,40 +169,40 @@
 <p>We need a mechanism that finds recorded events and dispatches them to the components that are interested in them.</p>
 <p>Those components are usually called event handlers.</p>
 <p>We can define a simple contract.</p>
-<pre tabindex="0" role="group" aria-label="Horizontally scrollable code block"><code class="language-csharp">public interface IDomainEventHandler&lt;TEvent&gt;
-    where TEvent : IDomainEvent
+<div class="authorial-code"><div class="authorial-code-header"><span>C#</span><button type="button" data-copy-code hidden>Copy code</button></div><p class="authorial-code-status" role="status" data-copied="Code copied." data-copy-help="Code selected. Use your device’s copy command."></p><pre tabindex="0" role="group" aria-label="Horizontally scrollable code block"><code class="language-csharp"><span class="syntax-keyword">public</span> <span class="syntax-keyword">interface</span> IDomainEventHandler<span class="syntax-operator">&lt;</span>TEvent<span class="syntax-operator">&gt;</span>
+    <span class="syntax-keyword">where</span> TEvent : IDomainEvent
 {
-    Task HandleAsync(
+    Task <span class="syntax-callable">HandleAsync</span>(
         TEvent domainEvent,
         CancellationToken cancellationToken);
 }
-</code></pre>
+</code></pre></div>
 <p>A handler can record a request to generate a contract. Here, <code>ContractRequest</code> and <code>IContractRequestRepository</code> stand for application types omitted for brevity.</p>
-<pre tabindex="0" role="group" aria-label="Horizontally scrollable code block"><code class="language-csharp">public sealed class CreateContractRequestHandler
-    : IDomainEventHandler&lt;LoanApproved&gt;
+<div class="authorial-code"><div class="authorial-code-header"><span>C#</span><button type="button" data-copy-code hidden>Copy code</button></div><p class="authorial-code-status" role="status" data-copied="Code copied." data-copy-help="Code selected. Use your device’s copy command."></p><pre tabindex="0" role="group" aria-label="Horizontally scrollable code block"><code class="language-csharp"><span class="syntax-keyword">public</span> <span class="syntax-keyword">sealed</span> <span class="syntax-keyword">class</span> <span class="syntax-type">CreateContractRequestHandler</span>
+    : IDomainEventHandler<span class="syntax-operator">&lt;</span>LoanApproved<span class="syntax-operator">&gt;</span>
 {
-    private readonly IContractRequestRepository _repository;
+    <span class="syntax-keyword">private</span> <span class="syntax-keyword">readonly</span> IContractRequestRepository _repository;
 
-    public CreateContractRequestHandler(
+    <span class="syntax-keyword">public</span> <span class="syntax-callable">CreateContractRequestHandler</span>(
         IContractRequestRepository repository)
     {
-        _repository = repository;
+        _repository <span class="syntax-operator">=</span> repository;
     }
 
-    public async Task HandleAsync(
+    <span class="syntax-keyword">public</span> <span class="syntax-keyword">async</span> Task <span class="syntax-callable">HandleAsync</span>(
         LoanApproved domainEvent,
         CancellationToken cancellationToken)
     {
-        var request = new ContractRequest(
+        <span class="syntax-type">var</span> request <span class="syntax-operator">=</span> <span class="syntax-keyword">new</span> ContractRequest(
             domainEvent.LoanId,
             domainEvent.Amount);
 
-        await _repository.AddAsync(
+        <span class="syntax-keyword">await</span> _repository.AddAsync(
             request,
             cancellationToken);
     }
 }
-</code></pre>
+</code></pre></div>
 <p>The handler knows only about the event it responds to and the work it needs to perform.</p>
 <p>If we need to add another independent behavior, we can add a handler without changing the loan aggregate.</p>
 <p>A library such as MediatR or a custom dispatcher can help with dispatch. The architectural pattern itself is independent of the library.</p>
@@ -236,26 +236,26 @@
 <h2>How to test domain events</h2>
 <p>Representing events explicitly lets us test both an object's state and the events it produces.</p>
 <p>With a test factory that creates a pending loan, we can write the following xUnit test.</p>
-<pre tabindex="0" role="group" aria-label="Horizontally scrollable code block"><code class="language-csharp">[Fact]
-public void Approve_ShouldRaiseLoanApprovedEvent()
+<div class="authorial-code"><div class="authorial-code-header"><span>C#</span><button type="button" data-copy-code hidden>Copy code</button></div><p class="authorial-code-status" role="status" data-copied="Code copied." data-copy-help="Code selected. Use your device’s copy command."></p><pre tabindex="0" role="group" aria-label="Horizontally scrollable code block"><code class="language-csharp"><span class="syntax-callable">[Fact]</span>
+<span class="syntax-keyword">public</span> <span class="syntax-keyword">void</span> <span class="syntax-callable">Approve_ShouldRaiseLoanApprovedEvent</span>()
 {
-    var loan = LoanTestFactory.CreatePending();
+    <span class="syntax-type">var</span> loan <span class="syntax-operator">=</span> LoanTestFactory.CreatePending();
 
-    var occurredAt = new DateTimeOffset(
-        2026, 1, 1, 12, 0, 0, TimeSpan.Zero);
+    <span class="syntax-type">var</span> occurredAt <span class="syntax-operator">=</span> <span class="syntax-keyword">new</span> DateTimeOffset(
+        <span class="syntax-number">2026</span>, <span class="syntax-number">1</span>, <span class="syntax-number">1</span>, <span class="syntax-number">12</span>, <span class="syntax-number">0</span>, <span class="syntax-number">0</span>, TimeSpan.Zero);
 
     loan.Approve(occurredAt);
 
     Assert.Equal(LoanStatus.Approved, loan.Status);
 
-    var domainEvent = Assert.IsType&lt;LoanApproved&gt;(
+    <span class="syntax-type">var</span> domainEvent <span class="syntax-operator">=</span> Assert.IsType<span class="syntax-operator">&lt;</span>LoanApproved<span class="syntax-operator">&gt;</span>(
         Assert.Single(loan.DomainEvents));
 
     Assert.Equal(loan.Id, domainEvent.LoanId);
     Assert.Equal(loan.Amount, domainEvent.Amount);
     Assert.Equal(occurredAt, domainEvent.OccurredAt);
 }
-</code></pre>
+</code></pre></div>
 <p>We should also test what happens when an operation is rejected.</p>
 <p>For example, trying to approve a loan that has already been paid off should produce no new approval event.</p>
 <p>These tests can run without a database, message broker, or external services.</p>
@@ -284,7 +284,7 @@ public void Approve_ShouldRaiseLoanApprovedEvent()
 <p>Before implementing your next event handler, ask yourself whether you're representing something that matters to the business or adding a layer of indirection to a method call.</p>
 <p>Your answer will probably tell you whether a domain event makes sense in that context.</p>
 <p>Ultimately, writing good software means understanding which problems a pattern solves and knowing when to apply it. Counting the patterns we use tells us little about the result.</p>
-<p><em>Originally published on <a href="https://www.linkedin.com/pulse/eventos-de-dom%C3%ADnio-escrevendo-c%C3%B3digo-que-expressa-o-de-oliveira-trahf/" rel="noopener noreferrer">LinkedIn</a>.</em></p></div></article><div class="authorial-share"><button type="button" data-share hidden>Share</button><button type="button" data-copy hidden>Copy URL</button><label class="visually-hidden" for="share-url">URL</label><textarea id="share-url" rows="2" readonly>https://rodrioliveira.com/en/articles/domain-events/</textarea><p role="status" data-share-status data-copied="URL copied." data-copy-help="Select and copy the URL shown."></p></div><p><a class="text-link" href="/en/articles/">Back to articles</a></p></div></main>
+<p><em>Originally published on <a href="https://www.linkedin.com/pulse/eventos-de-dom%C3%ADnio-escrevendo-c%C3%B3digo-que-expressa-o-de-oliveira-trahf/" rel="noopener noreferrer">LinkedIn</a>.</em></p></div></article><div class="authorial-share"><button type="button" data-share hidden>Share</button><button type="button" data-copy hidden>Copy URL</button><label class="visually-hidden" for="share-url">URL</label><textarea id="share-url" rows="2" readonly>https://rodrioliveira.com/en/articles/domain-events/</textarea><p role="status" data-share-status data-copied="URL copied." data-copy-help="Select and copy the URL shown."></p></div><p class="authorial-back"><a class="text-link" href="/en/articles/">Back to articles</a></p></div></main>
   <footer class="site-footer"><div class="container footer-inner"><span>© Rodrigo de Oliveira</span><a class="text-link" href="/en/articles/">Back to articles</a></div></footer>
   <script src="/assets/js/site.js" defer></script>
   <script src="/assets/js/pwa-register.js" defer></script>

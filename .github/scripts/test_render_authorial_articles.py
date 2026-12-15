@@ -2,6 +2,7 @@
 
 import importlib.util
 import hashlib
+import html
 import json
 import re
 import tempfile
@@ -222,6 +223,52 @@ print("ok")
                 self.write("article-pt", "pt-BR", "artigo", "article", body=body)
                 with self.assertRaisesRegex(ContentError, "headings must use levels 2 through 4"):
                     renderer.render(self.root)
+
+    def test_highlight_uses_static_classes_for_each_reviewed_language(self):
+        samples = {
+            "c#": ("C#", "public class Example {}"),
+            "js": ("JavaScript", "const text = 'sample';"),
+            "ts": ("TypeScript", "const count: number = 2;"),
+            "html": ("HTML", '<article lang="en">Example</article>'),
+            "css": ("CSS", ".example { color: navy; }"),
+            "sql": ("SQL", "SELECT 'sample' FROM examples;"),
+            "json": ("JSON", '{"count": 2}'),
+            "yaml": ("YAML", "sample: true"),
+            "xml": ("XML", '<example id="1"/>'),
+            "bash": ("Bash", 'printf "%s\\n" "sample"'),
+            "powershell": ("PowerShell", 'Write-Output "sample"'),
+            "hcl": ("Terraform / HCL", 'variable "sample" { default = true }'),
+            "dockerfile": ("Dockerfile", "FROM scratch"),
+            "python": ("Python", "def example():\n    return 2"),
+            "markdown": ("Markdown", "# Example\n\n`code`"),
+        }
+        for alias, (label, source_code) in samples.items():
+            with self.subTest(alias=alias):
+                body = renderer.render_markdown(f"```{alias}\n{source_code}\n```", self.root, "en")
+                self.assertIn(f"<span>{label}</span>", body)
+                self.assertRegex(body, r'<span class="syntax-[a-z]+">')
+                self.assertNotIn("style=", body)
+                self.assertNotIn("<script", body)
+                code = re.search(r"<code[^>]*>(.*?)</code>", body, re.S)[1]
+                self.assertEqual(html.unescape(re.sub(r"</?span[^>]*>", "", code)), source_code + "\n")
+
+    def test_code_text_keeps_tabs_entities_and_blank_lines_with_plain_text_fallback(self):
+        code = '\n\tvalue = "<mark> &amp;"  \n  \n\n'
+        for alias, label in (("python", "Python"), ("unknown-lang", "unknown-lang"), ("", "Código")):
+            with self.subTest(alias=alias):
+                body = renderer.render_markdown(f"~~~{alias}\n{code}~~~", self.root, "pt-BR")
+                self.assertIn(f"<span>{label}</span>", body)
+                if alias != "python":
+                    self.assertNotIn('class="syntax-', body)
+                self.assertNotIn("<mark>", body)
+                content = re.search(r"<code[^>]*>(.*?)</code>", body, re.S)[1]
+                self.assertEqual(html.unescape(re.sub(r"</?span[^>]*>", "", content)), code)
+
+    def test_markdown_controls_are_removed_before_preserving_fenced_whitespace(self):
+        body = "Before\x02 after.\n\n```\n\tsection\x03  \n\n```"
+        output = renderer.render_markdown(body, self.root, "en")
+        self.assertIn("<p>Before after.</p>", output)
+        self.assertIn("<code>\tsection  \n\n</code>", output)
 
     def test_missing_or_unsafe_images_fail(self):
         for body in ('![Alt](/assets/images/missing.webp)', '![](/assets/images/missing.webp)',

@@ -1,111 +1,93 @@
-# Execução manual — Cloudflare e homologação
+# Cloudflare e homologação da política de borda
 
-Revisão: 09/12/2026. Fonte versionada: `.github/security-edge-policy.json`. Evidência administrativa fornecida pelo mantenedor na #311; este documento não é export autenticado nem autorização para aplicar configuração. O [plano Free](https://developers.cloudflare.com/rules/transform/) tem quota observada de 10/10 regras ativas. Não criar regras duplicadas; preservar a origem GitHub Pages e os controles existentes. `enabled=false` e `corsHtmlRule.enabled=false` referem-se exclusivamente à automação; as regras manuais estão ativas.
+Revisão de 14/12/2026. A [política versionada](../../.github/security-edge-policy.json) registra a referência para a borda do domínio canônico. `status=proposed`, `enabled=false` e `corsHtmlRule.enabled=false` mantêm a política declarativa e sem automação de aplicação. Os resultados HTTP e o relato do mantenedor têm o escopo indicado abaixo. A leitura autenticada da configuração completa do painel segue pendente.
 
-## Inventário observado
+## Consolidação homologada
 
-| Ordem | Regra | Contrato a preservar |
+| Regra CSP | Escopo da referência versionada |
+| --- | --- |
+| `csp-404` | Reaproveita `csp-institutional-azure`. Aplica `Content-Security-Policy` com `frame-ancestors 'none'` às respostas HTML 404. O acesso direto a `/404.html` também apresentou a política dedicada. |
+| `csp-notification-gateway` | `/notificacoes/` usa CSP exclusiva. `script-src` e `frame-src` permitem o Turnstile em `challenges.cloudflare.com`. `connect-src 'self'` permite o gateway na mesma origem. |
+| `csp-institutional` | Inclui `/`, as rotas institucionais existentes e os prefixos `/artigos/`, `/en/articles/` e `/es/articulos/`. Preserva `connect-src 'none'` e Trusted Types. |
+| `csp-redirect`, `csp-resume`, `csp-offline` | Preservam os caminhos e valores versionados de redirect, currículos e fallbacks offline. |
+
+O mantenedor informou que a quota de dez regras foi preservada. A referência ocupa dez posições ao contar as seis regras CSP, `security-baseline-headers`, `cors-html`, `hsts-gradual` e a regra `Agent Readiness - Discovery Headers`. `Permissions-Policy` integra o bloco de referência dos headers-base. A ordem global, o agrupamento, a operação e a expressão exatas de todas as regras salvas no painel requerem conferência administrativa. Preserve `Referrer-Policy`, `X-Content-Type-Options`, `X-Frame-Options`, `Permissions-Policy`, o `Link` de descoberta e os escopos de HSTS e CORS. [Inventário histórico da #311](https://github.com/rodri-oliveira-dev/rodri-oliveira-dev.github.io/issues/311#issuecomment-7566973270)
+
+### Fallback 404 do GitHub Pages
+
+O Pages entrega o documento `404.html` no endereço solicitado. A meta CSP desse documento preserva `default-src 'none'`, script, estilo e imagens da mesma origem, e veda a criação de políticas Trusted Types. `frame-ancestors 'none'` entra em vigor pelo cabeçalho HTTP. A origem direta do GitHub Pages fica fora do proxy Cloudflare. [Página 404 personalizada do GitHub Pages](https://docs.github.com/en/pages/getting-started-with-github-pages/creating-a-custom-404-page-for-your-github-pages-site)
+
+Na referência, a regra dedicada combina host canônico, HTTPS, tipo `text/html` e status 404 ou acesso direto a `/404.html`. O filtro exclui `/api/` e páginas de desafio. A operação `Add static` reaproveita o candidato anterior e preserva cabeçalhos existentes. A consulta administrativa precisa confirmar a operação e o filtro salvos.
+
+Uma amostra HTTP pública desta reconciliação encontrou a CSP dedicada no 404 fora dos prefixos e no acesso direto a `/404.html` com HTTP 200. Nos 404 amostrados sob os três prefixos de artigos, a CSP institucional apareceu no header de enforcement, também com `frame-ancestors 'none'`. A referência reproduz esse resultado com `csp-institutional` depois de `csp-404`. O navegador aplica também a meta CSP restritiva do fallback. As regras de alteração de headers são avaliadas em ordem e `Set static` pode substituir um valor anterior. [Response Header Transform Rules, revisão de 27/11/2026](https://developers.cloudflare.com/rules/transform/response-header-modification/) · [Campos de resposta](https://developers.cloudflare.com/rules/transform/response-header-modification/reference/fields-functions/)
+
+## Evidências de 14/12/2026
+
+| Verificação | Resultado sanitizado | Origem |
 | --- | --- | --- |
-| 1 | security-baseline-headers | Referrer-Policy atual, nosniff, XFO DENY |
-| 2 | csp-institutional-azure | CSP enforcement da classe Azure |
-| 3 | csp-institutional | CSP enforcement institucional |
-| 4 | csp-redirect | CSP enforcement do redirect |
-| 5 | cors-html | Remove ACAO nos 47 caminhos esperados |
-| 6 | permissions-policy | camera=(), microphone=(), geolocation=() |
-| 7 | hsts-gradual | HTTPS canônico, max-age=604800 |
-| 8 | csp-resume | CSP enforcement dos três currículos |
-| 9 | csp-offline | CSP enforcement dos três fallbacks |
-| 10 | Agent Readiness - Discovery Headers | Link para /llms.txt nas três homepages |
+| Release 1.15.0 | Concluída no SHA `6d0e0ad`. | [Run Full 49398127656](https://github.com/rodri-oliveira-dev/rodri-oliveira-dev.github.io/actions/runs/49398127656) · [Release 1.15.0](https://github.com/rodri-oliveira-dev/rodri-oliveira-dev.github.io/releases/tag/1.15.0) |
+| Publicação do Worker | Concluída no mesmo SHA. | [Run 49397303873](https://github.com/rodri-oliveira-dev/rodri-oliveira-dev.github.io/actions/runs/49397303873) |
+| Homologação HTTP e CSP | 16 PASS, 0 FAIL. | Relato do mantenedor. |
+| Comparação integral das CSPs após a consolidação | 7 PASS, 0 FAIL. | Relato do mantenedor. |
+| PWA | Atualização homologada em Windows, Android e iOS. | Relato do mantenedor. |
+| Turnstile e inscrições Web Push | Homologados pelo mantenedor. | Relato do mantenedor. |
+| Filas `web-push-campaigns` e `web-push-campaigns-poison` | HTTP 200 em ambas e contagem aproximada de zero mensagens no momento da consulta. | Relato do mantenedor. |
 
-O mantenedor forneceu a expressão CORS de 44 caminhos e confirmou, por GET com Origin externo, a ausência de ACAO nas três bibliotecas após a ampliação. O conjunto versionado de 47 representa os 44 anteriores mais essas três rotas: 42 HTML classificados, três variantes index.html de publicações, manifest e SW. Não afirmar que todos os 47 responderam conforme o contrato ou que a expressão administrativa final foi relida integralmente. As variantes restantes não são incluídas implicitamente; recursos públicos fora da lista permanecem inalterados. Os controles positivos /llms.txt, /.well-known/ard.json e /sitemap.xml apresentaram ACAO * em GET antes da ampliação. Confirmar GET/HEAD no estado final. A captura administrativa comprovou nomes, ordem, estado e quota, não todos os valores truncados. A configuração efetiva completa ainda exige comparação com os valores gerados.
+O run Full registrou os jobs de validação de secrets do Worker, de Function Keys nomeadas e de aceite humano como `skipped`. O sucesso desses workflows confirma as publicações registradas. O aceite funcional vem do mantenedor. Permanecem pendentes a leitura integral no painel, a comparação administrativa de todas as expressões, o inventário de secrets, a distribuição de tráfego por versão do Worker e a confirmação administrativa das Function Keys. A leitura pontual das filas descreve o momento da consulta. [Jobs da release 1.15.0](https://github.com/rodri-oliveira-dev/rodri-oliveira-dev.github.io/actions/runs/49398127656)
 
-## Evidências e decisões
+### Tentativa de release no mesmo SHA
 
-- [Inventário](https://github.com/rodri-oliveira-dev/rodri-oliveira-dev.github.io/issues/311#issuecomment-7566973270), [CORS inicial](https://github.com/rodri-oliveira-dev/rodri-oliveira-dev.github.io/issues/311#issuecomment-7566997446), [bibliotecas 3/3](https://github.com/rodri-oliveira-dev/rodri-oliveira-dev.github.io/issues/311#issuecomment-7567032713) e [HSTS](https://github.com/rodri-oliveira-dev/rodri-oliveira-dev.github.io/issues/311#issuecomment-7567061695).
-- Cinco classes CSP em enforcement nas amostras de 08/12. Preservar a meta, Trusted Types, frame-ancestors e valores exatos do gerador. Report-Only é opção de rollback seletivo, não estado esperado. Não alargar diretivas nem introduzir wildcard/unsafe-inline/unsafe-eval.
-- Aceite do proprietário de PWA, WebMCP e Web Push em 08/12; PDF nos três idiomas, Clipboard, redirect e bibliotecas offline em 09/12. Não equivale a nova execução independente ou novo envio de notificações. Recuperação Web Push comprovada no run 48408166559; prova de no-work, não envio.
-- DAST frontend aprovado no [run 48139307118, tentativa 2](https://github.com/rodri-oliveira-dev/rodri-oliveira-dev.github.io/actions/runs/48139307118/attempts/2): 37 GET, cobertura completa, 0 High/Medium/Low, 15 Info. #269 encerrada; DAST integral dispensado, 10106 aceito apenas no Docker isolado, Low/Info backend dispensados. Não alterar allowlist, severidade ou scanner.
-- [Internet.nl 4474187](https://internet.nl/site/rodrioliveira.com/4474187/): 95%. Em 09/12, aceite explícito do risco CBC legado e SHA-1 na assinatura da negociação TLS 1.2, não do certificado. Manter Cloudflare Free, TLS mínimo 1.2 e TLS 1.3, sem contratar ACM por pontuação. Reavaliar diante de mudança de ameaça, requisitos, compatibilidade ou capacidade do plano. Não afirmar que os achados foram eliminados.
-- Preservar Rocket Loader Off, cache Standard/Respect Existing Headers, Referrer-Policy atual, Full (strict) e DNS existente. CAA, DANE e assinatura security.txt fora do escopo imediato.
+O run `49422231399` tentou executar o Full novamente no SHA `6d0e0ad`. O preflight falhou em `Resolve verified backend rollback before infrastructure changes` porque o último backend comprovadamente implantado pela 1.15.0 já estava nesse SHA e o resolvedor exige um commit ancestral **distinto**. A autorização, Terraform, o deploy do backend e a publicação de Pages foram pulados. A etapa final rejeitou a release incompleta. [Run 49422231399](https://github.com/rodri-oliveira-dev/rodri-oliveira-dev.github.io/actions/runs/49422231399)
 
-## Coleta final somente leitura
+A limitação se aplica às releases somente de configuração que passam pelo Full nesse mesmo SHA, inclusive quando a intenção operacional dispensa um novo binário. A [ADR 0046](../adr/0046-propor-release-de-configuracao-no-mesmo-sha.md) propõe um fluxo de configuração com identidade e recuperação próprias. O [contrato de rollback do Full](../release-workflows.md#rollback-exceções-e-recuperação) continua vigente.
+
+## Coleta somente leitura
 
 ```powershell
 node .github/scripts/print-security-edge-rules.cjs
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .github/scripts/homologate-domain-edge.ps1
 ```
 
-Comparar GET e HEAD dos 47 caminhos (incluindo variantes de publicação), recursos positivos de CORS, demais recursos públicos, Link de descoberta, HSTS, redirects e TLS. O relatório sanitizado registra PASS, FAIL, PENDENTE e observações fora do contrato; um PENDENTE não é sucesso. Não publicar headers arbitrários, identificadores cloud ou logs brutos. O modo Sample não comprova cobertura completa. Registrar SHA, data e resultados agregados na #311. Não há nova operação Cloudflare/Azure autorizada pelo PR.
+Compare GET e HEAD das classes CSP, índices de artigos e URLs inexistentes com a política inteira. Confirme o status, o MIME `text/html`, a ausência de `Location` em 404 e o cabeçalho de enforcement. Em navegador, confirme a URL original, idioma, recursos locais e a distinção entre erro do Pages e fallback offline com Service Worker ativo. Use rotas válidas dos três idiomas, um artigo publicado, os fallbacks offline e a API como controles das verificações autorizadas. Compare também os 47 caminhos CORS, as variantes de publicação, os controles positivos, Link, HSTS, redirects e TLS. O modo `-Sample` mede apenas uma amostra e `-NoNetwork` verifica a execução local sem requisições.
 
-## HSTS e rollback
+O relatório registra `PASS`, `FAIL`, `PENDENTE` e observações fora do contrato. Registre SHA, data, status e resultados agregados. A comparação administrativa requer conferir nome, ordem, estado, operação, expressão e valores em acesso autorizado. Guarde resultados autenticados, identificadores e logs brutos em contexto privado. O gerador serve para comparar a referência em uma revisão específica do Git e opera localmente. [Classificação da informação](../information-classification.md)
 
-Último HEAD confirmado em 09/12: max-age=604800, sem includeSubDomains ou preload. Próxima promoção para 2592000 somente após sete dias estáveis (não antes de 16/12 no horário correspondente) e aprovação; depois 31536000 após 30 dias estáveis e aprovação (15/01/2027 é apenas a data mínima se a promoção anterior ocorrer em 16/12). Confirmar TLS, certificados, redirects e ausência do header no HTTP; atualizar política, testes e evidências por promoção. Rollback com max-age=0 em HTTPS; clientes que não receberem a resposta podem reter o valor anterior. Para CSP, remover enforcement apenas da classe afetada e restaurar Report-Only; para CORS, restaurar exclusivamente o caminho afetado se houver consumidor legítimo demonstrado. Repetir regressão proporcional. Reexecutar Internet.nl após mudanças relevantes e SSL Labs se TLS/certificados mudarem; não exigir 100%.
+### Controles e histórico
 
-O acompanhamento futuro do HSTS é distinto da reconciliação atual, mas não está dispensado. Manter #311 aberta até coleta, merge e disposição explícita do acompanhamento residual.
+- O escopo CORS versionado tem 47 caminhos. São 42 HTML, três variantes `index.html` de publicações, manifest e Service Worker. O histórico comprova amostras e a ausência de ACAO nas três bibliotecas. A comparação integral dos 47 caminhos e da expressão final do painel segue pendente. Preserve os controles positivos `/llms.txt`, `/.well-known/ard.json` e `/sitemap.xml`, com ACAO `*` nas amostras anteriores. [CORS inicial](https://github.com/rodri-oliveira-dev/rodri-oliveira-dev.github.io/issues/311#issuecomment-7566997446) · [Bibliotecas](https://github.com/rodri-oliveira-dev/rodri-oliveira-dev.github.io/issues/311#issuecomment-7567032713)
+- O último HEAD documentado para HSTS em 09/12 mostrou `max-age=604800`, sem `includeSubDomains` ou preload. Promova para `2592000` após sete dias estáveis e aprovação, a partir de 16/12 no horário correspondente. Para `31536000`, aguarde mais 30 dias estáveis e aprovação. Confirme TLS, certificados, redirects e ausência de HSTS em HTTP. Após cada promoção, atualize a política versionada, os testes e as evidências com o valor efetivamente observado e regenere os literais deste runbook. Uma reversão autorizada usa `max-age=0` em HTTPS. Clientes que ainda não receberam a resposta podem conservar o valor anterior. [Evidência HSTS](https://github.com/rodri-oliveira-dev/rodri-oliveira-dev.github.io/issues/311#issuecomment-7567061695)
+- Preserve TLS mínimo 1.2, TLS 1.3, Full (strict), cache Standard/Respect Existing Headers, Rocket Loader Off e DNS existente como referências operacionais. O aceite de risco de 09/12 cobre CBC legado e SHA-1 na assinatura da negociação TLS 1.2. Reavalie diante de mudança de ameaça, provedor, compatibilidade ou requisito. [Internet.nl 4474187](https://internet.nl/site/rodrioliveira.com/4474187/)
+- O DAST frontend histórico registrou 37 GET, zero High/Medium/Low e 15 Info. A disposição de `10106` vale exclusivamente para o fixture Docker isolado. Preserve allowlist, severidade e scanner. [Run 48139307118, tentativa 2](https://github.com/rodri-oliveira-dev/rodri-oliveira-dev.github.io/actions/runs/48139307118/attempts/2)
 
-## Fallback 404 do GitHub Pages
+## Literais gerados para conferência
 
-O build inclui `/404.html` na raiz publicada. O Pages usa esse documento para servir HTTP 404 no endereço solicitado. A meta CSP restringe recursos à mesma origem, bloqueia scripts e estilos inline e exige Trusted Types sem permitir a criação de políticas. `frame-ancestors` requer header HTTP. As classes de CSP por caminho exato e a expressão exclusiva `http.request.uri.path eq "/404.html"` deixam de fora os caminhos inexistentes arbitrários. O hostname direto do Pages fica fora do proxy Cloudflare. [GitHub Pages](https://docs.github.com/en/pages/getting-started-with-github-pages/creating-a-custom-404-page-for-your-github-pages-site)
-
-Para revisão do mantenedor, validar o seguinte candidato em **Modify Response Header**, condicionado à disponibilidade dos campos como filtro no plano, à ordem e à quota. Usar **Add static** para preservar eventuais CSPs existentes e conferir se nenhuma regra posterior as substitui. A expressão deixa de fora a API e os desafios. O caso literal do arquivo cobre apenas seu acesso direto.
-
-```text
-http.host eq "rodrioliveira.com" and ssl
-and not starts_with(http.request.uri.path, "/api/")
-and not cf.response.error_type in {"managed_challenge" "iuam" "legacy_challenge" "country_challenge" "precursor_interstitial"}
-and http.response.content_type.media_type eq "text/html"
-and (http.response.code eq 404 or http.request.uri.path eq "/404.html")
-```
-
-Header `Content-Security-Policy` em enforcement
+O bloco reproduz a saída do gerador. Os valores de enforcement são a referência HTTP. As linhas Report-Only documentam valores de recuperação sujeitos à aprovação operacional da classe afetada. Preserve a meta CSP e Trusted Types e repita a homologação proporcional após qualquer alteração autorizada.
 
 ```text
-default-src 'none'; base-uri 'none'; object-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; form-action 'none'; trusted-types 'none'; require-trusted-types-for 'script'; frame-ancestors 'none'
-```
-
-O último inventário documentado não demonstra vaga para essa regra. Confirmar cobertura equivalente ou obter aprovação para acomodá-la preservando os controles atuais. Se expressão, ordem, quota ou cobertura continuarem pendentes, bloquear a homologação da borda e submeter o ajuste à revisão do mantenedor. O candidato está documentado para análise, sem provisionamento pelo PR. [Campos de resposta](https://developers.cloudflare.com/rules/transform/response-header-modification/reference/fields-functions/) · [Transform Rules](https://developers.cloudflare.com/rules/transform/response-header-modification/) · [Exclusão de desafios](https://developers.cloudflare.com/cloudflare-challenges/challenge-types/challenge-pages/additional-configuration/)
-
-Após publicação autorizada, registrar SHA e resultados sanitizados de GET e HEAD para caminho inexistente na raiz, nos três espaços de artigos, em caminho profundo e com query sintética. Verificar status 404 sem `Location`, corpo correto, CSP HTTP enforcement com `frame-ancestors 'none'`, headers-base, recursos same-origin com MIME correto e ausência de violações em navegador. Usar uma rota válida de cada idioma, os fallbacks offline e a API como controles. Confirmar no navegador a URL original, o idioma, os links, a distinção offline com Service Worker ativo e o comportamento após a publicação de uma URL testada anteriormente. Verificar o TTL efetivo de erros no CDN, pois os ajustes de headers de resposta ocorrem após a decisão de cache. A fixture local comprova a aplicação e o teste de headers candidatos, e a coleta autorizada no domínio comprova a borda. Registrar apenas os status, as diretivas esperadas e o resultado por cenário.
-
-## Candidato de migração do gateway — #365
-
-O site sempre teve um único ambiente produtivo. Esta proposta usa apenas o Worker e widget produtivos; testes locais ou efêmeros não acrescentam regras permanentes. A ordem de publicação e os critérios de GO/NO-GO estão no [runbook #365](../specs/issue-365-edge-gateway-integrated-audit-and-runbook.md); o candidato de regras continua desativado.
-
-O inventário acima descreve as **dez regras atualmente relatadas pelo mantenedor**. O cliente Web Push migrado da #363 exige CSP própria em `/notificacoes/`; a regra `csp-institutional-azure` da main ainda cobre essa rota e bloquearia o script/iframe Turnstile. O candidato abaixo retira `/notificacoes/` dessa regra, adiciona `csp-notification-gateway` e mantém dez regras ao **consolidar Permissions-Policy na regra global `security-baseline-headers`**, cuja expressão já é idêntica. A consolidação preserva os valores dos headers e não amplia a CSP das outras páginas. A regra atual `permissions-policy` só pode ser removida depois de comparar valores, ordem e respostas; confirmar no painel que um único rule aceita os quatro headers antes de editar. Se a consolidação não for possível ou a quota for diferente, bloquear o cutover e rever a política, sem excluir outro controle para abrir espaço. Este candidato está desativado; nenhuma regra real foi alterada.
-
-Revisão de 13/12/2026: o candidato versionado para `/` e `/notificacoes/` remove a origem Azure de `connect-src`; a primeira rota fica em `'none'` e a segunda em `'self'`. A denominação da regra Azure no painel é histórica. O frontend atual só chama `/api/` na mesma origem, e o teste de interface rejeita qualquer chamada ao host antigo. A evidência da #399 comprova operações por gateway em dispositivos do proprietário, mas não enumera todos os PWA legados instalados. Preservar a autenticação e o procedimento de cancelamento/recuperação do legado enquanto a regra produtiva aguarda mudança autorizada e verificada. Não aplicar o valor candidato ao painel nem remover o caminho legado com base somente no diff.
-
-**Ordem segura da troca, somente após autorização:** primeiro adicionar `Permissions-Policy` à regra global e provar o header efetivo; então remover a regra separada para liberar a vaga. Criar `csp-notification-gateway` para `/notificacoes/` em Report-Only e provar o novo header **enquanto a regra Azure ainda cobre a rota**. Habilitar a CSP de enforcement do gateway e confirmar `frame-ancestors` no header HTTP antes de retirar `/notificacoes/` da expressão Azure. Durante a sobreposição, duas CSPs podem restringir temporariamente Turnstile; manter a Route e o gate público desativados nessa janela. Conferir headers e ordem após cada edição; se faltar CSP ou a política esperada, reverter a edição anterior. Nunca retirar a rota Azure primeiro.
-
-## Literais gerados para copiar no painel
-
-O bloco é a saída esperada do gerador, com os dois valores da classe Azure omitidos para respeitar a classificação da informação. Copiar tais valores somente da saída do gerador na revisão adequada. Não aplicar o bloco como alteração automática; confirmar estado e autorizar cada mudança. O valor Report-Only serve ao rollback, enforcement é o estado esperado.
-
-```text
-Candidate policy enabled=false; HTTP observation 2026-12-09; dashboardVerified=false
-Dashboard inventory 10/10; evidence 2026-12-09
+Reference policy enabled=false; CSP homologation 2026-12-14; dashboardVerified=false
+Reported quota preserved: 10/10; historical dashboard inventory: 2026-12-09
 1. security-baseline-headers | Set static
 Expression: http.host eq "rodrioliveira.com"
 Referrer-Policy: strict-origin-when-cross-origin
 X-Content-Type-Options: nosniff
 X-Frame-Options: DENY
 Permissions-Policy: camera=(), microphone=(), geolocation=()
-2. csp-institutional-azure | Set static
-Expression: (http.host eq "rodrioliveira.com" and http.request.uri.path in {"/"})
-Content-Security-Policy-Report-Only: [copiar o valor literal completo do gerador no SHA publicado]
-Content-Security-Policy (after approval): [copiar o valor literal completo do gerador no SHA publicado]
+2. csp-404 | Add static
+Expression: (http.host eq "rodrioliveira.com" and ssl and not starts_with(http.request.uri.path, "/api/") and not cf.response.error_type in {"managed_challenge" "iuam" "legacy_challenge" "country_challenge" "precursor_interstitial"} and http.response.content_type.media_type eq "text/html" and (http.response.code eq 404 or http.request.uri.path eq "/404.html"))
+Content-Security-Policy: default-src 'none'; base-uri 'none'; object-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; form-action 'none'; trusted-types 'none'; require-trusted-types-for 'script'; frame-ancestors 'none'
+Content-Security-Policy-Report-Only (rollback reference): default-src 'none'; base-uri 'none'; object-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; form-action 'none'; trusted-types 'none'; require-trusted-types-for 'script'; frame-ancestors 'none'
 3. csp-notification-gateway | Set static
 Expression: (http.host eq "rodrioliveira.com" and http.request.uri.path in {"/notificacoes/"})
-Content-Security-Policy-Report-Only: [copiar o valor literal completo do gerador no SHA publicado]
-Content-Security-Policy (after approval): [copiar o valor literal completo do gerador no SHA publicado]
+Content-Security-Policy: default-src 'self'; base-uri 'none'; object-src 'none'; script-src 'self' https://challenges.cloudflare.com; style-src 'self'; img-src 'self'; font-src 'none'; connect-src 'self'; frame-src https://challenges.cloudflare.com; frame-ancestors 'none'; media-src 'none'; worker-src 'self'; form-action 'none'; trusted-types pwa-worker web-push-turnstile; require-trusted-types-for 'script'; upgrade-insecure-requests
+Content-Security-Policy-Report-Only (rollback reference): default-src 'self'; base-uri 'none'; object-src 'none'; script-src 'self' https://challenges.cloudflare.com; style-src 'self'; img-src 'self'; font-src 'none'; connect-src 'self'; frame-src https://challenges.cloudflare.com; frame-ancestors 'none'; media-src 'none'; worker-src 'self'; form-action 'none'; trusted-types pwa-worker web-push-turnstile; require-trusted-types-for 'script'
 4. csp-institutional | Set static
-Expression: (http.host eq "rodrioliveira.com" and http.request.uri.path in {"/biblioteca-offline/" "/case-studies/adr-guard/" "/case-studies/dapper-fluentmap/" "/case-studies/dotnet-observability-lab/" "/case-studies/engenharia-dotnet/" "/case-studies/portfolio/" "/case-studies/reliable-webhooks/" "/case-studies/repo-control-center/" "/en/" "/en/case-studies/adr-guard/" "/en/case-studies/dapper-fluentmap/" "/en/case-studies/dotnet-observability-lab/" "/en/case-studies/engenharia-dotnet/" "/en/case-studies/portfolio/" "/en/case-studies/reliable-webhooks/" "/en/case-studies/repo-control-center/" "/en/offline-library/" "/en/publications/" "/en/services/" "/es/" "/es/biblioteca-offline/" "/es/case-studies/adr-guard/" "/es/case-studies/dapper-fluentmap/" "/es/case-studies/dotnet-observability-lab/" "/es/case-studies/engenharia-dotnet/" "/es/case-studies/portfolio/" "/es/case-studies/reliable-webhooks/" "/es/case-studies/repo-control-center/" "/es/publicaciones/" "/es/servicios/" "/privacidade-web-push/" "/publicacoes/" "/servicos/"})
-Content-Security-Policy-Report-Only: default-src 'self'; base-uri 'none'; object-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'none'; connect-src 'none'; frame-src 'none'; frame-ancestors 'none'; media-src 'none'; worker-src 'self'; form-action 'none'; trusted-types pwa-worker; require-trusted-types-for 'script'
-Content-Security-Policy (after approval): default-src 'self'; base-uri 'none'; object-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'none'; connect-src 'none'; frame-src 'none'; frame-ancestors 'none'; media-src 'none'; worker-src 'self'; form-action 'none'; trusted-types pwa-worker; require-trusted-types-for 'script'; upgrade-insecure-requests
+Expression: (http.host eq "rodrioliveira.com" and (http.request.uri.path in {"/" "/biblioteca-offline/" "/case-studies/adr-guard/" "/case-studies/dapper-fluentmap/" "/case-studies/dotnet-observability-lab/" "/case-studies/engenharia-dotnet/" "/case-studies/portfolio/" "/case-studies/reliable-webhooks/" "/case-studies/repo-control-center/" "/en/" "/en/case-studies/adr-guard/" "/en/case-studies/dapper-fluentmap/" "/en/case-studies/dotnet-observability-lab/" "/en/case-studies/engenharia-dotnet/" "/en/case-studies/portfolio/" "/en/case-studies/reliable-webhooks/" "/en/case-studies/repo-control-center/" "/en/offline-library/" "/en/publications/" "/en/services/" "/es/" "/es/biblioteca-offline/" "/es/case-studies/adr-guard/" "/es/case-studies/dapper-fluentmap/" "/es/case-studies/dotnet-observability-lab/" "/es/case-studies/engenharia-dotnet/" "/es/case-studies/portfolio/" "/es/case-studies/reliable-webhooks/" "/es/case-studies/repo-control-center/" "/es/publicaciones/" "/es/servicios/" "/privacidade-web-push/" "/publicacoes/" "/servicos/"} or starts_with(http.request.uri.path, "/artigos/") or starts_with(http.request.uri.path, "/en/articles/") or starts_with(http.request.uri.path, "/es/articulos/")))
+Content-Security-Policy: default-src 'self'; base-uri 'none'; object-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'none'; connect-src 'none'; frame-src 'none'; frame-ancestors 'none'; media-src 'none'; worker-src 'self'; form-action 'none'; trusted-types pwa-worker; require-trusted-types-for 'script'; upgrade-insecure-requests
+Content-Security-Policy-Report-Only (rollback reference): default-src 'self'; base-uri 'none'; object-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'none'; connect-src 'none'; frame-src 'none'; frame-ancestors 'none'; media-src 'none'; worker-src 'self'; form-action 'none'; trusted-types pwa-worker; require-trusted-types-for 'script'
 5. csp-redirect | Set static
 Expression: (http.host eq "rodrioliveira.com" and http.request.uri.path in {"/pt-br/"})
-Content-Security-Policy-Report-Only: default-src 'self'; base-uri 'none'; object-src 'none'; script-src 'none'; style-src 'self'; img-src 'self'; font-src 'none'; connect-src 'none'; frame-src 'none'; frame-ancestors 'none'; media-src 'none'; worker-src 'none'; form-action 'none'
-Content-Security-Policy (after approval): default-src 'self'; base-uri 'none'; object-src 'none'; script-src 'none'; style-src 'self'; img-src 'self'; font-src 'none'; connect-src 'none'; frame-src 'none'; frame-ancestors 'none'; media-src 'none'; worker-src 'none'; form-action 'none'; upgrade-insecure-requests
+Content-Security-Policy: default-src 'self'; base-uri 'none'; object-src 'none'; script-src 'none'; style-src 'self'; img-src 'self'; font-src 'none'; connect-src 'none'; frame-src 'none'; frame-ancestors 'none'; media-src 'none'; worker-src 'none'; form-action 'none'; upgrade-insecure-requests
+Content-Security-Policy-Report-Only (rollback reference): default-src 'self'; base-uri 'none'; object-src 'none'; script-src 'none'; style-src 'self'; img-src 'self'; font-src 'none'; connect-src 'none'; frame-src 'none'; frame-ancestors 'none'; media-src 'none'; worker-src 'none'; form-action 'none'
 6. cors-html | Remove | candidateEnabled=false | observed=absent-in-reviewed-samples-including-three-offline-libraries; full-47-probe-pending; variants=publication-variants-absent-in-samples; remaining-variants-unverified
 Expression: (http.host eq "rodrioliveira.com" and http.request.uri.path in {"/" "/notificacoes/" "/case-studies/adr-guard/" "/case-studies/dapper-fluentmap/" "/case-studies/dotnet-observability-lab/" "/case-studies/engenharia-dotnet/" "/case-studies/portfolio/" "/case-studies/reliable-webhooks/" "/case-studies/repo-control-center/" "/en/" "/en/case-studies/adr-guard/" "/en/case-studies/dapper-fluentmap/" "/en/case-studies/dotnet-observability-lab/" "/en/case-studies/engenharia-dotnet/" "/en/case-studies/portfolio/" "/en/case-studies/reliable-webhooks/" "/en/case-studies/repo-control-center/" "/en/services/" "/es/" "/es/case-studies/adr-guard/" "/es/case-studies/dapper-fluentmap/" "/es/case-studies/dotnet-observability-lab/" "/es/case-studies/engenharia-dotnet/" "/es/case-studies/portfolio/" "/es/case-studies/reliable-webhooks/" "/es/case-studies/repo-control-center/" "/es/servicios/" "/privacidade-web-push/" "/servicos/" "/curriculo/" "/en/resume/" "/es/curriculo/" "/offline.html" "/en/offline.html" "/es/offline.html" "/pt-br/" "/publicacoes/" "/publicacoes/index.html" "/en/publications/" "/en/publications/index.html" "/es/publicaciones/" "/es/publicaciones/index.html" "/site.webmanifest" "/sw.js" "/biblioteca-offline/" "/en/offline-library/" "/es/biblioteca-offline/"})
 Header: Access-Control-Allow-Origin
@@ -115,12 +97,12 @@ Expression: (http.host eq "rodrioliveira.com" and ssl)
 Strict-Transport-Security: max-age=604800
 8. csp-resume | Set static
 Expression: (http.host eq "rodrioliveira.com" and http.request.uri.path in {"/curriculo/" "/en/resume/" "/es/curriculo/"})
-Content-Security-Policy-Report-Only: default-src 'self'; base-uri 'none'; object-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'none'; connect-src 'none'; frame-src 'none'; frame-ancestors 'none'; media-src 'none'; worker-src 'self'; form-action 'none'; trusted-types pwa-worker; require-trusted-types-for 'script'
-Content-Security-Policy (after approval): default-src 'self'; base-uri 'none'; object-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'none'; connect-src 'none'; frame-src 'none'; frame-ancestors 'none'; media-src 'none'; worker-src 'self'; form-action 'none'; trusted-types pwa-worker; require-trusted-types-for 'script'
+Content-Security-Policy: default-src 'self'; base-uri 'none'; object-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'none'; connect-src 'none'; frame-src 'none'; frame-ancestors 'none'; media-src 'none'; worker-src 'self'; form-action 'none'; trusted-types pwa-worker; require-trusted-types-for 'script'
+Content-Security-Policy-Report-Only (rollback reference): default-src 'self'; base-uri 'none'; object-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'none'; connect-src 'none'; frame-src 'none'; frame-ancestors 'none'; media-src 'none'; worker-src 'self'; form-action 'none'; trusted-types pwa-worker; require-trusted-types-for 'script'
 9. csp-offline | Set static
 Expression: (http.host eq "rodrioliveira.com" and http.request.uri.path in {"/offline.html" "/en/offline.html" "/es/offline.html"})
-Content-Security-Policy-Report-Only: default-src 'none'; base-uri 'none'; style-src 'self'; script-src 'self'; frame-ancestors 'none'; form-action 'none'
-Content-Security-Policy (after approval): default-src 'none'; base-uri 'none'; style-src 'self'; script-src 'self'; frame-ancestors 'none'; form-action 'none'
+Content-Security-Policy: default-src 'none'; base-uri 'none'; style-src 'self'; script-src 'self'; frame-ancestors 'none'; form-action 'none'
+Content-Security-Policy-Report-Only (rollback reference): default-src 'none'; base-uri 'none'; style-src 'self'; script-src 'self'; frame-ancestors 'none'; form-action 'none'
 10. Agent Readiness - Discovery Headers | Set static | reportedActive=true
 Expression: (http.host eq "rodrioliveira.com" and http.request.uri.path in {"/" "/en/" "/es/"})
 Link: </llms.txt>; rel="describedby"

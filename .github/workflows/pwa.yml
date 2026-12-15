@@ -93,6 +93,9 @@ jobs:
           for path in Path(".").glob("**/index.html"):
               if "node_modules" in path.parts:
                   continue
+              # Saved articles are verified against hashes of the published HTML.
+              if path.parent.parent.as_posix() in {"artigos", "en/articles", "es/articulos"}:
+                  continue
               html = path.read_text(encoding="utf-8")
               if "; upgrade-insecure-requests" in html:
                   path.write_text(html.replace("; upgrade-insecure-requests", ""), encoding="utf-8")
@@ -138,6 +141,20 @@ jobs:
         env:
           NOTIFICATION_TEST_ENGINE: ${{ matrix.browser }}
         run: node .github/scripts/test-notification-experience.cjs
+
+      - name: Verify article reading, code copying and offline styles
+        env:
+          AUTHORIAL_EVIDENCE_DIR: ${{ matrix.browser == 'chromium' && format('{0}/authorial-reading', runner.temp) || '' }}
+        run: node .github/scripts/test-pwa-authorial-reading.cjs
+
+      - name: Upload screenshots for each article language and theme
+        if: matrix.browser == 'chromium'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: authorial-reading-screenshots
+          path: ${{ runner.temp }}/authorial-reading/*.png
+          if-no-files-found: error
+          retention-days: 14
 
       - name: Verify offline library and actionable fallback
         if: matrix.browser == 'chromium'

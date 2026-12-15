@@ -6,10 +6,15 @@
   "observedHttp": {
     "dateUtc": "2026-12-09",
     "dashboardVerified": false,
-    "azureClassExtraConnectSource": "absent-in-sampled-routes",
     "listedHtmlAcao": "absent-in-reviewed-samples-including-three-offline-libraries; full-47-probe-pending",
-    "indexHtmlAcao": "publication-variants-absent-in-samples; remaining-variants-unverified",
-    "cspEnforcement": "present-in-samples-of-five-classes"
+    "indexHtmlAcao": "publication-variants-absent-in-samples; remaining-variants-unverified"
+  },
+  "cspHomologation": {
+    "date": "2026-12-14",
+    "source": "maintainer-reported",
+    "httpAndCsp": {"pass": 16, "fail": 0},
+    "fullCspComparison": {"pass": 7, "fail": 0},
+    "quotaPreserved": 10
   },
   "baselineRule": {
     "order": 1,
@@ -23,46 +28,49 @@
     }
   },
   "htmlClasses": {
-    "institutionalWithAzure": {
+    "notFound": {
       "order": 2,
-      "operation": "Set static",
-      "paths": ["/"],
-      "reportOnlyCsp": "default-src 'self'; base-uri 'none'; object-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'none'; connect-src 'none'; frame-src 'none'; frame-ancestors 'none'; media-src 'none'; worker-src 'self'; form-action 'none'; trusted-types pwa-worker; require-trusted-types-for 'script'; upgrade-insecure-requests",
-      "dashboardName": "csp-institutional-azure"
+      "operation": "Add static",
+      "paths": ["/404.html"],
+      "responseStatus": 404,
+      "mediaType": "text/html",
+      "enforcementCsp": "default-src 'none'; base-uri 'none'; object-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; form-action 'none'; trusted-types 'none'; require-trusted-types-for 'script'; frame-ancestors 'none'",
+      "dashboardName": "csp-404"
     },
     "notificationGateway": {
       "order": 3,
       "operation": "Set static",
       "paths": ["/notificacoes/"],
-      "reportOnlyCsp": "default-src 'self'; base-uri 'none'; object-src 'none'; script-src 'self' https://challenges.cloudflare.com; style-src 'self'; img-src 'self'; font-src 'none'; connect-src 'self'; frame-src https://challenges.cloudflare.com; frame-ancestors 'none'; media-src 'none'; worker-src 'self'; form-action 'none'; trusted-types pwa-worker web-push-turnstile; require-trusted-types-for 'script'; upgrade-insecure-requests",
+      "enforcementCsp": "default-src 'self'; base-uri 'none'; object-src 'none'; script-src 'self' https://challenges.cloudflare.com; style-src 'self'; img-src 'self'; font-src 'none'; connect-src 'self'; frame-src https://challenges.cloudflare.com; frame-ancestors 'none'; media-src 'none'; worker-src 'self'; form-action 'none'; trusted-types pwa-worker web-push-turnstile; require-trusted-types-for 'script'; upgrade-insecure-requests",
       "dashboardName": "csp-notification-gateway"
     },
     "institutional": {
       "order": 4,
       "operation": "Set static",
-      "paths": ["/biblioteca-offline/", "/case-studies/adr-guard/", "/case-studies/dapper-fluentmap/", "/case-studies/dotnet-observability-lab/", "/case-studies/engenharia-dotnet/", "/case-studies/portfolio/", "/case-studies/reliable-webhooks/", "/case-studies/repo-control-center/", "/en/", "/en/case-studies/adr-guard/", "/en/case-studies/dapper-fluentmap/", "/en/case-studies/dotnet-observability-lab/", "/en/case-studies/engenharia-dotnet/", "/en/case-studies/portfolio/", "/en/case-studies/reliable-webhooks/", "/en/case-studies/repo-control-center/", "/en/offline-library/", "/en/publications/", "/en/services/", "/es/", "/es/biblioteca-offline/", "/es/case-studies/adr-guard/", "/es/case-studies/dapper-fluentmap/", "/es/case-studies/dotnet-observability-lab/", "/es/case-studies/engenharia-dotnet/", "/es/case-studies/portfolio/", "/es/case-studies/reliable-webhooks/", "/es/case-studies/repo-control-center/", "/es/publicaciones/", "/es/servicios/", "/privacidade-web-push/", "/publicacoes/", "/servicos/"],
-      "reportOnlyCsp": "default-src 'self'; base-uri 'none'; object-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'none'; connect-src 'none'; frame-src 'none'; frame-ancestors 'none'; media-src 'none'; worker-src 'self'; form-action 'none'; trusted-types pwa-worker; require-trusted-types-for 'script'; upgrade-insecure-requests",
+      "paths": ["/", "/biblioteca-offline/", "/case-studies/adr-guard/", "/case-studies/dapper-fluentmap/", "/case-studies/dotnet-observability-lab/", "/case-studies/engenharia-dotnet/", "/case-studies/portfolio/", "/case-studies/reliable-webhooks/", "/case-studies/repo-control-center/", "/en/", "/en/case-studies/adr-guard/", "/en/case-studies/dapper-fluentmap/", "/en/case-studies/dotnet-observability-lab/", "/en/case-studies/engenharia-dotnet/", "/en/case-studies/portfolio/", "/en/case-studies/reliable-webhooks/", "/en/case-studies/repo-control-center/", "/en/offline-library/", "/en/publications/", "/en/services/", "/es/", "/es/biblioteca-offline/", "/es/case-studies/adr-guard/", "/es/case-studies/dapper-fluentmap/", "/es/case-studies/dotnet-observability-lab/", "/es/case-studies/engenharia-dotnet/", "/es/case-studies/portfolio/", "/es/case-studies/reliable-webhooks/", "/es/case-studies/repo-control-center/", "/es/publicaciones/", "/es/servicios/", "/privacidade-web-push/", "/publicacoes/", "/servicos/"],
+      "pathPrefixes": ["/artigos/", "/en/articles/", "/es/articulos/"],
+      "enforcementCsp": "default-src 'self'; base-uri 'none'; object-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'none'; connect-src 'none'; frame-src 'none'; frame-ancestors 'none'; media-src 'none'; worker-src 'self'; form-action 'none'; trusted-types pwa-worker; require-trusted-types-for 'script'; upgrade-insecure-requests",
       "dashboardName": "csp-institutional"
     },
     "resume": {
       "order": 8,
       "operation": "Set static",
       "paths": ["/curriculo/", "/en/resume/", "/es/curriculo/"],
-      "reportOnlyCsp": "default-src 'self'; base-uri 'none'; object-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'none'; connect-src 'none'; frame-src 'none'; frame-ancestors 'none'; media-src 'none'; worker-src 'self'; form-action 'none'; trusted-types pwa-worker; require-trusted-types-for 'script'",
+      "enforcementCsp": "default-src 'self'; base-uri 'none'; object-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'none'; connect-src 'none'; frame-src 'none'; frame-ancestors 'none'; media-src 'none'; worker-src 'self'; form-action 'none'; trusted-types pwa-worker; require-trusted-types-for 'script'",
       "dashboardName": "csp-resume"
     },
     "offline": {
       "order": 9,
       "operation": "Set static",
       "paths": ["/offline.html", "/en/offline.html", "/es/offline.html"],
-      "reportOnlyCsp": "default-src 'none'; base-uri 'none'; style-src 'self'; script-src 'self'; frame-ancestors 'none'; form-action 'none'",
+      "enforcementCsp": "default-src 'none'; base-uri 'none'; style-src 'self'; script-src 'self'; frame-ancestors 'none'; form-action 'none'",
       "dashboardName": "csp-offline"
     },
     "redirect": {
       "order": 5,
       "operation": "Set static",
       "paths": ["/pt-br/"],
-      "reportOnlyCsp": "default-src 'self'; base-uri 'none'; object-src 'none'; script-src 'none'; style-src 'self'; img-src 'self'; font-src 'none'; connect-src 'none'; frame-src 'none'; frame-ancestors 'none'; media-src 'none'; worker-src 'none'; form-action 'none'; upgrade-insecure-requests",
+      "enforcementCsp": "default-src 'self'; base-uri 'none'; object-src 'none'; script-src 'none'; style-src 'self'; img-src 'self'; font-src 'none'; connect-src 'none'; frame-src 'none'; frame-ancestors 'none'; media-src 'none'; worker-src 'none'; form-action 'none'; upgrade-insecure-requests",
       "dashboardName": "csp-redirect"
     }
   },

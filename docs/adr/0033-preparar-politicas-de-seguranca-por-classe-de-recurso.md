@@ -59,3 +59,7 @@ O active DAST local revalidou 10106 no transporte HTTP do harness `Docker --inte
 ### Reconciliação proposta para o gateway — #365
 
 A implementação Web Push da #363 exige política distinta em `/notificacoes/` para Turnstile, enquanto o inventário #311 ocupa 10/10 regras. O candidato versionado retira essa rota da CSP Azure institucional e propõe uma sexta classe. Para manter dez regras sem afrouxar CSP, combina `Permissions-Policy` com os outros headers da regra global que já possui a mesma expressão, após revisão administrativa de valores e ordem. O inventário de dez regras ativas continua histórico e separado do candidato; nenhuma consolidação ocorreu no painel. Se o operador não puder provar equivalência e espaço de quota, o cutover fica bloqueado. O status permanece `Proposed`.
+
+## Reconciliação operacional — 14/12/2026
+
+O mantenedor homologou a ampliação da classe institucional para a homepage PT-BR e os três prefixos autorais. A classe de notificações preserva sua CSP própria. A regra anteriormente dedicada à classe Azure passou a cobrir respostas HTML 404, com `frame-ancestors 'none'` em enforcement. O reaproveitamento preserva a quota de dez regras. A alternativa de uma regra adicional consumiria uma posição além da quota. A [revisão do runbook](../security/cloudflare-final-runbook.md#consolidação-homologada) registra a precedência observada nos 404, as evidências sanitizadas e as verificações administrativas pendentes. A política permanece declarativa e a ADR conserva o status `Proposed`.
