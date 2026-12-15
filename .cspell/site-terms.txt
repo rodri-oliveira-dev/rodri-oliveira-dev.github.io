@@ -136,3 +136,10 @@ reprovisionar
 owasp
 arquitectura
 webmcp
+indexación
+LINQ
+mapeos
+montos
+multiinquilino
+NVARCHAR
+UNIQUEIDENTIFIER
