@@ -141,7 +141,7 @@ class ProtectedDeploymentRecoveryTests(unittest.TestCase):
             self.assertFalse(recovery.has_masked_failure_contract("HEAD"))
         self.assertEqual([
             call(["git", "show", f"{sha}:{recovery.WORKFLOW}"],
-                 capture_output=True, text=True, check=False)
+                 capture_output=True, text=True, encoding="utf-8", check=False)
             for sha in (self.FAILED_SHA, self.BASELINE_SHA, self.CURRENT_SHA, "HEAD")
         ], run.call_args_list)
 
@@ -151,7 +151,7 @@ class ProtectedDeploymentRecoveryTests(unittest.TestCase):
             self.assertTrue(recovery.failed_protected_gateway_deploy(
                 self.job(), self.FAILED_SHA, self.CURRENT_SHA))
             run.assert_any_call(["git", "show", f"{self.FAILED_SHA}:{recovery.WORKFLOW}"],
-                                capture_output=True, text=True, check=False)
+                                capture_output=True, text=True, encoding="utf-8", check=False)
             self.assertTrue(recovery.failed_protected_gateway_deploy(
                 self.job(smoke="skipped"), self.FAILED_SHA, self.CURRENT_SHA))
             self.assertFalse(recovery.failed_protected_gateway_deploy(
@@ -177,7 +177,7 @@ class ProtectedDeploymentRecoveryTests(unittest.TestCase):
                 self.assertFalse(recovery.failed_protected_gateway_deploy(
                     self.job(), self.FAILED_SHA, self.CURRENT_SHA))
                 run.assert_any_call(["git", "show", f"{self.FAILED_SHA}:{recovery.WORKFLOW}"],
-                                    capture_output=True, text=True, check=False)
+                                    capture_output=True, text=True, encoding="utf-8", check=False)
 
     def test_anonymous_or_nonancestor_revisions_cannot_be_recovery_evidence(self):
         for authenticated, ancestor in ((False, True), (True, False)):

@@ -39,7 +39,7 @@ ROLLBACK_CHECKS = "Verify restored backend health and origin protection"
 ROLLBACK_RECORD = "Record verified rollback"
 ROLLBACK_UPLOAD = "Upload verified rollback"
 # Exact workflow whose rollback health assertion predates a standalone check.
-LEGACY_WORKFLOW_DIGEST = "8d95189ed4f27ad2aa51dc2049a6e713eb62b3fc55ca8cf4f856ee3ec4a98bbe"
+LEGACY_WORKFLOW_DIGEST = "1a15e15d77df7035d19bc5966a5292f9e513e92c540352fd6f46a8286e3e9fe6"
 LEGACY_VERIFY_GROUP = ('##[group]Run python3 .github/scripts/function-release.py verify '
                        '"$RUNNER_TEMP/current-package/notifications-function.zip" '
                        '"$RUNNER_TEMP/current-package/manifest.json" --revision "$RELEASE_SHA"')
@@ -118,7 +118,7 @@ def was_not_deployed(job: dict) -> bool:
 
 def workflow_source(sha: str) -> str:
     result = subprocess.run(["git", "show", f"{sha}:{WORKFLOW}"],
-                            capture_output=True, text=True, check=False)
+                            capture_output=True, text=True, encoding="utf-8", check=False)
     return result.stdout if result.returncode == 0 else ""
 
 
