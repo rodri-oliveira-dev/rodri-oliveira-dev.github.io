@@ -59,6 +59,9 @@ class SiteOnlyEligibilityPolicyTests(unittest.TestCase):
             (".github/editorial-release-policy.json", "protected", "release operation"),
             (".github/scripts/editorial-validation.py", "protected", "release operation"),
             (".github/scripts/resume-pdf-cache.py", "protected", "release operation"),
+            (".github/scripts/test_resume_pdf_cache.py", "protected", "release operation"),
+            (".github/scripts/test_gateway_release_contract.py", "protected", "release operation"),
+            (".github/scripts/site-only-release.py", "protected", "release operation"),
             (".github/scripts/indexnow-mode.py", "protected", "release operation"),
             (".github/scripts/indexnow-payload.py", "protected", "release operation"),
             (".github/scripts/assemble-site.py", "protected", "release operation"),
@@ -67,6 +70,8 @@ class SiteOnlyEligibilityPolicyTests(unittest.TestCase):
             (".github/scripts/test_terraform_release_plan.py", "protected", "backend/infrastructure tooling"),
             (".github/site-domain.json", "protected", "release operation"),
             (".github/site-language-order.json", "eligible", "site metadata"),
+            (".github/webmcp-origin-trial.json", "eligible", "site metadata"),
+            (".github/scripts/webmcp_origin_trial.py", "eligible", "site metadata/tooling"),
             (".github/scripts/test-new-script.py", "unknown", "unclassified"),
             ("scripts/new-helper.py", "unknown", "unclassified"),
             ("unknown.txt", "unknown", "unclassified"),
@@ -100,6 +105,8 @@ class SiteOnlyEligibilityPolicyTests(unittest.TestCase):
             (["backend/old.cs", "backend/new.cs"], "Full"),
             (["unknown/new-file.txt"], "blocked"),
             (["index.html", "assets/css/site.css"], "Site Only eligible"),
+            ([".github/webmcp-origin-trial.json", "index.html", "docs/webmcp.pt-BR.md"], "Site Only eligible"),
+            ([".github/webmcp-origin-trial.json", ".github/scripts/site-only-release.py"], "Full"),
         ):
             with self.subTest(paths=paths):
                 classes = {path: site_only.classify_path(path) for path in paths}

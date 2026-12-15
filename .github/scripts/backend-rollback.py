@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
-import importlib.util
 import hashlib
+import http.client
+import importlib.util
 import json
 import os
 import re
@@ -11,6 +12,9 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
+from urllib.error import HTTPError, URLError
+from urllib.parse import urlsplit
+from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 
 def sibling(name: str, filename: str):
@@ -48,6 +52,102 @@ LEGACY_HEALTH_GROUP = ('##[group]Run if [ -n "$ROLLBACK_RUN_ID" ]; then curl --f
                        '| jq -e \'.status == "healthy"\' >/dev/null; fi')
 LEGACY_HEALTH_MARKER = ("Backend release failed; automatic rollback ran only if the prior package retained "
                         "gateway authentication. Otherwise roll forward under a new approved release.")
+LEGACY_LOG_LIMIT = 2_097_152
+LEGACY_LOG_TIMEOUT = 15
+
+
+class LegacyLogError(RuntimeError):
+    def __init__(self, detail: str):
+        super().__init__(f"Legacy rollback logs: {detail}; manual recovery required")
+
+
+class NoRedirect(HTTPRedirectHandler):
+    def http_error_302(self, req, fp, code, msg, headers):
+        # Leave even malformed Location headers for the resolver to classify.
+        return None
+
+    http_error_301 = http_error_303 = http_error_307 = http_error_308 = http_error_302
+
+
+def open_log_response(opener, request: Request):
+    try:
+        return opener.open(request, timeout=LEGACY_LOG_TIMEOUT)
+    except HTTPError as response:
+        # Inspect the status and close the response without reading an error body.
+        return response
+
+
+def legacy_log_bytes(repo: str, job_id: int) -> bytes:
+    token = os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN")
+    if not token:
+        raise LegacyLogError("authorization token missing")
+    if not re.fullmatch(r"[\w.-]+/[\w.-]+", repo, flags=re.ASCII) or type(job_id) is not int or job_id <= 0:
+        raise LegacyLogError("invalid job identity")
+    opener = build_opener(NoRedirect)
+    headers = {"Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json",
+               "X-GitHub-Api-Version": "2022-11-28"}
+    request = Request(f"https://api.github.com/repos/{repo}/actions/jobs/{job_id}/logs", headers=headers)
+    stage = "GitHub API"
+    try:
+        with open_log_response(opener, request) as response:
+            status = response.status
+            if status == 429 or (status == 403 and (
+                response.headers.get("X-RateLimit-Remaining") == "0" or response.headers.get("Retry-After")
+            )):
+                raise LegacyLogError(f"GitHub API rate limit (HTTP {status})")
+            if status in (401, 403):
+                raise LegacyLogError(f"GitHub API authorization failed (HTTP {status})")
+            if status != 302:
+                reason = "unexpected redirect" if 300 <= status < 400 else "log unavailable"
+                raise LegacyLogError(f"GitHub API {reason} (HTTP {status})")
+            locations = response.headers.get_all("Location", [])
+
+        if len(locations) != 1 or not re.fullmatch(r"[\x21-\x7e]+", locations[0]):
+            raise LegacyLogError("missing or invalid GitHub API redirect (HTTP 302)")
+        try:
+            target = urlsplit(locations[0])
+            valid_target = (target.scheme == "https" and target.hostname and target.port in (None, 443)
+                            and target.username is None and not target.fragment and target.path.startswith("/"))
+        except ValueError:
+            valid_target = False
+        if not valid_target:
+            raise LegacyLogError("invalid GitHub API redirect (HTTP 302)")
+
+        # The API provides a short-lived signed URL. Keep the bearer token on the API request.
+        stage = "signed log download"
+        request = Request(locations[0], headers={"Accept-Encoding": "identity"})
+        with open_log_response(opener, request) as response:
+            status = response.status
+            if status != 200:
+                rejected = 300 <= status < 400 or status in (401, 403)
+                reason = "redirect rejected" if rejected else "unavailable"
+                raise LegacyLogError(f"{stage} {reason} (HTTP {status})")
+            lengths = response.headers.get_all("Content-Length", [])
+            if len(lengths) > 1 or (lengths and not re.fullmatch(r"[0-9]+", lengths[0])):
+                raise LegacyLogError("invalid log content length (HTTP 200)")
+            # Compare the decimal header without converting an unbounded integer.
+            length = (lengths[0].lstrip("0") or "0") if lengths else None
+            limit = str(LEGACY_LOG_LIMIT)
+            if length is not None and (len(length), length) > (len(limit), limit):
+                raise LegacyLogError(f"size exceeds {LEGACY_LOG_LIMIT} bytes (HTTP 200)")
+            if (not response.headers.get("Content-Type") or response.headers.get_content_type() != "text/plain"
+                    or response.headers.get("Content-Encoding", "identity").lower() != "identity"):
+                raise LegacyLogError("invalid log content type or encoding (HTTP 200)")
+            body = response.read(LEGACY_LOG_LIMIT + 1)
+            if len(body) > LEGACY_LOG_LIMIT:
+                raise LegacyLogError(f"size exceeds {LEGACY_LOG_LIMIT} bytes (HTTP 200)")
+            if not body or (length is not None and str(len(body)) != length):
+                raise LegacyLogError("empty or incomplete log content (HTTP 200)")
+            return body
+    except TimeoutError:
+        raise LegacyLogError(f"{stage} timed out") from None
+    except URLError as error:
+        reason = "timed out" if isinstance(error.reason, TimeoutError) else "unavailable (transport error)"
+        raise LegacyLogError(f"{stage} {reason}") from None
+    except http.client.IncompleteRead:
+        raise LegacyLogError("incomplete log content (HTTP 200)") from None
+    except (OSError, http.client.HTTPException, ValueError):
+        raise LegacyLogError(f"{stage} unavailable (transport error)") from None
 
 
 def all_run_jobs(repo: str, run_id: str) -> list[dict]:
@@ -250,11 +350,14 @@ def restored_package(repo: str, run_id: str, run: dict, job: dict, sha: str) -> 
           or hashlib.sha256(workflow_source(sha).encode()).hexdigest() != LEGACY_WORKFLOW_DIGEST):
         raise RuntimeError("Post-rollback verification is incomplete; manual recovery required")
     else:
-        result = subprocess.run(["gh", "api", f"repos/{repo}/actions/jobs/{job['id']}/logs"],
-                                stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=30, check=False)
-        if result.returncode != 0 or len(result.stdout) > 2_097_152:
-            raise RuntimeError("Legacy rollback logs unavailable; manual recovery required")
-        restored = legacy_receipt(result.stdout.decode("utf-8"))
+        log = legacy_log_bytes(repo, job["id"])
+        try:
+            restored = legacy_receipt(log.decode("utf-8"))
+        except UnicodeDecodeError:
+            raise LegacyLogError("invalid UTF-8 log content (HTTP 200)") from None
+        except RuntimeError as error:
+            raise LegacyLogError(f"invalid log evidence (HTTP 200): {error}") from None
+        print(f"Legacy rollback log verified (API HTTP 302, download HTTP 200, {len(log)} bytes).", flush=True)
     if (not isinstance(restored, dict) or set(restored) != {"run_id", "sha", "sha256"}
             or any(not isinstance(value, str) for value in restored.values())
             or not re.fullmatch(r"[1-9][0-9]*", restored["run_id"])
@@ -415,9 +518,16 @@ def main() -> None:
                       f"rollback_recovery_digest={recovery_digest}\n")
         with Path(os.environ["GITHUB_STEP_SUMMARY"]).open("a", encoding="utf-8") as out:
             out.write(f"- Backend rollback baseline: run `{run_id}`, SHA `{rollback_sha}`, SHA-256 `{digest}`.\n"
+                      "- Package manifest, ZIP checksum and distinct Git ancestry verified.\n"
                       f"- Failed protected deployment evidence digest: `{recovery_digest}`. "
                       "A corrective Full still requires all release and plan approvals.\n")
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except LegacyLogError as error:
+        if summary := os.environ.get("GITHUB_STEP_SUMMARY"):
+            with Path(summary).open("a", encoding="utf-8") as out:
+                out.write(f"- {error}.\n")
+        sys.exit(str(error))

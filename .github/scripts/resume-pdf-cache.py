@@ -102,7 +102,10 @@ class Dependencies(HTMLParser):
         if (tag not in KNOWN_TAGS or len(values) != len(attrs)
                 or any(k not in KNOWN_ATTRIBUTES for k in values)):
             raise Uncertain("Unsupported HTML tag or attribute")
-        if tag == "meta" and (values.get("http-equiv") or "").lower() not in ("", "content-security-policy"):
+        # The HTTPS Origin Trial cannot activate in the PDF renderer's file:// document.
+        if tag == "meta" and (values.get("http-equiv") or "").lower() not in (
+            "", "content-security-policy", "origin-trial"
+        ):
             raise Uncertain("Active metadata")
         if tag == "script":
             if "src" in values:

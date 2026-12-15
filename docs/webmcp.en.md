@@ -12,7 +12,7 @@ The site exposes seven general **read-only** tools plus four additional service-
 - Compatibility: if the WebMCP API is missing, or the page lacks a secure context, no tools are registered and the regular site still works.
 - Resume: dedicated HTML and PDF documents are published in `pt-BR`, `en`, and `es-419`; `getResume` returns the document matching `language`.
 
-**WebMCP is experimental.** It does not replace SEO, structured data, canonical links, sitemap, or standard HTML navigation, and it does not ensure an AI agent will discover or recommend the site. Availability varies by browser, version, experimental flags and permissions. **No origin-trial token is configured in this repository.**
+**WebMCP is experimental.** It complements SEO, structured data, canonical links, the sitemap, and HTML navigation. Pages that register tools carry the public Chrome Origin Trial meta tag for `https://rodrioliveira.com:443`. Availability depends on the browser, version, and trial status. [Verify the Origin Trial in Chrome without flags](https://github.com/rodri-oliveira-dev/rodri-oliveira-dev.github.io/blob/main/docs/specs/webmcp-origin-trial.md#homologação-manual-no-chrome-devtools)
 
 ## Architecture
 
@@ -118,7 +118,7 @@ Each services page should expose **eleven tools** (seven general plus four servi
 
 **This is a manual native-browser acceptance test, not evidence supplied by the mock-based CI suite.** Browser flags, APIs and inspectors are experimental and version-dependent; consult the current official Chrome guidance.
 
-## Manual smoke test in a compatible browser
+## Optional local smoke test with an experimental flag
 
 1. Use a Chrome version supporting experimental WebMCP, visit `chrome://flags/#enable-webmcp-testing`, enable the flag and relaunch. Browser availability and requirements can change; see [Chrome Developers: WebMCP](https://developer.chrome.com/docs/ai/webmcp).
 2. Check out the PR branch. From the repository root, run `python3 -m http.server 8000` and visit `http://localhost:8000/`. Localhost is treated as a secure context. For English, visit `http://localhost:8000/en/`. Do not open the HTML directly with `file://`.

@@ -15,6 +15,7 @@ from xml.sax.saxutils import escape
 from editorial_catalog import article_language
 from editorial_content import ROUTES as AUTHORIAL_ROUTES, homepage_highlights, load_articles as load_authorial_articles
 from site_domain import load_domain_config
+from webmcp_origin_trial import meta_line, synchronize_meta
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -1078,6 +1079,8 @@ def main() -> None:
     home_variants = existing_home_variants()
     available_languages = tuple(home_variants)
     case_studies = discover_case_studies()
+    services = existing_service_variants()
+    resumes = existing_resume_variants()
 
     for language, variant in home_variants.items():
         synchronize_html(
@@ -1086,12 +1089,21 @@ def main() -> None:
             articles if language == "pt-BR" else authorial_articles,
             available_languages,
         )
-    for language, path in existing_service_variants().items():
+    for language, path in services.items():
         synchronize_service_page(language, path)
     for slug, paths in case_studies:
         synchronize_case_study_hreflang(slug, paths)
         for path in paths.values():
             synchronize_case_study_structured_data(path)
+
+    # The authorial renderer emits its own pages using the same token source.
+    meta = meta_line()
+    for path in (
+        *(variant["index"] for variant in home_variants.values()), *services.values(), *resumes.values(),
+        *(path for _, paths in case_studies for path in paths.values()),
+    ):
+        write_utf8_lf_if_changed(path, synchronize_meta(path.read_text(encoding="utf-8"), meta))
+
     write_sitemap(
         articles,
         file_was_dirty(PT_INDEX),
@@ -1105,9 +1117,9 @@ def main() -> None:
     for _, paths in case_studies:
         for path in paths.values():
             validate_json_ld(path)
-    for path in existing_service_variants().values():
+    for path in services.values():
         validate_json_ld(path)
-    for path in existing_resume_variants().values():
+    for path in resumes.values():
         validate_json_ld(path)
 
     print("SEO artifacts synchronized:")

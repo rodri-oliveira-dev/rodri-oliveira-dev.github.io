@@ -1,12 +1,17 @@
 """Regression coverage for deterministic sitemap lastmod generation."""
 
+import base64
 import importlib.util
 import json
+import subprocess
 import tempfile
 import unittest
+from datetime import datetime, timezone
+from html.parser import HTMLParser
 from pathlib import Path
 from unittest.mock import patch
 from site_domain import load_domain_config
+from webmcp_origin_trial import CHARSET, REGISTER_SCRIPT, load_trial, synchronize_meta
 
 
 SCRIPT = Path(__file__).with_name("sync-seo.py")
@@ -14,6 +19,91 @@ SPEC = importlib.util.spec_from_file_location("sync_seo", SCRIPT)
 assert SPEC is not None and SPEC.loader is not None
 sync = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(sync)
+
+
+class WebMCPMarkup(HTMLParser):
+    def __init__(self, source):
+        super().__init__()
+        self.language = None
+        self.in_head = False
+        self.scripts = []
+        self.tokens = []
+        self.feed(source)
+
+    def handle_starttag(self, tag, attrs):
+        attributes = dict(attrs)
+        if tag == "html":
+            self.language = attributes.get("lang")
+        if tag == "head":
+            self.in_head = True
+        if tag == "script" and attributes.get("src") == "/assets/js/webmcp.js":
+            self.scripts.append(self.getpos())
+        if tag == "meta" and (attributes.get("http-equiv") or "").lower() == "origin-trial":
+            self.tokens.append((attributes.get("content"), self.in_head, self.getpos()))
+
+    def handle_endtag(self, tag):
+        if tag == "head":
+            self.in_head = False
+
+
+class WebMCPOriginTrialTests(unittest.TestCase):
+    def test_every_registration_page_uses_the_same_active_token_before_the_script(self):
+        token, expiry = load_trial()
+        if token:
+            self.assertGreater(expiry, datetime.now(timezone.utc), "Renew or remove the expired WebMCP token")
+        paths = subprocess.check_output(["git", "ls-files", "-z", "--", "*.html"], cwd=sync.ROOT).split(b"\0")
+        languages = set()
+        for name in filter(None, paths):
+            path = sync.ROOT / name.decode("utf-8")
+            page = WebMCPMarkup(path.read_text(encoding="utf-8"))
+            with self.subTest(page=path.relative_to(sync.ROOT)):
+                if not page.scripts or not token:
+                    self.assertEqual(len(page.tokens), 0)
+                else:
+                    self.assertEqual(len(page.tokens), 1)
+                    actual_token, in_head, position = page.tokens[0]
+                    self.assertTrue(actual_token == token, "Origin Trial token differs from the versioned configuration")
+                    self.assertTrue(in_head)
+                    self.assertLess(position, page.scripts[0])
+                    languages.add(page.language)
+        if token:
+            self.assertEqual(languages, {"pt-BR", "en", "es-419"})
+
+    def test_token_payload_must_match_origin_feature_and_expiry(self):
+        payload = {"origin": load_domain_config()["canonicalOrigin"] + ":443",
+                   "feature": "WebMCP", "expiry": 1_800_000_000}
+        expected = "2027-01-15T08:00:00Z"
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "origin-trial.json"
+            for changes, error in (
+                ({"origin": "https://other.example:443"}, "canonical origin"),
+                ({"isThirdParty": True}, "canonical origin"),
+                ({"isSubdomain": True}, "canonical origin"),
+                ({"feature": "OtherFeature"}, "must enable WebMCP"),
+                ({"expiry": 1_800_000_001}, "expiry differs"),
+                ({"expiry": False}, "invalid expiry"),
+            ):
+                with self.subTest(changes=changes):
+                    body = json.dumps(payload | changes).encode("utf-8")
+                    fixture = base64.b64encode(b"\x02" + bytes(64) + len(body).to_bytes(4, "big") + body).decode()
+                    path.write_text(json.dumps({"token": fixture, "expiresAt": expected}), encoding="utf-8")
+                    with self.assertRaisesRegex(ValueError, error):
+                        load_trial(path)
+            path.write_text('{"token":"truncated", "expiresAt":"2027-01-15T08:00:00Z"}', encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "Malformed"):
+                load_trial(path)
+            path.write_text('{"token":null, "expiresAt":null}', encoding="utf-8")
+            self.assertEqual(load_trial(path), (None, None))
+
+    def test_rotation_and_removal_only_change_the_generated_meta(self):
+        html = f"<head>\n{CHARSET}</head>\n<body>{REGISTER_SCRIPT}</body>"
+        old = '  <meta http-equiv="origin-trial" content="old">\n'
+        new = old.replace('"old"', '"new"')
+        active = synchronize_meta(html, old)
+        self.assertEqual(active, html.replace(CHARSET, CHARSET + old))
+        self.assertEqual(synchronize_meta(active.replace(old, old * 2), new), html.replace(CHARSET, CHARSET + new))
+        self.assertEqual(synchronize_meta(active, ""), html)
+        self.assertEqual(synchronize_meta(active.replace(REGISTER_SCRIPT, ""), new), html.replace(REGISTER_SCRIPT, ""))
 
 
 class SeoWriterTests(unittest.TestCase):

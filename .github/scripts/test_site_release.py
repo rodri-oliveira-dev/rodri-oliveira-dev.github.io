@@ -220,11 +220,13 @@ class SiteOnlyReleaseTests(unittest.TestCase):
                      "notificacoes/index.html", "assets/css/web-push.css", "docs/adr/0012.md",
                      "AGENTS.md", "content/articles/pt-BR/entry.md", "content/articles/en/entry.md",
                      "content/articles/es-419/entry.md", "artigos/index.html",
+                     ".github/webmcp-origin-trial.json", ".github/scripts/webmcp_origin_trial.py",
                      "assets/data/authorial-articles.json", "assets/js/webmcp-articles-data.mjs"):
             self.assertTrue(site_only.allowed_path(path), path)
         for path in ("backend/notifications-functions/Program.cs", "infra/terraform/main.tf",
                      ".github/workflows/deploy-pages.yml", ".github/workflows/deploy-site.yml",
                      ".github/workflows/pwa.yml", ".github/scripts/function-release.py",
+                     ".github/webmcp-origin-trial.local.json", ".github/scripts/site-only-release.py",
                      ".github/scripts/verify-runtime-iam.py", "global.json",
                      "assets/js/web-push-platform.mjs", "assets/js/web-push-new-module.mjs",
                      "docs/contracts/web-push/new-contract.json", "docs/privacy/web-push/operational-go.json",
