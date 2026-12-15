@@ -38,3 +38,13 @@ A apresentação usa o template comum aos três idiomas. O título usa uma escal
 O build Python usa Pygments com versão fixa para realce lexical. Os tokens são escapados e recebem classes CSS locais. O sanitizador continua processando o HTML vindo do Markdown antes da inclusão dos controles gerados. A seleção de lexers é explícita, e a renderização preserva tabs, espaços e linhas do trecho. Blocos sem lexer suportado mantêm texto simples. O botão usa a Clipboard API mediante interação do leitor e seleciona o texto para cópia manual quando a API falha.
 
 Shiki poderia produzir classes por meio de um transformador. Seu uso acrescentaria uma etapa Node e gramáticas ao ambiente que já renderiza Markdown em Python. O realce no navegador acrescentaria dependências ao momento de leitura e ao cache. Pygments permite concentrar a transformação no build e reaproveitar o CSS e o JavaScript autorais já incluídos no cache do PWA. O service worker conserva sua lógica e recebe apenas a revisão e os hashes gerados. [Formatadores do Pygments](https://pygments.org/docs/formatters/) · [Transformadores do Shiki](https://shiki.style/packages/transformers)
+
+## Suspensão temporária da sincronização automática de DEV Community e Hashnode
+
+As novas publicações em inglês e espanhol passam pelo fluxo interno de Markdown. Com o domínio próprio concentrando a publicação autoral multilíngue, o lote externo perdeu a necessidade de rodar por calendário ou por push. Suspender esses gatilhos reduz execuções do GitHub Actions e consultas recorrentes a serviços externos.
+
+O workflow consolidado preserva a coleta, a validação e a abertura ou reutilização do PR quando despachado manualmente na `main`. O acervo histórico mantém catálogos cumulativos, dados, URLs e páginas. Os fluxos autorais e seus feeds, a newsletter LinkedIn e a reconciliação editorial seguem independentes. A identidade de publicação, a deduplicação e o pós-release mantêm seus contratos.
+
+Manter o agendamento, mesmo com menor frequência, continuaria consultando fontes externas sem demanda atual. Remover os importadores aumentaria o custo de retomada e perderia a opção de atualizar o acervo sob demanda. O despacho manual mantém essa opção com o mesmo tratamento de falha parcial e os mesmos gates do lote.
+
+Quando houver demanda recorrente, revisar a retomada em PR e versionar os gatilhos em `.github/workflows/sync-rss-articles.yml`. A configuração anterior usava `45 10 * * *` e `push` na `main` para alterações relevantes. Restaurar somente os gatilhos justificados, manter a proteção da `main` e atualizar testes e documentação no mesmo PR. Validar a coleta e a aplicação com fixtures antes de qualquer execução real autorizada. [Contrato do lote RSS](../specs/issue-347-unified-rss.md)
