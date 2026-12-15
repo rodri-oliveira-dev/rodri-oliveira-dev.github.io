@@ -25,4 +25,4 @@ actionlint
 zizmor .github/workflows
 ```
 
-Homologar os cenários do roadmap em fixtures equivalentes, incluindo ambos os idiomas, novo item em apenas uma fonte e PR pendente. Resultados efetivos e bloqueios do cutover original ficam na issue #347. Para reativar a automação, restaurar no workflow consolidado apenas os gatilhos revisados e aguardar a aprovação do mantenedor para uma execução real.
+Homologar os cenários do roadmap em fixtures equivalentes, incluindo ambos os idiomas, novo item em apenas uma fonte e PR pendente. Resultados efetivos e bloqueios do cutover original ficam na issue #347. Para reativar a automação, restaurar no workflow consolidado apenas os gatilhos revisados. Obter aprovação do mantenedor para a coleta real antes do merge que reativa os gatilhos. O filtro de `push` anterior incluía o próprio workflow e o merge que o restaurar pode iniciar a coleta.
