@@ -264,6 +264,12 @@ print("ok")
                 content = re.search(r"<code[^>]*>(.*?)</code>", body, re.S)[1]
                 self.assertEqual(html.unescape(re.sub(r"</?span[^>]*>", "", content)), code)
 
+    def test_markdown_controls_are_removed_before_preserving_fenced_whitespace(self):
+        body = "Before\x02 after.\n\n```\n\tsection\x03  \n\n```"
+        output = renderer.render_markdown(body, self.root, "en")
+        self.assertIn("<p>Before after.</p>", output)
+        self.assertIn("<code>\tsection  \n\n</code>", output)
+
     def test_missing_or_unsafe_images_fail(self):
         for body in ('![Alt](/assets/images/missing.webp)', '![](/assets/images/missing.webp)',
                      '![Alt](https://example.org/image.png)', '<img src="x" onerror="alert(2)">'):

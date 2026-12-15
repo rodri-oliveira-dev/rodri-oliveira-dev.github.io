@@ -17,6 +17,7 @@ import markdown
 import nh3
 from markdown.extensions.fenced_code import FencedBlockPreprocessor
 from markdown.preprocessors import NormalizeWhitespace
+from markdown.util import ETX, STX
 from pygments.lexers import get_lexer_by_name
 from pygments.token import Comment, Generic, Keyword, Name, Number, Operator, String
 
@@ -180,17 +181,18 @@ class PreserveFencedWhitespace(NormalizeWhitespace):
     """Keep fenced tabs and space-only lines through Markdown's whitespace pass."""
 
     def run(self, lines: list[str]) -> list[str]:
-        source = "\n".join(lines).replace("\r\n", "\n").replace("\r", "\n")
+        # Choose placeholders against the same text that Markdown will keep.
+        source = "\n".join(lines).replace(STX, "").replace(ETX, "")
+        source = source.replace("\r\n", "\n").replace("\r", "\n")
         prefix = "AUTHORIAL_FENCE_"
         while prefix in source:
             prefix += "_"
         contents = []
 
         def protect(match: re.Match[str]) -> str:
-            code = match["code"].replace("\x02", "").replace("\x03", "")
             before = source[match.start():match.start("code")]
             after = source[match.end("code"):match.end()]
-            contents.append(code)
+            contents.append(match["code"])
             return f"{before}{prefix}{len(contents) - 1}_\n{after}"
 
         protected = FencedBlockPreprocessor.FENCED_BLOCK_RE.sub(protect, source)

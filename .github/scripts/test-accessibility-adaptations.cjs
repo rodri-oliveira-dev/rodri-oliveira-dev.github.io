@@ -11,6 +11,10 @@ const inspectContent = () => {
     getComputedStyle(element).visibility === "visible";
   const controls = [...document.querySelectorAll("a[href], button, input, select, textarea, summary, [role=button], [role=link]")]
     .filter(isVisible);
+  const main = document.querySelector("main");
+  const breadcrumb = main?.matches(".authorial-reading")
+    ? main.querySelector(":scope > .container > nav.authorial-breadcrumbs") : null;
+  const currentPage = breadcrumb?.querySelector('[aria-current="page"]');
   const clipped = [];
   for (const element of document.querySelectorAll("main, header, footer, main *, header *, footer *")) {
     if (!isVisible(element) || element.closest(".case-study-code, .case-study-table-wrap, svg, .visually-hidden")) continue;
@@ -18,23 +22,29 @@ const inspectContent = () => {
     if (style.position === "absolute" || style.position === "fixed") continue;
     const rect = element.getBoundingClientRect();
     const text = [...element.childNodes].some((node) => node.nodeType === Node.TEXT_NODE && node.textContent.trim());
+    const deliberateEllipsis = element === currentPage && style.textOverflow === "ellipsis" &&
+      currentPage.textContent.trim() === main.querySelector("h1")?.textContent.trim();
     const clipsDescendants =
-      (["hidden", "clip"].includes(style.overflowX) && element.scrollWidth > element.clientWidth + 1) ||
+      (!deliberateEllipsis && ["hidden", "clip"].includes(style.overflowX) && element.scrollWidth > element.clientWidth + 1) ||
       (["hidden", "clip"].includes(style.overflowY) && element.scrollHeight > element.clientHeight + 1);
+    const extendsBeyondViewport = (text || controls.includes(element)) && (rect.left < -1 || rect.right > innerWidth + 1);
+    const scrollPane = element.parentElement?.closest('.authorial-body :is(pre, table)[tabindex="0"][aria-label]');
+    const paneBounds = scrollPane?.getBoundingClientRect();
+    const visibleByScrolling = scrollPane && paneBounds.left >= -1 && paneBounds.right <= innerWidth + 1 &&
+      scrollPane.getAttribute("aria-label").trim() && ["auto", "scroll"].includes(getComputedStyle(scrollPane).overflowX) &&
+      scrollPane.scrollWidth > scrollPane.clientWidth + 1;
     // A container without direct text can still clip its descendants.
-    if (clipsDescendants || ((text || controls.includes(element)) &&
-        (rect.left < -1 || rect.right > innerWidth + 1))) {
+    if (clipsDescendants || (extendsBeyondViewport && !visibleByScrolling)) {
       clipped.push(element.tagName + ": " + element.textContent.trim().slice(0, 60));
     }
   }
-  const main = document.querySelector("main");
   const stableText = [];
   if (main) {
     const walker = document.createTreeWalker(main, NodeFilter.SHOW_TEXT);
     while (walker.nextNode()) {
       const node = walker.currentNode;
       if (node.parentElement && isVisible(node.parentElement) &&
-          !node.parentElement.closest("script, style, .visually-hidden")) {
+          !node.parentElement.closest("script, style, .visually-hidden") && !breadcrumb?.contains(node)) {
         const value = node.textContent.replace(/\s+/g, " ").trim();
         if (value) stableText.push(value);
       }
@@ -43,7 +53,17 @@ const inspectContent = () => {
   const describe = element => [element.tagName, element.getAttribute("href"), element.textContent.trim(), element.getAttribute("aria-label")];
   return {
     stableText,
-    mainControls: controls.filter(element => main?.contains(element)).map(describe),
+    mainControls: controls.filter(element => main?.contains(element) && !breadcrumb?.contains(element)).map(describe),
+    breadcrumb: breadcrumb ? {
+      label: breadcrumb.getAttribute("aria-label"),
+      ordered: Boolean(breadcrumb.querySelector("ol")),
+      links: controls.filter(element => breadcrumb.contains(element)).map(element => ({
+        href: element.getAttribute("href"), label: element.innerText.trim(),
+      })),
+      current: currentPage?.textContent.trim(),
+      visibleCurrent: Boolean(currentPage && isVisible(currentPage)),
+      heading: main.querySelector("h1")?.textContent.trim(),
+    } : null,
     viewport: innerWidth,
     documentWidth: document.documentElement.scrollWidth,
     clipped,
@@ -59,6 +79,22 @@ async function assertLayout(page, url, mode, baseline, reflow = false) {
   if (reflow) {
     await results.run(`${url} | ${mode} | main text`, () => assert.deepEqual(actual.stableText, baseline.stableText));
     await results.run(`${url} | ${mode} | main controls`, () => assert.deepEqual(actual.mainControls, baseline.mainControls));
+    if (baseline.breadcrumb || actual.breadcrumb) {
+      await results.run(`${url} | ${mode} | responsive breadcrumb`, () => {
+        const desktop = baseline.breadcrumb;
+        const mobile = actual.breadcrumb;
+        assert.ok(desktop?.label && mobile?.ordered && desktop.ordered, "Both layouts must have a named, ordered trail");
+        assert.equal(mobile.label, desktop.label);
+        assert.equal(desktop.links.length, 2);
+        assert.equal(mobile.links.length, 1);
+        assert.ok(desktop.links[1].label && mobile.links[0].label, "The article index link must be named in both layouts");
+        assert.equal(mobile.links[0].href, desktop.links[1].href);
+        assert.equal(desktop.current, desktop.heading);
+        assert.equal(mobile.current, mobile.heading);
+        assert.equal(desktop.visibleCurrent, true);
+        assert.equal(mobile.visibleCurrent, false);
+      });
+    }
   } else {
     await results.run(`${url} | ${mode} | main text`, () => assert.equal(actual.text, baseline.text));
     await results.run(`${url} | ${mode} | visible controls`, () => assert.deepEqual(actual.controls, baseline.controls));
@@ -144,6 +180,24 @@ async function assertMobileMenuTree(page, url) {
         await page.$eval("#clip-fixture", el => { el.style.display = "none"; });
         const hidden = await page.evaluate(inspectContent);
         assert.notDeepEqual(hidden.stableText, baseline, "Hidden main text must change the baseline");
+      } finally { await page.close(); }
+    });
+    await results.run("Scrollable article code remains reachable", async () => {
+      const page = await browser.newPage();
+      try {
+        await page.setViewport({ width: 320, height: 480 });
+        await page.setContent('<main class="authorial-body"><pre aria-label="Code" tabindex="0" style="overflow-x:auto"><code><span>' +
+          'Wide code'.repeat(16) + '</span></code></pre></main>');
+        assert.deepEqual((await page.evaluate(inspectContent)).clipped, []);
+        await page.$eval("pre", pane => { pane.removeAttribute("tabindex"); });
+        assert.ok((await page.evaluate(inspectContent)).clipped.some(value => value.startsWith("SPAN:")),
+          "A snippet without a keyboard-reachable pane must still fail");
+        await page.$eval("pre", pane => { pane.tabIndex = 0; });
+        await page.$eval("pre", pane => { pane.scrollLeft = pane.scrollWidth; });
+        assert.ok(await page.$eval("pre", pane => pane.scrollLeft > 0), "The whole snippet must be reachable by scrolling");
+        await page.$eval("pre", pane => { pane.style.overflowX = "hidden"; });
+        assert.ok((await page.evaluate(inspectContent)).clipped.some(value => value.startsWith("PRE:")),
+          "A locally clipped snippet must still fail");
       } finally { await page.close(); }
     });
     await results.run("Responsive contact contract regression", async () => {
