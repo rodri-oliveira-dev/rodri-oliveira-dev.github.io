@@ -13,18 +13,14 @@ import urllib.request
 from contextlib import suppress
 from email.message import Message
 
+from release_http import NoRedirect, USER_AGENT
 from web_push_origins import expected_origins
-
-
-class NoRedirect(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        return None
 
 
 def request(url: str, method: str = "GET", headers: dict[str, str] | None = None,
             *, read_body: bool = True) -> tuple[int, bytes, Message]:
     opener = urllib.request.build_opener(NoRedirect)
-    req = urllib.request.Request(url, method=method, headers={"User-Agent": "portfolio-release-smoke/1", **(headers or {})})
+    req = urllib.request.Request(url, method=method, headers={"User-Agent": USER_AGENT, **(headers or {})})
     try:
         response = opener.open(req, timeout=15)
     except urllib.error.HTTPError as error:

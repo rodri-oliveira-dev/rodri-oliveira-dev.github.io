@@ -206,5 +206,58 @@ class ProtectedDeploymentRecoveryTests(unittest.TestCase):
                            "sha": self.FAILED_SHA, "state": "failure"}], evidence)
 
 
+class RestoredDeploymentLegacyEvidenceTests(unittest.TestCase):
+    RECEIPT = {"run_id": "42", "sha": "a" * 40, "sha256": "b" * 64}
+
+    def log(self):
+        lines = [
+            recovery.LEGACY_VERIFY_GROUP,
+            "\x1b[36;1mtest verified package\x1b[0m",
+            "env:",
+            f"  ROLLBACK_RUN_ID: {self.RECEIPT['run_id']}",
+            f"  ROLLBACK_SHA: {self.RECEIPT['sha']}",
+            f"  ROLLBACK_DIGEST: {self.RECEIPT['sha256']}",
+            "##[endgroup]",
+            recovery.LEGACY_HEALTH_GROUP,
+            f"\x1b[36;1mecho '{recovery.LEGACY_HEALTH_MARKER}' >&2\x1b[0m",
+            "shell: /usr/bin/bash -e {0}",
+            "env:",
+            f"  ROLLBACK_RUN_ID: {self.RECEIPT['run_id']}",
+            "##[endgroup]",
+            recovery.LEGACY_HEALTH_MARKER,
+            "##[error]Process completed with exit code 1.",
+        ]
+        return "\n".join(f"2026-12-15T00:00:00Z {line}" for line in lines)
+
+    def test_legacy_receipt_binds_post_rollback_health_to_the_verified_package(self):
+        self.assertEqual(self.RECEIPT, recovery.legacy_receipt(self.log()))
+
+    def test_legacy_receipt_rejects_ambiguous_missing_or_unchecked_health(self):
+        source = self.log()
+        for altered in (
+            source + "\n" + source,
+            source.rsplit(recovery.LEGACY_HEALTH_MARKER, 1)[0] + "##[error]private output",
+            source.replace("/usr/bin/bash -e", "/usr/bin/bash"),
+            source.replace("ROLLBACK_RUN_ID: 42", "ROLLBACK_RUN_ID: 43", 1),
+            source.replace("ROLLBACK_DIGEST: " + "b" * 64, "ROLLBACK_DIGEST: private-value"),
+        ):
+            with self.subTest(length=len(altered)), self.assertRaises(RuntimeError) as error:
+                recovery.legacy_receipt(altered)
+            self.assertNotIn("private", str(error.exception))
+
+    def test_unrecognized_legacy_workflow_cannot_use_plaintext_logs(self):
+        names = ("Verify package lineage", "Reject anonymous backend package as automatic rollback",
+                 "Verify approval before backend deployment", "Recheck approved revision before backend deploy")
+        job = {"id": 99, "run_attempt": 1, "steps": [
+            *({"name": name, "status": "completed", "conclusion": "success"} for name in names),
+            {"name": "Record successful backend deployment time", "status": "completed", "conclusion": "skipped"},
+        ]}
+        with (patch.object(recovery, "workflow_source", return_value="unrecognized workflow"),
+              patch.object(recovery.subprocess, "run") as read_log,
+              self.assertRaisesRegex(RuntimeError, "manual recovery")):
+            recovery.restored_package("owner/repo", "43", {"conclusion": "failure", "run_attempt": 1}, job, "c" * 40)
+        read_log.assert_not_called()
+
+
 if __name__ == "__main__":
     unittest.main()

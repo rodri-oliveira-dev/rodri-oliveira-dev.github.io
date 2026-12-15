@@ -1,13 +1,20 @@
-import importlib.util
+import contextlib
+import errno
 import hashlib
+import importlib.util
 import json
+import socket
+import ssl
 import tempfile
 import unittest
+import urllib.error
 from pathlib import Path
 from datetime import datetime, timezone
 from email.message import Message
-from io import BytesIO
+from io import BytesIO, StringIO
 from unittest.mock import patch
+
+import release_http
 
 spec = importlib.util.spec_from_file_location("web_push_release", Path(__file__).with_name("web-push-release.py"))
 release = importlib.util.module_from_spec(spec)
@@ -178,13 +185,13 @@ class WebPushReleaseTests(unittest.TestCase):
 
         for response in [Response(b"stale"), Response(b"expected", 404), Response(b"expected", redirected=True),
                          Response(b"expected", protected=False)]:
-            with self.subTest(response=response), patch.object(release.urllib.request, "build_opener") as opener:
+            with self.subTest(response=response), patch.object(urllib.request, "build_opener") as opener:
                 opener.return_value.open.return_value = response
                 with self.assertRaises(RuntimeError):
                     release.require_public_bytes(url, b"expected", {"text/html"})
-        opener = release.NoRedirect()
+        opener = release_http.NoRedirect()
         self.assertIsNone(opener.redirect_request(None, None, 302, "", headers, "https://example.invalid/"))
-        with patch.object(release.urllib.request, "build_opener") as opener:
+        with patch.object(urllib.request, "build_opener") as opener:
             opener.return_value.open.return_value = Response(b"expected")
             release.require_public_bytes(url, b"expected", {"text/html"})
 
@@ -192,30 +199,108 @@ class WebPushReleaseTests(unittest.TestCase):
         origin = "https://rodrioliveira.com"
         url = origin + "/api/web-push/config"
 
-        for status, final_url, media, values, enabled, accepted in (
-            (200, url, "application/json", ["1"], True, True),
-            (200, url, "application/json", [], True, False),
-            (200, url, "application/json", [], False, True),
-            (200, url, "application/json", ["1"], False, False),
-            (200, url, "application/json", ["1", "1"], True, False),
-            (200, url, "text/html", ["1"], True, False),
-            (200, origin, "application/json", ["1"], True, False),
-            (503, url, "application/json", ["1"], True, False),
+        for final_url, media, values, enabled, failure in (
+            (url, ["application/json; charset=utf-8"], ["1"], True, None),
+            (url, ["application/json"], [], True, "ausente"),
+            (url, ["application/json"], [], False, None),
+            (url, ["application/json"], ["1"], False, "inválido"),
+            (url, ["application/json"], ["1", "1"], True, "duplicado"),
+            (url, ["application/json"], ["0"], True, "inválido"),
+            (url, ["application/json"], ["1, 1"], True, "inválido"),
+            (url, ["text/html"], ["1"], True, "Content-Type"),
+            (url, [], ["1"], True, "Content-Type"),
+            (url, ["application/json", "text/html"], ["1"], True, "Content-Type"),
+            (origin, ["application/json"], ["1"], True, "Redirecionamento"),
         ):
-            with self.subTest(status=status, final_url=final_url, media=media, values=values), \
-                    patch.object(release.urllib.request, "build_opener") as opener:
+            with self.subTest(final_url=final_url, media=media, values=values), \
+                    patch.object(urllib.request, "build_opener") as opener:
                 response = opener.return_value.open.return_value.__enter__.return_value
-                response.status = status
+                response.status = 200
                 response.geturl.return_value = final_url
                 response.headers = Message()
-                response.headers["Content-Type"] = media
+                for content_type in media:
+                    response.headers["Content-Type"] = content_type
                 for value in values:
                     response.headers["X-Web-Push-Authorial-Click"] = value
-                if accepted:
+                if failure is None:
                     release.require_authorial_gateway(origin, enabled=enabled)
                 else:
-                    with self.assertRaisesRegex(RuntimeError, "configuração autoral"):
+                    with self.assertRaisesRegex(RuntimeError, failure):
                         release.require_authorial_gateway(origin, enabled=enabled)
+                request = opener.return_value.open.call_args.args[0]
+                self.assertEqual("RodriOliveira-ReleaseVerifier/1.0", request.get_header("User-agent"))
+                opener.return_value.open.assert_called_once()
+                response.read.assert_not_called()
+
+    def test_edge_denials_and_redirects_stop_and_only_report_sanitized_metadata(self):
+        url = "https://rodrioliveira.com/api/web-push/config"
+        for status, ray, media, code, body, expected in (
+            (403, "abcdef1234567890-GRU", "text/plain", None, b"error code: 1010 private-body",
+             r"HTTP 403.*Cloudflare error 1010.*CF-Ray=abcdef1234567890-GRU"),
+            (403, "abcdef1234567890-GRU", "application/json", None,
+             b'{"cloudflare_error":true,"error_code":1010,"message":"private-body"}',
+             r"HTTP 403.*Cloudflare error 1010"),
+            (403, "private-ray", "text/html", "1010", b"private-body", r"HTTP 403.*Cloudflare error 1010"),
+            (403, "private-ray", "text/plain", "1010 private-code", b"error code: 1010", r"HTTP 403$"),
+            (401, "private-ray", "text/plain", None, b"private-body", r"HTTP 401$"),
+            (302, "abcdef1234567890-GRU", "text/html", None, b"private-body", r"Redirecionamento.*HTTP 302"),
+        ):
+            headers = Message()
+            headers["CF-Ray"] = ray
+            headers["Content-Type"] = media
+            headers["Location"] = "https://example.invalid/?credential=private-location"
+            if code:
+                headers["CF-Error-Type"] = code
+            error = urllib.error.HTTPError(url, status, "private-reason", headers, BytesIO(body))
+            with (self.subTest(status=status, media=media, ray=ray),
+                  patch.object(urllib.request, "build_opener") as opener,
+                  patch.object(release_http.time, "sleep") as sleep,
+                  contextlib.redirect_stdout(StringIO()) as logs):
+                opener.return_value.open.side_effect = error
+                with self.assertRaisesRegex(RuntimeError, expected) as failure:
+                    release.require_authorial_gateway("https://rodrioliveira.com")
+                self.assertNotIn("private-", str(failure.exception) + logs.getvalue())
+                self.assertIsNone(failure.exception.__cause__)
+                opener.return_value.open.assert_called_once()
+                sleep.assert_not_called()
+
+    def test_only_transient_failures_retry_with_bounded_delay(self):
+        for error, expected, attempts in (
+            (TimeoutError("private-connection"), "Timeout", 3),
+            (urllib.error.URLError(socket.gaierror(socket.EAI_AGAIN, "private-host")), "DNS", 3),
+            (urllib.error.URLError(socket.gaierror(socket.EAI_NONAME, "private-host")), "DNS", 1),
+            (urllib.error.URLError(ssl.SSLCertVerificationError("private-certificate")), "TLS", 1),
+            (ConnectionResetError(errno.ECONNRESET, "private-connection"), "transporte", 3),
+        ):
+            with (self.subTest(expected=expected, error=type(error)),
+                  patch.object(urllib.request, "build_opener") as opener,
+                  patch.object(release_http.time, "sleep") as sleep,
+                  contextlib.redirect_stdout(StringIO()) as logs):
+                opener.return_value.open.side_effect = error
+                with self.assertRaisesRegex(RuntimeError, expected) as failure:
+                    release.require_authorial_gateway("https://rodrioliveira.com")
+                self.assertNotIn("private-", str(failure.exception) + logs.getvalue())
+                self.assertEqual(opener.return_value.open.call_count, attempts)
+                self.assertEqual([item.args[0] for item in sleep.call_args_list], list(range(1, attempts)))
+
+    def test_transient_http_failure_can_recover(self):
+        url = "https://rodrioliveira.com/api/web-push/config"
+        with (patch.object(urllib.request, "build_opener") as opener,
+              patch.object(release_http.time, "sleep") as sleep,
+              contextlib.redirect_stdout(StringIO()) as logs):
+            opened = opener.return_value.open
+            response = opened.return_value.__enter__.return_value
+            response.status = 200
+            response.geturl.return_value = url
+            response.headers = Message()
+            response.headers["Content-Type"] = "application/json"
+            response.headers["X-Web-Push-Authorial-Click"] = "1"
+            opened.side_effect = [urllib.error.HTTPError(url, 503, "private-reason", Message(), BytesIO()),
+                                  opened.return_value]
+            release.require_authorial_gateway("https://rodrioliveira.com")
+            sleep.assert_called_once_with(1)
+            self.assertIn("HTTP 503", logs.getvalue())
+            self.assertNotIn("private-reason", logs.getvalue())
 
     def test_real_gate_requires_all_switches_without_issue_state_dependency(self):
         with patch.object(release, "api", side_effect=AssertionError("issue API must not be called")):

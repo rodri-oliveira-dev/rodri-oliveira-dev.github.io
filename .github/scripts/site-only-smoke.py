@@ -4,10 +4,9 @@ from __future__ import annotations
 
 import argparse
 import json
-import time
-import urllib.error
 import urllib.parse
-import urllib.request
+
+from release_http import ProbeError, probe
 
 
 REQUEST_TIMEOUT_SECONDS = 20
@@ -50,34 +49,23 @@ TEXT_CONTRACTS = {
 }
 
 
-class NoRedirectHandler(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        return None
-
-
 def request(base_url: str, path: str) -> tuple[str, bytes]:
     url = urllib.parse.urljoin(base_url.rstrip("/") + "/", path.lstrip("/"))
     strict = path == "/llms.txt"
-    open_url = urllib.request.build_opener(NoRedirectHandler()).open if strict else urllib.request.urlopen
-    last_error = None
-    for attempt in range(MAX_ATTEMPTS):
-        try:
-            req = urllib.request.Request(url, headers={"User-Agent": "portfolio-site-only-smoke/1"})
-            with open_url(req, timeout=REQUEST_TIMEOUT_SECONDS) as response:
-                if strict and response.status != 200:
-                    raise RuntimeError(f"HTTP status contract failed: {path} (HTTP {response.status})")
-                if strict and "Content-Type" not in response.headers:
-                    raise RuntimeError(f"Text media type contract failed: {path} (missing Content-Type)")
-                content_type = response.headers.get_content_type()
-                body = response.read(MAX_BODY_BYTES + 1)
-                if len(body) > MAX_BODY_BYTES:
-                    raise RuntimeError(f"Response too large: {path}")
-                return content_type, body
-        except (OSError, urllib.error.HTTPError, urllib.error.URLError) as error:
-            last_error = error
-            if attempt + 1 < MAX_ATTEMPTS:
-                time.sleep(1 + attempt)
-    raise RuntimeError(f"Public endpoint unavailable after bounded retries: {path}") from last_error
+
+    def inspect(response):
+        if strict and "Content-Type" not in response.headers:
+            raise RuntimeError(f"Text media type contract failed: {path} (missing Content-Type)")
+        body = response.read(MAX_BODY_BYTES + 1)
+        if len(body) > MAX_BODY_BYTES:
+            raise RuntimeError(f"Response too large: {path}")
+        return response.headers.get_content_type(), body
+
+    try:
+        return probe(url, inspect, timeout=REQUEST_TIMEOUT_SECONDS, attempts=MAX_ATTEMPTS,
+                     follow_redirects=not strict)
+    except ProbeError as error:
+        raise RuntimeError(f"Public endpoint {path}: {error}") from None
 
 
 def validate(base_url: str) -> None:
