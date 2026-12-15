@@ -34,7 +34,7 @@
 .authorial-reading > .container { max-inline-size: 64rem; }
 .authorial-reading .authorial-breadcrumbs,
 .authorial-reading article > header,
-.authorial-body > :is(p, ul, ol, blockquote, h2, h3, h4, hr),
+.authorial-reading .authorial-body > :is(p, ul, ol, blockquote, h2, h3, h4, hr, .authorial-code),
 .authorial-share,
 .authorial-related,
 .authorial-back {
@@ -49,7 +49,7 @@
   letter-spacing: -.035em;
   overflow-wrap: anywhere;
 }
-.authorial-reading header .authorial-lead { margin-block-end: 1rem; color: var(--muted); }
+.authorial-reading header .authorial-lead { max-width: 100%; margin-block-end: 1rem; color: var(--muted); }
 .authorial-reading header .authorial-meta { margin-block-end: .65rem; }
 .authorial-reading header .authorial-tags { margin-block-end: 1.75rem; }
 .authorial-reading .authorial-breadcrumbs { display: block; margin-block-end: .9rem; }
@@ -125,8 +125,7 @@
 .authorial-related { margin-block: 2rem; padding-top: 1rem; border-top: 1px solid var(--line-strong); }
 
 @media screen and (min-width: 901px) and (pointer: fine) and (display-mode: browser) {
-  :root:not(.pwa-standalone) .authorial-reading { --article-measure: 100%; }
-  :root:not(.pwa-standalone) .authorial-reading .authorial-lead { max-width: 100%; }
+  :root:not(.pwa-standalone) .authorial-reading { --article-measure: 52rem; }
 }
 
 html:where(.authorial-article) { color-scheme: dark; }

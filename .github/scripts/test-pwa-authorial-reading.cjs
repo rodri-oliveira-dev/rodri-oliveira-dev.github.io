@@ -9,15 +9,62 @@ const origin = process.env.PWA_TEST_ORIGIN || "http://127.0.0.1:8765";
 const evidence = process.env.AUTHORIAL_EVIDENCE_DIR;
 assert.match(origin, /^http:\/\/127\.0\.0\.1:876[56]$/);
 assert.ok(["chromium", "firefox", "webkit"].includes(browserName));
-const editions = [
-  { lang: "pt-BR", folder: "/artigos/", slug: "eventos-de-dominio", source: "domain-events-pt.md", breadcrumb: "Caminho de navegação", back: "Voltar aos artigos", index: "Artigos", copy: "Copiar código", copied: "Código copiado." },
-  { lang: "en", folder: "/en/articles/", slug: "domain-events", source: "domain-events-en.md", breadcrumb: "Breadcrumb", back: "Back to articles", index: "Articles", copy: "Copy code", copied: "Code copied." },
-  { lang: "es-419", folder: "/es/articulos/", slug: "eventos-de-dominio", source: "domain-events-es.md", breadcrumb: "Ruta de navegación", back: "Volver a los artículos", index: "Artículos", copy: "Copiar código", copied: "Código copiado." },
+const catalog = require("../../assets/data/authorial-articles.json");
+const languages = [
+  { lang: "pt-BR", folder: "/artigos/", breadcrumb: "Caminho de navegação", back: "Voltar aos artigos", index: "Artigos", copy: "Copiar código", copied: "Código copiado." },
+  { lang: "en", folder: "/en/articles/", breadcrumb: "Breadcrumb", back: "Back to articles", index: "Articles", copy: "Copy code", copied: "Code copied." },
+  { lang: "es-419", folder: "/es/articulos/", breadcrumb: "Ruta de navegación", back: "Volver a los artículos", index: "Artículos", copy: "Copiar código", copied: "Código copiado." },
 ];
-const widths = [320, 360, 390, 768, 1024, 1440];
+const editions = ["domain-events", "ef-core-11-complex-types"].flatMap((key) => languages.map((language) => {
+  const id = `${key}-${language.lang.split("-")[0]}`;
+  const article = catalog.find((item) => item.id === id && item.language === language.lang);
+  assert.ok(article, `Missing reading fixture: ${id}`);
+  return { ...language, key, url: article.url, source: `${id}.md` };
+}));
+const widths = [320, 360, 390, 768, 900, 901, 1024, 1440, 1920];
+
+async function checkColumn(page, width, context, standalone = false) {
+  const trace = await page.evaluate((installed) => {
+    const root = document.documentElement;
+    const reading = document.querySelector(".authorial-reading");
+    const rect = (element) => element.getBoundingClientRect();
+    const blocks = [...reading.querySelectorAll(".authorial-code")];
+    const prose = reading.querySelectorAll("article > header > *, .authorial-body > :is(p, ul, ol, blockquote, h2, h3, h4, hr)");
+    // Exercise the installed layout as well as the browser at the same viewport.
+    const wasInstalled = root.classList.contains("pwa-standalone");
+    root.classList.toggle("pwa-standalone", installed);
+    try {
+      const paragraph = rect(reading.querySelector(".authorial-body > p"));
+      const misaligned = [...prose, ...blocks].filter((element) => {
+        const { left, right } = rect(element);
+        return Math.abs(left - paragraph.left) >= 1 || Math.abs(right - paragraph.right) >= 1;
+      });
+      return {
+        rem: parseFloat(getComputedStyle(root).fontSize),
+        available: rect(reading.querySelector("article")).width,
+        column: paragraph.width,
+        scrollWidth: document.scrollingElement.scrollWidth,
+        misaligned: misaligned.map((element) => element.className || element.tagName),
+        contained: blocks.length > 0 && blocks.every((block) => {
+          const pre = block.querySelector("pre");
+          return rect(block).width <= paragraph.width && block.scrollWidth <= block.clientWidth &&
+            getComputedStyle(pre).overflowX === "auto" && getComputedStyle(pre.querySelector("code")).whiteSpace === "pre";
+        }),
+      };
+    } finally {
+      root.classList.toggle("pwa-standalone", wasInstalled);
+    }
+  }, standalone);
+  const limit = !standalone && width >= 901 ? 52 : 42;
+  const expected = Math.min(trace.available, limit * trace.rem);
+  assert.ok(Math.abs(trace.column - expected) < 1, `Column ${trace.column}px, expected ${expected}px: ${context}`);
+  assert.deepEqual(trace.misaligned, [], `Both edges must align with the text: ${context}`);
+  assert.ok(trace.contained, `Code must scroll inside the reading column: ${context}`);
+  assert.ok(trace.scrollWidth <= width, `Page overflow: ${context}`);
+}
 
 async function checkLayout(page, width, edition, theme) {
-  const context = `${browserName} ${edition.lang} ${width}px ${theme}`;
+  const context = `${browserName} ${edition.url} ${width}px ${theme}`;
   const colorScheme = theme === "high" ? "dark" : theme;
   const compact = width <= 640;
   const minColors = theme === "high" ? 3 : 4;
@@ -64,14 +111,11 @@ async function checkLayout(page, width, edition, theme) {
       return (Math.max(foreground, background) + 0.05) / (Math.min(foreground, background) + 0.05);
     });
     const blocks = [...document.querySelectorAll(".authorial-code pre")];
-    const prose = document.querySelectorAll(".authorial-reading article > header > *, .authorial-body > :is(p, ul, ol, blockquote, h2, h3, h4, hr)");
     return {
       font: parseFloat(getComputedStyle(h1).fontSize),
       scheme: getComputedStyle(document.documentElement).colorScheme,
       scrollWidth: document.scrollingElement.scrollWidth,
       h1: rect(h1), code: rect(code), paragraph: rect(paragraph), breadcrumb: rect(breadcrumb),
-      codeFrame: rect(blocks[0].closest(".authorial-code")),
-      prose: [...prose].map((element) => ({ tag: element.tagName, ...rect(element) })),
       colors: colors.size, contrast: Math.min(...ratios),
       scrollableCode: blocks.some((block) => block.scrollWidth > block.clientWidth),
     };
@@ -81,12 +125,8 @@ async function checkLayout(page, width, edition, theme) {
   assert.ok(trace.scrollWidth <= width && trace.code.right <= width && trace.h1.right <= width, `Page overflow: ${context}`);
   assert.ok(Math.abs(trace.h1.left - trace.paragraph.left) < 2, `Prose alignment: ${context}`);
   assert.ok(Math.abs(trace.h1.left - trace.breadcrumb.left) < 2, `Breadcrumb alignment: ${context}`);
-  if (width >= 1024) {
-    for (const { tag, left, right } of trace.prose) {
-      assert.ok(Math.abs(left - trace.codeFrame.left) < 1 && Math.abs(right - trace.codeFrame.right) < 1,
-        `${tag} should align with both edges of the code block: ${context}`);
-    }
-  }
+  await checkColumn(page, width, context);
+  if (theme === "dark") await checkColumn(page, width, `${context} standalone`, true);
   if (width === 320) assert.ok(trace.scrollableCode, `Oversized code should scroll inside its frame: ${context}`);
   assert.ok(trace.colors >= minColors && trace.contrast >= 4.5,
     `Syntax color and contrast: ${context}, ${trace.colors} colors at ${trace.contrast.toFixed(2)}:1 minimum`);
@@ -117,7 +157,7 @@ async function verifyOffline(browser) {
   const context = await browser.newContext({ serviceWorkers: "allow", permissions: ["clipboard-read", "clipboard-write"] });
   try {
     const page = await context.newPage();
-    const url = origin + editions[0].folder + editions[0].slug + "/";
+    const url = origin + editions[0].url;
     // Start the same way as the PWA fixtures. The saved article stays byte-for-byte intact.
     await page.route(origin + "/", async (route) => {
       const response = await route.fetch();
@@ -181,19 +221,26 @@ async function verifyOffline(browser) {
       await page.setViewportSize({ width, height: 900 });
       for (const edition of editions) {
         await page.emulateMedia({ colorScheme: "dark" });
-        const response = await page.goto(origin + edition.folder + edition.slug + "/", { waitUntil: "load" });
+        const response = await page.goto(origin + edition.url, { waitUntil: "load" });
         assert.equal(response.status(), 200);
         assert.equal(await page.locator("html").getAttribute("lang"), edition.lang);
         assert.equal(await page.getByRole("heading", { level: 1 }).count(), 1);
         for (const theme of ["dark", "light"]) {
           await page.emulateMedia({ colorScheme: theme });
           await checkLayout(page, width, edition, theme);
-          if (evidence && [390, 768, 1440].includes(width)) {
+          if (evidence && edition.key === "domain-events" && [390, 768, 1440].includes(width)) {
             await page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }));
             await page.screenshot({ path: path.join(evidence, `${edition.lang}-${width}-${theme}.png`) });
             if (edition.lang === "pt-BR" && width === 1440) {
               await page.locator(".authorial-code").first().screenshot({ path: path.join(evidence, `codigo-${theme}.png`) });
             }
+          }
+          if (evidence && edition.key === "ef-core-11-complex-types" && edition.lang === "pt-BR" && width === 1440) {
+            await page.locator(".authorial-code pre > code").evaluateAll((blocks) => {
+              const snippet = blocks.find((code) => code.textContent.trim().startsWith("builder.HasKey(")) || blocks[0];
+              snippet.scrollIntoView({ block: "center", behavior: "instant" });
+            });
+            await page.screenshot({ path: path.join(evidence, `ef-core-coluna-${theme}.png`) });
           }
         }
         if (width === 390) await copyFromKeyboard(page, edition);
@@ -215,17 +262,17 @@ async function verifyOffline(browser) {
     }
     const contrast = page.getByRole("switch", { name: "Alto contraste" });
     await contrast.click();
-    await checkLayout(page, 1440, editions[2], "high");
+    await checkLayout(page, widths.at(-1), editions.at(-1), "high");
     const highColor = await page.locator(".syntax-keyword").first().evaluate((token) => getComputedStyle(token).color);
     await contrast.click();
     await page.waitForFunction((previous) => document.documentElement.dataset.contrast === "normal" &&
       getComputedStyle(document.querySelector(".syntax-keyword")).color !== previous, highColor);
-    await checkLayout(page, 1440, editions[2], "light");
+    await checkLayout(page, widths.at(-1), editions.at(-1), "light");
     assert.deepEqual(errors, []);
     assert.deepEqual(external, [], "Article UI must use only local resources");
     await context.close();
     if (browserName === "chromium") await verifyOffline(browser);
-    console.log(`${browserName}: three languages, six widths, both themes, syntax colors, keyboard copy, CSP and local resources verified.`);
+    console.log(`${browserName}: two articles, three languages, ${widths.length} widths, browser and standalone layouts, both themes, syntax colors, keyboard copy, CSP and local resources verified.`);
     if (browserName === "chromium") console.log("Chromium: saved article, syntax styles and clipboard verified offline.");
   } finally {
     await browser.close();
