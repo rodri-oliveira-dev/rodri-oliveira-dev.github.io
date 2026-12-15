@@ -64,11 +64,14 @@ async function checkLayout(page, width, edition, theme) {
       return (Math.max(foreground, background) + 0.05) / (Math.min(foreground, background) + 0.05);
     });
     const blocks = [...document.querySelectorAll(".authorial-code pre")];
+    const prose = document.querySelectorAll(".authorial-reading article > header > *, .authorial-body > :is(p, ul, ol, blockquote, h2, h3, h4, hr)");
     return {
       font: parseFloat(getComputedStyle(h1).fontSize),
       scheme: getComputedStyle(document.documentElement).colorScheme,
       scrollWidth: document.scrollingElement.scrollWidth,
       h1: rect(h1), code: rect(code), paragraph: rect(paragraph), breadcrumb: rect(breadcrumb),
+      codeFrame: rect(blocks[0].closest(".authorial-code")),
+      prose: [...prose].map((element) => ({ tag: element.tagName, ...rect(element) })),
       colors: colors.size, contrast: Math.min(...ratios),
       scrollableCode: blocks.some((block) => block.scrollWidth > block.clientWidth),
     };
@@ -78,7 +81,12 @@ async function checkLayout(page, width, edition, theme) {
   assert.ok(trace.scrollWidth <= width && trace.code.right <= width && trace.h1.right <= width, `Page overflow: ${context}`);
   assert.ok(Math.abs(trace.h1.left - trace.paragraph.left) < 2, `Prose alignment: ${context}`);
   assert.ok(Math.abs(trace.h1.left - trace.breadcrumb.left) < 2, `Breadcrumb alignment: ${context}`);
-  if (width >= 1024) assert.ok(trace.code.width - trace.paragraph.width > 100, `Code should use the wider measure: ${context}`);
+  if (width >= 1024) {
+    for (const { tag, left, right } of trace.prose) {
+      assert.ok(Math.abs(left - trace.codeFrame.left) < 1 && Math.abs(right - trace.codeFrame.right) < 1,
+        `${tag} should align with both edges of the code block: ${context}`);
+    }
+  }
   if (width === 320) assert.ok(trace.scrollableCode, `Oversized code should scroll inside its frame: ${context}`);
   assert.ok(trace.colors >= minColors && trace.contrast >= 4.5,
     `Syntax color and contrast: ${context}, ${trace.colors} colors at ${trace.contrast.toFixed(2)}:1 minimum`);

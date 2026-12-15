@@ -47,7 +47,7 @@ Este diretório registra escolhas que alteram responsabilidades, infraestrutura 
 | [0041](0041-preparar-custodia-do-plano-da-route-cloudflare.md) | Custódia privada configurada para o plano da Route Cloudflare e gate OIDC dedicado | Accepted |
 | [0042](0042-vincular-plano-binario-da-route-cloudflare-ao-apply.md) | Plano binário privado da Route Cloudflare, revisão humana e Apply dos mesmos bytes | Accepted |
 | [0043](0043-governar-janela-administrativa-web-push.md) | Governar janela administrativa temporária de Web Push e nomes de Functions Linux | Accepted |
-| [0044](0044-adotar-fonte-markdown-para-artigos-autorais.md) | Adotar Markdown versionado para artigos autorais multilíngues | Proposed |
+| [0044](0044-adotar-fonte-markdown-para-artigos-autorais.md) | Adotar Markdown versionado para artigos autorais multilíngues e suspender temporariamente a sincronização RSS automática externa | Proposed |
 | [0045](0045-propor-web-push-para-artigos-autorais-pt-br.md) | Integrar artigos autorais PT-BR à reconciliação Web Push e preservar a compatibilidade dos clientes | Proposed |
 | [0046](0046-propor-release-de-configuracao-no-mesmo-sha.md) | Propor release de configuração no mesmo SHA com evidência e recuperação próprias | Proposed |
 | [0047](0047-propor-origin-trial-webmcp-no-html.md) | Propor Origin Trial do WebMCP nas páginas estáticas que registram ferramentas | Proposed |

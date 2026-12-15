@@ -17,7 +17,7 @@ description: >-
 
 ## Fluxo seguro
 
-1. Preferir workflows existentes (`import-newsletter-article.yml`, `sync-rss-articles.yml`), sem recriar importadores paralelos.
+1. Preferir workflows existentes (`import-newsletter-article.yml`, `sync-rss-articles.yml`), sem recriar importadores paralelos. Durante a suspensão da sincronização automática externa, o lote DEV Community e Hashnode aceita apenas despacho manual na `main`. A reativação de gatilhos requer mudança versionada e revisão conforme a [ADR 0044](../../../docs/adr/0044-adotar-fonte-markdown-para-artigos-autorais.md#suspensão-temporária-da-sincronização-automática-de-dev-community-e-hashnode).
 2. Validar URLs de origem, metadados de publicação, datas, idioma, deduplicação, limites e fallback em caso de fonte indisponível.
 3. Preservar catálogos dos outros idiomas; não traduzir automaticamente nem associar artigos distintos como equivalentes.
 4. Gerar HTML, RSS e JSON-LD pelos scripts versionados. Conferir que o conteúdo visível corresponde ao catálogo.

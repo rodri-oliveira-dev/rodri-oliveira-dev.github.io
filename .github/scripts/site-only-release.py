@@ -82,6 +82,7 @@ SITE_TOOLING = {
     ".github/scripts/capture-editorial-evidence.cjs",
     ".github/scripts/capture-pwa-screenshots.cjs",
     ".github/scripts/test-pwa-installed.cjs",
+    ".github/scripts/test-pwa-authorial-reading.cjs",
     ".github/scripts/test-security-edge-policy.cjs",
     ".github/scripts/test-security-edge-browser.cjs",
     ".github/scripts/test_site_domain.py",

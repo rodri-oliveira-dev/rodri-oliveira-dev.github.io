@@ -39,6 +39,9 @@ Use the localized public pages as the source of truth. Project and case-study cl
 - [Eventos de dominio: escribir código que expresa el negocio (es-419)](https://rodrioliveira.com/es/articulos/eventos-de-dominio/)
 - [Domain events: writing code that expresses the business (en)](https://rodrioliveira.com/en/articles/domain-events/)
 - [Eventos de domínio: escrevendo código que expressa o negócio (pt-BR)](https://rodrioliveira.com/artigos/eventos-de-dominio/)
+- [Entity Framework Core 11 y los tipos complejos (es-419)](https://rodrioliveira.com/es/articulos/ef-core-11-tipos-complejos/)
+- [Entity Framework Core 11 and complex types (en)](https://rodrioliveira.com/en/articles/ef-core-11-complex-types/)
+- [Entity Framework Core 11 e Complex Types (pt-BR)](https://rodrioliveira.com/artigos/ef-core-11-tipos-complexos/)
 
 ## Optional
 

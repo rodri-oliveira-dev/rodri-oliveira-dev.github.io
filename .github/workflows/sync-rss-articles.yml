@@ -1,21 +1,7 @@
 name: Sync RSS articles
 
 on:
-  schedule:
-    - cron: "45 10 * * *"
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - ".github/workflows/sync-rss-articles.yml"
-      - ".github/scripts/sync-rss-articles.py"
-      - ".github/scripts/sync-devto-articles.py"
-      - ".github/scripts/sync-hashnode-articles.py"
-      - ".github/scripts/editorial_catalog.py"
-      - ".github/scripts/editorial-rebase.py"
-      - ".github/scripts/render-editorial-library.py"
-      - ".github/scripts/sync-seo.py"
-      - ".github/scripts/pwa_revision.py"
 
 permissions:
   contents: read

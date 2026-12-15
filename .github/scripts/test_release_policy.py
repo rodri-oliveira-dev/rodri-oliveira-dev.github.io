@@ -22,6 +22,7 @@ config = load("release_config", "release-config.py")
 rollback = load("backend_rollback", "backend-rollback.py")
 go = load("web_push_authorization", "web-push-authorization.py")
 site_only = load("site_only_policy", "site-only-release.py")
+editorial_scope = load("editorial_scope", "editorial-validation.py")
 ROOT = Path(__file__).parents[2]
 
 
@@ -38,6 +39,13 @@ class SiteOnlyEligibilityPolicyTests(unittest.TestCase):
             (".cspell/site-terms.txt", "eligible", "frontend quality"),
             (".github/drafts/issue-171/render_previews.py", "eligible", "editorial draft"),
             (".github/scripts/test-pwa-installed.cjs", "eligible", "site tooling"),
+            (".github/scripts/test-pwa-authorial-reading.cjs", "eligible", "site tooling"),
+            ("content/articles/pt-BR/future-pt.md", "eligible", "authorial source"),
+            ("content/articles/en/future-en.md", "eligible", "authorial source"),
+            ("content/articles/es-419/future-es.md", "eligible", "authorial source"),
+            ("assets/images/articles/future/cover.webp", "eligible", "site content"),
+            ("en/articles/future/index.html", "eligible", "site content"),
+            ("es/articulos/feed.xml", "eligible", "site content"),
             ("scripts/security/test_zap_dast.py", "eligible", "site tooling"),
             (".github/security-edge-policy.json", "eligible", "edge validation proposal"),
             ("sw.js", "protected", "service worker"),
@@ -45,6 +53,7 @@ class SiteOnlyEligibilityPolicyTests(unittest.TestCase):
             ("infra/terraform/main.tf", "protected", "infrastructure"),
             ("infra/terraform/rbac/new-role.json", "protected", "infrastructure"),
             (".github/workflows/functions-oidc-validation.yml", "protected", "workflow"),
+            (".github/workflows/sync-rss-articles.yml", "protected", "workflow"),
             ("assets/js/web-push-platform.mjs", "protected", "Web Push contract"),
             ("docs/contracts/web-push/new.json", "protected", "Web Push contract"),
             ("docs/privacy/web-push/operational-go.json", "protected", "Web Push privacy"),
@@ -73,6 +82,7 @@ class SiteOnlyEligibilityPolicyTests(unittest.TestCase):
             (".github/webmcp-origin-trial.json", "eligible", "site metadata"),
             (".github/scripts/webmcp_origin_trial.py", "eligible", "site metadata/tooling"),
             (".github/scripts/test-new-script.py", "unknown", "unclassified"),
+            (".github/scripts/test-pwa-authorial-reading-extra.cjs", "unknown", "unclassified"),
             ("scripts/new-helper.py", "unknown", "unclassified"),
             ("unknown.txt", "unknown", "unclassified"),
         )
@@ -98,6 +108,7 @@ class SiteOnlyEligibilityPolicyTests(unittest.TestCase):
         self.assertEqual([path for path in paths if not site_only.allowed_path(path)], [])
 
     def test_protected_precedence_and_combined_paths(self):
+        reading_test = ".github/scripts/test-pwa-authorial-reading.cjs"
         for paths, required in (
             (["index.html", "backend/notifications-functions/Program.cs"], "Full"),
             (["index.html", "infra/terraform/main.tf"], "Full"),
@@ -107,6 +118,9 @@ class SiteOnlyEligibilityPolicyTests(unittest.TestCase):
             (["index.html", "assets/css/site.css"], "Site Only eligible"),
             ([".github/webmcp-origin-trial.json", "index.html", "docs/webmcp.pt-BR.md"], "Site Only eligible"),
             ([".github/webmcp-origin-trial.json", ".github/scripts/site-only-release.py"], "Full"),
+            ([reading_test, "artigos/futuro/index.html"], "Site Only eligible"),
+            ([reading_test, ".github/scripts/test-pwa-authorial-reading-extra.cjs"], "blocked"),
+            ([reading_test, ".github/scripts/site-only-release.py", ".github/workflows/sync-rss-articles.yml"], "Full"),
         ):
             with self.subTest(paths=paths):
                 classes = {path: site_only.classify_path(path) for path in paths}
@@ -116,6 +130,20 @@ class SiteOnlyEligibilityPolicyTests(unittest.TestCase):
                                                  paths, classes)
                 self.assertIn("Required release: " + required, output.getvalue())
                 self.assertIn("Accumulated changed paths: " + str(len(paths)), output.getvalue())
+
+    def test_eligible_imports_keep_editorial_only_scope(self):
+        reading_test = ".github/scripts/test-pwa-authorial-reading.cjs"
+        for catalogs in (["assets/data/newsletter-articles.json"],
+                         ["assets/data/devto-articles.json", "assets/data/hashnode-articles.json"]):
+            with self.subTest(catalogs=catalogs):
+                paths = catalogs + ["sitemap.xml", "sw.js"]
+                before = dict.fromkeys([*paths, reading_test], "100644 blob previous")
+                after = before | dict.fromkeys(paths, "100644 blob generated")
+                with patch.object(site_only, "generated_worker_only", return_value=True):
+                    decisions = site_only.classify_changes("a" * 40, paths)
+                self.assertTrue(all(decision[0] == "eligible" for decision in decisions.values()))
+                self.assertEqual(editorial_scope.classify(before, after), set(paths))
+                self.assertIsNone(editorial_scope.classify(before, after | {reading_test: "100644 blob edited"}))
 
     def test_invalid_baseline_and_stale_sha_block_before_classification(self):
         sha = "b" * 40

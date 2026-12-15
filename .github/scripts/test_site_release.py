@@ -1,7 +1,9 @@
 import importlib.util
+from contextlib import chdir
 import json
 import os
 import re
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -217,6 +219,7 @@ class SiteOnlyReleaseTests(unittest.TestCase):
     def test_path_allowlist_blocks_unknown_and_backend_changes(self):
         for path in ("index.html", "assets/contact/contact.vcf", ".well-known/ai-catalog.json",
                      ".github/scripts/generate-vcards.cjs", ".github/scripts/test-pwa-browser.cjs",
+                     ".github/scripts/test-pwa-authorial-reading.cjs", "assets/images/articles/future/cover.webp",
                      "notificacoes/index.html", "assets/css/web-push.css", "docs/adr/0012.md",
                      "AGENTS.md", "content/articles/pt-BR/entry.md", "content/articles/en/entry.md",
                      "content/articles/es-419/entry.md", "artigos/index.html",
@@ -226,6 +229,7 @@ class SiteOnlyReleaseTests(unittest.TestCase):
         for path in ("backend/notifications-functions/Program.cs", "infra/terraform/main.tf",
                      ".github/workflows/deploy-pages.yml", ".github/workflows/deploy-site.yml",
                      ".github/workflows/pwa.yml", ".github/scripts/function-release.py",
+                     ".github/workflows/sync-rss-articles.yml", ".github/scripts/test-pwa-authorial-reading-local.cjs",
                      ".github/webmcp-origin-trial.local.json", ".github/scripts/site-only-release.py",
                      ".github/scripts/verify-runtime-iam.py", "global.json",
                      "assets/js/web-push-platform.mjs", "assets/js/web-push-new-module.mjs",
@@ -367,6 +371,75 @@ class SiteOnlyReleaseTests(unittest.TestCase):
                     self.assertFalse(site_only.generated_worker_only("a" * 40))
             finally:
                 os.chdir(original)
+
+    def test_future_trilingual_article_passes_site_only_after_new_full_baseline(self):
+        run, _ = self.full_evidence()
+        revision = site_only.revision
+        policy = {"schema_version": 1, "institutional": {"home": ["/en/"], "resume": [],
+                  "services": [], "library": [], "web_push": []}, "fallbacks": [],
+                  "excluded_redirects": ["/pt-br/"], "assets": []}
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+
+            def write(path, content):
+                target = root / path
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_text(content, encoding="utf-8", newline="\n")
+
+            def git(*args):
+                return subprocess.check_output(["git", "-C", directory, *args], text=True).strip()
+
+            def commit(message):
+                git("add", "--all")
+                git("-c", "commit.gpgsign=false", "-c", "core.hooksPath=.git/hooks-disabled", "commit", "-qm", message)
+                return git("rev-parse", "HEAD")
+
+            git("init", "-b", "main")
+            git("config", "user.name", "Site Only fixture")
+            git("config", "user.email", "site-only@example.invalid")
+            git("config", "core.autocrlf", "false")
+            write(revision.POLICY, json.dumps(policy))
+            write("site.webmanifest", "{}")
+            for path in ("en", "pt-br", "artigos", "en/articles", "es/articulos"):
+                write(f"{path}/index.html", "<p>Previous content</p>\n")
+            write("sw.js", (ROOT / "sw.js").read_text(encoding="utf-8"))
+            write("sw.js", revision.expected_source(root))
+            old_full = commit("Existing Full baseline")
+
+            protected = {".github/scripts/site-only-release.py", ".github/workflows/sync-rss-articles.yml"}
+            for path in sorted(protected):
+                write(path, "Reviewed policy or workflow change\n")
+            write(".github/scripts/test-pwa-authorial-reading.cjs", "Frontend test fixture\n")
+            new_full = commit("Reviewed release policy established by Full")
+
+            article_paths = {"assets/images/articles/future/cover.webp", "sitemap.xml", "llms.txt",
+                             "assets/data/authorial-articles.json", "assets/js/webmcp-articles-data.mjs"}
+            for language, slug in (("pt-BR", "artigos/futuro"), ("en", "en/articles/future"),
+                                   ("es-419", "es/articulos/futuro")):
+                article_paths.update({f"content/articles/{language}/future.md", f"{slug}/index.html",
+                                      f"{slug.rsplit('/', 1)[0]}/feed.xml"})
+            for path in sorted(article_paths):
+                write(path, "Published article fixture\n")
+            write("en/index.html", "<p>New authorial article highlight</p>\n")
+            write("sw.js", revision.expected_source(root))
+            head = commit("Publish the next trilingual article")
+
+            with chdir(root), patch.object(site_only.release, "require_main"), patch.object(
+                site_only.release, "api", return_value="workflow"
+            ), patch.object(site_only, "latest_full_release", return_value=run) as baseline:
+                run["head_sha"] = old_full
+                accumulated = site_only.changed_paths(old_full, head)
+                decisions = site_only.classify_changes(old_full, accumulated)
+                self.assertEqual({path for path, info in decisions.items() if info[0] == "protected"}, protected)
+                self.assertNotIn("unknown", {info[0] for info in decisions.values()})
+                with self.assertRaisesRegex(RuntimeError, "Full release required"):
+                    site_only.guard("owner/repo", head)
+
+                run["head_sha"] = new_full
+                self.assertEqual(set(site_only.changed_paths(new_full, head)), article_paths | {"en/index.html", "sw.js"})
+                self.assertTrue(site_only.generated_worker_only(new_full))
+                self.assertEqual(site_only.guard("owner/repo", head), run)
+                self.assertEqual(baseline.call_count, 2)
 
     def test_guard_allows_generated_worker_but_rejects_other_worker_changes(self):
         run, _ = self.full_evidence()
