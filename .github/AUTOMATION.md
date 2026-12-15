@@ -59,6 +59,7 @@ Para manutenção, edite as três traduções no mesmo PR e execute `python3 .gi
 | Site validation | [`site-validation.yml`](workflows/site-validation.yml) | Pull Request, push em `main` e manual | Validar HTML, links, ortografia e workflows |
 | PWA cross-browser | [`pwa.yml`](workflows/pwa.yml) | PR/push quando o shell, worker, fixture ou política de headers mudar; manual | Validar offline e candidatos de headers em Chromium, Firefox e WebKit |
 | Release and Deploy | [`deploy-pages.yml`](workflows/deploy-pages.yml) | CI em PR/push; release manual em `main` | Coordenar workload, Function, Pages, tag, release e pós-release no mesmo SHA |
+| Backend rollback diagnostics | [`backend-rollback-diagnostics.yml`](workflows/backend-rollback-diagnostics.yml) | Despacho manual | Homologar o resolvedor do preflight, a integridade do pacote ancestral e a recuperação das evidências históricas com permissões somente de leitura |
 | Release and Deploy (Site Only) | [`deploy-site.yml`](workflows/deploy-site.yml) | Despacho manual ou editorial na `main` | Publicar site/PDFs, tag, release, IndexNow e Web Push conforme autorização vigente, após provar ausência de mudanças protegidas |
 | SEO validation | [`seo-validation.yml`](workflows/seo-validation.yml) | Pull Request, push em `main` e manual | Validar JSON-LD, sitemap, RSS discovery e consistência dos artefatos SEO |
 | Accessibility | [`accessibility.yml`](workflows/accessibility.yml) | Pull Request, push em `main` e manual | Aplicar verificações automatizadas de WCAG 2 AA |
