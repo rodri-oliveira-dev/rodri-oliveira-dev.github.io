@@ -5,6 +5,10 @@ on:
 
 permissions: {}
 
+concurrency:
+  group: backend-rollback-diagnostics-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   rollback:
     name: Verify backend rollback evidence
@@ -14,7 +18,6 @@ jobs:
       actions: read
       contents: read
       deployments: read
-      pages: read
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:

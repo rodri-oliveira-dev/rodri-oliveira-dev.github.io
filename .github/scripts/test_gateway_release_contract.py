@@ -38,12 +38,15 @@ class GatewayReleaseContractTests(unittest.TestCase):
         preflight = full.split("  preflight:\n", 1)[1].split("  release_approval:\n", 1)[0]
         diagnostic = (workflows / "backend-rollback-diagnostics.yml").read_text(encoding="utf-8")
         job_access = r"(?m)^    runs-on: .*\n    timeout-minutes: [0-9]+\n    permissions:\n(?:      \S+: read\n)+"
-        self.assertEqual(re.search(job_access, preflight)[0], re.search(job_access, diagnostic)[0])
+        preflight_access = re.search(job_access, preflight)[0]
+        self.assertEqual(preflight_access.replace("      pages: read\n", ""), re.search(job_access, diagnostic)[0])
         self.assertEqual(re.findall(r"(?m)^      - uses: .+$", preflight),
                          re.findall(r"(?m)^      - uses: .+$", diagnostic))
         self.assertEqual(re.findall(r"(?m)^        run: (.+)$", diagnostic),
                          ["python3 .github/scripts/backend-rollback.py resolve"])
         self.assertIn("on:\n  workflow_dispatch:\n\npermissions: {}\n", diagnostic)
+        self.assertIn("concurrency:\n  group: backend-rollback-diagnostics-${{ github.ref }}\n"
+                      "  cancel-in-progress: true\n", diagnostic)
         self.assertIn("persist-credentials: false", diagnostic)
         self.assertNotRegex(diagnostic, r"(?m)(?:^\s+environment:|: write\b|secrets\.)")
 

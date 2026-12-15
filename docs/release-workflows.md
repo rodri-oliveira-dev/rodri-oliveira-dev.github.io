@@ -94,7 +94,7 @@ Em 14/12/2026, o preflight do run `49422231399` encontrou o backend da 1.15.0 im
 
 ### Diagnóstico somente leitura do rollback
 
-Execute **Backend rollback diagnostics** na revisão a validar. O job usa o mesmo runner, checkout integral e permissões `actions`, `contents`, `deployments` e `pages` de leitura do preflight. Chama `backend-rollback.py resolve` para selecionar e baixar o pacote ancestral, conferir o manifesto e o SHA-256 do ZIP e validar os vínculos e as evidências das tentativas anteriores. O resumo registra a baseline e o digest das evidências. Quando há recuperação de log legado, o passo registra os status HTTP e o tamanho do log validado. O workflow opera apenas no GitHub Actions, sem Environment, OIDC ou acesso administrativo à Azure.
+Execute **Backend rollback diagnostics** na revisão a validar. O job usa o mesmo runner e checkout integral do preflight. Concede somente `actions`, `contents` e `deployments` em leitura. A leitura de Pages pertence ao planejamento da release. Um novo diagnóstico cancela a execução anterior para a mesma referência em um grupo exclusivo do workflow. Chama `backend-rollback.py resolve` para selecionar e baixar o pacote ancestral, conferir o manifesto e o SHA-256 do ZIP e validar os vínculos e as evidências das tentativas anteriores. O resumo registra a baseline e o digest das evidências. Quando há recuperação de log legado, o passo registra os status HTTP e o tamanho do log validado. O workflow opera apenas no GitHub Actions, sem Environment, OIDC ou acesso administrativo à Azure.
 
 ```powershell
 gh workflow run backend-rollback-diagnostics.yml --ref main
