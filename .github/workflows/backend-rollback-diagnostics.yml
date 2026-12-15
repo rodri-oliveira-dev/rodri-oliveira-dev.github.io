@@ -1,0 +1,27 @@
+name: Backend rollback diagnostics
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  rollback:
+    name: Verify backend rollback evidence
+    runs-on: ${{ vars.RUNNER_OS || 'ubuntu-26.04' }}
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+      deployments: read
+      pages: read
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+          ref: ${{ github.sha }}
+      - name: Resolve verified backend rollback
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/scripts/backend-rollback.py resolve
