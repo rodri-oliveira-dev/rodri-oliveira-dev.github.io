@@ -14,5 +14,13 @@
       <pubDate>Mon, 14 Dec 2026 00:00:00 GMT</pubDate>
       <dc:creator>Rodrigo de Oliveira</dc:creator>
     </item>
+    <item>
+      <title>Entity Framework Core 11 e Complex Types</title>
+      <link>https://rodrioliveira.com/artigos/ef-core-11-tipos-complexos/</link>
+      <guid isPermaLink="false">urn:rodrioliveira:article:ef-core-11-complex-types-pt</guid>
+      <description>Veja como os Complex Types do EF Core 11 mapeiam Value Objects e suas propriedades para chaves, índices e documentos JSON.</description>
+      <pubDate>Mon, 30 Nov 2026 00:00:00 GMT</pubDate>
+      <dc:creator>Rodrigo de Oliveira</dc:creator>
+    </item>
   </channel>
 </rss>
