@@ -1,0 +1,148 @@
+<!doctype html>
+<!-- AUTHORIAL_GENERATED -->
+<html lang="es-419" class="authorial-page">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="origin-trial" content="AvGFwYWN1sym8b4Ni+LFI1yU4q2YuSL/BbCUsyoynmLFh6ggUoYkSXhswAkuPUTAVoICQkEZlIjlf741iOtdJQwAAABReyJvcmlnaW4iOiJodHRwczovL3JvZHJpb2xpdmVpcmEuY29tOjQ0MyIsImZlYXR1cmUiOiJXZWJNQ1AiLCJleHBpcnkiOjE4MDYzNjQ4MDB9">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; object-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'none'; connect-src 'none'; frame-src 'none'; media-src 'none'; worker-src 'self'; form-action 'none'; trusted-types pwa-worker; require-trusted-types-for 'script'; upgrade-insecure-requests">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <meta name="robots" content="index,follow,max-image-preview:large">
+  <meta name="color-scheme" content="dark light"><meta name="theme-color" content="#070b14">
+  <title>Dev Containers en proyectos .NET: cuándo convienen y cómo empezar | Rodrigo de Oliveira</title>
+  <meta name="description" content="Configura el SDK de .NET, agrega PostgreSQL con Docker Compose y ajusta Testcontainers según las necesidades de tu entorno de desarrollo.">
+  <link rel="canonical" href="https://rodrioliveira.com/es/articulos/dev-containers-en-proyectos-dotnet/">
+<link rel="alternate" hreflang="pt-BR" href="https://rodrioliveira.com/artigos/dev-containers-em-projetos-dotnet/">
+<link rel="alternate" hreflang="en" href="https://rodrioliveira.com/en/articles/dev-containers-for-dotnet/">
+<link rel="alternate" hreflang="es" href="https://rodrioliveira.com/es/articulos/dev-containers-en-proyectos-dotnet/">
+<link rel="alternate" hreflang="x-default" href="https://rodrioliveira.com/artigos/dev-containers-em-projetos-dotnet/">
+  <link rel="alternate" type="application/rss+xml" title="Artículos RSS" href="https://rodrioliveira.com/es/articulos/feed.xml">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="manifest" href="/site.webmanifest">
+  <link rel="stylesheet" href="/assets/css/site.css">
+  <link rel="stylesheet" href="/assets/css/mobile-enhancements.css">
+  <link rel="stylesheet" href="/assets/css/contrast.css">
+  <link rel="stylesheet" href="/assets/css/authorial.css">
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="Rodrigo de Oliveira">
+  <meta property="og:title" content="Dev Containers en proyectos .NET: cuándo convienen y cómo empezar | Rodrigo de Oliveira">
+  <meta property="og:description" content="Configura el SDK de .NET, agrega PostgreSQL con Docker Compose y ajusta Testcontainers según las necesidades de tu entorno de desarrollo.">
+  <meta property="og:url" content="https://rodrioliveira.com/es/articulos/dev-containers-en-proyectos-dotnet/">
+  <meta property="og:image" content="https://rodrioliveira.com/assets/social/rodrigo-de-oliveira-og.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Dev Containers en proyectos .NET: cuándo convienen y cómo empezar | Rodrigo de Oliveira">
+  <meta name="twitter:description" content="Configura el SDK de .NET, agrega PostgreSQL con Docker Compose y ajusta Testcontainers según las necesidades de tu entorno de desarrollo.">
+  <meta name="twitter:image" content="https://rodrioliveira.com/assets/social/rodrigo-de-oliveira-og.png">
+  <meta name="author" content="Rodrigo de Oliveira">
+  <meta property="article:author" content="https://rodrioliveira.com/">
+  <meta property="article:published_time" content="2026-12-16">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","@id":"https://rodrioliveira.com/es/articulos/dev-containers-en-proyectos-dotnet/#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"Inicio","item":"https://rodrioliveira.com/es/"},{"@type":"ListItem","position":2,"name":"Artículos","item":"https://rodrioliveira.com/es/articulos/"},{"@type":"ListItem","position":3,"name":"Dev Containers en proyectos .NET: cuándo convienen y cómo empezar","item":"https://rodrioliveira.com/es/articulos/dev-containers-en-proyectos-dotnet/"}]}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"BlogPosting","@id":"https://rodrioliveira.com/es/articulos/dev-containers-en-proyectos-dotnet/#article","url":"https://rodrioliveira.com/es/articulos/dev-containers-en-proyectos-dotnet/","name":"Dev Containers en proyectos .NET: cuándo convienen y cómo empezar","description":"Configura el SDK de .NET, agrega PostgreSQL con Docker Compose y ajusta Testcontainers según las necesidades de tu entorno de desarrollo.","inLanguage":"es-419","isPartOf":{"@id":"https://rodrioliveira.com/#website"},"headline":"Dev Containers en proyectos .NET: cuándo convienen y cómo empezar","author":{"@type":"Person","@id":"https://rodrioliveira.com/#person","name":"Rodrigo de Oliveira","url":"https://rodrioliveira.com/"},"publisher":{"@id":"https://rodrioliveira.com/#person"},"mainEntityOfPage":{"@id":"https://rodrioliveira.com/es/articulos/dev-containers-en-proyectos-dotnet/"},"image":"https://rodrioliveira.com/assets/social/rodrigo-de-oliveira-og.png","datePublished":"2026-12-16"}</script>
+  <script src="/assets/js/contrast.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Ir al contenido</a>
+  <header class="site-header"><div class="container header-inner">
+    <a class="brand" href="/es/" aria-label="Rodrigo de Oliveira"><span class="brand-symbol brand-symbol-image" aria-hidden="true"></span><span class="brand-name">Rodrigo de Oliveira</span></a>
+    <nav class="nav" aria-label="Navegación principal"><a href="/es/">Inicio</a><a href="/es/curriculo/">Currículum</a><a href="/es/articulos/" class="authorial-section-link" aria-current="location" data-authorial-back>Artículos</a><a href="/es/publicaciones/">Publicaciones externas</a><a href="/es/servicios/">Servicios</a></nav>
+    <div class="language-switcher" role="group" aria-label="Idioma"><a class="lang-link" href="/artigos/dev-containers-em-projetos-dotnet/" lang="pt-BR">PT</a><a class="lang-link" href="/en/articles/dev-containers-for-dotnet/" lang="en">EN</a><a class="lang-link active" aria-current="page" href="/es/articulos/dev-containers-en-proyectos-dotnet/" lang="es-419">ES</a></div>
+  </div></header>
+  <main id="main" class="section authorial-reading"><progress class="authorial-progress" max="100" value="0" aria-hidden="true" hidden></progress><div class="container"><nav class="authorial-breadcrumbs" aria-label="Ruta de navegación"><ol><li><a href="/es/">Inicio</a></li><li><a href="/es/articulos/" data-authorial-back><span class="authorial-crumb-index">Artículos</span><span class="authorial-crumb-back"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true" focusable="false"><path d="M13 8H3m0 0 4-4M3 8l4 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>Volver a los artículos</span></a></li><li aria-current="page">Dev Containers en proyectos .NET: cuándo convienen y cómo empezar</li></ol></nav><article><header><h1 id="continue-reading">Dev Containers en proyectos .NET: cuándo convienen y cómo empezar</h1><p class="authorial-lead">Configura el SDK de .NET, agrega PostgreSQL con Docker Compose y ajusta Testcontainers según las necesidades de tu entorno de desarrollo.</p><p class="authorial-meta">Rodrigo de Oliveira · Publicado el <time datetime="2026-12-16">16 dic. 2026</time> · 8 min de lectura</p><p class="authorial-tags"><a class="authorial-tag" href="/es/articulos/?tag=dotnet" data-topic="dotnet">dotnet</a> <a class="authorial-tag" href="/es/articulos/?tag=dev-containers" data-topic="dev-containers">dev containers</a> <a class="authorial-tag" href="/es/articulos/?tag=docker-compose" data-topic="docker-compose">docker compose</a> <a class="authorial-tag" href="/es/articulos/?tag=testcontainers" data-topic="testcontainers">testcontainers</a></p><div class="authorial-share authorial-actions-start" role="group" aria-label="Acciones al inicio del artículo" hidden><span data-offline-action></span><button type="button" data-copy hidden>Copiar enlace</button><button type="button" data-share hidden>Compartir</button><input type="url" data-share-url aria-label="Enlace del artículo" value="https://rodrioliveira.com/es/articulos/dev-containers-en-proyectos-dotnet/" readonly hidden><p role="status" data-share-status data-copied="Enlace copiado." data-copy-help="Copia el enlace seleccionado."></p></div><div class="authorial-share authorial-resume" data-reading-controls hidden><button type="button" data-resume hidden>Continuar la lectura</button><button type="button" data-clear-progress>Borrar progreso de lectura</button></div><p class="authorial-progress-status" role="status" tabindex="-1" data-progress-status data-cleared="Se borró el progreso de lectura." data-failed="No se pudo borrar el progreso."></p></header><div class="authorial-text-layout"><details class="authorial-toc"><summary>En este artículo</summary><nav aria-label="En este artículo" data-authorial-toc><ol><li><a href="#section-cada-imagen-tiene-su-proposito">Cada imagen tiene su propósito</a></li><li><a href="#section-primero-un-sdk-que-funcione-con-el-proyecto">Primero, un SDK que funcione con el proyecto</a></li><li><a href="#section-cuando-sumar-postgresql-con-compose">Cuándo sumar PostgreSQL con Compose</a></li><li><a href="#section-la-base-de-datos-de-las-pruebas-tiene-otro-ciclo-de-vida">La base de datos de las pruebas tiene otro ciclo de vida</a></li><li><a href="#section-como-lo-incorporaria-al-trabajo-del-equipo">Cómo lo incorporaría al trabajo del equipo</a></li></ol></nav></details><div class="authorial-body" tabindex="-1" data-reading-revision="aacd72e119db44e59dc49c530ff14e6c238c473adb2394bce46bee12c8598f87"><p>Una cosa es clonar una biblioteca .NET y compilarla con el SDK. Otra es llegar a un repositorio con varias APIs, PostgreSQL y una suite de integración que necesita levantar sus propios servicios. Si cada persona tiene que resolver esas dependencias en su equipo, llegar al primer build toma más tiempo del que debería.</p>
+<p>En ese escenario, pondría la configuración del entorno de desarrollo en el repositorio. Con un Dev Container, el terminal de VS Code trabaja con las herramientas que define el proyecto. Seguimos dependiendo de la arquitectura del equipo, de cómo esté configurado Docker, de las credenciales y de los servicios externos. Si en el equipo basta con instalar el SDK y ese paso rara vez da problemas, mantener un contenedor puede ser un costo innecesario.</p>
+<h2 id="section-cada-imagen-tiene-su-proposito" tabindex="-1">Cada imagen tiene su propósito</h2>
+<p>Para publicar una API ASP.NET, un Dockerfile puede usar el SDK en la etapa de compilación y copiar la aplicación publicada a una imagen de runtime. Esa imagen contiene las dependencias necesarias para ejecutar el servicio. El Dev Container está pensado para trabajar en el código. Ahí tienen lugar el SDK, el depurador, las extensiones y las herramientas de diagnóstico.</p>
+<h2 id="section-primero-un-sdk-que-funcione-con-el-proyecto" tabindex="-1">Primero, un SDK que funcione con el proyecto</h2>
+<p>Para empezar necesitas VS Code con la extensión <a href="https://marketplace.visualstudio.com/items?itemName=ms-vscode-remote.remote-containers" rel="noopener noreferrer">Dev Containers</a> instalada en el editor local y un entorno Docker compatible con contenedores Linux. Crea <code>.devcontainer/devcontainer.json</code> en la raíz del repositorio. El ejemplo usa una imagen preparada para .NET 10 LTS. Un Dockerfile propio puede esperar hasta que el equipo necesite herramientas o ajustes que falten en la imagen base. <a href="https://code.visualstudio.com/docs/devcontainers/create-dev-container" rel="noopener noreferrer">Guía de VS Code</a> · <a href="https://dotnet.microsoft.com/en-us/platform/support/policy/dotnet-core" rel="noopener noreferrer">Política de soporte de .NET</a></p>
+<div class="authorial-code"><div class="authorial-code-header"><span>JSON</span><button type="button" data-copy-code hidden>Copiar código</button></div><p class="authorial-code-status" role="status" data-copied="Código copiado." data-copy-help="Código seleccionado. Usa el comando de copiar del dispositivo."></p><pre tabindex="0" role="group" aria-label="Bloque de código con desplazamiento horizontal"><code class="language-json">{
+  <span class="syntax-keyword">&quot;name&quot;</span>: <span class="syntax-string">&quot;.NET development&quot;</span>,
+  <span class="syntax-keyword">&quot;image&quot;</span>: <span class="syntax-string">&quot;mcr.microsoft.com/devcontainers/dotnet:3-10.0&quot;</span>
+}
+</code></pre></div>
+<p>La etiqueta <code>3-10.0</code> combina la versión principal de la imagen de desarrollo, <code>3</code>, con la línea de .NET, <code>10.0</code>. La etiqueta puede actualizarse y no fija una versión exacta del SDK. El archivo <code>global.json</code> define cómo se elige un SDK entre los disponibles. Por ejemplo, con <code>version: "10.0.100"</code> y <code>rollForward: "latestFeature"</code> en el objeto <code>sdk</code>, la CLI puede elegir la banda de características (<em>feature band</em>) y el parche más recientes que estén instalados en la línea 10.0, a partir de 10.0.100. Con <code>rollForward: "disable"</code>, exige una coincidencia exacta. Si la política no se puede satisfacer, cambia la imagen o instala un SDK compatible. <a href="https://github.com/devcontainers/images/tree/main/src/dotnet#using-this-image" rel="noopener noreferrer">Etiquetas oficiales de la imagen</a> · <a href="https://learn.microsoft.com/es-es/dotnet/core/tools/global-json" rel="noopener noreferrer">Selección del SDK con global.json</a></p>
+<p>Abre la raíz del repositorio en VS Code y ejecuta <strong>Dev Containers: Reopen in Container</strong>. Desde la raíz en el terminal del contenedor, revisa los SDK instalados y comprueba con <code>dotnet --info</code> cuál eligió la CLI. Sigue con los comandos que usarías para validar un cambio.</p>
+<div class="authorial-code"><div class="authorial-code-header"><span>Bash</span><button type="button" data-copy-code hidden>Copiar código</button></div><p class="authorial-code-status" role="status" data-copied="Código copiado." data-copy-help="Código seleccionado. Usa el comando de copiar del dispositivo."></p><pre tabindex="0" role="group" aria-label="Bloque de código con desplazamiento horizontal"><code class="language-bash">dotnet --list-sdks
+dotnet --info
+dotnet restore
+dotnet build
+dotnet <span class="syntax-type">test</span>
+</code></pre></div>
+<p>Si el repositorio contiene varias soluciones o proyectos, indica la ruta del <code>.sln</code>, <code>.slnx</code> o <code>.csproj</code> que corresponda en cada comando de restauración, compilación y pruebas. Usa la misma ruta explícita si automatizas la restauración con <code>postCreateCommand</code>.</p>
+<h2 id="section-cuando-sumar-postgresql-con-compose" tabindex="-1">Cuándo sumar PostgreSQL con Compose</h2>
+<p>Si el equipo levanta la API para explorar datos y necesita conservarlos entre sesiones, tiene sentido agregar PostgreSQL como servicio. Guarda el siguiente ejemplo en <code>.devcontainer/compose.yaml</code>. El usuario y la contraseña son valores de ejemplo exclusivos para desarrollo local.</p>
+<div class="authorial-code"><div class="authorial-code-header"><span>YAML</span><button type="button" data-copy-code hidden>Copiar código</button></div><p class="authorial-code-status" role="status" data-copied="Código copiado." data-copy-help="Código seleccionado. Usa el comando de copiar del dispositivo."></p><pre tabindex="0" role="group" aria-label="Bloque de código con desplazamiento horizontal"><code class="language-yaml"><span class="syntax-keyword">services</span>:
+  <span class="syntax-keyword">app</span>:
+    <span class="syntax-keyword">image</span>: mcr.microsoft.com/devcontainers/dotnet:3-10.0
+    <span class="syntax-keyword">volumes</span>:
+      - ..:/workspaces/app
+    <span class="syntax-keyword">command</span>: sleep infinity
+    <span class="syntax-keyword">depends_on</span>:
+      <span class="syntax-keyword">postgres</span>:
+        <span class="syntax-keyword">condition</span>: service_healthy
+
+  <span class="syntax-keyword">postgres</span>:
+    <span class="syntax-keyword">image</span>: postgres:16
+    <span class="syntax-keyword">environment</span>:
+      <span class="syntax-keyword">POSTGRES_USER</span>: app
+      <span class="syntax-keyword">POSTGRES_PASSWORD</span>: app
+      <span class="syntax-keyword">POSTGRES_DB</span>: appdb
+    <span class="syntax-keyword">healthcheck</span>:
+      <span class="syntax-keyword">test</span>: [<span class="syntax-string">&quot;</span><span class="syntax-string">CMD</span><span class="syntax-string">&quot;</span>, <span class="syntax-string">&quot;</span><span class="syntax-string">pg_isready</span><span class="syntax-string">&quot;</span>, <span class="syntax-string">&quot;</span><span class="syntax-string">-h</span><span class="syntax-string">&quot;</span>, <span class="syntax-string">&quot;</span><span class="syntax-string">127.0.0.1</span><span class="syntax-string">&quot;</span>, <span class="syntax-string">&quot;</span><span class="syntax-string">-U</span><span class="syntax-string">&quot;</span>, <span class="syntax-string">&quot;</span><span class="syntax-string">app</span><span class="syntax-string">&quot;</span>, <span class="syntax-string">&quot;</span><span class="syntax-string">-d</span><span class="syntax-string">&quot;</span>, <span class="syntax-string">&quot;</span><span class="syntax-string">appdb</span><span class="syntax-string">&quot;</span>]
+      <span class="syntax-keyword">interval</span>: 5s
+      <span class="syntax-keyword">timeout</span>: 5s
+      <span class="syntax-keyword">retries</span>: 10
+    <span class="syntax-keyword">volumes</span>:
+      - postgres-data:/var/lib/postgresql/data
+
+<span class="syntax-keyword">volumes</span>:
+  <span class="syntax-keyword">postgres-data</span>:
+</code></pre></div>
+<p>Actualiza también <code>devcontainer.json</code>. Como <code>dockerComposeFile</code> se resuelve desde el JSON, basta con el nombre <code>compose.yaml</code>. En el volumen, <code>..</code> se interpreta desde el archivo Compose y apunta a la raíz del repositorio. VS Code se conecta al servicio <code>app</code> y abre <code>/workspaces/app</code>, donde queda montado el código. El comando de restauración supone que <code>dotnet restore</code> puede seleccionar una solución o un proyecto en la raíz. <a href="https://code.visualstudio.com/docs/devcontainers/create-dev-container#_use-docker-compose" rel="noopener noreferrer">Dev Containers con Docker Compose</a></p>
+<div class="authorial-code"><div class="authorial-code-header"><span>JSON</span><button type="button" data-copy-code hidden>Copiar código</button></div><p class="authorial-code-status" role="status" data-copied="Código copiado." data-copy-help="Código seleccionado. Usa el comando de copiar del dispositivo."></p><pre tabindex="0" role="group" aria-label="Bloque de código con desplazamiento horizontal"><code class="language-json">{
+  <span class="syntax-keyword">&quot;name&quot;</span>: <span class="syntax-string">&quot;.NET development with PostgreSQL&quot;</span>,
+  <span class="syntax-keyword">&quot;dockerComposeFile&quot;</span>: <span class="syntax-string">&quot;compose.yaml&quot;</span>,
+  <span class="syntax-keyword">&quot;service&quot;</span>: <span class="syntax-string">&quot;app&quot;</span>,
+  <span class="syntax-keyword">&quot;workspaceFolder&quot;</span>: <span class="syntax-string">&quot;/workspaces/app&quot;</span>,
+  <span class="syntax-keyword">&quot;customizations&quot;</span>: {
+    <span class="syntax-keyword">&quot;vscode&quot;</span>: {
+      <span class="syntax-keyword">&quot;extensions&quot;</span>: [
+        <span class="syntax-string">&quot;ms-dotnettools.csharp&quot;</span>,
+        <span class="syntax-string">&quot;ms-azuretools.vscode-containers&quot;</span>
+      ]
+    }
+  },
+  <span class="syntax-keyword">&quot;postCreateCommand&quot;</span>: <span class="syntax-string">&quot;dotnet restore&quot;</span>
+}
+</code></pre></div>
+<p>Los servicios se encuentran por nombre en la red predeterminada de Compose. Desde <code>app</code>, la API accede a <code>postgres:5432</code> con una cadena de conexión local como esta.</p>
+<div class="authorial-code"><div class="authorial-code-header"><span>ini</span><button type="button" data-copy-code hidden>Copiar código</button></div><p class="authorial-code-status" role="status" data-copied="Código copiado." data-copy-help="Código seleccionado. Usa el comando de copiar del dispositivo."></p><pre tabindex="0" role="group" aria-label="Bloque de código con desplazamiento horizontal"><code class="language-ini">Host=postgres;Port=5432;Database=appdb;Username=app;Password=app
+</code></pre></div>
+<p>Para ese intercambio no hace falta publicar el puerto de PostgreSQL en el host. Si vas a usar un cliente de base de datos desde el host, puedes agregar <code>127.0.0.1:5433:5432</code> a <code>ports</code> en el servicio <code>postgres</code>, siempre que el puerto local 5433 esté libre. En ese caso, el cliente usa <code>127.0.0.1:5433</code> y la API sigue usando <code>postgres:5432</code>. <a href="https://docs.docker.com/compose/how-tos/networking/" rel="noopener noreferrer">Redes en Compose</a> · <a href="https://docs.docker.com/engine/network/port-publishing/" rel="noopener noreferrer">Publicación de puertos</a></p>
+<p>La forma corta de <code>depends_on</code> indica el orden de arranque. La condición <code>service_healthy</code> hace que Compose espere a que <code>pg_isready</code> indique que PostgreSQL acepta conexiones TCP antes de iniciar <code>app</code>. La comprobación cubre el estado del servidor. Las migraciones y la disponibilidad del esquema quedan a cargo del flujo de la aplicación. <a href="https://docs.docker.com/compose/how-tos/startup-order/" rel="noopener noreferrer">Orden de arranque en Compose</a> · <a href="https://www.postgresql.org/docs/16/app-pg-isready.html" rel="noopener noreferrer">Manual de pg_isready</a></p>
+<p>Indica las extensiones del espacio de trabajo en <code>customizations.vscode.extensions</code>. El ejemplo con Compose incluye C# y <a href="https://marketplace.visualstudio.com/items?itemName=ms-azuretools.vscode-containers" rel="noopener noreferrer">Container Tools</a>. C# Dev Kit, EditorConfig o el soporte para YAML se pueden sumar según el trabajo del equipo. Dev Containers se instala en el editor local y permite abrir el entorno.</p>
+<h2 id="section-la-base-de-datos-de-las-pruebas-tiene-otro-ciclo-de-vida" tabindex="-1">La base de datos de las pruebas tiene otro ciclo de vida</h2>
+<p>Una suite con Testcontainers puede seguir creando su propia instancia temporal de PostgreSQL. El servicio de Compose sirve para conservar los datos que el equipo usa al probar la aplicación de forma manual.</p>
+<p>Al ejecutar <code>dotnet test</code> dentro del Dev Container, la suite debe poder comunicarse con un daemon de Docker compatible y alcanzar los puertos que publican los contenedores de prueba. Comprueba primero si las pruebas ya funcionan. Si el entorno permite reutilizar el Docker del host, puedes incorporar el bloque <code>features</code> siguiente al <code>devcontainer.json</code> que ya tienes. La Feature instala la CLI y configura el acceso al socket del host. <a href="https://github.com/devcontainers/features/tree/main/src/docker-outside-of-docker" rel="noopener noreferrer">Feature Docker outside of Docker</a></p>
+<div class="authorial-code"><div class="authorial-code-header"><span>JSON</span><button type="button" data-copy-code hidden>Copiar código</button></div><p class="authorial-code-status" role="status" data-copied="Código copiado." data-copy-help="Código seleccionado. Usa el comando de copiar del dispositivo."></p><pre tabindex="0" role="group" aria-label="Bloque de código con desplazamiento horizontal"><code class="language-json">{
+  <span class="syntax-keyword">&quot;features&quot;</span>: {
+    <span class="syntax-keyword">&quot;ghcr.io/devcontainers/features/docker-outside-of-docker:1&quot;</span>: {}
+  }
+}
+</code></pre></div>
+<p>El acceso al socket y la dirección de los puertos publicados dependen del entorno. Para una configuración de contenedores hermanos en Docker Desktop, la documentación de Testcontainers para .NET indica <code>TESTCONTAINERS_HOST_OVERRIDE=host.docker.internal</code> para acceder a esos puertos. También describe el uso de <code>/var/run/docker.sock.raw</code> en un montaje directo del socket en ese escenario. Revisa el endpoint y los permisos donde vaya a correr la suite, en especial si usas Docker en modo rootless o un daemon remoto. <a href="https://dotnet.testcontainers.org/dind/" rel="noopener noreferrer">Testcontainers para .NET dentro de un contenedor</a></p>
+<p>Un proceso con acceso al socket puede pedirle al daemon que cree contenedores y monte archivos a los que el daemon tiene acceso. Si Docker Engine se ejecuta como root, eso puede equivaler a controlar el host. Solo habilitaría ese acceso en un entorno de trabajo de confianza y con autorización. <a href="https://docs.docker.com/engine/security/#docker-daemon-attack-surface" rel="noopener noreferrer">Seguridad del daemon de Docker</a></p>
+<h2 id="section-como-lo-incorporaria-al-trabajo-del-equipo" tabindex="-1">Cómo lo incorporaría al trabajo del equipo</h2>
+<ol>
+<li>Empezaría con el SDK y comprobaría que el proyecto restaura dependencias, compila y ejecuta sus pruebas dentro del contenedor.</li>
+<li>Ejecutaría la suite de integración en los entornos del equipo. Configuraría el acceso a Docker si las pruebas lo requieren.</li>
+<li>Incorporaría servicios a Compose cuando aparezca una necesidad recurrente. Si el flujo local requiere publicar y consumir mensajes, elegiría Kafka o una alternativa según el comportamiento que la aplicación necesite. Cada servicio suma tiempo de arranque y mantenimiento.</li>
+<li>Dejaría en el README los requisitos, <strong>Dev Containers: Reopen in Container</strong> y los comandos de validación. Después de un cambio en <code>.devcontainer/</code>, aplicaría la configuración con <strong>Dev Containers: Rebuild Container</strong>.</li>
+</ol>
+<p>Poder compilar el proyecto apenas se clona ya justifica una primera versión. Dejaría que el trabajo diario marque cuándo vale la pena sumar la siguiente pieza.</p></div></div><div class="authorial-share authorial-actions-end" role="group" aria-label="Acciones al final del artículo"><span data-offline-action></span><button type="button" data-copy hidden>Copiar enlace</button><button type="button" data-share hidden>Compartir</button><input type="url" data-share-url aria-label="Enlace del artículo" value="https://rodrioliveira.com/es/articulos/dev-containers-en-proyectos-dotnet/" readonly><p role="status" data-share-status data-copied="Enlace copiado." data-copy-help="Copia el enlace seleccionado."></p></div></article><p class="authorial-notifications">Recibe un aviso cuando publique nuevos artículos en portugués de Brasil. <a class="text-link" href="/notificacoes/" hreflang="pt-BR" data-notification-invitation>Gestionar notificaciones (en portugués)</a></p><p class="authorial-back"><a class="text-link" href="/es/articulos/" data-authorial-back>Volver a los artículos</a></p></div></main>
+  <footer class="site-footer"><div class="container footer-inner"><span>© Rodrigo de Oliveira</span></div></footer>
+  <script src="/assets/js/site.js" defer></script>
+  <script src="/assets/js/pwa-register.js" defer></script>
+  <script src="/assets/js/authorial.js" defer></script>
+  <script src="/assets/js/offline-reading.js" defer></script>
+  <script type="module" src="/assets/js/webmcp.js"></script>
+</body>
+</html>

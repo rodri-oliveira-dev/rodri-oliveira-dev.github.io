@@ -7,6 +7,14 @@
     <language>pt-BR</language>
     <atom:link href="https://rodrioliveira.com/artigos/feed.xml" rel="self" type="application/rss+xml" />
     <item>
+      <title>Dev Containers em projetos .NET: quando valem a pena e como começar</title>
+      <link>https://rodrioliveira.com/artigos/dev-containers-em-projetos-dotnet/</link>
+      <guid isPermaLink="false">urn:rodrioliveira:article:dev-containers-dotnet-pt</guid>
+      <description>Como alinhar o SDK .NET, adicionar PostgreSQL com Docker Compose e configurar Testcontainers conforme as necessidades do ambiente local.</description>
+      <pubDate>Wed, 16 Dec 2026 00:00:00 GMT</pubDate>
+      <dc:creator>Rodrigo de Oliveira</dc:creator>
+    </item>
+    <item>
       <title>Eventos de domínio: escrevendo código que expressa o negócio</title>
       <link>https://rodrioliveira.com/artigos/eventos-de-dominio/</link>
       <guid isPermaLink="false">urn:rodrioliveira:article:domain-events-pt</guid>
