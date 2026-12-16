@@ -11,9 +11,9 @@ assert.match(origin, /^http:\/\/127\.0\.0\.1:876[56]$/);
 assert.ok(["chromium", "firefox", "webkit"].includes(browserName));
 const catalog = require("../../assets/data/authorial-articles.json");
 const languages = [
-  { lang: "pt-BR", folder: "/artigos/", breadcrumb: "Caminho de navegação", back: "Voltar aos artigos", index: "Artigos", copy: "Copiar código", copied: "Código copiado." },
-  { lang: "en", folder: "/en/articles/", breadcrumb: "Breadcrumb", back: "Back to articles", index: "Articles", copy: "Copy code", copied: "Code copied." },
-  { lang: "es-419", folder: "/es/articulos/", breadcrumb: "Ruta de navegación", back: "Volver a los artículos", index: "Artículos", copy: "Copiar código", copied: "Código copiado." },
+  { lang: "pt-BR", folder: "/artigos/", publications: "/publicacoes/", external: "Publicações externas", breadcrumb: "Caminho de navegação", back: "Voltar aos artigos", index: "Artigos", copy: "Copiar código", copied: "Código copiado." },
+  { lang: "en", folder: "/en/articles/", publications: "/en/publications/", external: "External publications", breadcrumb: "Breadcrumb", back: "Back to articles", index: "Articles", copy: "Copy code", copied: "Code copied." },
+  { lang: "es-419", folder: "/es/articulos/", publications: "/es/publicaciones/", external: "Publicaciones externas", breadcrumb: "Ruta de navegación", back: "Volver a los artículos", index: "Artículos", copy: "Copiar código", copied: "Código copiado." },
 ];
 const editions = ["domain-events", "ef-core-11-complex-types"].flatMap((key) => languages.map((language) => {
   const id = `${key}-${language.lang.split("-")[0]}`;
@@ -22,6 +22,131 @@ const editions = ["domain-events", "ef-core-11-complex-types"].flatMap((key) => 
   return { ...language, key, url: article.url, source: `${id}.md` };
 }));
 const widths = [320, 360, 390, 768, 900, 901, 1024, 1440, 1920];
+const listCard = ".authorial-card:not([hidden])";
+
+async function checkMenu(page, language, width, current) {
+  const compact = width <= 900;
+  const toggle = page.locator(".mobile-nav-toggle");
+  if (compact) await toggle.click();
+  const menu = page.locator(compact ? ".mobile-nav-panel" : ".site-header .nav");
+  const local = menu.getByRole("link", { name: language.index, exact: true });
+  assert.equal(await local.getAttribute("aria-current"), current);
+  assert.ok(await local.isVisible());
+  assert.match(await local.evaluate((link) => getComputedStyle(link).textDecorationLine), /underline/);
+  assert.equal(await menu.getByRole("link", { name: language.external }).getAttribute("href"), language.publications);
+  assert.equal(await page.locator(".language-switcher a[aria-current=page]").getAttribute("lang"), language.lang);
+  if (compact) await page.keyboard.press("Escape");
+}
+
+async function checkIndex(page, language, width) {
+  const trace = await page.evaluate(() => {
+    const title = document.querySelector("main h1");
+    const first = document.querySelector("main h2");
+    const thumbnail = document.querySelector(".authorial-thumbnail");
+    const { width: imageWidth, height: imageHeight } = thumbnail.getBoundingClientRect();
+    const elements = [...document.querySelectorAll("main h1, main h2, main input, main select, .authorial-thumbnail")];
+    return {
+      heading: parseFloat(getComputedStyle(title).fontSize),
+      top: first.getBoundingClientRect().top,
+      padding: parseFloat(getComputedStyle(title.closest("main")).paddingBlockStart),
+      imageWidth, imageHeight,
+      fits: elements.every((element) => {
+        const rect = element.getBoundingClientRect();
+        return rect.left >= 0 && rect.right <= innerWidth;
+      }),
+      scrollWidth: document.scrollingElement.scrollWidth,
+    };
+  });
+  const context = `${browserName} ${language.lang} index at ${width}px`;
+  assert.ok(trace.fits && trace.scrollWidth <= width, context);
+  assert.ok(Math.abs(trace.imageWidth / trace.imageHeight - 1.5) < 0.03, context);
+  if (width >= 768) assert.ok(trace.imageWidth >= 180 && trace.imageWidth <= 220, context);
+  assert.equal(await page.locator(`.site-footer a[href="${language.folder}"]`).count(), 0, context);
+  assert.equal(await page.locator(".authorial-thumbnail").first().getAttribute("aria-hidden"), "true", context);
+  assert.equal(await page.locator(".authorial-thumbnail[data-lazy] img").first().getAttribute("loading"), "lazy", context);
+  if (width === 1363 && language.lang === "pt-BR") {
+    assert.ok(trace.heading >= 48 && trace.heading <= 56 && trace.top <= 400, JSON.stringify(trace));
+    assert.ok(trace.padding >= 40 && trace.padding <= 48, JSON.stringify(trace));
+    console.log(`PT-BR at 1363×936 (${browserName}): H1 ${trace.heading}px, first H2 ${trace.top.toFixed(2)}px, padding ${trace.padding}px, cover ${trace.imageWidth.toFixed(2)}px.`);
+  }
+  assert.deepEqual(await page.evaluate(() => window.violations), [], context);
+}
+
+async function palette(page) {
+  return page.evaluate(() => {
+    const style = (selector) => getComputedStyle(document.querySelector(selector));
+    const luminance = (rgb) => rgb.match(/\d+(?:\.\d+)?/g).slice(0, 3)
+      .map((value) => Number(value) / 255)
+      .map((value) => value <= .04045 ? value / 12.92 : ((value + .055) / 1.055) ** 2.4)
+      .reduce((total, value, index) => total + value * [.2126, .7152, .0722][index], 0);
+    const background = style("body").backgroundColor;
+    const header = style(".site-header").backgroundColor;
+    const ratio = (foreground, surface) => {
+      const pair = [luminance(foreground), luminance(surface)].sort((first, second) => second - first);
+      return (pair[0] + .05) / (pair[1] + .05);
+    };
+    const pairs = [[".brand", header], [".authorial-lead", background], [".authorial-tag", background]];
+    if (document.querySelector("#article-search")) {
+      pairs.push(["#article-search", style("#article-search").backgroundColor],
+        ["#article-tag", style("#article-tag").backgroundColor]);
+    }
+    return {
+      theme: [style("html").colorScheme, background, header, style("body").color],
+      contrast: Object.fromEntries(pairs.map(([selector, surface]) => [selector, ratio(style(selector).color, surface)])),
+      focus: ratio(getComputedStyle(document.querySelector(".authorial-tag:focus") ||
+        document.querySelector(".authorial-tag")).outlineColor, background),
+    };
+  });
+}
+
+async function checkJourney(page, language, theme) {
+  const index = origin + language.folder;
+  const query = index + "?q=C%23&tag=ddd";
+  const open = page.locator(`${listCard} [data-article-open="title"]`).first();
+  await page.goto(index, { waitUntil: "load" });
+  await page.emulateMedia({ colorScheme: theme === "dark" ? "dark" : "light" });
+  const toggle = page.getByRole("switch", { name: language.lang === "en" ? "High contrast" : "Alto contraste" });
+  if (theme === "high") await toggle.press("Space");
+  const first = await palette(page);
+  assert.equal(first.theme[0], theme === "high" ? "dark" : theme);
+  await page.goto(query, { waitUntil: "load" });
+  assert.equal(await page.locator(listCard).count(), 2, query);
+  assert.equal(await page.locator("#article-search").inputValue(), "C#");
+  assert.equal(await page.locator("#article-tag").inputValue(), "ddd");
+  const chip = page.locator(`${listCard} [data-topic=ddd]`).first();
+  await chip.focus();
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Shift+Tab");
+  assert.equal(await chip.evaluate((tag) => getComputedStyle(tag).outlineWidth), "3px");
+  const focused = await palette(page);
+  assert.ok(focused.focus >= 3, JSON.stringify(focused));
+  await page.locator("#article-search").focus();
+  if (evidence) await page.screenshot({ path: path.join(evidence, `${language.lang}-index-${theme}.png`) });
+  const permalink = await open.getAttribute("href");
+  await open.press("Enter");
+  await page.waitForURL(origin + permalink);
+  await page.locator(".authorial-reading h1").waitFor();
+  await checkMenu(page, language, 1363, "location");
+  const reading = await palette(page);
+  assert.deepEqual(reading.theme, first.theme, `${language.lang} ${theme}`);
+  if (evidence) await page.screenshot({ path: path.join(evidence, `${language.lang}-reading-${theme}.png`) });
+  const back = page.locator(".authorial-back a");
+  assert.equal(await back.getAttribute("href"), query);
+  await back.press("Enter");
+  await page.waitForURL(query);
+  await page.waitForFunction(() => document.activeElement.matches("[data-article-open=title]"));
+  const returned = await palette(page);
+  assert.deepEqual(returned.theme, first.theme, `${language.lang} ${theme}`);
+  for (const stage of [first, reading, returned]) {
+    for (const [selector, ratio] of Object.entries(stage.contrast)) {
+      assert.ok(ratio >= 4.5, `${language.lang} ${theme} ${selector} ${ratio.toFixed(2)}:1`);
+    }
+  }
+  if (evidence) await page.screenshot({ path: path.join(evidence, `${language.lang}-return-${theme}.png`) });
+  await page.locator("[data-clear-filters]").press("Enter");
+  assert.equal(page.url(), index);
+  if (theme === "high") await toggle.press("Space");
+}
 
 async function checkColumn(page, width, context, standalone = false) {
   const trace = await page.evaluate(() => {
@@ -70,10 +195,24 @@ async function checkInstalledColumns(context, errors) {
       await page.locator("html.pwa-standalone .authorial-reading").waitFor();
       for (const width of widths) {
         await page.setViewportSize({ width, height: 900 });
-        await page.waitForFunction((expected) => innerWidth === expected, width);
+        await page.waitForFunction((expected) => {
+          const article = document.querySelector(".authorial-reading article").getBoundingClientRect();
+          const paragraph = document.querySelector(".authorial-body > p").getBoundingClientRect();
+          const limit = 42 * parseFloat(getComputedStyle(document.documentElement).fontSize);
+          return innerWidth === expected && Math.abs(paragraph.width - Math.min(article.width, limit)) < 1;
+        }, width);
         await checkColumn(page, width, `${browserName} ${edition.url} ${width}px standalone`, true);
       }
       assert.deepEqual(await page.evaluate(() => window.violations), [], `CSP violations for installed ${edition.url}`);
+    }
+    for (const language of languages) {
+      for (const width of [390, 900, 901]) {
+        await page.setViewportSize({ width, height: 900 });
+        await page.goto(origin + language.folder);
+        await page.locator("html.pwa-standalone .authorial-index").waitFor();
+        await checkIndex(page, language, width);
+        await checkMenu(page, language, width, "page");
+      }
     }
   } finally {
     await page.close();
@@ -235,6 +374,11 @@ async function verifyOffline(browser) {
       page = await context.newPage();
       page.on("pageerror", (error) => errors.push(error.message));
       await page.setViewportSize({ width, height: 900 });
+      for (const language of languages) {
+        await page.goto(origin + language.folder, { waitUntil: "load" });
+        await checkIndex(page, language, width);
+        if (width === 900 || width === 901) await checkMenu(page, language, width, "page");
+      }
       for (const edition of editions) {
         await page.emulateMedia({ colorScheme: "dark" });
         const response = await page.goto(origin + edition.url, { waitUntil: "load" });
@@ -285,6 +429,14 @@ async function verifyOffline(browser) {
       getComputedStyle(document.querySelector(".syntax-keyword")).color !== previous, highColor);
     await checkLayout(page, widths.at(-1), editions.at(-1), "light");
     await checkInstalledColumns(context, errors);
+    await page.setViewportSize({ width: 1363, height: 936 });
+    await page.emulateMedia({ colorScheme: "light" });
+    await page.goto(origin + languages[0].folder, { waitUntil: "load" });
+    await checkIndex(page, languages[0], 1363);
+    if (evidence) await page.screenshot({ path: path.join(evidence, "pt-BR-index-1363-after.png") });
+    for (const language of languages) {
+      for (const theme of ["light", "dark", "high"]) await checkJourney(page, language, theme);
+    }
     assert.deepEqual(errors, []);
     assert.deepEqual(external, [], "Article UI must use only local resources");
     await context.close();

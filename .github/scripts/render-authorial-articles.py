@@ -414,13 +414,13 @@ def index_page(language: str, articles: list[dict]) -> str:
     options = "".join(f'<option value="{escape(tag)}">{escape(topic_label(tag, language))}</option>' for tag in tags)
     entries = "\n".join(card(item, language, first=index == 0) for index, item in enumerate(selected))
     empty = f'<p class="authorial-empty">{c["empty"]}</p>' if not selected else ""
-    controls = (f'<div class="authorial-controls" hidden><label for="article-search">{c["search"]}</label>'
+    controls = (f'<div class="authorial-filter-bar"><div class="authorial-controls" hidden><label for="article-search">{c["search"]}</label>'
                 f'<input id="article-search" type="search" autocomplete="off" maxlength="160">'
                 f'<label for="article-tag">{c["tag"]}</label><select id="article-tag">'
                 f'<option value="">{c["all"]}</option>{options}</select></div>'
                 f'<div class="authorial-result-tools" hidden><p role="status" aria-atomic="true" '
                 f'data-one="{c["one_result"]}" data-many="{c["many_results"]}"></p>'
-                f'<button type="button" data-clear-filters hidden>{c["clear"]}</button></div>') if selected else ""
+                f'<button type="button" data-clear-filters hidden>{c["clear"]}</button></div></div>') if selected else ""
     body = (f'<main id="main" class="section authorial-index"><div class="container">'
             f'<nav class="authorial-breadcrumbs" aria-label="{c["breadcrumbs"]}"><a href="{HOME[language]}">{c["home"]}</a> / <span aria-current="page">{c["title"]}</span></nav>'
             f'<h1>{c["title"]}</h1><p class="authorial-lead">{c["lead"]}</p>{controls}'

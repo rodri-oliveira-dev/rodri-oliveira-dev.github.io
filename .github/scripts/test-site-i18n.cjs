@@ -328,7 +328,8 @@ for (const [folder, lang, index, profile] of [
   const writing = home.match(/<section class="section writing-section"[\s\S]*?<\/section>/)[0];
   const highlights = writing.split("<!-- AUTHORIAL_HIGHLIGHTS:START -->")[1].split("<!-- AUTHORIAL_HIGHLIGHTS:END -->")[0];
   const articleIndex = read(index.slice(1) + "index.html");
-  const expected = [...articleIndex.matchAll(/<h2><a href="([^"]+)">/g)].map((match) => match[1]).slice(0, 4);
+  const expected = [...articleIndex.matchAll(/<h2><a href="([^"]+)" data-article-open="title">/g)]
+    .map((match) => match[1]).slice(0, 4);
   const links = [...highlights.matchAll(/<a\b[^>]*>/g)].map(([tag]) => tag);
   const visible = links.map((tag) => tag.match(/\shref="([^"]+)"/)?.[1]);
   const nodes = jsonLd(home)[0]["@graph"].filter((node) => node["@type"] === "Article");

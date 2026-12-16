@@ -90,7 +90,9 @@
     function writeFilters(method, tag = topic.value) {
       clearTimeout(updateTimer);
       const url = filterUrl(cleanQuery(search.value), tag);
-      if (url.href !== location.href) history[method]({}, "", url);
+      if (url.href === location.href) return false;
+      history[method]({}, "", url);
+      return true;
     }
 
     function readFilters() {
@@ -121,8 +123,7 @@
     readFilters();
     search.addEventListener("input", () => {
       if (typingTag === null) {
-        writeFilters("pushState");
-        typingTag = topic.value;
+        if (writeFilters("pushState")) typingTag = topic.value;
       } else {
         clearTimeout(updateTimer);
         updateTimer = setTimeout(() => writeFilters("replaceState", typingTag), 180);
