@@ -358,6 +358,7 @@
         if (!plainClick(event) || diagram.open) return;
         event.preventDefault();
         trigger = link;
+        link.focus({ preventScroll: true });
         const image = link.querySelector("img").cloneNode();
         stage.replaceChildren(image);
         diagram.showModal();
@@ -367,8 +368,12 @@
     }
     close.addEventListener("click", () => diagram.close());
     diagram.addEventListener("close", () => {
+      if (diagram.open) return;
       document.documentElement.classList.remove("authorial-figure-open");
-      trigger?.focus({ preventScroll: true });
+      // Native closure restores focus before this event. The reader may already have moved on.
+      if (document.activeElement === document.body || diagram.contains(document.activeElement)) {
+        trigger?.focus({ preventScroll: true });
+      }
       stage.replaceChildren();
     });
   }

@@ -447,12 +447,15 @@ async function checkReadingTools(page, edition) {
   if (edition.key === "domain-events") {
     assert.equal(await figures.count(), 3);
     for (let position = 0; position < 3; position += 1) await checkDiagram(page, position);
-    if (evidence) {
-      await figures.first().press("Enter");
-      await page.locator(".authorial-figure-dialog").waitFor();
-      await page.screenshot({ path: path.join(evidence, `${edition.lang}-diagram-390-keyboard.png`) });
-      await page.keyboard.press("Escape");
-    }
+    await figures.first().press("Enter");
+    await page.locator(".authorial-figure-dialog").waitFor();
+    if (evidence) await page.screenshot({ path: path.join(evidence, `${edition.lang}-diagram-390-keyboard.png`) });
+    await page.evaluate(() => {
+      document.querySelector(".authorial-figure-dialog").close();
+      document.querySelector(".authorial-actions-end [data-copy]").focus();
+    });
+    await page.waitForFunction(() => !document.documentElement.classList.contains("authorial-figure-open"));
+    assert.equal(await page.evaluate(() => document.activeElement.matches(".authorial-actions-end [data-copy]")), true);
   } else {
     assert.equal(await figures.count(), 0);
     assert.equal(await page.locator(".authorial-figure-dialog").count(), 0);
@@ -562,7 +565,9 @@ async function verifyOffline(browser) {
     assert.equal(await page.evaluate(() => window.saves), 1);
     assert.equal(await page.locator(".pwa-reading li a").count(), 1);
     await context.setOffline(true);
-    const response = await page.reload({ waitUntil: "load" });
+    await page.goto(origin + "/biblioteca-offline/", { waitUntil: "load" });
+    const savedArticle = page.locator(`[data-pwa-saved] a[href="${new URL(url).pathname}"]`);
+    const [response] = await Promise.all([page.waitForNavigation({ waitUntil: "load" }), savedArticle.press("Enter")]);
     assert.equal(response.fromServiceWorker(), true, "The saved article should be served by the Service Worker");
     assert.equal(response.status(), 200);
     const code = page.locator(".authorial-code pre > code").first();
