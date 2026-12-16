@@ -25,6 +25,115 @@ const widths = [320, 360, 390, 768, 900, 901, 1024, 1440, 1920];
 const listCard = ".authorial-card:not([hidden])";
 const settleRendering = (page) => page.evaluate(() =>
   new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+const readingKey = (edition) => "authorial-reading-v1:" + edition.lang + ":" + edition.url;
+
+async function readPartially(page, edition) {
+  const id = await page.locator(".authorial-body h2").nth(3).evaluate((heading) => {
+    heading.closest(".authorial-body").focus({ preventScroll: true });
+    heading.scrollIntoView({ behavior: "instant", block: "start" });
+    scrollBy({ top: 35, behavior: "instant" });
+    return heading.id;
+  });
+  await page.keyboard.press("ArrowDown");
+  await page.waitForFunction((key) => JSON.parse(localStorage.getItem(key))?.section === 4, readingKey(edition));
+  return id;
+}
+
+async function checkContinuity(page, edition) {
+  const index = origin + edition.folder + "?q=C%23&tag=ddd";
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(index);
+  const card = page.locator(".authorial-card", { has: page.locator(`a[href="${edition.url}"]`) });
+  await card.locator('[data-article-open="title"]').press("Enter");
+  assert.equal(await page.locator("[data-reading-controls]").isVisible(), false);
+  const startRequests = [];
+  const recordRequest = (request) => startRequests.push(request);
+  await page.waitForLoadState("load");
+  page.on("request", recordRequest);
+  const section = await readPartially(page, edition);
+  page.off("request", recordRequest);
+  assert.deepEqual(startRequests.filter((request) => ["fetch", "xhr"].includes(request.resourceType())), []);
+  const saved = await page.evaluate((key) => localStorage.getItem(key), readingKey(edition));
+  await page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }));
+  await page.reload();
+  if (evidence && edition.lang === "pt-BR") {
+    await page.locator("[data-resume]").focus();
+    await page.screenshot({ path: path.join(evidence, "grupo-3-retomada-390.png") });
+  }
+  await page.setViewportSize({ width: 768, height: 900 });
+  await page.evaluate(() => { document.documentElement.style.fontSize = "200%"; });
+  await page.locator("[data-resume]").press("Enter");
+  await page.waitForFunction((id) => document.querySelector("[data-authorial-toc] [aria-current=location]")?.hash === "#" + id, section);
+  assert.equal(new URL(page.url()).hash, "");
+  assert.ok(await page.evaluate(() => document.scrollingElement.scrollWidth <= innerWidth));
+  await page.evaluate(() => document.documentElement.style.removeProperty("font-size"));
+  await page.goBack();
+  await page.waitForURL(index);
+  assert.equal(await card.locator("[data-reading-state]").isVisible(), true);
+  assert.equal(await card.locator('[data-article-open="continue"]').isVisible(), true);
+  await page.locator("#article-search").fill("Leitura concluída Finished reading Lectura terminada");
+  assert.equal(await page.locator(listCard).count(), 0);
+  await page.goto(index);
+  if (evidence && edition.lang === "pt-BR") {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.screenshot({ path: path.join(evidence, "grupo-3-lista-390.png") });
+  }
+  await card.locator('[data-article-open="continue"]').press("Enter");
+  await page.waitForFunction((id) => document.querySelector("[data-authorial-toc] [aria-current=location]")?.hash === "#" + id, section);
+  const related = page.locator("[data-authorial-next]");
+  const endLink = page.locator(".authorial-notifications a");
+  assert.equal(await endLink.getAttribute("href"), "/notificacoes/");
+  assert.equal(await endLink.getAttribute("hreflang"), "pt-BR");
+  assert.equal(await page.locator('.site-footer a[href="/notificacoes/"]').count(), 0);
+  const completionRequests = [];
+  const recordCompletion = (request) => completionRequests.push(request.url());
+  page.on("request", recordCompletion);
+  await page.keyboard.press("End");
+  await page.waitForFunction((key) => JSON.parse(localStorage.getItem(key))?.percent === 100, readingKey(edition));
+  await endLink.focus();
+  await page.waitForFunction(() => document.activeElement.matches(".authorial-notifications a"));
+  assert.equal(await page.locator(".authorial-progress").evaluate((progress) => progress.value), 100);
+  assert.deepEqual(completionRequests.filter((url) => /push|subscribe|notificacoes/.test(url)), []);
+  assert.equal(await page.evaluate(() => window.notificationPrompts), 0);
+  page.off("request", recordCompletion);
+  if (evidence && edition.lang === "pt-BR") {
+    await page.screenshot({ path: path.join(evidence, "grupo-3-encerramento-390.png") });
+  }
+  const nextArticle = new URL(await related.getAttribute("href"), origin).href;
+  await related.press("Enter");
+  await page.waitForURL(nextArticle);
+  assert.equal(await page.locator(".authorial-back a").getAttribute("href"), index);
+  await page.locator(".authorial-back a").press("Enter");
+  await page.waitForURL(index);
+  assert.equal(await card.locator("[data-reading-state]").isVisible(), true);
+  assert.equal(await card.locator('[data-article-open="continue"]').isVisible(), false);
+  await page.evaluate(({ key, saved }) => localStorage.setItem(key, saved), { key: readingKey(edition), saved });
+  const second = await page.context().newPage();
+  try {
+    await second.goto(origin + edition.url + "#" + section);
+    await second.waitForFunction((id) => document.querySelector("[data-authorial-toc] [aria-current=location]")?.hash === "#" + id, section);
+    assert.equal(await second.locator("[data-resume]").isVisible(), false);
+    await second.goto(origin + edition.url + "index.html");
+    assert.equal(await second.locator("[data-resume]").isVisible(), true);
+    assert.ok(await second.evaluate(() => scrollY < 300));
+    await second.locator("[data-clear-progress]").press("Enter");
+    await second.waitForFunction(() => document.activeElement.matches("[data-progress-status]"));
+    await page.waitForFunction(() => document.querySelectorAll("[data-reading-state]:not([hidden])").length === 0);
+    for (const record of ["{", saved.replace(/"revision":"[^"]+"/, '"revision":"old"'),
+      saved.replace(/"section":\d+/, '"section":9999')]) {
+      await second.evaluate(({ key, record }) => localStorage.setItem(key, record), { key: readingKey(edition), record });
+      await second.reload();
+      assert.equal(await second.locator("[data-reading-controls]").isVisible(), false);
+    }
+    const other = editions.find((item) => item.key === edition.key && item.lang !== edition.lang);
+    await second.evaluate(({ key, saved }) => localStorage.setItem(key, saved), { key: readingKey(edition), saved });
+    await second.goto(origin + other.url);
+    assert.equal(await second.locator("[data-reading-controls]").isVisible(), false);
+  } finally {
+    await second.evaluate((key) => localStorage.removeItem(key), readingKey(edition));
+    await second.close();
+  }
+}
 
 async function checkMenu(page, language, width, current) {
   const compact = width <= 900;
@@ -165,7 +274,7 @@ async function checkColumn(page, width, context, standalone = false) {
     const reading = document.querySelector(".authorial-reading");
     const rect = (element) => element.getBoundingClientRect();
     const blocks = [...reading.querySelectorAll(".authorial-code")];
-    const prose = reading.querySelectorAll("article > header > *, .authorial-body > :is(p, ul, ol, blockquote, h2, h3, h4, hr)");
+    const prose = reading.querySelectorAll("article > header > :not([hidden]), .authorial-body > :is(p, ul, ol, blockquote, h2, h3, h4, hr)");
     const paragraph = rect(reading.querySelector(".authorial-body > p"));
     const misaligned = [...prose, ...blocks].filter((element) => {
       const { left, right } = rect(element);
@@ -484,6 +593,9 @@ async function checkWithoutJavaScript(browser) {
     await link.press("Enter");
     await page.waitForURL(url + fragment);
     assert.ok(await page.locator("[data-authorial-figure]").first().getAttribute("href"));
+    assert.equal(await page.locator("[data-authorial-next]").count(), 1);
+    assert.equal(await page.locator(".authorial-notifications a").getAttribute("href"), "/notificacoes/");
+    assert.equal(await page.locator(".authorial-back a").count(), 1);
   } finally {
     await context.close();
   }
@@ -495,6 +607,7 @@ async function checkTouchAndStorage(browser) {
   });
   await context.addInitScript(() => {
     CacheStorage.prototype.open = async () => { throw new DOMException("Fixture quota exceeded", "QuotaExceededError"); };
+    Object.defineProperty(window, "localStorage", { get() { throw new DOMException("Fixture storage denied", "SecurityError"); } });
     Object.defineProperty(navigator, "share", { value: undefined });
     Object.defineProperty(navigator, "clipboard", { value: undefined });
   });
@@ -517,6 +630,7 @@ async function checkTouchAndStorage(browser) {
       scrollTo(0, 0);
     });
     await page.waitForFunction(() => document.querySelector(".authorial-progress").value === 100);
+    assert.equal(await page.locator("[data-reading-controls]").isVisible(), false);
   } finally {
     await context.close();
   }
@@ -565,12 +679,20 @@ async function verifyOffline(browser) {
     assert.equal(await saveEnd.textContent(), "Remover cópia offline");
     assert.equal(await page.evaluate(() => window.saves), 1);
     assert.equal(await page.locator(".pwa-reading li a").count(), 1);
+    const section = await readPartially(page, editions[0]);
     await context.setOffline(true);
     await page.goto(origin + "/biblioteca-offline/", { waitUntil: "load" });
-    const savedArticle = page.locator(`[data-pwa-saved] a[href="${new URL(url).pathname}"]`);
+    const savedArticle = page.locator(`[data-pwa-saved] a[href="${editions[0].url}#continue-reading"]`);
+    await savedArticle.waitFor();
+    if (evidence) {
+      await savedArticle.scrollIntoViewIfNeeded();
+      await savedArticle.focus();
+      await page.screenshot({ path: path.join(evidence, "grupo-3-biblioteca-offline.png") });
+    }
     const [response] = await Promise.all([page.waitForNavigation({ waitUntil: "load" }), savedArticle.press("Enter")]);
     assert.equal(response.fromServiceWorker(), true, "The saved article should be served by the Service Worker");
     assert.equal(response.status(), 200);
+    await page.waitForFunction((id) => document.querySelector("[data-authorial-toc] [aria-current=location]")?.hash === "#" + id, section);
     const code = page.locator(".authorial-code pre > code").first();
     assert.ok((await code.locator("span").count()) > 0);
     const token = code.locator("span").first();
@@ -587,12 +709,20 @@ async function verifyOffline(browser) {
     await page.getByRole("switch", { name: "Alto contraste" }).press("Space");
     await checkLayout(page, page.viewportSize().width, editions[0], "high");
     await checkDiagram(page);
+    await page.keyboard.press("End");
+    await page.waitForFunction((key) => JSON.parse(localStorage.getItem(key))?.percent === 100, readingKey(editions[0]));
+    await page.locator("[data-clear-progress]").press("Enter");
+    await page.waitForFunction((key) => localStorage.getItem(key) === null, readingKey(editions[0]));
+    assert.equal(await saveTop.textContent(), "Remover cópia offline");
+    await page.keyboard.press("End");
+    await page.waitForFunction((key) => JSON.parse(localStorage.getItem(key))?.percent === 100, readingKey(editions[0]));
     await saveEnd.press("Enter");
     await page.getByText("Removido da leitura offline.", { exact: true }).waitFor();
     assert.equal(await saveTop.textContent(), "Salvar para ler offline");
     assert.equal(await saveEnd.textContent(), "Salvar para ler offline");
     assert.equal(await page.locator(".pwa-reading li a").count(), 0);
     assert.equal(await saveEnd.evaluate((button) => button === document.activeElement), true);
+    assert.ok(await page.evaluate((key) => localStorage.getItem(key), readingKey(editions[0])));
     await saveTop.press("Enter");
     await page.getByText("Não foi possível concluir o download. Tente novamente com conexão.", { exact: true }).waitFor();
     assert.equal(await saveTop.textContent(), "Salvar para ler offline");
@@ -623,6 +753,11 @@ async function verifyOffline(browser) {
     });
     await context.addInitScript(() => {
       window.violations = [];
+      window.notificationPrompts = 0;
+      if ("Notification" in window) Notification.requestPermission = async () => {
+        window.notificationPrompts += 1;
+        return "denied";
+      };
       document.addEventListener("securitypolicyviolation", (event) => window.violations.push(event.effectiveDirective));
       Object.defineProperty(navigator.clipboard, "writeText", { value: async (value) => {
         if (window.rejectCopy) throw new Error("Clipboard permission denied in fixture");
@@ -706,6 +841,7 @@ async function verifyOffline(browser) {
     for (const language of languages) {
       for (const theme of ["light", "dark", "high"]) await checkJourney(page, language, theme);
     }
+    for (const language of languages) await checkContinuity(page, editions.find((item) => item.lang === language.lang));
     assert.deepEqual(errors, []);
     assert.deepEqual(external, [], "Article UI must use only local resources");
     await context.close();

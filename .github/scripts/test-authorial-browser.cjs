@@ -296,7 +296,8 @@ async function checkDiscovery(browser, origin) {
       await withoutJs.goto(origin + route + "?q=rascunho&tag=nao-existe");
       assert.equal(await count(withoutJs, visibleCards), total);
       assert.equal(await count(withoutJs, ".authorial-summary"), total);
-      assert.equal(await count(withoutJs, "[data-article-open]"), total * 2);
+      assert.equal(await count(withoutJs, "[data-article-open]:not([hidden])"), total * 2);
+      assert.equal(await count(withoutJs, '[data-article-open="continue"][hidden]'), total);
       assert.equal(await count(withoutJs, ".authorial-controls[hidden]"), 1);
     }
     await withoutJs.goto(origin + "/artigos/primeiro/");

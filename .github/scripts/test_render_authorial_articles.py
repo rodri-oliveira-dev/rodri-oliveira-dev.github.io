@@ -191,6 +191,46 @@ class AuthorialRendererTests(unittest.TestCase):
         self.assertIn("Rodrigo de Oliveira", page)
         self.assertIn('aria-label="Caminho de navegação"', page)
 
+    def test_continuity_metadata_and_recommendations_follow_published_content(self):
+        body = "Texto inicial.\n\n## Uma seção {#section-stable}\n\nTexto final."
+        original = self.write("first-pt", "pt-BR", "primeiro", "first", body=body)
+        self.write("later-pt", "pt-BR", "later", "later", published="2026-12-02")
+        self.write("tie-a-pt", "pt-BR", "tie-a", "tie-a")
+        self.write("tie-b-pt", "pt-BR", "tie-b", "tie-b")
+        self.write("draft-pt", "pt-BR", "draft", "draft", status="draft", published="2026-12-03")
+        self.write("first-en", "en", "first", "first")
+        library = renderer.output_path(self.root, "/biblioteca-offline/")
+        library.parent.mkdir()
+        library.write_text('<ul data-pwa-saved></ul>', encoding="utf-8")
+        renderer.render(self.root)
+        renderer.render(self.root, check=True)
+        article = renderer.output_path(self.root, "/artigos/primeiro/")
+        page = article.read_text(encoding="utf-8")
+        links = re.findall(r'href="([^"]+)" data-authorial-next', page)
+        self.assertEqual(links, ["/artigos/later/", "/artigos/tie-b/", "/artigos/tie-a/"])
+        self.assertIn("Descrição later-pt", page)
+        self.assertEqual(page.count('<p class="authorial-back">'), 1)
+        self.assertNotIn("data-authorial-back", page.split("<footer", 1)[1])
+        self.assertLess(page.index("authorial-actions-end"), page.index("authorial-related"))
+        self.assertLess(page.index("authorial-related"), page.index("authorial-notifications"))
+        self.assertLess(page.index("authorial-notifications"), page.index('class="authorial-back"'))
+        self.assertIn('href="/notificacoes/" hreflang="pt-BR"', page)
+        english = renderer.output_path(self.root, "/en/articles/first/").read_text(encoding="utf-8")
+        self.assertNotIn("authorial-related", english)
+        index = renderer.output_path(self.root, "/artigos/").read_text(encoding="utf-8")
+        revision = re.search(r'data-reading-revision="([a-f0-9]{64})"', page)[1]
+        self.assertIn(f'data-reading-revision="{revision}" data-reading-sections="1"', index)
+        copies = json.loads(html.unescape(re.search(r'data-authorial-copies="([^"]+)"', library.read_text(encoding="utf-8"))[1]))
+        entries = {item["url"]: item for item in copies.values()}
+        self.assertEqual(entries[renderer.ORIGIN + "/artigos/primeiro/"]["revision"], revision)
+        self.assertEqual(entries[renderer.ORIGIN + "/artigos/primeiro/"]["sections"], 1)
+        self.assertNotIn(renderer.ORIGIN + "/artigos/draft/", entries)
+        self.assertNotIn(renderer.ORIGIN + "/en/articles/first/", entries)
+        original.write_text(original.read_text(encoding="utf-8").replace("Texto final.", "Texto revisado."), encoding="utf-8")
+        renderer.render(self.root)
+        self.assertNotIn(revision, article.read_text(encoding="utf-8"))
+        self.assertNotIn(revision, library.read_text(encoding="utf-8"))
+
     def test_markdown_features_are_in_initial_html_and_sanitized(self):
         image = self.root / "assets/images/diagram.webp"
         image.parent.mkdir(parents=True)

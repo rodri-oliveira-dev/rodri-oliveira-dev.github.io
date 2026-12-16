@@ -161,7 +161,7 @@ const addSiteLinks = (desktopNav, labels, language, homePath, isInstalled) => {
   }
 
   const footer = document.querySelector(".site-footer .footer-inner");
-  if (footer && !footer.querySelector('a[href="/notificacoes/"]')) {
+  if (footer && !footer.querySelector('a[href="/notificacoes/"]') && !document.querySelector("[data-notification-invitation]")) {
     const footerLink = document.createElement("a");
     footerLink.href = "/notificacoes/";
     footerLink.textContent = labels.notificationsFooter;

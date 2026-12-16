@@ -44,6 +44,21 @@ HOME = {"pt-BR": "/", "en": "/en/", "es-419": "/es/"}
 RESUME = {"pt-BR": "/curriculo/", "en": "/en/resume/", "es-419": "/es/curriculo/"}
 PUBLICATIONS = {"pt-BR": "/publicacoes/", "en": "/en/publications/", "es-419": "/es/publicaciones/"}
 SERVICES = {"pt-BR": "/servicos/", "en": "/en/services/", "es-419": "/es/servicios/"}
+NOTIFICATIONS = "/notificacoes/"
+OFFLINE_LIBRARIES = {
+    "pt-BR": "/biblioteca-offline/", "en": "/en/offline-library/", "es-419": "/es/biblioteca-offline/",
+}
+CONTINUITY_COPY = {
+    "pt-BR": ("Continuar de onde parei", "Limpar progresso", "Progresso limpo.", "Não foi possível limpar o progresso.",
+              "Receba um aviso quando eu publicar novos artigos em português.",
+              "Gerenciar notificações"),
+    "en": ("Continue reading", "Clear reading progress", "Reading progress cleared.", "Could not clear reading progress.",
+           "Get notified when I publish new articles in Brazilian Portuguese.",
+           "Manage notifications (in Portuguese)"),
+    "es-419": ("Continuar la lectura", "Borrar progreso de lectura", "Se borró el progreso de lectura.", "No se pudo borrar el progreso.",
+               "Recibe un aviso cuando publique nuevos artículos en portugués de Brasil.",
+               "Gestionar notificaciones (en portugués)"),
+}
 COPY = {
     "pt-BR": {"title": "Artigos", "description": "Artigos autorais sobre arquitetura de software e engenharia.", "lead": "Artigos sobre arquitetura de software, .NET, sistemas distribuídos e os desafios da engenharia de software na prática.", "home": "Início", "resume": "Currículo", "publications": "Publicações externas", "services": "Serviços", "search": "Buscar artigos", "tag": "Assunto", "all": "Todos os assuntos", "empty": "Ainda não há artigos publicados neste idioma.", "no_results": "Nenhum artigo corresponde à busca ou ao assunto selecionado.", "clear": "Limpar filtros", "one_result": "{count} artigo encontrado", "many_results": "{count} artigos encontrados", "read": "Ler artigo", "minute": "min de leitura", "published": "Publicado em", "updated": "Atualizado em", "related": "Artigos relacionados", "share": "Compartilhar", "copy": "Copiar URL", "copied": "URL copiada.", "copy_help": "Selecione e copie a URL exibida.", "unavailable": "Tradução indisponível; abrir índice de artigos", "skip": "Ir para o conteúdo", "back": "Voltar aos artigos", "language": "Idioma", "navigation": "Navegação principal", "breadcrumbs": "Caminho de navegação"},
     "en": {"title": "Articles", "description": "Original articles about software architecture and engineering.", "lead": "Articles on software architecture, .NET, distributed systems, and the practical challenges of software engineering.", "home": "Home", "resume": "Resume", "publications": "External publications", "services": "Services", "search": "Search articles", "tag": "Topic", "all": "All topics", "empty": "No articles have been published in this language yet.", "no_results": "No articles match your search or selected topic.", "clear": "Clear filters", "one_result": "{count} article found", "many_results": "{count} articles found", "read": "Read article", "minute": "min read", "published": "Published", "updated": "Updated", "related": "Related articles", "share": "Share", "copy": "Copy URL", "copied": "URL copied.", "copy_help": "Select and copy the URL shown.", "unavailable": "Translation unavailable; open article index", "skip": "Skip to content", "back": "Back to articles", "language": "Language", "navigation": "Primary navigation", "breadcrumbs": "Breadcrumb"},
@@ -411,8 +426,6 @@ def shell(language: str, title: str, description: str, path: str, body: str, var
                        else ' class="authorial-section-link" aria-current="page"')
         navigation_links.append(f'<a href="{url}"{current}>{escape(label)}</a>')
     navigation = "".join(navigation_links)
-    footer_back = (f'<a class="text-link" href="{ROUTES[language]}" data-authorial-back>{c["back"]}</a>'
-                   if article else "")
     alternate_markup = alternate_links(variants if variants is not None else
                                        {lang: {} for lang in LANG_ORDER}, index=article is None)
     return f'''<!doctype html>
@@ -457,7 +470,7 @@ def shell(language: str, title: str, description: str, path: str, body: str, var
     {switcher(language, variants if article else None)}
   </div></header>
   {body}
-  <footer class="site-footer"><div class="container footer-inner"><span>© Rodrigo de Oliveira</span>{footer_back}</div></footer>
+  <footer class="site-footer"><div class="container footer-inner"><span>© Rodrigo de Oliveira</span></div></footer>
   <script src="/assets/js/site.js" defer></script>
   <script src="/assets/js/pwa-register.js" defer></script>
   <script src="/assets/js/authorial.js" defer></script>
@@ -481,7 +494,7 @@ def topic_links(tags: list[str], language: str) -> str:
     )
 
 
-def card(article: dict, language: str, *, first: bool = False) -> str:
+def card(article: dict, language: str, reading: dict, *, first: bool = False) -> str:
     c = COPY[language]
     tags = topic_links(article["tags"], language)
     cover = article.get("cover_image")
@@ -493,21 +506,27 @@ def card(article: dict, language: str, *, first: bool = False) -> str:
         search_topics.append("dotnet")
     search_text = " ".join((article["title"], article["description"], *search_topics))
     return (f'<article class="authorial-card" data-tags="{escape(" ".join(article["tags"]))}" '
-            f'data-search="{escape(search_text)}">'
+            f'data-search="{escape(search_text)}" data-reading-revision="{reading["revision"]}" '
+            f'data-reading-sections="{reading["sections"]}">'
             '<div class="authorial-card-content">'
             f'<h2><a href="{article["url"]}" data-article-open="title">{escape(article["title"])}</a></h2>'
             f'<p class="authorial-meta"><time datetime="{article["published_at"]}">{date_label(article["published_at"], language)}</time> · '
             f'{reading_minutes(article["body"])} {c["minute"]}</p>'
             f'<p class="authorial-summary">{escape(article["description"])}</p><p class="authorial-tags">{tags}</p>'
-            f'<a class="text-link" href="{article["url"]}" data-article-open="read">{c["read"]}</a></div>{thumbnail}</article>')
+            f'<p class="authorial-reading-state" data-reading-state hidden></p>'
+            f'<a class="text-link" href="{article["url"]}" data-article-open="read">{c["read"]}</a>'
+            f'<a class="text-link" href="{article["url"]}#continue-reading" data-article-open="continue" '
+            f'aria-label="{CONTINUITY_COPY[language][0]} — {escape(article["title"])}" hidden>'
+            f'{CONTINUITY_COPY[language][0]}</a></div>{thumbnail}</article>')
 
 
-def index_page(language: str, articles: list[dict]) -> str:
+def index_page(language: str, articles: list[dict], reading: dict) -> str:
     c = COPY[language]
     selected = published_in_language(articles, language)
     tags = sorted({tag for article in selected for tag in article["tags"]})
     options = "".join(f'<option value="{escape(tag)}">{escape(topic_label(tag, language))}</option>' for tag in tags)
-    entries = "\n".join(card(item, language, first=index == 0) for index, item in enumerate(selected))
+    entries = "\n".join(card(item, language, reading[item["url"]], first=index == 0)
+                        for index, item in enumerate(selected))
     empty = f'<p class="authorial-empty">{c["empty"]}</p>' if not selected else ""
     controls = (f'<div class="authorial-filter-bar"><div class="authorial-controls" hidden><label for="article-search">{c["search"]}</label>'
                 f'<input id="article-search" type="search" autocomplete="off" maxlength="160">'
@@ -527,18 +546,24 @@ def index_page(language: str, articles: list[dict]) -> str:
 
 
 def related(article: dict, articles: list[dict]) -> list[dict]:
-    candidates = [item for item in articles if item["language"] == article["language"] and item["id"] != article["id"]]
-    candidates.sort(key=lambda item: (len(set(item["tags"]) & set(article["tags"])), item["published_at"], item["url"]), reverse=True)
-    return [item for item in candidates if set(item["tags"]) & set(article["tags"])][:3]
+    tags = set(article["tags"])
+    candidates = [(len(tags.intersection(item["tags"])), item)
+                  for item in published_in_language(articles, article["language"])
+                  if item["translation_id"] != article["translation_id"]]
+    candidates.sort(key=lambda match: (match[0], match[1]["published_at"], match[1]["url"]), reverse=True)
+    return [item for shared, item in candidates if shared][:3]
 
 
-def article_page(article: dict, articles: list[dict], root: Path) -> str:
+def article_page(article: dict, articles: list[dict], root: Path) -> tuple[str, dict]:
     language = article["language"]
     c = COPY[language]
+    resume, clear, cleared, clear_failed, invitation, notifications = CONTINUITY_COPY[language]
     toc_label, start_label, end_label, _, _, _, _, enlarge, dialog_title, close = READING_COPY[language]
     variants = {item["language"]: item for item in articles if item["translation_id"] == article["translation_id"]}
     body_html = render_markdown(article["body"], root, language)
     body_html, toc = link_sections(body_html, toc_label)
+    sections = len(re.findall(r'<h2 id="[^"]+" tabindex="-1">', body_html))
+    revision = hashlib.sha256(body_html.encode("utf-8")).hexdigest()
     body_html, dialog = render_figures(body_html, enlarge, dialog_title, close)
     tags = topic_links(article["tags"], language)
     updated = (f'<span> · {c["updated"]} <time datetime="{article["modified_at"]}">{date_label(article["modified_at"], language)}</time></span>'
@@ -550,9 +575,15 @@ def article_page(article: dict, articles: list[dict], root: Path) -> str:
         if not cover_path.is_file() or not cover_path.resolve().is_relative_to(root.resolve()) or cover_path.is_symlink():
             raise ContentError(f"Missing or unsafe cover image for {article['id']}")
     related_articles = related(article, articles)
-    related_html = (f'<aside class="authorial-related"><h2>{c["related"]}</h2><ul>' +
-                    "".join(f'<li><a href="{item["url"]}">{escape(item["title"])}</a></li>' for item in related_articles) +
-                    '</ul></aside>') if related_articles else ""
+    related_html = (f'<section class="authorial-related" aria-labelledby="related-title">'
+                    f'<h2 id="related-title">{c["related"]}</h2><ul>' +
+                    "".join(f'<li><a class="text-link" href="{item["url"]}" data-authorial-next>{escape(item["title"])}</a>'
+                            f'<p>{escape(item["description"])}</p>'
+                            f'<p class="authorial-meta">{reading_minutes(item["body"])} {c["minute"]}</p></li>'
+                            for item in related_articles) + '</ul></section>') if related_articles else ""
+    notifications_html = (f'<p class="authorial-notifications">{invitation} '
+                          f'<a class="text-link" href="{NOTIFICATIONS}" hreflang="pt-BR" data-notification-invitation>'
+                          f'{notifications}</a></p>')
     body = (f'<main id="main" class="section authorial-reading">'
             '<progress class="authorial-progress" max="100" value="0" aria-hidden="true" hidden></progress>'
             '<div class="container">'
@@ -563,16 +594,25 @@ def article_page(article: dict, articles: list[dict], root: Path) -> str:
             '<path d="M13 8H3m0 0 4-4M3 8l4 4" stroke="currentColor" stroke-width="1.5" '
             'stroke-linecap="round" stroke-linejoin="round"/></svg>'
             f'{c["back"]}</span></a></li><li aria-current="page">{escape(article["title"])}</li></ol></nav>'
-            f'<article><header><h1>{escape(article["title"])}</h1><p class="authorial-lead">{escape(article["description"])}</p>'
+            f'<article><header><h1 id="continue-reading">{escape(article["title"])}</h1>'
+            f'<p class="authorial-lead">{escape(article["description"])}</p>'
             f'<p class="authorial-meta">{escape(article["author"])} · {c["published"]} '
             f'<time datetime="{article["published_at"]}">{date_label(article["published_at"], language)}</time>{updated}'
             f' · {reading_minutes(article["body"])} {c["minute"]}</p><p class="authorial-tags">{tags}</p>'
-            f'{article_actions(article, "start", start_label)}</header>{cover}'
-            f'<div class="authorial-text-layout">{toc}<div class="authorial-body">{body_html}</div></div>'
+            f'{article_actions(article, "start", start_label)}'
+            f'<div class="authorial-share authorial-resume" data-reading-controls hidden>'
+            f'<button type="button" data-resume hidden>{resume}</button>'
+            f'<button type="button" data-clear-progress>{clear}</button></div>'
+            f'<p class="authorial-progress-status" role="status" tabindex="-1" data-progress-status '
+            f'data-cleared="{cleared}" data-failed="{clear_failed}"></p>'
+            f'</header>{cover}'
+            f'<div class="authorial-text-layout">{toc}<div class="authorial-body" tabindex="-1" '
+            f'data-reading-revision="{revision}">{body_html}</div></div>'
             f'{article_actions(article, "end", end_label)}{dialog}</article>'
-            f'{related_html}<p class="authorial-back"><a class="text-link" href="{ROUTES[language]}" '
+            f'{related_html}{notifications_html}<p class="authorial-back"><a class="text-link" href="{ROUTES[language]}" '
             f'data-authorial-back>{c["back"]}</a></p></div></main>')
-    return shell(language, article["title"], article["description"], article["url"], body, variants, article)
+    return (shell(language, article["title"], article["description"], article["url"], body, variants, article),
+            {"revision": revision, "sections": sections})
 
 
 def output_path(root: Path, route: str) -> Path:
@@ -604,9 +644,13 @@ def render_homepage(source: str, language: str, articles: list[dict]) -> str:
 def render(root: Path, check: bool = False) -> None:
     validate_draft_assets(root)
     articles = load_articles(root)
-    expected = {output_path(root, ROUTES[language]): index_page(language, articles) for language in LANG_ORDER}
+    expected = {}
+    reading = {}
     for article in articles:
-        expected[output_path(root, article["url"])] = article_page(article, articles, root)
+        url = article["url"]
+        expected[output_path(root, url)], reading[url] = article_page(article, articles, root)
+    for language in LANG_ORDER:
+        expected[output_path(root, ROUTES[language])] = index_page(language, articles, reading)
     records = []
     for article in articles:
         page_html = expected[output_path(root, article["url"])].replace(
@@ -622,6 +666,18 @@ def render(root: Path, check: bool = False) -> None:
                         ("id", "language", "title", "description", "tags", "url", "status")}
                        | {"sha256": page_hash, "revision": revision, "assets": assets})
     records.sort(key=lambda item: (item["language"], item["url"]))
+    for language, route in OFFLINE_LIBRARIES.items():
+        path = output_path(root, route)
+        if not path.is_file():
+            continue  # Article-only fixtures do not include the offline library.
+        copies = {item["revision"]: {**reading[item["url"]], "url": ORIGIN + item["url"]}
+                  for item in records if item["language"] == language}
+        markup = f'<ul data-pwa-saved data-authorial-copies="{escape(json.dumps(copies, separators=(",", ":")))}">'
+        source = path.read_text(encoding="utf-8")
+        updated, count = re.subn(r'<ul data-pwa-saved(?: data-authorial-copies="[^"]*")?>', markup, source)
+        if count != 1:
+            raise ContentError(f"Missing or duplicate saved reading list: {route}")
+        expected[path] = updated
     manifest = json.dumps(records, ensure_ascii=False, sort_keys=True, separators=(",", ":")) + "\n"
     expected[root / "assets/data/authorial-articles.json"] = manifest
     expected[root / "assets/js/webmcp-articles-data.mjs"] = (
@@ -643,7 +699,7 @@ def render(root: Path, check: bool = False) -> None:
                 if not any(existing.parent.iterdir()):
                     existing.parent.rmdir()
     for path, content in expected.items():
-        if path.suffix == ".html":
+        if path.suffix == ".html" and path not in {output_path(root, route) for route in OFFLINE_LIBRARIES.values()}:
             content = content.replace("<!doctype html>", "<!doctype html>\n<!-- AUTHORIAL_GENERATED -->", 1)
         data = content.encode("utf-8")
         if not path.is_file() or path.read_bytes() != data:

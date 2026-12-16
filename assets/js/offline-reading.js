@@ -101,6 +101,18 @@
   note.textContent = labels.note;
   const list = library ? document.querySelector("[data-pwa-saved]") : document.createElement("ul");
   const status = library ? document.querySelector("[data-pwa-saved-status]") : document.createElement("p");
+  const reading = library && window.authorialReading;
+  const authorialCopies = reading && JSON.parse(list.dataset.authorialCopies || "{}");
+  let readingStates = [];
+  const refreshReadingStates = () => {
+    for (const { path, metadata, state, resume, link } of readingStates) {
+      const record = reading.read(path, metadata);
+      if (document.activeElement === resume && (!record || record.percent === 100)) link.focus();
+      state.textContent = record ? reading.progressText(record) : "";
+      state.hidden = !record;
+      resume.hidden = !record || record.percent === 100;
+    }
+  };
   status.setAttribute("role", "status");
   status.setAttribute("aria-live", "polite");
   const articleActions = article && eligible ? [...document.querySelectorAll("[data-offline-action]")] : [];
@@ -162,7 +174,9 @@
     }
   };
 
+  let renderVersion = 0;
   const render = async () => {
+    const version = ++renderVersion;
     const cache = await caches.open(CACHE);
     const items = readIndex();
     const indexed = new Set(items.map((item) => item.path));
@@ -195,7 +209,8 @@
       items.push({ path: url.pathname, title, lang: url.pathname.startsWith("/en/") ? "en" :
         url.pathname.startsWith("/es/") ? "es-419" : "pt-BR", assets, bytes });
     }
-    list.replaceChildren();
+    const rows = document.createDocumentFragment();
+    const nextReadingStates = [];
     let available = 0;
     const present = [];
     for (const item of items) {
@@ -238,14 +253,30 @@
         } catch { status.textContent = labels.failed; remove.disabled = false; }
       });
       row.append(link, remove);
-      list.appendChild(row);
+      const copyRevision = page.headers.get("x-pwa-saved-revision");
+      const metadata = authorialCopies && Object.hasOwn(authorialCopies, copyRevision) && authorialCopies[copyRevision];
+      if (metadata && item.lang === lang && new URL(metadata.url).pathname === item.path) {
+        const state = document.createElement("p");
+        const resume = document.createElement("a");
+        state.hidden = resume.hidden = true;
+        resume.href = item.path + reading.continueHash;
+        resume.textContent = reading.continueReading;
+        resume.setAttribute("aria-label", reading.continueReading + " — " + item.title);
+        row.append(state, resume);
+        nextReadingStates.push({ path: item.path, metadata, state, resume, link });
+      }
+      rows.appendChild(row);
     }
-    writeIndex(present);
     if (!available) {
       const empty = document.createElement("li");
       empty.textContent = labels.empty;
-      list.appendChild(empty);
+      rows.appendChild(empty);
     }
+    if (version !== renderVersion) return;
+    list.replaceChildren(rows);
+    writeIndex(present);
+    readingStates = nextReadingStates;
+    refreshReadingStates();
     if (saveButton) saveButton.hidden = Boolean(await cache.match(path));
     if (articleControls.length) {
       currentArticle = present.find((item) => item.path === path);
@@ -337,7 +368,11 @@
     for (const { button } of articleControls) button.hidden = true;
   });
   void refresh();
-  if (articleControls.length) {
+  if (reading) {
+    reading.onProgressChange(refreshReadingStates);
+    window.addEventListener("pageshow", (event) => { if (event.persisted) void refresh(); });
+    window.addEventListener("storage", (event) => { if (event.key === INDEX) void refresh(); });
+  } else if (articleControls.length) {
     window.addEventListener("pageshow", (event) => {
       if (event.persisted && !articleBusy) void refresh();
     });

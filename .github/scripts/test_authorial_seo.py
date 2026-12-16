@@ -30,7 +30,7 @@ class AuthorialSeoTests(unittest.TestCase):
         self.addCleanup(temporary.cleanup)
         self.root = Path(temporary.name)
         for route in (*renderer.HOME.values(), *renderer.RESUME.values(),
-                      *renderer.PUBLICATIONS.values(), *renderer.SERVICES.values()):
+                      *renderer.PUBLICATIONS.values(), *renderer.SERVICES.values(), renderer.NOTIFICATIONS):
             page = self.root / route.lstrip("/") / "index.html"
             page.parent.mkdir(parents=True, exist_ok=True)
             page.write_text('<html><body id="main"></body></html>', encoding="utf-8")

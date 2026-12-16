@@ -21,7 +21,7 @@ function element() {
   };
 }
 
-function authorialDiscovery(address, { reading = false, referrer = "", storage = new Map() } = {}) {
+function authorialDiscovery(address, { reading = false, referrer = "", storage = new Map(), progress } = {}) {
   const node = (properties = {}) => Object.assign(element(), properties, {
     removeAttribute(key) { delete this.attrs[key]; },
     focus() { this.focused = true; },
@@ -42,6 +42,17 @@ function authorialDiscovery(address, { reading = false, referrer = "", storage =
   ];
   const chip = node({ dataset: { topic: "ddd" }, closest: () => cards[0] });
   const open = node({ pathname: article, dataset: { articleOpen: "title" }, closest: () => cards[0] });
+  const next = node({ pathname: index + "outra-leitura/" });
+  const readingState = node();
+  const resumeReading = node({ pathname: article, hidden: true });
+  if (progress) {
+    Object.assign(cards[0].dataset, { readingRevision: "rev", readingSections: "1" });
+    cards[0].querySelector = (selector) => ({
+      "[data-reading-state]": readingState, '[data-article-open="continue"]': resumeReading,
+      '[data-article-open="title"]': open,
+    })[selector];
+  }
+  cards[1].querySelector = () => null;
   const back = node({ pathname: index, href: index });
   const empty = node();
   const document = {
@@ -57,6 +68,7 @@ function authorialDiscovery(address, { reading = false, referrer = "", storage =
       ".authorial-list [data-topic]": [chip],
       "[data-article-open]": [open],
       "[data-authorial-back]": reading ? [back] : [],
+      "[data-authorial-next]": reading ? [next] : [],
     })[selector] ?? [],
   };
   const entries = [{ state: null, url: address }];
@@ -68,7 +80,10 @@ function authorialDiscovery(address, { reading = false, referrer = "", storage =
   const events = {};
   const window = {
     scrollY: 45, scrollTo({ top }) { this.restored = top; },
-    addEventListener(name, handler) { events[name] = handler; },
+    addEventListener(name, handler) {
+      const previous = events[name];
+      events[name] = (...args) => { previous?.(...args); return handler(...args); };
+    },
   };
   const move = (offset) => {
     const entry = entries[active + offset];
@@ -91,13 +106,14 @@ function authorialDiscovery(address, { reading = false, referrer = "", storage =
   };
   let pending;
   execute("authorial.js", { document, window, URL, location, history, sessionStorage,
+    localStorage: { getItem: () => progress?.get(article) },
     performance: { getEntriesByType: () => [{ type: "navigate" }] },
     requestAnimationFrame: (callback) => callback(),
     setTimeout: (callback) => { pending = callback; },
     clearTimeout: () => { pending = null; },
     Image: function Image() { return node({ remove() { this.removed = true; } }); },
   });
-  return { search, topic, status, clear, chip, open, back, empty, cards, cover, lateCover,
+  return { search, topic, status, clear, chip, open, back, next, empty, cards, cover, lateCover, readingState, resumeReading,
     entries, events, window, history, location, storage, move, flush: () => pending?.() };
 }
 
@@ -135,6 +151,13 @@ test("article discovery filters shared URLs, retains the journey, and treats cov
   assert.equal(view.storage.size, 0);
   const direct = authorialDiscovery(origin + view.open.pathname, { reading: true, storage: view.storage });
   assert.equal(direct.back.href, "/artigos/");
+  article.next.events.click(click);
+  const recommendation = authorialDiscovery(origin + article.next.pathname, {
+    reading: true, referrer: origin + view.open.pathname, storage: view.storage,
+  });
+  assert.equal(recommendation.back.href, initial);
+  recommendation.back.events.click(click);
+  assert.equal(recommendation.history.returned, undefined, "Open the filtered index directly after a recommendation");
   view.events.pageshow({ persisted: true });
   assert.equal(view.open.focused, true);
   assert.equal(view.window.restored, 45);
@@ -167,7 +190,24 @@ test("article discovery filters shared URLs, retains the journey, and treats cov
   assert.equal(invalid.location.search, "");
 });
 
-function readingTools({ canShare = true, clipboard = true } = {}) {
+test("article index updates localized reading state across tabs without adding personal data to search", () => {
+  const records = new Map();
+  const view = authorialDiscovery("https://example.test/artigos/", { progress: records });
+  assert.equal(view.readingState.hidden, true);
+  records.set(view.open.pathname, '{"revision":"rev","percent":50,"section":1,"offset":0.2}');
+  view.events.storage({ key: "authorial-reading-v1:pt-BR:/artigos/eventos/" });
+  assert.match(view.readingState.textContent, /Em leitura.*50%/);
+  assert.equal(view.resumeReading.hidden, false);
+  view.search.value = "Em leitura";
+  view.search.events.input();
+  assert.equal(view.cards[0].hidden, true);
+  records.set(view.open.pathname, '{"revision":"rev","percent":100}');
+  view.events.storage({ key: null });
+  assert.equal(view.readingState.textContent, "Leitura concluída");
+  assert.equal(view.resumeReading.hidden, true);
+});
+
+function readingTools({ canShare = true, clipboard = true, storage, hash = "", navigation = "navigate" } = {}) {
   const node = (properties = {}) => Object.assign(element(), {
     removeAttribute(key) { delete this.attrs[key]; },
     focus() { document.activeElement = this; },
@@ -175,7 +215,7 @@ function readingTools({ canShare = true, clipboard = true } = {}) {
   const selectors = (properties) => (selector) => properties[selector] ?? null;
   const body = node();
   const classes = new Set();
-  const root = { classList: {
+  const root = { lang: "en", classList: {
     contains: (value) => classes.has(value), add: (value) => classes.add(value), remove: (value) => classes.delete(value),
   } };
   const document = { body, activeElement: body, documentElement: root, title: "Article" };
@@ -190,12 +230,20 @@ function readingTools({ canShare = true, clipboard = true } = {}) {
   const media = node({ matches: false });
   const progress = node({ hidden: true });
   const sectionLink = node({ hash: "#section-example" });
+  const resume = node({ textContent: "Continue reading" });
+  const clear = node();
+  const progressStatus = node({ dataset: { cleared: "Cleared", failed: "Unavailable" } });
+  const controls = node({ querySelector: selectors({ "[data-resume]": resume, "[data-clear-progress]": clear }),
+    contains: (item) => item === resume || item === clear });
   let boxTop = 140, boxHeight = 1200;
-  const section = { id: "section-example", getBoundingClientRect: () => ({ top: boxTop + 200 }) };
-  const article = {
+  const section = node({ id: "section-example", hasAttribute: () => true,
+    getBoundingClientRect: () => ({ top: boxTop + 200, bottom: boxTop + 240, height: 40 }) });
+  const article = node({
+    dataset: storage ? { readingRevision: "rev" } : {},
+    children: [section],
     querySelectorAll: () => [section],
     getBoundingClientRect: () => ({ top: boxTop, height: boxHeight, bottom: boxTop + boxHeight }),
-  };
+  });
   const bottomNav = { getBoundingClientRect: () => ({ top: 560, height: 40 }) };
   const header = { getBoundingClientRect: () => ({ bottom: 60 }) };
   const close = node();
@@ -218,12 +266,20 @@ function readingTools({ canShare = true, clipboard = true } = {}) {
     querySelector: selectors({
       ".authorial-toc": contents, ".authorial-progress": progress, ".authorial-body": article,
       ".authorial-figure-dialog": diagram,
+      "[data-reading-controls]": controls, "[data-progress-status]": progressStatus,
     }),
     querySelectorAll: (selector) => selector === "[data-authorial-toc] a" ? [sectionLink] : [figure],
   });
   document.querySelector = selectors({ ".authorial-reading": reading, ".site-header": header, ".installed-nav": bottomNav });
   document.querySelectorAll = (selector) => selector === ".authorial-actions-start, .authorial-actions-end" ? [actions] : [];
-  const window = node({ innerHeight: 600, matchMedia: () => media, visualViewport: node({ offsetTop: 0, height: 600 }) });
+  const window = node({ scrollY: 1000, innerHeight: 600, matchMedia: () => media,
+    scrollTo({ top }) { this.target = top; }, visualViewport: node({ offsetTop: 0, height: 600 }),
+    addEventListener(event, handler) {
+      const previous = this.events[event];
+      this.events[event] = (...args) => { previous?.(...args); return handler(...args); };
+    },
+  });
+  document.addEventListener = () => {};
   const frames = [];
   let measure;
   const navigator = {
@@ -241,14 +297,77 @@ function readingTools({ canShare = true, clipboard = true } = {}) {
     document, window, navigator, getComputedStyle: () => ({ scrollPaddingTop: "76px" }),
     requestAnimationFrame: (callback) => frames.push(callback),
     ResizeObserver: class { constructor(callback) { measure = callback; } observe() {} },
+    location: { pathname: "/en/articles/reading/", hash, search: "" },
+    history: { replaceState() {} },
+    localStorage: storage,
+    performance: { getEntriesByType: () => [{ type: navigation }], now: () => 10 },
+    setTimeout: () => 1, clearTimeout: () => {},
   }));
   return {
     document, window, classes, contents, media, progress, sectionLink, copy, share, status, actions, url, navigator,
-    close, stage, diagram, label, figure,
+    close, stage, diagram, label, figure, controls, resume, clear, progressStatus,
     layout(top, height = boxHeight) { boxTop = top; boxHeight = height; measure(); },
     flush() { assert.equal(frames.length, 1); frames.shift()(); },
   };
 }
+
+test("reading progress preserves an explicit, per-section position and respects clear, revision and history", () => {
+  let progress = null;
+  const key = "authorial-reading-v1:en:/en/articles/reading/";
+  const storage = {
+    getItem(name) { assert.equal(name, key); return progress; },
+    setItem(name, value) { assert.equal(name, key); progress = value; },
+    removeItem(name) { assert.equal(name, key); progress = null; },
+  };
+  const view = readingTools({ storage });
+  assert.equal(view.controls.hidden, true);
+  view.layout(-290);
+  view.flush();
+  assert.equal(progress, null, "Layout changes alone do not record a visit");
+  view.window.events.keydown({ key: "PageDown", isTrusted: true, target: {} });
+  view.window.events.scroll();
+  view.flush();
+  view.window.events.pagehide();
+  const position = JSON.parse(progress);
+  assert.equal(position.percent, 50);
+  assert.equal(position.section, 1);
+  assert.ok(position.offset > 0 && position.offset < 1);
+  assert.match(view.resume.textContent, /50%/);
+  view.resume.events.click();
+  assert.ok(Number.isFinite(view.window.target));
+
+  const direct = readingTools({ storage, hash: "#section-example" });
+  const restored = readingTools({ storage, navigation: "back_forward" });
+  assert.equal(direct.resume.hidden, true);
+  assert.equal(restored.resume.hidden, true);
+  assert.equal(restored.window.target, undefined);
+  const explicit = readingTools({ storage, hash: "#continue-reading" });
+  explicit.window.events.load();
+  explicit.flush();
+  assert.ok(Number.isFinite(explicit.window.target));
+
+  view.clear.focus();
+  view.clear.events.click();
+  assert.equal(progress, null);
+  assert.equal(view.progressStatus.textContent, "Cleared");
+  assert.equal(view.document.activeElement, view.progressStatus);
+  restored.window.events.storage({ type: "storage", key });
+  assert.equal(restored.controls.hidden, true);
+
+  view.layout(-700);
+  view.window.events.wheel({ isTrusted: true });
+  view.window.events.scroll();
+  view.flush();
+  assert.deepEqual(JSON.parse(progress), { revision: "rev", percent: 100 });
+  assert.equal(view.resume.hidden, true);
+  for (const record of ["{", '{"revision":"old","percent":100}', '{"revision":"rev","percent":40,"section":2,"offset":0}']) {
+    progress = record;
+    assert.equal(readingTools({ storage }).controls.hidden, true);
+  }
+  const denied = readingTools({ storage: { getItem() { throw Error("Storage denied"); } } });
+  denied.clear.events.click();
+  assert.equal(denied.progressStatus.textContent, "Unavailable");
+});
 
 test("reading tools account for installed navigation, resize, and conditional clipboard access", async () => {
   const view = readingTools();
@@ -910,7 +1029,7 @@ async function offlineFixture(pathname, { article = false, unavailable = false }
     closest() { return this.parentElement?.parentElement; },
     focus() { this.focused = true; },
     appendChild(node) { this.children.push(node); },
-    replaceChildren(...nodes) { this.children = nodes; },
+    replaceChildren(...nodes) { this.children = nodes.flatMap((node) => node.tag === "fragment" ? node.children : [node]); },
     before(node) { root = node; }
   });
   const footer = makeNode("footer");
@@ -924,6 +1043,7 @@ async function offlineFixture(pathname, { article = false, unavailable = false }
   const document = {
     documentElement: { lang: "pt-BR" }, body: makeNode("body"), title: "Local study",
     createElement: makeNode,
+    createDocumentFragment: () => makeNode("fragment"),
     querySelector(selector) {
       if (selector === "footer") return footer;
       if (selector === ".case-study-hero .container") return hero;
