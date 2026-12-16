@@ -11,8 +11,8 @@ tags:
   - dev-containers
   - docker-compose
   - testcontainers
-published_at: YYYY-MM-DD
-status: draft
+published_at: 2026-12-16
+status: published
 original_url: "https://www.linkedin.com/pulse/dev-containers-em-projetos-net-rodrigo-de-oliveira-b9q2f/"
 ---
 
