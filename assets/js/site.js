@@ -90,6 +90,9 @@ const createInstalledNavigation = (labels, paths, mobileNav) => {
     link.href = href;
     link.textContent = label;
     link.dataset.destination = key;
+    if (key === "articles" && document.querySelector(".authorial-reading")) {
+      link.dataset.authorialBack = "";
+    }
     installedNav.appendChild(link);
   }
   const moreButton = document.createElement("button");
@@ -105,13 +108,15 @@ const createInstalledNavigation = (labels, paths, mobileNav) => {
     const hash = window.location.hash;
     const current = currentInstalledDestination(pathname, hash, paths);
     installedNav.querySelectorAll("a").forEach((link) => {
-      if (link.dataset.destination === current) link.setAttribute("aria-current", "page");
+      if (link.dataset.destination === current)
+        link.setAttribute("aria-current", "authorialBack" in link.dataset ? "location" : "page");
       else link.removeAttribute("aria-current");
     });
     moreButton.classList.toggle("has-current-page", !current);
     if (!current) moreButton.setAttribute("aria-current", "page");
     else moreButton.removeAttribute("aria-current");
     mobileNav.querySelectorAll("a").forEach((link) => {
+      if (link.classList.contains("authorial-section-link")) return;
       const target = new URL(link.href, window.location.href);
       if ((!current || current === "resume") && target.pathname === pathname && target.hash === hash)
         link.setAttribute("aria-current", "page");

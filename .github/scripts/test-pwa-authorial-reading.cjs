@@ -9,15 +9,248 @@ const origin = process.env.PWA_TEST_ORIGIN || "http://127.0.0.1:8765";
 const evidence = process.env.AUTHORIAL_EVIDENCE_DIR;
 assert.match(origin, /^http:\/\/127\.0\.0\.1:876[56]$/);
 assert.ok(["chromium", "firefox", "webkit"].includes(browserName));
-const editions = [
-  { lang: "pt-BR", folder: "/artigos/", slug: "eventos-de-dominio", source: "domain-events-pt.md", breadcrumb: "Caminho de navegação", back: "Voltar aos artigos", index: "Artigos", copy: "Copiar código", copied: "Código copiado." },
-  { lang: "en", folder: "/en/articles/", slug: "domain-events", source: "domain-events-en.md", breadcrumb: "Breadcrumb", back: "Back to articles", index: "Articles", copy: "Copy code", copied: "Code copied." },
-  { lang: "es-419", folder: "/es/articulos/", slug: "eventos-de-dominio", source: "domain-events-es.md", breadcrumb: "Ruta de navegación", back: "Volver a los artículos", index: "Artículos", copy: "Copiar código", copied: "Código copiado." },
+const catalog = require("../../assets/data/authorial-articles.json");
+const languages = [
+  { lang: "pt-BR", folder: "/artigos/", publications: "/publicacoes/", external: "Publicações externas", breadcrumb: "Caminho de navegação", back: "Voltar aos artigos", index: "Artigos", copy: "Copiar código", copied: "Código copiado." },
+  { lang: "en", folder: "/en/articles/", publications: "/en/publications/", external: "External publications", breadcrumb: "Breadcrumb", back: "Back to articles", index: "Articles", copy: "Copy code", copied: "Code copied." },
+  { lang: "es-419", folder: "/es/articulos/", publications: "/es/publicaciones/", external: "Publicaciones externas", breadcrumb: "Ruta de navegación", back: "Volver a los artículos", index: "Artículos", copy: "Copiar código", copied: "Código copiado." },
 ];
-const widths = [320, 360, 390, 768, 1024, 1440];
+const editions = ["domain-events", "ef-core-11-complex-types"].flatMap((key) => languages.map((language) => {
+  const id = `${key}-${language.lang.split("-")[0]}`;
+  const article = catalog.find((item) => item.id === id && item.language === language.lang);
+  assert.ok(article, `Missing reading fixture: ${id}`);
+  return { ...language, key, url: article.url, source: `${id}.md` };
+}));
+const widths = [320, 360, 390, 768, 900, 901, 1024, 1440, 1920];
+const listCard = ".authorial-card:not([hidden])";
+const settleRendering = (page) => page.evaluate(() =>
+  new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+
+async function checkMenu(page, language, width, current) {
+  const compact = width <= 900;
+  const toggle = page.locator(".mobile-nav-toggle");
+  if (compact) await toggle.click();
+  const menu = page.locator(compact ? ".mobile-nav-panel" : ".site-header .nav");
+  const local = menu.getByRole("link", { name: language.index, exact: true });
+  assert.equal(await local.getAttribute("aria-current"), current);
+  assert.ok(await local.isVisible());
+  assert.match(await local.evaluate((link) => getComputedStyle(link).textDecorationLine), /underline/);
+  assert.equal(await menu.getByRole("link", { name: language.external }).getAttribute("href"), language.publications);
+  assert.equal(await page.locator(".language-switcher a[aria-current=page]").getAttribute("lang"), language.lang);
+  if (compact) await page.keyboard.press("Escape");
+}
+
+async function checkIndex(page, language, width) {
+  const trace = await page.evaluate(() => {
+    const title = document.querySelector("main h1");
+    const first = document.querySelector("main h2");
+    const thumbnail = document.querySelector(".authorial-thumbnail");
+    const { width: imageWidth, height: imageHeight } = thumbnail.getBoundingClientRect();
+    const elements = [...document.querySelectorAll("main h1, main h2, main input, main select, .authorial-thumbnail")];
+    return {
+      heading: parseFloat(getComputedStyle(title).fontSize),
+      top: first.getBoundingClientRect().top,
+      padding: parseFloat(getComputedStyle(title.closest("main")).paddingBlockStart),
+      imageWidth, imageHeight,
+      fits: elements.every((element) => {
+        const rect = element.getBoundingClientRect();
+        return rect.left >= 0 && rect.right <= innerWidth;
+      }),
+      scrollWidth: document.scrollingElement.scrollWidth,
+    };
+  });
+  const context = `${browserName} ${language.lang} index at ${width}px`;
+  assert.ok(trace.fits && trace.scrollWidth <= width, context);
+  assert.ok(Math.abs(trace.imageWidth / trace.imageHeight - 1.5) < 0.03, context);
+  if (width >= 768) assert.ok(trace.imageWidth >= 180 && trace.imageWidth <= 220, context);
+  assert.equal(await page.locator(`.site-footer a[href="${language.folder}"]`).count(), 0, context);
+  assert.equal(await page.locator(".authorial-thumbnail").first().getAttribute("aria-hidden"), "true", context);
+  assert.equal(await page.locator(".authorial-thumbnail[data-lazy] img").first().getAttribute("loading"), "lazy", context);
+  if (width >= 901) {
+    assert.ok(trace.heading >= 48 && trace.heading <= 56, JSON.stringify(trace));
+    assert.ok(trace.padding >= 40 && trace.padding <= 48, JSON.stringify(trace));
+  }
+  if (width === 1363 && language.lang === "pt-BR") {
+    assert.ok(trace.top <= 400, JSON.stringify(trace));
+    console.log(`PT-BR at 1363×936 (${browserName}): H1 ${trace.heading}px, first H2 ${trace.top.toFixed(2)}px, padding ${trace.padding}px, cover ${trace.imageWidth.toFixed(2)}px.`);
+  }
+  assert.deepEqual(await page.evaluate(() => window.violations), [], context);
+}
+
+async function palette(page) {
+  await settleRendering(page);
+  return page.evaluate(() => {
+    const style = (selector) => getComputedStyle(document.querySelector(selector));
+    const luminance = (rgb) => rgb.match(/\d+(?:\.\d+)?/g).slice(0, 3)
+      .map((value) => Number(value) / 255)
+      .map((value) => value <= .04045 ? value / 12.92 : ((value + .055) / 1.055) ** 2.4)
+      .reduce((total, value, index) => total + value * [.2126, .7152, .0722][index], 0);
+    const background = style("body").backgroundColor;
+    const header = style(".site-header").backgroundColor;
+    const ratio = (foreground, surface) => {
+      const pair = [luminance(foreground), luminance(surface)].sort((first, second) => second - first);
+      return (pair[0] + .05) / (pair[1] + .05);
+    };
+    const pairs = [[".brand", header], [".authorial-lead", background], [".authorial-tag", background]];
+    if (document.querySelector("#article-search")) {
+      pairs.push(["#article-search", style("#article-search").backgroundColor],
+        ["#article-tag", style("#article-tag").backgroundColor]);
+    }
+    return {
+      theme: [style("html").colorScheme, background, header, style("body").color],
+      contrast: Object.fromEntries(pairs.map(([selector, surface]) => [selector, ratio(style(selector).color, surface)])),
+      focus: ratio(getComputedStyle(document.querySelector(".authorial-tag:focus") ||
+        document.querySelector(".authorial-tag")).outlineColor, background),
+    };
+  });
+}
+
+async function checkJourney(page, language, theme) {
+  const index = origin + language.folder;
+  const query = index + "?q=C%23&tag=ddd";
+  const open = page.locator(`${listCard} [data-article-open="title"]`).first();
+  await page.goto(index, { waitUntil: "load" });
+  await page.emulateMedia({ colorScheme: theme === "dark" ? "dark" : "light" });
+  const toggle = page.getByRole("switch", { name: language.lang === "en" ? "High contrast" : "Alto contraste" });
+  if (theme === "high") await toggle.press("Space");
+  const expectedBackground = { light: "rgb(248, 250, 252)", dark: "rgb(7, 11, 20)", high: "rgb(0, 0, 0)" }[theme];
+  await page.waitForFunction((color) => getComputedStyle(document.body).backgroundColor === color, expectedBackground);
+  const first = await palette(page);
+  assert.equal(first.theme[0], theme === "high" ? "dark" : theme);
+  await page.goto(query, { waitUntil: "load" });
+  assert.equal(await page.locator(listCard).count(), 2, query);
+  assert.equal(await page.locator("#article-search").inputValue(), "C#");
+  assert.equal(await page.locator("#article-tag").inputValue(), "ddd");
+  const chip = page.locator(`${listCard} [data-topic=ddd]`).first();
+  await chip.focus();
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Shift+Tab");
+  assert.equal(await chip.evaluate((tag) => getComputedStyle(tag).outlineWidth), "3px");
+  const focused = await palette(page);
+  assert.ok(focused.focus >= 3, JSON.stringify(focused));
+  await page.locator("#article-search").focus();
+  if (evidence) await page.screenshot({ path: path.join(evidence, `${language.lang}-index-${theme}.png`) });
+  const permalink = await open.getAttribute("href");
+  await open.press("Enter");
+  await page.waitForURL(origin + permalink);
+  await page.locator(".authorial-reading h1").waitFor();
+  await checkMenu(page, language, 1363, "location");
+  const reading = await palette(page);
+  assert.deepEqual(reading.theme, first.theme, `${language.lang} ${theme}`);
+  if (evidence) await page.screenshot({ path: path.join(evidence, `${language.lang}-reading-${theme}.png`) });
+  const back = page.locator(".authorial-back a");
+  assert.equal(await back.getAttribute("href"), query);
+  await back.press("Enter");
+  await page.waitForURL(query);
+  await page.waitForFunction(() => document.activeElement.matches("[data-article-open=title]"));
+  const returned = await palette(page);
+  assert.deepEqual(returned.theme, first.theme, `${language.lang} ${theme}`);
+  for (const stage of [first, reading, returned]) {
+    for (const [selector, ratio] of Object.entries(stage.contrast)) {
+      assert.ok(ratio >= 4.5, `${language.lang} ${theme} ${selector} ${ratio.toFixed(2)}:1`);
+    }
+  }
+  if (evidence) await page.screenshot({ path: path.join(evidence, `${language.lang}-return-${theme}.png`) });
+  await page.locator("[data-clear-filters]").press("Enter");
+  assert.equal(page.url(), index);
+  if (theme === "high") await toggle.press("Space");
+}
+
+async function checkColumn(page, width, context, standalone = false) {
+  const trace = await page.evaluate(() => {
+    const root = document.documentElement;
+    const reading = document.querySelector(".authorial-reading");
+    const rect = (element) => element.getBoundingClientRect();
+    const blocks = [...reading.querySelectorAll(".authorial-code")];
+    const prose = reading.querySelectorAll("article > header > *, .authorial-body > :is(p, ul, ol, blockquote, h2, h3, h4, hr)");
+    const paragraph = rect(reading.querySelector(".authorial-body > p"));
+    const misaligned = [...prose, ...blocks].filter((element) => {
+      const { left, right } = rect(element);
+      return Math.abs(left - paragraph.left) >= 1 || Math.abs(right - paragraph.right) >= 1;
+    });
+    return {
+      installed: root.classList.contains("pwa-standalone"),
+      rem: parseFloat(getComputedStyle(root).fontSize),
+      available: rect(reading.querySelector("article")).width,
+      column: paragraph.width,
+      scrollWidth: document.scrollingElement.scrollWidth,
+      misaligned: misaligned.map((element) => element.className || element.tagName),
+      contained: blocks.length > 0 && blocks.every((block) => {
+        const pre = block.querySelector("pre");
+        return rect(block).width <= paragraph.width && block.scrollWidth <= block.clientWidth &&
+          getComputedStyle(pre).overflowX === "auto" && getComputedStyle(pre.querySelector("code")).whiteSpace === "pre";
+      }),
+    };
+  });
+  assert.equal(trace.installed, standalone, `Installed context: ${context}`);
+  const limit = !standalone && width >= 901 ? 52 : 42;
+  const expected = Math.min(trace.available, limit * trace.rem);
+  assert.ok(Math.abs(trace.column - expected) < 1, `Column ${trace.column}px, expected ${expected}px: ${context}`);
+  assert.deepEqual(trace.misaligned, [], `Both edges must align with the text: ${context}`);
+  assert.ok(trace.contained, `Code must scroll inside the reading column: ${context}`);
+  assert.ok(trace.scrollWidth <= width, `Page overflow: ${context}`);
+}
+
+async function checkInstalledColumns(context, errors) {
+  const page = await context.newPage();
+  page.on("pageerror", (error) => errors.push(error.message));
+  // Mirror test-pwa-installed.cjs so site.js selects the installed layout at startup.
+  await page.addInitScript(() => Object.defineProperty(navigator, "standalone", { value: true, configurable: true }));
+  try {
+    for (const edition of editions) {
+      const response = await page.goto(origin + edition.url, { waitUntil: "load" });
+      assert.equal(response.status(), 200);
+      await page.locator("html.pwa-standalone .authorial-reading").waitFor();
+      for (const width of widths) {
+        await page.setViewportSize({ width, height: 900 });
+        await page.waitForFunction((expected) => {
+          const article = document.querySelector(".authorial-reading article").getBoundingClientRect();
+          const paragraph = document.querySelector(".authorial-body > p").getBoundingClientRect();
+          const limit = 42 * parseFloat(getComputedStyle(document.documentElement).fontSize);
+          return innerWidth === expected && Math.abs(paragraph.width - Math.min(article.width, limit)) < 1;
+        }, width);
+        await settleRendering(page);
+        await checkColumn(page, width, `${browserName} ${edition.url} ${width}px standalone`, true);
+      }
+      assert.deepEqual(await page.evaluate(() => window.violations), [], `CSP violations for installed ${edition.url}`);
+    }
+    for (const language of languages) {
+      for (const width of [390, 900, 901]) {
+        await page.setViewportSize({ width, height: 900 });
+        await page.goto(origin + language.folder);
+        await page.locator("html.pwa-standalone .authorial-index").waitFor();
+        await checkIndex(page, language, width);
+        await checkMenu(page, language, width, "page");
+      }
+      await checkInstalledReturn(page, language);
+    }
+  } finally {
+    await page.close();
+  }
+}
+
+async function checkInstalledReturn(page, language) {
+  const query = origin + language.folder + "?q=C%23&tag=ddd";
+  await page.setViewportSize({ width: 390, height: 900 });
+  await page.goto(query);
+  const open = page.locator(`${listCard} [data-article-open="title"]`).first();
+  const permalink = await open.getAttribute("href");
+  await open.press("Enter");
+  await page.waitForURL(origin + permalink);
+  const articles = page.locator('.installed-nav a[data-destination="articles"]');
+  await articles.waitFor();
+  assert.equal(await articles.getAttribute("aria-current"), "location", language.lang);
+  assert.equal(await articles.getAttribute("href"), query, language.lang);
+  await articles.press("Enter");
+  await page.waitForURL(query);
+  await page.waitForFunction(() => document.activeElement.matches("[data-article-open=title]"));
+  assert.equal(await articles.getAttribute("aria-current"), "page", language.lang);
+  assert.equal(await page.locator("#article-search").inputValue(), "C#");
+  assert.equal(await page.locator("#article-tag").inputValue(), "ddd");
+}
 
 async function checkLayout(page, width, edition, theme) {
-  const context = `${browserName} ${edition.lang} ${width}px ${theme}`;
+  const context = `${browserName} ${edition.url} ${width}px ${theme}`;
   const colorScheme = theme === "high" ? "dark" : theme;
   const compact = width <= 640;
   const minColors = theme === "high" ? 3 : 4;
@@ -64,14 +297,11 @@ async function checkLayout(page, width, edition, theme) {
       return (Math.max(foreground, background) + 0.05) / (Math.min(foreground, background) + 0.05);
     });
     const blocks = [...document.querySelectorAll(".authorial-code pre")];
-    const prose = document.querySelectorAll(".authorial-reading article > header > *, .authorial-body > :is(p, ul, ol, blockquote, h2, h3, h4, hr)");
     return {
       font: parseFloat(getComputedStyle(h1).fontSize),
       scheme: getComputedStyle(document.documentElement).colorScheme,
       scrollWidth: document.scrollingElement.scrollWidth,
       h1: rect(h1), code: rect(code), paragraph: rect(paragraph), breadcrumb: rect(breadcrumb),
-      codeFrame: rect(blocks[0].closest(".authorial-code")),
-      prose: [...prose].map((element) => ({ tag: element.tagName, ...rect(element) })),
       colors: colors.size, contrast: Math.min(...ratios),
       scrollableCode: blocks.some((block) => block.scrollWidth > block.clientWidth),
     };
@@ -81,12 +311,7 @@ async function checkLayout(page, width, edition, theme) {
   assert.ok(trace.scrollWidth <= width && trace.code.right <= width && trace.h1.right <= width, `Page overflow: ${context}`);
   assert.ok(Math.abs(trace.h1.left - trace.paragraph.left) < 2, `Prose alignment: ${context}`);
   assert.ok(Math.abs(trace.h1.left - trace.breadcrumb.left) < 2, `Breadcrumb alignment: ${context}`);
-  if (width >= 1024) {
-    for (const { tag, left, right } of trace.prose) {
-      assert.ok(Math.abs(left - trace.codeFrame.left) < 1 && Math.abs(right - trace.codeFrame.right) < 1,
-        `${tag} should align with both edges of the code block: ${context}`);
-    }
-  }
+  await checkColumn(page, width, context);
   if (width === 320) assert.ok(trace.scrollableCode, `Oversized code should scroll inside its frame: ${context}`);
   assert.ok(trace.colors >= minColors && trace.contrast >= 4.5,
     `Syntax color and contrast: ${context}, ${trace.colors} colors at ${trace.contrast.toFixed(2)}:1 minimum`);
@@ -117,7 +342,7 @@ async function verifyOffline(browser) {
   const context = await browser.newContext({ serviceWorkers: "allow", permissions: ["clipboard-read", "clipboard-write"] });
   try {
     const page = await context.newPage();
-    const url = origin + editions[0].folder + editions[0].slug + "/";
+    const url = origin + editions[0].url;
     // Start the same way as the PWA fixtures. The saved article stays byte-for-byte intact.
     await page.route(origin + "/", async (route) => {
       const response = await route.fetch();
@@ -141,6 +366,13 @@ async function verifyOffline(browser) {
     await page.waitForFunction(() => document.querySelector(".authorial-code-status").textContent === "Código copiado.");
     const pasted = await page.evaluate(() => navigator.clipboard.readText());
     assert.equal(pasted.replaceAll("\r\n", "\n"), await code.textContent());
+
+    // A worker update may serve the new CSS alongside HTML saved by an older release.
+    await page.evaluate(() => document.documentElement.classList.replace("authorial-page", "authorial-article"));
+    await page.emulateMedia({ colorScheme: "light", contrast: "no-preference" });
+    await checkLayout(page, page.viewportSize().width, editions[0], "light");
+    await page.getByRole("switch", { name: "Alto contraste" }).press("Space");
+    await checkLayout(page, page.viewportSize().width, editions[0], "high");
   } finally {
     await context.close();
   }
@@ -179,21 +411,33 @@ async function verifyOffline(browser) {
       page = await context.newPage();
       page.on("pageerror", (error) => errors.push(error.message));
       await page.setViewportSize({ width, height: 900 });
+      for (const language of languages) {
+        await page.goto(origin + language.folder, { waitUntil: "load" });
+        await checkIndex(page, language, width);
+        if (width === 900 || width === 901) await checkMenu(page, language, width, "page");
+      }
       for (const edition of editions) {
         await page.emulateMedia({ colorScheme: "dark" });
-        const response = await page.goto(origin + edition.folder + edition.slug + "/", { waitUntil: "load" });
+        const response = await page.goto(origin + edition.url, { waitUntil: "load" });
         assert.equal(response.status(), 200);
         assert.equal(await page.locator("html").getAttribute("lang"), edition.lang);
         assert.equal(await page.getByRole("heading", { level: 1 }).count(), 1);
         for (const theme of ["dark", "light"]) {
           await page.emulateMedia({ colorScheme: theme });
           await checkLayout(page, width, edition, theme);
-          if (evidence && [390, 768, 1440].includes(width)) {
+          if (evidence && edition.key === "domain-events" && [390, 768, 1440].includes(width)) {
             await page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }));
             await page.screenshot({ path: path.join(evidence, `${edition.lang}-${width}-${theme}.png`) });
             if (edition.lang === "pt-BR" && width === 1440) {
               await page.locator(".authorial-code").first().screenshot({ path: path.join(evidence, `codigo-${theme}.png`) });
             }
+          }
+          if (evidence && edition.key === "ef-core-11-complex-types" && edition.lang === "pt-BR" && width === 1440) {
+            await page.locator(".authorial-code pre > code").evaluateAll((blocks) => {
+              const snippet = blocks.find((code) => code.textContent.trim().startsWith("builder.HasKey(")) || blocks[0];
+              snippet.scrollIntoView({ block: "center", behavior: "instant" });
+            });
+            await page.screenshot({ path: path.join(evidence, `ef-core-coluna-${theme}.png`) });
           }
         }
         if (width === 390) await copyFromKeyboard(page, edition);
@@ -215,17 +459,26 @@ async function verifyOffline(browser) {
     }
     const contrast = page.getByRole("switch", { name: "Alto contraste" });
     await contrast.click();
-    await checkLayout(page, 1440, editions[2], "high");
+    await checkLayout(page, widths.at(-1), editions.at(-1), "high");
     const highColor = await page.locator(".syntax-keyword").first().evaluate((token) => getComputedStyle(token).color);
     await contrast.click();
     await page.waitForFunction((previous) => document.documentElement.dataset.contrast === "normal" &&
       getComputedStyle(document.querySelector(".syntax-keyword")).color !== previous, highColor);
-    await checkLayout(page, 1440, editions[2], "light");
+    await checkLayout(page, widths.at(-1), editions.at(-1), "light");
+    await checkInstalledColumns(context, errors);
+    await page.setViewportSize({ width: 1363, height: 936 });
+    await page.emulateMedia({ colorScheme: "light" });
+    await page.goto(origin + languages[0].folder, { waitUntil: "load" });
+    await checkIndex(page, languages[0], 1363);
+    if (evidence) await page.screenshot({ path: path.join(evidence, "pt-BR-index-1363-after.png") });
+    for (const language of languages) {
+      for (const theme of ["light", "dark", "high"]) await checkJourney(page, language, theme);
+    }
     assert.deepEqual(errors, []);
     assert.deepEqual(external, [], "Article UI must use only local resources");
     await context.close();
     if (browserName === "chromium") await verifyOffline(browser);
-    console.log(`${browserName}: three languages, six widths, both themes, syntax colors, keyboard copy, CSP and local resources verified.`);
+    console.log(`${browserName}: two articles, three languages, ${widths.length} widths, browser and standalone layouts, both themes, syntax colors, keyboard copy, CSP and local resources verified.`);
     if (browserName === "chromium") console.log("Chromium: saved article, syntax styles and clipboard verified offline.");
   } finally {
     await browser.close();

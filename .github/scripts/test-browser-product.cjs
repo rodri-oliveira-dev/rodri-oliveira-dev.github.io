@@ -21,6 +21,142 @@ function element() {
   };
 }
 
+function authorialDiscovery(address, { reading = false, referrer = "", storage = new Map() } = {}) {
+  const node = (properties = {}) => Object.assign(element(), properties, {
+    removeAttribute(key) { delete this.attrs[key]; },
+    focus() { this.focused = true; },
+  });
+  const location = new URL(address);
+  const index = "/artigos/";
+  const article = index + "eventos/";
+  const search = node({ value: "" });
+  const topic = node({ value: "", options: ["", "ddd", "outbox"].map((value) => ({ value })) });
+  const status = node({ textContent: "", dataset: { one: "{count} artigo", many: "{count} artigos" } });
+  const clear = node();
+  const results = node({ querySelector: (selector) => selector === '[role="status"]' ? status : clear });
+  const cover = node({ dataset: { cover: "/assets/cover.webp" }, hasAttribute: () => false });
+  const lateCover = node({ dataset: { cover: "/assets/other.webp" }, hasAttribute: () => true });
+  const cards = [
+    node({ dataset: { search: "Eventos de domínio csharp .NET", tags: "ddd" } }),
+    node({ dataset: { search: "C++ e Outbox", tags: "outbox" } }),
+  ];
+  const chip = node({ dataset: { topic: "ddd" }, closest: () => cards[0] });
+  const open = node({ pathname: article, dataset: { articleOpen: "title" }, closest: () => cards[0] });
+  const back = node({ pathname: index, href: index });
+  const empty = node();
+  const document = {
+    referrer,
+    documentElement: { lang: "pt-BR" },
+    querySelector: (selector) => ({
+      "#article-search": search, "#article-tag": topic, ".authorial-controls": node(),
+      ".authorial-no-results": empty, ".authorial-result-tools": results,
+    })[selector],
+    querySelectorAll: (selector) => ({
+      ".authorial-thumbnail": reading ? [] : [cover, lateCover],
+      ".authorial-list .authorial-card": reading ? [] : cards,
+      ".authorial-list [data-topic]": [chip],
+      "[data-article-open]": [open],
+      "[data-authorial-back]": reading ? [back] : [],
+    })[selector] ?? [],
+  };
+  const entries = [{ state: null, url: address }];
+  let active = 0;
+  const change = (state, url) => {
+    location.href = new URL(url ?? location.href, location);
+    entries[active] = { state, url: location.href };
+  };
+  const events = {};
+  const window = {
+    scrollY: 45, scrollTo({ top }) { this.restored = top; },
+    addEventListener(name, handler) { events[name] = handler; },
+  };
+  const move = (offset) => {
+    const entry = entries[active + offset];
+    if (!entry) return;
+    active += offset;
+    change(entry.state, entry.url);
+    events.popstate?.();
+  };
+  const history = {
+    get state() { return entries[active].state; },
+    replaceState(state, _, url) { change(state, url); },
+    pushState(state, _, url) { entries.splice(++active); change(state, url); },
+    back: () => { history.returned = true; move(-1); },
+  };
+  const sessionStorage = {
+    setItem: (key, value) => storage.set(key, value),
+    getItem: (key) => storage.get(key) ?? null,
+    removeItem: (key) => storage.delete(key),
+  };
+  let pending;
+  execute("authorial.js", { document, window, URL, location, history, sessionStorage,
+    performance: { getEntriesByType: () => [{ type: "navigate" }] },
+    requestAnimationFrame: (callback) => callback(),
+    setTimeout: (callback) => { pending = callback; },
+    clearTimeout: () => { pending = null; },
+    Image: function Image() { return node({ remove() { this.removed = true; } }); },
+  });
+  return { search, topic, status, clear, chip, open, back, empty, cards, cover, lateCover,
+    entries, events, window, history, location, storage, move, flush: () => pending?.() };
+}
+
+test("article discovery filters shared URLs, retains the journey, and treats covers as optional", () => {
+  const origin = "https://example.test";
+  const initial = origin + "/artigos/?q=C%23&tag=ddd";
+  const view = authorialDiscovery(initial);
+  const click = { button: 0, preventDefault() { this.prevented = true; } };
+  assert.deepEqual(view.cards.map((card) => card.hidden), [false, true]);
+  assert.equal(view.status.textContent, "1 artigo");
+  assert.equal(view.chip.attrs["aria-current"], "true");
+  assert.equal(view.cover.children[0].loading, "eager");
+  const image = view.lateCover.children[0];
+  assert.equal(image.loading, "lazy");
+  image.events.error();
+  assert.equal(image.removed, true);
+
+  view.open.events.click({ ...click, ctrlKey: true });
+  assert.equal(view.storage.size, 0);
+  view.open.events.click(click);
+  const article = authorialDiscovery(origin + view.open.pathname, { reading: true, referrer: initial, storage: view.storage });
+  assert.equal(article.back.href, initial);
+  article.back.events.click(click);
+  assert.equal(article.history.returned, true);
+  article.events.pageshow({ persisted: true });
+  assert.equal(view.storage.size, 0);
+  const direct = authorialDiscovery(origin + view.open.pathname, { reading: true, storage: view.storage });
+  assert.equal(direct.back.href, "/artigos/");
+  view.events.pageshow({ persisted: true });
+  assert.equal(view.open.focused, true);
+  assert.equal(view.window.restored, 45);
+
+  view.search.value = "C# ";
+  view.search.events.input();
+  view.search.value = "C# m";
+  view.search.events.input();
+  view.search.value = "C# missing";
+  view.search.events.input();
+  view.flush();
+  assert.equal(view.entries.length, 2);
+  assert.equal(view.status.textContent, "0 artigos");
+  assert.equal(view.empty.hidden, false);
+  view.move(-1);
+  assert.equal(view.location.href, initial);
+  view.search.value = "C++";
+  view.search.events.input();
+  view.topic.value = "outbox";
+  view.topic.events.change();
+  assert.deepEqual(view.cards.map((card) => card.hidden), [true, false]);
+  view.chip.events.click(click);
+  assert.equal(view.topic.focused, true);
+  assert.match(view.location.search, /q=C%2B%2B&tag=ddd/);
+  view.clear.events.click();
+  assert.equal(view.location.search, "");
+  assert.equal(view.status.textContent, "2 artigos");
+  assert.equal(view.search.focused, true);
+  const invalid = authorialDiscovery(origin + "/artigos/?q=C%23&q=csharp&tag=invalid");
+  assert.equal(invalid.location.search, "");
+});
+
 test("the 404 only localizes known first path segments", () => {
   const cases = [
     ["/en", "en", "Page not found", "Skip to content", "/en/", "Home", "/en/articles/", "Explore articles"],
