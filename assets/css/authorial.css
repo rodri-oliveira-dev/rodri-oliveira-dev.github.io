@@ -106,6 +106,13 @@
 .authorial-tag[aria-current] { font-weight: 700; text-decoration-thickness: .13em; }
 .authorial-tag:focus-visible,
 .authorial-card a:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.site-header .authorial-section-link[aria-current] {
+  color: var(--accent);
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: .2em;
+}
+.site-header .authorial-section-link:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 .authorial-index [hidden], .authorial-share [hidden] { display: none; }
 .authorial-reading {
   padding-block: clamp(1.75rem, 5vw, 4rem) clamp(3rem, 7vw, 5rem);
