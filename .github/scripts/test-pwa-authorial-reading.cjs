@@ -222,10 +222,31 @@ async function checkInstalledColumns(context, errors) {
         await checkIndex(page, language, width);
         await checkMenu(page, language, width, "page");
       }
+      await checkInstalledReturn(page, language);
     }
   } finally {
     await page.close();
   }
+}
+
+async function checkInstalledReturn(page, language) {
+  const query = origin + language.folder + "?q=C%23&tag=ddd";
+  await page.setViewportSize({ width: 390, height: 900 });
+  await page.goto(query);
+  const open = page.locator(`${listCard} [data-article-open="title"]`).first();
+  const permalink = await open.getAttribute("href");
+  await open.press("Enter");
+  await page.waitForURL(origin + permalink);
+  const articles = page.locator('.installed-nav a[data-destination="articles"]');
+  await articles.waitFor();
+  assert.equal(await articles.getAttribute("aria-current"), "location", language.lang);
+  assert.equal(await articles.getAttribute("href"), query, language.lang);
+  await articles.press("Enter");
+  await page.waitForURL(query);
+  await page.waitForFunction(() => document.activeElement.matches("[data-article-open=title]"));
+  assert.equal(await articles.getAttribute("aria-current"), "page", language.lang);
+  assert.equal(await page.locator("#article-search").inputValue(), "C#");
+  assert.equal(await page.locator("#article-tag").inputValue(), "ddd");
 }
 
 async function checkLayout(page, width, edition, theme) {
@@ -345,6 +366,13 @@ async function verifyOffline(browser) {
     await page.waitForFunction(() => document.querySelector(".authorial-code-status").textContent === "Código copiado.");
     const pasted = await page.evaluate(() => navigator.clipboard.readText());
     assert.equal(pasted.replaceAll("\r\n", "\n"), await code.textContent());
+
+    // A worker update may serve the new CSS alongside HTML saved by an older release.
+    await page.evaluate(() => document.documentElement.classList.replace("authorial-page", "authorial-article"));
+    await page.emulateMedia({ colorScheme: "light", contrast: "no-preference" });
+    await checkLayout(page, page.viewportSize().width, editions[0], "light");
+    await page.getByRole("switch", { name: "Alto contraste" }).press("Space");
+    await checkLayout(page, page.viewportSize().width, editions[0], "high");
   } finally {
     await context.close();
   }
