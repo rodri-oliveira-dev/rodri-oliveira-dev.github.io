@@ -143,3 +143,10 @@ montos
 multiinquilino
 NVARCHAR
 UNIQUEIDENTIFIER
+appdb
+azuretools
+devcontainers
+dotnettools
+healthcheck
+pg_isready
+slnx
