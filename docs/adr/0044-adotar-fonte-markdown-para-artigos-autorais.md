@@ -35,7 +35,7 @@ O build autoral gera os destaques e o JSON-LD de `/en/` e `/es/` a partir da mes
 
 A apresentação usa o template comum aos três idiomas. O título usa uma escala responsiva. Títulos, metadados, texto, listas e blocos de código compartilham uma coluna de até `42rem`, ampliada para `52rem` no navegador desktop a partir de 901 px com ponteiro preciso. O PWA instalado mantém o limite de `42rem`. As bordas das caixas de código acompanham as margens do texto em qualquer largura. Linhas longas preservam a indentação e rolam horizontalmente dentro do próprio bloco. Capa e tabelas podem usar uma área mais larga.
 
-O breadcrumb mantém uma única navegação em lista. Em telas estreitas, o mesmo link do índice vira a ação de voltar aos artigos. O esquema de cores segue a preferência claro ou escuro do sistema nas páginas de artigo e respeita a preferência de contraste existente.
+O breadcrumb da leitura mantém uma única navegação em lista. Em telas estreitas, o mesmo link do índice vira a ação de voltar aos artigos. O índice e a leitura compartilham os tokens de cor no escopo autoral, seguindo o esquema claro ou escuro do sistema e a preferência de contraste existente.
 
 O build Python usa Pygments com versão fixa para realce lexical. Os tokens são escapados e recebem classes CSS locais. O sanitizador continua processando o HTML vindo do Markdown antes da inclusão dos controles gerados. A seleção de lexers é explícita, e a renderização preserva tabs, espaços e linhas do trecho. Blocos sem lexer suportado mantêm texto simples. O botão usa a Clipboard API mediante interação do leitor e seleciona o texto para cópia manual quando a API falha.
 

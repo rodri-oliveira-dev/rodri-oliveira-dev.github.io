@@ -195,32 +195,31 @@
 .syntax-number { color: var(--syntax-number, #bce096); }
 .syntax-comment { color: var(--syntax-comment, #a7bbad); }
 .syntax-operator { color: var(--syntax-operator, #d5baff); }
-.authorial-article .site-header,
-.authorial-article .mobile-nav-panel,
-.authorial-article .installed-nav { background: var(--bg); }
-.authorial-article .lang-link.active { color: var(--bg); }
-.authorial-article .contrast-preference {
+.authorial-page .site-header,
+.authorial-page .mobile-nav-panel,
+.authorial-page .installed-nav { background: var(--bg); }
+.authorial-page .lang-link.active { color: var(--bg); }
+.authorial-page .contrast-preference {
   --contrast-control-bg: var(--surface);
   --contrast-control-text: var(--text);
   --contrast-control-border: var(--muted);
   --contrast-control-selected: var(--accent);
   --contrast-control-focus: var(--accent);
 }
-.authorial-article .mobile-nav-panel a:hover,
-.authorial-article .mobile-nav-panel a:focus-visible { background: var(--surface); }
-.authorial-article .installed-nav :is(a, button):focus-visible { outline-color: var(--accent); }
+.authorial-page .mobile-nav-panel a:hover,
+.authorial-page .mobile-nav-panel a:focus-visible { background: var(--surface); }
+.authorial-page .installed-nav :is(a, button):focus-visible { outline-color: var(--accent); }
 .authorial-share { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; margin-block: 2rem; }
 .authorial-share button { padding: .6rem .9rem; border: 1px solid var(--line-strong); border-radius: .5rem; color: var(--text); background: var(--surface-soft); font: inherit; cursor: pointer; }
 .authorial-share textarea { flex: 1 1 15rem; overflow-wrap: anywhere; resize: vertical; }
 .authorial-share p { flex-basis: 100%; margin: 0; }
 .authorial-related { margin-block: 2rem; padding-top: 1rem; border-top: 1px solid var(--line-strong); }
 
-html:where(.authorial-article) { color-scheme: dark; }
+html:where(.authorial-page) { color-scheme: dark; background: var(--bg); }
 
 @media (prefers-color-scheme: light) {
-  :root:where(.authorial-article) {
+  :root:where(.authorial-page) {
     color-scheme: light;
-    background: var(--bg);
     --bg: #f8fafc;
     --bg-elevated: #fff;
     --surface: #eaf0f7;
@@ -242,7 +241,7 @@ html:where(.authorial-article) { color-scheme: dark; }
   }
 }
 
-html.authorial-article[data-contrast="high"] {
+html.authorial-page[data-contrast="high"] {
   color-scheme: dark;
   --syntax-keyword: var(--accent);
   --syntax-type: var(--text);
@@ -254,7 +253,7 @@ html.authorial-article[data-contrast="high"] {
 }
 
 @media (prefers-contrast: more) {
-  html.authorial-article:not([data-contrast="normal"]) {
+  html.authorial-page:not([data-contrast="normal"]) {
     color-scheme: dark;
     --syntax-keyword: var(--accent);
     --syntax-type: var(--text);

@@ -320,16 +320,15 @@ def shell(language: str, title: str, description: str, path: str, body: str, var
                    if article else "")
     alternate_markup = alternate_links(variants if variants is not None else
                                        {lang: {} for lang in LANG_ORDER}, index=article is None)
-    article_class = ' class="authorial-article"' if article else ""
     return f'''<!doctype html>
-<html lang="{language}"{article_class}>
+<html lang="{language}" class="authorial-page">
 <head>
   <meta charset="utf-8">
 {meta_line()}  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; object-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'none'; connect-src 'none'; frame-src 'none'; media-src 'none'; worker-src 'self'; form-action 'none'; trusted-types pwa-worker; require-trusted-types-for 'script'; upgrade-insecure-requests">
   <meta name="referrer" content="strict-origin-when-cross-origin">
   <meta name="robots" content="{'index,follow,max-image-preview:large' if indexable else 'noindex,follow'}">
-  <meta name="color-scheme" content="{'dark light' if article else 'dark'}"><meta name="theme-color" content="#070b14">
+  <meta name="color-scheme" content="dark light"><meta name="theme-color" content="#070b14">
   <title>{escape(title_text)}</title>
   <meta name="description" content="{escape(description)}">
   <link rel="canonical" href="{canonical}">
