@@ -273,7 +273,7 @@ function readingTools({ canShare = true, clipboard = true, storage, hash = "", n
   document.querySelector = selectors({ ".authorial-reading": reading, ".site-header": header, ".installed-nav": bottomNav });
   document.querySelectorAll = (selector) => selector === ".authorial-actions-start, .authorial-actions-end" ? [actions] : [];
   const window = node({ scrollY: 1000, innerHeight: 600, matchMedia: () => media,
-    scrollTo({ top }) { this.target = top; }, visualViewport: node({ offsetTop: 0, height: 600 }),
+    scrollBy({ top }) { this.target = top; }, visualViewport: node({ offsetTop: 0, height: 600 }),
     addEventListener(event, handler) {
       const previous = this.events[event];
       this.events[event] = (...args) => { previous?.(...args); return handler(...args); };
@@ -334,6 +334,7 @@ test("reading progress preserves an explicit, per-section position and respects 
   assert.ok(position.offset > 0 && position.offset < 1);
   assert.match(view.resume.textContent, /50%/);
   view.resume.events.click();
+  view.flush();
   assert.ok(Number.isFinite(view.window.target));
 
   const direct = readingTools({ storage, hash: "#section-example" });
@@ -343,6 +344,7 @@ test("reading progress preserves an explicit, per-section position and respects 
   assert.equal(restored.window.target, undefined);
   const explicit = readingTools({ storage, hash: "#continue-reading" });
   explicit.window.events.load();
+  explicit.flush();
   explicit.flush();
   assert.ok(Number.isFinite(explicit.window.target));
 

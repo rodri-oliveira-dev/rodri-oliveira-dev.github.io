@@ -490,18 +490,25 @@
       const record = parseProgress(readRawProgress(path), revision, sections.length);
       if (!record || record.percent === 100) return;
       const index = record.section;
-      const { start, end } = bounds(index);
-      const padding = Number.parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0;
-      const top = Math.max(header.getBoundingClientRect().bottom, padding);
       scrollingUntil = 0;
-      const target = start + (end - start) * record.offset;
+      moved = gesture = false;
+      const position = () => {
+        const { start, end } = bounds(index);
+        return start + (end - start) * record.offset;
+      };
+      const target = position();
       const focusTarget = [...body.children].find((element) => {
         const rect = element.getBoundingClientRect();
         return rect.height && rect.bottom > target;
       }) || starts[index];
       if (!focusTarget.hasAttribute("tabindex")) focusTarget.tabIndex = -1;
       focusTarget.focus({ preventScroll: true });
-      window.scrollTo({ top: window.scrollY + target - top - 6, behavior: "instant" });
+      // Focus and text enlargement can reflow the article before the next paint.
+      requestAnimationFrame(() => {
+        const padding = Number.parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0;
+        const top = Math.max(header.getBoundingClientRect().bottom, padding);
+        window.scrollBy({ top: position() - top - 6, behavior: "instant" });
+      });
     }
 
     resume.addEventListener("click", resumeReading);

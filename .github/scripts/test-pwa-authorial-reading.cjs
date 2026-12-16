@@ -62,6 +62,7 @@ async function checkContinuity(page, edition) {
   }
   await page.setViewportSize({ width: 768, height: 900 });
   await page.evaluate(() => { document.documentElement.style.fontSize = "200%"; });
+  await settleRendering(page);
   await page.locator("[data-resume]").press("Enter");
   await page.waitForFunction((id) => document.querySelector("[data-authorial-toc] [aria-current=location]")?.hash === "#" + id, section);
   assert.equal(new URL(page.url()).hash, "");
