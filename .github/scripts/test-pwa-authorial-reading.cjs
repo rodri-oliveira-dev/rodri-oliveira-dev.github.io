@@ -107,6 +107,8 @@ async function checkJourney(page, language, theme) {
   await page.emulateMedia({ colorScheme: theme === "dark" ? "dark" : "light" });
   const toggle = page.getByRole("switch", { name: language.lang === "en" ? "High contrast" : "Alto contraste" });
   if (theme === "high") await toggle.press("Space");
+  const expectedBackground = { light: "rgb(248, 250, 252)", dark: "rgb(7, 11, 20)", high: "rgb(0, 0, 0)" }[theme];
+  await page.waitForFunction((color) => getComputedStyle(document.body).backgroundColor === color, expectedBackground);
   const first = await palette(page);
   assert.equal(first.theme[0], theme === "high" ? "dark" : theme);
   await page.goto(query, { waitUntil: "load" });
