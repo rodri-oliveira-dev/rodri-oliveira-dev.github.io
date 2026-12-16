@@ -27,9 +27,43 @@
 .authorial-controls label[for="article-tag"] { grid-column: 2; grid-row: 1; }
 .authorial-controls #article-tag { grid-column: 2; grid-row: 2; }
 .authorial-list { display: grid; margin-block-start: .75rem; }
-.authorial-card { padding-block: 1rem; border-top: 1px solid var(--line-strong); min-width: 0; overflow-wrap: anywhere; }
-.authorial-card h2 { margin: .5rem 0; font-size: clamp(1.25rem, 2vw, 1.65rem); line-height: 1.35; }
-.authorial-card p { max-width: 72ch; line-height: 1.65; }
+.authorial-card {
+  display: flex;
+  align-items: flex-start;
+  gap: clamp(.75rem, 3vw, 1.75rem);
+  padding-block: 1rem;
+  border-top: 1px solid var(--line-strong);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.authorial-card-content { flex: 1; min-inline-size: 0; }
+.authorial-card h2 { margin-block: 0 .4rem; font-size: clamp(1.25rem, 2vw, 1.65rem); line-height: 1.35; }
+.authorial-card p { max-width: 72ch; margin-block: 0 .5rem; line-height: 1.55; }
+.authorial-card .authorial-meta { color: var(--muted); }
+.authorial-thumbnail {
+  flex: none;
+  inline-size: clamp(4.5rem, 17vw, 6.5rem);
+  aspect-ratio: 3 / 2;
+  border: 1px solid var(--line);
+  border-radius: .5rem;
+  background: var(--surface-soft);
+  overflow: hidden;
+}
+.authorial-thumbnail img { display: block; inline-size: 100%; block-size: 100%; object-fit: contain; }
+@media (scripting: none) {
+  .authorial-thumbnail { display: none; }
+}
+@media (min-width: 48em) {
+  .authorial-thumbnail { inline-size: clamp(180px, 15vw, 220px); }
+}
+@media (min-width: 24em) and (max-width: 47.99em) {
+  .authorial-card:not(:focus-within) .authorial-summary {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    overflow: hidden;
+  }
+}
 .authorial-card .text-link { display: inline-block; margin-top: .3rem; }
 .authorial-meta { color: var(--text); font-size: .92rem; line-height: 1.6; }
 .authorial-tags { display: flex; flex-wrap: wrap; gap: .45rem; }
@@ -200,5 +234,4 @@ html.authorial-article[data-contrast="high"] {
   .authorial-controls { grid-template-columns: minmax(0, 1fr); }
   .authorial-controls label[for="article-search"], .authorial-controls #article-search,
   .authorial-controls label[for="article-tag"], .authorial-controls #article-tag { grid-column: 1; grid-row: auto; }
-  .authorial-card { padding: 1.3rem 0; }
 }

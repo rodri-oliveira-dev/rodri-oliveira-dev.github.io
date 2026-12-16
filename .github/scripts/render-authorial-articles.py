@@ -355,15 +355,20 @@ def shell(language: str, title: str, description: str, path: str, body: str, var
 '''
 
 
-def card(article: dict, language: str) -> str:
+def card(article: dict, language: str, *, first: bool = False) -> str:
     c = COPY[language]
     tags = " ".join(f'<span class="authorial-tag">{escape(tag.replace("-", " "))}</span>' for tag in article["tags"])
+    cover = article.get("cover_image")
+    lazy = "" if first else " data-lazy"
+    thumbnail = (f'<div class="authorial-thumbnail" data-cover="{escape(cover)}"{lazy} '
+                 'aria-hidden="true"></div>') if cover else ""
     return (f'<article class="authorial-card" data-tags="{escape(" ".join(article["tags"]))}">'
+            '<div class="authorial-card-content">'
+            f'<h2><a href="{article["url"]}">{escape(article["title"])}</a></h2>'
             f'<p class="authorial-meta"><time datetime="{article["published_at"]}">{date_label(article["published_at"], language)}</time> · '
             f'{reading_minutes(article["body"])} {c["minute"]}</p>'
-            f'<h2><a href="{article["url"]}">{escape(article["title"])}</a></h2>'
-            f'<p>{escape(article["description"])}</p><p class="authorial-tags">{tags}</p>'
-            f'<a class="text-link" href="{article["url"]}">{c["read"]}</a></article>')
+            f'<p class="authorial-summary">{escape(article["description"])}</p><p class="authorial-tags">{tags}</p>'
+            f'<a class="text-link" href="{article["url"]}">{c["read"]}</a></div>{thumbnail}</article>')
 
 
 def index_page(language: str, articles: list[dict]) -> str:
@@ -371,7 +376,7 @@ def index_page(language: str, articles: list[dict]) -> str:
     selected = published_in_language(articles, language)
     tags = sorted({tag for article in selected for tag in article["tags"]})
     options = "".join(f'<option value="{escape(tag)}">{escape(tag.replace("-", " "))}</option>' for tag in tags)
-    entries = "\n".join(card(item, language) for item in selected)
+    entries = "\n".join(card(item, language, first=index == 0) for index, item in enumerate(selected))
     empty = f'<p class="authorial-empty">{c["empty"]}</p>' if not selected else ""
     controls = (f'<div class="authorial-controls" hidden><label for="article-search">{c["search"]}</label>'
                 f'<input id="article-search" type="search" autocomplete="off">'

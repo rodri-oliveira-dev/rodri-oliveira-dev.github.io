@@ -1,5 +1,15 @@
 (() => {
   "use strict";
+  for (const thumbnail of document.querySelectorAll(".authorial-thumbnail")) {
+    const image = new Image();
+    image.alt = "";
+    image.decoding = "async";
+    image.loading = thumbnail.hasAttribute("data-lazy") ? "lazy" : "eager";
+    image.addEventListener("error", () => image.remove(), { once: true });
+    image.src = thumbnail.dataset.cover;
+    thumbnail.append(image);
+  }
+
   const search = document.querySelector("#article-search");
   const topic = document.querySelector("#article-tag");
   const controls = document.querySelector(".authorial-controls");
