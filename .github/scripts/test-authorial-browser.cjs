@@ -218,7 +218,8 @@ async function checkDiscovery(browser, origin) {
       assert.equal(await count(page, 'a[lang="en"][href="/en/articles/first/"]'), 1);
       assert.equal(await count(page, 'a[lang="es-419"][href="/es/articulos/primero/"]'), 1);
       assert.equal(await count(page, ".authorial-related a"), 1);
-      await page.click("[data-copy]");
+      await page.focus(".authorial-actions-start [data-copy]");
+      await page.keyboard.press("Enter");
       await page.waitForFunction(() => document.querySelector("[data-share-status]").textContent.length > 0);
       assert.equal((await text(page, "[data-share-status]")).length > 0, true);
       await Promise.all([
@@ -296,7 +297,12 @@ async function checkDiscovery(browser, origin) {
       await withoutJs.goto(origin + route + "?q=rascunho&tag=nao-existe");
       assert.equal(await count(withoutJs, visibleCards), total);
       assert.equal(await count(withoutJs, ".authorial-summary"), total);
-      assert.equal(await count(withoutJs, "[data-article-open]"), total * 2);
+      const visibleActions = await withoutJs.$$eval("[data-article-open]", (links) => links
+        .filter((link) => link.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }))
+        .map((link) => link.dataset.articleOpen));
+      assert.equal(visibleActions.filter((action) => action === "title").length, total);
+      assert.equal(visibleActions.filter((action) => action === "read").length, total);
+      assert.equal(visibleActions.includes("continue"), false);
       assert.equal(await count(withoutJs, ".authorial-controls[hidden]"), 1);
     }
     await withoutJs.goto(origin + "/artigos/primeiro/");

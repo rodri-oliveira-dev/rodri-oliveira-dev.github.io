@@ -3,6 +3,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
+const { webcrypto } = require("node:crypto");
 const { loadSiteDomain } = require("./site-domain.cjs");
 const ROOT = path.resolve(__dirname, "../..");
 const CANONICAL_ORIGIN = loadSiteDomain().canonicalOrigin;
@@ -21,7 +22,7 @@ function element() {
   };
 }
 
-function authorialDiscovery(address, { reading = false, referrer = "", storage = new Map() } = {}) {
+function authorialDiscovery(address, { reading = false, referrer = "", storage = new Map(), progress } = {}) {
   const node = (properties = {}) => Object.assign(element(), properties, {
     removeAttribute(key) { delete this.attrs[key]; },
     focus() { this.focused = true; },
@@ -42,6 +43,17 @@ function authorialDiscovery(address, { reading = false, referrer = "", storage =
   ];
   const chip = node({ dataset: { topic: "ddd" }, closest: () => cards[0] });
   const open = node({ pathname: article, dataset: { articleOpen: "title" }, closest: () => cards[0] });
+  const next = node({ pathname: index + "outra-leitura/" });
+  const readingState = node();
+  const resumeReading = node({ pathname: article, hidden: true });
+  if (progress) {
+    Object.assign(cards[0].dataset, { readingRevision: "rev", readingSections: "1" });
+    cards[0].querySelector = (selector) => ({
+      "[data-reading-state]": readingState, '[data-article-open="continue"]': resumeReading,
+      '[data-article-open="title"]': open,
+    })[selector];
+  }
+  cards[1].querySelector = () => null;
   const back = node({ pathname: index, href: index });
   const empty = node();
   const document = {
@@ -57,6 +69,7 @@ function authorialDiscovery(address, { reading = false, referrer = "", storage =
       ".authorial-list [data-topic]": [chip],
       "[data-article-open]": [open],
       "[data-authorial-back]": reading ? [back] : [],
+      "[data-authorial-next]": reading ? [next] : [],
     })[selector] ?? [],
   };
   const entries = [{ state: null, url: address }];
@@ -68,7 +81,10 @@ function authorialDiscovery(address, { reading = false, referrer = "", storage =
   const events = {};
   const window = {
     scrollY: 45, scrollTo({ top }) { this.restored = top; },
-    addEventListener(name, handler) { events[name] = handler; },
+    addEventListener(name, handler) {
+      const previous = events[name];
+      events[name] = (...args) => { previous?.(...args); return handler(...args); };
+    },
   };
   const move = (offset) => {
     const entry = entries[active + offset];
@@ -91,13 +107,14 @@ function authorialDiscovery(address, { reading = false, referrer = "", storage =
   };
   let pending;
   execute("authorial.js", { document, window, URL, location, history, sessionStorage,
+    localStorage: { getItem: (key) => progress?.get(key) },
     performance: { getEntriesByType: () => [{ type: "navigate" }] },
     requestAnimationFrame: (callback) => callback(),
     setTimeout: (callback) => { pending = callback; },
     clearTimeout: () => { pending = null; },
     Image: function Image() { return node({ remove() { this.removed = true; } }); },
   });
-  return { search, topic, status, clear, chip, open, back, empty, cards, cover, lateCover,
+  return { search, topic, status, clear, chip, open, back, next, empty, cards, cover, lateCover, readingState, resumeReading,
     entries, events, window, history, location, storage, move, flush: () => pending?.() };
 }
 
@@ -135,6 +152,13 @@ test("article discovery filters shared URLs, retains the journey, and treats cov
   assert.equal(view.storage.size, 0);
   const direct = authorialDiscovery(origin + view.open.pathname, { reading: true, storage: view.storage });
   assert.equal(direct.back.href, "/artigos/");
+  article.next.events.click(click);
+  const recommendation = authorialDiscovery(origin + article.next.pathname, {
+    reading: true, referrer: origin + view.open.pathname, storage: view.storage,
+  });
+  assert.equal(recommendation.back.href, initial);
+  recommendation.back.events.click(click);
+  assert.equal(recommendation.history.returned, undefined, "Open the filtered index directly after a recommendation");
   view.events.pageshow({ persisted: true });
   assert.equal(view.open.focused, true);
   assert.equal(view.window.restored, 45);
@@ -167,7 +191,25 @@ test("article discovery filters shared URLs, retains the journey, and treats cov
   assert.equal(invalid.location.search, "");
 });
 
-function readingTools({ canShare = true, clipboard = true } = {}) {
+test("article index updates localized reading state across tabs without adding personal data to search", () => {
+  const records = new Map();
+  const view = authorialDiscovery("https://example.test/artigos/", { progress: records });
+  const key = "authorial-reading-v1:pt-BR:/artigos/eventos/:rev";
+  assert.equal(view.readingState.hidden, true);
+  records.set(key, '{"percent":50,"section":1,"offset":0.2}');
+  view.events.storage({ key });
+  assert.match(view.readingState.textContent, /Em leitura.*50%/);
+  assert.equal(view.resumeReading.hidden, false);
+  view.search.value = "Em leitura";
+  view.search.events.input();
+  assert.equal(view.cards[0].hidden, true);
+  records.set(key, '{"percent":100}');
+  view.events.storage({ key: null });
+  assert.equal(view.readingState.textContent, "Leitura concluída");
+  assert.equal(view.resumeReading.hidden, true);
+});
+
+function readingTools({ canShare = true, clipboard = true, storage, hash = "", navigation = "navigate", revision = "rev" } = {}) {
   const node = (properties = {}) => Object.assign(element(), {
     removeAttribute(key) { delete this.attrs[key]; },
     focus() { document.activeElement = this; },
@@ -175,7 +217,7 @@ function readingTools({ canShare = true, clipboard = true } = {}) {
   const selectors = (properties) => (selector) => properties[selector] ?? null;
   const body = node();
   const classes = new Set();
-  const root = { classList: {
+  const root = { lang: "en", classList: {
     contains: (value) => classes.has(value), add: (value) => classes.add(value), remove: (value) => classes.delete(value),
   } };
   const document = { body, activeElement: body, documentElement: root, title: "Article" };
@@ -190,12 +232,20 @@ function readingTools({ canShare = true, clipboard = true } = {}) {
   const media = node({ matches: false });
   const progress = node({ hidden: true });
   const sectionLink = node({ hash: "#section-example" });
+  const resume = node({ textContent: "Continue reading" });
+  const clear = node();
+  const progressStatus = node({ dataset: { cleared: "Cleared", failed: "Unavailable" } });
+  const controls = node({ querySelector: selectors({ "[data-resume]": resume, "[data-clear-progress]": clear }),
+    contains: (item) => item === resume || item === clear });
   let boxTop = 140, boxHeight = 1200;
-  const section = { id: "section-example", getBoundingClientRect: () => ({ top: boxTop + 200 }) };
-  const article = {
+  const section = node({ id: "section-example", hasAttribute: () => true,
+    getBoundingClientRect: () => ({ top: boxTop + 200, bottom: boxTop + 240, height: 40 }) });
+  const article = node({
+    dataset: storage ? { readingRevision: revision } : {},
+    children: [section],
     querySelectorAll: () => [section],
     getBoundingClientRect: () => ({ top: boxTop, height: boxHeight, bottom: boxTop + boxHeight }),
-  };
+  });
   const bottomNav = { getBoundingClientRect: () => ({ top: 560, height: 40 }) };
   const header = { getBoundingClientRect: () => ({ bottom: 60 }) };
   const close = node();
@@ -218,12 +268,21 @@ function readingTools({ canShare = true, clipboard = true } = {}) {
     querySelector: selectors({
       ".authorial-toc": contents, ".authorial-progress": progress, ".authorial-body": article,
       ".authorial-figure-dialog": diagram,
+      "[data-reading-controls]": controls, "[data-progress-status]": progressStatus,
     }),
     querySelectorAll: (selector) => selector === "[data-authorial-toc] a" ? [sectionLink] : [figure],
   });
   document.querySelector = selectors({ ".authorial-reading": reading, ".site-header": header, ".installed-nav": bottomNav });
   document.querySelectorAll = (selector) => selector === ".authorial-actions-start, .authorial-actions-end" ? [actions] : [];
-  const window = node({ innerHeight: 600, matchMedia: () => media, visualViewport: node({ offsetTop: 0, height: 600 }) });
+  const window = node({ scrollY: 1000, innerHeight: 600, matchMedia: () => media,
+    scrollBy({ top }) { this.target = top; }, visualViewport: node({ offsetTop: 0, height: 600 }),
+    addEventListener(event, handler) {
+      const previous = this.events[event];
+      this.events[event] = (...args) => { previous?.(...args); return handler(...args); };
+    },
+  });
+  const documentEvents = {};
+  document.addEventListener = (name, handler) => { documentEvents[name] = handler; };
   const frames = [];
   let measure;
   const navigator = {
@@ -238,17 +297,130 @@ function readingTools({ canShare = true, clipboard = true } = {}) {
     navigator.copied = value;
   } };
   assert.doesNotThrow(() => execute("authorial.js", {
-    document, window, navigator, getComputedStyle: () => ({ scrollPaddingTop: "76px" }),
+    document, window, navigator, crypto: webcrypto, getComputedStyle: () => ({ scrollPaddingTop: "76px" }),
     requestAnimationFrame: (callback) => frames.push(callback),
     ResizeObserver: class { constructor(callback) { measure = callback; } observe() {} },
+    location: { pathname: "/en/articles/reading/", hash, search: "" },
+    history: { replaceState() {} },
+    localStorage: storage,
+    performance: { getEntriesByType: () => [{ type: navigation }], now: () => 10 },
+    setTimeout: () => 1, clearTimeout: () => {},
   }));
   return {
     document, window, classes, contents, media, progress, sectionLink, copy, share, status, actions, url, navigator,
-    close, stage, diagram, label, figure,
+    close, stage, diagram, label, figure, controls, resume, clear, progressStatus, documentEvents,
     layout(top, height = boxHeight) { boxTop = top; boxHeight = height; measure(); },
     flush() { assert.equal(frames.length, 1); frames.shift()(); },
   };
 }
+
+test("reading progress preserves an explicit, per-section position and respects clear, revision and history", () => {
+  const records = new Map();
+  const key = "authorial-reading-v1:en:/en/articles/reading/:rev";
+  const storage = {
+    getItem(name) { return records.get(name) ?? null; },
+    setItem(name, value) { records.set(name, value); },
+    removeItem(name) { records.delete(name); },
+  };
+  const view = readingTools({ storage });
+  assert.equal(view.controls.hidden, true);
+  view.layout(-290);
+  view.flush();
+  assert.equal(storage.getItem(key), null, "Layout changes alone do not record a visit");
+  view.window.events.keydown({ key: "PageDown", isTrusted: true, target: {} });
+  view.window.events.scroll();
+  view.flush();
+  view.window.events.pagehide();
+  const position = JSON.parse(storage.getItem(key));
+  assert.equal(position.percent, 50);
+  assert.equal(position.section, 1);
+  assert.ok(position.offset > 0 && position.offset < 1);
+  assert.match(view.resume.textContent, /50%/);
+  view.resume.events.click();
+  view.flush();
+  assert.ok(Number.isFinite(view.window.target));
+
+  const direct = readingTools({ storage, hash: "#section-example" });
+  const restored = readingTools({ storage, navigation: "back_forward" });
+  assert.equal(direct.resume.hidden, true);
+  assert.equal(restored.resume.hidden, true);
+  assert.equal(restored.window.target, undefined);
+  const explicit = readingTools({ storage, hash: "#continue-reading" });
+  explicit.window.events.load();
+  explicit.flush();
+  explicit.flush();
+  assert.ok(Number.isFinite(explicit.window.target));
+
+  view.clear.focus();
+  view.clear.events.click();
+  const reset = JSON.parse(storage.getItem(key));
+  assert.ok(reset.reset);
+  assert.equal(reset.percent, undefined);
+  assert.equal(view.progressStatus.textContent, "Cleared");
+  assert.equal(view.document.activeElement, view.progressStatus);
+  restored.window.events.storage({ type: "storage", key });
+  assert.equal(restored.controls.hidden, true);
+
+  view.layout(-700);
+  view.window.events.wheel({ isTrusted: true });
+  view.window.events.scroll();
+  view.flush();
+  assert.deepEqual(JSON.parse(storage.getItem(key)), { percent: 100, reset: reset.reset });
+  assert.equal(view.resume.hidden, true);
+  assert.equal(view.progressStatus.textContent, "");
+  const earlier = readingTools({ storage, revision: "earlier" });
+  assert.equal(earlier.controls.hidden, true);
+  earlier.layout(-290);
+  earlier.window.events.wheel({ isTrusted: true });
+  earlier.window.events.scroll();
+  earlier.flush();
+  earlier.window.events.pagehide();
+  assert.equal(JSON.parse(storage.getItem(key)).percent, 100);
+  assert.equal(JSON.parse(storage.getItem(key.replace(":rev", ":earlier"))).percent, 50);
+  for (const record of ["{", '{"percent":40,"section":2,"offset":0}']) {
+    storage.setItem(key, record);
+    assert.equal(readingTools({ storage }).controls.hidden, true);
+  }
+  const denied = readingTools({ storage: { getItem() { throw Error("Storage denied"); } } });
+  denied.clear.events.click();
+  assert.equal(denied.progressStatus.textContent, "Unavailable");
+});
+
+test("a reset discards another tab's pending write and returning to a tab displays progress saved while hidden", () => {
+  const records = new Map();
+  const key = "authorial-reading-v1:en:/en/articles/reading/:rev";
+  const storage = {
+    getItem: (name) => records.get(name) ?? null,
+    setItem: (name, value) => records.set(name, value),
+  };
+  const first = readingTools({ storage });
+  const second = readingTools({ storage });
+  const scroll = (view) => {
+    view.layout(-290);
+    view.window.events.wheel({ isTrusted: true });
+    view.window.events.scroll();
+    view.flush();
+  };
+  scroll(first);
+  scroll(second);
+  second.window.events.pagehide();
+  second.clear.events.click();
+  const cleared = storage.getItem(key);
+  assert.equal(JSON.parse(cleared).percent, undefined);
+  first.window.events.pagehide(); // The storage event has not reached the first tab yet.
+  assert.equal(storage.getItem(key), cleared);
+
+  first.window.events.storage({ type: "storage", key });
+  scroll(first);
+  first.document.hidden = true;
+  first.documentEvents.visibilitychange();
+  assert.equal(JSON.parse(storage.getItem(key)).percent, 50);
+  assert.equal(first.controls.hidden, true);
+  first.document.hidden = false;
+  first.documentEvents.visibilitychange();
+  assert.equal(first.resume.hidden, false);
+  assert.equal(first.window.target, undefined);
+});
 
 test("reading tools account for installed navigation, resize, and conditional clipboard access", async () => {
   const view = readingTools();
@@ -892,12 +1064,15 @@ test("assisted update announces a waiting worker and reloads only after visitor 
   }
 });
 
-async function offlineFixture(pathname, { article = false, unavailable = false } = {}) {
+async function offlineFixture(pathname, { article = false, unavailable = false, savedArticle } = {}) {
   const asset = "/assets/brand/android-icon-192x192.png";
   const responses = new Map();
   let index = null, root;
   const worker = { requests: 0, fails: false };
   const events = {};
+  const documentEvents = {};
+  let scheduledCheck;
+  let cacheUnavailable = unavailable;
   const makeNode = (tag) => ({
     tag, children: [], events: {}, attrs: {},
     setAttribute(key, value) { this.attrs[key] = value; },
@@ -908,13 +1083,24 @@ async function offlineFixture(pathname, { article = false, unavailable = false }
       this.children.push(...nodes);
     },
     closest() { return this.parentElement?.parentElement; },
-    focus() { this.focused = true; },
+    focus() { this.focused = true; document.activeElement = this; },
     appendChild(node) { this.children.push(node); },
-    replaceChildren(...nodes) { this.children = nodes; },
+    replaceChildren(...nodes) { this.children = nodes.flatMap((node) => node.tag === "fragment" ? node.children : [node]); },
     before(node) { root = node; }
   });
   const footer = makeNode("footer");
   const hero = makeNode("div");
+  const savedList = makeNode("ul");
+  const savedStatus = makeNode("p");
+  const body = makeNode("body");
+  let readingRecord = { percent: 40 };
+  if (savedArticle) {
+    savedList.dataset = { authorialCopies: JSON.stringify({
+      revision: { url: CANONICAL_ORIGIN + savedArticle, revision: "body", sections: 3 },
+    }) };
+    responses.set(savedArticle, "revision");
+    responses.set(asset, true);
+  }
   const slots = article ? ["start", "end"].map(() => {
     const region = makeNode("div");
     const slot = makeNode("span");
@@ -922,9 +1108,16 @@ async function offlineFixture(pathname, { article = false, unavailable = false }
     return slot;
   }) : [];
   const document = {
-    documentElement: { lang: "pt-BR" }, body: makeNode("body"), title: "Local study",
+    documentElement: { lang: "pt-BR" }, body, title: "Local study", hidden: false, activeElement: body,
+    addEventListener(name, handler) { documentEvents[name] = handler; },
     createElement: makeNode,
+    createDocumentFragment: () => makeNode("fragment"),
     querySelector(selector) {
+      if (savedArticle) {
+        if (selector === "[data-pwa-library]") return body;
+        if (selector === "[data-pwa-saved]") return savedList;
+        if (selector === "[data-pwa-saved-status]") return savedStatus;
+      }
       if (selector === "footer") return footer;
       if (selector === ".case-study-hero .container") return hero;
       if (selector === "main h1") return { textContent: "Local study" };
@@ -939,11 +1132,13 @@ async function offlineFixture(pathname, { article = false, unavailable = false }
     async keys() { return [...responses.keys()]; },
     async match(path) { return responses.has(path) ? new Response("<h1>Local study</h1>", {
       headers: { "content-type": path === asset ? "image/png" : "text/html",
-        "x-pwa-saved-assets": path === asset ? "[]" : JSON.stringify([asset]) }
+        "x-pwa-saved-assets": path === asset ? "[]" : JSON.stringify([asset]),
+        "x-pwa-saved-revision": String(responses.get(path)) }
     }) : undefined; },
     async delete(path) { return responses.delete(path); }
   };
-  const navigator = { serviceWorker: { controller: { postMessage(message, ports) {
+  const navigator = { serviceWorker: { addEventListener(name, handler) { worker[name] = handler; },
+    controller: { postMessage(message, ports) {
     assert.equal(message.path, pathname);
     assert.deepEqual(Array.from(message.assets), [asset]);
     worker.requests += 1;
@@ -960,19 +1155,31 @@ async function offlineFixture(pathname, { article = false, unavailable = false }
     }
   }
   const context = {
-    document, navigator, MessageChannel, location: { pathname, origin: CANONICAL_ORIGIN },
-    window: { isSecureContext: true, caches: {}, addEventListener(name, handler) { events[name] = handler; } },
+    document, navigator, MessageChannel,
+    location: { pathname, origin: CANONICAL_ORIGIN, assign(url) { this.assigned = url; } },
+    window: { isSecureContext: true, caches: {}, addEventListener(name, handler) { events[name] = handler; },
+      authorialReading: savedArticle && {
+        read: () => readingRecord, progressText: (record) => String(record.percent),
+        continueHash: "#continue-reading", continueReading: "Continuar de onde parei",
+        onProgressChange(handler) { events.progress = handler; },
+      },
+    },
     caches: { open: async (name) => {
       assert.equal(name, "rodrigo-portfolio-pwa-saved-v1");
-      if (unavailable) throw new Error("Cache Storage unavailable");
+      if (cacheUnavailable) throw new Error("Cache Storage unavailable");
       return cache;
     } },
     localStorage: { getItem() { return index; }, setItem(key, value) { assert.equal(key, "pwa-saved-pages-v1"); index = value; } },
-    setTimeout, clearTimeout, URL, Response
+    setTimeout: savedArticle ? (handler) => { scheduledCheck = handler; return handler; } : setTimeout,
+    clearTimeout: savedArticle ? () => { scheduledCheck = undefined; } : clearTimeout,
+    URL, Response
   };
   execute("offline-reading.js", context);
   await new Promise(resolve => setImmediate(resolve));
-  return { asset, responses, hero, slots, context, worker, events, root: () => root, index: () => JSON.parse(index) };
+  return { asset, responses, hero, slots, context, worker, events, documentEvents, savedList, savedStatus,
+    setReadingRecord: (value) => { readingRecord = value; }, nextCopyCheck: () => scheduledCheck,
+    setCacheUnavailable: (value) => { cacheUnavailable = value; },
+    root: () => root, index: () => JSON.parse(index) };
 }
 
 test("offline reading saves, lists and removes only a local case study", async () => {
@@ -1052,4 +1259,91 @@ test("offline article actions share one download and report a failed retry in th
 
   const inaccessible = await offlineFixture(pathname, { article: true, unavailable: true });
   assert.ok(inaccessible.slots.every((slot) => slot.children[0].hidden));
+});
+
+test("the library preserves the active control and reconciles invalidated authorial copies while visible", async () => {
+  const article = "/artigos/eventos/";
+  const view = await offlineFixture("/biblioteca-offline/", { savedArticle: article });
+  const { savedList, context, events, documentEvents, responses } = view;
+  const controls = () => savedList.children[0].children;
+  const settle = () => new Promise(resolve => setImmediate(resolve));
+  const enter = { button: 0, preventDefault() { this.defaultPrevented = true; } };
+
+  await controls()[3].events.click(enter);
+  assert.equal(context.location.assigned, article + "#continue-reading");
+  for (const action of [1, 3]) {
+    const original = controls()[action];
+    original.focus();
+    events.storage({ key: "pwa-saved-pages-v1" });
+    await settle();
+    assert.notEqual(controls()[action], original);
+    assert.equal(context.document.activeElement, controls()[action]);
+  }
+  await view.nextCopyCheck()();
+  assert.equal(controls()[3].hidden, false);
+  assert.equal(context.document.activeElement, controls()[3]);
+
+  context.document.hidden = true;
+  documentEvents.visibilitychange();
+  assert.equal(view.nextCopyCheck(), undefined);
+  context.document.hidden = false;
+  documentEvents.visibilitychange();
+  await settle();
+  assert.equal(typeof view.nextCopyCheck(), "function");
+
+  view.setReadingRecord({ percent: 100 });
+  events.storage({ key: "pwa-saved-pages-v1" });
+  await settle();
+  assert.equal(context.document.activeElement, controls()[0]);
+  assert.equal(controls()[3].hidden, true);
+  view.setReadingRecord({ percent: 40 });
+  events.progress();
+  controls()[3].focus();
+  responses.delete(article);
+  await view.nextCopyCheck()();
+  assert.deepEqual(view.index(), []);
+  assert.equal(context.document.activeElement, savedList);
+  assert.equal(savedList.children[0].children.length, 0);
+  assert.equal(view.nextCopyCheck(), undefined);
+
+  responses.set(article, "revision");
+  view.worker.controllerchange();
+  await settle();
+  const resume = controls()[3];
+  resume.focus();
+  context.location.assigned = undefined;
+  responses.delete(article);
+  await resume.events.click({ ...enter, defaultPrevented: false });
+  assert.equal(context.location.assigned, undefined);
+  assert.match(view.savedStatus.textContent, /não está mais disponível/);
+  assert.equal(view.nextCopyCheck(), undefined);
+  responses.set(article, "revision");
+  await events.focus();
+  assert.equal(controls()[3].hidden, false);
+  assert.equal(view.savedStatus.textContent, "");
+  view.savedStatus.textContent = "Removendo página salva…";
+  await events.focus();
+  assert.equal(view.savedStatus.textContent, "Removendo página salva…");
+});
+
+test("the library retries a transient cache failure and removes a copy with a missing resource", async () => {
+  const article = "/artigos/eventos/";
+  const view = await offlineFixture("/biblioteca-offline/", { savedArticle: article });
+  const { asset, savedList, savedStatus, responses } = view;
+
+  view.setCacheUnavailable(true);
+  await view.nextCopyCheck()();
+  assert.match(savedStatus.textContent, /O armazenamento offline está indisponível/);
+  assert.equal(typeof view.nextCopyCheck(), "function");
+  view.setCacheUnavailable(false);
+  await view.nextCopyCheck()();
+  assert.equal(savedStatus.textContent, "");
+  assert.equal(savedList.children[0].children[3].hidden, false);
+
+  responses.delete(asset);
+  assert.equal(responses.has(article), true);
+  await view.nextCopyCheck()();
+  assert.equal(responses.has(article), false);
+  assert.equal(savedList.children[0].children.length, 0);
+  assert.equal(view.nextCopyCheck(), undefined);
 });
