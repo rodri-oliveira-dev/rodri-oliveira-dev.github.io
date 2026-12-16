@@ -23,21 +23,24 @@
   const article = /^\/(?:artigos|en\/articles|es\/articulos)\//.test(path);
   const lang = document.documentElement.lang;
   const labels = lang.startsWith("en") ? {
-    heading: "Saved for offline reading", save: article ? "Save this article" : "Save this case study", remove: "Remove", saved: "Saved for offline reading.",
+    heading: "Saved for offline reading", save: article ? "Save for offline reading" : "Save this case study", remove: "Remove",
+    removeCopy: "Remove offline copy", saved: "Saved for offline reading.",
     removed: "Removed from offline reading.", failed: "Could not complete the download. Try again while online.",
     limit: "Offline reading limit reached. Remove an item before saving another.",
     note: "Institutional pages are prepared automatically online. Save articles and case studies here. Your browser may clear offline data.",
     empty: "No saved articles or case studies are available offline.", saving: "Saving for offline reading…", removing: "Removing saved page…",
     storage: "Offline storage is unavailable. Try again later.", library: "Open offline library"
   } : lang.startsWith("es") ? {
-    heading: "Guardados para leer sin conexión", save: article ? "Guardar este artículo" : "Guardar este estudio de caso", remove: "Quitar", saved: "Disponible para leer sin conexión.",
+    heading: "Guardados para leer sin conexión", save: article ? "Guardar para leer sin conexión" : "Guardar este estudio de caso", remove: "Quitar",
+    removeCopy: "Quitar copia sin conexión", saved: "Disponible para leer sin conexión.",
     removed: "Se quitó de la lectura sin conexión.", failed: "No se pudo completar la descarga. Inténtalo de nuevo con conexión.",
     limit: "Se alcanzó el límite de lectura sin conexión. Quita un elemento antes de guardar otro.",
     note: "Las páginas institucionales se preparan automáticamente con conexión. Guarda aquí artículos y estudios de caso. El navegador puede borrar los datos sin conexión.",
     empty: "No hay artículos ni estudios de caso guardados sin conexión.", saving: "Guardando para leer sin conexión…", removing: "Quitando la página guardada…",
     storage: "El almacenamiento sin conexión no está disponible. Inténtalo más tarde.", library: "Abrir biblioteca sin conexión"
   } : {
-    heading: "Salvos para leitura offline", save: article ? "Salvar este artigo" : "Salvar este estudo de caso", remove: "Remover", saved: "Disponível para leitura offline.",
+    heading: "Salvos para leitura offline", save: article ? "Salvar para ler offline" : "Salvar este estudo de caso", remove: "Remover",
+    removeCopy: "Remover cópia offline", saved: "Disponível para leitura offline.",
     removed: "Removido da leitura offline.", failed: "Não foi possível concluir o download. Tente novamente com conexão.",
     limit: "Limite de leitura offline atingido. Remova um item antes de salvar outro.",
     note: "As páginas institucionais são preparadas automaticamente com internet. Salve artigos e estudos de caso aqui. O navegador pode apagar os dados offline.",
@@ -100,9 +103,24 @@
   const status = library ? document.querySelector("[data-pwa-saved-status]") : document.createElement("p");
   status.setAttribute("role", "status");
   status.setAttribute("aria-live", "polite");
+  const articleActions = article && eligible ? [...document.querySelectorAll("[data-offline-action]")] : [];
+  let currentArticle;
+  let articleBusy = false;
+  const articleControls = articleActions.map((slot) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "pwa-save-action";
+    button.hidden = true;
+    const feedback = document.createElement("p");
+    feedback.setAttribute("role", "status");
+    // Put feedback after the other controls so it spans the action group.
+    slot.parentElement.append(feedback);
+    slot.append(button);
+    return { button, feedback };
+  });
   let saveButton;
   details.appendChild(summary);
-  if (eligible) {
+  if (eligible && !articleControls.length) {
     saveButton = document.createElement("button");
     saveButton.type = "button";
     saveButton.textContent = labels.save;
@@ -123,6 +141,26 @@
     if (footer) footer.before(root);
     else document.body.appendChild(root);
   }
+
+  const removePage = async (cache, item) => {
+    await cache.delete(item.path);
+    const remaining = readIndex().filter((entry) => entry.path !== item.path);
+    writeIndex(remaining);
+    for (const asset of item.assets) {
+      let shared = false;
+      for (const request of await cache.keys()) {
+        const response = await cache.match(request);
+        if (!response?.headers.get("content-type")?.includes("text/html")) continue;
+        try {
+          if (JSON.parse(response.headers.get("x-pwa-saved-assets") || "[]").includes(asset)) {
+            shared = true;
+            break;
+          }
+        } catch { shared = true; break; }
+      }
+      if (!shared) await cache.delete(asset);
+    }
+  };
 
   const render = async () => {
     const cache = await caches.open(CACHE);
@@ -185,28 +223,18 @@
       remove.type = "button";
       remove.textContent = labels.remove;
       remove.addEventListener("click", async () => {
+        if (articleControls.length && item.path === path) {
+          const control = articleControls.at(-1);
+          control.button.focus();
+          await toggleArticle(control.feedback);
+          return;
+        }
         remove.disabled = true;
         status.textContent = labels.removing;
         try {
-          await cache.delete(item.path);
-          const remaining = readIndex().filter((entry) => entry.path !== item.path);
-          writeIndex(remaining);
-          for (const asset of item.assets) {
-            let shared = false;
-            for (const request of await cache.keys()) {
-              const response = await cache.match(request);
-              if (!response?.headers.get("content-type")?.includes("text/html")) continue;
-              try {
-                if (JSON.parse(response.headers.get("x-pwa-saved-assets") || "[]").includes(asset)) {
-                  shared = true;
-                  break;
-                }
-              } catch { shared = true; break; }
-            }
-            if (!shared) await cache.delete(asset);
-          }
-          status.textContent = labels.removed;
+          await removePage(cache, item);
           await render();
+          status.textContent = labels.removed;
         } catch { status.textContent = labels.failed; remove.disabled = false; }
       });
       row.append(link, remove);
@@ -219,17 +247,21 @@
       list.appendChild(empty);
     }
     if (saveButton) saveButton.hidden = Boolean(await cache.match(path));
+    if (articleControls.length) {
+      currentArticle = present.find((item) => item.path === path);
+      for (const { button } of articleControls) {
+        button.textContent = currentArticle ? labels.removeCopy : labels.save;
+        button.hidden = false;
+        button.closest(".authorial-share").hidden = false;
+      }
+    }
     if (!library) root.hidden = !available && !eligible;
   };
 
-  saveButton?.addEventListener("click", async () => {
-    saveButton.disabled = true;
-    status.textContent = labels.saving;
+  const savePage = async () => {
     const items = readIndex();
     if (items.length >= MAX_PAGES || items.reduce((sum, item) => sum + item.bytes, 0) >= MAX_TOTAL_BYTES) {
-      status.textContent = labels.limit;
-      saveButton.disabled = false;
-      return;
+      return labels.limit;
     }
     let saved = false;
     const assets = [];
@@ -248,8 +280,8 @@
       }
       const title = (document.querySelector("main h1")?.textContent || document.title).trim().slice(0, 160);
       writeIndex([...current, { path, title, lang, bytes, assets }]);
-      status.textContent = labels.saved;
       await render();
+      return !articleControls.length || currentArticle ? labels.saved : labels.failed;
     } catch {
       const latest = readIndex();
       if (saved && !latest.some((item) => item.path === path)) {
@@ -259,11 +291,55 @@
           if (!latest.some((item) => item.assets.includes(asset))) await cache.delete(asset);
         }
       }
-      status.textContent = labels.failed;
-    } finally { saveButton.disabled = false; }
+      return labels.failed;
+    }
+  };
+
+  async function toggleArticle(feedback) {
+    if (articleBusy) return;
+    articleBusy = true;
+    for (const control of articleControls) {
+      control.button.setAttribute("aria-disabled", "true");
+      if (control.feedback !== feedback) control.feedback.textContent = "";
+    }
+    try {
+      if (currentArticle) {
+        feedback.textContent = labels.removing;
+        await removePage(await caches.open(CACHE), currentArticle);
+        await render();
+        feedback.textContent = currentArticle ? labels.failed : labels.removed;
+      } else {
+        feedback.textContent = labels.saving;
+        feedback.textContent = await savePage();
+      }
+    } catch {
+      feedback.textContent = labels.failed;
+    } finally {
+      articleBusy = false;
+      for (const { button } of articleControls) button.removeAttribute("aria-disabled");
+    }
+  }
+
+  for (const { button, feedback } of articleControls) {
+    button.addEventListener("click", () => toggleArticle(feedback));
+  }
+  saveButton?.addEventListener("click", async () => {
+    saveButton.disabled = true;
+    status.textContent = labels.saving;
+    try { status.textContent = await savePage(); }
+    catch { status.textContent = labels.failed; }
+    finally { saveButton.disabled = false; }
   });
-  render().catch(() => {
+
+  const refresh = () => render().catch(() => {
     if (!library) root.hidden = true;
     status.textContent = labels.storage;
+    for (const { button } of articleControls) button.hidden = true;
   });
+  void refresh();
+  if (articleControls.length) {
+    window.addEventListener("pageshow", (event) => {
+      if (event.persisted && !articleBusy) void refresh();
+    });
+  }
 })();

@@ -83,7 +83,7 @@ async function checkDiscovery(browser, origin) {
   await page.waitForSelector(".authorial-reading");
   const article = index + "primeiro/";
   assert.equal(page.url(), article);
-  assert.equal(await value("#share-url"), "https://rodrioliveira.com/artigos/primeiro/");
+  assert.equal(await value(".authorial-actions-end [data-share-url]"), "https://rodrioliveira.com/artigos/primeiro/");
   await page.waitForFunction(() => document.querySelector(".authorial-back a").href.endsWith("?q=C%23&tag=ddd"));
   await page.reload({ waitUntil: "domcontentloaded" });
   await page.focus(".authorial-back a");

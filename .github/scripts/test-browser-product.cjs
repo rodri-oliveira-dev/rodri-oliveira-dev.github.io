@@ -82,6 +82,7 @@ function authorialDiscovery(address, { reading = false, referrer = "", storage =
     replaceState(state, _, url) { change(state, url); },
     pushState(state, _, url) { entries.splice(++active); change(state, url); },
     back: () => { history.returned = true; move(-1); },
+    go: (offset) => { history.returnOffset = offset; move(offset); },
   };
   const sessionStorage = {
     setItem: (key, value) => storage.set(key, value),
@@ -122,6 +123,15 @@ test("article discovery filters shared URLs, retains the journey, and treats cov
   article.back.events.click(click);
   assert.equal(article.history.returned, true);
   article.events.pageshow({ persisted: true });
+  article.history.pushState(null, "", "#section-one");
+  article.events.hashchange();
+  article.history.pushState(null, "", "#section-two");
+  article.events.hashchange();
+  assert.equal(article.history.state.authorialSectionSteps, 2);
+  article.move(-1);
+  article.events.hashchange();
+  article.back.events.click(click);
+  assert.equal(article.history.returnOffset, -2);
   assert.equal(view.storage.size, 0);
   const direct = authorialDiscovery(origin + view.open.pathname, { reading: true, storage: view.storage });
   assert.equal(direct.back.href, "/artigos/");
@@ -155,6 +165,172 @@ test("article discovery filters shared URLs, retains the journey, and treats cov
   assert.equal(view.search.focused, true);
   const invalid = authorialDiscovery(origin + "/artigos/?q=C%23&q=csharp&tag=invalid");
   assert.equal(invalid.location.search, "");
+});
+
+function readingTools({ canShare = true, clipboard = true } = {}) {
+  const node = (properties = {}) => Object.assign(element(), {
+    removeAttribute(key) { delete this.attrs[key]; },
+    focus() { document.activeElement = this; },
+  }, properties);
+  const selectors = (properties) => (selector) => properties[selector] ?? null;
+  const body = node();
+  const classes = new Set();
+  const root = { classList: {
+    contains: (value) => classes.has(value), add: (value) => classes.add(value), remove: (value) => classes.delete(value),
+  } };
+  const document = { body, activeElement: body, documentElement: root, title: "Article" };
+  const url = node({ value: CANONICAL_ORIGIN + "/en/articles/reading/", select() { this.selected = true; } });
+  const copy = node();
+  const share = node({ hidden: true });
+  const status = node({ dataset: { copied: "Copied", copyHelp: "Copy manually" } });
+  const actions = node({ hidden: true, querySelector: selectors({
+    "[data-share]": share, "[data-copy]": copy, "[data-share-url]": url, "[data-share-status]": status,
+  }) });
+  const contents = node({ open: false, contains: (focus) => focus === sectionLink });
+  const media = node({ matches: false });
+  const progress = node({ hidden: true });
+  const sectionLink = node({ hash: "#section-example" });
+  let boxTop = 140, boxHeight = 1200;
+  const section = { id: "section-example", getBoundingClientRect: () => ({ top: boxTop + 200 }) };
+  const article = {
+    querySelectorAll: () => [section],
+    getBoundingClientRect: () => ({ top: boxTop, height: boxHeight, bottom: boxTop + boxHeight }),
+  };
+  const bottomNav = { getBoundingClientRect: () => ({ top: 560, height: 40 }) };
+  const header = { getBoundingClientRect: () => ({ bottom: 60 }) };
+  const close = node();
+  const stage = node({
+    tabIndex: -1, scrollWidth: 660, clientWidth: 300, scrollHeight: 380, clientHeight: 400,
+    replaceChildren(...nodes) { this.children = nodes; },
+    scrollTo(x, y) { this.scroll = [x, y]; },
+  });
+  const diagram = node({
+    open: false,
+    showModal() { this.open = true; close.focus(); },
+    close() { this.open = false; document.activeElement = body; },
+    contains: (item) => item === close || item === stage,
+    querySelector: selectors({ ".authorial-figure-stage": stage, "[data-close-figure]": close }),
+  });
+  const label = node({ hidden: true });
+  const image = node({ cloneNode: () => node({ src: "/assets/diagram.webp" }) });
+  const figure = node({ querySelector: selectors({ "[data-figure-label]": label, img: image }) });
+  const reading = node({
+    querySelector: selectors({
+      ".authorial-toc": contents, ".authorial-progress": progress, ".authorial-body": article,
+      ".authorial-figure-dialog": diagram,
+    }),
+    querySelectorAll: (selector) => selector === "[data-authorial-toc] a" ? [sectionLink] : [figure],
+  });
+  document.querySelector = selectors({ ".authorial-reading": reading, ".site-header": header, ".installed-nav": bottomNav });
+  document.querySelectorAll = (selector) => selector === ".authorial-actions-start, .authorial-actions-end" ? [actions] : [];
+  const window = node({ innerHeight: 600, matchMedia: () => media, visualViewport: node({ offsetTop: 0, height: 600 }) });
+  const frames = [];
+  let measure;
+  const navigator = {
+    canShare: () => canShare,
+    async share(data) {
+      this.shared = data;
+      throw new Error("Native dialog cancelled");
+    },
+  };
+  if (clipboard) navigator.clipboard = { async writeText(value) {
+    if (navigator.denyCopy) throw new Error("Clipboard denied");
+    navigator.copied = value;
+  } };
+  assert.doesNotThrow(() => execute("authorial.js", {
+    document, window, navigator, getComputedStyle: () => ({ scrollPaddingTop: "76px" }),
+    requestAnimationFrame: (callback) => frames.push(callback),
+    ResizeObserver: class { constructor(callback) { measure = callback; } observe() {} },
+  }));
+  return {
+    document, window, classes, contents, media, progress, sectionLink, copy, share, status, actions, url, navigator,
+    close, stage, diagram, label, figure,
+    layout(top, height = boxHeight) { boxTop = top; boxHeight = height; measure(); },
+    flush() { assert.equal(frames.length, 1); frames.shift()(); },
+  };
+}
+
+test("reading tools account for installed navigation, resize, and conditional clipboard access", async () => {
+  const view = readingTools();
+  assert.equal(view.progress.hidden, false);
+  assert.equal(view.progress.value, 0);
+  assert.equal(view.sectionLink.attrs["aria-current"], undefined);
+  view.media.matches = true;
+  view.media.events.change();
+  assert.equal(view.contents.open, true);
+  view.document.activeElement = view.sectionLink;
+  view.media.matches = false;
+  view.media.events.change();
+  assert.equal(view.contents.open, true, "Narrowing the layout keeps a focused section link visible");
+
+  view.layout(-290);
+  view.window.events.scroll();
+  view.flush();
+  assert.equal(view.progress.value, 50);
+  assert.equal(view.sectionLink.attrs["aria-current"], "location");
+  view.layout(-635);
+  view.flush();
+  assert.ok(view.progress.value > 99 && view.progress.value < 100, "The bar fills when the end becomes visible");
+  view.layout(-640);
+  view.flush();
+  assert.equal(view.progress.value, 100);
+  view.layout(150, 140);
+  view.flush();
+  assert.equal(view.progress.value, 100, "A short article fits within the usable viewport");
+  assert.equal(view.sectionLink.attrs["aria-current"], undefined);
+
+  assert.equal(view.actions.hidden, false);
+  assert.equal(view.url.hidden, true);
+  assert.equal(view.share.hidden, false);
+  await view.share.events.click();
+  assert.equal(view.navigator.shared.url, view.url.value);
+  assert.equal(view.status.textContent, "");
+  await view.copy.events.click();
+  assert.equal(view.navigator.copied, view.url.value);
+  assert.equal(view.status.textContent, "Copied");
+  view.navigator.denyCopy = true;
+  await view.copy.events.click();
+  assert.equal(view.status.textContent, "Copy manually");
+  assert.equal(view.document.activeElement, view.url);
+  assert.equal(view.url.selected, true);
+  const unavailable = readingTools({ canShare: false, clipboard: false });
+  assert.equal(unavailable.share.hidden, true);
+  await unavailable.copy.events.click();
+  assert.equal(unavailable.url.hidden, false);
+});
+
+test("diagram focus stays in the modal and a queued close respects subsequent focus", () => {
+  const view = readingTools();
+  const click = { button: 0, preventDefault() { this.prevented = true; } };
+  assert.equal(view.label.hidden, false);
+  assert.equal(view.figure.attrs["aria-haspopup"], "dialog");
+  view.figure.events.click({ ...click, metaKey: true });
+  assert.equal(view.diagram.open, false);
+  view.figure.events.click(click);
+  assert.equal(click.prevented, true);
+  assert.equal(view.diagram.open, true);
+  assert.equal(view.document.activeElement, view.close);
+  assert.deepEqual(view.stage.scroll, [0, 0]);
+  assert.equal(view.stage.tabIndex, 0);
+  view.diagram.events.keydown({ ...click, key: "Tab", shiftKey: true });
+  assert.equal(view.document.activeElement, view.stage);
+  view.diagram.events.keydown({ ...click, key: "Tab" });
+  assert.equal(view.document.activeElement, view.close);
+  view.stage.clientWidth = 680;
+  view.stage.children[0].events.load();
+  assert.equal(view.stage.tabIndex, -1, "A figure that fits uses only the close control");
+  view.close.events.click();
+  view.copy.focus();
+  view.diagram.events.close();
+  assert.equal(view.document.activeElement, view.copy);
+  assert.equal(view.classes.has("authorial-figure-open"), false);
+  view.figure.events.click(click);
+  view.diagram.events.close();
+  assert.equal(view.stage.children.length, 1, "A queued event must not clean up a reopened dialog");
+  view.close.events.click();
+  view.diagram.events.close();
+  assert.equal(view.document.activeElement, view.figure);
+  assert.equal(view.stage.children.length, 0);
 });
 
 test("the 404 only localizes known first path segments", () => {
@@ -716,22 +892,35 @@ test("assisted update announces a waiting worker and reloads only after visitor 
   }
 });
 
-test("offline reading saves, lists and removes only a local case study", async () => {
-  const pathname = "/case-studies/adr-guard/";
+async function offlineFixture(pathname, { article = false, unavailable = false } = {}) {
   const asset = "/assets/brand/android-icon-192x192.png";
   const responses = new Map();
   let index = null, root;
+  const worker = { requests: 0, fails: false };
+  const events = {};
   const makeNode = (tag) => ({
     tag, children: [], events: {}, attrs: {},
     setAttribute(key, value) { this.attrs[key] = value; },
+    removeAttribute(key) { delete this.attrs[key]; },
     addEventListener(key, handler) { this.events[key] = handler; },
-    append(...nodes) { this.children.push(...nodes); },
+    append(...nodes) {
+      for (const node of nodes) node.parentElement = this;
+      this.children.push(...nodes);
+    },
+    closest() { return this.parentElement?.parentElement; },
+    focus() { this.focused = true; },
     appendChild(node) { this.children.push(node); },
     replaceChildren(...nodes) { this.children = nodes; },
     before(node) { root = node; }
   });
   const footer = makeNode("footer");
   const hero = makeNode("div");
+  const slots = article ? ["start", "end"].map(() => {
+    const region = makeNode("div");
+    const slot = makeNode("span");
+    region.append(slot);
+    return slot;
+  }) : [];
   const document = {
     documentElement: { lang: "pt-BR" }, body: makeNode("body"), title: "Local study",
     createElement: makeNode,
@@ -741,22 +930,28 @@ test("offline reading saves, lists and removes only a local case study", async (
       if (selector === "main h1") return { textContent: "Local study" };
       return null;
     },
-    querySelectorAll(selector) { return selector === "main img[src]" ? [{ src: CANONICAL_ORIGIN + asset }] : []; }
+    querySelectorAll(selector) {
+      if (selector === "[data-offline-action]") return slots;
+      return selector === "main img[src]" ? [{ src: CANONICAL_ORIGIN + asset }] : [];
+    }
   };
   const cache = {
     async keys() { return [...responses.keys()]; },
     async match(path) { return responses.has(path) ? new Response("<h1>Local study</h1>", {
-      headers: { "content-type": path.includes("/case-studies/") ? "text/html" : "image/png",
-        "x-pwa-saved-assets": path.includes("/case-studies/") ? JSON.stringify([asset]) : "[]" }
+      headers: { "content-type": path === asset ? "image/png" : "text/html",
+        "x-pwa-saved-assets": path === asset ? "[]" : JSON.stringify([asset]) }
     }) : undefined; },
     async delete(path) { return responses.delete(path); }
   };
   const navigator = { serviceWorker: { controller: { postMessage(message, ports) {
     assert.equal(message.path, pathname);
     assert.deepEqual(Array.from(message.assets), [asset]);
-    responses.set(pathname, true);
-    responses.set(asset, true);
-    setImmediate(() => ports[0].postMessage({ type: "PWA_SAVE_RESULT", ok: true, bytes: 120 }));
+    worker.requests += 1;
+    if (!worker.fails) {
+      responses.set(pathname, true);
+      responses.set(asset, true);
+    }
+    setImmediate(() => ports[0].postMessage({ type: "PWA_SAVE_RESULT", ok: !worker.fails, bytes: 120 }));
   } } } };
   class MessageChannel {
     constructor() {
@@ -766,14 +961,25 @@ test("offline reading saves, lists and removes only a local case study", async (
   }
   const context = {
     document, navigator, MessageChannel, location: { pathname, origin: CANONICAL_ORIGIN },
-    window: { isSecureContext: true, caches: {} },
-    caches: { open: async (name) => { assert.equal(name, "rodrigo-portfolio-pwa-saved-v1"); return cache; } },
+    window: { isSecureContext: true, caches: {}, addEventListener(name, handler) { events[name] = handler; } },
+    caches: { open: async (name) => {
+      assert.equal(name, "rodrigo-portfolio-pwa-saved-v1");
+      if (unavailable) throw new Error("Cache Storage unavailable");
+      return cache;
+    } },
     localStorage: { getItem() { return index; }, setItem(key, value) { assert.equal(key, "pwa-saved-pages-v1"); index = value; } },
     setTimeout, clearTimeout, URL, Response
   };
   execute("offline-reading.js", context);
   await new Promise(resolve => setImmediate(resolve));
-  const details = root.children[0];
+  return { asset, responses, hero, slots, context, worker, events, root: () => root, index: () => JSON.parse(index) };
+}
+
+test("offline reading saves, lists and removes only a local case study", async () => {
+  const pathname = "/case-studies/adr-guard/";
+  const view = await offlineFixture(pathname);
+  const { asset, hero, responses, context } = view;
+  const details = view.root().children[0];
   const save = hero.children[0];
   const list = details.children[2];
   const status = hero.children[1];
@@ -783,11 +989,11 @@ test("offline reading saves, lists and removes only a local case study", async (
   assert.equal(save.hidden, true);
   assert.equal(status.textContent, "Disponível para leitura offline.");
   assert.equal(list.children[0].children[0].textContent, "Local study");
-  assert.equal(JSON.parse(index)[0].path, pathname);
+  assert.equal(view.index()[0].path, pathname);
   await list.children[0].children[1].events.click();
   assert.equal(responses.has(pathname), false);
   assert.equal(responses.has(asset), false);
-  assert.deepEqual(JSON.parse(index), []);
+  assert.deepEqual(view.index(), []);
   assert.equal(save.hidden, false);
 
   const orphan = "/case-studies/reliable-webhooks/";
@@ -796,7 +1002,7 @@ test("offline reading saves, lists and removes only a local case study", async (
   context.location.pathname = "/";
   execute("offline-reading.js", context);
   await new Promise(resolve => setImmediate(resolve));
-  const orphanList = root.children[0].children[2];
+  const orphanList = view.root().children[0].children[2];
   assert.equal(orphanList.children[0].children[0].href, orphan);
   await orphanList.children[0].children[1].events.click();
   assert.equal(responses.has(orphan), false);
@@ -807,6 +1013,43 @@ test("offline reading saves, lists and removes only a local case study", async (
   context.localStorage.setItem = () => { throw new Error("storage unavailable"); };
   execute("offline-reading.js", context);
   await new Promise(resolve => setImmediate(resolve));
-  assert.equal(root.hidden, false);
-  assert.equal(root.children[0].children[2].children[0].children[0].href, orphan);
+  assert.equal(view.root().hidden, false);
+  assert.equal(view.root().children[0].children[2].children[0].children[0].href, orphan);
+});
+
+test("offline article actions share one download and report a failed retry in the active region", async () => {
+  const pathname = "/artigos/eventos/";
+  const view = await offlineFixture(pathname, { article: true });
+  const [top, end] = view.slots.map((slot) => slot.children[0]);
+  const [topStatus, endStatus] = view.slots.map((slot) => slot.parentElement.children[1]);
+  const list = view.root().children[0].children[2];
+  assert.equal(top.textContent, "Salvar para ler offline");
+  const saving = top.events.click();
+  assert.equal(end.attrs["aria-disabled"], "true");
+  await end.events.click();
+  await saving;
+  assert.equal(view.worker.requests, 1);
+  assert.equal(view.index().length, 1);
+  assert.equal(top.textContent, "Remover cópia offline");
+  assert.equal(end.textContent, "Remover cópia offline");
+  assert.equal(topStatus.textContent, "Disponível para leitura offline.");
+  assert.equal(endStatus.textContent, "");
+  await list.children[0].children[1].events.click();
+  assert.equal(end.focused, true);
+  assert.equal(top.textContent, "Salvar para ler offline");
+  assert.equal(endStatus.textContent, "Removido da leitura offline.");
+  assert.equal(view.responses.has(pathname), false);
+  assert.deepEqual(view.index(), []);
+
+  view.worker.fails = true;
+  await end.events.click();
+  assert.equal(view.worker.requests, 2);
+  assert.equal(top.textContent, "Salvar para ler offline");
+  assert.match(endStatus.textContent, /Não foi possível/);
+  view.events.pageshow({ persisted: true });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(end.textContent, "Salvar para ler offline");
+
+  const inaccessible = await offlineFixture(pathname, { article: true, unavailable: true });
+  assert.ok(inaccessible.slots.every((slot) => slot.children[0].hidden));
 });
