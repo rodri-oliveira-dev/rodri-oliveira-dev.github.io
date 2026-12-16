@@ -386,7 +386,6 @@ async function checkReadingTools(page, edition) {
   const tocLinks = await compact.locator("nav a").evaluateAll((links) => links.map((link) => link.hash.slice(1)));
   assert.deepEqual(tocLinks, await headings.evaluateAll((items) => items.map((item) => item.id)));
   assert.equal(new Set(tocLinks).size, tocLinks.length);
-  const progress = page.locator(".authorial-progress");
   await page.evaluate(() => scrollTo(0, 0));
   await page.waitForFunction(() => document.querySelector(".authorial-progress").value === 0);
   assert.equal(await page.locator("link[rel=canonical]").getAttribute("href"), "https://rodrioliveira.com" + edition.url);
@@ -406,7 +405,15 @@ async function checkReadingTools(page, edition) {
   await compact.locator("nav a").nth(1).press("Enter");
   await page.waitForURL(articleUrl + destination);
   await page.waitForFunction(() => document.activeElement.id === location.hash.slice(1));
-  assert.ok(await progress.evaluate((el) => el.value > 0 && el.value < 100));
+  await page.waitForFunction(() => {
+    const { value } = document.querySelector(".authorial-progress");
+    return value > 0 && value < 100;
+  });
+  await page.evaluate(() => scrollBy({ top: document.querySelector(".authorial-body").getBoundingClientRect().bottom - innerHeight - 10 }));
+  await page.waitForFunction(() => {
+    const { value } = document.querySelector(".authorial-progress");
+    return value > 99 && value < 100;
+  });
   await page.evaluate(() => scrollBy({ top: document.querySelector(".authorial-body").getBoundingClientRect().bottom - innerHeight + 1 }));
   await page.waitForFunction(() => document.querySelector(".authorial-progress").value === 100);
   await page.evaluate(() => scrollTo(0, 0));

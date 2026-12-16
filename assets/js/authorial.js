@@ -210,7 +210,10 @@
         link.addEventListener("click", (event) => {
           if (!plainClick(event) || history.state?.authorialFrom !== from) return;
           event.preventDefault();
-          if (!returning) history.go(-1 - sectionSteps);
+          if (!returning) {
+            if (sectionSteps) history.go(-1 - sectionSteps);
+            else history.back();
+          }
           returning = true;
         });
       }
@@ -311,7 +314,7 @@
       const rect = body.getBoundingClientRect();
       const distance = rect.height - (bottom - top);
       const value = distance > 0 ? 100 * (top - rect.top) / distance : (rect.bottom <= bottom ? 100 : 0);
-      progress.value = Math.round(Math.max(0, Math.min(100, value)));
+      progress.value = Math.max(0, Math.min(100, value));
       const scrollPadding = parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0;
       const anchorLine = Math.max(top, scrollPadding) + 6;
       const section = sections.findLast((heading) => heading.getBoundingClientRect().top <= anchorLine);
