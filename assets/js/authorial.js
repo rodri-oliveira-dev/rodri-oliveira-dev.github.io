@@ -195,13 +195,22 @@
     const from = history.state?.authorialFrom;
     if (from) {
       let returning = false;
+      let sectionSteps = history.state?.authorialSectionSteps ?? 0;
+      window.addEventListener("hashchange", () => {
+        if (history.state?.authorialFrom === from) {
+          sectionSteps = history.state.authorialSectionSteps ?? 0;
+          return;
+        }
+        sectionSteps += 1;
+        history.replaceState({ authorialFrom: from, authorialSectionSteps: sectionSteps }, "");
+      });
       window.addEventListener("pageshow", () => { returning = false; });
       for (const link of backLinks) {
         link.href = from;
         link.addEventListener("click", (event) => {
           if (!plainClick(event) || history.state?.authorialFrom !== from) return;
           event.preventDefault();
-          if (!returning) history.back();
+          if (!returning) history.go(-1 - sectionSteps);
           returning = true;
         });
       }
@@ -230,28 +239,134 @@
     });
   }
 
-  const share = document.querySelector("[data-share]");
-  const copy = document.querySelector("[data-copy]");
-  const url = document.querySelector("#share-url");
-  const status = document.querySelector("[data-share-status]");
-  if (!copy || !url || !status) return;
-  copy.hidden = false;
-  if (share && typeof navigator.share === "function") {
-    share.hidden = false;
-    share.addEventListener("click", async () => {
-      try { await navigator.share({ title: document.title, url: url.value }); }
-      catch { /* A dismissed native share dialog needs no error message. */ }
-    });
-  }
-  copy.addEventListener("click", async () => {
-    try {
-      if (!navigator.clipboard?.writeText) throw new Error("Clipboard unavailable");
-      await navigator.clipboard.writeText(url.value);
-      status.textContent = status.dataset.copied;
-    } catch {
+  const actionGroups = [...document.querySelectorAll(".authorial-actions-start, .authorial-actions-end")];
+  // Previously saved articles use a single field in the original footer.
+  for (const actions of actionGroups.length ? actionGroups : [document]) {
+    const share = actions.querySelector("[data-share]");
+    const copy = actions.querySelector("[data-copy]");
+    const url = actions.querySelector("[data-share-url]") || actions.querySelector("#share-url");
+    const status = actions.querySelector("[data-share-status]");
+    if (!copy || !url || !status) continue;
+    const data = { title: document.title, url: url.value };
+    const offerManualCopy = () => {
+      url.hidden = false;
       url.focus();
       url.select();
       status.textContent = status.dataset.copyHelp;
+    };
+    url.hidden = true;
+    copy.hidden = false;
+    if (actions !== document) actions.hidden = false;
+    if (share && typeof navigator.share === "function" && (!navigator.canShare || navigator.canShare(data))) {
+      share.hidden = false;
+      share.addEventListener("click", async () => {
+        status.textContent = "";
+        try { await navigator.share(data); }
+        catch { /* Copy remains available after the share sheet closes. */ }
+      });
     }
-  });
+    copy.addEventListener("click", async () => {
+      status.textContent = "";
+      try {
+        await navigator.clipboard.writeText(data.url);
+        url.hidden = true;
+        status.textContent = status.dataset.copied;
+      } catch { offerManualCopy(); }
+    });
+  }
+
+  const reading = document.querySelector(".authorial-reading");
+  const contents = reading?.querySelector(".authorial-toc");
+  if (contents) {
+    const wide = window.matchMedia("(min-width: 98rem) and (pointer: fine) and (display-mode: browser)");
+    let compactOpen = contents.open;
+    let wasWide = false;
+    const adapt = () => {
+      const isWide = wide.matches && !document.documentElement.classList.contains("pwa-standalone");
+      if (isWide === wasWide) return;
+      if (isWide) compactOpen = contents.open;
+      // Keep a focused link visible when resizing out of the wide layout.
+      contents.open = isWide || compactOpen || contents.contains(document.activeElement);
+      wasWide = isWide;
+    };
+    wide.addEventListener("change", adapt);
+    adapt();
+  }
+  const progress = reading?.querySelector(".authorial-progress");
+  const header = document.querySelector(".site-header");
+  if (progress && header) {
+    const body = reading.querySelector(".authorial-body");
+    const installedNav = document.querySelector(".installed-nav");
+    const sections = [...body.querySelectorAll("h2[id]")];
+    const links = [...reading.querySelectorAll("[data-authorial-toc] a")];
+    let frame = 0;
+    let current;
+    const updateReading = () => {
+      frame = 0;
+      const top = header.getBoundingClientRect().bottom;
+      const nav = installedNav?.getBoundingClientRect();
+      const viewport = window.visualViewport;
+      const bottom = Math.min(nav?.height ? nav.top : Infinity,
+        viewport ? viewport.offsetTop + viewport.height : window.innerHeight);
+      const rect = body.getBoundingClientRect();
+      const distance = rect.height - (bottom - top);
+      const value = distance > 0 ? 100 * (top - rect.top) / distance : (rect.bottom <= bottom ? 100 : 0);
+      progress.value = Math.round(Math.max(0, Math.min(100, value)));
+      const scrollPadding = parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0;
+      const anchorLine = Math.max(top, scrollPadding) + 6;
+      const section = sections.findLast((heading) => heading.getBoundingClientRect().top <= anchorLine);
+      if (section !== current) {
+        current = section;
+        for (const link of links) {
+          if (link.hash === "#" + current?.id) link.setAttribute("aria-current", "location");
+          else link.removeAttribute("aria-current");
+        }
+      }
+    };
+    const schedule = () => {
+      if (!frame) frame = requestAnimationFrame(updateReading);
+    };
+    window.addEventListener("scroll", schedule, { passive: true });
+    window.addEventListener("resize", schedule);
+    window.addEventListener("pageshow", schedule);
+    window.visualViewport?.addEventListener("resize", schedule);
+    window.visualViewport?.addEventListener("scroll", schedule);
+    reading.addEventListener("load", schedule, true);
+    contents?.addEventListener("toggle", schedule);
+    if (typeof ResizeObserver === "function") {
+      const observer = new ResizeObserver(schedule);
+      for (const element of [reading, body, header, installedNav]) {
+        if (element) observer.observe(element);
+      }
+    }
+    updateReading();
+    progress.hidden = false;
+  }
+
+  const diagram = reading?.querySelector(".authorial-figure-dialog");
+  if (typeof diagram?.showModal === "function") {
+    const stage = diagram.querySelector(".authorial-figure-stage");
+    const close = diagram.querySelector("[data-close-figure]");
+    let trigger;
+    for (const link of reading.querySelectorAll("[data-authorial-figure]")) {
+      link.querySelector("[data-figure-label]").hidden = false;
+      link.setAttribute("aria-haspopup", "dialog");
+      link.addEventListener("click", (event) => {
+        if (!plainClick(event) || diagram.open) return;
+        event.preventDefault();
+        trigger = link;
+        const image = link.querySelector("img").cloneNode();
+        stage.replaceChildren(image);
+        diagram.showModal();
+        document.documentElement.classList.add("authorial-figure-open");
+        stage.scrollTo(0, 0);
+      });
+    }
+    close.addEventListener("click", () => diagram.close());
+    diagram.addEventListener("close", () => {
+      document.documentElement.classList.remove("authorial-figure-open");
+      trigger?.focus({ preventScroll: true });
+      stage.replaceChildren();
+    });
+  }
 })();

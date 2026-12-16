@@ -221,15 +221,46 @@ print("ok")
                    extra="modified_at: 2026-12-02\n")
         renderer.render(self.root)
         page = renderer.output_path(self.root, "/artigos/artigo/").read_text(encoding="utf-8")
-        for fragment in ('<h2>Decisões</h2>', '<blockquote>', '<ul>', '<table tabindex="0"', '<pre tabindex="0" role="group"',
-                         'src="/assets/images/diagram.webp"', 'dateModified', 'data-copy',
-                         '<textarea id="share-url" rows="2" readonly'):
+        for fragment in ('<h2 id="section-decisoes" tabindex="-1">Decisões</h2>', '<blockquote>', '<ul>',
+                         '<table tabindex="0"', '<pre tabindex="0" role="group"', 'dateModified', 'data-copy',
+                         '<input type="url" data-share-url', '<figure class="authorial-figure">',
+                         'href="/assets/images/diagram.webp" data-authorial-figure',
+                         'src="/assets/images/diagram.webp"', 'alt="Diagrama de teste"'):
             self.assertIn(fragment, page)
         self.assertIn('aria-label="Tabela com rolagem horizontal"', page)
         self.assertIn('aria-label="Bloco de código com rolagem horizontal"', page)
         for unsafe in ("<script>alert", "onclick", "javascript:"):
             self.assertNotIn(unsafe, page)
         self.assertIn('rel="noopener noreferrer"', page)
+
+    def test_section_ids_distinguish_duplicates_and_preserve_renamed_headings(self):
+        body = ('## Ação com `C#`!\n\n## Acao com C#\n\n'
+                '<h2 id="main">Outra &amp; última</h2>\n\n'
+                '## Título revisado {#section-acao-com-c}\n\n### Subtítulo')
+        self.write("article-pt", "pt-BR", "artigo", "article", body=body)
+        self.write("article-en", "en", "article", "article", body="## An action\n\nText.")
+        self.write("article-es", "es-419", "articulo", "article", body="Sin secciones ni portada.")
+        renderer.render(self.root)
+        page = renderer.output_path(self.root, "/artigos/artigo/").read_text(encoding="utf-8")
+        ids = ["section-acao-com-c-2", "section-acao-com-c-3", "section-outra-ultima", "section-acao-com-c"]
+        self.assertEqual(re.findall(r'<h2 id="([^"]+)"', page), ids)
+        for fragment in ids:
+            self.assertEqual(page.count(f'href="#{fragment}"'), 1)
+        self.assertIn("Ação com C#!</a>", page)
+        self.assertIn("Outra &amp; última</a>", page)
+        self.assertEqual(page.count('id="main"'), 1)
+        self.assertNotIn("{#section-", page)
+        self.assertNotIn("section-subtitulo", page)
+        english = renderer.output_path(self.root, "/en/articles/article/").read_text(encoding="utf-8")
+        self.assertIn('id="section-an-action"', english)
+        spanish = renderer.output_path(self.root, "/es/articulos/articulo/").read_text(encoding="utf-8")
+        self.assertNotIn("data-authorial-toc", spanish)
+        self.assertNotIn('class="authorial-cover"', spanish)
+        self.assertNotIn("authorial-figure-dialog", spanish)
+        self.write("article-pt", "pt-BR", "artigo", "article",
+                   body="## Um {#section-repetido}\n\n## Dois {#section-repetido}")
+        with self.assertRaisesRegex(ContentError, "section IDs must be unique"):
+            renderer.render(self.root)
 
     def test_heading_levels_check_rendered_markdown_without_rejecting_code(self):
         self.write("article-pt", "pt-BR", "artigo", "article",

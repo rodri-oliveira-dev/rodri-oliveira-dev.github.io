@@ -8,6 +8,7 @@ import html
 import json
 import hashlib
 import re
+import unicodedata
 from datetime import date
 from html.parser import HTMLParser
 from pathlib import Path
@@ -52,6 +53,17 @@ MONTHS = {"pt-BR": ("jan.", "fev.", "mar.", "abr.", "mai.", "jun.", "jul.", "ago
           "en": ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"),
           "es-419": ("ene.", "feb.", "mar.", "abr.", "may.", "jun.", "jul.", "ago.", "sept.", "oct.", "nov.", "dic.")}
 TAGS = {"p", "h2", "h3", "h4", "ul", "ol", "li", "blockquote", "pre", "code", "table", "thead", "tbody", "tr", "th", "td", "a", "img", "em", "strong", "hr", "br"}
+READING_COPY = {
+    "pt-BR": ("Neste artigo", "Ações no início do artigo", "Ações no fim do artigo", "Link do artigo",
+              "Copiar link", "Link copiado.", "Copie o link selecionado.", "Ampliar diagrama", "Diagrama ampliado", "Fechar"),
+    "en": ("On this page", "Actions at the start of the article", "Actions at the end of the article", "Article link",
+           "Copy link", "Link copied.", "Copy the selected link.", "Enlarge diagram", "Enlarged diagram", "Close"),
+    "es-419": ("En este artículo", "Acciones al inicio del artículo", "Acciones al final del artículo", "Enlace del artículo",
+               "Copiar enlace", "Enlace copiado.", "Copia el enlace seleccionado.", "Ampliar diagrama", "Diagrama ampliado", "Cerrar"),
+}
+SECTION_HEADING = re.compile(r"<h2>(.*?)</h2>", re.DOTALL)
+SECTION_MARKER = re.compile(r"\s+\{#(section-[a-z0-9]+(?:-[a-z0-9]+)*)\}\s*$")
+STANDALONE_IMAGE = re.compile(r'<p>\s*(<img\s(?:[^">]|"[^"]*")+>)\s*</p>')
 
 
 def escape(value: str) -> str:
@@ -137,6 +149,21 @@ class HeadingInspector(HTMLParser):
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         if tag in {"h1", "h5", "h6"}:
             raise ContentError("Article body headings must use levels 2 through 4")
+
+
+class HeadingText(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.parts: list[str] = []
+
+    def handle_data(self, value: str) -> None:
+        self.parts.append(value)
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if tag == "img":
+            self.parts.append(dict(attrs).get("alt") or "")
+        elif tag == "br":
+            self.parts.append(" ")
 
 
 def validate_draft_assets(root: Path) -> None:
@@ -252,6 +279,74 @@ def render_markdown(body: str, root: Path, language: str) -> str:
     clean = CODE_BLOCK.sub(lambda match: code_block(match, language), clean)
     return (clean.replace("<pre>", f'<pre tabindex="0" role="group" aria-label="{code_label}">')
             .replace("<table>", f'<table tabindex="0" aria-label="{table_label}">'))
+
+
+def link_sections(body: str, label: str) -> tuple[str, str]:
+    headings = [(match[1], SECTION_MARKER.search(match[1])) for match in SECTION_HEADING.finditer(body)]
+    reserved = [marker[1] for _, marker in headings if marker]
+    if len(reserved) != len(set(reserved)):
+        raise ContentError("Article section IDs must be unique")
+    used = set(reserved)
+    sections = []
+    for markup, marker in headings:
+        title = markup[:marker.start()] if marker else markup
+        plain = HeadingText()
+        plain.feed(title)
+        name = " ".join("".join(plain.parts).split()) or label
+        if marker:
+            fragment = marker[1]
+        else:
+            ascii_name = unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode().lower()
+            slug = "section-" + (re.sub(r"[^a-z0-9]+", "-", ascii_name).strip("-") or "heading")
+            fragment, number = slug, 2
+            while fragment in used:
+                fragment = f"{slug}-{number}"
+                number += 1
+            used.add(fragment)
+        sections.append((fragment, name, title))
+    if not sections:
+        return body, ""
+
+    replacements = iter(sections)
+
+    def anchor(_match: re.Match[str]) -> str:
+        fragment, _, title = next(replacements)
+        return f'<h2 id="{fragment}" tabindex="-1">{title}</h2>'
+
+    links = "".join(f'<li><a href="#{fragment}">{escape(name)}</a></li>' for fragment, name, _ in sections)
+    contents = (f'<details class="authorial-toc"><summary>{label}</summary>'
+                f'<nav aria-label="{label}" data-authorial-toc><ol>{links}</ol></nav></details>')
+    return SECTION_HEADING.sub(anchor, body), contents
+
+
+def render_figures(body: str, enlarge: str, dialog_title: str, close: str) -> tuple[str, str]:
+    def figure(match: re.Match[str]) -> str:
+        images = ImageSources()
+        images.feed(match[1])
+        source = escape(next(iter(images.sources)))
+        return (f'<figure class="authorial-figure"><a href="{source}" data-authorial-figure>'
+                f'{match[1]}<span data-figure-label hidden>{enlarge}</span></a></figure>')
+
+    body, count = STANDALONE_IMAGE.subn(figure, body)
+    dialog = (f'<dialog class="authorial-figure-dialog" aria-label="{dialog_title}">'
+              f'<button type="button" data-close-figure autofocus>{close}</button>'
+              f'<div class="authorial-figure-stage" role="group" aria-label="{dialog_title}" tabindex="0"></div></dialog>'
+              if count else "")
+    return body, dialog
+
+
+def article_actions(article: dict, placement: str, label: str) -> str:
+    language = article["language"]
+    _, _, _, link_label, copy, copied, copy_help, *_ = READING_COPY[language]
+    url = escape(ORIGIN + article["url"])
+    # Keep a single manual link in the HTML-only experience.
+    field = (f'<input type="url" data-share-url aria-label="{link_label}" value="{url}" readonly'
+             f'{" hidden" if placement == "start" else ""}>')
+    hidden = " hidden" if placement == "start" else ""
+    return (f'<div class="authorial-share authorial-actions-{placement}" role="group" aria-label="{label}"{hidden}>'
+            f'<span data-offline-action></span><button type="button" data-copy hidden>{copy}</button>'
+            f'<button type="button" data-share hidden>{COPY[language]["share"]}</button>{field}'
+            f'<p role="status" data-share-status data-copied="{copied}" data-copy-help="{copy_help}"></p></div>')
 
 
 def alternate_links(variants: dict[str, dict], index: bool = False) -> str:
@@ -440,8 +535,11 @@ def related(article: dict, articles: list[dict]) -> list[dict]:
 def article_page(article: dict, articles: list[dict], root: Path) -> str:
     language = article["language"]
     c = COPY[language]
+    toc_label, start_label, end_label, _, _, _, _, enlarge, dialog_title, close = READING_COPY[language]
     variants = {item["language"]: item for item in articles if item["translation_id"] == article["translation_id"]}
     body_html = render_markdown(article["body"], root, language)
+    body_html, toc = link_sections(body_html, toc_label)
+    body_html, dialog = render_figures(body_html, enlarge, dialog_title, close)
     tags = topic_links(article["tags"], language)
     updated = (f'<span> · {c["updated"]} <time datetime="{article["modified_at"]}">{date_label(article["modified_at"], language)}</time></span>'
                if article.get("modified_at") else "")
@@ -455,7 +553,9 @@ def article_page(article: dict, articles: list[dict], root: Path) -> str:
     related_html = (f'<aside class="authorial-related"><h2>{c["related"]}</h2><ul>' +
                     "".join(f'<li><a href="{item["url"]}">{escape(item["title"])}</a></li>' for item in related_articles) +
                     '</ul></aside>') if related_articles else ""
-    body = (f'<main id="main" class="section authorial-reading"><div class="container">'
+    body = (f'<main id="main" class="section authorial-reading">'
+            '<progress class="authorial-progress" max="100" value="0" aria-hidden="true" hidden></progress>'
+            '<div class="container">'
             f'<nav class="authorial-breadcrumbs" aria-label="{c["breadcrumbs"]}"><ol>'
             f'<li><a href="{HOME[language]}">{c["home"]}</a></li><li><a href="{ROUTES[language]}" data-authorial-back>'
             f'<span class="authorial-crumb-index">{c["title"]}</span><span class="authorial-crumb-back">'
@@ -466,12 +566,10 @@ def article_page(article: dict, articles: list[dict], root: Path) -> str:
             f'<article><header><h1>{escape(article["title"])}</h1><p class="authorial-lead">{escape(article["description"])}</p>'
             f'<p class="authorial-meta">{escape(article["author"])} · {c["published"]} '
             f'<time datetime="{article["published_at"]}">{date_label(article["published_at"], language)}</time>{updated}'
-            f' · {reading_minutes(article["body"])} {c["minute"]}</p><p class="authorial-tags">{tags}</p></header>'
-            f'{cover}<div class="authorial-body">{body_html}</div></article>'
-            f'<div class="authorial-share"><button type="button" data-share hidden>{c["share"]}</button>'
-            f'<button type="button" data-copy hidden>{c["copy"]}</button>'
-            f'<label class="visually-hidden" for="share-url">URL</label><textarea id="share-url" rows="2" readonly>{ORIGIN}{article["url"]}</textarea>'
-            f'<p role="status" data-share-status data-copied="{c["copied"]}" data-copy-help="{c["copy_help"]}"></p></div>'
+            f' · {reading_minutes(article["body"])} {c["minute"]}</p><p class="authorial-tags">{tags}</p>'
+            f'{article_actions(article, "start", start_label)}</header>{cover}'
+            f'<div class="authorial-text-layout">{toc}<div class="authorial-body">{body_html}</div></div>'
+            f'{article_actions(article, "end", end_label)}{dialog}</article>'
             f'{related_html}<p class="authorial-back"><a class="text-link" href="{ROUTES[language]}" '
             f'data-authorial-back>{c["back"]}</a></p></div></main>')
     return shell(language, article["title"], article["description"], article["url"], body, variants, article)

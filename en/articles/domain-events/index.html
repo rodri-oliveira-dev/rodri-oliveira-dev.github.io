@@ -47,14 +47,14 @@
     <nav class="nav" aria-label="Primary navigation"><a href="/en/">Home</a><a href="/en/resume/">Resume</a><a href="/en/articles/" class="authorial-section-link" aria-current="location" data-authorial-back>Articles</a><a href="/en/publications/">External publications</a><a href="/en/services/">Services</a></nav>
     <div class="language-switcher" role="group" aria-label="Language"><a class="lang-link" href="/artigos/eventos-de-dominio/" lang="pt-BR">PT</a><a class="lang-link active" aria-current="page" href="/en/articles/domain-events/" lang="en">EN</a><a class="lang-link" href="/es/articulos/eventos-de-dominio/" lang="es-419">ES</a></div>
   </div></header>
-  <main id="main" class="section authorial-reading"><div class="container"><nav class="authorial-breadcrumbs" aria-label="Breadcrumb"><ol><li><a href="/en/">Home</a></li><li><a href="/en/articles/" data-authorial-back><span class="authorial-crumb-index">Articles</span><span class="authorial-crumb-back"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true" focusable="false"><path d="M13 8H3m0 0 4-4M3 8l4 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>Back to articles</span></a></li><li aria-current="page">Domain events: writing code that expresses the business</li></ol></nav><article><header><h1>Domain events: writing code that expresses the business</h1><p class="authorial-lead">Model domain events in C#, define transaction boundaries, publish integration events with an outbox, and test aggregate behavior.</p><p class="authorial-meta">Rodrigo de Oliveira · Published <time datetime="2026-12-14">Dec 14, 2026</time> · 12 min read</p><p class="authorial-tags"><a class="authorial-tag" href="/en/articles/?tag=ddd" data-topic="ddd">DDD</a> <a class="authorial-tag" href="/en/articles/?tag=domain-events" data-topic="domain-events">Domain events</a> <a class="authorial-tag" href="/en/articles/?tag=csharp" data-topic="csharp">C#</a> <a class="authorial-tag" href="/en/articles/?tag=transactional-outbox" data-topic="transactional-outbox">Transactional Outbox</a></p></header><img class="authorial-cover" src="/assets/images/articles/domain-events/cover.webp" alt="Abstract illustration of an aggregate changing state and raising an event that is routed to two components."><div class="authorial-body"><p>Imagine you're building a lending application. When a loan is approved, the system needs to generate a contract, record audit information, notify the customer, and prepare the next steps in the process.</p>
+  <main id="main" class="section authorial-reading"><progress class="authorial-progress" max="100" value="0" aria-hidden="true" hidden></progress><div class="container"><nav class="authorial-breadcrumbs" aria-label="Breadcrumb"><ol><li><a href="/en/">Home</a></li><li><a href="/en/articles/" data-authorial-back><span class="authorial-crumb-index">Articles</span><span class="authorial-crumb-back"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true" focusable="false"><path d="M13 8H3m0 0 4-4M3 8l4 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>Back to articles</span></a></li><li aria-current="page">Domain events: writing code that expresses the business</li></ol></nav><article><header><h1>Domain events: writing code that expresses the business</h1><p class="authorial-lead">Model domain events in C#, define transaction boundaries, publish integration events with an outbox, and test aggregate behavior.</p><p class="authorial-meta">Rodrigo de Oliveira · Published <time datetime="2026-12-14">Dec 14, 2026</time> · 12 min read</p><p class="authorial-tags"><a class="authorial-tag" href="/en/articles/?tag=ddd" data-topic="ddd">DDD</a> <a class="authorial-tag" href="/en/articles/?tag=domain-events" data-topic="domain-events">Domain events</a> <a class="authorial-tag" href="/en/articles/?tag=csharp" data-topic="csharp">C#</a> <a class="authorial-tag" href="/en/articles/?tag=transactional-outbox" data-topic="transactional-outbox">Transactional Outbox</a></p><div class="authorial-share authorial-actions-start" role="group" aria-label="Actions at the start of the article" hidden><span data-offline-action></span><button type="button" data-copy hidden>Copy link</button><button type="button" data-share hidden>Share</button><input type="url" data-share-url aria-label="Article link" value="https://rodrioliveira.com/en/articles/domain-events/" readonly hidden><p role="status" data-share-status data-copied="Link copied." data-copy-help="Copy the selected link."></p></div></header><img class="authorial-cover" src="/assets/images/articles/domain-events/cover.webp" alt="Abstract illustration of an aggregate changing state and raising an event that is routed to two components."><div class="authorial-text-layout"><details class="authorial-toc"><summary>On this page</summary><nav aria-label="On this page" data-authorial-toc><ol><li><a href="#section-understanding-domain-events">Understanding domain events</a></li><li><a href="#section-the-problem-with-concentrating-responsibilities">The problem with concentrating responsibilities</a></li><li><a href="#section-modeling-domain-events-in-c">Modeling domain events in C#</a></li><li><a href="#section-the-role-of-event-handlers">The role of event handlers</a></li><li><a href="#section-when-should-we-dispatch-events">When should we dispatch events?</a></li><li><a href="#section-domain-events-and-integration-events">Domain events and integration events</a></li><li><a href="#section-how-to-test-domain-events">How to test domain events</a></li><li><a href="#section-when-a-direct-call-is-enough">When a direct call is enough</a></li><li><a href="#section-domain-events-and-event-sourcing">Domain events and Event Sourcing</a></li><li><a href="#section-conclusion">Conclusion</a></li></ol></nav></details><div class="authorial-body"><p>Imagine you're building a lending application. When a loan is approved, the system needs to generate a contract, record audit information, notify the customer, and prepare the next steps in the process.</p>
 <p>Your first instinct might be to write a method that coordinates all of these operations. It works, the tests pass, and the application carries on.</p>
 <p>Then a new rule comes along. Then another. And another.</p>
 <p>Little by little, that relatively simple method starts taking on responsibilities that may belong elsewhere. Each new feature requires changes to code that was already working, which increases coupling and the risk of regressions.</p>
 <p>This is where domain events start to make sense.</p>
 <p>Beyond giving components a way to communicate, domain events change how we think about application behavior.</p>
 <p>Instead of only asking what the system needs to do, we start asking what happened in the business and what behavior might follow.</p>
-<h2>Understanding domain events</h2>
+<h2 id="section-understanding-domain-events" tabindex="-1">Understanding domain events</h2>
 <p>Domain events are a tactical modeling pattern in Domain-Driven Design (DDD).</p>
 <p>A domain event represents something that has already happened within a particular context and matters to the business.</p>
 <p>In a lending system, we could identify events such as these.</p>
@@ -73,7 +73,7 @@
 <p>An event named <code>LoanApproved</code> represents the fact that the approval occurred in the domain model.</p>
 <p>A command can fail. An event represents the outcome of a successful business operation, though final confirmation may still depend on the transaction committing.</p>
 <p>The distinction may seem small, but it changes how we organize our applications.</p>
-<h2>The problem with concentrating responsibilities</h2>
+<h2 id="section-the-problem-with-concentrating-responsibilities" tabindex="-1">The problem with concentrating responsibilities</h2>
 <p>Consider a simplified implementation of a loan approval service.</p>
 <div class="authorial-code"><div class="authorial-code-header"><span>C#</span><button type="button" data-copy-code hidden>Copy code</button></div><p class="authorial-code-status" role="status" data-copied="Code copied." data-copy-help="Code selected. Use your device’s copy command."></p><pre tabindex="0" role="group" aria-label="Horizontally scrollable code block"><code class="language-csharp"><span class="syntax-keyword">public</span> <span class="syntax-keyword">async</span> Task <span class="syntax-callable">ApproveLoanAsync</span>(Guid loanId, DateTimeOffset occurredAt)
 {
@@ -93,10 +93,10 @@
 <p>The approval service now knows about contract generation, customer communication, and audit mechanisms. We also need to consider what happens when one of those operations fails after the loan has been approved.</p>
 <p>As requirements grow, the method tends to accumulate dependencies and behavior.</p>
 <p>With domain events, approving the loan records something that happened, and other components can react to it.</p>
-<p><img alt="The ApproveLoan command invokes the Loan aggregate. The aggregate records LoanApproved, which can be dispatched to contract, notification, and audit handlers." src="/assets/images/articles/domain-events/lifecycle-en.webp"></p>
+<figure class="authorial-figure"><a href="/assets/images/articles/domain-events/lifecycle-en.webp" data-authorial-figure><img alt="The ApproveLoan command invokes the Loan aggregate. The aggregate records LoanApproved, which can be dispatched to contract, notification, and audit handlers." src="/assets/images/articles/domain-events/lifecycle-en.webp"><span data-figure-label hidden>Enlarge diagram</span></a></figure>
 <p>The aggregate no longer needs to know every consequence of approval. Its primary responsibility is still to ensure the loan can be approved under the business rules.</p>
 <p>Coupling remains. Consumers still depend on the event's meaning and contract. The producer no longer needs to know each consumer directly.</p>
-<h2>Modeling domain events in C#</h2>
+<h2 id="section-modeling-domain-events-in-c" tabindex="-1">Modeling domain events in C#</h2>
 <p>A domain event implementation can start without frameworks, messaging libraries, or sophisticated infrastructure.</p>
 <p>We can begin with a simple contract.</p>
 <div class="authorial-code"><div class="authorial-code-header"><span>C#</span><button type="button" data-copy-code hidden>Copy code</button></div><p class="authorial-code-status" role="status" data-copied="Code copied." data-copy-help="Code selected. Use your device’s copy command."></p><pre tabindex="0" role="group" aria-label="Horizontally scrollable code block"><code class="language-csharp"><span class="syntax-keyword">public</span> <span class="syntax-keyword">interface</span> IDomainEvent
@@ -165,7 +165,7 @@
 <p>The aggregate leaves messaging and HTTP calls to other components and has no dependency on external services.</p>
 <p>We also receive the approval time as a parameter. This avoids a direct dependency on the system clock and makes the behavior easier to test.</p>
 <p>The resulting model expresses the business while leaving infrastructure responsibilities elsewhere.</p>
-<h2>The role of event handlers</h2>
+<h2 id="section-the-role-of-event-handlers" tabindex="-1">The role of event handlers</h2>
 <p>Recording an event inside an aggregate doesn't automatically process it.</p>
 <p>We need a mechanism that finds recorded events and dispatches them to the components that are interested in them.</p>
 <p>Those components are usually called event handlers.</p>
@@ -208,7 +208,7 @@
 <p>If we need to add another independent behavior, we can add a handler without changing the loan aggregate.</p>
 <p>A library such as MediatR or a custom dispatcher can help with dispatch. The architectural pattern itself is independent of the library.</p>
 <p>Domain events can be modeled before choosing how to dispatch them.</p>
-<h2>When should we dispatch events?</h2>
+<h2 id="section-when-should-we-dispatch-events" tabindex="-1">When should we dispatch events?</h2>
 <p>This brings us to one of the most important implementation details, one that's often overlooked in introductory examples. Where are the transaction boundaries?</p>
 <p>Imagine a handler sends an email saying that a loan was approved, but saving the aggregate fails immediately afterward.</p>
 <p>The customer would hear that the loan was approved, even though the database still shows otherwise.</p>
@@ -220,10 +220,10 @@
 <p>External operations such as sending emails, publishing messages, and calling other systems sit outside that transaction.</p>
 <p>For those operations, we can persist a record of the work to do alongside the aggregate state, then process it later.</p>
 <p>This is one use of the Transactional Outbox pattern. The aggregate state and the outbox message are saved in the same transaction. After commit, a separate process reads pending messages and publishes them asynchronously. If it fails after publishing a message and before marking it as sent, the message can be published again. Use a stable message ID and idempotent consumers where processing can be repeated.</p>
-<p><img alt="In one transaction, the application changes the aggregate, records the event, runs transactional handlers, and saves the state and outbox. After commit, an asynchronous publisher sends the message, which can be sent again." src="/assets/images/articles/domain-events/outbox-en.webp"></p>
+<figure class="authorial-figure"><a href="/assets/images/articles/domain-events/outbox-en.webp" data-authorial-figure><img alt="In one transaction, the application changes the aggregate, records the event, runs transactional handlers, and saves the state and outbox. After commit, an asynchronous publisher sends the message, which can be sent again." src="/assets/images/articles/domain-events/outbox-en.webp"><span data-figure-label hidden>Enlarge diagram</span></a></figure>
 <p>A single dispatch strategy rarely fits every handler.</p>
 <p>The choice depends on consistency requirements, the resources involved, and what happens if something fails.</p>
-<h2>Domain events and integration events</h2>
+<h2 id="section-domain-events-and-integration-events" tabindex="-1">Domain events and integration events</h2>
 <p>As our applications grow, we need to communicate what happened to other systems.</p>
 <p>This is where the distinction between domain events and integration events matters.</p>
 <p>A domain event belongs to the internal model of a bounded context. An integration event is a communication contract for other contexts or systems.</p>
@@ -233,8 +233,8 @@
 <p>Publishing every domain event to a message broker by default is risky.</p>
 <p>It can expose internal implementation details, unnecessary information, and contracts that should stay private.</p>
 <p>A more deliberate approach is to map only the relevant occurrences to explicitly modeled integration events and publish them after the originating transaction commits.</p>
-<p><img alt="In the lending context, LoanApproved can trigger internal handlers and be mapped to LoanApprovedIntegrationEventV1. The integration contract crosses the boundary after commit and reaches consumers in another context." src="/assets/images/articles/domain-events/integration-en.webp"></p>
-<h2>How to test domain events</h2>
+<figure class="authorial-figure"><a href="/assets/images/articles/domain-events/integration-en.webp" data-authorial-figure><img alt="In the lending context, LoanApproved can trigger internal handlers and be mapped to LoanApprovedIntegrationEventV1. The integration contract crosses the boundary after commit and reaches consumers in another context." src="/assets/images/articles/domain-events/integration-en.webp"><span data-figure-label hidden>Enlarge diagram</span></a></figure>
+<h2 id="section-how-to-test-domain-events" tabindex="-1">How to test domain events</h2>
 <p>Representing events explicitly lets us test both an object's state and the events it produces.</p>
 <p>With a test factory that creates a pending loan, we can write the following xUnit test.</p>
 <div class="authorial-code"><div class="authorial-code-header"><span>C#</span><button type="button" data-copy-code hidden>Copy code</button></div><p class="authorial-code-status" role="status" data-copied="Code copied." data-copy-help="Code selected. Use your device’s copy command."></p><pre tabindex="0" role="group" aria-label="Horizontally scrollable code block"><code class="language-csharp"><span class="syntax-callable">[Fact]</span>
@@ -261,7 +261,7 @@
 <p>For example, trying to approve a loan that has already been paid off should produce no new approval event.</p>
 <p>These tests can run without a database, message broker, or external services.</p>
 <p>We're testing domain behavior in isolation. Integration tests can then cover persistence, dispatch, atomicity, and other infrastructure concerns.</p>
-<h2>When a direct call is enough</h2>
+<h2 id="section-when-a-direct-call-is-enough" tabindex="-1">When a direct call is enough</h2>
 <p>Once you learn about domain events, it's tempting to use them for almost every operation.</p>
 <p>It's worth being selective.</p>
 <p>Changing a property may have no particular significance to the business. A CRUD operation can update a record without producing an event.</p>
@@ -270,14 +270,14 @@
 <p>When someone says certain activities must happen after a loan is approved, there's a natural opportunity to model the approval as an event.</p>
 <p>If a direct call takes care of simple, predictable, mandatory behavior, introducing an event may add little value.</p>
 <p>Abstractions should solve real problems. Making the code look more sophisticated isn't a good enough reason.</p>
-<h2>Domain events and Event Sourcing</h2>
+<h2 id="section-domain-events-and-event-sourcing" tabindex="-1">Domain events and Event Sourcing</h2>
 <p>Another common point of confusion is assuming that domain events imply Event Sourcing.</p>
 <p>We can use domain events in a traditional application that stores the current state of its entities in a relational database.</p>
 <p>With Event Sourcing, the sequence of stored events is the source of truth for reconstructing aggregate state.</p>
 <p>The difference is in what the application stores as its authoritative record.</p>
 <p>Domain events also don't require CQRS, microservices, Kafka, or any other particular technology.</p>
 <p>A modular monolith with a relational database and an in-process dispatcher can use this pattern effectively.</p>
-<h2>Conclusion</h2>
+<h2 id="section-conclusion" tabindex="-1">Conclusion</h2>
 <p>Domain events invite us to think less about the sequence of calls between services and more about what happens in the business.</p>
 <p>Used deliberately, they help keep aggregates cohesive, make behavior explicit, simplify testing, and let us add features with less impact on existing responsibilities.</p>
 <p>Dependencies remain even when we decouple producers from consumers, and processing events still has transactional consequences.</p>
@@ -285,7 +285,7 @@
 <p>Before implementing your next event handler, ask yourself whether you're representing something that matters to the business or adding a layer of indirection to a method call.</p>
 <p>Your answer will probably tell you whether a domain event makes sense in that context.</p>
 <p>Ultimately, writing good software means understanding which problems a pattern solves and knowing when to apply it. Counting the patterns we use tells us little about the result.</p>
-<p><em>Originally published on <a href="https://www.linkedin.com/pulse/eventos-de-dom%C3%ADnio-escrevendo-c%C3%B3digo-que-expressa-o-de-oliveira-trahf/" rel="noopener noreferrer">LinkedIn</a>.</em></p></div></article><div class="authorial-share"><button type="button" data-share hidden>Share</button><button type="button" data-copy hidden>Copy URL</button><label class="visually-hidden" for="share-url">URL</label><textarea id="share-url" rows="2" readonly>https://rodrioliveira.com/en/articles/domain-events/</textarea><p role="status" data-share-status data-copied="URL copied." data-copy-help="Select and copy the URL shown."></p></div><aside class="authorial-related"><h2>Related articles</h2><ul><li><a href="/en/articles/ef-core-11-complex-types/">Entity Framework Core 11 and complex types</a></li></ul></aside><p class="authorial-back"><a class="text-link" href="/en/articles/" data-authorial-back>Back to articles</a></p></div></main>
+<p><em>Originally published on <a href="https://www.linkedin.com/pulse/eventos-de-dom%C3%ADnio-escrevendo-c%C3%B3digo-que-expressa-o-de-oliveira-trahf/" rel="noopener noreferrer">LinkedIn</a>.</em></p></div></div><div class="authorial-share authorial-actions-end" role="group" aria-label="Actions at the end of the article"><span data-offline-action></span><button type="button" data-copy hidden>Copy link</button><button type="button" data-share hidden>Share</button><input type="url" data-share-url aria-label="Article link" value="https://rodrioliveira.com/en/articles/domain-events/" readonly><p role="status" data-share-status data-copied="Link copied." data-copy-help="Copy the selected link."></p></div><dialog class="authorial-figure-dialog" aria-label="Enlarged diagram"><button type="button" data-close-figure autofocus>Close</button><div class="authorial-figure-stage" role="group" aria-label="Enlarged diagram" tabindex="0"></div></dialog></article><aside class="authorial-related"><h2>Related articles</h2><ul><li><a href="/en/articles/ef-core-11-complex-types/">Entity Framework Core 11 and complex types</a></li></ul></aside><p class="authorial-back"><a class="text-link" href="/en/articles/" data-authorial-back>Back to articles</a></p></div></main>
   <footer class="site-footer"><div class="container footer-inner"><span>© Rodrigo de Oliveira</span><a class="text-link" href="/en/articles/" data-authorial-back>Back to articles</a></div></footer>
   <script src="/assets/js/site.js" defer></script>
   <script src="/assets/js/pwa-register.js" defer></script>
