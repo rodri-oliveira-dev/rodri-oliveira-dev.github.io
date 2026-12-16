@@ -130,10 +130,10 @@ html:not([data-contrast="normal"]):not([data-contrast="high"]) main[data-pwa-off
   position: fixed;
   z-index: 1000;
   inset: auto 1rem 1rem auto;
-  max-width: min(28rem, calc(100vw - 2rem));
+  box-sizing: border-box;
+  max-width: min(32rem, calc(100% - 2rem));
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
   gap: .75rem;
   padding: .75rem 1rem;
   border: 2px solid #a8e5ff;
@@ -141,6 +141,7 @@ html:not([data-contrast="normal"]):not([data-contrast="high"]) main[data-pwa-off
   background: #070b14;
   color: #fff;
   box-shadow: 0 8px 24px rgb(0 0 0 / .3);
+  overflow-wrap: anywhere;
 }
 .pwa-update-notice button {
   min-height: 2.75rem;
@@ -152,7 +153,20 @@ html:not([data-contrast="normal"]):not([data-contrast="high"]) main[data-pwa-off
   font: inherit;
   cursor: pointer;
 }
-.pwa-update-notice .pwa-update-dismiss { margin-inline-start: auto; }
+.pwa-update-notice .pwa-update-dismiss {
+  flex: none;
+  min-width: 2.75rem;
+  margin-inline-start: auto;
+}
+@media (max-width: 30em) {
+  .pwa-update-notice {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .pwa-update-notice > span { grid-column: 1 / -1; }
+  .pwa-update-notice button { justify-self: start; }
+  .pwa-update-notice .pwa-update-dismiss { grid-column: 2; }
+}
 .pwa-update-notice button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
 .pwa-update-notice button:disabled { cursor: default; opacity: .7; }
 @media (forced-colors: active) {
