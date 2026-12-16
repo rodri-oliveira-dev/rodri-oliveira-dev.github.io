@@ -1,9 +1,17 @@
+.section.authorial-index { padding-block: clamp(1.5rem, 3.5vw, 3rem) clamp(2rem, 6vw, 4rem); }
 .authorial-index .container { max-width: 880px; }
-.authorial-index h1 { max-width: 28ch; margin: 1rem 0; line-height: 1.2; overflow-wrap: anywhere; }
+.authorial-index h1 {
+  max-width: 28ch;
+  margin-block: .55rem;
+  font-size: clamp(2rem, 1.65rem + 2vw, 3.5rem);
+  line-height: 1.12;
+  overflow-wrap: anywhere;
+}
 .authorial-lead { max-width: 68ch; font-size: clamp(1.05rem, 1.5vw, 1.2rem); line-height: 1.7; }
+.authorial-index .authorial-lead { margin-block-end: 1rem; color: var(--muted); line-height: 1.5; }
 .authorial-breadcrumbs { display: flex; flex-wrap: wrap; gap: .45rem; color: var(--text); font-size: .9rem; overflow-wrap: anywhere; }
 .authorial-breadcrumbs a { color: var(--accent); }
-.authorial-controls { display: grid; grid-template-columns: minmax(0, 1fr) minmax(10rem, 16rem); gap: .5rem 1rem; margin: 2rem 0; }
+.authorial-controls { display: grid; grid-template-columns: minmax(0, 1fr) minmax(10rem, 16rem); gap: .25rem 1rem; margin-block: .75rem; }
 .authorial-controls label { font-weight: 700; }
 .authorial-controls input,
 .authorial-controls select,
@@ -18,8 +26,8 @@
 .authorial-controls #article-search { grid-column: 1; grid-row: 2; }
 .authorial-controls label[for="article-tag"] { grid-column: 2; grid-row: 1; }
 .authorial-controls #article-tag { grid-column: 2; grid-row: 2; }
-.authorial-list { display: grid; gap: 0; margin-top: 1.5rem; }
-.authorial-card { padding: 1.6rem 0; border-top: 1px solid var(--line-strong); min-width: 0; overflow-wrap: anywhere; }
+.authorial-list { display: grid; margin-block-start: .75rem; }
+.authorial-card { padding-block: 1rem; border-top: 1px solid var(--line-strong); min-width: 0; overflow-wrap: anywhere; }
 .authorial-card h2 { margin: .5rem 0; font-size: clamp(1.25rem, 2vw, 1.65rem); line-height: 1.35; }
 .authorial-card p { max-width: 72ch; line-height: 1.65; }
 .authorial-card .text-link { display: inline-block; margin-top: .3rem; }
