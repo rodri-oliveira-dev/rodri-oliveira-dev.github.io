@@ -1024,12 +1024,14 @@ test("assisted update announces a waiting worker and reloads only after visitor 
   }
 });
 
-async function offlineFixture(pathname, { article = false, unavailable = false } = {}) {
+async function offlineFixture(pathname, { article = false, unavailable = false, savedArticle } = {}) {
   const asset = "/assets/brand/android-icon-192x192.png";
   const responses = new Map();
   let index = null, root;
   const worker = { requests: 0, fails: false };
   const events = {};
+  const documentEvents = {};
+  let scheduledCheck;
   const makeNode = (tag) => ({
     tag, children: [], events: {}, attrs: {},
     setAttribute(key, value) { this.attrs[key] = value; },
@@ -1040,13 +1042,24 @@ async function offlineFixture(pathname, { article = false, unavailable = false }
       this.children.push(...nodes);
     },
     closest() { return this.parentElement?.parentElement; },
-    focus() { this.focused = true; },
+    focus() { this.focused = true; document.activeElement = this; },
     appendChild(node) { this.children.push(node); },
     replaceChildren(...nodes) { this.children = nodes.flatMap((node) => node.tag === "fragment" ? node.children : [node]); },
     before(node) { root = node; }
   });
   const footer = makeNode("footer");
   const hero = makeNode("div");
+  const savedList = makeNode("ul");
+  const savedStatus = makeNode("p");
+  const body = makeNode("body");
+  let readingRecord = { percent: 40 };
+  if (savedArticle) {
+    savedList.dataset = { authorialCopies: JSON.stringify({
+      revision: { url: CANONICAL_ORIGIN + savedArticle, revision: "body", sections: 3 },
+    }) };
+    responses.set(savedArticle, "revision");
+    responses.set(asset, true);
+  }
   const slots = article ? ["start", "end"].map(() => {
     const region = makeNode("div");
     const slot = makeNode("span");
@@ -1054,10 +1067,16 @@ async function offlineFixture(pathname, { article = false, unavailable = false }
     return slot;
   }) : [];
   const document = {
-    documentElement: { lang: "pt-BR" }, body: makeNode("body"), title: "Local study",
+    documentElement: { lang: "pt-BR" }, body, title: "Local study", hidden: false, activeElement: body,
+    addEventListener(name, handler) { documentEvents[name] = handler; },
     createElement: makeNode,
     createDocumentFragment: () => makeNode("fragment"),
     querySelector(selector) {
+      if (savedArticle) {
+        if (selector === "[data-pwa-library]") return body;
+        if (selector === "[data-pwa-saved]") return savedList;
+        if (selector === "[data-pwa-saved-status]") return savedStatus;
+      }
       if (selector === "footer") return footer;
       if (selector === ".case-study-hero .container") return hero;
       if (selector === "main h1") return { textContent: "Local study" };
@@ -1072,11 +1091,13 @@ async function offlineFixture(pathname, { article = false, unavailable = false }
     async keys() { return [...responses.keys()]; },
     async match(path) { return responses.has(path) ? new Response("<h1>Local study</h1>", {
       headers: { "content-type": path === asset ? "image/png" : "text/html",
-        "x-pwa-saved-assets": path === asset ? "[]" : JSON.stringify([asset]) }
+        "x-pwa-saved-assets": path === asset ? "[]" : JSON.stringify([asset]),
+        "x-pwa-saved-revision": String(responses.get(path)) }
     }) : undefined; },
     async delete(path) { return responses.delete(path); }
   };
-  const navigator = { serviceWorker: { controller: { postMessage(message, ports) {
+  const navigator = { serviceWorker: { addEventListener(name, handler) { worker[name] = handler; },
+    controller: { postMessage(message, ports) {
     assert.equal(message.path, pathname);
     assert.deepEqual(Array.from(message.assets), [asset]);
     worker.requests += 1;
@@ -1093,19 +1114,30 @@ async function offlineFixture(pathname, { article = false, unavailable = false }
     }
   }
   const context = {
-    document, navigator, MessageChannel, location: { pathname, origin: CANONICAL_ORIGIN },
-    window: { isSecureContext: true, caches: {}, addEventListener(name, handler) { events[name] = handler; } },
+    document, navigator, MessageChannel,
+    location: { pathname, origin: CANONICAL_ORIGIN, assign(url) { this.assigned = url; } },
+    window: { isSecureContext: true, caches: {}, addEventListener(name, handler) { events[name] = handler; },
+      authorialReading: savedArticle && {
+        read: () => readingRecord, progressText: (record) => String(record.percent),
+        continueHash: "#continue-reading", continueReading: "Continuar de onde parei",
+        onProgressChange(handler) { events.progress = handler; },
+      },
+    },
     caches: { open: async (name) => {
       assert.equal(name, "rodrigo-portfolio-pwa-saved-v1");
       if (unavailable) throw new Error("Cache Storage unavailable");
       return cache;
     } },
     localStorage: { getItem() { return index; }, setItem(key, value) { assert.equal(key, "pwa-saved-pages-v1"); index = value; } },
-    setTimeout, clearTimeout, URL, Response
+    setTimeout: savedArticle ? (handler) => { scheduledCheck = handler; return handler; } : setTimeout,
+    clearTimeout: savedArticle ? () => { scheduledCheck = undefined; } : clearTimeout,
+    URL, Response
   };
   execute("offline-reading.js", context);
   await new Promise(resolve => setImmediate(resolve));
-  return { asset, responses, hero, slots, context, worker, events, root: () => root, index: () => JSON.parse(index) };
+  return { asset, responses, hero, slots, context, worker, events, documentEvents, savedList, savedStatus,
+    setReadingRecord: (value) => { readingRecord = value; }, nextCopyCheck: () => scheduledCheck,
+    root: () => root, index: () => JSON.parse(index) };
 }
 
 test("offline reading saves, lists and removes only a local case study", async () => {
@@ -1185,4 +1217,62 @@ test("offline article actions share one download and report a failed retry in th
 
   const inaccessible = await offlineFixture(pathname, { article: true, unavailable: true });
   assert.ok(inaccessible.slots.every((slot) => slot.children[0].hidden));
+});
+
+test("the library preserves the active control and reconciles invalidated authorial copies while visible", async () => {
+  const article = "/artigos/eventos/";
+  const view = await offlineFixture("/biblioteca-offline/", { savedArticle: article });
+  const { savedList, context, events, documentEvents, responses } = view;
+  const controls = () => savedList.children[0].children;
+  const settle = () => new Promise(resolve => setImmediate(resolve));
+  const enter = { button: 0, preventDefault() { this.defaultPrevented = true; } };
+
+  await controls()[3].events.click(enter);
+  assert.equal(context.location.assigned, article + "#continue-reading");
+  for (const action of [1, 3]) {
+    const original = controls()[action];
+    original.focus();
+    events.storage({ key: "pwa-saved-pages-v1" });
+    await settle();
+    assert.notEqual(controls()[action], original);
+    assert.equal(context.document.activeElement, controls()[action]);
+  }
+  await view.nextCopyCheck()();
+  assert.equal(controls()[3].hidden, false);
+  assert.equal(context.document.activeElement, controls()[3]);
+
+  context.document.hidden = true;
+  documentEvents.visibilitychange();
+  assert.equal(view.nextCopyCheck(), undefined);
+  context.document.hidden = false;
+  documentEvents.visibilitychange();
+  await settle();
+  assert.equal(typeof view.nextCopyCheck(), "function");
+
+  view.setReadingRecord({ percent: 100 });
+  events.storage({ key: "pwa-saved-pages-v1" });
+  await settle();
+  assert.equal(context.document.activeElement, controls()[0]);
+  assert.equal(controls()[3].hidden, true);
+  view.setReadingRecord({ percent: 40 });
+  events.progress();
+  controls()[3].focus();
+  responses.delete(article);
+  await view.nextCopyCheck()();
+  assert.deepEqual(view.index(), []);
+  assert.equal(context.document.activeElement, savedList);
+  assert.equal(savedList.children[0].children.length, 0);
+  assert.equal(view.nextCopyCheck(), undefined);
+
+  responses.set(article, "revision");
+  view.worker.controllerchange();
+  await settle();
+  const resume = controls()[3];
+  resume.focus();
+  context.location.assigned = undefined;
+  responses.delete(article);
+  await resume.events.click({ ...enter, defaultPrevented: false });
+  assert.equal(context.location.assigned, undefined);
+  assert.match(view.savedStatus.textContent, /não está mais disponível/);
+  assert.equal(view.nextCopyCheck(), undefined);
 });
