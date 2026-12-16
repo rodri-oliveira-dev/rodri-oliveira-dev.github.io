@@ -7,6 +7,10 @@
   line-height: 1.12;
   overflow-wrap: anywhere;
 }
+@media (min-width: 901px) {
+  .section.authorial-index { padding-block-start: clamp(2.5rem, 3.5vw, 3rem); }
+  .authorial-index h1 { font-size: clamp(3rem, 1.65rem + 2vw, 3.5rem); }
+}
 .authorial-lead { max-width: 68ch; font-size: clamp(1.05rem, 1.5vw, 1.2rem); line-height: 1.7; }
 .authorial-index .authorial-lead { margin-block-end: 1rem; color: var(--muted); line-height: 1.5; }
 .authorial-breadcrumbs { display: flex; flex-wrap: wrap; gap: .45rem; color: var(--text); font-size: .9rem; overflow-wrap: anywhere; }
@@ -210,6 +214,7 @@
 .authorial-page .site-header,
 .authorial-page .mobile-nav-panel,
 .authorial-page .installed-nav { background: var(--bg); }
+.authorial-page .site-header .brand { color: var(--text); }
 .authorial-page .lang-link.active { color: var(--bg); }
 .authorial-page .contrast-preference {
   --contrast-control-bg: var(--surface);

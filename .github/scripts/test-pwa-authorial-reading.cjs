@@ -23,6 +23,8 @@ const editions = ["domain-events", "ef-core-11-complex-types"].flatMap((key) => 
 }));
 const widths = [320, 360, 390, 768, 900, 901, 1024, 1440, 1920];
 const listCard = ".authorial-card:not([hidden])";
+const settleRendering = (page) => page.evaluate(() =>
+  new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
 
 async function checkMenu(page, language, width, current) {
   const compact = width <= 900;
@@ -64,15 +66,19 @@ async function checkIndex(page, language, width) {
   assert.equal(await page.locator(`.site-footer a[href="${language.folder}"]`).count(), 0, context);
   assert.equal(await page.locator(".authorial-thumbnail").first().getAttribute("aria-hidden"), "true", context);
   assert.equal(await page.locator(".authorial-thumbnail[data-lazy] img").first().getAttribute("loading"), "lazy", context);
-  if (width === 1363 && language.lang === "pt-BR") {
-    assert.ok(trace.heading >= 48 && trace.heading <= 56 && trace.top <= 400, JSON.stringify(trace));
+  if (width >= 901) {
+    assert.ok(trace.heading >= 48 && trace.heading <= 56, JSON.stringify(trace));
     assert.ok(trace.padding >= 40 && trace.padding <= 48, JSON.stringify(trace));
+  }
+  if (width === 1363 && language.lang === "pt-BR") {
+    assert.ok(trace.top <= 400, JSON.stringify(trace));
     console.log(`PT-BR at 1363×936 (${browserName}): H1 ${trace.heading}px, first H2 ${trace.top.toFixed(2)}px, padding ${trace.padding}px, cover ${trace.imageWidth.toFixed(2)}px.`);
   }
   assert.deepEqual(await page.evaluate(() => window.violations), [], context);
 }
 
 async function palette(page) {
+  await settleRendering(page);
   return page.evaluate(() => {
     const style = (selector) => getComputedStyle(document.querySelector(selector));
     const luminance = (rgb) => rgb.match(/\d+(?:\.\d+)?/g).slice(0, 3)
@@ -203,6 +209,7 @@ async function checkInstalledColumns(context, errors) {
           const limit = 42 * parseFloat(getComputedStyle(document.documentElement).fontSize);
           return innerWidth === expected && Math.abs(paragraph.width - Math.min(article.width, limit)) < 1;
         }, width);
+        await settleRendering(page);
         await checkColumn(page, width, `${browserName} ${edition.url} ${width}px standalone`, true);
       }
       assert.deepEqual(await page.evaluate(() => window.violations), [], `CSP violations for installed ${edition.url}`);
