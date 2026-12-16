@@ -3,6 +3,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
+const { webcrypto } = require("node:crypto");
 const { loadSiteDomain } = require("./site-domain.cjs");
 const ROOT = path.resolve(__dirname, "../..");
 const CANONICAL_ORIGIN = loadSiteDomain().canonicalOrigin;
@@ -280,7 +281,8 @@ function readingTools({ canShare = true, clipboard = true, storage, hash = "", n
       this.events[event] = (...args) => { previous?.(...args); return handler(...args); };
     },
   });
-  document.addEventListener = () => {};
+  const documentEvents = {};
+  document.addEventListener = (name, handler) => { documentEvents[name] = handler; };
   const frames = [];
   let measure;
   const navigator = {
@@ -295,7 +297,7 @@ function readingTools({ canShare = true, clipboard = true, storage, hash = "", n
     navigator.copied = value;
   } };
   assert.doesNotThrow(() => execute("authorial.js", {
-    document, window, navigator, getComputedStyle: () => ({ scrollPaddingTop: "76px" }),
+    document, window, navigator, crypto: webcrypto, getComputedStyle: () => ({ scrollPaddingTop: "76px" }),
     requestAnimationFrame: (callback) => frames.push(callback),
     ResizeObserver: class { constructor(callback) { measure = callback; } observe() {} },
     location: { pathname: "/en/articles/reading/", hash, search: "" },
@@ -306,7 +308,7 @@ function readingTools({ canShare = true, clipboard = true, storage, hash = "", n
   }));
   return {
     document, window, classes, contents, media, progress, sectionLink, copy, share, status, actions, url, navigator,
-    close, stage, diagram, label, figure, controls, resume, clear, progressStatus,
+    close, stage, diagram, label, figure, controls, resume, clear, progressStatus, documentEvents,
     layout(top, height = boxHeight) { boxTop = top; boxHeight = height; measure(); },
     flush() { assert.equal(frames.length, 1); frames.shift()(); },
   };
@@ -351,7 +353,9 @@ test("reading progress preserves an explicit, per-section position and respects 
 
   view.clear.focus();
   view.clear.events.click();
-  assert.equal(storage.getItem(key), null);
+  const reset = JSON.parse(storage.getItem(key));
+  assert.ok(reset.reset);
+  assert.equal(reset.percent, undefined);
   assert.equal(view.progressStatus.textContent, "Cleared");
   assert.equal(view.document.activeElement, view.progressStatus);
   restored.window.events.storage({ type: "storage", key });
@@ -361,7 +365,7 @@ test("reading progress preserves an explicit, per-section position and respects 
   view.window.events.wheel({ isTrusted: true });
   view.window.events.scroll();
   view.flush();
-  assert.deepEqual(JSON.parse(storage.getItem(key)), { percent: 100 });
+  assert.deepEqual(JSON.parse(storage.getItem(key)), { percent: 100, reset: reset.reset });
   assert.equal(view.resume.hidden, true);
   assert.equal(view.progressStatus.textContent, "");
   const earlier = readingTools({ storage, revision: "earlier" });
@@ -380,6 +384,42 @@ test("reading progress preserves an explicit, per-section position and respects 
   const denied = readingTools({ storage: { getItem() { throw Error("Storage denied"); } } });
   denied.clear.events.click();
   assert.equal(denied.progressStatus.textContent, "Unavailable");
+});
+
+test("a reset discards another tab's pending write and returning to a tab displays progress saved while hidden", () => {
+  const records = new Map();
+  const key = "authorial-reading-v1:en:/en/articles/reading/:rev";
+  const storage = {
+    getItem: (name) => records.get(name) ?? null,
+    setItem: (name, value) => records.set(name, value),
+  };
+  const first = readingTools({ storage });
+  const second = readingTools({ storage });
+  const scroll = (view) => {
+    view.layout(-290);
+    view.window.events.wheel({ isTrusted: true });
+    view.window.events.scroll();
+    view.flush();
+  };
+  scroll(first);
+  scroll(second);
+  second.window.events.pagehide();
+  second.clear.events.click();
+  const cleared = storage.getItem(key);
+  assert.equal(JSON.parse(cleared).percent, undefined);
+  first.window.events.pagehide(); // The storage event has not reached the first tab yet.
+  assert.equal(storage.getItem(key), cleared);
+
+  first.window.events.storage({ type: "storage", key });
+  scroll(first);
+  first.document.hidden = true;
+  first.documentEvents.visibilitychange();
+  assert.equal(JSON.parse(storage.getItem(key)).percent, 50);
+  assert.equal(first.controls.hidden, true);
+  first.document.hidden = false;
+  first.documentEvents.visibilitychange();
+  assert.equal(first.resume.hidden, false);
+  assert.equal(first.window.target, undefined);
 });
 
 test("reading tools account for installed navigation, resize, and conditional clipboard access", async () => {
@@ -1032,6 +1072,7 @@ async function offlineFixture(pathname, { article = false, unavailable = false, 
   const events = {};
   const documentEvents = {};
   let scheduledCheck;
+  let cacheUnavailable = unavailable;
   const makeNode = (tag) => ({
     tag, children: [], events: {}, attrs: {},
     setAttribute(key, value) { this.attrs[key] = value; },
@@ -1125,7 +1166,7 @@ async function offlineFixture(pathname, { article = false, unavailable = false, 
     },
     caches: { open: async (name) => {
       assert.equal(name, "rodrigo-portfolio-pwa-saved-v1");
-      if (unavailable) throw new Error("Cache Storage unavailable");
+      if (cacheUnavailable) throw new Error("Cache Storage unavailable");
       return cache;
     } },
     localStorage: { getItem() { return index; }, setItem(key, value) { assert.equal(key, "pwa-saved-pages-v1"); index = value; } },
@@ -1137,6 +1178,7 @@ async function offlineFixture(pathname, { article = false, unavailable = false, 
   await new Promise(resolve => setImmediate(resolve));
   return { asset, responses, hero, slots, context, worker, events, documentEvents, savedList, savedStatus,
     setReadingRecord: (value) => { readingRecord = value; }, nextCopyCheck: () => scheduledCheck,
+    setCacheUnavailable: (value) => { cacheUnavailable = value; },
     root: () => root, index: () => JSON.parse(index) };
 }
 
@@ -1274,5 +1316,34 @@ test("the library preserves the active control and reconciles invalidated author
   await resume.events.click({ ...enter, defaultPrevented: false });
   assert.equal(context.location.assigned, undefined);
   assert.match(view.savedStatus.textContent, /não está mais disponível/);
+  assert.equal(view.nextCopyCheck(), undefined);
+  responses.set(article, "revision");
+  await events.focus();
+  assert.equal(controls()[3].hidden, false);
+  assert.equal(view.savedStatus.textContent, "");
+  view.savedStatus.textContent = "Removendo página salva…";
+  await events.focus();
+  assert.equal(view.savedStatus.textContent, "Removendo página salva…");
+});
+
+test("the library retries a transient cache failure and removes a copy with a missing resource", async () => {
+  const article = "/artigos/eventos/";
+  const view = await offlineFixture("/biblioteca-offline/", { savedArticle: article });
+  const { asset, savedList, savedStatus, responses } = view;
+
+  view.setCacheUnavailable(true);
+  await view.nextCopyCheck()();
+  assert.match(savedStatus.textContent, /O armazenamento offline está indisponível/);
+  assert.equal(typeof view.nextCopyCheck(), "function");
+  view.setCacheUnavailable(false);
+  await view.nextCopyCheck()();
+  assert.equal(savedStatus.textContent, "");
+  assert.equal(savedList.children[0].children[3].hidden, false);
+
+  responses.delete(asset);
+  assert.equal(responses.has(article), true);
+  await view.nextCopyCheck()();
+  assert.equal(responses.has(article), false);
+  assert.equal(savedList.children[0].children.length, 0);
   assert.equal(view.nextCopyCheck(), undefined);
 });

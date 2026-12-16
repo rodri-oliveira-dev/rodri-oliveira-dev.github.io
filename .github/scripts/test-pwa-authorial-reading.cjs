@@ -46,15 +46,15 @@ async function checkContinuity(page, edition) {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(index);
   const card = page.locator(".authorial-card", { has: page.locator(`a[href="${edition.url}"]`) });
+  const requests = [];
+  const recordRequest = (request) => requests.push(request);
+  page.on("request", recordRequest);
   await card.locator('[data-article-open="title"]').press("Enter");
   assert.equal(await page.locator("[data-reading-controls]").isVisible(), false);
-  const startRequests = [];
-  const recordRequest = (request) => startRequests.push(request);
   await page.waitForLoadState("load");
-  page.on("request", recordRequest);
   const section = await readPartially(page, edition);
-  page.off("request", recordRequest);
-  assert.deepEqual(startRequests.filter((request) => ["fetch", "xhr"].includes(request.resourceType())), []);
+  assert.deepEqual(requests.filter((request) => ["fetch", "xhr"].includes(request.resourceType())).map((request) => request.url()), []);
+  assert.equal(await page.evaluate(() => window.notificationPrompts), 0);
   const saved = await page.evaluate((key) => localStorage.getItem(key), readingKey(edition));
   await page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }));
   await page.reload();
@@ -70,6 +70,7 @@ async function checkContinuity(page, edition) {
   assert.equal(new URL(page.url()).hash, "");
   assert.ok(await page.evaluate(() => document.scrollingElement.scrollWidth <= innerWidth));
   await page.evaluate(() => document.documentElement.style.removeProperty("font-size"));
+  assert.equal(await page.evaluate(() => window.notificationPrompts), 0);
   await page.goBack();
   await page.waitForURL(index);
   assert.equal(await card.locator("[data-reading-state]").isVisible(), true);
@@ -89,17 +90,15 @@ async function checkContinuity(page, edition) {
   assert.equal(await endLink.getAttribute("href"), "/notificacoes/");
   assert.equal(await endLink.getAttribute("hreflang"), "pt-BR");
   assert.equal(await page.locator('.site-footer a[href="/notificacoes/"]').count(), 0);
-  const completionRequests = [];
-  const recordCompletion = (request) => completionRequests.push(request.url());
-  page.on("request", recordCompletion);
   await page.keyboard.press("End");
   await page.waitForFunction((key) => JSON.parse(localStorage.getItem(key))?.percent === 100, readingKey(edition));
   await endLink.focus();
   await page.waitForFunction(() => document.activeElement.matches(".authorial-notifications a"));
   assert.equal(await page.locator(".authorial-progress").evaluate((progress) => progress.value), 100);
-  assert.deepEqual(completionRequests.filter((url) => /push|subscribe|notificacoes/.test(url)), []);
+  assert.deepEqual(requests.map((request) => request.url()).filter((url) =>
+    /\/(?:web-push|subscriptions?|subscribe|notificacoes)(?:\/|$)/i.test(new URL(url).pathname)), []);
   assert.equal(await page.evaluate(() => window.notificationPrompts), 0);
-  page.off("request", recordCompletion);
+  page.off("request", recordRequest);
   if (evidence && edition.lang === "pt-BR") {
     await page.screenshot({ path: path.join(evidence, "grupo-3-encerramento-390.png") });
   }
@@ -798,7 +797,10 @@ async function verifyOffline(browser) {
     await page.keyboard.press("End");
     await page.waitForFunction((key) => JSON.parse(localStorage.getItem(key))?.percent === 100, readingKey(editions[0]));
     await page.locator("[data-clear-progress]").press("Enter");
-    await page.waitForFunction((key) => localStorage.getItem(key) === null, readingKey(editions[0]));
+    await page.waitForFunction((key) => {
+      const value = JSON.parse(localStorage.getItem(key));
+      return value?.reset && value.percent === undefined;
+    }, readingKey(editions[0]));
     assert.equal(await saveTop.textContent(), "Remover cópia offline");
     assert.ok(await page.evaluate(async (url) => {
       const cache = await caches.open("rodrigo-portfolio-pwa-saved-v1");

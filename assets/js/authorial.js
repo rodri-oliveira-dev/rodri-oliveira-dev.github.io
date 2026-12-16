@@ -9,15 +9,16 @@
     try { return localStorage.getItem(key); }
     catch { return null; }
   };
+  function parseReadingValue(raw) {
+    try { return JSON.parse(raw); }
+    catch { return null; }
+  }
   function parseProgress(raw, sections) {
-    if (!raw) return null;
-    try {
-      const record = JSON.parse(raw);
-      if (record?.percent === 100) return record;
-      return Number.isInteger(record?.percent) && record.percent >= minimumProgress && record.percent < 100 &&
-        Number.isInteger(record.section) && record.section >= 0 && record.section <= sections &&
-        Number.isFinite(record.offset) && record.offset >= 0 && record.offset <= 1 ? record : null;
-    } catch { return null; }
+    const record = parseReadingValue(raw);
+    if (record?.percent === 100) return record;
+    return Number.isInteger(record?.percent) && record.percent >= minimumProgress && record.percent < 100 &&
+      Number.isInteger(record.section) && record.section >= 0 && record.section <= sections &&
+      Number.isFinite(record.offset) && record.offset >= 0 && record.offset <= 1 ? record : null;
   }
   const progressLabels = {
     "pt-BR": ["Em leitura", "Leitura concluída", "Continuar de onde parei"],
@@ -467,7 +468,7 @@
       clearTimeout(timer);
       timer = undefined;
       if (!pending) return;
-      const value = JSON.stringify(pending);
+      const value = JSON.stringify({ ...pending, reset: parseReadingValue(raw)?.reset });
       pending = undefined;
       try {
         const stored = localStorage.getItem(key);
@@ -514,10 +515,14 @@
     resume.addEventListener("click", resumeReading);
     clear.addEventListener("click", () => {
       try {
-        localStorage.removeItem(key);
-        raw = null;
+        // Keep a unique reset marker so an empty position cannot look unchanged to another tab.
+        const reset = crypto.getRandomValues(new Uint32Array(4)).join("-");
+        const cleared = JSON.stringify({ reset });
+        localStorage.setItem(key, cleared);
+        raw = cleared;
         pending = undefined;
         scrollingUntil = 0;
+        moved = gesture = false;
         status.textContent = status.dataset.cleared;
         render();
       } catch { status.textContent = status.dataset.failed; }
@@ -535,13 +540,17 @@
       if (raw !== latest) {
         pending = undefined;
         scrollingUntil = 0;
+        moved = gesture = false;
         raw = latest;
       }
       render();
     });
     window.addEventListener("hashchange", () => { scrollingUntil = 0; });
     window.addEventListener("pagehide", () => { flush(); scrollingUntil = 0; });
-    document.addEventListener("visibilitychange", () => { if (document.hidden) flush(); });
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) flush();
+      else render();
+    });
 
     const startScroll = (event) => {
       if (!event.isTrusted || event.ctrlKey || event.metaKey || event.altKey) return;

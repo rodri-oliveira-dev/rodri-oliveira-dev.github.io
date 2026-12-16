@@ -127,6 +127,7 @@
   let readingStates = [];
   let libraryRows = new Map();
   let verifyCopiesTimer;
+  let unavailableCopy;
   const refreshReadingStates = () => {
     for (const { path, metadata, state, resume, link } of readingStates) {
       const record = reading.read(path, metadata);
@@ -286,9 +287,10 @@
               return;
             }
           } catch { /* Refresh the list when Cache Storage is unavailable. */ }
-          await refresh();
+          unavailableCopy = item.path;
           status.tabIndex = -1;
           status.textContent = labels.copyUnavailable;
+          await refresh();
           if (document.activeElement === document.body) status.focus({ preventScroll: true });
         });
         row.append(state, resume);
@@ -319,7 +321,13 @@
       if (target === list) list.tabIndex = -1;
       target.focus({ preventScroll: true });
     }
-    if (reading) scheduleCopyVerification();
+    if (reading) {
+      if (unavailableCopy && readingStates.some(({ path }) => path === unavailableCopy)) unavailableCopy = undefined;
+      if (status.textContent === labels.storage || status.textContent === labels.copyUnavailable) {
+        status.textContent = unavailableCopy ? labels.copyUnavailable : "";
+      }
+      scheduleCopyVerification();
+    }
     if (saveButton) saveButton.hidden = Boolean(await cache.match(path));
     if (articleControls.length) {
       currentArticle = present.find((item) => item.path === path);
@@ -405,11 +413,17 @@
     finally { saveButton.disabled = false; }
   });
 
-  const refresh = () => render().catch(() => {
-    if (!library) root.hidden = true;
-    status.textContent = labels.storage;
-    for (const { button } of articleControls) button.hidden = true;
-  });
+  const refresh = async () => {
+    const version = renderVersion + 1;
+    try { await render(); }
+    catch {
+      if (version !== renderVersion) return;
+      if (!library) root.hidden = true;
+      status.textContent = labels.storage;
+      for (const { button } of articleControls) button.hidden = true;
+      if (reading) scheduleCopyVerification();
+    }
+  };
 
   function scheduleCopyVerification() {
     clearTimeout(verifyCopiesTimer);
@@ -423,11 +437,11 @@
     let usable;
     try {
       const cache = await caches.open(CACHE);
-      usable = await Promise.all(readingStates.map(async ({ path, copyRevision }) =>
-        matchesArticleRevision(await cache.match(path), copyRevision)));
+      usable = await Promise.all(readingStates.map(({ path, copyRevision }) =>
+        usableArticleCopy(cache, path, copyRevision)));
     } catch { /* Reconcile once if the cache can no longer be read. */ }
     if (version !== renderVersion || document.hidden) return;
-    if (!usable?.every(Boolean)) await refresh();
+    if (!usable?.every(Boolean) || status.textContent === labels.storage) await refresh();
     else scheduleCopyVerification();
   }
 
