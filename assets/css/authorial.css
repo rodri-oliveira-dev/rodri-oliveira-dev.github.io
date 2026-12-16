@@ -67,7 +67,23 @@
 .authorial-card .text-link { display: inline-block; margin-top: .3rem; }
 .authorial-meta { color: var(--text); font-size: .92rem; line-height: 1.6; }
 .authorial-tags { display: flex; flex-wrap: wrap; gap: .45rem; }
-.authorial-tag { display: inline-block; padding: .15rem .55rem; border: 1px solid var(--line-strong); border-radius: 1rem; color: var(--text); font-size: .85rem; }
+.authorial-tag {
+  display: inline-block;
+  min-block-size: 1.625rem;
+  max-inline-size: 100%;
+  padding: .15rem .55rem;
+  border: 1px solid var(--muted);
+  border-radius: 1rem;
+  color: var(--text);
+  font-size: .85rem;
+  overflow-wrap: anywhere;
+  text-decoration: underline;
+  text-underline-offset: .16em;
+}
+.authorial-tag:is(:hover, [aria-current]) { background: var(--surface); color: var(--accent); }
+.authorial-tag[aria-current] { font-weight: 700; text-decoration-thickness: .13em; }
+.authorial-tag:focus-visible,
+.authorial-card a:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 .authorial-card[hidden], .authorial-controls[hidden], .authorial-no-results[hidden], .authorial-share [hidden] { display: none; }
 .authorial-reading {
   padding-block: clamp(1.75rem, 5vw, 4rem) clamp(3rem, 7vw, 5rem);

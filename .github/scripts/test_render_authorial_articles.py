@@ -94,6 +94,25 @@ class AuthorialRendererTests(unittest.TestCase):
         self.assertEqual(portuguese.read_bytes(), original)
         renderer.render(self.root, check=True)
 
+    def test_same_topic_label_and_destination_on_index_and_reading(self):
+        for language, label in (("pt-BR", "Eventos de domínio"), ("en", "Domain events"),
+                                ("es-419", "Eventos de dominio")):
+            route = renderer.ROUTES[language]
+            article = self.write(f"sample-{language.lower()}", language, "sample", "sample")
+            article.write_text(article.read_text(encoding="utf-8").replace("  - arquitetura", "  - domain-events"),
+                               encoding="utf-8")
+            renderer.render(self.root)
+            index = renderer.output_path(self.root, route).read_text(encoding="utf-8")
+            reading = renderer.output_path(self.root, route + "sample/").read_text(encoding="utf-8")
+            link = f'href="{route}?tag=domain-events" data-topic="domain-events">{label}</a>'
+            self.assertIn(link, index)
+            self.assertIn(link, reading)
+            self.assertIn(f'<option value="domain-events">{label}</option>', index)
+            self.assertIn(f'<link rel="canonical" href="{renderer.ORIGIN}{route}">', index)
+        special = renderer.topic_links(['c++ & "tipo"'], "es-419")
+        self.assertIn('/es/articulos/?tag=c%2B%2B+%26+%22tipo%22', special)
+        self.assertIn('>c++ &amp; &quot;tipo&quot;</a>', special)
+
     def test_empty_homepage_has_localized_state_without_external_fallback(self):
         for language in ("en", "es-419"):
             template = "<main><!-- AUTHORIAL_HIGHLIGHTS:START --><!-- AUTHORIAL_HIGHLIGHTS:END --></main>"

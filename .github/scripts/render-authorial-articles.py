@@ -11,7 +11,7 @@ import re
 from datetime import date
 from html.parser import HTMLParser
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import urlencode, urlsplit
 
 import markdown
 import nh3
@@ -26,6 +26,14 @@ from webmcp_origin_trial import meta_line
 
 ORIGIN = "https://rodrioliveira.com"
 LANG_ORDER = ("pt-BR", "en", "es-419")
+TOPIC_LABELS = {
+    "csharp": ("C#", "C#", "C#"),
+    "ddd": ("DDD", "DDD", "DDD"),
+    "ef-core": ("EF Core", "EF Core", "EF Core"),
+    "domain-events": ("Eventos de domínio", "Domain events", "Eventos de dominio"),
+    "complex-types": ("Tipos complexos", "Complex Types", "Tipos complejos"),
+    "transactional-outbox": ("Outbox transacional", "Transactional Outbox", "Outbox transaccional"),
+}
 HREFLANG = {"pt-BR": "pt-BR", "en": "en", "es-419": "es"}
 SOCIAL = {"pt-BR": "rodrigo-de-oliveira-og-pt-br.png", "en": "rodrigo-de-oliveira-og-en.png", "es-419": "rodrigo-de-oliveira-og.png"}
 LABELS = {"pt-BR": "PT", "en": "EN", "es-419": "ES"}
@@ -355,9 +363,22 @@ def shell(language: str, title: str, description: str, path: str, body: str, var
 '''
 
 
+def topic_label(tag: str, language: str) -> str:
+    labels = TOPIC_LABELS.get(tag)
+    return labels[LANG_ORDER.index(language)] if labels else tag.replace("-", " ")
+
+
+def topic_links(tags: list[str], language: str) -> str:
+    return " ".join(
+        f'<a class="authorial-tag" href="{ROUTES[language]}?{escape(urlencode({"tag": tag}))}" '
+        f'data-topic="{escape(tag)}">{escape(topic_label(tag, language))}</a>'
+        for tag in tags
+    )
+
+
 def card(article: dict, language: str, *, first: bool = False) -> str:
     c = COPY[language]
-    tags = " ".join(f'<span class="authorial-tag">{escape(tag.replace("-", " "))}</span>' for tag in article["tags"])
+    tags = topic_links(article["tags"], language)
     cover = article.get("cover_image")
     lazy = "" if first else " data-lazy"
     thumbnail = (f'<div class="authorial-thumbnail" data-cover="{escape(cover)}"{lazy} '
@@ -375,7 +396,7 @@ def index_page(language: str, articles: list[dict]) -> str:
     c = COPY[language]
     selected = published_in_language(articles, language)
     tags = sorted({tag for article in selected for tag in article["tags"]})
-    options = "".join(f'<option value="{escape(tag)}">{escape(tag.replace("-", " "))}</option>' for tag in tags)
+    options = "".join(f'<option value="{escape(tag)}">{escape(topic_label(tag, language))}</option>' for tag in tags)
     entries = "\n".join(card(item, language, first=index == 0) for index, item in enumerate(selected))
     empty = f'<p class="authorial-empty">{c["empty"]}</p>' if not selected else ""
     controls = (f'<div class="authorial-controls" hidden><label for="article-search">{c["search"]}</label>'
@@ -403,7 +424,7 @@ def article_page(article: dict, articles: list[dict], root: Path) -> str:
     c = COPY[language]
     variants = {item["language"]: item for item in articles if item["translation_id"] == article["translation_id"]}
     body_html = render_markdown(article["body"], root, language)
-    tags = " ".join(f'<span class="authorial-tag">{escape(tag.replace("-", " "))}</span>' for tag in article["tags"])
+    tags = topic_links(article["tags"], language)
     updated = (f'<span> · {c["updated"]} <time datetime="{article["modified_at"]}">{date_label(article["modified_at"], language)}</time></span>'
                if article.get("modified_at") else "")
     cover = (f'<img class="authorial-cover" src="{escape(article["cover_image"])}" alt="{escape(article["cover_alt"])}">'
