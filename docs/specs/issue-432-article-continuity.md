@@ -24,6 +24,8 @@ Modern Web Guidance consultado em 16/12/2026 na revisão `v1.0.3` (`9eb7c2884b64
 
 O estado usa Web Storage e sincroniza abas com `storage` e restaurações com `pageshow`. Ambos os eventos são Baseline Widely Available. A lista sem JavaScript mantém títulos e links do acervo, e os artigos mantêm referências, recomendações e o link para notificações. [MDN · storage](https://developer.mozilla.org/en-US/docs/Web/API/Window/storage_event) · [MDN · pageshow](https://developer.mozilla.org/en-US/docs/Web/API/Window/pageshow_event)
 
+A biblioteca consulta o Cache Storage enquanto estiver visível e houver cópias autorais a verificar. A verificação é local, ocorre a cada cinco segundos e também antes de retomar na mesma aba. Se a lista mudar, o foco volta ao controle equivalente ou ao título do artigo. Se a linha tiver desaparecido, o foco vai para a lista. A orientação sobre foco foi consultada em 16/12/2026 na revisão `v1.0.3`. [Modern Web Guidance · Move DOM Element Without Losing State](https://developer.chrome.com/docs/modern-web-guidance/guides/ui-behaviors/move-dom-element-without-losing-state) · [MDN · visibilitychange](https://developer.mozilla.org/en-US/docs/Web/API/Document/visibilitychange_event)
+
 ## Evidências
 
 Capturas em português feitas em Chromium headless no Windows, em loopback e no modo navegador. Os exemplos claros usam 390 × 844 px. A biblioteca usa 1280 × 720 px em tema escuro, com rede indisponível na fixture. As capturas registram estados da interface. Os testes automatizados exercitam as traduções e os casos de falha.

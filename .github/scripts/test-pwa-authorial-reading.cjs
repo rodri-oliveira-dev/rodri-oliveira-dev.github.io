@@ -697,19 +697,38 @@ async function verifyOffline(browser) {
     await page.goto(origin + "/biblioteca-offline/", { waitUntil: "load" });
     const savedArticle = page.locator(`[data-pwa-saved] a[href="${editions[0].url}#continue-reading"]`);
     await savedArticle.waitFor();
-    await savedArticle.evaluate((link) => {
+    const removeSaved = page.locator("[data-pwa-saved] li button");
+    for (const control of [savedArticle, removeSaved]) {
+      const previous = await control.elementHandle();
+      await control.evaluate((element) => {
+        element.focus();
+        window.dispatchEvent(new StorageEvent("storage", { key: "pwa-saved-pages-v1" }));
+      });
+      await page.waitForFunction((element) => !element.isConnected, previous);
+      assert.ok(await control.evaluate((element) => document.activeElement === element));
+      await previous.dispose();
+    }
+    await savedArticle.evaluate((link, key) => {
       link.focus();
-      window.oldResumeLink = link;
+      window.fixtureReadingProgress = localStorage.getItem(key);
+      localStorage.setItem(key, '{"percent":100}');
       window.dispatchEvent(new StorageEvent("storage", { key: "pwa-saved-pages-v1" }));
-    });
-    await page.waitForFunction(() => !window.oldResumeLink.isConnected &&
-      document.activeElement.matches('[data-pwa-saved] a[href$="#continue-reading"]'));
-    await page.evaluate(async (url) => {
+    }, readingKey(editions[0]));
+    const savedTitle = page.locator(`[data-pwa-saved] a[href="${editions[0].url}"]`);
+    await page.waitForFunction((path) => document.activeElement.getAttribute("href") === path, editions[0].url);
+    assert.ok(await savedTitle.evaluate((title) => title === document.activeElement));
+    await page.evaluate((key) => {
+      localStorage.setItem(key, window.fixtureReadingProgress);
+      window.dispatchEvent(new StorageEvent("storage", { key }));
+    }, readingKey(editions[0]));
+    await savedArticle.waitFor();
+    await savedArticle.evaluate(async (link, url) => {
       const cache = await caches.open("rodrigo-portfolio-pwa-saved-v1");
       window.fixtureSavedResponse = await cache.match(url);
       await cache.delete(url);
+      link.focus();
+      link.click();
     }, url);
-    await savedArticle.press("Enter");
     await page.getByText("Esta cópia offline não está mais disponível.").waitFor();
     assert.equal(page.url(), origin + "/biblioteca-offline/");
     assert.equal(await savedArticle.count(), 0);
@@ -717,6 +736,38 @@ async function verifyOffline(browser) {
       const cache = await caches.open("rodrigo-portfolio-pwa-saved-v1");
       await cache.put(url, window.fixtureSavedResponse);
     }, url);
+    await page.reload();
+    await savedArticle.waitFor();
+    await context.setOffline(false);
+    const updatingTab = await context.newPage();
+    try {
+      // A second navigation lets the real worker compare the saved digest against the live fixture.
+      const cdp = await context.newCDPSession(updatingTab);
+      await cdp.send("Emulation.setScriptExecutionDisabled", { value: true });
+      await page.bringToFront();
+      await savedArticle.focus();
+      await page.evaluate(async (url) => {
+        const cache = await caches.open("rodrigo-portfolio-pwa-saved-v1");
+        const response = await cache.match(url);
+        window.fixtureSavedResponse = response.clone();
+        const headers = new Headers(response.headers);
+        headers.set("x-pwa-saved-digest", "0".repeat(64));
+        await cache.put(url, new Response(response.body, { headers }));
+      }, url);
+      const live = await updatingTab.goto(url);
+      assert.equal(live.status(), 200);
+      assert.equal(live.fromServiceWorker(), true);
+      await savedArticle.waitFor({ state: "detached" });
+      assert.ok(await page.locator("[data-pwa-saved]").evaluate((list) => document.activeElement === list));
+      assert.equal(await page.locator(`[data-pwa-saved] a[href="${editions[0].url}"]`).count(), 0);
+      await page.evaluate(async (url) => {
+        const cache = await caches.open("rodrigo-portfolio-pwa-saved-v1");
+        await cache.put(url, window.fixtureSavedResponse);
+      }, url);
+    } finally {
+      await updatingTab.close();
+    }
+    await context.setOffline(true);
     await page.reload();
     await savedArticle.waitFor();
     if (evidence) {

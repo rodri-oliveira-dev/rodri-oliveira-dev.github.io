@@ -85,6 +85,11 @@
     const assets = savedAssets(response);
     return assets && (await Promise.all(assets.map((asset) => cache.match(asset)))).every(Boolean) ? assets : null;
   };
+  const matchesArticleRevision = (response, revision) => response?.headers.get("x-pwa-saved-revision") === revision;
+  const usableArticleCopy = async (cache, path, revision) => {
+    const response = await cache.match(path);
+    return matchesArticleRevision(response, revision) && Boolean(await availableAssets(cache, response));
+  };
   const ownUrl = (value) => {
     try {
       const url = new URL(value, location.origin);
@@ -120,10 +125,12 @@
   const reading = library && window.authorialReading;
   const authorialCopies = reading && JSON.parse(list.dataset.authorialCopies || "{}");
   let readingStates = [];
+  let libraryRows = new Map();
+  let verifyCopiesTimer;
   const refreshReadingStates = () => {
     for (const { path, metadata, state, resume, link } of readingStates) {
       const record = reading.read(path, metadata);
-      if (document.activeElement === resume && (!record || record.percent === 100)) link.focus();
+      if (document.activeElement === resume && (!record || record.percent === 100)) link.focus({ preventScroll: true });
       state.textContent = record ? reading.progressText(record) : "";
       state.hidden = !record;
       resume.hidden = !record || record.percent === 100;
@@ -220,7 +227,7 @@
     }
     const rows = document.createDocumentFragment();
     const nextReadingStates = [];
-    const nextLinks = new Map();
+    const nextLibraryRows = new Map();
     let available = 0;
     const present = [];
     for (const item of items) {
@@ -258,6 +265,8 @@
         } catch { status.textContent = labels.failed; remove.disabled = false; }
       });
       row.append(link, remove);
+      const controls = { link, remove };
+      if (reading) nextLibraryRows.set(item.path, controls);
       const copyRevision = page.headers.get("x-pwa-saved-revision");
       const metadata = authorialCopies && Object.hasOwn(authorialCopies, copyRevision) && authorialCopies[copyRevision];
       if (metadata && item.lang === lang && new URL(metadata.url).pathname === item.path) {
@@ -272,8 +281,7 @@
               event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
           event.preventDefault();
           try {
-            const copy = await cache.match(item.path);
-            if (copy?.headers.get("x-pwa-saved-revision") === copyRevision && await availableAssets(cache, copy)) {
+            if (await usableArticleCopy(cache, item.path, copyRevision)) {
               location.assign(resume.href);
               return;
             }
@@ -284,9 +292,9 @@
           if (document.activeElement === document.body) status.focus({ preventScroll: true });
         });
         row.append(state, resume);
-        nextReadingStates.push({ path: item.path, metadata, state, resume, link });
+        controls.resume = resume;
+        nextReadingStates.push({ path: item.path, metadata, copyRevision, state, resume, link });
       }
-      if (reading) nextLinks.set(item.path, link);
       rows.appendChild(row);
     }
     if (!available) {
@@ -296,17 +304,22 @@
     }
     if (version !== renderVersion) return;
     const active = document.activeElement;
-    const focused = readingStates.find(({ resume, link }) => active === resume || active === link);
+    const focused = [...libraryRows].find(([, controls]) => Object.values(controls).includes(active));
     list.replaceChildren(rows);
     writeIndex(present);
     readingStates = nextReadingStates;
+    libraryRows = nextLibraryRows;
     refreshReadingStates();
     if (focused) {
-      const replacement = readingStates.find((entry) => entry.path === focused.path);
-      const control = focused.resume === active && replacement && !replacement.resume.hidden
-        ? replacement.resume : nextLinks.get(focused.path);
-      control?.focus({ preventScroll: true });
+      const [focusedPath, previous] = focused;
+      const action = Object.keys(previous).find((name) => previous[name] === active);
+      const replacement = libraryRows.get(focusedPath);
+      const control = replacement?.[action];
+      const target = control && !control.hidden ? control : replacement?.link || list;
+      if (target === list) list.tabIndex = -1;
+      target.focus({ preventScroll: true });
     }
+    if (reading) scheduleCopyVerification();
     if (saveButton) saveButton.hidden = Boolean(await cache.match(path));
     if (articleControls.length) {
       currentArticle = present.find((item) => item.path === path);
@@ -397,6 +410,27 @@
     status.textContent = labels.storage;
     for (const { button } of articleControls) button.hidden = true;
   });
+
+  function scheduleCopyVerification() {
+    clearTimeout(verifyCopiesTimer);
+    // Cache Storage has no change event. Check only while this library is visible.
+    if (!document.hidden && readingStates.length) verifyCopiesTimer = setTimeout(verifyCopies, 5000);
+  }
+
+  async function verifyCopies() {
+    if (document.hidden) return;
+    const version = renderVersion;
+    let usable;
+    try {
+      const cache = await caches.open(CACHE);
+      usable = await Promise.all(readingStates.map(async ({ path, copyRevision }) =>
+        matchesArticleRevision(await cache.match(path), copyRevision)));
+    } catch { /* Reconcile once if the cache can no longer be read. */ }
+    if (version !== renderVersion || document.hidden) return;
+    if (!usable?.every(Boolean)) await refresh();
+    else scheduleCopyVerification();
+  }
+
   void refresh();
   if (reading) {
     reading.onProgressChange(refreshReadingStates);
@@ -404,6 +438,10 @@
     window.addEventListener("storage", (event) => { if (event.key === INDEX) void refresh(); });
     window.addEventListener("focus", refresh);
     navigator.serviceWorker.addEventListener("controllerchange", refresh);
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) clearTimeout(verifyCopiesTimer);
+      else void refresh();
+    });
   } else if (articleControls.length) {
     window.addEventListener("pageshow", (event) => {
       if (event.persisted && !articleBusy) void refresh();
