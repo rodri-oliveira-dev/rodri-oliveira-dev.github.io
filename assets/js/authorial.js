@@ -315,7 +315,7 @@
       const distance = rect.height - (bottom - top);
       const value = distance > 0 ? 100 * (top - rect.top) / distance : (rect.bottom <= bottom ? 100 : 0);
       progress.value = Math.max(0, Math.min(100, value));
-      const scrollPadding = parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0;
+      const scrollPadding = Number.parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0;
       const anchorLine = Math.max(top, scrollPadding) + 6;
       const section = sections.findLast((heading) => heading.getBoundingClientRect().top <= anchorLine);
       if (section !== current) {
@@ -351,6 +351,12 @@
     const stage = diagram.querySelector(".authorial-figure-stage");
     const close = diagram.querySelector("[data-close-figure]");
     let trigger;
+    const updateStage = () => {
+      if (!diagram.open) return;
+      const scrollable = stage.scrollWidth > stage.clientWidth || stage.scrollHeight > stage.clientHeight;
+      stage.tabIndex = scrollable ? 0 : -1;
+    };
+    window.addEventListener("resize", updateStage);
     for (const link of reading.querySelectorAll("[data-authorial-figure]")) {
       link.querySelector("[data-figure-label]").hidden = false;
       link.setAttribute("aria-haspopup", "dialog");
@@ -360,12 +366,22 @@
         trigger = link;
         link.focus({ preventScroll: true });
         const image = link.querySelector("img").cloneNode();
+        image.addEventListener("load", updateStage, { once: true });
         stage.replaceChildren(image);
         diagram.showModal();
         document.documentElement.classList.add("authorial-figure-open");
         stage.scrollTo(0, 0);
+        updateStage();
       });
     }
+    diagram.addEventListener("keydown", (event) => {
+      if (event.key !== "Tab") return;
+      const last = stage.tabIndex === 0 ? stage : close;
+      const active = document.activeElement;
+      if (last !== close && active !== (event.shiftKey ? close : last)) return;
+      event.preventDefault();
+      (event.shiftKey ? last : close).focus();
+    });
     close.addEventListener("click", () => diagram.close());
     diagram.addEventListener("close", () => {
       if (diagram.open) return;

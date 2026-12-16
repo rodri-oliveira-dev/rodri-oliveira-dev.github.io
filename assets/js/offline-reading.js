@@ -336,10 +336,10 @@
     status.textContent = labels.storage;
     for (const { button } of articleControls) button.hidden = true;
   });
-  refresh();
+  void refresh();
   if (articleControls.length) {
     window.addEventListener("pageshow", (event) => {
-      if (event.persisted && !articleBusy) refresh();
+      if (event.persisted && !articleBusy) void refresh();
     });
   }
 })();

@@ -330,7 +330,7 @@ def render_figures(body: str, enlarge: str, dialog_title: str, close: str) -> tu
     body, count = STANDALONE_IMAGE.subn(figure, body)
     dialog = (f'<dialog class="authorial-figure-dialog" aria-label="{dialog_title}">'
               f'<button type="button" data-close-figure autofocus>{close}</button>'
-              f'<div class="authorial-figure-stage" role="group" aria-label="{dialog_title}" tabindex="0"></div></dialog>'
+              f'<div class="authorial-figure-stage" role="group" aria-label="{dialog_title}"></div></dialog>'
               if count else "")
     return body, dialog
 

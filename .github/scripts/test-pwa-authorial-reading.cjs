@@ -363,11 +363,12 @@ async function checkDiagram(page, position = 0) {
   await page.waitForFunction(() => document.querySelector(".authorial-figure-stage img").naturalWidth >= 660);
   await page.keyboard.press("Tab");
   assert.ok(await dialog.evaluate((element) => element.contains(document.activeElement)));
-  assert.ok(await dialog.locator(".authorial-figure-stage").evaluate((stage) => {
-    if (stage.scrollWidth <= stage.clientWidth) return true;
-    stage.scrollLeft = 40;
-    return stage.scrollLeft > 0;
-  }));
+  const stage = dialog.locator(".authorial-figure-stage");
+  if (await stage.evaluate((element) => element.scrollWidth > element.clientWidth)) {
+    assert.equal(await stage.evaluate((element) => element === document.activeElement), true);
+    await page.keyboard.press("ArrowRight");
+    await page.waitForFunction(() => document.querySelector(".authorial-figure-stage").scrollLeft > 0);
+  }
   assert.ok(await dialog.evaluate((element) => element.getBoundingClientRect().right <= innerWidth &&
     element.getBoundingClientRect().bottom <= innerHeight));
   await page.keyboard.press("Escape");
