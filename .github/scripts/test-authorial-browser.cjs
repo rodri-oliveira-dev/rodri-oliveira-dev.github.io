@@ -218,7 +218,8 @@ async function checkDiscovery(browser, origin) {
       assert.equal(await count(page, 'a[lang="en"][href="/en/articles/first/"]'), 1);
       assert.equal(await count(page, 'a[lang="es-419"][href="/es/articulos/primero/"]'), 1);
       assert.equal(await count(page, ".authorial-related a"), 1);
-      await page.click("[data-copy]");
+      await page.focus(".authorial-actions-start [data-copy]");
+      await page.keyboard.press("Enter");
       await page.waitForFunction(() => document.querySelector("[data-share-status]").textContent.length > 0);
       assert.equal((await text(page, "[data-share-status]")).length > 0, true);
       await Promise.all([

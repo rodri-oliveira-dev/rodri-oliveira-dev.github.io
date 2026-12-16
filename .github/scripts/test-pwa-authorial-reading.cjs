@@ -483,7 +483,8 @@ async function checkDiagram(page, position = 0) {
     element.getBoundingClientRect().bottom <= innerHeight));
   await page.keyboard.press("Escape");
   await dialog.waitFor({ state: "hidden" });
-  await page.waitForFunction(() => document.activeElement.matches("[data-authorial-figure]"));
+  await page.waitForFunction(() => document.activeElement.matches("[data-authorial-figure]") &&
+    !document.documentElement.classList.contains("authorial-figure-open"));
   if (await page.evaluate(() => Math.abs(scrollY - scroll)) > 2) {
     throw new Error("Closing the diagram moved the page away from its trigger");
   }

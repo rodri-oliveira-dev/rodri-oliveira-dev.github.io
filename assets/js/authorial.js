@@ -561,7 +561,12 @@
       startScroll(event);
     });
     window.addEventListener("scroll", () => {
-      if (performance.now() < scrollingUntil) moved = true;
+      const now = performance.now();
+      if (now < scrollingUntil) {
+        // Keep tracking momentum and smooth scrolling from the current gesture.
+        scrollingUntil = now + 800;
+        moved = true;
+      }
     }, { passive: true });
 
     return {
