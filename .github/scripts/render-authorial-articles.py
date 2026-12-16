@@ -34,6 +34,8 @@ TOPIC_LABELS = {
     "complex-types": ("Tipos complexos", "Complex Types", "Tipos complejos"),
     "transactional-outbox": ("Outbox transacional", "Transactional Outbox", "Outbox transaccional"),
 }
+# These editions cover .NET. A C# tag by itself does not imply that scope.
+DOTNET_ARTICLES = {"domain-events", "ef-core-11-complex-types"}
 HREFLANG = {"pt-BR": "pt-BR", "en": "en", "es-419": "es"}
 SOCIAL = {"pt-BR": "rodrigo-de-oliveira-og-pt-br.png", "en": "rodrigo-de-oliveira-og-en.png", "es-419": "rodrigo-de-oliveira-og.png"}
 LABELS = {"pt-BR": "PT", "en": "EN", "es-419": "ES"}
@@ -42,9 +44,9 @@ RESUME = {"pt-BR": "/curriculo/", "en": "/en/resume/", "es-419": "/es/curriculo/
 PUBLICATIONS = {"pt-BR": "/publicacoes/", "en": "/en/publications/", "es-419": "/es/publicaciones/"}
 SERVICES = {"pt-BR": "/servicos/", "en": "/en/services/", "es-419": "/es/servicios/"}
 COPY = {
-    "pt-BR": {"title": "Artigos", "description": "Artigos autorais sobre arquitetura de software e engenharia.", "lead": "Artigos sobre arquitetura de software, .NET, sistemas distribuídos e os desafios da engenharia de software na prática.", "home": "Início", "resume": "Currículo", "publications": "Publicações", "services": "Serviços", "search": "Buscar artigos", "tag": "Assunto", "all": "Todos os assuntos", "empty": "Ainda não há artigos publicados neste idioma.", "no_results": "Nenhum artigo corresponde à busca ou ao assunto selecionado.", "read": "Ler artigo", "minute": "min de leitura", "published": "Publicado em", "updated": "Atualizado em", "related": "Artigos relacionados", "share": "Compartilhar", "copy": "Copiar URL", "copied": "URL copiada.", "copy_help": "Selecione e copie a URL exibida.", "unavailable": "Tradução indisponível; abrir índice de artigos", "skip": "Ir para o conteúdo", "back": "Voltar aos artigos", "language": "Idioma", "navigation": "Navegação principal", "breadcrumbs": "Caminho de navegação"},
-    "en": {"title": "Articles", "description": "Original articles about software architecture and engineering.", "lead": "Articles on software architecture, .NET, distributed systems, and the practical challenges of software engineering.", "home": "Home", "resume": "Resume", "publications": "Publications", "services": "Services", "search": "Search articles", "tag": "Topic", "all": "All topics", "empty": "No articles have been published in this language yet.", "no_results": "No articles match your search or selected topic.", "read": "Read article", "minute": "min read", "published": "Published", "updated": "Updated", "related": "Related articles", "share": "Share", "copy": "Copy URL", "copied": "URL copied.", "copy_help": "Select and copy the URL shown.", "unavailable": "Translation unavailable; open article index", "skip": "Skip to content", "back": "Back to articles", "language": "Language", "navigation": "Primary navigation", "breadcrumbs": "Breadcrumb"},
-    "es-419": {"title": "Artículos", "description": "Artículos propios sobre arquitectura de software e ingeniería.", "lead": "Artículos sobre arquitectura de software, .NET, sistemas distribuidos y los desafíos de la ingeniería de software en la práctica.", "home": "Inicio", "resume": "Currículum", "publications": "Publicaciones", "services": "Servicios", "search": "Buscar artículos", "tag": "Tema", "all": "Todos los temas", "empty": "Todavía no hay artículos publicados en este idioma.", "no_results": "Ningún artículo coincide con la búsqueda o el tema seleccionado.", "read": "Leer artículo", "minute": "min de lectura", "published": "Publicado el", "updated": "Actualizado el", "related": "Artículos relacionados", "share": "Compartir", "copy": "Copiar URL", "copied": "URL copiada.", "copy_help": "Selecciona y copia la URL mostrada.", "unavailable": "Traducción no disponible; abrir índice de artículos", "skip": "Ir al contenido", "back": "Volver a los artículos", "language": "Idioma", "navigation": "Navegación principal", "breadcrumbs": "Ruta de navegación"},
+    "pt-BR": {"title": "Artigos", "description": "Artigos autorais sobre arquitetura de software e engenharia.", "lead": "Artigos sobre arquitetura de software, .NET, sistemas distribuídos e os desafios da engenharia de software na prática.", "home": "Início", "resume": "Currículo", "publications": "Publicações", "services": "Serviços", "search": "Buscar artigos", "tag": "Assunto", "all": "Todos os assuntos", "empty": "Ainda não há artigos publicados neste idioma.", "no_results": "Nenhum artigo corresponde à busca ou ao assunto selecionado.", "clear": "Limpar filtros", "one_result": "{count} artigo encontrado", "many_results": "{count} artigos encontrados", "read": "Ler artigo", "minute": "min de leitura", "published": "Publicado em", "updated": "Atualizado em", "related": "Artigos relacionados", "share": "Compartilhar", "copy": "Copiar URL", "copied": "URL copiada.", "copy_help": "Selecione e copie a URL exibida.", "unavailable": "Tradução indisponível; abrir índice de artigos", "skip": "Ir para o conteúdo", "back": "Voltar aos artigos", "language": "Idioma", "navigation": "Navegação principal", "breadcrumbs": "Caminho de navegação"},
+    "en": {"title": "Articles", "description": "Original articles about software architecture and engineering.", "lead": "Articles on software architecture, .NET, distributed systems, and the practical challenges of software engineering.", "home": "Home", "resume": "Resume", "publications": "Publications", "services": "Services", "search": "Search articles", "tag": "Topic", "all": "All topics", "empty": "No articles have been published in this language yet.", "no_results": "No articles match your search or selected topic.", "clear": "Clear filters", "one_result": "{count} article found", "many_results": "{count} articles found", "read": "Read article", "minute": "min read", "published": "Published", "updated": "Updated", "related": "Related articles", "share": "Share", "copy": "Copy URL", "copied": "URL copied.", "copy_help": "Select and copy the URL shown.", "unavailable": "Translation unavailable; open article index", "skip": "Skip to content", "back": "Back to articles", "language": "Language", "navigation": "Primary navigation", "breadcrumbs": "Breadcrumb"},
+    "es-419": {"title": "Artículos", "description": "Artículos propios sobre arquitectura de software e ingeniería.", "lead": "Artículos sobre arquitectura de software, .NET, sistemas distribuidos y los desafíos de la ingeniería de software en la práctica.", "home": "Inicio", "resume": "Currículum", "publications": "Publicaciones", "services": "Servicios", "search": "Buscar artículos", "tag": "Tema", "all": "Todos los temas", "empty": "Todavía no hay artículos publicados en este idioma.", "no_results": "Ningún artículo coincide con la búsqueda o el tema seleccionado.", "clear": "Borrar filtros", "one_result": "{count} artículo encontrado", "many_results": "{count} artículos encontrados", "read": "Leer artículo", "minute": "min de lectura", "published": "Publicado el", "updated": "Actualizado el", "related": "Artículos relacionados", "share": "Compartir", "copy": "Copiar URL", "copied": "URL copiada.", "copy_help": "Selecciona y copia la URL mostrada.", "unavailable": "Traducción no disponible; abrir índice de artículos", "skip": "Ir al contenido", "back": "Volver a los artículos", "language": "Idioma", "navigation": "Navegación principal", "breadcrumbs": "Ruta de navegación"},
 }
 MONTHS = {"pt-BR": ("jan.", "fev.", "mar.", "abr.", "mai.", "jun.", "jul.", "ago.", "set.", "out.", "nov.", "dez."),
           "en": ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"),
@@ -383,13 +385,18 @@ def card(article: dict, language: str, *, first: bool = False) -> str:
     lazy = "" if first else " data-lazy"
     thumbnail = (f'<div class="authorial-thumbnail" data-cover="{escape(cover)}"{lazy} '
                  'aria-hidden="true"></div>') if cover else ""
-    return (f'<article class="authorial-card" data-tags="{escape(" ".join(article["tags"]))}">'
+    search_topics = [*article["tags"], *(topic_label(tag, language) for tag in article["tags"])]
+    if article["translation_id"] in DOTNET_ARTICLES:
+        search_topics.append("dotnet")
+    search_text = " ".join((article["title"], article["description"], *search_topics))
+    return (f'<article class="authorial-card" data-tags="{escape(" ".join(article["tags"]))}" '
+            f'data-search="{escape(search_text)}">'
             '<div class="authorial-card-content">'
-            f'<h2><a href="{article["url"]}">{escape(article["title"])}</a></h2>'
+            f'<h2><a href="{article["url"]}" data-article-open="title">{escape(article["title"])}</a></h2>'
             f'<p class="authorial-meta"><time datetime="{article["published_at"]}">{date_label(article["published_at"], language)}</time> · '
             f'{reading_minutes(article["body"])} {c["minute"]}</p>'
             f'<p class="authorial-summary">{escape(article["description"])}</p><p class="authorial-tags">{tags}</p>'
-            f'<a class="text-link" href="{article["url"]}">{c["read"]}</a></div>{thumbnail}</article>')
+            f'<a class="text-link" href="{article["url"]}" data-article-open="read">{c["read"]}</a></div>{thumbnail}</article>')
 
 
 def index_page(language: str, articles: list[dict]) -> str:
@@ -400,13 +407,16 @@ def index_page(language: str, articles: list[dict]) -> str:
     entries = "\n".join(card(item, language, first=index == 0) for index, item in enumerate(selected))
     empty = f'<p class="authorial-empty">{c["empty"]}</p>' if not selected else ""
     controls = (f'<div class="authorial-controls" hidden><label for="article-search">{c["search"]}</label>'
-                f'<input id="article-search" type="search" autocomplete="off">'
+                f'<input id="article-search" type="search" autocomplete="off" maxlength="160">'
                 f'<label for="article-tag">{c["tag"]}</label><select id="article-tag">'
-                f'<option value="">{c["all"]}</option>{options}</select></div>') if selected else ""
+                f'<option value="">{c["all"]}</option>{options}</select></div>'
+                f'<div class="authorial-result-tools" hidden><p role="status" aria-atomic="true" '
+                f'data-one="{c["one_result"]}" data-many="{c["many_results"]}"></p>'
+                f'<button type="button" data-clear-filters hidden>{c["clear"]}</button></div>') if selected else ""
     body = (f'<main id="main" class="section authorial-index"><div class="container">'
             f'<nav class="authorial-breadcrumbs" aria-label="{c["breadcrumbs"]}"><a href="{HOME[language]}">{c["home"]}</a> / <span aria-current="page">{c["title"]}</span></nav>'
             f'<h1>{c["title"]}</h1><p class="authorial-lead">{c["lead"]}</p>{controls}'
-            f'<p class="authorial-no-results" hidden role="status">{c["no_results"]}</p>'
+            f'<p class="authorial-no-results" hidden>{c["no_results"]}</p>'
             f'{empty}<div class="authorial-list">{entries}</div></div></main>')
     available = {code: {} for code in LANG_ORDER if any(item["language"] == code for item in articles)}
     return shell(language, c["title"], c["description"], ROUTES[language], body,
@@ -439,7 +449,7 @@ def article_page(article: dict, articles: list[dict], root: Path) -> str:
                     '</ul></aside>') if related_articles else ""
     body = (f'<main id="main" class="section authorial-reading"><div class="container">'
             f'<nav class="authorial-breadcrumbs" aria-label="{c["breadcrumbs"]}"><ol>'
-            f'<li><a href="{HOME[language]}">{c["home"]}</a></li><li><a href="{ROUTES[language]}">'
+            f'<li><a href="{HOME[language]}">{c["home"]}</a></li><li><a href="{ROUTES[language]}" data-authorial-back>'
             f'<span class="authorial-crumb-index">{c["title"]}</span><span class="authorial-crumb-back">'
             '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true" focusable="false">'
             '<path d="M13 8H3m0 0 4-4M3 8l4 4" stroke="currentColor" stroke-width="1.5" '
@@ -454,7 +464,8 @@ def article_page(article: dict, articles: list[dict], root: Path) -> str:
             f'<button type="button" data-copy hidden>{c["copy"]}</button>'
             f'<label class="visually-hidden" for="share-url">URL</label><textarea id="share-url" rows="2" readonly>{ORIGIN}{article["url"]}</textarea>'
             f'<p role="status" data-share-status data-copied="{c["copied"]}" data-copy-help="{c["copy_help"]}"></p></div>'
-            f'{related_html}<p class="authorial-back"><a class="text-link" href="{ROUTES[language]}">{c["back"]}</a></p></div></main>')
+            f'{related_html}<p class="authorial-back"><a class="text-link" href="{ROUTES[language]}" '
+            f'data-authorial-back>{c["back"]}</a></p></div></main>')
     return shell(language, article["title"], article["description"], article["url"], body, variants, article)
 
 
