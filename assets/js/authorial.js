@@ -4,18 +4,17 @@
   const progressPrefix = "authorial-reading-v1:";
   const minimumProgress = 5;
   const continueHash = "#continue-reading";
-  const progressKey = (path) => progressPrefix + language + ":" + path;
-  const readRawProgress = (path) => {
-    try { return localStorage.getItem(progressKey(path)); }
+  const progressKey = (path, revision) => progressPrefix + language + ":" + path + ":" + revision;
+  const readRawProgress = (key) => {
+    try { return localStorage.getItem(key); }
     catch { return null; }
   };
-  function parseProgress(raw, revision, sections) {
-    if (!raw || !revision) return null;
+  function parseProgress(raw, sections) {
+    if (!raw) return null;
     try {
       const record = JSON.parse(raw);
-      if (record?.revision !== revision) return null;
-      if (record.percent === 100) return record;
-      return Number.isInteger(record.percent) && record.percent >= minimumProgress && record.percent < 100 &&
+      if (record?.percent === 100) return record;
+      return Number.isInteger(record?.percent) && record.percent >= minimumProgress && record.percent < 100 &&
         Number.isInteger(record.section) && record.section >= 0 && record.section <= sections &&
         Number.isFinite(record.offset) && record.offset >= 0 && record.offset <= 1 ? record : null;
     } catch { return null; }
@@ -38,7 +37,7 @@
   if (document.querySelector("[data-authorial-copies]")) {
     // Offline reading verifies the cached copy before presenting these controls.
     window.authorialReading = {
-      read: (path, metadata) => parseProgress(readRawProgress(path), metadata.revision, metadata.sections),
+      read: (path, metadata) => parseProgress(readRawProgress(progressKey(path, metadata.revision)), metadata.sections),
       progressText, continueReading, continueHash, onProgressChange,
     };
     return;
@@ -76,8 +75,8 @@
         const state = card.querySelector("[data-reading-state]");
         const resume = card.querySelector('[data-article-open="continue"]');
         if (!state || !resume) continue;
-        const record = parseProgress(readRawProgress(resume.pathname), card.dataset.readingRevision,
-          Number(card.dataset.readingSections));
+        const key = progressKey(resume.pathname, card.dataset.readingRevision);
+        const record = parseProgress(readRawProgress(key), Number(card.dataset.readingSections));
         if (!resume.hidden && (!record || record.percent === 100) && document.activeElement === resume) {
           card.querySelector('[data-article-open="title"]').focus({ preventScroll: true });
         }
@@ -440,13 +439,13 @@
     const status = reading.querySelector("[data-progress-status]");
     const canonical = document.querySelector('link[rel="canonical"]');
     const path = canonical ? new URL(canonical.href).pathname : location.pathname;
-    const revision = body.dataset.readingRevision;
+    const key = progressKey(path, body.dataset.readingRevision);
     const starts = [body, ...sections];
     const resumeLabel = resume.textContent;
     const navigation = performance.getEntriesByType("navigation")[0]?.type;
     const requested = location.hash === continueHash && navigation === "navigate";
     let allowResume = !location.hash && navigation !== "back_forward";
-    let raw = readRawProgress(path);
+    let raw = readRawProgress(key);
     let pending;
     let timer;
     let scrollingUntil = 0;
@@ -454,7 +453,7 @@
     let gesture = false;
 
     function render() {
-      const record = parseProgress(raw, revision, sections.length);
+      const record = parseProgress(raw, sections.length);
       const canResume = allowResume && record && record.percent < 100;
       if (document.activeElement === resume && !canResume && record) clear.focus();
       else if (controls.contains(document.activeElement) && !record) status.focus({ preventScroll: true });
@@ -471,10 +470,11 @@
       const value = JSON.stringify(pending);
       pending = undefined;
       try {
-        const stored = localStorage.getItem(progressKey(path));
+        const stored = localStorage.getItem(key);
         if (stored === raw && stored !== value) {
-          localStorage.setItem(progressKey(path), value);
+          localStorage.setItem(key, value);
           raw = value;
+          status.textContent = "";
           if (!document.hidden) render();
         }
       } catch { /* Leave the article and its offline actions usable. */ }
@@ -487,7 +487,7 @@
     }
 
     function resumeReading() {
-      const record = parseProgress(readRawProgress(path), revision, sections.length);
+      const record = parseProgress(readRawProgress(key), sections.length);
       if (!record || record.percent === 100) return;
       const index = record.section;
       scrollingUntil = 0;
@@ -514,7 +514,7 @@
     resume.addEventListener("click", resumeReading);
     clear.addEventListener("click", () => {
       try {
-        localStorage.removeItem(progressKey(path));
+        localStorage.removeItem(key);
         raw = null;
         pending = undefined;
         scrollingUntil = 0;
@@ -531,7 +531,7 @@
 
     onProgressChange((event) => {
       if (event.type === "pageshow" && event.persisted) allowResume = false;
-      const latest = readRawProgress(path);
+      const latest = readRawProgress(key);
       if (raw !== latest) {
         pending = undefined;
         scrollingUntil = 0;
@@ -574,15 +574,15 @@
         const readingScroll = moved || (gesture && short);
         moved = gesture = false;
         if (!readingScroll || (short && !visible) || percent < minimumProgress ||
-            parseProgress(raw, revision, sections.length)?.percent === 100) return;
+            parseProgress(raw, sections.length)?.percent === 100) return;
         if (percent === 100) {
-          pending = { revision, percent: 100 };
+          pending = { percent: 100 };
           flush();
         } else {
           const index = sections.indexOf(section) + 1;
           const { start, end } = bounds(index);
           const offset = Math.max(0, Math.min(1, (anchorLine - start) / Math.max(end - start, 1)));
-          pending = { revision, percent: Math.min(99, Math.round(percent)),
+          pending = { percent: Math.min(99, Math.round(percent)),
             section: index, offset: Math.round(offset * 1000) / 1000 };
           timer ??= setTimeout(flush, 1000);
         }

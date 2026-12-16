@@ -19,13 +19,15 @@ const editions = ["domain-events", "ef-core-11-complex-types"].flatMap((key) => 
   const id = `${key}-${language.lang.split("-")[0]}`;
   const article = catalog.find((item) => item.id === id && item.language === language.lang);
   assert.ok(article, `Missing reading fixture: ${id}`);
-  return { ...language, key, url: article.url, source: `${id}.md` };
+  const html = fs.readFileSync(path.resolve(__dirname, "../..", "." + article.url, "index.html"), "utf8");
+  const revision = html.match(/data-reading-revision="([0-9a-f]{64})"/)[1];
+  return { ...language, key, url: article.url, source: `${id}.md`, revision };
 }));
 const widths = [320, 360, 390, 768, 900, 901, 1024, 1440, 1920];
 const listCard = ".authorial-card:not([hidden])";
 const settleRendering = (page) => page.evaluate(() =>
   new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-const readingKey = (edition) => "authorial-reading-v1:" + edition.lang + ":" + edition.url;
+const readingKey = (edition) => "authorial-reading-v1:" + edition.lang + ":" + edition.url + ":" + edition.revision;
 
 async function readPartially(page, edition) {
   const id = await page.locator(".authorial-body h2").nth(3).evaluate((heading) => {
@@ -72,7 +74,8 @@ async function checkContinuity(page, edition) {
   await page.waitForURL(index);
   assert.equal(await card.locator("[data-reading-state]").isVisible(), true);
   assert.equal(await card.locator('[data-article-open="continue"]').isVisible(), true);
-  await page.locator("#article-search").fill("Leitura concluída Finished reading Lectura terminada");
+  const partialLabel = (await card.locator("[data-reading-state]").textContent()).split(" · ")[0];
+  await page.locator("#article-search").fill(partialLabel);
   assert.equal(await page.locator(listCard).count(), 0);
   await page.goto(index);
   if (evidence && edition.lang === "pt-BR") {
@@ -108,6 +111,9 @@ async function checkContinuity(page, edition) {
   await page.waitForURL(index);
   assert.equal(await card.locator("[data-reading-state]").isVisible(), true);
   assert.equal(await card.locator('[data-article-open="continue"]').isVisible(), false);
+  await page.locator("#article-search").fill(await card.locator("[data-reading-state]").textContent());
+  assert.equal(await page.locator(listCard).count(), 0);
+  await page.goto(index);
   await page.evaluate(({ key, saved }) => localStorage.setItem(key, saved), { key: readingKey(edition), saved });
   const second = await page.context().newPage();
   try {
@@ -120,8 +126,10 @@ async function checkContinuity(page, edition) {
     await second.locator("[data-clear-progress]").press("Enter");
     await second.waitForFunction(() => document.activeElement.matches("[data-progress-status]"));
     await page.waitForFunction(() => document.querySelectorAll("[data-reading-state]:not([hidden])").length === 0);
-    for (const record of ["{", saved.replace(/"revision":"[^"]+"/, '"revision":"old"'),
-      saved.replace(/"section":\d+/, '"section":9999')]) {
+    await second.evaluate(({ key, saved }) => localStorage.setItem(key + "-old", saved), { key: readingKey(edition), saved });
+    await second.reload();
+    assert.equal(await second.locator("[data-reading-controls]").isVisible(), false);
+    for (const record of ["{", saved.replace(/"section":\d+/, '"section":9999')]) {
       await second.evaluate(({ key, record }) => localStorage.setItem(key, record), { key: readingKey(edition), record });
       await second.reload();
       assert.equal(await second.locator("[data-reading-controls]").isVisible(), false);
@@ -131,7 +139,10 @@ async function checkContinuity(page, edition) {
     await second.goto(origin + other.url);
     assert.equal(await second.locator("[data-reading-controls]").isVisible(), false);
   } finally {
-    await second.evaluate((key) => localStorage.removeItem(key), readingKey(edition));
+    await second.evaluate((key) => {
+      localStorage.removeItem(key);
+      localStorage.removeItem(key + "-old");
+    }, readingKey(edition));
     await second.close();
   }
 }
@@ -686,6 +697,28 @@ async function verifyOffline(browser) {
     await page.goto(origin + "/biblioteca-offline/", { waitUntil: "load" });
     const savedArticle = page.locator(`[data-pwa-saved] a[href="${editions[0].url}#continue-reading"]`);
     await savedArticle.waitFor();
+    await savedArticle.evaluate((link) => {
+      link.focus();
+      window.oldResumeLink = link;
+      window.dispatchEvent(new StorageEvent("storage", { key: "pwa-saved-pages-v1" }));
+    });
+    await page.waitForFunction(() => !window.oldResumeLink.isConnected &&
+      document.activeElement.matches('[data-pwa-saved] a[href$="#continue-reading"]'));
+    await page.evaluate(async (url) => {
+      const cache = await caches.open("rodrigo-portfolio-pwa-saved-v1");
+      window.fixtureSavedResponse = await cache.match(url);
+      await cache.delete(url);
+    }, url);
+    await savedArticle.press("Enter");
+    await page.getByText("Esta cópia offline não está mais disponível.").waitFor();
+    assert.equal(page.url(), origin + "/biblioteca-offline/");
+    assert.equal(await savedArticle.count(), 0);
+    await page.evaluate(async (url) => {
+      const cache = await caches.open("rodrigo-portfolio-pwa-saved-v1");
+      await cache.put(url, window.fixtureSavedResponse);
+    }, url);
+    await page.reload();
+    await savedArticle.waitFor();
     if (evidence) {
       await savedArticle.scrollIntoViewIfNeeded();
       await savedArticle.focus();
@@ -716,6 +749,10 @@ async function verifyOffline(browser) {
     await page.locator("[data-clear-progress]").press("Enter");
     await page.waitForFunction((key) => localStorage.getItem(key) === null, readingKey(editions[0]));
     assert.equal(await saveTop.textContent(), "Remover cópia offline");
+    assert.ok(await page.evaluate(async (url) => {
+      const cache = await caches.open("rodrigo-portfolio-pwa-saved-v1");
+      return Boolean(await cache.match(url));
+    }, url));
     await page.keyboard.press("End");
     await page.waitForFunction((key) => JSON.parse(localStorage.getItem(key))?.percent === 100, readingKey(editions[0]));
     await saveEnd.press("Enter");

@@ -29,7 +29,8 @@
     limit: "Offline reading limit reached. Remove an item before saving another.",
     note: "Institutional pages are prepared automatically online. Save articles and case studies here. Your browser may clear offline data.",
     empty: "No saved articles or case studies are available offline.", saving: "Saving for offline reading…", removing: "Removing saved page…",
-    storage: "Offline storage is unavailable. Try again later.", library: "Open offline library"
+    storage: "Offline storage is unavailable. Try again later.", library: "Open offline library",
+    copyUnavailable: "This offline copy is no longer available."
   } : lang.startsWith("es") ? {
     heading: "Guardados para leer sin conexión", save: article ? "Guardar para leer sin conexión" : "Guardar este estudio de caso", remove: "Quitar",
     removeCopy: "Quitar copia sin conexión", saved: "Disponible para leer sin conexión.",
@@ -37,7 +38,8 @@
     limit: "Se alcanzó el límite de lectura sin conexión. Quita un elemento antes de guardar otro.",
     note: "Las páginas institucionales se preparan automáticamente con conexión. Guarda aquí artículos y estudios de caso. El navegador puede borrar los datos sin conexión.",
     empty: "No hay artículos ni estudios de caso guardados sin conexión.", saving: "Guardando para leer sin conexión…", removing: "Quitando la página guardada…",
-    storage: "El almacenamiento sin conexión no está disponible. Inténtalo más tarde.", library: "Abrir biblioteca sin conexión"
+    storage: "El almacenamiento sin conexión no está disponible. Inténtalo más tarde.", library: "Abrir biblioteca sin conexión",
+    copyUnavailable: "Esta copia sin conexión ya no está disponible."
   } : {
     heading: "Salvos para leitura offline", save: article ? "Salvar para ler offline" : "Salvar este estudo de caso", remove: "Remover",
     removeCopy: "Remover cópia offline", saved: "Disponível para leitura offline.",
@@ -45,7 +47,8 @@
     limit: "Limite de leitura offline atingido. Remova um item antes de salvar outro.",
     note: "As páginas institucionais são preparadas automaticamente com internet. Salve artigos e estudos de caso aqui. O navegador pode apagar os dados offline.",
     empty: "Nenhum artigo ou estudo de caso salvo está disponível offline.", saving: "Salvando para leitura offline…", removing: "Removendo página salva…",
-    storage: "O armazenamento offline está indisponível. Tente novamente mais tarde.", library: "Abrir biblioteca offline"
+    storage: "O armazenamento offline está indisponível. Tente novamente mais tarde.", library: "Abrir biblioteca offline",
+    copyUnavailable: "Esta cópia offline não está mais disponível."
   };
 
   const validPath = (value) => typeof value === "string" &&
@@ -68,6 +71,19 @@
   const writeIndex = (items) => {
     try { localStorage.setItem(INDEX, JSON.stringify(items)); }
     catch { /* Rebuild the list from Cache Storage on the next render. */ }
+  };
+  const savedAssets = (response) => {
+    try {
+      const assets = JSON.parse(response.headers.get("x-pwa-saved-assets") || "[]");
+      if (Array.isArray(assets) && assets.length <= 12 && assets.every((asset) =>
+        typeof asset === "string" && /^\/assets\/[a-zA-Z0-9/_-]+\.(?:png|jpe?g|webp|svg|avif)$/.test(asset))) return assets;
+    } catch { /* Damaged saved metadata is not evidence of availability. */ }
+    return null;
+  };
+  const availableAssets = async (cache, response) => {
+    if (!response?.headers.get("content-type")?.includes("text/html")) return null;
+    const assets = savedAssets(response);
+    return assets && (await Promise.all(assets.map((asset) => cache.match(asset)))).every(Boolean) ? assets : null;
   };
   const ownUrl = (value) => {
     try {
@@ -187,14 +203,7 @@
       if (url.origin !== location.origin || !validPath(url.pathname) || indexed.has(url.pathname)) continue;
       const response = await cache.match(request);
       if (!response?.headers.get("content-type")?.includes("text/html")) continue;
-      let assets = null;
-      try {
-        const listed = JSON.parse(response.headers.get("x-pwa-saved-assets") || "[]");
-        if (Array.isArray(listed) && listed.length <= 12 && listed.every((asset) =>
-          typeof asset === "string" && /^\/assets\/[a-zA-Z0-9/_-]+\.(?:png|jpe?g|webp|svg|avif)$/.test(asset))) {
-          assets = listed;
-        }
-      } catch { /* Damaged saved metadata is not evidence of availability. */ }
+      const assets = savedAssets(response);
       if (!assets) continue;
       let bytes = Number(response.headers.get("x-pwa-saved-size")) || 0;
       for (const asset of assets) {
@@ -211,18 +220,14 @@
     }
     const rows = document.createDocumentFragment();
     const nextReadingStates = [];
+    const nextLinks = new Map();
     let available = 0;
     const present = [];
     for (const item of items) {
       const page = await cache.match(item.path);
-      let actualAssets = null;
-      try {
-        const listed = JSON.parse(page?.headers.get("x-pwa-saved-assets") || "[]");
-        if (Array.isArray(listed) && listed.length <= 12 && listed.every((asset) =>
-          typeof asset === "string" && /^\/assets\/[a-zA-Z0-9/_-]+\.(?:png|jpe?g|webp|svg|avif)$/.test(asset))) actualAssets = listed;
-      } catch { /* A damaged page will not be presented as complete. */ }
-      if (!page || !actualAssets || !page.headers.get("content-type")?.includes("text/html") ||
-          !(await Promise.all(actualAssets.map((asset) => cache.match(asset)))).every(Boolean)) {
+      const actualAssets = await availableAssets(cache, page);
+      if (!actualAssets) {
+        if (version !== renderVersion) return;
         if (page) await cache.delete(item.path);
         continue;
       }
@@ -262,9 +267,26 @@
         resume.href = item.path + reading.continueHash;
         resume.textContent = reading.continueReading;
         resume.setAttribute("aria-label", reading.continueReading + " — " + item.title);
+        resume.addEventListener("click", async (event) => {
+          if (event.button !== 0 || event.defaultPrevented ||
+              event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+          event.preventDefault();
+          try {
+            const copy = await cache.match(item.path);
+            if (copy?.headers.get("x-pwa-saved-revision") === copyRevision && await availableAssets(cache, copy)) {
+              location.assign(resume.href);
+              return;
+            }
+          } catch { /* Refresh the list when Cache Storage is unavailable. */ }
+          await refresh();
+          status.tabIndex = -1;
+          status.textContent = labels.copyUnavailable;
+          if (document.activeElement === document.body) status.focus({ preventScroll: true });
+        });
         row.append(state, resume);
         nextReadingStates.push({ path: item.path, metadata, state, resume, link });
       }
+      if (reading) nextLinks.set(item.path, link);
       rows.appendChild(row);
     }
     if (!available) {
@@ -273,10 +295,18 @@
       rows.appendChild(empty);
     }
     if (version !== renderVersion) return;
+    const active = document.activeElement;
+    const focused = readingStates.find(({ resume, link }) => active === resume || active === link);
     list.replaceChildren(rows);
     writeIndex(present);
     readingStates = nextReadingStates;
     refreshReadingStates();
+    if (focused) {
+      const replacement = readingStates.find((entry) => entry.path === focused.path);
+      const control = focused.resume === active && replacement && !replacement.resume.hidden
+        ? replacement.resume : nextLinks.get(focused.path);
+      control?.focus({ preventScroll: true });
+    }
     if (saveButton) saveButton.hidden = Boolean(await cache.match(path));
     if (articleControls.length) {
       currentArticle = present.find((item) => item.path === path);
@@ -372,6 +402,8 @@
     reading.onProgressChange(refreshReadingStates);
     window.addEventListener("pageshow", (event) => { if (event.persisted) void refresh(); });
     window.addEventListener("storage", (event) => { if (event.key === INDEX) void refresh(); });
+    window.addEventListener("focus", refresh);
+    navigator.serviceWorker.addEventListener("controllerchange", refresh);
   } else if (articleControls.length) {
     window.addEventListener("pageshow", (event) => {
       if (event.persisted && !articleBusy) void refresh();

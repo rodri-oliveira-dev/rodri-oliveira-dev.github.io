@@ -106,7 +106,7 @@ function authorialDiscovery(address, { reading = false, referrer = "", storage =
   };
   let pending;
   execute("authorial.js", { document, window, URL, location, history, sessionStorage,
-    localStorage: { getItem: () => progress?.get(article) },
+    localStorage: { getItem: (key) => progress?.get(key) },
     performance: { getEntriesByType: () => [{ type: "navigate" }] },
     requestAnimationFrame: (callback) => callback(),
     setTimeout: (callback) => { pending = callback; },
@@ -193,21 +193,22 @@ test("article discovery filters shared URLs, retains the journey, and treats cov
 test("article index updates localized reading state across tabs without adding personal data to search", () => {
   const records = new Map();
   const view = authorialDiscovery("https://example.test/artigos/", { progress: records });
+  const key = "authorial-reading-v1:pt-BR:/artigos/eventos/:rev";
   assert.equal(view.readingState.hidden, true);
-  records.set(view.open.pathname, '{"revision":"rev","percent":50,"section":1,"offset":0.2}');
-  view.events.storage({ key: "authorial-reading-v1:pt-BR:/artigos/eventos/" });
+  records.set(key, '{"percent":50,"section":1,"offset":0.2}');
+  view.events.storage({ key });
   assert.match(view.readingState.textContent, /Em leitura.*50%/);
   assert.equal(view.resumeReading.hidden, false);
   view.search.value = "Em leitura";
   view.search.events.input();
   assert.equal(view.cards[0].hidden, true);
-  records.set(view.open.pathname, '{"revision":"rev","percent":100}');
+  records.set(key, '{"percent":100}');
   view.events.storage({ key: null });
   assert.equal(view.readingState.textContent, "Leitura concluída");
   assert.equal(view.resumeReading.hidden, true);
 });
 
-function readingTools({ canShare = true, clipboard = true, storage, hash = "", navigation = "navigate" } = {}) {
+function readingTools({ canShare = true, clipboard = true, storage, hash = "", navigation = "navigate", revision = "rev" } = {}) {
   const node = (properties = {}) => Object.assign(element(), {
     removeAttribute(key) { delete this.attrs[key]; },
     focus() { document.activeElement = this; },
@@ -239,7 +240,7 @@ function readingTools({ canShare = true, clipboard = true, storage, hash = "", n
   const section = node({ id: "section-example", hasAttribute: () => true,
     getBoundingClientRect: () => ({ top: boxTop + 200, bottom: boxTop + 240, height: 40 }) });
   const article = node({
-    dataset: storage ? { readingRevision: "rev" } : {},
+    dataset: storage ? { readingRevision: revision } : {},
     children: [section],
     querySelectorAll: () => [section],
     getBoundingClientRect: () => ({ top: boxTop, height: boxHeight, bottom: boxTop + boxHeight }),
@@ -312,23 +313,23 @@ function readingTools({ canShare = true, clipboard = true, storage, hash = "", n
 }
 
 test("reading progress preserves an explicit, per-section position and respects clear, revision and history", () => {
-  let progress = null;
-  const key = "authorial-reading-v1:en:/en/articles/reading/";
+  const records = new Map();
+  const key = "authorial-reading-v1:en:/en/articles/reading/:rev";
   const storage = {
-    getItem(name) { assert.equal(name, key); return progress; },
-    setItem(name, value) { assert.equal(name, key); progress = value; },
-    removeItem(name) { assert.equal(name, key); progress = null; },
+    getItem(name) { return records.get(name) ?? null; },
+    setItem(name, value) { records.set(name, value); },
+    removeItem(name) { records.delete(name); },
   };
   const view = readingTools({ storage });
   assert.equal(view.controls.hidden, true);
   view.layout(-290);
   view.flush();
-  assert.equal(progress, null, "Layout changes alone do not record a visit");
+  assert.equal(storage.getItem(key), null, "Layout changes alone do not record a visit");
   view.window.events.keydown({ key: "PageDown", isTrusted: true, target: {} });
   view.window.events.scroll();
   view.flush();
   view.window.events.pagehide();
-  const position = JSON.parse(progress);
+  const position = JSON.parse(storage.getItem(key));
   assert.equal(position.percent, 50);
   assert.equal(position.section, 1);
   assert.ok(position.offset > 0 && position.offset < 1);
@@ -350,7 +351,7 @@ test("reading progress preserves an explicit, per-section position and respects 
 
   view.clear.focus();
   view.clear.events.click();
-  assert.equal(progress, null);
+  assert.equal(storage.getItem(key), null);
   assert.equal(view.progressStatus.textContent, "Cleared");
   assert.equal(view.document.activeElement, view.progressStatus);
   restored.window.events.storage({ type: "storage", key });
@@ -360,10 +361,20 @@ test("reading progress preserves an explicit, per-section position and respects 
   view.window.events.wheel({ isTrusted: true });
   view.window.events.scroll();
   view.flush();
-  assert.deepEqual(JSON.parse(progress), { revision: "rev", percent: 100 });
+  assert.deepEqual(JSON.parse(storage.getItem(key)), { percent: 100 });
   assert.equal(view.resume.hidden, true);
-  for (const record of ["{", '{"revision":"old","percent":100}', '{"revision":"rev","percent":40,"section":2,"offset":0}']) {
-    progress = record;
+  assert.equal(view.progressStatus.textContent, "");
+  const earlier = readingTools({ storage, revision: "earlier" });
+  assert.equal(earlier.controls.hidden, true);
+  earlier.layout(-290);
+  earlier.window.events.wheel({ isTrusted: true });
+  earlier.window.events.scroll();
+  earlier.flush();
+  earlier.window.events.pagehide();
+  assert.equal(JSON.parse(storage.getItem(key)).percent, 100);
+  assert.equal(JSON.parse(storage.getItem(key.replace(":rev", ":earlier"))).percent, 50);
+  for (const record of ["{", '{"percent":40,"section":2,"offset":0}']) {
+    storage.setItem(key, record);
     assert.equal(readingTools({ storage }).controls.hidden, true);
   }
   const denied = readingTools({ storage: { getItem() { throw Error("Storage denied"); } } });

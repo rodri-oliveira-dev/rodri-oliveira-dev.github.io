@@ -297,8 +297,12 @@ async function checkDiscovery(browser, origin) {
       await withoutJs.goto(origin + route + "?q=rascunho&tag=nao-existe");
       assert.equal(await count(withoutJs, visibleCards), total);
       assert.equal(await count(withoutJs, ".authorial-summary"), total);
-      assert.equal(await count(withoutJs, "[data-article-open]:not([hidden])"), total * 2);
-      assert.equal(await count(withoutJs, '[data-article-open="continue"][hidden]'), total);
+      const visibleActions = await withoutJs.$$eval("[data-article-open]", (links) => links
+        .filter((link) => link.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }))
+        .map((link) => link.dataset.articleOpen));
+      assert.equal(visibleActions.filter((action) => action === "title").length, total);
+      assert.equal(visibleActions.filter((action) => action === "read").length, total);
+      assert.equal(visibleActions.includes("continue"), false);
       assert.equal(await count(withoutJs, ".authorial-controls[hidden]"), 1);
     }
     await withoutJs.goto(origin + "/artigos/primeiro/");
