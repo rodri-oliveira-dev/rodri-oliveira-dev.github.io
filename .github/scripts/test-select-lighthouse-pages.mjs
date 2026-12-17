@@ -155,6 +155,8 @@ test("workflow preserves required behavior and post-failure artifacts", () => {
   assert.match(workflow, /if-no-files-found: error/);
   assert.match(workflow, /continue-on-error: true[\s\S]+Assert Lighthouse budgets/);
   assert.match(workflow, /Enforce Lighthouse result/);
+  assert.match(workflow, /Publish Lighthouse report on PR[\s\S]+shell: bash[\s\S]+if ! comment_id=[\s\S]+::warning::Could not look up/);
+  assert.match(workflow, /if ! gh api --method "\$method"[\s\S]+::warning::Could not publish[\s\S]+Enforce Lighthouse result/);
   assert.match(workflow, /if: needs\.plan\.outputs\.run == 'true'/);
   assert.match(workflow, /fail-fast: false\s+max-parallel: 4\s+matrix: \$\{\{ fromJSON\(needs\.plan\.outputs\.matrix\) \}\}/);
   assert.match(workflow, /name: Lighthouse quality\s+needs: \[plan, measure\]\s+if: always\(\) && !cancelled\(\)/);
@@ -302,7 +304,7 @@ test("maps CSS imports and document-relative fetches without following navigatio
   }
 });
 
-test("trilingual article publication selects the generated pages, indices and changed home highlights", () => {
+test("trilingual article publication selects changed pages and unchanged WebMCP consumers", () => {
   const roots = { "pt-BR": "artigos", en: "en/articles", "es-419": "es/articulos" };
   const xml = (files, date) => '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
     + files.map((file) => '<url><loc>' + toUrl(file).replace("http://127.0.0.1:8080", "https://rodrioliveira.com")
@@ -318,7 +320,11 @@ test("trilingual article publication selects the generated pages, indices and ch
   for (const snapshot of [old, current]) {
     snapshot.set(leaves[1], "// Generated from published authorial Markdown. Do not edit.\nexport const ARTICLES = Object.freeze("
       + snapshot.get(leaves[0]).trim() + ");\n");
-    snapshot.set("index.html", '<script type="module" src="/assets/js/webmcp-articles-data.mjs"></script>');
+    for (const file of ["index.html", "servicos/index.html"]) {
+      snapshot.set(file, '<script type="module" src="/assets/js/webmcp.js"></script>');
+    }
+    snapshot.set("notificacoes/index.html", "<main>Notifications</main>");
+    snapshot.set("assets/js/webmcp.js", 'import { ARTICLES } from "./webmcp-articles-data.mjs";');
   }
   old.set("sitemap.xml", xml(files, "2026-12-16"));
   current.set("sitemap.xml", xml([...files, ...added], "2026-12-17"));
@@ -330,14 +336,19 @@ test("trilingual article publication selects the generated pages, indices and ch
   for (const file of affected) current.set(file, '<main>Article or highlight</main>');
   const changed = [...affected, ...leaves, "sitemap.xml", "sw.js", "llms.txt", "biblioteca-offline/index.html",
     "content/articles/en/new.md", ...Object.values(roots).map((route) => route + "/feed.xml")];
-  const inventory = [...files, ...added].map((file) => ({ file, url: toUrl(file) }));
+  const inventory = [...files, ...added, "servicos/index.html", "notificacoes/index.html"]
+    .map((file) => ({ file, url: toUrl(file) }));
   const choose = (paths = changed) => selectAffectedPages({
     changes: paths.map((file) => ({ status: added.includes(file) ? "A" : "M", paths: [file] })),
     pages: inventory, headReader: reader(current), baseReader: reader(old), verifyWorker: () => true,
   });
   assert.equal(choose().mode, "incremental");
-  assert.deepEqual(choose().pages.map(({ file }) => file), affected);
+  assert.deepEqual(choose().pages.map(({ file }) => file), ["index.html", ...affected, "servicos/index.html"]);
+  assert.deepEqual(choose(leaves).pages.map(({ file }) => file), ["index.html", ...added, "servicos/index.html"]);
   assert.equal(choose(changed.filter((file) => file !== added[0])).mode, "full");
+  current.set("notificacoes/index.html", "<script>fetch(resolveDataset())</script>");
+  assert.match(choose(leaves).reason, /runtime loader/);
+  current.set("notificacoes/index.html", "<main>Notifications</main>");
   current.set(leaves[1], current.get(leaves[1]) + "runExtraCode();");
   assert.equal(choose().mode, "full");
 });
@@ -394,6 +405,16 @@ test("consolidation verifies all URL counts, asserts and exact attempt evidence"
   const { directory, receipt, receiptFile } = receipts[1];
   const first = path.join(directory, "lhr-0.json");
   const duplicate = path.join(directory, "lhr-9.json");
+  const validReport = fs.readFileSync(first, "utf8");
+  for (const invalid of [[null], ["seo-audit"], { id: "seo-audit", weight: 1 }, [{ id: "seo-audit", weight: null }]]) {
+    const report = JSON.parse(validReport);
+    report.categories.seo.auditRefs = invalid;
+    fs.writeFileSync(first, JSON.stringify(report));
+    const checked = check();
+    assert.match(checked.failures.join(" "), /invalid, unexpected or duplicate Lighthouse report/);
+    assert.equal(checked.reports.get(report.requestedUrl).length, 2);
+  }
+  fs.writeFileSync(first, validReport);
   fs.copyFileSync(first, duplicate);
   assert.match(check().failures.join(" "), /duplicate/);
   fs.unlinkSync(duplicate);

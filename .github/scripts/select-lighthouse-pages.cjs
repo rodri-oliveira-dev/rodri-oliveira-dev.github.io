@@ -225,9 +225,10 @@ function selectAffectedPages({ changes, root = process.cwd(), baseRevision = nul
   try {
     if (changed.has(AUTHORIAL_CATALOG) || changed.has(AUTHORIAL_MODULE)) {
       addConsumers(authorialImpact(readBase, readHead, inventory, changed));
+      if (unresolved) return fullResult(pages, "A runtime loader may also consume changed authorial data");
     }
     for (const file of changed) {
-      if (internal(file) || file === AUTHORIAL_CATALOG || file === AUTHORIAL_MODULE) continue;
+      if (internal(file)) continue;
       if (file === "sw.js") {
         if (!verifyWorker()) return fullResult(pages, "Service worker code or revision could not be verified");
         continue;
@@ -245,7 +246,8 @@ function selectAffectedPages({ changes, root = process.cwd(), baseRevision = nul
       const consumers = pages.filter(({ file: page }) =>
         headDependencies.pages.get(page).has(file) || baseDependencies.pages.get(page).has(file));
       addConsumers(consumers.map((page) => page.file));
-      if (inventory.has(file) || Object.hasOwn(CATALOGS, file) || FEEDS.has(file)) continue;
+      if (inventory.has(file) || Object.hasOwn(CATALOGS, file) || FEEDS.has(file)
+          || file === AUTHORIAL_CATALOG || file === AUTHORIAL_MODULE) continue;
       if (generatedMetadataOnly(file, readBase(file), readHead(file))) continue;
       if (articlePage(file) && readBase(file) !== null && readHead(file) === null) continue;
       if (!consumers.length) return fullResult(pages, "Site impact could not be mapped safely");

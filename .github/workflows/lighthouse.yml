@@ -236,6 +236,7 @@ jobs:
 
       - name: Publish Lighthouse report on PR
         if: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository }}
+        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
@@ -243,23 +244,29 @@ jobs:
         run: |
           report="$RUNNER_TEMP/lighthouse-pr-comment.md"
           if [[ ! -f "$report" ]]; then
-            echo "Lighthouse PR report was not generated."
+            echo "::warning::Lighthouse PR report was not generated."
             exit 0
           fi
 
-          comment_id="$(
-            gh api --paginate "repos/${GH_REPO}/issues/${PR_NUMBER}/comments" \
+          endpoint="repos/${GH_REPO}/issues/${PR_NUMBER}/comments"
+          if ! comment_id="$(
+            gh api --paginate "$endpoint" \
               --jq '.[] | select(.user.login == "github-actions[bot]") | select(.body | startswith("<!-- lighthouse-ci-report -->")) | .id' \
               | sed -n '1p'
-          )"
-
-          if [[ -n "$comment_id" ]]; then
-            gh api --method PATCH "repos/${GH_REPO}/issues/comments/${comment_id}" \
-              -F "body=@${report}" > /dev/null
-          else
-            gh api --method POST "repos/${GH_REPO}/issues/${PR_NUMBER}/comments" \
-              -F "body=@${report}" > /dev/null
+          )"; then
+            echo "::warning::Could not look up the Lighthouse PR comment. See the workflow summary."
+            exit 0
           fi
+
+          method=POST
+          if [[ -n "$comment_id" ]]; then
+            method=PATCH
+            endpoint="repos/${GH_REPO}/issues/comments/${comment_id}"
+          fi
+          if ! gh api --method "$method" "$endpoint" -F "body=@${report}" > /dev/null; then
+            echo "::warning::Could not publish the Lighthouse PR comment. See the workflow summary."
+          fi
+
       - name: Enforce Lighthouse result
         if: always() && !cancelled()
         env:

@@ -208,7 +208,7 @@ O relatório estruturado é produzido por [`scripts/summarize-zizmor.mjs`](scrip
 
 O [`lighthouse.yml`](workflows/lighthouse.yml) serve o checkout localmente e usa o inventário de homepages, currículos, serviços, publicações, notificações, estudos de caso e artigos autorais indexáveis.
 
-Em Pull Requests, o seletor compara o merge do PR com sua base e percorre as dependências locais em HTML, CSS, JavaScript e SVG nos dois snapshots. Cada URL afetada recebe duas medições. Artigos autorais podem incluir novos caminhos, catálogos, feeds, sitemap e dados gerados do PWA e WebMCP no mesmo diff. O seletor reconhece esses formatos e limita a auditoria às superfícies afetadas. Mudanças globais, configuração do Lighthouse ou impacto indeterminado exigem cobertura integral. Quando só há arquivos internos classificados, o check `Lighthouse quality` conclui sem instalar nem executar o Lighthouse.
+Em Pull Requests, o seletor compara o merge do PR com sua base e percorre as dependências locais em HTML, CSS, JavaScript e SVG nos dois snapshots. Cada URL afetada recebe duas medições. Artigos autorais podem incluir novos caminhos, catálogos, feeds, sitemap e dados gerados do PWA e WebMCP no mesmo diff. O seletor reconhece esses formatos e inclui as páginas que carregam o módulo de dados WebMCP alterado, inclusive por imports transitivos. Mudanças globais, configuração do Lighthouse ou impacto indeterminado exigem cobertura integral. Quando só há arquivos internos classificados, o check `Lighthouse quality` conclui sem instalar nem executar o Lighthouse.
 
 Às 21h de São Paulo (`0 0 * * *` em UTC) e no despacho manual padrão, cada URL do inventário recebe três medições. O plano gera lotes de até 24 medições, com até quatro lotes simultâneos e as medições de cada URL juntas para os asserts por mediana. Os relatórios JSON e HTML ficam disponíveis por um dia, inclusive após falhas. A consolidação confere SHA, run, tentativa, cobertura e asserts antes de concluir o check. Uma nova tentativa com resultados ou plano de tentativa anterior exige reexecutar todos os jobs do workflow Lighthouse.
 
@@ -225,7 +225,7 @@ Os budgets estão definidos em [`../lighthouserc.cjs`](../lighthouserc.cjs):
 
 O audit `robots-txt` é a única exceção: o Lighthouse 13.0.3 ainda trata a diretiva oficial `Content-Signal` como erro. A configuração o exclui do score, enquanto `test_agent_readiness.py` mantém validação bloqueante da política exata, de `Allow: /` e do sitemap canônico. O threshold SEO e os demais audits não são reduzidos.
 
-Em PRs do mesmo repositório, o workflow atualiza um comentário com modo, justificativa, páginas selecionadas, medições verificadas, scores e resultados. A execução sem impacto registra zero páginas e zero medições.
+Em PRs do mesmo repositório, o workflow atualiza um comentário com modo, justificativa, páginas selecionadas, medições verificadas, scores e resultados. A execução sem impacto registra zero páginas e zero medições. Se a API de comentários falhar, o workflow emite um aviso e mantém o resultado da consolidação no check e no resumo da execução.
 
 O resumo é produzido por [`scripts/summarize-lighthouse.mjs`](scripts/summarize-lighthouse.mjs).
 

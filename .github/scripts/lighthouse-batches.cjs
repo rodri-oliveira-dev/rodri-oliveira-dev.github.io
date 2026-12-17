@@ -113,9 +113,12 @@ function readBatchResults(plan, directory, env, categoryIds) {
       const names = fs.readdirSync(location).filter((name) => /^lhr-.+\.json$/.test(name));
       for (const name of names) {
         const report = JSON.parse(fs.readFileSync(path.join(location, name), "utf8"));
-        const url = report.requestedUrl;
+        const url = report?.requestedUrl;
+        const seoRefs = report?.categories?.seo?.auditRefs;
         if (!allowed.has(url) || (report.finalDisplayedUrl ?? report.finalUrl) !== url || report.runtimeError
             || !Number.isFinite(Date.parse(report.fetchTime)) || fetchTimes.get(url).has(report.fetchTime)
+            || (seoRefs !== undefined && (!Array.isArray(seoRefs)
+              || seoRefs.some((ref) => typeof ref?.id !== "string" || !Number.isFinite(ref.weight))))
             || categoryIds.some((id) => {
               const score = report.categories?.[id]?.score;
               return !Number.isFinite(score) || score < 0 || score > 1;
