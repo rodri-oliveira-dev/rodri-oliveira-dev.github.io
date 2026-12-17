@@ -43,8 +43,8 @@ const portfolioIcon = (drawing) => {
   const root = document.documentElement;
   const themeKey = "portfolio-theme";
   const contrastKey = "portfolio-contrast";
-  const systemDark = matchMedia("(prefers-color-scheme: dark)");
-  const systemHigh = matchMedia("(prefers-contrast: more)");
+  const systemDark = window.matchMedia?.("(prefers-color-scheme: dark)");
+  const systemHigh = window.matchMedia?.("(prefers-contrast: more)");
   const THEMES = ["light", "dark", "system"];
   const CONTRAST = ["system", "normal", "high"];
   let theme = "dark";
@@ -52,8 +52,8 @@ const portfolioIcon = (drawing) => {
   let syncControls = () => {};
 
   const apply = () => {
-    const dark = theme === "dark" || (theme === "system" && systemDark.matches);
-    const high = contrast === "high" || (contrast === "system" && systemHigh.matches);
+    const dark = theme === "dark" || (theme === "system" && systemDark?.matches);
+    const high = contrast === "high" || (contrast === "system" && systemHigh?.matches);
     root.dataset.theme = dark ? "dark" : "light";
     root.dataset.contrast = high ? "high" : "normal";
     document.querySelector('meta[name="color-scheme"]')?.setAttribute("content", root.dataset.theme);
@@ -73,11 +73,13 @@ const portfolioIcon = (drawing) => {
   };
   restore();
   for (const media of [systemDark, systemHigh]) {
-    if (media.addEventListener) media.addEventListener("change", apply);
-    else media.addListener?.(apply);
+    if (media?.addEventListener) media.addEventListener("change", apply);
+    else media?.addListener?.(apply);
   }
   window.addEventListener("storage", (event) => {
-    if (event.key === themeKey || event.key === contrastKey || event.key === null) restore();
+    if (event.key !== themeKey && event.key !== contrastKey && event.key !== null) return;
+    try { if (event.storageArea === localStorage) restore(); }
+    catch { /* Preserve this page's choice when storage is blocked. */ }
   });
   window.addEventListener("pageshow", (event) => { if (event.persisted) restore(); });
 

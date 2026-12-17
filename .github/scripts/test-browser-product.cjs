@@ -232,7 +232,7 @@ function readingTools({ canShare = true, clipboard = true, storage, hash = "", n
   const media = node({ matches: false });
   const progress = node({ hidden: true });
   const sectionLink = node({ hash: "#section-example" });
-  const resume = node({ textContent: "Continue reading" });
+  const resume = node({ textContent: "Continue reading", querySelector: () => null });
   const clear = node();
   const progressStatus = node({ dataset: { cleared: "Cleared", failed: "Unavailable" } });
   const controls = node({ querySelector: selectors({ "[data-resume]": resume, "[data-clear-progress]": clear }),
@@ -544,131 +544,127 @@ test("the 404 only localizes known first path segments", () => {
     assert.deepEqual(document, { documentElement: { lang: "pt-BR" }, title: "Página não encontrada" }, pathname);
   }
 });
-function siteNavigation({ withLanguageSwitcher }) {
-  const created = [];
-  const makeElement = (tagName = "div") => {
+function headerFixture({ pathname = "/test/", lang = "pt-BR", resume = false, withLanguage = true,
+  placement = "header", saved = {}, systemContrast = false, blocked = false, withMedia = true } = {}) {
+  const nodes = [], events = {}, documentEvents = {}, media = new Map();
+  const use = (map, name, handler) => (map[name] ??= []).push(handler);
+  const fire = (map, name, event) => map[name]?.forEach((handler) => handler(event));
+  const make = (tag) => {
     const node = element();
-    node.tagName = tagName.toUpperCase();
-    node.appendChild = (child) => { node.children.push(child); return child; };
+    node.tag = tag;
+    node.classList = { add() {}, toggle() {}, contains: (value) => node.className?.split(" ").includes(value) };
     node.getAttribute = (key) => node.attrs[key] ?? null;
-    node.removeAttribute = (key) => { delete node.attrs[key]; };
-    node.querySelectorAll = (selector) => selector === "a"
-      ? node.children.filter((child) => child.tagName === "A") : [];
-    node.querySelector = (selector) => selector === "a"
-      ? node.children.find((child) => child.tagName === "A") ?? null
-      : null;
-    node.classList = {
-      add() {}, toggle() {}, contains(name) { return node.className?.split(" ").includes(name) ?? false; },
+    node.removeAttribute = (key) => delete node.attrs[key];
+    node.append = (...items) => {
+      for (const item of items) {
+        if (item && typeof item === "object") {
+          const siblings = item.parentElement?.children;
+          if (siblings?.includes(item)) siblings.splice(siblings.indexOf(item), 1);
+          item.parentElement = node;
+        }
+        node.children.push(item);
+      }
     };
-    node.contains = (target) => target === node || node.children.includes(target);
-    node.focus = () => {};
-    node.cloneNode = () => {
-      const clone = makeElement(tagName);
-      clone.className = node.className;
-      clone.textContent = node.textContent;
-      clone.attrs = { ...node.attrs };
-      clone.href = node.href;
-      clone.hreflang = node.hreflang;
-      return clone;
+    node.appendChild = (item) => { node.append(item); return item; };
+    node.prepend = (item) => { node.append(item); node.children.unshift(node.children.pop()); };
+    const insert = (offset, item) => {
+      const siblings = node.parentElement.children;
+      item.parentElement = node.parentElement;
+      siblings.splice(siblings.indexOf(node) + offset, 0, item);
     };
+    node.before = (item) => insert(0, item);
+    node.after = (item) => insert(1, item);
+    node.replaceChildren = (...items) => { node.children.length = 0; node.append(...items); };
+    node.contains = (target) => node === target || node.children.some((child) => child.contains?.(target));
+    node.focus = () => { document.activeElement = node; };
+    node.querySelectorAll = (selector) => node.children.filter((child) => {
+      if (selector === "a") return child.tag === "a";
+      if (selector.includes("lang")) return child.lang;
+      if (selector === ".download-link, .back-link") return /download-link|back-link/.test(child.className);
+      return false;
+    });
+    node.querySelector = (selector) => {
+      if (selector === "svg") return node.children.find((child) => child.tag === "svg");
+      if (selector.includes("notificacoes")) {
+        return node.children.find((child) => child.href === "/notificacoes/") ||
+          node.children.find((child) => child.tag === "nav")?.querySelector(selector);
+      }
+      return node.querySelectorAll(selector)[0] ?? null;
+    };
+    node.cloneNode = () => Object.assign(make(tag), { href: node.href, className: node.className });
+    nodes.push(node);
     return node;
   };
-  const links = ["Notificações", "Contato"].map((label) => {
-    const link = makeElement("a");
-    link.textContent = label;
-    link.cloneNode = () => {
-      const clone = makeElement("a");
-      clone.textContent = label;
-      return clone;
-    };
-    return link;
-  });
-  const siteHeader = makeElement("header");
-  const headerInner = makeElement("div");
-  const brand = makeElement("a");
-  const desktopNav = makeElement("nav");
-  desktopNav.attrs["aria-label"] = "Navegação principal";
-  desktopNav.children.push(...links);
-  desktopNav.querySelectorAll = (selector) => selector === "a"
-    ? desktopNav.children.filter((child) => child.tagName === "A")
-    : [];
-  desktopNav.querySelector = (selector) => selector === 'a[href="/notificacoes/"]'
-    ? desktopNav.children.find((child) => child.href === "/notificacoes/") ?? null
-    : null;
-  const footer = makeElement("footer");
-  footer.querySelector = (selector) => selector === 'a[href="/notificacoes/"]'
-    ? footer.children.find((child) => child.href === "/notificacoes/") ?? null
-    : null;
-  const languageSwitcher = withLanguageSwitcher ? makeElement("div") : null;
-  headerInner.children.push(brand, desktopNav);
-  if (languageSwitcher) headerInner.children.push(languageSwitcher);
-  Object.defineProperty(headerInner, "firstChild", { get: () => headerInner.children[0] ?? null });
-  headerInner.insertBefore = (child, reference) => {
-    const index = reference ? headerInner.children.indexOf(reference) : -1;
-    if (index < 0) headerInner.children.push(child);
-    else headerInner.children.splice(index, 0, child);
-    return child;
+  const body = make("body"), header = make("header"), controls = make("div"), nav = make("nav");
+  const language = make("div"), footer = make("footer"), offline = make("main");
+  header.append(controls);
+  body.append(header, footer, offline);
+  const contact = Object.assign(make("a"), { href: "/#contact" });
+  const bell = Object.assign(make("a"), { href: "/notificacoes/" });
+  nav.append(contact, bell);
+  if (!resume) controls.append(nav);
+  if (withLanguage) {
+    language.setAttribute("aria-label", "Idioma");
+    for (const [code, href] of [["pt-BR", "/"], ["en", "/en/"], ["es-419", "/es/"]]) {
+      language.append(Object.assign(make("a"), { lang: code, href }));
+    }
+    controls.append(language);
+  }
+  const storage = {
+    getItem(key) { if (blocked) throw Error("storage unavailable"); return saved[key]; },
+    setItem(key, value) { if (blocked) throw Error("storage unavailable"); saved[key] = value; },
   };
-  siteHeader.contains = (target) => headerInner.children.includes(target);
+  const root = { lang, dataset: {}, classList: { add() {}, toggle() {} } };
   const document = {
-    activeElement: null,
-    body: { insertBefore() {} },
-    documentElement: { lang: "pt-BR", classList: { add() {}, toggle() {} }, style: {} },
-    getElementById() { return null; },
-    createElement(tagName) { const node = makeElement(tagName); created.push(node); return node; },
-    createElementNS(namespaceURI, tagName) {
-      const node = makeElement(tagName);
-      node.namespaceURI = namespaceURI;
-      created.push(node);
-      return node;
-    },
+    readyState: "loading", activeElement: null, body, documentElement: root, getElementById: () => null,
+    createElement: make, createElementNS(namespaceURI, tag) { return Object.assign(make(tag), { namespaceURI }); },
     querySelector(selector) {
-      return {
-        ".site-header": siteHeader,
-        ".header-inner": headerInner,
-        ".nav": desktopNav,
-        ".language-switcher": languageSwitcher,
-        ".site-footer .footer-inner": footer,
-      }[selector] ?? null;
+      return ({
+        ".site-header": resume ? null : header, ".header-inner": resume ? null : controls,
+        ".topbar-actions": resume ? controls : null, ".nav": resume ? null : nav,
+        ".language-switcher, .language-nav": withLanguage ? language : null,
+        ".site-footer .footer-inner": footer, ".header-inner, .topbar-actions": placement === "header" ? controls : null,
+        "main[data-pwa-offline], .footer-inner, .resume-footer": { offline, footer }[placement],
+      })[selector] ?? null;
     },
-    querySelectorAll() { return []; },
-    addEventListener() {},
+    addEventListener: (name, fn) => use(documentEvents, name, fn),
   };
-  const media = { matches: false, addEventListener() {} };
+  body.insertBefore = (child) => body.append(child);
   const window = {
-    matchMedia: () => media,
-    navigator: {},
-    location: { pathname: "/test/", search: "", hash: "", href: "https://example.test/test/" },
-    clearTimeout() {},
-    setTimeout() { return 1; },
-    requestAnimationFrame() {},
-    addEventListener() {},
+    navigator: { standalone: resume }, location: { pathname, search: "", hash: "", href: "https://example.test" + pathname },
+    addEventListener: (name, fn) => use(events, name, fn),
   };
-  execute("site.js", { document, window, URL });
-  return { created, desktopNav, headerInner, languageSwitcher, footer };
+  if (withMedia) window.matchMedia = (query) => {
+    if (!media.has(query)) media.set(query, {
+      matches: query.includes("prefers-contrast") && systemContrast,
+      addEventListener(name, fn) { this[name] = fn; },
+    });
+    return media.get(query);
+  };
+  const context = vm.createContext({ window, document, URL, localStorage: storage });
+  execute("contrast.js", context);
+  return { context, document, root, nodes, controls, nav, footer, offline, body, language, saved, storage, media,
+    fireWindow: (name, event) => fire(events, name, event),
+    fireDocument: (name, event) => fire(documentEvents, name, event) };
 }
-test("mobile navigation initializes with and without a language switcher", () => {
-  for (const withLanguageSwitcher of [true, false]) {
-    const app = siteNavigation({ withLanguageSwitcher });
-    const toggle = app.created.find((node) => node.className === "mobile-nav-toggle");
-    const panel = app.created.find((node) => node.className === "mobile-nav-panel");
-    assert.ok(toggle);
-    assert.ok(panel);
-    assert.equal(panel.children.length, 5);
+
+test("mobile navigation keeps notifications outside the menu and has a language fallback", () => {
+  for (const withLanguage of [true, false]) {
+    const app = headerFixture({ withLanguage });
+    execute("site.js", app.context);
+    const toggle = app.nodes.find((node) => node.className?.includes("mobile-nav-toggle"));
+    const panel = app.nodes.find((node) => node.id === "mobile-navigation");
+    const language = app.nodes.find((node) => node.id === "header-language-options");
+    assert.equal(app.controls.children[0], toggle);
+    assert.equal(panel.children.length, 3);
     assert.equal(panel.children.at(-1).className, "installed-more-offline");
-    assert.equal(app.footer.children.length, 2);
+    assert.ok(!panel.children.some((node) => node.href === "/notificacoes/"));
+    assert.equal(language.children.length, 3);
     assert.equal(app.footer.children[0].href, "/notificacoes/");
     assert.equal(app.footer.children[1].href, "/#install-help");
-    const notificationLink = app.desktopNav.children.at(-1);
-    const icon = notificationLink.children[0];
-    assert.equal(icon.namespaceURI, "http://www.w3.org/2000/svg");
-    assert.equal(icon.children[0].namespaceURI, "http://www.w3.org/2000/svg");
-    if (withLanguageSwitcher) {
-      assert.equal(app.headerInner.children.indexOf(panel) + 1,
-        app.headerInner.children.indexOf(app.languageSwitcher));
-    } else {
-      assert.equal(app.headerInner.children.at(-1), panel);
-    }
+    const notification = app.controls.children.at(-1);
+    assert.equal(notification.href, "/notificacoes/");
+    assert.equal(notification.children[0].namespaceURI, "http://www.w3.org/2000/svg");
   }
 });
 function installationCard({ navigator = { userAgent: "" }, standalone = false, session = new Map() } = {}) {
@@ -784,125 +780,80 @@ test("failed native installation leaves manual guidance and restores focus", asy
   assert.equal(app.document.activeElement, app.toggle);
   assert.equal(app.native.attrs["aria-disabled"], undefined);
 });
-function resumeInstalledNavigation(pathname, language = "pt-BR") {
-  const events = {}, documentEvents = {}, bodyChildren = [];
-  const makeNode = (tagName) => {
-    const classes = new Set();
-    const node = { tagName: tagName.toUpperCase(), children: [], attrs: {}, dataset: {}, events: {},
-      classList: { toggle(name, enabled) { if (enabled) classes.add(name); else classes.delete(name); },
-        contains(name) { return classes.has(name); } },
-      setAttribute(name, value) { this.attrs[name] = value; },
-      getAttribute(name) { return this.attrs[name] ?? null; },
-      removeAttribute(name) { delete this.attrs[name]; },
-      appendChild(child) { this.children.push(child); return child; },
-      addEventListener(name, handler) { this.events[name] = handler; },
-      querySelectorAll(selector) { return selector === "a" ? this.children.filter((child) => child.tagName === "A") : []; },
-      querySelector(selector) { return selector === "a" ? this.querySelectorAll("a")[0] ?? null : null; },
-      focus() { document.activeElement = this; },
-    };
-    return node;
-  };
-  const document = { activeElement: null, documentElement: { lang: language, classList: { toggle() {} } },
-    body: { appendChild(node) { bodyChildren.push(node); }, insertBefore(node) { bodyChildren.push(node); } },
-    getElementById() { return null; }, createElement: makeNode,
-    querySelector() { return null; }, querySelectorAll() { return []; },
-    addEventListener(name, handler) { documentEvents[name] = handler; },
-  };
-  const media = { matches: true, addEventListener() {} };
-  const window = { navigator: { standalone: true }, matchMedia() { return media; },
-    location: { pathname, hash: "", search: "", href: "https://example.test" + pathname },
-    addEventListener(name, handler) { events[name] = handler; } };
-  execute("site.js", { document, window, URL });
-  return { document, window, events, documentEvents, panel: bodyChildren[0], nav: bodyChildren[1] };
-}
-test("resume shell has five installed destinations and an accessible More panel", () => {
-  for (const [route, language, offline] of [
+test("resume shell keeps its installed destinations and returns menu focus to the opener", () => {
+  for (const [pathname, lang, offline] of [
     ["/curriculo/", "pt-BR", "/biblioteca-offline/"],
     ["/en/resume/", "en", "/en/offline-library/"],
     ["/es/curriculo/", "es-419", "/es/biblioteca-offline/"],
   ]) {
-    const app = resumeInstalledNavigation(route, language);
-    assert.equal(app.nav.children.length, 5);
-    assert.equal(app.nav.children[3].href, route);
-    assert.equal(app.nav.children[3].attrs["aria-current"], "page");
-    assert.equal(app.panel.children[0].href, offline);
-    assert.ok(!app.panel.children.some((link) => link.href === route));
-    const more = app.nav.children[4];
+    const app = headerFixture({ pathname, lang, resume: true });
+    execute("site.js", app.context);
+    const panel = app.nodes.find((node) => node.id === "mobile-navigation");
+    const nav = app.nodes.find((node) => node.className === "installed-nav");
+    assert.equal(nav.children.length, 5);
+    assert.equal(nav.children[3].href, pathname);
+    assert.equal(nav.children[3].attrs["aria-current"], "page");
+    assert.ok(panel.children.some((link) => link.href === offline));
+    assert.ok(!panel.children.some((link) => link.href === pathname));
+    const more = nav.children[4];
     more.events.click();
     assert.equal(more.attrs["aria-expanded"], "true");
-    assert.equal(app.panel.attrs["aria-hidden"], "false");
-    assert.equal(app.document.activeElement, app.panel.children[0]);
-    app.documentEvents.keydown({ key: "Escape", preventDefault() {} });
+    assert.equal(panel.hidden, false);
+    assert.equal(app.document.activeElement, panel.children[0]);
+    app.fireDocument("keydown", { key: "Escape", preventDefault() {} });
+    assert.equal(panel.hidden, true);
     assert.equal(more.attrs["aria-expanded"], "false");
     assert.equal(app.document.activeElement, more);
     more.events.click();
     more.events.click();
-    assert.equal(app.panel.attrs["aria-hidden"], "true");
-    app.events.pageshow();
+    assert.equal(panel.hidden, true);
+    app.fireWindow("pageshow", { persisted: false });
   }
 });
-function contrast({ lang = "en", stored = null, matches = false, placement = "language", blocked = false, noMedia = false } = {}) {
-  const root = { lang, dataset: {} };
-  const header = element(), language = element(), offline = element(), footer = element(), body = element();
-  header.matches = () => placement === "header";
-  header.querySelector = (selector) => selector.includes("language") && placement === "language" ? language : null;
-  const events = {}, mediaEvents = {};
-  let value = stored;
-  const storage = {
-    getItem() { if (blocked) throw Error("storage unavailable"); return value; },
-    setItem(key, next) { if (blocked) throw Error("storage unavailable"); value = next; },
-  };
-  const media = { matches, addEventListener(event, handler) { mediaEvents[event] = handler; } };
-  const document = {
-    documentElement: root, body,
-    createElement: element, createElementNS: element,
-    querySelector(selector) {
-      if (selector.includes("site-header")) return ["language", "header"].includes(placement) ? header : null;
-      if (selector.includes("pwa-offline")) return placement === "offline" ? offline : null;
-      return placement === "footer" ? footer : null;
-    },
-  };
-  const window = { addEventListener(event, handler) { events[event] = handler; } };
-  if (!noMedia) window.matchMedia = () => media;
-  execute("contrast.js", { document, window, localStorage: storage });
-  const toggle = language.next || header.children[0] || offline.children[0] || footer.children[0] || body.children[0];
-  assert.ok(toggle);
-  return { root, toggle, events, media, mediaEvents, storage, value: () => value };
-}
-test("contrast follows OS until explicit preference and synchronizes across pages", () => {
-  const app = contrast({ matches: true });
-  assert.equal(app.root.dataset.contrast, "system");
-  assert.equal(app.toggle.attrs["aria-checked"], "true");
-  assert.equal(app.toggle.attrs["aria-label"], "High contrast");
-  app.toggle.events.click();
+
+test("appearance retains explicit contrast and follows system color only in automatic mode", () => {
+  const app = headerFixture({ systemContrast: true });
+  app.fireDocument("DOMContentLoaded");
+  const radio = app.nodes.find((node) => node.name === "portfolio-theme" && node.value === "system");
+  const high = app.nodes.find((node) => node.id === "contrast-preference");
+  assert.equal(app.root.dataset.theme, "dark");
+  assert.equal(high.checked, true);
+  radio.events.change();
+  assert.equal(app.root.dataset.theme, "light");
+  assert.equal(app.saved["portfolio-theme"], "system");
+  high.checked = false;
+  high.events.change();
+  assert.equal(app.saved["portfolio-contrast"], "normal");
+  const systemTheme = app.media.get("(prefers-color-scheme: dark)");
+  systemTheme.matches = true;
+  systemTheme.change();
+  assert.equal(app.root.dataset.theme, "dark");
   assert.equal(app.root.dataset.contrast, "normal");
-  assert.equal(app.value(), "normal");
-  app.mediaEvents.change();
-  assert.equal(app.toggle.attrs["aria-checked"], "false");
-  app.toggle.events.click();
-  assert.equal(app.value(), "high");
-  app.storage.setItem("portfolio-contrast", "normal");
-  app.events.storage({ key: "other", storageArea: app.storage });
+  app.saved["portfolio-contrast"] = "high";
+  app.fireWindow("storage", { key: "portfolio-contrast", storageArea: {} });
+  assert.equal(app.root.dataset.contrast, "normal");
+  app.fireWindow("storage", { key: "portfolio-contrast", storageArea: app.storage });
   assert.equal(app.root.dataset.contrast, "high");
-  app.events.storage({ key: "portfolio-contrast", storageArea: {} });
-  assert.equal(app.root.dataset.contrast, "high");
-  app.events.storage({ key: "portfolio-contrast", storageArea: app.storage });
+  app.saved["portfolio-contrast"] = "system";
+  app.media.get("(prefers-contrast: more)").matches = false;
+  app.fireWindow("pageshow", { persisted: true });
   assert.equal(app.root.dataset.contrast, "normal");
-  app.storage.setItem("portfolio-contrast", "unexpected");
-  app.events.pageshow({ persisted: false });
-  assert.equal(app.root.dataset.contrast, "normal");
-  app.events.pageshow({ persisted: true });
-  assert.equal(app.root.dataset.contrast, "system");
 });
-test("contrast works without storage or media and in all layouts", () => {
+
+test("appearance works with unavailable storage or media in every layout", () => {
   for (const placement of ["header", "offline", "footer", "body"]) {
-    const app = contrast({ lang: placement === "header" ? "es" : "pt-BR", placement, blocked: true, noMedia: true });
-    assert.equal(app.toggle.attrs["aria-label"], "Alto contraste");
-    assert.equal(app.toggle.attrs["aria-checked"], "false");
-    app.toggle.events.click();
+    const app = headerFixture({ lang: "es-419", placement, blocked: true, withMedia: false });
+    app.fireDocument("DOMContentLoaded");
+    const trigger = app.nodes.find((node) => node.id === "appearance-toggle");
+    const high = app.nodes.find((node) => node.id === "contrast-preference");
+    const host = placement === "header" ? app.controls : app[placement];
+    assert.equal(trigger.attrs["aria-label"], "Apariencia");
+    assert.equal(trigger.parentElement.parentElement, host);
+    assert.equal(high.checked, false);
+    high.checked = true;
+    high.events.change();
     assert.equal(app.root.dataset.contrast, "high");
-    app.events.storage({ key: null, storageArea: app.storage });
-    app.events.pageshow({ persisted: true });
+    app.fireWindow("pageshow", { persisted: true });
     assert.equal(app.root.dataset.contrast, "high");
   }
 });
@@ -1075,6 +1026,8 @@ async function offlineFixture(pathname, { article = false, unavailable = false, 
   let cacheUnavailable = unavailable;
   const makeNode = (tag) => ({
     tag, children: [], events: {}, attrs: {},
+    classList: { add() {}, toggle() {} },
+    get firstElementChild() { return this.children[0]; },
     setAttribute(key, value) { this.attrs[key] = value; },
     removeAttribute(key) { delete this.attrs[key]; },
     addEventListener(key, handler) { this.events[key] = handler; },
@@ -1108,9 +1061,10 @@ async function offlineFixture(pathname, { article = false, unavailable = false, 
     return slot;
   }) : [];
   const document = {
-    documentElement: { lang: "pt-BR" }, body, title: "Local study", hidden: false, activeElement: body,
+    documentElement: { lang: "pt-BR", dataset: {} }, body, title: "Local study", hidden: false, activeElement: body, readyState: "loading",
     addEventListener(name, handler) { documentEvents[name] = handler; },
     createElement: makeNode,
+    createElementNS: (_, tag) => makeNode(tag),
     createDocumentFragment: () => makeNode("fragment"),
     querySelector(selector) {
       if (savedArticle) {
@@ -1174,6 +1128,7 @@ async function offlineFixture(pathname, { article = false, unavailable = false, 
     clearTimeout: savedArticle ? () => { scheduledCheck = undefined; } : clearTimeout,
     URL, Response
   };
+  execute("contrast.js", context);
   execute("offline-reading.js", context);
   await new Promise(resolve => setImmediate(resolve));
   return { asset, responses, hero, slots, context, worker, events, documentEvents, savedList, savedStatus,
@@ -1230,20 +1185,20 @@ test("offline article actions share one download and report a failed retry in th
   const [top, end] = view.slots.map((slot) => slot.children[0]);
   const [topStatus, endStatus] = view.slots.map((slot) => slot.parentElement.children[1]);
   const list = view.root().children[0].children[2];
-  assert.equal(top.textContent, "Salvar para ler offline");
+  assert.equal(top.attrs["aria-label"], "Salvar para ler offline");
   const saving = top.events.click();
   assert.equal(end.attrs["aria-disabled"], "true");
   await end.events.click();
   await saving;
   assert.equal(view.worker.requests, 1);
   assert.equal(view.index().length, 1);
-  assert.equal(top.textContent, "Remover cópia offline");
-  assert.equal(end.textContent, "Remover cópia offline");
+  assert.equal(top.attrs["aria-label"], "Remover cópia offline");
+  assert.equal(end.attrs["aria-label"], "Remover cópia offline");
   assert.equal(topStatus.textContent, "Disponível para leitura offline.");
   assert.equal(endStatus.textContent, "");
   await list.children[0].children[1].events.click();
   assert.equal(end.focused, true);
-  assert.equal(top.textContent, "Salvar para ler offline");
+  assert.equal(top.attrs["aria-label"], "Salvar para ler offline");
   assert.equal(endStatus.textContent, "Removido da leitura offline.");
   assert.equal(view.responses.has(pathname), false);
   assert.deepEqual(view.index(), []);
@@ -1251,11 +1206,11 @@ test("offline article actions share one download and report a failed retry in th
   view.worker.fails = true;
   await end.events.click();
   assert.equal(view.worker.requests, 2);
-  assert.equal(top.textContent, "Salvar para ler offline");
+  assert.equal(top.attrs["aria-label"], "Salvar para ler offline");
   assert.match(endStatus.textContent, /Não foi possível/);
   view.events.pageshow({ persisted: true });
   await new Promise(resolve => setImmediate(resolve));
-  assert.equal(end.textContent, "Salvar para ler offline");
+  assert.equal(end.attrs["aria-label"], "Salvar para ler offline");
 
   const inaccessible = await offlineFixture(pathname, { article: true, unavailable: true });
   assert.ok(inaccessible.slots.every((slot) => slot.children[0].hidden));
