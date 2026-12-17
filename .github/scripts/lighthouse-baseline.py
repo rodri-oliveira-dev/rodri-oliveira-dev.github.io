@@ -9,6 +9,8 @@ from pathlib import Path
 
 SHA = re.compile(r"[0-9a-f]{40}")
 COVERAGE_STEP = "Record trusted main audit coverage"
+# GitHub allows up to 256 measurement jobs, plus plan and quality.
+MAX_JOBS = 258
 
 
 def load_publication():
@@ -49,10 +51,20 @@ def verified_baseline(repo, base, head, event_sha, ref, publication):
         attempt = latest["run_attempt"]
         if type(attempt) is not int or attempt < 1:
             return ""
-        jobs = publication.api(repo, f"actions/runs/{latest['id']}/attempts/{attempt}/jobs?per_page=100")
-        if jobs["total_count"] != len(jobs["jobs"]):
+        endpoint = f"actions/runs/{latest['id']}/attempts/{attempt}/jobs?per_page=100"
+        first = publication.api(repo, endpoint)
+        total = first["total_count"]
+        if type(total) is not int or not 1 <= total <= MAX_JOBS or len(first["jobs"]) != min(total, 100):
             return ""
-        quality = [job for job in jobs["jobs"] if job.get("name") == "Lighthouse quality"]
+        jobs = list(first["jobs"])
+        for page, offset in enumerate(range(100, total, 100), start=2):
+            more = publication.api(repo, f"{endpoint}&page={page}")
+            if more["total_count"] != total or len(more["jobs"]) != min(total - offset, 100):
+                return ""
+            jobs.extend(more["jobs"])
+        if total > 100 and len({job["id"] for job in jobs}) != total:
+            return ""
+        quality = [job for job in jobs if job.get("name") == "Lighthouse quality"]
         if len(quality) != 1:
             return ""
         job = quality[0]
