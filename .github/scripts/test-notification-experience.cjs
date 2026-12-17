@@ -114,9 +114,13 @@ const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
       let challengeLoads = 0;
       await context.route("https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit", (route) => {
         challengeLoads++;
-        return route.fulfill({ status: 200, contentType: "text/javascript", body: `window.turnstile = {
-          render: (_node, options) => { window.__challengeOptions = options; return "synthetic-widget"; },
-          reset: () => { window.__challengeReset = true; }
+        return route.fulfill({ status: 200, contentType: "text/javascript", body: `
+        window.__challengeOptions = [];
+        window.__removedWidgets = [];
+        window.turnstile = {
+          render: (_node, options) => String(window.__challengeOptions.push(options)),
+          reset: (widget) => { window.__resetWidget = widget; },
+          remove: (widget) => { window.__removedWidgets.push(widget); }
         };` });
       });
       const registrationRequests = [];
@@ -128,23 +132,42 @@ const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
       assert.equal(challengeLoads, 0, "third-party widget is deferred until both consents");
       await page.locator("[data-web-push-consent-input]").check();
       assert.equal(challengeLoads, 0);
-      await page.locator("[data-web-push-transfer-consent-input]").check();
-      await page.waitForFunction(() => window.__challengeOptions?.action === "web_push_register");
+      const transferConsent = page.locator("[data-web-push-transfer-consent-input]");
+      const activate = page.locator("[data-web-push-activate]");
+      const challengeRetry = page.locator("[data-web-push-turnstile-retry]");
+      await transferConsent.check();
+      await page.waitForFunction(() => window.__challengeOptions?.[0]?.action === "web_push_register");
       assert.equal(challengeLoads, 1);
-      assert.equal(await page.locator("[data-web-push-activate]").isDisabled(), true);
-      await page.evaluate(() => window.__challengeOptions.callback("synthetic-expired"));
-      await page.evaluate(() => window.__challengeOptions["expired-callback"]());
-      assert.equal(await page.locator("[data-web-push-activate]").isDisabled(), true);
+      assert.equal(await activate.isDisabled(), true);
+      await page.evaluate(() => {
+        window.__challengeOptions[0].callback("synthetic-expired");
+        window.__challengeOptions[0]["expired-callback"]();
+      });
+      assert.equal(await activate.isDisabled(), true);
+      await challengeRetry.click();
+      assert.equal(await page.evaluate(() => window.__resetWidget), "1");
+      await page.evaluate(() => window.__challengeOptions[0].callback("synthetic-before-withdrawal"));
+      assert.equal(await activate.isDisabled(), false);
+
+      await transferConsent.uncheck();
+      assert.equal(await activate.isDisabled(), true);
+      assert.equal(await challengeRetry.isHidden(), true);
+      assert.deepEqual(await page.evaluate(() => window.__removedWidgets), ["1"]);
+      await transferConsent.check();
+      await page.waitForFunction(() => window.__challengeOptions.length === 2);
+      await page.evaluate(() => window.__challengeOptions[0].callback("synthetic-stale"));
+      assert.equal(await activate.isDisabled(), true);
+      assert.equal(challengeLoads, 1);
       assert.equal(registrationRequests.length, 0);
-      await page.evaluate(() => window.__challengeOptions.callback("synthetic-once"));
-      assert.equal(await page.locator("[data-web-push-activate]").isDisabled(), false);
-      await page.locator("[data-web-push-activate]").focus();
+      await page.evaluate(() => window.__challengeOptions[1].callback("synthetic-once"));
+      assert.equal(await activate.isDisabled(), false);
+      await activate.focus();
       await page.keyboard.press("Enter");
       await page.waitForFunction(() => document.querySelector("[data-web-push]")?.dataset.state === "active");
       assert.equal(registrationRequests.length, 1);
       assert.equal(registrationRequests[0].headers()["x-turnstile-token"], "synthetic-once");
       assert.doesNotMatch(registrationRequests[0].postData(), /synthetic-once/);
-      assert.equal(await page.evaluate(() => window.__challengeReset), true);
+      assert.deepEqual(await page.evaluate(() => window.__removedWidgets), ["1", "2"]);
       await open("active");
       if (process.env.NOTIFICATION_EVIDENCE_DIR && engineName === "chromium") {
         await page.setViewportSize({ width: 390, height: 844 });
