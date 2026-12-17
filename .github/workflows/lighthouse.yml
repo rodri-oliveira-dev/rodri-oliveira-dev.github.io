@@ -30,14 +30,18 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  lighthouse:
-    name: Lighthouse quality
+  plan:
+    name: Plan Lighthouse audit
     runs-on: ${{ vars.RUNNER_OS || 'ubuntu-26.04' }}
-    timeout-minutes: 30
+    timeout-minutes: 10
     permissions:
       actions: read # Inspect exact historical Lighthouse runs and attempts.
       contents: read
-      pull-requests: write
+    outputs:
+      run: ${{ steps.plan.outputs.run }}
+      runs: ${{ steps.plan.outputs.runs }}
+      matrix: ${{ steps.plan.outputs.matrix }}
+      verified_base: ${{ steps.baseline.outputs.base }}
 
     steps:
       - name: Checkout repository
@@ -45,7 +49,6 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-
       - name: Verify incremental main baseline
         id: baseline
         if: github.event_name == 'workflow_dispatch' && inputs.mode == 'incremental'
@@ -64,30 +67,9 @@ jobs:
           HEAD_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || inputs.head_sha }}
           PLAN_MODE: ${{ inputs.mode || 'full' }}
           VERIFIED_BASE: ${{ steps.baseline.outputs.base }}
-        run: node .github/scripts/select-lighthouse-pages.cjs --event "$GITHUB_EVENT_NAME" --mode "$PLAN_MODE" --base "$BASE_SHA" --head "$HEAD_SHA" --verified-base "$VERIFIED_BASE"
-
-      - name: Record Lighthouse plan evidence
-        env:
-          PLAN_MODE: ${{ steps.plan.outputs.mode }}
-          PLAN_REASON: ${{ steps.plan.outputs.reason }}
-          PLAN_BASE: ${{ steps.plan.outputs.base_sha }}
-          PLAN_HEAD: ${{ steps.plan.outputs.head_sha }}
-          PLAN_URLS: ${{ steps.plan.outputs.urls }}
-          PLAN_RUNS: ${{ steps.plan.outputs.runs }}
         run: |
-          python3 - <<'PY'
-          import json, os
-          from pathlib import Path
-          e = os.environ
-          evidence = dict(mode=e["PLAN_MODE"], reason=e["PLAN_REASON"], base=e["PLAN_BASE"],
-                          head=e["PLAN_HEAD"] or e["GITHUB_SHA"], event=e["GITHUB_EVENT_NAME"],
-                          run_id=e["GITHUB_RUN_ID"], run_attempt=e["GITHUB_RUN_ATTEMPT"],
-                          urls=json.loads(e["PLAN_URLS"]), runs=int(e["PLAN_RUNS"]))
-          Path(e["RUNNER_TEMP"], "lighthouse-plan.json").write_text(json.dumps(evidence, indent=2), encoding="utf-8")
-          with open(e["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as out:
-              out.write("## Lighthouse plan\n\n```json\n" + json.dumps(evidence, indent=2) + "\n```\n")
-          PY
-
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          node .github/scripts/select-lighthouse-pages.cjs --event "$GITHUB_EVENT_NAME" --mode "$PLAN_MODE" --base "$BASE_SHA" --head "$HEAD_SHA" --verified-base "$VERIFIED_BASE"
       - name: Upload Lighthouse plan evidence
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -96,30 +78,40 @@ jobs:
           retention-days: 1
           if-no-files-found: error
 
-      - name: No website changes (success)
-        if: ${{ steps.plan.outputs.run == 'false' }}
-        env:
-          PLAN_REASON: ${{ steps.plan.outputs.reason }}
-        run: |
-          message="$PLAN_REASON. Required Lighthouse quality check passed without a scan."
-          echo "$message"
-          printf '## Lighthouse CI\n\n%s\n' "$message" >> "$GITHUB_STEP_SUMMARY"
+  measure:
+    name: Lighthouse batch ${{ matrix.batch }}
+    needs: plan
+    if: needs.plan.outputs.run == 'true'
+    runs-on: ${{ vars.RUNNER_OS || 'ubuntu-26.04' }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    env:
+      LHCI_BATCH: ${{ matrix.batch }}
+      LHCI_URLS: ${{ toJSON(matrix.urls) }}
+      LHCI_NUMBER_OF_RUNS: ${{ needs.plan.outputs.runs }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - name: Verify audited revision
+        run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
 
       - name: Set up Node.js
-        if: ${{ steps.plan.outputs.run == 'true' }}
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           package-manager-cache: false
 
       - name: Install Lighthouse CI
-        if: ${{ steps.plan.outputs.run == 'true' }}
         run: npm install --ignore-scripts --no-save --package-lock=false @lhci/cli@0.15.1
 
       - name: Prepare local Lighthouse fixture
-        if: ${{ steps.plan.outputs.run == 'true' }}
         env:
-          LHCI_PAGE_FILES: ${{ steps.plan.outputs.page_files }}
+          LHCI_PAGE_FILES: ${{ toJSON(matrix.files) }}
         run: |
           node <<'NODE'
           const fs = require("node:fs");
@@ -141,7 +133,6 @@ jobs:
           python3 .github/scripts/pwa_revision.py --write
 
       - name: Start local site
-        if: ${{ steps.plan.outputs.run == 'true' }}
         run: |
           python3 -m http.server 8080 --bind 127.0.0.1 > /tmp/portfolio-http.log 2>&1 &
           echo $! > /tmp/portfolio-http.pid
@@ -155,54 +146,102 @@ jobs:
 
           cat /tmp/portfolio-http.log
           exit 1
-
       - name: Collect Lighthouse reports
         id: collect
-        if: ${{ steps.plan.outputs.run == 'true' }}
         continue-on-error: true
-        env:
-          LHCI_URLS: ${{ steps.plan.outputs.urls }}
-          LHCI_NUMBER_OF_RUNS: ${{ steps.plan.outputs.runs }}
         run: npx --no-install lhci collect --config=lighthouserc.cjs
-
-      - name: Summarize Lighthouse results
-        id: summarize
-        if: ${{ steps.plan.outputs.run == 'true' && steps.collect.outcome == 'success' }}
-        continue-on-error: true
-        env:
-          LHCI_URLS: ${{ steps.plan.outputs.urls }}
-          LHCI_NUMBER_OF_RUNS: ${{ steps.plan.outputs.runs }}
-        run: node .github/scripts/summarize-lighthouse.mjs
 
       - name: Assert Lighthouse budgets
         id: assert
-        if: ${{ steps.plan.outputs.run == 'true' && steps.collect.outcome == 'success' }}
+        if: steps.collect.outcome == 'success'
         continue-on-error: true
-        env:
-          LHCI_URLS: ${{ steps.plan.outputs.urls }}
-          LHCI_NUMBER_OF_RUNS: ${{ steps.plan.outputs.runs }}
         run: npx --no-install lhci assert --config=lighthouserc.cjs
 
+      - name: Record batch evidence
+        if: always() && !cancelled()
+        env:
+          COLLECT_OUTCOME: ${{ steps.collect.outcome }}
+          ASSERT_OUTCOME: ${{ steps.assert.outcome }}
+        run: node .github/scripts/lighthouse-batches.cjs
+
       - name: Upload Lighthouse reports
-        if: ${{ always() && steps.plan.outputs.run == 'true' }}
+        if: always() && !cancelled()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: lighthouse-${{ github.event_name }}-${{ github.run_id }}-${{ github.run_attempt }}
+          name: lighthouse-${{ github.event_name }}-${{ github.run_id }}-${{ github.run_attempt }}-batch-${{ matrix.batch }}
           path: |
             .lighthouseci/*.json
             .lighthouseci/*.html
           retention-days: 1
           include-hidden-files: true
-          if-no-files-found: ignore
+          if-no-files-found: error
+
+      - name: Stop local site
+        if: always()
+        run: |
+          if [[ -f /tmp/portfolio-http.pid ]]; then
+            kill "$(cat /tmp/portfolio-http.pid)" 2>/dev/null || true
+          fi
+
+      - name: Enforce Lighthouse batch result
+        if: always() && !cancelled()
+        env:
+          COLLECT_OUTCOME: ${{ steps.collect.outcome }}
+          ASSERT_OUTCOME: ${{ steps.assert.outcome }}
+        run: test "$COLLECT_OUTCOME:$ASSERT_OUTCOME" = success:success
+
+  lighthouse:
+    name: Lighthouse quality
+    needs: [plan, measure]
+    if: always() && !cancelled()
+    runs-on: ${{ vars.RUNNER_OS || 'ubuntu-26.04' }}
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      pull-requests: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - name: Verify consolidated revision
+        run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+
+      - name: Download plan for this attempt
+        if: needs.plan.result == 'success'
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: lighthouse-plan-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/lighthouse-plan
+
+      - name: Download reports for this attempt
+        id: download
+        if: needs.plan.outputs.run == 'true'
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: lighthouse-${{ github.event_name }}-${{ github.run_id }}-${{ github.run_attempt }}-batch-*
+          path: ${{ runner.temp }}/lighthouse-reports
+
+      - name: Consolidate and verify Lighthouse results
+        id: summarize
+        continue-on-error: true
+        env:
+          PLAN_RESULT: ${{ needs.plan.result }}
+          MEASURE_RESULT: ${{ needs.measure.result }}
+          DOWNLOAD_OUTCOME: ${{ steps.download.outcome }}
+        run: node .github/scripts/summarize-lighthouse.mjs
 
       - name: Publish Lighthouse report on PR
-        if: ${{ always() && steps.plan.outputs.run == 'true' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository }}
+        if: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository }}
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
         run: |
-          report=".lighthouseci/pr-comment.md"
+          report="$RUNNER_TEMP/lighthouse-pr-comment.md"
           if [[ ! -f "$report" ]]; then
             echo "Lighthouse PR report was not generated."
             exit 0
@@ -210,8 +249,8 @@ jobs:
 
           comment_id="$(
             gh api --paginate "repos/${GH_REPO}/issues/${PR_NUMBER}/comments" \
-              --jq '.[] | select(.body | startswith("<!-- lighthouse-ci-report -->")) | .id' \
-              | head -n 1
+              --jq '.[] | select(.user.login == "github-actions[bot]") | select(.body | startswith("<!-- lighthouse-ci-report -->")) | .id' \
+              | sed -n '1p'
           )"
 
           if [[ -n "$comment_id" ]]; then
@@ -221,55 +260,25 @@ jobs:
             gh api --method POST "repos/${GH_REPO}/issues/${PR_NUMBER}/comments" \
               -F "body=@${report}" > /dev/null
           fi
-
-      - name: Stop local site
-        if: ${{ always() && steps.plan.outputs.run == 'true' }}
-        run: |
-          if [[ -f /tmp/portfolio-http.pid ]]; then
-            kill "$(cat /tmp/portfolio-http.pid)" 2>/dev/null || true
-          fi
-
       - name: Enforce Lighthouse result
-        if: ${{ always() && steps.plan.outputs.run == 'true' }}
+        if: always() && !cancelled()
         env:
-          COLLECT_OUTCOME: ${{ steps.collect.outcome }}
-          SUMMARIZE_OUTCOME: ${{ steps.summarize.outcome }}
-          ASSERT_OUTCOME: ${{ steps.assert.outcome }}
-        run: |
-          if [[ "$COLLECT_OUTCOME" != "success" || "$SUMMARIZE_OUTCOME" != "success" || "$ASSERT_OUTCOME" != "success" ]]; then
-            echo "Lighthouse failed: collect=$COLLECT_OUTCOME summarize=$SUMMARIZE_OUTCOME assert=$ASSERT_OUTCOME"
-            exit 1
-          fi
+          SUMMARY_OUTCOME: ${{ steps.summarize.outcome }}
+        run: test "$SUMMARY_OUTCOME" = success
+
       - name: Record trusted main audit coverage
         if: ${{ success() && github.ref == 'refs/heads/main' && github.ref_protected && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
         env:
-          PLAN_MODE: ${{ steps.plan.outputs.mode }}
-          PLAN_RUNS: ${{ steps.plan.outputs.runs }}
-          PLAN_BASE: ${{ steps.plan.outputs.base_sha }}
-          PLAN_HEAD: ${{ steps.plan.outputs.head_sha }}
-          VERIFIED_BASE: ${{ steps.baseline.outputs.base }}
-          COLLECT_OUTCOME: ${{ steps.collect.outcome }}
-          SUMMARIZE_OUTCOME: ${{ steps.summarize.outcome }}
-          ASSERT_OUTCOME: ${{ steps.assert.outcome }}
+          VERIFIED_BASE: ${{ needs.plan.outputs.verified_base }}
         run: |
-          set -euo pipefail
-          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          case "$PLAN_MODE" in
-            full)
-              test "$PLAN_RUNS" = 3
-              test "$COLLECT_OUTCOME:$SUMMARIZE_OUTCOME:$ASSERT_OUTCOME" = success:success:success
-              ;;
-            incremental|none)
-              [[ "$VERIFIED_BASE" =~ ^[0-9a-f]{40}$ ]]
-              test "$PLAN_BASE" = "$VERIFIED_BASE"
-              test "$PLAN_HEAD" = "$GITHUB_SHA"
-              if [[ "$PLAN_MODE" == incremental ]]; then
-                test "$PLAN_RUNS" = 2
-                test "$COLLECT_OUTCOME:$SUMMARIZE_OUTCOME:$ASSERT_OUTCOME" = success:success:success
-              else
-                test "$PLAN_RUNS" = 0
-              fi
-              ;;
-            *) exit 1 ;;
-          esac
-          echo "Trusted coverage for $GITHUB_SHA: $PLAN_MODE" >> "$GITHUB_STEP_SUMMARY"
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          plan = json.loads(Path(os.environ["RUNNER_TEMP"], "lighthouse-plan", "lighthouse-plan.json").read_text())
+          if plan["mode"] in {"incremental", "none"}:
+              base = os.environ["VERIFIED_BASE"]
+              if len(base) != 40 or base != plan["base"] or any(c not in "0123456789abcdef" for c in base):
+                  raise SystemExit("Published baseline could not be verified")
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as output:
+              output.write("Trusted coverage for " + plan["head"] + ": " + plan["mode"] + "\n")
+          PY

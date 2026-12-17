@@ -25,3 +25,7 @@ O reconciliador seleciona Editorial Only apenas após prova de escopo, gates e c
 ### Refinamento proposto #355 — homologação integrada
 
 O marcador de cobertura Lighthouse exige evidência exata do job/tentativa da main protegida e cadeia de cobertura validada; job verde isolado não é suficiente. O [runbook #355](../specs/issue-355-integrated-validation.md) consolida evidências de fixtures, limitações, benchmark e rollback. A homologação integral e a decisão humana permanecem pendentes. Status Proposed.
+
+### Refinamento proposto para a seleção e execução do Lighthouse
+
+Os PRs #461 e #462 mediram as 45 páginas por causa de um fallback que combinava qualquer consumidor dinâmico com qualquer arquivo não classificado. A [spec Lighthouse](../specs/issue-348-lighthouse-incremental.md) delimita consumidores por recurso e formato, classifica artefatos editoriais e preserva o fallback para impacto indeterminado. A auditoria integral usa lotes por URL com paralelismo limitado, e o check existente consolida apenas as medições que comprovam o plano da mesma tentativa. Manter um job único evita a consolidação distribuída, mas concentra o tempo de coleta. Dividir as medições de uma mesma URL entre runners aumentaria a complexidade de reproduzir as medianas e os asserts. Os lotes por URL mantêm esses cálculos locais, com custo adicional de inicialização e transferência de artefatos. O status permanece Proposed e os contratos de publicação continuam vigentes.

@@ -206,11 +206,11 @@ O relatório estruturado é produzido por [`scripts/summarize-zizmor.mjs`](scrip
 
 ### Lighthouse CI
 
-O [`lighthouse.yml`](workflows/lighthouse.yml) sobe o site localmente e executa Lighthouse CI contra `/`, `/en/`, `/es/`, os três currículos, as três páginas de serviços e todos os estudos de caso trilíngues descobertos.
+O [`lighthouse.yml`](workflows/lighthouse.yml) serve o checkout localmente e usa o inventário de homepages, currículos, serviços, publicações, notificações, estudos de caso e artigos autorais indexáveis.
 
-Em Pull Requests, o seletor incremental compara a branch com a base, considera arquivos adicionados, modificados, renomeados e excluídos e percorre as dependências locais referenciadas por HTML, CSS e JavaScript. Cada página afetada é medida duas vezes. Recursos compartilhados selecionam todas as páginas dependentes; mudanças na configuração ou nos scripts do Lighthouse, falhas na comparação e impactos incertos provocam uma auditoria completa. Alterações apenas internas mantêm o check obrigatório verde sem iniciar o navegador.
+Em Pull Requests, o seletor compara o merge do PR com sua base e percorre as dependências locais em HTML, CSS, JavaScript e SVG nos dois snapshots. Cada URL afetada recebe duas medições. Artigos autorais podem incluir novos caminhos, catálogos, feeds, sitemap e dados gerados do PWA e WebMCP no mesmo diff. O seletor reconhece esses formatos e limita a auditoria às superfícies afetadas. Mudanças globais, configuração do Lighthouse ou impacto indeterminado exigem cobertura integral. Quando só há arquivos internos classificados, o check `Lighthouse quality` conclui sem instalar nem executar o Lighthouse.
 
-Às 21h de São Paulo (`0 0 * * *` em UTC) e em execuções manuais, todas as páginas são medidas três vezes a partir da branch padrão. Em todos os modos, os valores usados para os gates são agregados pela mediana. Os relatórios JSON e HTML ficam disponíveis como artifact por um dia, inclusive quando o quality gate falha.
+Às 21h de São Paulo (`0 0 * * *` em UTC) e no despacho manual padrão, cada URL do inventário recebe três medições. O plano gera lotes de até 24 medições, com até quatro lotes simultâneos e as medições de cada URL juntas para os asserts por mediana. Os relatórios JSON e HTML ficam disponíveis por um dia, inclusive após falhas. A consolidação confere SHA, run, tentativa, cobertura e asserts antes de concluir o check. Uma nova tentativa com resultados ou plano de tentativa anterior exige reexecutar todos os jobs do workflow Lighthouse.
 
 A reconciliação editorial pós-merge despacha `lighthouse.yml` com `mode=incremental`, `base_sha` da última release publicada e `head_sha` exato da main. A execução verifica a revisão, a origem da baseline, run e job Lighthouse históricos da tentativa correspondente e ancestralidade; sem prova de baseline, executa full (três medições por página), e SHA de head divergente bloqueia. Catálogos são mapeados por fonte e idioma real, `lastmod` isolado não amplia o scan e revisão gerada do worker só é ignorada quando o template e os hashes validam. PRs preservam duas medições por página afetada, cron e despacho manual padrão preservam três. Runs independentes da main não cancelam uns aos outros; apenas PRs supersedidos cancelam. Evidência do plano é registrada mesmo em no-op. Veja a [spec #348](../docs/specs/issue-348-lighthouse-incremental.md).
 
@@ -225,7 +225,7 @@ Os budgets estão definidos em [`../lighthouserc.cjs`](../lighthouserc.cjs):
 
 O audit `robots-txt` é a única exceção: o Lighthouse 13.0.3 ainda trata a diretiva oficial `Content-Signal` como erro. A configuração o exclui do score, enquanto `test_agent_readiness.py` mantém validação bloqueante da política exata, de `Allow: /` e do sitemap canônico. O threshold SEO e os demais audits não são reduzidos.
 
-Em Pull Requests, o workflow mantém um único comentário atualizado com os scores das homepages e de todos os estudos de caso, os thresholds e o resultado de cada gate.
+Em PRs do mesmo repositório, o workflow atualiza um comentário com modo, justificativa, páginas selecionadas, medições verificadas, scores e resultados. A execução sem impacto registra zero páginas e zero medições.
 
 O resumo é produzido por [`scripts/summarize-lighthouse.mjs`](scripts/summarize-lighthouse.mjs).
 
