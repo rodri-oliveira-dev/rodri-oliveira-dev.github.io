@@ -6,7 +6,7 @@ Accepted
 
 ## Context
 
-O teste manual #399, relacionado ao roadmap #357, recebeu HTTP 401 porque `Notifications__ManualTestEnabled=false`. A release normal declara esse valor como falso e a variável de Environment que permite executar o workflow de envio não altera a Function App. Uma tentativa autorizada de mudar App Settings falhou ao encontrar `AzureWebJobs.register-subscription.Disabled`, incompatível com a desabilitação de funções em Linux. A plataforma pode reiniciar a Function App ao mudar configurações. Function Keys individuais estão vinculadas aos identificadores internos de cada operação.
+O teste manual #399, relacionado ao roadmap #357, recebeu HTTP 401 porque configuração administrativa desabilitada. A release normal declara esse valor como falso e a variável de Environment que permite executar o workflow de envio não altera a Function App. Uma tentativa autorizada de mudar App Settings falhou ao encontrar a configuração de desabilitação de uma função com identificador legado, incompatível com a desabilitação de funções em Linux. A plataforma pode reiniciar a Function App ao mudar configurações. Function Keys individuais estão vinculadas aos identificadores internos de cada operação.
 
 ## Decision
 
