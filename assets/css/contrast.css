@@ -138,7 +138,11 @@
     margin-inline-end: auto;
   }
   .compact-header .header-inner > :is(.brand, .nav) { display: none; }
-  .compact-header .header-inner { min-height: 64px; }
+  .compact-header .header-inner {
+    width: min(100%, var(--max));
+    min-height: 64px;
+    padding-inline: max(20px, env(safe-area-inset-left)) max(20px, env(safe-area-inset-right));
+  }
   .compact-header .header-language { margin: 0; }
   .compact-header .appearance-picker .header-options { min-inline-size: 10rem; }
   main[data-pwa-offline] .appearance-picker { margin-block-start: 1rem; }

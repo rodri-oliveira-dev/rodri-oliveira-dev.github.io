@@ -60,7 +60,7 @@ html {
   .installed-nav a:focus-visible,
   .installed-nav button:focus-visible { outline: 3px solid var(--accent); outline-offset: -3px; }
 
-  .pwa-standalone .mobile-nav-panel {
+  .compact-header.pwa-standalone .mobile-nav-panel {
     max-height: max(0px, calc(100dvh - var(--site-header-height, 65px) - 72px - env(safe-area-inset-bottom)));
   }
 
