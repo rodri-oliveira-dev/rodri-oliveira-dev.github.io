@@ -12,9 +12,9 @@ O portfólio permanece no GitHub Pages (ADR 0001), enquanto o cliente Web Push c
 
 Esta proposta corresponde à etapa #358 do roadmap #357. A [especificação](../specs/issue-358-cloudflare-edge-api-gateway-baseline.md) contém inventário, contratos, ameaças, rollout e gates. A decisão não ativa rotas, credenciais, autenticação ou serviços.
 
-**Revisão de escopo em 10/12/2026:** a avaliação das inscrições legadas, titularidade e condições do cutover foi documentada em evidência operacional privada. O proprietário aceitou a interrupção controlada das próprias inscrições, condicionada a revalidação antes da mudança. A presença de inscrições de terceiros ou titularidade incerta exigiria suspender a operação e revisar a estratégia.
+**Revisão de escopo em 10/12/2026:** o proprietário aceitou a indisponibilidade temporária durante o cutover, condicionada à confirmação da ausência de inscrições legadas ativas imediatamente antes da mudança. Uma contagem agregada não comprova isoladamente estado, titularidade ou ausência de inscrições ativas. Novas inscrições poderiam ocorrer entre a conferência e a implantação; a presença de inscrições de terceiros exigiria suspender a operação e revisar a estratégia. Web Push permanece habilitado até a implantação. Os detalhes da avaliação permanecem em evidência operacional privada.
 
-**Revisão e aceite humano em 11/12/2026:** a conferência privada de inscrições legadas atualizou o aceite operacional, com revalidação obrigatória na janela de implantação. O aceite arquitetural não autoriza Full, Apply, Route, CSP ou deploy.
+**Revisão e aceite humano em 11/12/2026:** o proprietário passou a aceitar a interrupção controlada das inscrições legadas próprias e a reinscrição posterior, condicionadas à revalidação da titularidade imediatamente antes da mudança e durante a janela de implantação. A quantidade de inscrições próprias deixou de ser critério de bloqueio. Inscrições de terceiros ou de titularidade incerta exigem suspender a operação e revisar a estratégia. Os detalhes da conferência permanecem em evidência operacional privada. Este aceite não autoriza Full, plano remoto, Apply, Route, CSP ou deploy.
 
 ## Decision
 
