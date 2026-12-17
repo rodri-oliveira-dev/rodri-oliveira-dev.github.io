@@ -78,6 +78,22 @@ class LighthouseBaselineTests(unittest.TestCase):
             self.publication.runs.return_value = [self.run | overrides]
             self.assertEqual(self.verify(), "")
 
+    def test_paginated_batches_keep_exact_quality_marker_requirement(self):
+        batches = [{"id": index, "name": f"Lighthouse batch {index}"} for index in range(100)]
+        first = {"total_count": 101, "jobs": batches}
+        quality = self.job | {"id": 100}
+        for last, expected in [
+            (quality, BASE),
+            (quality | {"run_attempt": 2}, ""),
+            (quality | {"steps": []}, ""),
+            (quality | {"id": 0}, ""),
+        ]:
+            with self.subTest(last=last), patch.object(baseline.subprocess, "run"):
+                self.publication.api.side_effect = [first, {"total_count": 101, "jobs": [last]}]
+                self.assertEqual(self.verify(), expected)
+        self.publication.api.side_effect = [first, {"total_count": 102, "jobs": [quality]}]
+        self.assertEqual(self.verify(), "")
+
 
 if __name__ == "__main__":
     unittest.main()

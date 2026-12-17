@@ -27,6 +27,8 @@ VALIDATION_WORKFLOWS = (
     "terraform-validation.yml", "deploy-pages.yml",
 )
 ACTIVE = {"queued", "requested", "waiting", "pending", "in_progress"}
+VALIDATION_WAIT_SECONDS = 55 * 60
+LIGHTHOUSE_WAIT_SECONDS = 120 * 60
 
 
 def sibling(name, filename):
@@ -163,20 +165,28 @@ def dispatch_missing_validations(repo, sha, base):
 
 def await_validations(repo, sha, base=None):
     dispatch_missing_validations(repo, sha, base)
-    deadline = time.monotonic() + 55 * 60
-    while time.monotonic() < deadline:
-        all_done = True
+    started = time.monotonic()
+    while True:
+        pending = set()
+        lighthouse_active = False
         for workflow in VALIDATION_WORKFLOWS:
             run = chosen_validation(repo, workflow, sha)
             if run is None or run["status"] != "completed":
-                all_done = False
+                pending.add(workflow)
+                if workflow == "lighthouse.yml":
+                    lighthouse_active = run is not None and run["status"] in ACTIVE
             elif run["conclusion"] != "success":
                 raise RuntimeError(f"Main quality gate failed: {workflow} ({run['html_url']})")
-        if all_done:
+        if not pending:
             release.check_runs(repo, sha)
-            return
-        time.sleep(15)
-    raise RuntimeError("Timed out waiting for main quality gates")
+            return True
+        elapsed = time.monotonic() - started
+        if elapsed >= VALIDATION_WAIT_SECONDS and (pending != {"lighthouse.yml"} or not lighthouse_active):
+            raise RuntimeError("Timed out waiting for main quality gates")
+        if elapsed >= LIGHTHOUSE_WAIT_SECONDS:
+            summary("Lighthouse is still running; the next reconciliation can recheck its result")
+            return False
+        time.sleep(60 if elapsed >= VALIDATION_WAIT_SECONDS else 15)
 
 
 def exact_main(repo, sha):
@@ -351,8 +361,8 @@ def assess(repo, sha, retry_sha, *, wait):
     if dispatch_state == "retry" and retry_sha != sha:
         summary("Previous request failed before dispatch or has a matched receipt; explicit retry_sha required")
         return None
-    if wait:
-        await_validations(repo, sha, base)
+    if wait and not await_validations(repo, sha, base):
+        return None
     deploy.check_gates(repo, sha, site_only)
     if not exact_main(repo, sha):
         summary("main advanced while waiting for gates; no request")

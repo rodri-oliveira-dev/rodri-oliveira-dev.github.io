@@ -41,7 +41,7 @@ Este diretório registra escolhas que alteram responsabilidades, infraestrutura 
 | [0035](0035-expor-biblioteca-offline-no-shell-institucional.md) | Expor biblioteca offline no shell institucional com disponibilidade verificada | Accepted |
 | [0036](0036-gerar-acervo-editorial-estatico-a-partir-dos-catalogos.md) | Gerar acervo editorial estático, cumulativo e classificado pelo idioma dos artigos | Accepted |
 | [0037](0037-preservar-identidade-e-idioma-do-pwa-instalado.md) | Preservar identidade e idioma do PWA instalado | Proposed |
-| [0038](0038-propor-publicacao-editorial-incremental.md) | Propor publicação editorial incremental com evidência por revisão | Proposed |
+| [0038](0038-propor-publicacao-editorial-incremental.md) | Propor publicação editorial incremental com evidência por revisão e auditoria Lighthouse por impacto | Proposed |
 | [0039](0039-propor-cache-exato-dos-pdfs.md) | Propor cache exato e validado dos PDFs derivados | Proposed |
 | [0040](0040-propor-gateway-edge-para-web-push.md) | Gateway de borda para Web Push; ambiente único, cutover coordenado com reinscrição de dispositivos próprios, IAM, State OIDC, Turnstile e regras Free | Accepted |
 | [0041](0041-preparar-custodia-do-plano-da-route-cloudflare.md) | Custódia privada configurada para o plano da Route Cloudflare e gate OIDC dedicado | Accepted |

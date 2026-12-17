@@ -245,6 +245,43 @@ class EditorialDecisionTests(unittest.TestCase):
                 publication.dispatch_validation("owner/repo", "lighthouse.yml", BASE, SHA)
             run.assert_not_called()
 
+    def test_active_lighthouse_can_complete_beyond_the_other_gates_deadline(self):
+        success = {"status": "completed", "conclusion": "success"}
+        with patch.object(publication, "dispatch_missing_validations"), patch.object(
+            publication, "VALIDATION_WORKFLOWS", ("lighthouse.yml", "site-validation.yml")
+        ), patch.object(publication, "chosen_validation", side_effect=[
+            {"status": "in_progress"}, success, success, success
+        ]), patch.object(publication.time, "monotonic", side_effect=[0, 65 * 60]), patch.object(
+            publication.time, "sleep"
+        ) as sleep, patch.object(publication.release, "check_runs") as check_runs:
+            self.assertTrue(publication.await_validations("owner/repo", SHA, BASE))
+            sleep.assert_called_once_with(60)
+            check_runs.assert_called_once_with("owner/repo", SHA)
+
+    def test_only_an_active_lighthouse_run_can_defer_to_the_next_reconciliation(self):
+        success = {"status": "completed", "conclusion": "success"}
+        cases = (
+            ({"status": "in_progress"}, success, 120, False),
+            (None, success, 55, None),
+            ({"status": "in_progress"}, {"status": "in_progress"}, 55, None),
+        )
+        for lighthouse, site, minutes, result in cases:
+            with self.subTest(lighthouse=lighthouse, site=site), patch.object(
+                publication, "dispatch_missing_validations"
+            ), patch.object(publication, "VALIDATION_WORKFLOWS", ("lighthouse.yml", "site-validation.yml")), patch.object(
+                publication, "chosen_validation", side_effect=[lighthouse, site]
+            ), patch.object(publication.time, "monotonic", side_effect=[0, minutes * 60]), patch.object(
+                publication.release, "check_runs"
+            ) as check_runs, patch.object(publication, "summary") as summary:
+                if result is None:
+                    with self.assertRaisesRegex(RuntimeError, "Timed out"):
+                        publication.await_validations("owner/repo", SHA, BASE)
+                    summary.assert_not_called()
+                else:
+                    self.assertIs(publication.await_validations("owner/repo", SHA, BASE), result)
+                    summary.assert_called_once()
+                check_runs.assert_not_called()
+
     def test_push_visibility_grace_avoids_duplicate_full_validation(self):
         visible = {"status": "in_progress", "conclusion": None}
         calls = {}
