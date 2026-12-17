@@ -26,6 +26,13 @@ class InformationDisclosureTests(unittest.TestCase):
         result = MODULE.findings("docs/example.md", "RG: rg-portfolio-push-demo\nActualCost BRL 12,34")
         self.assertEqual([row[2] for row in result], ["cloud-resource", "actual-cost"])
 
+    def test_edge_operational_identity_is_internal_in_docs(self):
+        identifier = "portfolio-web-push-gateway-production"
+        finding = MODULE.findings("docs/adr/example.md", "Worker: " + identifier)
+        self.assertEqual(finding, [("docs/adr/example.md", 1, "edge-operational-id")])
+        self.assertEqual(MODULE.findings("docs/specs/example.md", "<EDGE_WORKER_NAME>"), [])
+        self.assertEqual(MODULE.findings("edge/cloudflare-worker/wrangler.jsonc", identifier), [])
+
     def test_placeholders_and_public_data_are_accepted(self):
         content = (
             "RG: <WORKLOAD_RESOURCE_GROUP>\n"
