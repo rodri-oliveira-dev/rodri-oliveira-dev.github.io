@@ -218,8 +218,6 @@ jobs:
               f"{site_origin}/notificacoes/",
               f"{site_origin}/privacidade-web-push/",
               f"{site_origin}/publicacoes/",
-              f"{site_origin}/en/publications/",
-              f"{site_origin}/es/publicaciones/",
           }
           authorial = load_authorial_articles()
           authorial_index_urls = {
@@ -260,6 +258,7 @@ jobs:
               if loc in {
                   f"{site_origin}/notificacoes/",
                   f"{site_origin}/privacidade-web-push/",
+                  f"{site_origin}/publicacoes/",
               }:
                   expected_sitemap_alternates = {}
               elif loc in {item[1] for item in resume_pages.values()}:
@@ -274,17 +273,6 @@ jobs:
                       "en": f"{site_origin}/en/services/",
                       "es": f"{site_origin}/es/servicios/",
                       "x-default": f"{site_origin}/servicos/",
-                  }
-              elif loc in {
-                  f"{site_origin}/publicacoes/",
-                  f"{site_origin}/en/publications/",
-                  f"{site_origin}/es/publicaciones/",
-              }:
-                  expected_sitemap_alternates = {
-                      "pt-BR": f"{site_origin}/publicacoes/",
-                      "en": f"{site_origin}/en/publications/",
-                      "es": f"{site_origin}/es/publicaciones/",
-                      "x-default": f"{site_origin}/publicacoes/",
                   }
               elif loc in {
                   f"{site_origin}/artigos/", f"{site_origin}/en/articles/", f"{site_origin}/es/articulos/",

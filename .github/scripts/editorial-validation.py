@@ -22,8 +22,8 @@ CATALOGS = {
 }
 PAGES = {
     "pt-BR": ("index.html", "publicacoes/index.html"),
-    "en": ("en/index.html", "en/publications/index.html"),
-    "es-419": ("es/index.html", "es/publicaciones/index.html"),
+    "en": ("en/index.html",),
+    "es-419": ("es/index.html",),
 }
 HOME_MARKERS = {"index.html": "NEWSLETTER_ARTICLES", "en/index.html": None, "es/index.html": None}
 EDITORIAL = set(CATALOGS) | {p for pages in PAGES.values() for p in pages} | {
@@ -157,7 +157,7 @@ def validate_generated(root=Path.cwd()):
     for name, (source, _) in CATALOGS.items():
         all_rows[name] = catalog((root / name).read_text(encoding="utf-8"), source, renderer.valid_url)
     publications = renderer.load_publications(root)
-    for locale, (_, library) in PAGES.items():
+    for locale, library in renderer.PAGES.items():
         if (root / library).read_text(encoding="utf-8") != renderer.page_html(locale, publications):
             raise ValueError("Editorial library drift")
     for home, marker in HOME_MARKERS.items():

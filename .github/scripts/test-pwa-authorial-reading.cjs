@@ -7,13 +7,13 @@ const playwright = require("playwright");
 const browserName = process.env.PWA_BROWSER || "chromium";
 const origin = process.env.PWA_TEST_ORIGIN || "http://127.0.0.1:8765";
 const evidence = process.env.AUTHORIAL_EVIDENCE_DIR;
-assert.match(origin, /^http:\/\/127\.0\.0\.1:876[56]$/);
+assert.match(origin, /^http:\/\/127\.0\.0\.1:\d{1,5}$/);
 assert.ok(["chromium", "firefox", "webkit"].includes(browserName));
 const catalog = require("../../assets/data/authorial-articles.json");
 const languages = [
   { lang: "pt-BR", folder: "/artigos/", publications: "/publicacoes/", external: "Publicações externas", breadcrumb: "Caminho de navegação", back: "Voltar aos artigos", index: "Artigos", copy: "Copiar código", copied: "Código copiado." },
-  { lang: "en", folder: "/en/articles/", publications: "/en/publications/", external: "External publications", breadcrumb: "Breadcrumb", back: "Back to articles", index: "Articles", copy: "Copy code", copied: "Code copied." },
-  { lang: "es-419", folder: "/es/articulos/", publications: "/es/publicaciones/", external: "Publicaciones externas", breadcrumb: "Ruta de navegación", back: "Volver a los artículos", index: "Artículos", copy: "Copiar código", copied: "Código copiado." },
+  { lang: "en", folder: "/en/articles/", breadcrumb: "Breadcrumb", back: "Back to articles", index: "Articles", copy: "Copy code", copied: "Code copied." },
+  { lang: "es-419", folder: "/es/articulos/", breadcrumb: "Ruta de navegación", back: "Volver a los artículos", index: "Artículos", copy: "Copiar código", copied: "Código copiado." },
 ];
 const editions = ["domain-events", "ef-core-11-complex-types"].flatMap((key) => languages.map((language) => {
   const id = `${key}-${language.lang.split("-")[0]}`;
@@ -23,6 +23,12 @@ const editions = ["domain-events", "ef-core-11-complex-types"].flatMap((key) => 
   const revision = html.match(/data-reading-revision="([0-9a-f]{64})"/)[1];
   return { ...language, key, url: article.url, source: `${id}.md`, revision };
 }));
+async function setHighContrast(page, value) {
+  await page.locator("#appearance-toggle").click();
+  await page.locator("#contrast-preference").setChecked(value);
+  await page.keyboard.press("Escape");
+}
+
 const widths = [320, 360, 390, 768, 900, 901, 1024, 1440, 1920];
 const listCard = ".authorial-card:not([hidden])";
 const settleRendering = (page) => page.evaluate(() =>
@@ -147,7 +153,7 @@ async function checkContinuity(page, edition) {
 }
 
 async function checkMenu(page, language, width, current) {
-  const compact = width <= 900;
+  const compact = width <= 900 || await page.locator("html.pwa-standalone").count() > 0;
   const toggle = page.locator(".mobile-nav-toggle");
   if (compact) await toggle.click();
   const menu = page.locator(compact ? ".mobile-nav-panel" : ".site-header .nav");
@@ -155,7 +161,9 @@ async function checkMenu(page, language, width, current) {
   assert.equal(await local.getAttribute("aria-current"), current);
   assert.ok(await local.isVisible());
   assert.match(await local.evaluate((link) => getComputedStyle(link).textDecorationLine), /underline/);
-  assert.equal(await menu.getByRole("link", { name: language.external }).getAttribute("href"), language.publications);
+  assert.equal(await menu.locator('a[href="/publicacoes/"]').count(), language.publications ? 1 : 0);
+  assert.equal(await menu.locator('a[href="/notificacoes/"]').count(), 0);
+  assert.equal(await page.locator(".nav-notifications").getAttribute("href"), "/notificacoes/");
   assert.equal(await page.locator(".language-switcher a[aria-current=page]").getAttribute("lang"), language.lang);
   if (compact) await page.keyboard.press("Escape");
 }
@@ -230,9 +238,8 @@ async function checkJourney(page, language, theme) {
   const query = index + "?q=C%23&tag=ddd";
   const open = page.locator(`${listCard} [data-article-open="title"]`).first();
   await page.goto(index, { waitUntil: "load" });
-  await page.emulateMedia({ colorScheme: theme === "dark" ? "dark" : "light" });
-  const toggle = page.getByRole("switch", { name: language.lang === "en" ? "High contrast" : "Alto contraste" });
-  if (theme === "high") await toggle.press("Space");
+  await page.emulateMedia({ colorScheme: theme === "light" ? "light" : "dark" });
+  if (theme === "high") await setHighContrast(page, true);
   const expectedBackground = { light: "rgb(248, 250, 252)", dark: "rgb(7, 11, 20)", high: "rgb(0, 0, 0)" }[theme];
   await page.waitForFunction((color) => getComputedStyle(document.body).backgroundColor === color, expectedBackground);
   const first = await palette(page);
@@ -276,7 +283,7 @@ async function checkJourney(page, language, theme) {
   if (evidence) await page.screenshot({ path: path.join(evidence, `${language.lang}-return-${theme}.png`) });
   await page.locator("[data-clear-filters]").press("Enter");
   assert.equal(page.url(), index);
-  if (theme === "high") await toggle.press("Space");
+  if (theme === "high") await setHighContrast(page, false);
 }
 
 async function checkColumn(page, width, context, standalone = false) {
@@ -376,17 +383,14 @@ async function checkInstalledReturn(page, language) {
 async function checkLayout(page, width, edition, theme) {
   const context = `${browserName} ${edition.url} ${width}px ${theme}`;
   const colorScheme = theme === "high" ? "dark" : theme;
-  const compact = width <= 640;
   const minColors = theme === "high" ? 3 : 4;
   // The viewport, color scheme and inherited token colors can settle in separate frames.
-  await page.waitForFunction(({ compact, colorScheme, minColors }) => {
-    const back = document.querySelector(".authorial-crumb-back");
-    if (!back || (getComputedStyle(back).display !== "none") !== compact ||
-      getComputedStyle(document.documentElement).colorScheme !== colorScheme) return false;
+  await page.waitForFunction(({ colorScheme, minColors }) => {
+    if (getComputedStyle(document.documentElement).colorScheme !== colorScheme) return false;
     const colors = [...document.querySelectorAll('.authorial-code code [class^="syntax-"]')]
       .map((token) => getComputedStyle(token).color);
     return new Set(colors).size >= minColors;
-  }, { compact, colorScheme, minColors }, { timeout: 5000 }).catch(async (error) => {
+  }, { colorScheme, minColors }, { timeout: 5000 }).catch(async (error) => {
     const layout = await page.evaluate(() => ({
       viewport: innerWidth,
       scheme: getComputedStyle(document.documentElement).colorScheme,
@@ -397,12 +401,24 @@ async function checkLayout(page, width, edition, theme) {
   });
   const breadcrumb = page.getByRole("navigation", { name: edition.breadcrumb, exact: true });
   assert.equal(await breadcrumb.getByRole("list").count(), 1);
-  const label = compact ? edition.back : edition.index;
+  const label = edition.index;
   const index = breadcrumb.getByRole("link", { name: label, exact: true });
-  assert.equal(await breadcrumb.getByRole("link").count(), compact ? 1 : 2, context);
+  assert.equal(await breadcrumb.getByRole("link").count(), 2, context);
+  assert.equal(await breadcrumb.locator("li:first-child a svg").count(), 1);
   if (await index.count() !== 1) throw new Error(`Breadcrumb label ${label} at ${context}\n${await breadcrumb.ariaSnapshot()}`);
   assert.equal(await index.getAttribute("href"), edition.folder);
-  assert.equal(await breadcrumb.locator('[aria-current="page"]').isVisible(), !compact);
+  assert.equal(await breadcrumb.locator('[aria-current="page"]').isVisible(), true);
+  const iconAction = page.locator(".authorial-actions-start [data-copy]");
+  await iconAction.waitFor();
+  const action = await iconAction.evaluate((button) => {
+    const icon = button.querySelector("svg");
+    return { name: button.getAttribute("aria-label"), width: button.offsetWidth, height: button.offsetHeight,
+      iconVisible: getComputedStyle(icon).display !== "none",
+      compact: document.documentElement.classList.contains("compact-header") };
+  });
+  assert.ok(action.name);
+  assert.equal(action.iconVisible, action.compact);
+  if (action.compact) assert.deepEqual([action.width, action.height], [44, 44]);
   const trace = await page.evaluate(() => {
     const h1 = document.querySelector(".authorial-reading h1");
     const code = document.querySelector(".authorial-code pre");
@@ -790,8 +806,12 @@ async function verifyOffline(browser) {
     // A worker update may serve the new CSS alongside HTML saved by an older release.
     await page.evaluate(() => document.documentElement.classList.replace("authorial-page", "authorial-article"));
     await page.emulateMedia({ colorScheme: "light", contrast: "no-preference" });
+    await page.locator("#appearance-toggle").click();
+    await page.locator('#appearance-options [value="system"]').check();
+    await page.keyboard.press("Escape");
     await checkLayout(page, page.viewportSize().width, editions[0], "light");
-    await page.getByRole("switch", { name: "Alto contraste" }).press("Space");
+    await page.emulateMedia({ colorScheme: "dark" });
+    await setHighContrast(page, true);
     await checkLayout(page, page.viewportSize().width, editions[0], "high");
     await checkDiagram(page);
     await page.keyboard.press("End");
@@ -830,6 +850,7 @@ async function verifyOffline(browser) {
     const context = await browser.newContext({ serviceWorkers: "block", reducedMotion: "reduce", contrast: "no-preference" });
     const external = [];
     const errors = [];
+    await context.addInitScript(() => localStorage.setItem("portfolio-theme", "system"));
     await context.route("**/*", async (route) => {
       if (new URL(route.request().url()).origin !== origin) {
         external.push(route.request().url());
@@ -904,11 +925,11 @@ async function verifyOffline(browser) {
           await page.evaluate(() => {
             const longTitle = "Título extenso com palavras e um identificador ".repeat(6) + "Identificador".repeat(12);
             document.querySelector(".authorial-reading h1").textContent = longTitle;
-            document.querySelector(".authorial-breadcrumbs [aria-current='page']").textContent = longTitle;
+            document.querySelector(".authorial-breadcrumbs [aria-current='page'] span").textContent = longTitle;
           });
           await checkLayout(page, width, edition, "light");
-          if (width === 1440) {
-            assert.ok(await page.locator(".authorial-breadcrumbs [aria-current='page']")
+          {
+            assert.ok(await page.locator(".authorial-breadcrumbs [aria-current='page'] span")
               .evaluate((item) => item.scrollWidth > item.clientWidth));
           }
         }
@@ -916,11 +937,12 @@ async function verifyOffline(browser) {
       }
       if (width !== widths.at(-1)) await page.close();
     }
-    const contrast = page.getByRole("switch", { name: "Alto contraste" });
-    await contrast.click();
+    await page.emulateMedia({ colorScheme: "dark" });
+    await setHighContrast(page, true);
     await checkLayout(page, widths.at(-1), editions.at(-1), "high");
     const highColor = await page.locator(".syntax-keyword").first().evaluate((token) => getComputedStyle(token).color);
-    await contrast.click();
+    await setHighContrast(page, false);
+    await page.emulateMedia({ colorScheme: "light" });
     await page.waitForFunction((previous) => document.documentElement.dataset.contrast === "normal" &&
       getComputedStyle(document.querySelector(".syntax-keyword")).color !== previous, highColor);
     await checkLayout(page, widths.at(-1), editions.at(-1), "light");

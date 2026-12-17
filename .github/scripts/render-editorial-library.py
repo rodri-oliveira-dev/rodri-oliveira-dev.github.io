@@ -21,7 +21,7 @@ SOURCES = (
     ("devto", "DEV Community", "assets/data/devto-articles.json"),
     ("hashnode", "Hashnode", "assets/data/hashnode-articles.json"),
 )
-PAGES = {"pt-BR": "publicacoes/index.html", "en": "en/publications/index.html", "es-419": "es/publicaciones/index.html"}
+PAGES = {"pt-BR": "publicacoes/index.html"}
 AUTHORIAL_INDEX = {"pt-BR": "/artigos/", "en": "/en/articles/", "es-419": "/es/articulos/"}
 LANGUAGE_ORDER = json.loads((ROOT / ".github/site-language-order.json").read_text(encoding="utf-8"))
 LANGUAGE_LABELS = {"pt-BR": "PT", "en": "EN", "es-419": "ES"}
@@ -35,14 +35,6 @@ COPY = {
               "eyebrow": "Publicações", "lead": "Compartilho experiências, análises e reflexões sobre arquitetura de software, .NET, sistemas distribuídos e práticas de engenharia. Escrevo para explorar desafios técnicos, discutir alternativas e continuar aprendendo.",
               "search": "Buscar artigos", "empty": "Nenhum artigo corresponde à busca.",
               "home": "Início", "resume": "Currículo", "services": "Serviços", "back": "Voltar ao portfólio"},
-    "en": {"title": "Articles", "description": "My articles on software architecture, .NET, distributed systems, and engineering.",
-           "eyebrow": "Publications", "lead": "I share practical insights and reflections on software architecture, .NET, distributed systems, and engineering practices. I write about technical challenges, design decisions, and lessons learned along the way.",
-           "search": "Search articles", "empty": "No articles match your search.",
-           "home": "Home", "resume": "Resume", "services": "Services", "back": "Back to portfolio"},
-    "es-419": {"title": "Artículos", "description": "Mis artículos sobre arquitectura de software, .NET, sistemas distribuidos e ingeniería.",
-               "eyebrow": "Publicaciones", "lead": "Comparto experiencias, análisis y reflexiones sobre arquitectura de software, .NET, sistemas distribuidos y prácticas de ingeniería. Escribo para explorar desafíos técnicos, analizar alternativas y seguir aprendiendo.",
-               "search": "Buscar artículos", "empty": "Ningún artículo coincide con la búsqueda.",
-               "home": "Inicio", "resume": "Currículo", "services": "Servicios", "back": "Volver al portafolio"},
 }
 MONTHS = {
     "pt-BR": ("jan.", "fev.", "mar.", "abr.", "mai.", "jun.", "jul.", "ago.", "set.", "out.", "nov.", "dez."),
@@ -163,15 +155,12 @@ def page_html(locale: str, publications: list[dict]) -> str:
     route = "/" + PAGES[locale].removesuffix("index.html")
     canonical = "https://rodrioliveira.com" + route
     social_image = "https://rodrioliveira.com/assets/social/" + SOCIAL_IMAGE[locale]
-    alternates = "\n".join(
-        f'  <link rel="alternate" hreflang="{language}" href="https://rodrioliveira.com/{PAGES[code].removesuffix("index.html")}">'
-        for language, code in (("pt-BR", "pt-BR"), ("en", "en"), ("es", "es-419"), ("x-default", "pt-BR"))
-    )
-    home = "/" if locale == "pt-BR" else "/" + locale.split("-")[0] + "/"
-    resume = {"pt-BR": "/curriculo/", "en": "/en/resume/", "es-419": "/es/curriculo/"}[locale]
-    services = {"pt-BR": "/servicos/", "en": "/en/services/", "es-419": "/es/servicios/"}[locale]
+    home = "/"
+    resume = "/curriculo/"
+    services = "/servicos/"
+    language_routes = dict(AUTHORIAL_INDEX, **{"pt-BR": route})
     languages = "".join(
-        f'<a class="lang-link{" active" if code == locale else ""}" href="/{PAGES[code].removesuffix("index.html")}" lang="{code}"'
+        f'<a class="lang-link{" active" if code == locale else ""}" href="{language_routes[code]}" lang="{code}"'
         + (' aria-current="page"' if code == locale else "") + f'>{LANGUAGE_LABELS[code]}</a>'
         for code in LANGUAGE_ORDER
     )
@@ -196,9 +185,9 @@ def page_html(locale: str, publications: list[dict]) -> str:
   <title>{c['title']} | Rodrigo de Oliveira</title>
   <meta name="description" content="{c['description']}">
   <link rel="canonical" href="{canonical}">
-{alternates}
   <link rel="icon" type="image/svg+xml" href="/favicon.svg">
   <link rel="manifest" href="/site.webmanifest">
+  <script src="/assets/js/contrast.js"></script>
   <link rel="stylesheet" href="/assets/css/site.css">
   <link rel="stylesheet" href="/assets/css/mobile-enhancements.css">
   <link rel="stylesheet" href="/assets/css/contrast.css">
@@ -213,7 +202,6 @@ def page_html(locale: str, publications: list[dict]) -> str:
   <meta name="twitter:description" content="{c['description']}">
   <meta name="twitter:image" content="{social_image}">
   <script type="application/ld+json">{structured_data}</script>
-  <script src="/assets/js/contrast.js" defer></script>
 </head>
 <body>
   <a class="skip-link" href="#main">{skip}</a>
@@ -251,7 +239,7 @@ def main() -> None:
         if not path.exists() or path.read_text(encoding="utf-8") != rendered:
             path.write_text(rendered, encoding="utf-8")
     replace_block(ROOT / "index.html", "NEWSLETTER_ARTICLES", newsletter_highlights(publications))
-    print(f"Rendered {len(publications)} distinct publication URLs in three library pages and Portuguese newsletter highlights.")
+    print(f"Rendered {len(publications)} distinct publication URLs for the Portuguese library and newsletter highlights.")
 
 
 if __name__ == "__main__":

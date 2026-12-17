@@ -18,8 +18,6 @@ const publicationCounts = JSON.parse(execFileSync(python, [...pythonArgs, "-c", 
 ].join("\n")], { cwd: path.resolve(__dirname, "../.."), encoding: "utf8" }));
 const variants = [
   ["pt", "/publicacoes/", "/", "Artigos", "pt-BR", "LinkedIn", "Domain Events in Practice", "validacao"],
-  ["en", "/en/publications/", "/en/", "Articles", "en", "DEV Community", "Validação em aplicações DDD", "architecture"],
-  ["es", "/es/publicaciones/", "/es/", "Artículos", "es-419", "Hashnode", "Validation in DDD Applications", "que cambia"],
 ];
 async function localHttpFixture(route) {
   const response = await route.fetch();
@@ -88,15 +86,17 @@ function installHttpFixture(page) {
       const switchPage = await browser.newPage({ viewport: { width: 390, height: 844 } });
       await installHttpFixture(switchPage);
       await switchPage.goto(origin + "/publicacoes/");
-      for (const [language, route] of [
-        ["en", "/en/publications/"],
-        ["es-419", "/es/publicaciones/"],
-        ["pt-BR", "/publicacoes/"],
-      ]) {
+      for (const [language, route] of [["en", "/en/articles/"], ["es-419", "/es/articulos/"]]) {
+        await switchPage.goto(origin + "/publicacoes/");
+        await switchPage.locator("#language-toggle").click();
         await switchPage.locator(`.language-switcher a[lang="${language}"]`).click();
         await switchPage.waitForURL(origin + route);
-        assert.equal(await switchPage.locator(".editorial-entry").count(), publicationCounts[language].count,
-          `${name} language switch to ${language}`);
+        assert.ok(await switchPage.locator(".authorial-index").isVisible());
+      }
+      for (const [oldRoute, newRoute] of [["/en/publications/", "/en/articles/"], ["/es/publicaciones/", "/es/articulos/"]]) {
+        await switchPage.goto(origin + oldRoute);
+        await switchPage.waitForURL(origin + newRoute);
+        assert.ok(await switchPage.locator(".authorial-index").isVisible());
       }
       await switchPage.close();
       checks += 1;

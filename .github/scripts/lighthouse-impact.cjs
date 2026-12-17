@@ -2,8 +2,8 @@
 const { spawnSync } = require("node:child_process");
 const LANGUAGE_PAGES = {
   "pt-BR": ["index.html", "publicacoes/index.html"],
-  en: ["en/index.html", "en/publications/index.html"],
-  "es-419": ["es/index.html", "es/publicaciones/index.html"],
+  en: ["en/index.html"],
+  "es-419": ["es/index.html"],
 };
 const CATALOGS = {
   "assets/data/newsletter-articles.json": "pt-BR",

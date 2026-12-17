@@ -1,83 +1,148 @@
-(() => {
-  "use strict";
-  const root = document.documentElement;
-  const key = "portfolio-contrast";
-  const valid = (value) => value === "normal" || value === "high" ? value : "system";
-  let preference = "system";
-  try { preference = valid(localStorage.getItem(key)); } catch { /* optional storage */ }
-  const media = typeof window.matchMedia === "function" ? window.matchMedia("(prefers-contrast: more)") : null;
-  const lang = root.lang.toLowerCase();
-  const label = lang.startsWith("es") ? "Alto contraste" :
-    lang.startsWith("en") ? "High contrast" : "Alto contraste";
+const setupHeaderDisclosure = (trigger, panel, { focusOnOpen, onChange } = {}) => {
+  const isOpen = () => trigger.getAttribute("aria-expanded") === "true";
+  const setOpen = (open, restoreFocus = false) => {
+    if (open === isOpen()) return;
+    trigger.setAttribute("aria-expanded", String(open));
+    panel.hidden = !open;
+    onChange?.(open);
+    if (open) focusOnOpen?.()?.focus({ preventScroll: true });
+    else if (restoreFocus) trigger.focus({ preventScroll: true });
+  };
+  trigger.setAttribute("aria-controls", panel.id);
+  trigger.setAttribute("aria-expanded", "false");
+  panel.hidden = true;
+  trigger.addEventListener("click", () => setOpen(!isOpen(), true));
+  const contains = (target) => trigger.contains(target) || panel.contains(target);
+  document.addEventListener("click", (event) => {
+    if (!contains(event.target)) setOpen(false);
+  });
+  document.addEventListener("focusin", (event) => {
+    if (!contains(event.target)) setOpen(false);
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape" || !isOpen()) return;
+    event.preventDefault();
+    setOpen(false, true);
+  });
+  return setOpen;
+};
 
-  const toggle = document.createElement("button");
-  toggle.type = "button";
-  toggle.className = "contrast-preference";
-  toggle.id = "contrast-preference";
-  toggle.setAttribute("role", "switch");
-  toggle.setAttribute("aria-label", label);
-  toggle.title = label;
-  const track = document.createElement("span");
-  track.className = "contrast-switch-track";
-  track.setAttribute("aria-hidden", "true");
-  const thumb = document.createElement("span");
-  thumb.className = "contrast-switch-thumb";
+const portfolioIcon = (drawing) => {
   const ns = "http://www.w3.org/2000/svg";
   const icon = document.createElementNS(ns, "svg");
   icon.setAttribute("viewBox", "0 0 24 24");
+  icon.setAttribute("aria-hidden", "true");
   icon.setAttribute("focusable", "false");
-  const circle = document.createElementNS(ns, "circle");
-  circle.setAttribute("cx", "12");
-  circle.setAttribute("cy", "12");
-  circle.setAttribute("r", "9");
-  circle.setAttribute("fill", "none");
-  circle.setAttribute("stroke", "currentColor");
-  circle.setAttribute("stroke-width", "2");
-  const half = document.createElementNS(ns, "path");
-  half.setAttribute("d", "M12 3a9 9 0 0 0 0 18z");
-  half.setAttribute("fill", "currentColor");
-  icon.append(circle, half);
-  thumb.append(icon);
-  track.append(thumb);
-  toggle.append(track);
+  const path = document.createElementNS(ns, "path");
+  path.setAttribute("d", drawing);
+  icon.append(path);
+  return icon;
+};
 
-  const high = () => preference === "high" || (preference === "system" && media?.matches === true);
-  const apply = (value) => {
-    preference = valid(value);
-    root.dataset.contrast = preference;
-    toggle.setAttribute("aria-checked", String(high()));
+(() => {
+  const root = document.documentElement;
+  const themeKey = "portfolio-theme";
+  const contrastKey = "portfolio-contrast";
+  const systemDark = matchMedia("(prefers-color-scheme: dark)");
+  const systemHigh = matchMedia("(prefers-contrast: more)");
+  const THEMES = ["light", "dark", "system"];
+  const CONTRAST = ["system", "normal", "high"];
+  let theme = "dark";
+  let contrast = "system";
+  let syncControls = () => {};
+
+  const apply = () => {
+    const dark = theme === "dark" || (theme === "system" && systemDark.matches);
+    const high = contrast === "high" || (contrast === "system" && systemHigh.matches);
+    root.dataset.theme = dark ? "dark" : "light";
+    root.dataset.contrast = high ? "high" : "normal";
+    document.querySelector('meta[name="color-scheme"]')?.setAttribute("content", root.dataset.theme);
+    document.querySelector('meta[name="theme-color"]')?.setAttribute("content",
+      dark ? (high ? "#000000" : "#070b14") : (high ? "#ffffff" : "#f8fafc"));
+    syncControls();
   };
-  apply(preference);
-  toggle.addEventListener("click", () => {
-    apply(high() ? "normal" : "high");
-    try { localStorage.setItem(key, preference); } catch { /* retain current page choice */ }
-  });
-  // A missing or legacy "system" value follows the OS until the first explicit choice.
-  media?.addEventListener?.("change", () => apply(preference));
-  window.addEventListener("storage", (event) => {
-    if (event.key !== key && event.key !== null) return;
-    try {
-      if (event.storageArea !== localStorage) return;
-      apply(localStorage.getItem(key));
-    } catch { /* retain current choice if storage is unavailable */ }
-  });
-  window.addEventListener("pageshow", (event) => {
-    if (event.persisted) {
-      try { apply(localStorage.getItem(key)); } catch { /* retain current choice */ }
-    }
-  });
 
-  const header = document.querySelector(".site-header, .topbar");
-  const language = header?.querySelector(".language-switcher, .language-nav");
-  const offline = document.querySelector("main[data-pwa-offline]");
-  if (header?.matches(".topbar")) toggle.classList.add("contrast-preference-light");
-  if (language) {
-    language.after(toggle);
-  } else if (header) {
-    (header.querySelector(".header-inner, .topbar-actions") || header).append(toggle);
-  } else if (offline) {
-    offline.append(toggle);
-  } else {
-    (document.querySelector(".footer-inner, .resume-footer") || document.body).append(toggle);
+  const restore = () => {
+    try {
+      const savedTheme = localStorage.getItem(themeKey);
+      const savedContrast = localStorage.getItem(contrastKey);
+      theme = THEMES.includes(savedTheme) ? savedTheme : "dark";
+      contrast = CONTRAST.includes(savedContrast) ? savedContrast : "system";
+    } catch { /* Keep preferences for the current page when storage is blocked. */ }
+    apply();
+  };
+  restore();
+  for (const media of [systemDark, systemHigh]) {
+    if (media.addEventListener) media.addEventListener("change", apply);
+    else media.addListener?.(apply);
   }
+  window.addEventListener("storage", (event) => {
+    if (event.key === themeKey || event.key === contrastKey || event.key === null) restore();
+  });
+  window.addEventListener("pageshow", (event) => { if (event.persisted) restore(); });
+
+  const addControls = () => {
+    const labels = {
+      pt: ["Aparência", "Tema", "Claro", "Escuro", "Automático", "Alto contraste"],
+      en: ["Appearance", "Theme", "Light", "Dark", "Automatic", "High contrast"],
+      es: ["Apariencia", "Tema", "Claro", "Oscuro", "Automático", "Alto contraste"],
+    };
+    const [appearance, themeLabel, ...options] = labels[root.lang.split("-")[0]] || labels.pt;
+    const picker = document.createElement("div");
+    picker.className = "appearance-picker";
+    const trigger = document.createElement("button");
+    trigger.type = "button";
+    trigger.id = "appearance-toggle";
+    trigger.className = "header-control";
+    trigger.setAttribute("aria-label", appearance);
+    trigger.title = appearance;
+    trigger.append(portfolioIcon("M12 3a9 9 0 1 0 0 18h1a2 2 0 0 0 1.5-3.3 1 1 0 0 1 .8-1.7H17a4 4 0 0 0 4-4c0-5-4-9-9-9ZM7 12h.01M9 7.5h.01M14 7h.01M17.5 10.5h.01"));
+    const panel = document.createElement("div");
+    panel.id = "appearance-options";
+    panel.className = "header-options";
+    const group = document.createElement("fieldset");
+    const legend = document.createElement("legend");
+    legend.textContent = themeLabel;
+    group.append(legend);
+    const addOption = (type, text, parent) => {
+      const label = document.createElement("label");
+      const input = document.createElement("input");
+      input.type = type;
+      label.append(input, text);
+      parent.append(label);
+      return input;
+    };
+    const themeOptions = THEMES.map((value, index) => {
+      const radio = addOption("radio", options[index], group);
+      radio.name = themeKey;
+      radio.value = value;
+      radio.addEventListener("change", () => {
+        theme = value;
+        apply();
+        try { localStorage.setItem(themeKey, theme); } catch { /* Current page still updates. */ }
+      });
+      return radio;
+    });
+    panel.append(group);
+    const highContrast = addOption("checkbox", options[3], panel);
+    highContrast.id = "contrast-preference";
+    highContrast.addEventListener("change", () => {
+      contrast = highContrast.checked ? "high" : "normal";
+      apply();
+      try { localStorage.setItem(contrastKey, contrast); } catch { /* Current page still updates. */ }
+    });
+    syncControls = () => {
+      for (const radio of themeOptions) radio.checked = radio.value === theme;
+      highContrast.checked = root.dataset.contrast === "high";
+    };
+    apply();
+    picker.append(trigger, panel);
+    const header = document.querySelector(".header-inner, .topbar-actions");
+    const bell = header?.querySelector(".nav-notifications");
+    if (bell) bell.before(picker);
+    else (header || document.querySelector("main[data-pwa-offline], .footer-inner, .resume-footer") || document.body).append(picker);
+    setupHeaderDisclosure(trigger, panel, { focusOnOpen: () => themeOptions.find((radio) => radio.checked) });
+  };
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", addControls, { once: true });
+  else addControls();
 })();

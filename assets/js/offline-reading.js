@@ -151,8 +151,13 @@
     feedback.setAttribute("role", "status");
     // Put feedback after the other controls so it spans the action group.
     slot.parentElement.append(feedback);
+    const icon = portfolioIcon("");
+    icon.classList.add("action-icon");
+    const label = document.createElement("span");
+    label.className = "action-label";
+    button.append(icon, label);
     slot.append(button);
-    return { button, feedback };
+    return { button, icon, label, feedback };
   });
   let saveButton;
   details.appendChild(summary);
@@ -331,8 +336,16 @@
     if (saveButton) saveButton.hidden = Boolean(await cache.match(path));
     if (articleControls.length) {
       currentArticle = present.find((item) => item.path === path);
-      for (const { button } of articleControls) {
-        button.textContent = currentArticle ? labels.removeCopy : labels.save;
+      for (const { button, icon, label } of articleControls) {
+        const saved = Boolean(currentArticle);
+        const action = saved ? labels.removeCopy : labels.save;
+        label.textContent = action;
+        button.setAttribute("aria-label", action);
+        button.title = action;
+        button.classList.toggle("is-saved", saved);
+        icon.firstElementChild.setAttribute("d", saved
+          ? "M4 13v7h16v-7M8 9l3 3 5-6"
+          : "M4 13v7h16v-7M12 3v11m-4-4 4 4 4-4");
         button.hidden = false;
         button.closest(".authorial-share").hidden = false;
       }

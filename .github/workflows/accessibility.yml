@@ -132,7 +132,7 @@ jobs:
             if (!fs.existsSync(`${route}index.html`)) throw new Error(`Missing offline library page: ${route}`);
             expected.add(`${origin}/${route}`);
           }
-          for (const route of ["publicacoes/", "en/publications/", "es/publicaciones/"]) {
+          for (const route of ["publicacoes/"]) {
             if (!fs.existsSync(`${route}index.html`)) throw new Error(`Missing editorial page: ${route}`);
             expected.add(`${origin}/${route}`);
           }
@@ -196,7 +196,7 @@ jobs:
           python3 - <<'PY'
           from pathlib import Path
 
-          pages = [Path("index.html"), Path("en/index.html"), Path("es/index.html"), Path("curriculo/index.html"), Path("en/resume/index.html"), Path("es/curriculo/index.html"), Path("servicos/index.html"), Path("en/services/index.html"), Path("es/servicios/index.html"), Path("publicacoes/index.html"), Path("en/publications/index.html"), Path("es/publicaciones/index.html"), Path("artigos/index.html"), Path("en/articles/index.html"), Path("es/articulos/index.html"), Path("notificacoes/index.html"), Path("privacidade-web-push/index.html")]
+          pages = [Path("index.html"), Path("en/index.html"), Path("es/index.html"), Path("curriculo/index.html"), Path("en/resume/index.html"), Path("es/curriculo/index.html"), Path("servicos/index.html"), Path("en/services/index.html"), Path("es/servicios/index.html"), Path("publicacoes/index.html"), Path("artigos/index.html"), Path("en/articles/index.html"), Path("es/articulos/index.html"), Path("notificacoes/index.html"), Path("privacidade-web-push/index.html")]
           for root in (Path("artigos"), Path("en/articles"), Path("es/articulos")):
               pages.extend(sorted(root.glob("*/index.html")))
           for root in (Path("case-studies"), Path("en/case-studies"), Path("es/case-studies")):

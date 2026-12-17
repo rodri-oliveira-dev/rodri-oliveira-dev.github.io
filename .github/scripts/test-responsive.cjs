@@ -43,7 +43,7 @@ const dismissInstallInvitation = async (page) => {
 };
 
 const inspectLayout = () => {
-  const switcher = document.querySelector(".language-switcher, .language-nav");
+  const switcher = document.querySelector("#language-toggle:not([hidden]), .language-switcher:not([hidden]), .language-nav:not([hidden])");
   const rect = switcher?.getBoundingClientRect();
   const heroArtwork = document.querySelector(".hero-artwork")?.getBoundingClientRect();
   const heroActions = document.querySelector(".hero-actions")?.getBoundingClientRect();
@@ -285,14 +285,19 @@ const assertMobileLinkNavigation = async (page, url, profileName) => {
         await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 1 });
         await page.goto(`${ORIGIN}${url}`, { waitUntil: "load" });
         await dismissInstallInvitation(page);
-        // These navigation controls use a 44px height and at least 24px width.
-        const targets = await page.$$eval(".mobile-nav-toggle, .language-switcher .lang-link", (elements) =>
-          elements.map((element) => ({ name: element.textContent.trim() || element.getAttribute("aria-label"), width: element.getBoundingClientRect().width, height: element.getBoundingClientRect().height })),
+        const targets = await page.$$eval(".mobile-nav-toggle, #language-toggle, #appearance-toggle, .nav-notifications", (elements) =>
+          elements.map((element) => ({ name: element.textContent.trim() || element.getAttribute("aria-label"), width: element.getBoundingClientRect().width, height: element.getBoundingClientRect().height, top: element.getBoundingClientRect().top })),
         );
         assert.ok(targets.length === 4, `${url} exposes mobile navigation targets`);
         for (const target of targets) {
-          assert.ok(target.height >= 44 && target.width >= 24, `${url} target ${target.name} is ${target.width}x${target.height}px`);
+          assert.ok(target.height === 44 && target.width === 44 && target.top === targets[0].top, `${url} target ${target.name} is ${target.width}x${target.height}px`);
         }
+        await page.focus("#language-toggle");
+        await page.keyboard.press("Enter");
+        assert.equal(await page.$eval("#language-toggle", (button) => button.getAttribute("aria-expanded")), "true");
+        assert.equal(await page.evaluate(() => document.activeElement.closest("#header-language-options") !== null), true);
+        await page.keyboard.press("Escape");
+        assert.equal(await page.evaluate(() => document.activeElement.id), "language-toggle");
         await page.focus(".mobile-nav-toggle");
         await page.keyboard.press("Enter");
         assert.equal(await page.$eval(".mobile-nav-toggle", (toggle) => toggle.getAttribute("aria-expanded")), "true", `${url} keyboard opens menu`);
@@ -329,17 +334,17 @@ const assertMobileLinkNavigation = async (page, url, profileName) => {
   }
 
   if (!keyboardOnly) {
-    await results.run("/privacidade-web-push/ | mobile navigation without language switcher", async () => {
+    await results.run("/privacidade-web-push/ | mobile navigation with direct notifications", async () => {
       const browser = await launchBrowser();
       try {
         const page = await browser.newPage();
         await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 1 });
         await page.goto(`${ORIGIN}/privacidade-web-push/`, { waitUntil: "load" });
-        assert.equal(await page.$(".language-switcher"), null,
-          "Privacy notice intentionally has no language switcher");
+        assert.equal(await page.$eval("#language-toggle", (button) => button.textContent), "PT");
+        assert.equal(await page.$eval(".nav-notifications", (link) => link.pathname), "/notificacoes/");
         assert.deepEqual(
           await page.$$eval(".mobile-nav-panel a", (links) => links.map((link) => link.textContent.trim())),
-          ["Notificações", "Contato", "Artigos", "Offline"],
+          ["Contato", "Artigos", "Offline"],
           "Privacy notice exposes its header links and offline library in the mobile menu",
         );
         await page.focus(".mobile-nav-toggle");
@@ -357,17 +362,17 @@ const assertMobileLinkNavigation = async (page, url, profileName) => {
       }
     });
 
-    await results.run("/notificacoes/ | mobile navigation without language switcher", async () => {
+    await results.run("/notificacoes/ | mobile navigation with direct notifications", async () => {
       const browser = await launchBrowser();
       try {
         const page = await browser.newPage();
         await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 1 });
         await page.goto(`${ORIGIN}/notificacoes/`, { waitUntil: "load" });
-        assert.equal(await page.$(".language-switcher"), null,
-          "Notifications page intentionally has no language switcher");
+        assert.equal(await page.$eval("#language-toggle", (button) => button.textContent), "PT");
+        assert.equal(await page.$eval(".nav-notifications", (link) => link.pathname), "/notificacoes/");
         assert.deepEqual(
           await page.$$eval(".mobile-nav-panel a", (links) => links.map((link) => link.textContent.trim())),
-          ["Artigos", "Contato", "Notificações", "Offline"],
+          ["Artigos", "Contato", "Offline"],
           "Notifications page exposes its header links and offline library in the mobile menu",
         );
         await page.focus(".mobile-nav-toggle");
