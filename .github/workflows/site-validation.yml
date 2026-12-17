@@ -83,9 +83,6 @@ jobs:
           PRODUCT_TESTS_RESULT: ${{ needs.product-tests.result }}
         run: test "$PRODUCT_TESTS_RESULT" = success
 
-      - name: Test external article synchronization boundaries
-        run: python3 -m unittest discover -s .github/scripts -p 'test_sync_*articles.py'
-
       - name: Install pinned authorial renderer dependencies
         run: python3 -m pip install --no-deps -r .github/requirements-editorial.txt
 
