@@ -76,6 +76,7 @@ const inspectLayout = () => {
     viewportWidth: window.innerWidth,
     switcherVisible: Boolean(rect && rect.width > 0 && rect.height > 0),
     switcherInsideViewport: Boolean(rect && rect.left >= -1 && rect.right <= window.innerWidth + 1),
+    languageTargets: [...document.querySelectorAll(".language-switcher a[lang]")].map((link) => link.getAttribute("href")),
     heroArtworkWidth: heroArtwork?.width ?? null,
     heroActionsWidth: heroActions?.width ?? null,
     brokenImages,
@@ -255,11 +256,11 @@ const assertMobileLinkNavigation = async (page, url, profileName) => {
       }
       if (!result) throw new Error(`Failed to load ${url} at ${width}px after 3 attempts`, { cause: loadError });
       assert.equal(result.horizontalScroll, 0, `${url} scrolls horizontally at ${width}px (${result.documentWidth}px document): ${result.overflowElements.join(", ")}`);
+      assert.ok(result.switcherVisible, `${url} hides the language switcher at ${width}px`);
+      assert.ok(result.switcherInsideViewport, `${url} clips the language switcher at ${width}px`);
       if (url === "/notificacoes/") {
-        assert.equal(result.switcherVisible, false, `${url} must not fabricate untranslated routes`);
-      } else {
-        assert.ok(result.switcherVisible, `${url} hides the language switcher at ${width}px`);
-        assert.ok(result.switcherInsideViewport, `${url} clips the language switcher at ${width}px`);
+        assert.deepEqual(result.languageTargets, ["/notificacoes/", "/en/", "/es/"],
+          "The notification page switches to each language homepage where a translation is unavailable");
       }
       assert.deepEqual(result.uncontainedOverflowElements, [], `${url} has uncontained overflow at ${width}px`);
       assert.deepEqual(result.brokenImages, [], `${url} has broken images at ${width}px`);
