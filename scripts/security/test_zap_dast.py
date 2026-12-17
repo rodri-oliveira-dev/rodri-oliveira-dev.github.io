@@ -45,7 +45,7 @@ class InventoryTests(unittest.TestCase):
         self.assertEqual([{"method": "GET", "url": url, "headers": {}} for url in expected], requests)
         watched_routes = {
             "/", "/en/", "/es/", "/curriculo/", "/en/resume/", "/es/curriculo/",
-            "/publicacoes/", "/en/publications/", "/es/publicaciones/",
+            "/publicacoes/", "/artigos/", "/en/articles/", "/es/articulos/",
             "/case-studies/engenharia-dotnet/", "/en/case-studies/engenharia-dotnet/",
             "/es/case-studies/engenharia-dotnet/", "/case-studies/portfolio/",
             "/en/case-studies/portfolio/", "/es/case-studies/portfolio/",
