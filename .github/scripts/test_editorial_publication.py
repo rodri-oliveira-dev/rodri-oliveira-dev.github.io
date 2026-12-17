@@ -24,15 +24,14 @@ publication = load("editorial_publication", "editorial-publication.py")
 gates = load("editorial_gates", "editorial-gates.py")
 merge = load("editorial_merge", "editorial-merge.py")
 rebase = load("editorial_rebase", "editorial-rebase.py")
-rss_batch = load("rss_sync", "sync-rss-articles.py")
 SHA = "a" * 40
 BASE = "b" * 40
 
 
 class EditorialWorkflowTests(unittest.TestCase):
-    def test_all_three_flows_share_gates_merge_and_publication(self):
+    def test_newsletter_flows_share_gates_merge_and_publication(self):
         workflows = ROOT / ".github/workflows"
-        for name in ("import-newsletter-article", "sync-rss-articles", "sync-newsletter-articles"):
+        for name in ("import-newsletter-article", "sync-newsletter-articles"):
             text = (workflows / f"{name}.yml").read_text(encoding="utf-8")
             self.assertIn("uses: ./.github/workflows/editorial-pr.yml", text)
             self.assertNotIn("repos/${GH_REPO}/pages/builds", text)
@@ -53,49 +52,11 @@ class EditorialWorkflowTests(unittest.TestCase):
         self.assertFalse((workflows / "sync-devto-articles.yml").exists())
         self.assertFalse((workflows / "sync-hashnode-articles.yml").exists())
 
-    def test_rss_runs_only_on_manual_dispatch_with_main_guard(self):
-        workflow = (ROOT / ".github/workflows/sync-rss-articles.yml").read_text(encoding="utf-8")
-        triggers = workflow.split("\non:\n", 1)[1].split("\npermissions:", 1)[0]
-        self.assertEqual(re.findall(r"(?m)^  (\w+):", triggers), ["workflow_dispatch"])
-        jobs = re.split(r"(?m)^  (collect|publish_pr|finalize_pr):\n", workflow)
-        steps = dict(zip(jobs[1::2], jobs[2::2], strict=True))
-        self.assertRegex(steps["collect"], r"(?m)^    if: github\.ref == 'refs/heads/main'$")
-        self.assertRegex(steps["publish_pr"],
-                         r"(?m)^    if: github\.ref == 'refs/heads/main' && needs\.collect\.outputs\.changed == 'true'$")
-        self.assertRegex(steps["finalize_pr"],
-                         r"(?m)^    if: needs\.publish_pr\.result == 'success' && needs\.publish_pr\.outputs\.number != ''$")
-        for job, command in (("collect", "collect"), ("publish_pr", "apply")):
-            with self.subTest(job=job):
-                self.assertRegex(steps[job], r"(?m)^          ref: main$")
-                self.assertIn(f"sync-rss-articles.py {command}", steps[job])
-
-    def test_manual_rss_batch_keeps_catalog_history_with_mocked_sources(self):
-        adapters = rss_batch.modules()
-        incoming = {}
-        previous = {}
-        for source, catalog in rss_batch.SOURCES.items():
-            historical = json.loads((ROOT / catalog).read_text(encoding="utf-8"))
-            self.assertTrue(historical, catalog)
-            url = historical[0]["url"].rsplit("/", 1)[0] + "/manual-rss-test-fixture"
-            incoming[source] = [historical[0] | {"title": "Manual RSS fixture", "url": url}]
-            previous[catalog] = historical
-
-        with tempfile.TemporaryDirectory() as directory, patch.object(rss_batch, "modules", return_value=adapters), \
-                patch.object(rss_batch, "fetch_source", side_effect=lambda source, _: incoming[source]) as fetch, \
-                patch.object(rss_batch, "at_revision", side_effect=lambda _, path: previous[path]), \
-                patch.object(rss_batch, "git", side_effect=[SHA, ""]), patch.object(rss_batch.subprocess, "run") as run, \
-                patch.object(rss_batch, "sibling") as render, patch.object(rss_batch, "report"):
-            manifest = Path(directory) / "rss-batch.json"
-            with patch.object(adapters["devto"], "write_catalog") as devto, patch.object(adapters["hashnode"], "write_catalog") as hashnode:
-                rss_batch.collect(manifest)
-                rss_batch.apply(manifest)
-            self.assertEqual(fetch.call_count, 2)
-            run.assert_called_once_with(["git", "merge-base", "--is-ancestor", SHA, "HEAD"], check=True)
-            render.return_value.main.assert_called_once_with("rss", tuple(rss_batch.SOURCES))
-            for source, writer in (("devto", devto), ("hashnode", hashnode)):
-                writer.assert_called_once()
-                self.assertEqual({row["url"] for row in writer.call_args.args[0]},
-                                 {row["url"] for row in previous[rss_batch.SOURCES[source]] + incoming[source]})
+    def test_legacy_feed_importers_are_retired(self):
+        self.assertFalse((ROOT / ".github/workflows/sync-rss-articles.yml").exists())
+        for source in ("devto", "hashnode"):
+            self.assertFalse((ROOT / f".github/scripts/sync-{source}-articles.py").exists())
+            self.assertTrue((ROOT / f"assets/data/{source}-articles.json").is_file())
 
     def test_newsletter_and_authorial_publication_paths_stay_independent(self):
         workflows = ROOT / ".github/workflows"
@@ -204,9 +165,9 @@ class EditorialWorkflowTests(unittest.TestCase):
 
     def test_shared_file_regeneration_restores_main_before_render(self):
         text = Path(rebase.__file__).read_text(encoding="utf-8")
-        self.assertLess(text.index('subprocess.run(["git", "restore"'), text.index('if source == "newsletter":'))
+        self.assertLess(text.index('subprocess.run(["git", "restore"'), text.index('render-newsletter.py'))
         self.assertTrue({"index.html", "en/index.html", "es/index.html", "publicacoes/index.html",
-                         "en/publications/index.html", "es/publicaciones/index.html", "sitemap.xml"}
+                         "sitemap.xml"}
                         .issubset(set(rebase.SHARED)))
         self.assertLess(text.index('render-editorial-library.py'), text.index('sync-seo.py'))
         self.assertIn('subprocess.run(["python3", ".github/scripts/sync-seo.py"', text)

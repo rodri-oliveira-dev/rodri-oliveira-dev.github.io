@@ -21,7 +21,8 @@ class RevisionPolicyTests(unittest.TestCase):
         source = (SOURCE / "sw.js").read_text(encoding="utf-8")
         paths = pwa.shell_paths(source) + ["/curriculo/", "/en/resume/", "/es/curriculo/",
                                            "/servicos/", "/en/services/", "/es/servicios/", "/pt-br/",
-                                           "/artigos/", "/en/articles/", "/es/articulos/"]
+                                           "/artigos/", "/en/articles/", "/es/articulos/",
+                                           "/en/publications/", "/es/publicaciones/"]
         for path in set(paths):
             target = self.root / pwa.public_file(SOURCE, path).relative_to(SOURCE)
             target.parent.mkdir(parents=True, exist_ok=True)
@@ -43,7 +44,8 @@ class RevisionPolicyTests(unittest.TestCase):
         self.assertIn("/assets/css/authorial.css", paths)
         self.assertIn("/assets/js/authorial.js", paths)
         self.assertIn("/assets/js/webmcp-articles-data.mjs", paths)
-        self.assertNotIn("/artigos/", paths)
+        for route in ("/artigos/", "/en/publications/", "/es/publicaciones/"):
+            self.assertNotIn(route, paths)
         first = pwa.expected_source(self.root)
         self.assertEqual(first, pwa.expected_source(self.root))
         pwa.verify(self.root)

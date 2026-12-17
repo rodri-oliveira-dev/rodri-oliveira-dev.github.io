@@ -42,7 +42,7 @@ SOCIAL = {"pt-BR": "rodrigo-de-oliveira-og-pt-br.png", "en": "rodrigo-de-oliveir
 LABELS = {"pt-BR": "PT", "en": "EN", "es-419": "ES"}
 HOME = {"pt-BR": "/", "en": "/en/", "es-419": "/es/"}
 RESUME = {"pt-BR": "/curriculo/", "en": "/en/resume/", "es-419": "/es/curriculo/"}
-PUBLICATIONS = {"pt-BR": "/publicacoes/", "en": "/en/publications/", "es-419": "/es/publicaciones/"}
+PUBLICATIONS = "/publicacoes/"
 SERVICES = {"pt-BR": "/servicos/", "en": "/en/services/", "es-419": "/es/servicios/"}
 NOTIFICATIONS = "/notificacoes/"
 OFFLINE_LIBRARIES = {
@@ -61,8 +61,8 @@ CONTINUITY_COPY = {
 }
 COPY = {
     "pt-BR": {"title": "Artigos", "description": "Artigos autorais sobre arquitetura de software e engenharia.", "lead": "Artigos sobre arquitetura de software, .NET, sistemas distribuídos e os desafios da engenharia de software na prática.", "home": "Início", "resume": "Currículo", "publications": "Publicações externas", "services": "Serviços", "search": "Buscar artigos", "tag": "Assunto", "all": "Todos os assuntos", "empty": "Ainda não há artigos publicados neste idioma.", "no_results": "Nenhum artigo corresponde à busca ou ao assunto selecionado.", "clear": "Limpar filtros", "one_result": "{count} artigo encontrado", "many_results": "{count} artigos encontrados", "read": "Ler artigo", "minute": "min de leitura", "published": "Publicado em", "updated": "Atualizado em", "related": "Artigos relacionados", "share": "Compartilhar", "copy": "Copiar URL", "copied": "URL copiada.", "copy_help": "Selecione e copie a URL exibida.", "unavailable": "Tradução indisponível; abrir índice de artigos", "skip": "Ir para o conteúdo", "back": "Voltar aos artigos", "language": "Idioma", "navigation": "Navegação principal", "breadcrumbs": "Caminho de navegação"},
-    "en": {"title": "Articles", "description": "Original articles about software architecture and engineering.", "lead": "Articles on software architecture, .NET, distributed systems, and the practical challenges of software engineering.", "home": "Home", "resume": "Resume", "publications": "External publications", "services": "Services", "search": "Search articles", "tag": "Topic", "all": "All topics", "empty": "No articles have been published in this language yet.", "no_results": "No articles match your search or selected topic.", "clear": "Clear filters", "one_result": "{count} article found", "many_results": "{count} articles found", "read": "Read article", "minute": "min read", "published": "Published", "updated": "Updated", "related": "Related articles", "share": "Share", "copy": "Copy URL", "copied": "URL copied.", "copy_help": "Select and copy the URL shown.", "unavailable": "Translation unavailable; open article index", "skip": "Skip to content", "back": "Back to articles", "language": "Language", "navigation": "Primary navigation", "breadcrumbs": "Breadcrumb"},
-    "es-419": {"title": "Artículos", "description": "Artículos propios sobre arquitectura de software e ingeniería.", "lead": "Artículos sobre arquitectura de software, .NET, sistemas distribuidos y los desafíos de la ingeniería de software en la práctica.", "home": "Inicio", "resume": "Currículum", "publications": "Publicaciones externas", "services": "Servicios", "search": "Buscar artículos", "tag": "Tema", "all": "Todos los temas", "empty": "Todavía no hay artículos publicados en este idioma.", "no_results": "Ningún artículo coincide con la búsqueda o el tema seleccionado.", "clear": "Borrar filtros", "one_result": "{count} artículo encontrado", "many_results": "{count} artículos encontrados", "read": "Leer artículo", "minute": "min de lectura", "published": "Publicado el", "updated": "Actualizado el", "related": "Artículos relacionados", "share": "Compartir", "copy": "Copiar URL", "copied": "URL copiada.", "copy_help": "Selecciona y copia la URL mostrada.", "unavailable": "Traducción no disponible; abrir índice de artículos", "skip": "Ir al contenido", "back": "Volver a los artículos", "language": "Idioma", "navigation": "Navegación principal", "breadcrumbs": "Ruta de navegación"},
+    "en": {"title": "Articles", "description": "Original articles about software architecture and engineering.", "lead": "Articles on software architecture, .NET, distributed systems, and the practical challenges of software engineering.", "home": "Home", "resume": "Resume", "services": "Services", "search": "Search articles", "tag": "Topic", "all": "All topics", "empty": "No articles have been published in this language yet.", "no_results": "No articles match your search or selected topic.", "clear": "Clear filters", "one_result": "{count} article found", "many_results": "{count} articles found", "read": "Read article", "minute": "min read", "published": "Published", "updated": "Updated", "related": "Related articles", "share": "Share", "copy": "Copy URL", "copied": "URL copied.", "copy_help": "Select and copy the URL shown.", "unavailable": "Translation unavailable; open article index", "skip": "Skip to content", "back": "Back to articles", "language": "Language", "navigation": "Primary navigation", "breadcrumbs": "Breadcrumb"},
+    "es-419": {"title": "Artículos", "description": "Artículos propios sobre arquitectura de software e ingeniería.", "lead": "Artículos sobre arquitectura de software, .NET, sistemas distribuidos y los desafíos de la ingeniería de software en la práctica.", "home": "Inicio", "resume": "Currículum", "services": "Servicios", "search": "Buscar artículos", "tag": "Tema", "all": "Todos los temas", "empty": "Todavía no hay artículos publicados en este idioma.", "no_results": "Ningún artículo coincide con la búsqueda o el tema seleccionado.", "clear": "Borrar filtros", "one_result": "{count} artículo encontrado", "many_results": "{count} artículos encontrados", "read": "Leer artículo", "minute": "min de lectura", "published": "Publicado el", "updated": "Actualizado el", "related": "Artículos relacionados", "share": "Compartir", "copy": "Copiar URL", "copied": "URL copiada.", "copy_help": "Selecciona y copia la URL mostrada.", "unavailable": "Traducción no disponible; abrir índice de artículos", "skip": "Ir al contenido", "back": "Volver a los artículos", "language": "Idioma", "navigation": "Navegación principal", "breadcrumbs": "Ruta de navegación"},
 }
 MONTHS = {"pt-BR": ("jan.", "fev.", "mar.", "abr.", "mai.", "jun.", "jul.", "ago.", "set.", "out.", "nov.", "dez."),
           "en": ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"),
@@ -350,6 +350,25 @@ def render_figures(body: str, enlarge: str, dialog_title: str, close: str) -> tu
     return body, dialog
 
 
+def icon(drawing: str) -> str:
+    return (f'<svg class="action-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">'
+            f'<path d="{drawing}"/></svg>')
+
+
+def action_button(attributes: str, label: str, drawing: str) -> str:
+    return (f'<button type="button" {attributes} aria-label="{escape(label)}" title="{escape(label)}">'
+            f'{icon(drawing)}<span class="action-label">{escape(label)}</span></button>')
+
+
+def breadcrumbs(language: str, title: str, article: bool = False) -> str:
+    c = COPY[language]
+    home = icon("m3 10 9-7 9 7M5 9v11h5v-6h4v6h5V9")
+    index = f'<li><a href="{ROUTES[language]}" data-authorial-back>{c["title"]}</a></li>' if article else ""
+    return (f'<nav class="authorial-breadcrumbs" aria-label="{c["breadcrumbs"]}"><ol>'
+            f'<li><a href="{HOME[language]}" aria-label="{c["home"]}" title="{c["home"]}">{home}</a></li>'
+            f'{index}<li aria-current="page"><span>{escape(title)}</span></li></ol></nav>')
+
+
 def article_actions(article: dict, placement: str, label: str) -> str:
     language = article["language"]
     _, _, _, link_label, copy, copied, copy_help, *_ = READING_COPY[language]
@@ -358,9 +377,12 @@ def article_actions(article: dict, placement: str, label: str) -> str:
     field = (f'<input type="url" data-share-url aria-label="{link_label}" value="{url}" readonly'
              f'{" hidden" if placement == "start" else ""}>')
     hidden = " hidden" if placement == "start" else ""
+    copy_button = action_button("data-copy hidden", copy,
+                                "M10 13a4 4 0 0 0 6 .5l4-4a4 4 0 1 0-5.7-5.7l-2.3 2.3M14 11a4 4 0 0 0-6-.5l-4 4a4 4 0 1 0 5.7 5.7l2.3-2.3")
+    share_button = action_button("data-share hidden", COPY[language]["share"],
+                                 "M12 15V3m-4 4 4-4 4 4M7 11H5v10h14V11h-2")
     return (f'<div class="authorial-share authorial-actions-{placement}" role="group" aria-label="{label}"{hidden}>'
-            f'<span data-offline-action></span><button type="button" data-copy hidden>{copy}</button>'
-            f'<button type="button" data-share hidden>{COPY[language]["share"]}</button>{field}'
+            f'<span data-offline-action></span>{copy_button}{share_button}{field}'
             f'<p role="status" data-share-status data-copied="{copied}" data-copy-help="{copy_help}"></p></div>')
 
 
@@ -417,9 +439,11 @@ def shell(language: str, title: str, description: str, path: str, body: str, var
                     + (f'  <meta property="article:modified_time" content="{article["modified_at"]}">\n'
                        if article.get("modified_at") else "")) if article else ""
     navigation_links = []
-    for url, label in ((HOME[language], c["home"]), (RESUME[language], c["resume"]),
-                       (ROUTES[language], c["title"]), (PUBLICATIONS[language], c["publications"]),
-                       (SERVICES[language], c["services"])):
+    destinations = [(HOME[language], c["home"]), (RESUME[language], c["resume"]), (ROUTES[language], c["title"])]
+    if language == "pt-BR":
+        destinations.append((PUBLICATIONS, c["publications"]))
+    destinations.append((SERVICES[language], c["services"]))
+    for url, label in destinations:
         current = ""
         if url == ROUTES[language]:
             current = (' class="authorial-section-link" aria-current="location" data-authorial-back' if article
@@ -436,7 +460,7 @@ def shell(language: str, title: str, description: str, path: str, body: str, var
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; object-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'none'; connect-src 'none'; frame-src 'none'; media-src 'none'; worker-src 'self'; form-action 'none'; trusted-types pwa-worker; require-trusted-types-for 'script'; upgrade-insecure-requests">
   <meta name="referrer" content="strict-origin-when-cross-origin">
   <meta name="robots" content="{'index,follow,max-image-preview:large' if indexable else 'noindex,follow'}">
-  <meta name="color-scheme" content="dark light"><meta name="theme-color" content="#070b14">
+  <meta name="color-scheme" content="dark"><meta name="theme-color" content="#070b14">
   <title>{escape(title_text)}</title>
   <meta name="description" content="{escape(description)}">
   <link rel="canonical" href="{canonical}">
@@ -444,6 +468,7 @@ def shell(language: str, title: str, description: str, path: str, body: str, var
   <link rel="alternate" type="application/rss+xml" title="{escape(c['title'])} RSS" href="{ORIGIN}{ROUTES[language]}feed.xml">
   <link rel="icon" type="image/svg+xml" href="/favicon.svg">
   <link rel="manifest" href="/site.webmanifest">
+  <script src="/assets/js/contrast.js"></script>
   <link rel="stylesheet" href="/assets/css/site.css">
   <link rel="stylesheet" href="/assets/css/mobile-enhancements.css">
   <link rel="stylesheet" href="/assets/css/contrast.css">
@@ -460,7 +485,6 @@ def shell(language: str, title: str, description: str, path: str, body: str, var
   <meta name="twitter:image" content="{social}">
   {article_meta}<script type="application/ld+json">{json_script(breadcrumb)}</script>
   <script type="application/ld+json">{json_script(structured)}</script>
-  <script src="/assets/js/contrast.js" defer></script>
 </head>
 <body>
   <a class="skip-link" href="#main">{c['skip']}</a>
@@ -536,7 +560,7 @@ def index_page(language: str, articles: list[dict], reading: dict) -> str:
                 f'data-one="{c["one_result"]}" data-many="{c["many_results"]}"></p>'
                 f'<button type="button" data-clear-filters hidden>{c["clear"]}</button></div></div>') if selected else ""
     body = (f'<main id="main" class="section authorial-index"><div class="container">'
-            f'<nav class="authorial-breadcrumbs" aria-label="{c["breadcrumbs"]}"><a href="{HOME[language]}">{c["home"]}</a> / <span aria-current="page">{c["title"]}</span></nav>'
+            f'{breadcrumbs(language, c["title"])}'
             f'<h1>{c["title"]}</h1><p class="authorial-lead">{c["lead"]}</p>{controls}'
             f'<p class="authorial-no-results" hidden>{c["no_results"]}</p>'
             f'{empty}<div class="authorial-list">{entries}</div></div></main>')
@@ -558,6 +582,9 @@ def article_page(article: dict, articles: list[dict], root: Path) -> tuple[str, 
     language = article["language"]
     c = COPY[language]
     resume, clear, cleared, clear_failed, invitation, notifications = CONTINUITY_COPY[language]
+    compact_resume = {"pt-BR": "Continuar", "en": "Continue", "es-419": "Continuar"}[language]
+    clear_button = action_button("data-clear-progress", clear,
+                                 "M3 6h18M9 6V3h6v3M6 6l1 14h10l1-14M10 10v6m4-6v6")
     toc_label, start_label, end_label, _, _, _, _, enlarge, dialog_title, close = READING_COPY[language]
     variants = {item["language"]: item for item in articles if item["translation_id"] == article["translation_id"]}
     body_html = render_markdown(article["body"], root, language)
@@ -587,13 +614,7 @@ def article_page(article: dict, articles: list[dict], root: Path) -> tuple[str, 
     body = (f'<main id="main" class="section authorial-reading">'
             '<progress class="authorial-progress" max="100" value="0" aria-hidden="true" hidden></progress>'
             '<div class="container">'
-            f'<nav class="authorial-breadcrumbs" aria-label="{c["breadcrumbs"]}"><ol>'
-            f'<li><a href="{HOME[language]}">{c["home"]}</a></li><li><a href="{ROUTES[language]}" data-authorial-back>'
-            f'<span class="authorial-crumb-index">{c["title"]}</span><span class="authorial-crumb-back">'
-            '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true" focusable="false">'
-            '<path d="M13 8H3m0 0 4-4M3 8l4 4" stroke="currentColor" stroke-width="1.5" '
-            'stroke-linecap="round" stroke-linejoin="round"/></svg>'
-            f'{c["back"]}</span></a></li><li aria-current="page">{escape(article["title"])}</li></ol></nav>'
+            f'{breadcrumbs(language, article["title"], article=True)}'
             f'<article><header><h1 id="continue-reading">{escape(article["title"])}</h1>'
             f'<p class="authorial-lead">{escape(article["description"])}</p>'
             f'<p class="authorial-meta">{escape(article["author"])} · {c["published"]} '
@@ -601,8 +622,9 @@ def article_page(article: dict, articles: list[dict], root: Path) -> tuple[str, 
             f' · {reading_minutes(article["body"])} {c["minute"]}</p><p class="authorial-tags">{tags}</p>'
             f'{article_actions(article, "start", start_label)}'
             f'<div class="authorial-share authorial-resume" data-reading-controls hidden>'
-            f'<button type="button" data-resume hidden>{resume}</button>'
-            f'<button type="button" data-clear-progress>{clear}</button></div>'
+            f'<button type="button" data-resume hidden><span class="resume-label">{resume}</span>'
+            f'<span class="resume-label-compact">{compact_resume}</span><span data-resume-percent></span></button>'
+            f'{clear_button}</div>'
             f'<p class="authorial-progress-status" role="status" tabindex="-1" data-progress-status '
             f'data-cleared="{cleared}" data-failed="{clear_failed}"></p>'
             f'</header>{cover}'

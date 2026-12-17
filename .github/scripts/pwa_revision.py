@@ -81,8 +81,11 @@ def policy_paths(root: Path, policy_root: Path | None = None) -> list[str]:
                   and file.relative_to(root).parts[:2] not in {("en", "articles"), ("es", "articulos")}}
     if discovered != set(path for group in groups.values() for path in group) | set(policy["excluded_redirects"]):
         raise ValueError("Institutional page inventory differs from PWA policy")
-    if policy["excluded_redirects"] != ["/pt-br/"]:
-        raise ValueError("Unexpected excluded redirect")
+    for path in policy["excluded_redirects"]:
+        markup = public_file(root, path).read_text(encoding="utf-8")
+        if '<meta name="robots" content="noindex,follow">' not in markup or not re.search(
+                r'<meta http-equiv="refresh" content="0; url=/(?!/)[^"]*">', markup):
+            raise ValueError(f"Excluded PWA page must redirect within the site: {path}")
     for path in paths:
         size = public_file(root, path).stat().st_size
         if size > MAX_SHELL_RESOURCE_BYTES:

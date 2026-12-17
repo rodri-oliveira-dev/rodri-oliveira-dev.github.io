@@ -6,28 +6,19 @@ import subprocess
 import sys
 from pathlib import Path
 
-CATALOG = {
-    "newsletter": Path("assets/data/newsletter-articles.json"),
-    "devto": Path("assets/data/devto-articles.json"),
-    "hashnode": Path("assets/data/hashnode-articles.json"),
-}
 SHARED = ("index.html", "en/index.html", "es/index.html", "publicacoes/index.html",
-          "en/publications/index.html", "es/publicaciones/index.html", "sitemap.xml", "newsletter/feed.xml", "sw.js")
+          "sitemap.xml", "newsletter/feed.xml", "sw.js")
 
 
-def main(source, rss_sources=(), *, seo_runner=None):
-    selected = tuple(rss_sources) if source == "rss" else (source,)
-    if not selected or len(set(selected)) != len(selected) or (
-            source == "rss" and not set(selected).issubset({"devto", "hashnode"})):
-        raise RuntimeError("Invalid editorial sources")
-    for name in selected:
-        articles = json.loads(CATALOG[name].read_text(encoding="utf-8"))
-        if not isinstance(articles, list) or not articles:
-            raise RuntimeError(f"Invalid {name} catalog")
+def main(source, *, seo_runner=None):
+    if source != "newsletter":
+        raise RuntimeError("Unsupported editorial source")
+    articles = json.loads(Path("assets/data/newsletter-articles.json").read_text(encoding="utf-8"))
+    if not isinstance(articles, list) or not articles:
+        raise RuntimeError("Invalid newsletter catalog")
     subprocess.run(["git", "restore", "--source=HEAD", "--", *SHARED], check=True)
-    if source == "newsletter":
-        subprocess.run(["python3", ".github/scripts/render-newsletter.py"], check=True)
-        subprocess.run(["python3", ".github/scripts/generate-newsletter-feed.py"], check=True)
+    subprocess.run(["python3", ".github/scripts/render-newsletter.py"], check=True)
+    subprocess.run(["python3", ".github/scripts/generate-newsletter-feed.py"], check=True)
     subprocess.run(["python3", ".github/scripts/render-editorial-library.py"], check=True)
     if seo_runner is None:
         subprocess.run(["python3", ".github/scripts/sync-seo.py"], check=True)

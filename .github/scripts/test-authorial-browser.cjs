@@ -37,6 +37,12 @@ const count = (page, selector) => page.$$eval(selector, (nodes) => nodes.length)
 const text = (page, selector) => page.$eval(selector, (node) => node.textContent);
 const visibleCards = ".authorial-card:not([hidden])";
 
+async function chooseLanguage(page, selector) {
+  const toggle = await page.$("#language-toggle:not([hidden])");
+  if (toggle) await toggle.click();
+  await Promise.all([page.waitForNavigation({ waitUntil: "domcontentloaded" }), page.click(selector)]);
+}
+
 async function checkDiscovery(browser, origin) {
   const page = await browser.newPage();
   const index = origin + "/artigos/";
@@ -128,7 +134,7 @@ async function checkDiscovery(browser, origin) {
   assert.equal(await page.$eval(".authorial-back a", (link) => link.href), index);
   await Promise.all([page.waitForNavigation(), page.click('[data-topic="domain-events"]')]);
   assert.equal(page.url(), index + "?tag=domain-events");
-  await Promise.all([page.waitForNavigation(), page.click('a[lang="en"]')]);
+  await chooseLanguage(page, '.language-switcher a[lang="en"]');
   assert.equal(page.url(), origin + "/en/articles/");
   assert.equal(await text(page, status), "1 article found");
   await page.close();
@@ -222,10 +228,7 @@ async function checkDiscovery(browser, origin) {
       await page.keyboard.press("Enter");
       await page.waitForFunction(() => document.querySelector("[data-share-status]").textContent.length > 0);
       assert.equal((await text(page, "[data-share-status]")).length > 0, true);
-      await Promise.all([
-        page.waitForNavigation({ waitUntil: "domcontentloaded" }),
-        page.click('a[lang="en"][href="/en/articles/first/"]')
-      ]);
+      await chooseLanguage(page, '.language-switcher a[lang="en"][href="/en/articles/first/"]');
       assert.equal(await text(page, ".authorial-body h2"), "Reading");
       await page.goto(origin + "/es/articulos/primero/", { waitUntil: "domcontentloaded" });
       assert.equal(await text(page, ".authorial-body h2"), "Lectura");

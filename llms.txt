@@ -25,8 +25,8 @@ Use the localized public pages as the source of truth. Project and case-study cl
 ## Discover articles
 
 - [artigos e publicações (pt-BR)](https://rodrioliveira.com/#writing)
-- [articles and publications (en)](https://rodrioliveira.com/en/#writing)
-- [artículos y publicaciones (es-419)](https://rodrioliveira.com/es/#writing)
+- [articles (en)](https://rodrioliveira.com/en/articles/)
+- [artículos (es-419)](https://rodrioliveira.com/es/articulos/)
 
 ## Discover resume
 

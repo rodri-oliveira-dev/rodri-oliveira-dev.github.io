@@ -442,7 +442,8 @@
     const path = canonical ? new URL(canonical.href).pathname : location.pathname;
     const key = progressKey(path, body.dataset.readingRevision);
     const starts = [body, ...sections];
-    const resumeLabel = resume.textContent;
+    const resumePercent = resume.querySelector("[data-resume-percent]");
+    const resumeLabel = resume.querySelector(".resume-label")?.textContent || resume.textContent;
     const navigation = performance.getEntriesByType("navigation")[0]?.type;
     const requested = location.hash === continueHash && navigation === "navigate";
     let allowResume = !location.hash && navigation !== "back_forward";
@@ -460,8 +461,13 @@
       else if (controls.contains(document.activeElement) && !record) status.focus({ preventScroll: true });
       resume.hidden = !canResume;
       controls.hidden = !record;
-      const label = canResume ? resumeLabel + " (" + formatPercent.format(record.percent / 100) + ")" : resumeLabel;
-      if (resume.textContent !== label) resume.textContent = label;
+      const suffix = canResume ? " (" + formatPercent.format(record.percent / 100) + ")" : "";
+      if (resumePercent) {
+        if (resumePercent.textContent !== suffix) resumePercent.textContent = suffix;
+        resume.setAttribute("aria-label", resumeLabel + suffix);
+      } else if (resume.textContent !== resumeLabel + suffix) {
+        resume.textContent = resumeLabel + suffix;
+      }
     }
 
     function flush() {

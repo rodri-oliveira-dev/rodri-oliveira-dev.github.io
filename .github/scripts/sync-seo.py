@@ -32,16 +32,8 @@ PT_INDEX = ROOT / "index.html"
 EN_INDEX = ROOT / "en/index.html"
 ES_INDEX = ROOT / "es/index.html"
 SITEMAP_PATH = ROOT / "sitemap.xml"
-EDITORIAL_PAGES = {
-    "pt-BR": ROOT / "publicacoes/index.html",
-    "en": ROOT / "en/publications/index.html",
-    "es-419": ROOT / "es/publicaciones/index.html",
-}
-EDITORIAL_URLS = {
-    "pt-BR": load_domain_config()["canonicalOrigin"] + "/publicacoes/",
-    "en": load_domain_config()["canonicalOrigin"] + "/en/publications/",
-    "es-419": load_domain_config()["canonicalOrigin"] + "/es/publicaciones/",
-}
+PUBLICATIONS_PAGE = ROOT / "publicacoes/index.html"
+PUBLICATIONS_URL = load_domain_config()["canonicalOrigin"] + "/publicacoes/"
 AUTHORIAL_INDEX_PAGES = {
     language: ROOT / route.lstrip("/") / "index.html"
     for language, route in AUTHORIAL_ROUTES.items()
@@ -1007,21 +999,11 @@ def write_sitemap(
     services_block = service_sitemap_blocks(
         existing_service_variants(), today, existing_lastmods
     )
-    editorial_alternates = "\n".join(
-        f'    <xhtml:link rel="alternate" hreflang="{LANGUAGE_VARIANTS[language]["hreflang"]}" href="{escape(url)}"/>'
-        for language, url in EDITORIAL_URLS.items()
-    )
-    editorial_alternates += (
-        f'\n    <xhtml:link rel="alternate" hreflang="x-default" href="{escape(EDITORIAL_URLS["pt-BR"])}"/>'
-    )
-    editorial_block = "\n".join(
-        f'''  <url>
-    <loc>{escape(EDITORIAL_URLS[language])}</loc>
-{editorial_alternates}
-    <lastmod>{page_lastmod(EDITORIAL_URLS[language], path, today, existing_lastmods)}</lastmod>
-  </url>'''
-        for language, path in EDITORIAL_PAGES.items() if path.is_file()
-    )
+    editorial_block = f'''  <url>
+    <loc>{escape(PUBLICATIONS_URL)}</loc>
+    <lastmod>{page_lastmod(PUBLICATIONS_URL, PUBLICATIONS_PAGE, today, existing_lastmods)}</lastmod>
+  </url>''' if PUBLICATIONS_PAGE.is_file() else ""
+
 
     resume_block = resume_sitemap_blocks(
         existing_resume_variants(), today, existing_lastmods

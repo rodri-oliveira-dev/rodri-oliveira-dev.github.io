@@ -23,8 +23,6 @@ function discoverLighthousePages(root = process.cwd()) {
     "en/services/index.html",
     "es/servicios/index.html",
     "publicacoes/index.html",
-    "en/publications/index.html",
-    "es/publicaciones/index.html",
     "artigos/index.html",
     "en/articles/index.html",
     "es/articulos/index.html",

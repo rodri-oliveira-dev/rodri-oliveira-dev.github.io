@@ -43,6 +43,8 @@ Shiki poderia produzir classes por meio de um transformador. Seu uso acrescentar
 
 ## Suspensão temporária da sincronização automática de DEV Community e Hashnode
 
+A [ADR 0048](0048-concentrar-descoberta-editorial-em-artigos-autorais.md) propõe encerrar a coleta e substituir as páginas externas em inglês e espanhol por redirecionamentos. A descrição abaixo registra a decisão anterior.
+
 As novas publicações em inglês e espanhol passam pelo fluxo interno de Markdown. Com o domínio próprio concentrando a publicação autoral multilíngue, o lote externo perdeu a necessidade de rodar por calendário ou por push. Suspender esses gatilhos reduz execuções do GitHub Actions e consultas recorrentes a serviços externos.
 
 O workflow consolidado preserva a coleta, a validação e a abertura ou reutilização do PR quando despachado manualmente na `main`. O acervo histórico mantém catálogos cumulativos, dados, URLs e páginas. Os fluxos autorais e seus feeds, a newsletter LinkedIn e a reconciliação editorial seguem independentes. A identidade de publicação, a deduplicação e o pós-release mantêm seus contratos.

@@ -103,7 +103,7 @@
   padding: 10px 16px;
   border: 1px solid var(--accent);
   border-radius: 10px;
-  color: #071321;
+  color: var(--on-accent, #071321);
   background: var(--accent);
   font: inherit;
   font-weight: 700;
@@ -160,7 +160,7 @@
 
 .web-push-recovery-disclosure summary:focus-visible,
 .web-push-help-details summary:focus-visible {
-  outline: 3px solid #fff;
+  outline: 3px solid var(--accent);
   outline-offset: 3px;
 }
 
@@ -185,10 +185,10 @@
   width: 100%;
   min-height: 44px;
   padding: 8px 10px;
-  border: 1px solid rgba(226, 232, 240, .42);
+  border: 1px solid var(--a11y-control-border);
   border-radius: 8px;
   color: var(--text);
-  background: #0b1220;
+  background: var(--surface-soft);
   font: inherit;
 }
 
@@ -197,7 +197,7 @@
 .web-push-challenge button:focus-visible,
 .web-push-recovery input:focus-visible,
 .web-push-consent input:focus-visible {
-  outline: 3px solid #fff;
+  outline: 3px solid var(--accent);
   outline-offset: 3px;
 }
 

@@ -66,11 +66,15 @@ async function checkLayout(page, language) {
     });
   }), true, language + " at 200% text size");
 
-  const contrast = page.getByRole("switch", { name: contrastLabel });
-  await contrast.click();
-  assert.equal(await contrast.getAttribute("aria-checked"), "true");
-  await contrast.click();
-  assert.equal(await contrast.getAttribute("aria-checked"), "false");
+  const appearance = page.locator("#appearance-toggle");
+  await appearance.click();
+  const contrast = page.getByRole("checkbox", { name: contrastLabel });
+  await contrast.check();
+  assert.equal(await page.locator("html").getAttribute("data-contrast"), "high");
+  await contrast.uncheck();
+  assert.equal(await page.locator("html").getAttribute("data-contrast"), "normal");
+  await page.keyboard.press("Escape");
+  assert.equal(await appearance.evaluate((button) => document.activeElement === button), true);
 }
 
 (async () => {

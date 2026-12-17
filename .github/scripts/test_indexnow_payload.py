@@ -45,7 +45,7 @@ class ScopeTests(unittest.TestCase):
         path = "assets/data/devto-articles.json"
         self.before[path] = json.dumps([{"url": "https://dev.to/a", "language": "en"}])
         self.after[path] = json.dumps([{"url": "https://dev.to/a", "language": "es-419"}])
-        self.assertEqual(self.select({path})[1], sorted([p.ORIGIN + route for route in ("/en/", "/en/publications/", "/es/publicaciones/")]))
+        self.assertEqual(self.select({path})[1], sorted([p.ORIGIN + route for route in ("/en/",)]))
         self.after[path] = "[]"
         self.assertEqual(self.select({path})[1], sorted(p.ORIGIN + route for route in p.PAGES["en"]))
 

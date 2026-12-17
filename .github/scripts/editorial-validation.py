@@ -157,7 +157,7 @@ def validate_generated(root=Path.cwd()):
     for name, (source, _) in CATALOGS.items():
         all_rows[name] = catalog((root / name).read_text(encoding="utf-8"), source, renderer.valid_url)
     publications = renderer.load_publications(root)
-    for locale, (_, library) in PAGES.items():
+    for locale, library in renderer.PAGES.items():
         if (root / library).read_text(encoding="utf-8") != renderer.page_html(locale, publications):
             raise ValueError("Editorial library drift")
     for home, marker in HOME_MARKERS.items():
@@ -228,7 +228,9 @@ def prove_scope(base, head):
     revision = load("pwa_revision.py")
     if revision.worker_template(read_at(base, "sw.js")) != revision.worker_template(read_at(head, "sw.js")):
         raise ValueError("Executable worker changed")
-    urls = ["http://127.0.0.1:8080/" + p.removesuffix("index.html") for p in sorted(pages)]
+    # Keep the historical release-path contract. Redirects do not need incremental WCAG coverage.
+    redirects = {"en/publications/index.html", "es/publicaciones/index.html"}
+    urls = ["http://127.0.0.1:8080/" + p.removesuffix("index.html") for p in sorted(pages - redirects)]
     return {"input_hash": input_hash(new), "base_input_hash": input_hash(old),
             "changes": sorted(changes), "urls": urls}
 

@@ -15,6 +15,7 @@ const inspectContent = () => {
   const breadcrumb = main?.matches(".authorial-reading")
     ? main.querySelector(":scope > .container > nav.authorial-breadcrumbs") : null;
   const currentPage = breadcrumb?.querySelector('[aria-current="page"]');
+  const currentLabel = currentPage?.querySelector(":scope > span");
   const clipped = [];
   for (const element of document.querySelectorAll("main, header, footer, main *, header *, footer *")) {
     if (!isVisible(element) || element.closest(".case-study-code, .case-study-table-wrap, svg, .visually-hidden")) continue;
@@ -22,8 +23,8 @@ const inspectContent = () => {
     if (style.position === "absolute" || style.position === "fixed") continue;
     const rect = element.getBoundingClientRect();
     const text = [...element.childNodes].some((node) => node.nodeType === Node.TEXT_NODE && node.textContent.trim());
-    const deliberateEllipsis = element === currentPage && style.textOverflow === "ellipsis" &&
-      currentPage.textContent.trim() === main.querySelector("h1")?.textContent.trim();
+    const deliberateEllipsis = element === currentLabel && style.textOverflow === "ellipsis" &&
+      style.whiteSpace === "nowrap" && currentLabel.textContent.trim() === main.querySelector("h1")?.textContent.trim();
     const clipsDescendants =
       (!deliberateEllipsis && ["hidden", "clip"].includes(style.overflowX) && element.scrollWidth > element.clientWidth + 1) ||
       (["hidden", "clip"].includes(style.overflowY) && element.scrollHeight > element.clientHeight + 1);
@@ -43,7 +44,9 @@ const inspectContent = () => {
     const walker = document.createTreeWalker(main, NodeFilter.SHOW_TEXT);
     while (walker.nextNode()) {
       const node = walker.currentNode;
-      if (node.parentElement && isVisible(node.parentElement) &&
+      const actionLabel = node.parentElement?.closest(".action-label, .resume-label, .resume-label-compact");
+      // Compare the accessible action names in mainControls and the remaining visible content here.
+      if (node.parentElement && isVisible(node.parentElement) && !actionLabel?.closest("button[aria-label]") &&
           !node.parentElement.closest("script, style, .visually-hidden") && !breadcrumb?.contains(node)) {
         const value = node.textContent.replace(/\s+/g, " ").trim();
         if (value) stableText.push(value);
@@ -58,10 +61,12 @@ const inspectContent = () => {
       label: breadcrumb.getAttribute("aria-label"),
       ordered: Boolean(breadcrumb.querySelector("ol")),
       links: controls.filter(element => breadcrumb.contains(element)).map(element => ({
-        href: element.getAttribute("href"), label: element.innerText.trim(),
+        href: element.getAttribute("href"), label: element.getAttribute("aria-label") || element.innerText.trim(),
       })),
       current: currentPage?.textContent.trim(),
       visibleCurrent: Boolean(currentPage && isVisible(currentPage)),
+      hasHomeIcon: Boolean(breadcrumb.querySelector("li:first-child a svg[aria-hidden=true]")),
+      currentOverflow: currentLabel && getComputedStyle(currentLabel).textOverflow,
       heading: main.querySelector("h1")?.textContent.trim(),
     } : null,
     viewport: innerWidth,
@@ -86,13 +91,14 @@ async function assertLayout(page, url, mode, baseline, reflow = false) {
         assert.ok(desktop?.label && mobile?.ordered && desktop.ordered, "Both layouts must have a named, ordered trail");
         assert.equal(mobile.label, desktop.label);
         assert.equal(desktop.links.length, 2);
-        assert.equal(mobile.links.length, 1);
-        assert.ok(desktop.links[1].label && mobile.links[0].label, "The article index link must be named in both layouts");
-        assert.equal(mobile.links[0].href, desktop.links[1].href);
+        assert.deepEqual(mobile.links, desktop.links);
+        assert.ok(mobile.links.every(({ label }) => label), "Both breadcrumb links must have accessible names");
+        assert.ok(desktop.hasHomeIcon && mobile.hasHomeIcon, "Both layouts include a decorative home icon");
+        assert.equal(mobile.currentOverflow, "ellipsis");
         assert.equal(desktop.current, desktop.heading);
         assert.equal(mobile.current, mobile.heading);
         assert.equal(desktop.visibleCurrent, true);
-        assert.equal(mobile.visibleCurrent, false);
+        assert.equal(mobile.visibleCurrent, true);
       });
     }
   } else {

@@ -4,11 +4,11 @@
     "home": ["/", "/en/", "/es/"],
     "resume": ["/curriculo/", "/en/resume/", "/es/curriculo/"],
     "services": ["/servicos/", "/en/services/", "/es/servicios/"],
-    "library": ["/biblioteca-offline/", "/en/offline-library/", "/es/biblioteca-offline/", "/publicacoes/", "/en/publications/", "/es/publicaciones/"],
+    "library": ["/biblioteca-offline/", "/en/offline-library/", "/es/biblioteca-offline/", "/publicacoes/"],
     "web_push": ["/notificacoes/", "/privacidade-web-push/"]
   },
   "fallbacks": ["/offline.html", "/en/offline.html", "/es/offline.html"],
-  "excluded_redirects": ["/pt-br/"],
+  "excluded_redirects": ["/pt-br/", "/en/publications/", "/es/publicaciones/"],
   "assets": [
     "/curriculo/curriculo.css",
     "/assets/css/offline.css",

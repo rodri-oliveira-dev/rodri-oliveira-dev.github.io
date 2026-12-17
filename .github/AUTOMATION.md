@@ -68,7 +68,6 @@ Para manutenção, edite as três traduções no mesmo PR e execute `python3 .gi
 | External link health | [`external-link-health.yml`](workflows/external-link-health.yml) | Semanal, manual e quando o próprio workflow muda em PR | Detectar link rot com uma verificação externa mais tolerante |
 | Import newsletter article | [`import-newsletter-article.yml`](workflows/import-newsletter-article.yml) | Manual | Importar metadados e atualizar catálogo, homepage, RSS, JSON-LD e sitemap via Pull Request |
 | Sync newsletter articles | [`sync-newsletter-articles.yml`](workflows/sync-newsletter-articles.yml) | Manual, somente fallback | Reconciliar manualmente os artefatos da newsletter caso necessário |
-| Sync RSS articles | [`sync-rss-articles.yml`](workflows/sync-rss-articles.yml) | Despacho manual na `main` | Consultar DEV Community e Hashnode no mesmo lote |
 | Editorial PR gates and merge | [`editorial-pr.yml`](workflows/editorial-pr.yml) | Chamado pelas três automações editoriais | Exigir checks do SHA, merge ou auto-merge conforme branch protection |
 | Reconcile editorial publication | [`editorial-publication.yml`](workflows/editorial-publication.yml) | Despacho editorial, PR mesclado, horário e manual | Solicitar Site Only patch somente após merge, gates e elegibilidade comprovados |
 | Notify IndexNow | [`indexnow.yml`](workflows/indexnow.yml) | Chamado por Release and Deploy após sucesso | Notificar mecanismos compatíveis com IndexNow sobre URLs publicadas |
@@ -277,11 +276,7 @@ A newsletter/LinkedIn renderiza os destaques de `index.html`. O build autoral re
 
 ### Sync RSS articles
 
-O workflow consolidado consulta os RSS de DEV Community e Hashnode por despacho manual na `main`. O cron diário de 10:45 UTC e o gatilho de push na `main` estão suspensos enquanto o domínio próprio concentra as novas publicações autorais. Mantém a API paginada DEV para metadados de idioma e backfill, catálogos cumulativos separados e validação de origem. A coleta sem escrita gera um manifesto. O checkout atualizado da `main` aplica somente deltas, preserva alterações concorrentes e recusa colisões na mesma URL. [Workflow RSS](workflows/sync-rss-articles.yml) · [ADR 0044](../docs/adr/0044-adotar-fonte-markdown-para-artigos-autorais.md#suspensão-temporária-da-sincronização-automática-de-dev-community-e-hashnode)
-
-Se uma fonte falhar, seu catálogo é preservado e a saudável pode publicar com status degradado; se ambas falharem, o lote falha. Sem mudanças, não há PR. O render compartilhado, SEO e revisão PWA ocorrem uma vez no rebase. Um único PR usa a branch `automation/sync-rss-articles`, os mesmos quality gates e reconciliação de publicação. PR pendente idêntico é reutilizado; divergente requer revisão para não descartar conteúdo. Os dois workflows antigos foram substituídos, e o reconciliador mantém reconhecimento das branches legadas para merges anteriores.
-
-Consulte a [spec #347](../docs/specs/issue-347-unified-rss.md) para cenários e comandos de validação.
+O lote RSS de DEV Community e Hashnode foi retirado da árvore de workflows. Os catálogos históricos continuam disponíveis ao contrato de Web Push e as revisões anteriores permanecem rastreáveis. [ADR 0048](../docs/adr/0048-concentrar-descoberta-editorial-em-artigos-autorais.md)
 
 ### Sync newsletter articles
 
@@ -431,8 +426,6 @@ Além dos workflows, a automação depende destes arquivos:
 - [`../.pa11yci.cjs`](../.pa11yci.cjs) — configuração de acessibilidade e descoberta das páginas;
 - [`scripts/render-newsletter.py`](scripts/render-newsletter.py) — renderização dos artigos;
 - [`scripts/generate-newsletter-feed.py`](scripts/generate-newsletter-feed.py) — geração do RSS;
-- [`scripts/sync-devto-articles.py`](scripts/sync-devto-articles.py) — catálogo e renderização da publicação inglesa;
-- [`scripts/sync-hashnode-articles.py`](scripts/sync-hashnode-articles.py) — catálogo e renderização da publicação espanhola;
 - [`scripts/sync-seo.py`](scripts/sync-seo.py) — sincronização de JSON-LD, RSS discovery e sitemap;
 - [`scripts/summarize-lighthouse.mjs`](scripts/summarize-lighthouse.mjs) — resumo e comentário do Lighthouse;
 - [`scripts/summarize-zizmor.mjs`](scripts/summarize-zizmor.mjs) — resumo e comentário do zizmor.

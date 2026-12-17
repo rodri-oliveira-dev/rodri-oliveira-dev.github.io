@@ -12,6 +12,10 @@
   justify-content: space-between;
 }
 
+.not-found .appearance-picker {
+  margin-inline-start: auto;
+}
+
 .not-found .brand-name {
   display: inline;
 }

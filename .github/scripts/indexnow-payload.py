@@ -22,8 +22,7 @@ SHA = re.compile(r"[0-9a-f]{40}")
 NS = "{http://www.sitemaps.org/schemas/sitemap/0.9}"
 CATALOGS = {"assets/data/newsletter-articles.json": "pt-BR", "assets/data/devto-articles.json": "en",
             "assets/data/hashnode-articles.json": "es-419"}
-PAGES = {"pt-BR": ("/", "/publicacoes/"), "en": ("/en/", "/en/publications/"),
-         "es-419": ("/es/", "/es/publicaciones/")}
+PAGES = {"pt-BR": ("/", "/publicacoes/"), "en": ("/en/",), "es-419": ("/es/",)}
 
 
 def load(name):
@@ -122,7 +121,7 @@ def select(base, head, changes, reader, worker_verified, fallback=False):
                     if row and row["language"] in PAGES:
                         # Library follows actual language; homepage follows source and language.
                         language = row["language"]
-                        selected.add(ORIGIN + PAGES[language][1])
+                        selected.update(ORIGIN + route for route in PAGES[language][1:])
                         if language == CATALOGS[path]:
                             selected.add(ORIGIN + PAGES[language][0])
         elif path == "sw.js" and worker_verified():
