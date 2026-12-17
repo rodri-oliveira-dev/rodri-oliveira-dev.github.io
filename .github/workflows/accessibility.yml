@@ -79,7 +79,7 @@ jobs:
         env:
           PLAN_REASON: ${{ steps.plan.outputs.reason }}
         run: |
-          printf '## Accessibility workflow\n\n%s. Required check passed without a scan.\n' "$PLAN_REASON" >> "$GITHUB_STEP_SUMMARY"
+          printf '## Accessibility workflow\n\nMode: none (0 URLs)\n\n%s. Required check passed without a scan.\n' "$PLAN_REASON" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Install Pa11y CI
         if: steps.plan.outputs.run != 'false'
@@ -97,7 +97,7 @@ jobs:
           echo "PUPPETEER_EXECUTABLE_PATH=${chrome_path}" >> "$GITHUB_ENV"
 
       - name: Validate contrast tokens
-        if: steps.plan.outputs.run != 'false'
+        if: steps.plan.outputs.mode == 'full'
         id: tokens
         run: node .github/scripts/check-contrast.mjs
 
@@ -227,7 +227,7 @@ jobs:
           exit 1
 
       - name: Run WCAG 2 AA checks
-        if: steps.plan.outputs.run != 'false' && steps.scope.outputs.mode != 'incremental'
+        if: steps.plan.outputs.mode == 'full' && steps.scope.outputs.mode != 'incremental'
         id: pa11y
         run: npx --no-install pa11y-ci --config .pa11yci.cjs --threshold 0
 
@@ -238,18 +238,30 @@ jobs:
           EDITORIAL_URLS: ${{ steps.scope.outputs.urls }}
         run: npx --no-install pa11y-ci --config .github/scripts/pa11y-editorial.cjs --threshold 0
 
+      - name: Run impacted WCAG 2 AA checks
+        if: steps.plan.outputs.mode == 'incremental'
+        id: impacted_pa11y
+        env:
+          ACCESSIBILITY_URLS: ${{ steps.plan.outputs.urls }}
+        run: npx --no-install pa11y-ci --config .github/scripts/pa11y-impact.cjs --threshold 0
+
       - name: Diagnose rendered contrast on Pa11y failure
         id: diagnosis
-        if: ${{ !cancelled() && steps.plan.outputs.run != 'false' && (steps.pa11y.outcome == 'failure' || steps.editorial_pa11y.outcome == 'failure') }}
+        if: ${{ !cancelled() && (steps.pa11y.outcome == 'failure' || steps.editorial_pa11y.outcome == 'failure' || steps.impacted_pa11y.outcome == 'failure') }}
+        env:
+          ACCESSIBILITY_URLS: ${{ steps.plan.outputs.mode == 'incremental' && steps.plan.outputs.urls || '' }}
         run: node .github/scripts/diagnose-rendered-contrast.cjs
 
       - name: Validate responsive layout and keyboard navigation
         id: responsive
-        if: ${{ !cancelled() && steps.plan.outputs.run != 'false' && steps.site.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.plan.outputs.responsive == 'true' && steps.site.outcome == 'success' }}
+        env:
+          ACCESSIBILITY_URLS: ${{ steps.plan.outputs.mode == 'incremental' && steps.plan.outputs.urls || '' }}
         run: node .github/scripts/test-responsive.cjs
 
       - name: Test authorial reading across responsive widths
-        if: ${{ !cancelled() && steps.plan.outputs.run != 'false' && steps.site.outcome == 'success' }}
+        id: authorial
+        if: ${{ !cancelled() && steps.plan.outputs.authorial == 'true' && steps.site.outcome == 'success' }}
         run: |
           python3 -m pip install --no-deps -r .github/requirements-editorial.txt
           node .github/scripts/test-authorial-browser.cjs
@@ -257,27 +269,38 @@ jobs:
       - name: Validate text adaptations and accessibility tree
         id: adaptations
         if: ${{ !cancelled() && steps.plan.outputs.run != 'false' && steps.site.outcome == 'success' }}
+        env:
+          ACCESSIBILITY_URLS: ${{ steps.plan.outputs.mode == 'incremental' && steps.plan.outputs.urls || '' }}
         run: node .github/scripts/test-accessibility-adaptations.cjs
 
       - name: Validate contrast preferences
         id: preferences
         if: ${{ !cancelled() && steps.plan.outputs.run != 'false' && steps.site.outcome == 'success' }}
+        env:
+          ACCESSIBILITY_URLS: ${{ steps.plan.outputs.mode == 'incremental' && steps.plan.outputs.urls || '' }}
         run: node .github/scripts/test-contrast-preference.cjs
 
       - name: Summarize accessibility workflow
         if: ${{ always() && steps.plan.outputs.run != 'false' }}
         env:
+          MODE: ${{ steps.scope.outputs.mode == 'incremental' && 'editorial' || steps.plan.outputs.mode }}
+          REASON: ${{ steps.scope.outputs.mode == 'incremental' && 'Proven editorial Pa11y scope; complete behavioral suites' || steps.plan.outputs.reason }}
+          URLS: ${{ steps.scope.outputs.mode == 'incremental' && steps.scope.outputs.urls || steps.plan.outputs.urls }}
           TOKENS: ${{ steps.tokens.outcome }}
           DISCOVERY: ${{ steps.discovery.outcome }}
           SITE: ${{ steps.site.outcome }}
-          PA11Y: ${{ steps.scope.outputs.mode == 'incremental' && steps.editorial_pa11y.outcome || steps.pa11y.outcome }}
+          PA11Y: ${{ steps.scope.outputs.mode == 'incremental' && steps.editorial_pa11y.outcome || steps.plan.outputs.mode == 'incremental' && steps.impacted_pa11y.outcome || steps.pa11y.outcome }}
           DIAGNOSIS: ${{ steps.diagnosis.outcome }}
           RESPONSIVE: ${{ steps.responsive.outcome }}
+          AUTHORIAL: ${{ steps.authorial.outcome }}
           ADAPTATIONS: ${{ steps.adaptations.outcome }}
           PREFERENCES: ${{ steps.preferences.outcome }}
         run: |
           {
             echo '## Accessibility workflow'
+            printf '\nMode: %s\n\n%s\n\n' "${MODE:-unavailable}" "${REASON:-Plan failed}"
+            node -e 'const urls = JSON.parse(process.env.URLS || "[]"); console.log("Pa11y URLs (" + urls.length + ")\n"); for (const url of urls) console.log("- " + url);'
+            echo
             echo '| Suite | Result |'
             echo '| --- | --- |'
             printf '| Contrast tokens | %s |\n' "${TOKENS:-not run}"
@@ -286,6 +309,7 @@ jobs:
             printf '| Pa11y / axe | %s |\n' "${PA11Y:-not run}"
             printf '| Contrast diagnostics | %s |\n' "${DIAGNOSIS:-not run}"
             printf '| Responsive and keyboard | %s |\n' "${RESPONSIVE:-not run}"
+            printf '| Authorial reading | %s |\n' "${AUTHORIAL:-not run}"
             printf '| Text adaptations and AX tree | %s |\n' "${ADAPTATIONS:-not run}"
             printf '| Contrast preferences | %s |\n' "${PREFERENCES:-not run}"
           } >> "$GITHUB_STEP_SUMMARY"

@@ -1,11 +1,34 @@
-const fs = require("node:fs");
-const { spawnSync } = require("node:child_process");
 
-// Skip only positively identified internal inputs. Unknown paths are relevant
-// by default, including new site directories and accessibility tooling.
-const INTERNAL_FILES = new Set([
-  "AGENTS.md", "README.md", "README.en.md", "README.es.md", "LICENSE",
-  ".github/AUTOMATION.md",
+const fs = require("node:fs");
+const { auditPages, authorialScope, responsiveScope } = require("./accessibility-urls.cjs");
+const { internal } = require("./lighthouse-impact.cjs");
+const { comparePullRequest, selectSiteImpact } = require("./site-audit-impact.cjs");
+
+const FORCE_FULL = new Set([
+  ".pa11yci.cjs",
+  ".github/workflows/accessibility.yml",
+  ".github/scripts/accessibility-urls.cjs",
+  ".github/scripts/accessibility-results.cjs",
+  ".github/scripts/select-accessibility-impact.cjs",
+  ".github/scripts/site-audit-impact.cjs",
+  ".github/scripts/lighthouse-impact.cjs",
+  ".github/scripts/editorial-validation.py",
+  ".github/scripts/pa11y-impact.cjs",
+  ".github/scripts/pa11y-editorial.cjs",
+  ".github/scripts/test-pa11y-editorial.cjs",
+  ".github/scripts/test-select-accessibility-impact.cjs",
+  ".github/scripts/check-contrast.mjs",
+  ".github/scripts/serve-test-site.py",
+  ".github/scripts/diagnose-rendered-contrast.cjs",
+  ".github/scripts/test-responsive.cjs",
+  ".github/scripts/test-authorial-browser.cjs",
+  ".github/scripts/test-accessibility-adaptations.cjs",
+  ".github/scripts/test-contrast-preference.cjs",
+  "assets/css/contrast.css",
+  "assets/css/mobile-enhancements.css",
+  "assets/js/contrast.js",
+]);
+const INTERNAL_WORKFLOWS = new Set([
   ".github/workflows/azure-oidc-validation.yml",
   ".github/workflows/terraform-validation.yml",
   ".github/workflows/adr-guard.yml",
@@ -13,40 +36,47 @@ const INTERNAL_FILES = new Set([
 ]);
 
 function isInternal(file) {
-  return INTERNAL_FILES.has(file)
-    || file.startsWith("infra/terraform/")
-    || file.startsWith(".agents/skills/")
-    || file.startsWith(".github/skills/")
-    || /^docs\/.*\.md$/.test(file);
+  return !FORCE_FULL.has(file) && (internal(file) || INTERNAL_WORKFLOWS.has(file)
+    || file.startsWith("infra/terraform/") || file.startsWith(".agents/skills/"));
 }
 
-function planForEvent({ eventName, base, head, root = process.cwd() }) {
-  if (eventName !== "pull_request") {
-    return { run: true, reason: "Non-PR event requires a complete audit" };
-  }
-  if (!/^[0-9a-f]{40}$/i.test(base ?? "") || !/^[0-9a-f]{40}$/i.test(head ?? "")) {
-    return { run: true, reason: "Comparison context is unavailable" };
-  }
+function summarize(result) {
+  const urls = result.pages.map(({ url }) => url);
+  const responsive = responsiveScope(urls);
+  return {
+    mode: result.mode,
+    reason: result.reason,
+    run: result.mode !== "none",
+    urls,
+    responsive: result.mode === "full" || Boolean(responsive.layout.length || responsive.navigation.length
+      || responsive.privacy || responsive.notifications),
+    authorial: result.mode === "full" || authorialScope(urls),
+  };
+}
 
-  // Three-dot comparison matches the PR diff. Disabling rename detection
-  // reports both the old and new paths, including deletions.
-  const diff = spawnSync("git", [
-    "diff", "--no-ext-diff", "--no-renames", "--name-only", "-z",
-    `${base}...${head}`, "--",
-  ], { cwd: root, maxBuffer: 8 * 1024 * 1024 });
+function selectAffectedPages(options) {
+  return summarize(selectSiteImpact({
+    ...options, pages: options.pages ?? auditPages(), forceFull: FORCE_FULL, isInternal, auditNoindex: true,
+  }));
+}
 
-  if (diff.error || diff.status !== 0 || !Buffer.isBuffer(diff.stdout)) {
-    return { run: true, reason: "Git comparison failed; complete audit required" };
+function planForEvent({ eventName, base, head, eventSha, root = process.cwd(), pages = auditPages() }) {
+  const full = (reason) => summarize({ mode: "full", reason, pages });
+  if (!pages.length) throw new Error("Accessibility audit inventory is empty");
+  if (eventName !== "pull_request") return full("Non-PR event uses the full inventory or proven editorial scope");
+
+  let comparison;
+  try {
+    comparison = comparePullRequest(root, base, head, eventSha);
+  } catch (error) {
+    return full(error.message);
   }
-  const raw = diff.stdout.toString("utf8");
-  if (raw && !raw.endsWith("\0")) {
-    return { run: true, reason: "Incomplete file list; complete audit required" };
+  try {
+    const { changes, baseSha } = comparison;
+    return selectAffectedPages({ changes, root, baseRevision: baseSha, pages });
+  } catch {
+    return full("Invalid comparison or dependency graph; complete audit required");
   }
-  const files = raw ? raw.slice(0, -1).split("\0") : [];
-  if (files.some((file) => !isInternal(file))) {
-    return { run: true, reason: "At least one change may affect accessibility" };
-  }
-  return { run: false, reason: "Only known internal files changed; no accessibility scan required" };
 }
 
 if (require.main === module) {
@@ -54,10 +84,13 @@ if (require.main === module) {
     eventName: process.env.GITHUB_EVENT_NAME,
     base: process.env.BASE_SHA,
     head: process.env.HEAD_SHA,
+    eventSha: process.env.GITHUB_SHA,
   });
-  console.log(plan.reason);
+  console.log(plan.mode + ": " + plan.reason + " (" + plan.urls.length + " URL(s))");
   if (!process.env.GITHUB_OUTPUT) throw new Error("GITHUB_OUTPUT is required.");
-  fs.appendFileSync(process.env.GITHUB_OUTPUT, `run=${plan.run}\nreason=${plan.reason}\n`);
+  const body = Object.entries(plan).map(([key, value]) =>
+    key + "=" + (Array.isArray(value) ? JSON.stringify(value) : value)).join("\n");
+  fs.appendFileSync(process.env.GITHUB_OUTPUT, body + "\n");
 }
 
-module.exports = { isInternal, planForEvent };
+module.exports = { isInternal, planForEvent, selectAffectedPages };

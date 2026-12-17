@@ -1,9 +1,11 @@
 const assert = require("node:assert/strict");
 const puppeteer = require("puppeteer");
-const { urls: defaultUrls } = require("../../.pa11yci.cjs");
+const { selectedUrls } = require("./accessibility-urls.cjs");
+const defaultUrls = selectedUrls();
 const urls = process.env.SITE_ORIGIN
   ? defaultUrls.map((url) => new URL(new URL(url).pathname, process.env.SITE_ORIGIN).href)
   : defaultUrls;
+const home = new URL("/", urls[0]).href;
 const results = require("./accessibility-results.cjs").createResults("Contrast preferences");
 
 (async () => {
@@ -19,7 +21,7 @@ const results = require("./accessibility-results.cjs").createResults("Contrast p
       await page.keyboard.press("Escape");
     };
     await page.setViewport({ width: 390, height: 844 });
-    await page.goto(urls[0]);
+    await page.goto(home);
     await page.evaluate(() => localStorage.setItem("portfolio-contrast", "normal"));
     for (const url of urls) {
       await results.run(url + " | appearance and persistence", async () => {
@@ -48,8 +50,8 @@ const results = require("./accessibility-results.cjs").createResults("Contrast p
         assert.deepEqual(await state(), ["dark", "normal"]);
       });
     }
-    await results.run("Keyboard, system preferences and legacy storage", async () => {
-      await page.goto(urls[0]);
+    if (urls.includes(home)) await results.run("Keyboard, system preferences and legacy storage", async () => {
+      await page.goto(home);
       const session = await page.createCDPSession();
       try {
         const emulate = (color, contrast) => session.send("Emulation.setEmulatedMedia", {
