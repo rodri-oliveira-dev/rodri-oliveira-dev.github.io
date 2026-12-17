@@ -400,8 +400,9 @@ class SiteOnlyReleaseTests(unittest.TestCase):
             git("config", "core.autocrlf", "false")
             write(revision.POLICY, json.dumps(policy))
             write("site.webmanifest", "{}")
-            for path in ("en", "pt-br", "artigos", "en/articles", "es/articulos"):
+            for path in ("en", "artigos", "en/articles", "es/articulos"):
                 write(f"{path}/index.html", "<p>Previous content</p>\n")
+            write("pt-br/index.html", (ROOT / "pt-br/index.html").read_text(encoding="utf-8"))
             write("sw.js", (ROOT / "sw.js").read_text(encoding="utf-8"))
             write("sw.js", revision.expected_source(root))
             old_full = commit("Existing Full baseline")
