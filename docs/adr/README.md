@@ -13,7 +13,7 @@ Este diretório registra escolhas que alteram responsabilidades, infraestrutura 
 | [0007](0007-oferecer-web-push-em-navegadores-compativeis.md) | Inscrição em navegadores compatíveis, inclusive desktop | Proposed |
 | [0008](0008-gerenciar-infraestrutura-gcp-com-terraform-no-monorepo.md) | Terraform e governança da GCP no monorepo | Superseded |
 | [0009](0009-adotar-azure-para-web-push-por-custo.md) | Adotar Azure para Web Push por controle de custos | Accepted |
-| [0010](0010-tratar-acessibilidade-como-requisito-transversal.md) | Tratar acessibilidade como requisito transversal | Proposed |
+| [0010](0010-tratar-acessibilidade-como-requisito-transversal.md) | Tratar acessibilidade como requisito transversal e selecionar auditorias de PR por impacto | Proposed |
 | [0011](0011-preferencias-de-contraste-locais.md) | Preferências locais de contraste | Proposed |
 | [0012](0012-controlar-publicacao-por-release-manual.md) | Coordenar releases manuais do monorepo | Accepted |
 | [0013](0013-sonarqube-cloud-no-ci.md) | Executar análise SonarQube Cloud no CI e delimitar a duplicação de HTML autoral gerado | Proposed |

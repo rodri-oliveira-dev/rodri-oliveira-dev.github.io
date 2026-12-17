@@ -1,6 +1,6 @@
 const assert = require("node:assert/strict");
 const puppeteer = require("puppeteer");
-const { urls } = require("../../.pa11yci.cjs");
+const { selectedUrls } = require("./accessibility-urls.cjs");
 const ORIGIN = process.env.SITE_ORIGIN || "http://127.0.0.1:8080";
 const URL_FILTER = process.env.ACCESSIBILITY_URL_FILTER;
 const results = require("./accessibility-results.cjs").createResults("Text adaptations and accessibility tree");
@@ -167,10 +167,11 @@ async function assertMobileMenuTree(page, url) {
 }
 
 (async () => {
-  const selectedUrls = URL_FILTER
+  const urls = selectedUrls();
+  const scopedUrls = URL_FILTER
     ? urls.filter((configuredUrl) => new URL(configuredUrl).pathname === URL_FILTER)
     : urls;
-  if (!selectedUrls.length) throw new Error(`No accessibility URL matches ${URL_FILTER}`);
+  if (!scopedUrls.length) throw new Error(`No accessibility URL matches ${URL_FILTER}`);
   const browser = await puppeteer.launch({
     headless: true,
     args: ["--no-sandbox", "--disable-setuid-sandbox", "--disable-dev-shm-usage", "--disable-gpu"],
@@ -219,7 +220,7 @@ async function assertMobileMenuTree(page, url) {
         assert.notDeepEqual(mobile.stableText, desktop.stableText, "Hidden service CTA text must be detected");
       } finally { await page.close(); }
     });
-    for (const configuredUrl of selectedUrls) {
+    for (const configuredUrl of scopedUrls) {
       const url = new URL(new URL(configuredUrl).pathname, ORIGIN).href;
       const scenario = async (name, width, height, check) => {
         await results.run(url + " | " + name, async () => {
@@ -236,7 +237,7 @@ async function assertMobileMenuTree(page, url) {
               const availability = document.querySelector("[data-pwa-availability-status]");
               const eligible = /^\/(?:en\/|es\/)?case-studies\/[a-z0-9]+(?:-[a-z0-9]+)*\/$/.test(location.pathname);
               return (!connection || connection.hidden || Boolean(connection.textContent.trim())) &&
-                (!eligible || !reading || !reading.hidden) &&
+                (!eligible || Boolean(reading && !reading.hidden)) &&
                 (!availability || !/^(Checking|Verificando)\b/.test(availability.textContent.trim()));
             });
             // The homepage may open the install invitation automatically.

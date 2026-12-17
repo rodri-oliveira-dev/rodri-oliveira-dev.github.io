@@ -182,6 +182,7 @@ test("WCAG, Lighthouse, responsive, HTML and spelling gates include the service 
   const pa11y = require(path.join(ROOT, ".pa11yci.cjs"));
   const lighthouse = require(path.join(ROOT, "lighthouserc.cjs"));
   const { discoverLighthousePages } = require(path.join(ROOT, ".github/scripts/lighthouse-pages.cjs"));
+  const { responsiveScope } = require(path.join(ROOT, ".github/scripts/accessibility-urls.cjs"));
   const site = read(".github/workflows/site-validation.yml");
   const accessibility = read(".github/workflows/accessibility.yml");
   const lighthousePages = discoverLighthousePages(ROOT);
@@ -195,7 +196,7 @@ test("WCAG, Lighthouse, responsive, HTML and spelling gates include the service 
     assert.ok(accessibility.includes('Path("' + variant.file + '")'), variant.file + " WCAG fixture");
     assert.ok(lighthousePages.some((page) => page.file === variant.file),
       variant.file + " Lighthouse fixture");
-    assert.ok(responsive.includes('"' + variant.route + '"'),
+    assert.ok(responsiveScope([localUrl]).layout.includes(variant.route),
       variant.file + " viewport coverage");
     assert.ok(fs.existsSync(path.join(ROOT, servicePath, "index.html")));
   }

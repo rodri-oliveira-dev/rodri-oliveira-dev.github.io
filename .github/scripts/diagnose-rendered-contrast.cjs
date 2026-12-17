@@ -2,11 +2,11 @@
 const path = require("node:path");
 const puppeteer = require("puppeteer");
 const axe = require(require.resolve("axe-core", { paths: [path.dirname(require.resolve("pa11y"))] }));
-const { urls } = require("../../.pa11yci.cjs");
+const { selectedUrls } = require("./accessibility-urls.cjs");
 (async () => {
   const browser = await puppeteer.launch({ headless: true, args: ["--no-sandbox", "--disable-dev-shm-usage", "--disable-gpu"] });
   try {
-    for (const url of urls) {
+    for (const url of selectedUrls()) {
       const page = await browser.newPage();
       try {
         await page.setViewport({ width: 1280, height: 1024 });
