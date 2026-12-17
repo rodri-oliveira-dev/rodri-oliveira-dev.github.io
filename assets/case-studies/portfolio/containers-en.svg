@@ -40,7 +40,7 @@
   <text x="565" y="425" class="label" text-anchor="middle">over HTTPS</text>
   <text x="230" y="606" class="label" text-anchor="middle">Reads secrets</text>
   <text x="261" y="667" class="label" text-anchor="middle">Reads / writes</text>
-  <text x="588" y="648" class="label" text-anchor="middle">Consumes</text>
+  <text x="588" y="648" class="label" text-anchor="middle">Triggers</text>
   <text x="351" y="868" class="label" text-anchor="middle">Enqueues</text>
   <text x="545" y="866" class="label" text-anchor="middle">Attempts send</text>
   <g>

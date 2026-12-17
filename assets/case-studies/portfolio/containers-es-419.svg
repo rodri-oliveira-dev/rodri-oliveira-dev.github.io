@@ -40,7 +40,7 @@
   <text x="565" y="425" class="label" text-anchor="middle">por HTTPS</text>
   <text x="230" y="606" class="label" text-anchor="middle">Lee credenciales</text>
   <text x="261" y="667" class="label" text-anchor="middle">Lee y escribe</text>
-  <text x="588" y="648" class="label" text-anchor="middle">Consume</text>
+  <text x="588" y="648" class="label" text-anchor="middle">Activa</text>
   <text x="351" y="868" class="label" text-anchor="middle">Encola</text>
   <text x="545" y="866" class="label" text-anchor="middle">Intenta enviar</text>
   <g>
