@@ -27,7 +27,7 @@ foreach ($route in $expectedCors) {
 }
 if (@($policy.corsHtmlRule.paths) -ccontains '/.well-known/ard.json') { throw 'Machine-readable CORS was widened.' }
 if ($policy.hsts.observed -cne 'max-age=604800') { throw 'Unexpected HSTS baseline.' }
-$expectedClasses = @('institutionalWithAzure', 'notificationGateway', 'institutional', 'resume', 'offline', 'redirect')
+$expectedClasses = @('notFound', 'notificationGateway', 'institutional', 'resume', 'offline', 'redirect')
 $fullChecks = @(Get-RouteChecks)
 $sampleChecks = @(Get-RouteChecks -SampleMode)
 foreach ($className in $expectedClasses) {
@@ -41,6 +41,20 @@ foreach ($className in $expectedClasses) {
     }
 }
 if ($sampleChecks.Count -ge $fullChecks.Count) { throw 'Sample must remain smaller than full coverage.' }
+foreach ($method in @('GET', 'HEAD')) {
+    foreach ($checks in @(,@($fullChecks); ,@($sampleChecks))) {
+        if (@($checks | Where-Object { $_.Route -ceq '/__edge-contract-probe__/' -and $_.ClassName -ceq 'notFound' -and $_.Method -ceq $method -and $_.Status -eq '404' }).Count -ne 1) {
+            throw "Missing HTML 404 probe: $method"
+        }
+        foreach ($prefix in @('/artigos/', '/en/articles/', '/es/articulos/')) {
+            $missingRoute = $prefix + '__edge-contract-probe__/'
+            if (@($checks | Where-Object { $_.Route -ceq $prefix -and $_.ClassName -ceq 'institutional' -and $_.Method -ceq $method -and $_.Status -eq '200' }).Count -ne 1 -or
+                @($checks | Where-Object { $_.Route -ceq $missingRoute -and $_.ClassName -ceq 'institutional' -and $_.Method -ceq $method -and $_.Status -eq '404' }).Count -ne 1) {
+                throw "Article prefix coverage changed: $method $prefix"
+            }
+        }
+    }
+}
 foreach ($route in $expectedCors) {
     foreach ($method in @('GET', 'HEAD')) {
         if (@($fullChecks | Where-Object { $_.Route -ceq $route -and $_.Method -ceq $method }).Count -ne 1) {
@@ -60,7 +74,7 @@ if (@($fullChecks | Where-Object { $_.Route -ceq '/notificacoes/' -and $_.ClassN
 $noNetworkReport = Get-Content -LiteralPath $reportPath -Raw
 if ($noNetworkReport -notmatch 'NoNetwork: requests skipped' -or $noNetworkReport -notmatch 'PENDENTE \| Manual gates' -or
     $noNetworkReport -match 'PASS \| HTTPS response|FAIL \| HTTPS response' -or
-    $noNetworkReport.Contains($policy.htmlClasses.notificationGateway.reportOnlyCsp) -or
+    $noNetworkReport.Contains($policy.htmlClasses.notificationGateway.enforcementCsp) -or
     $noNetworkReport -notmatch 'not proof of dashboard rule state') {
     throw 'NoNetwork evidence semantics or sanitization changed.'
 }
@@ -69,7 +83,7 @@ $gatewayHeaders = @{}
 foreach ($header in $policy.baselineRule.headers.PSObject.Properties) {
     $gatewayHeaders[$header.Name.ToLowerInvariant()] = @([string]$header.Value)
 }
-$gatewayHeaders['content-security-policy'] = @([string]$policy.htmlClasses.notificationGateway.reportOnlyCsp)
+$gatewayHeaders['content-security-policy'] = @([string]$policy.htmlClasses.notificationGateway.enforcementCsp)
 $gatewayHeaders['content-type'] = @('text/html; charset=utf-8')
 $gatewayHeaders['strict-transport-security'] = @([string]$policy.hsts.observed)
 $gatewayHeaders['cache-control'] = @('public, max-age=60')
@@ -84,25 +98,51 @@ foreach ($method in @('GET', 'HEAD')) {
         throw "Gateway header validation changed: $method"
     }
 }
-$gatewayHeaders['content-security-policy'] = @(($policy.htmlClasses.notificationGateway.reportOnlyCsp -replace 'trusted-types [^;]+', 'trusted-types changed'))
+$gatewayHeaders['content-security-policy'] = @(($policy.htmlClasses.notificationGateway.enforcementCsp -replace 'trusted-types [^;]+', 'trusted-types changed'))
 if (-not (@(Check-Route '/notificacoes/' 'notificationGateway' 'GET') -match '^FAIL \| CSP enforcement notificationGateway')) {
     throw 'Trusted Types divergence was not rejected.'
 }
-$gatewayHeaders['content-security-policy'] = @(($policy.htmlClasses.notificationGateway.reportOnlyCsp -replace '; frame-ancestors [^;]+', ''))
+$gatewayHeaders['content-security-policy'] = @(($policy.htmlClasses.notificationGateway.enforcementCsp -replace '; frame-ancestors [^;]+', ''))
 if (-not (@(Check-Route '/notificacoes/' 'notificationGateway' 'HEAD') -match '^FAIL \| CSP enforcement notificationGateway')) {
     throw 'Missing frame-ancestors was not rejected.'
 }
-$gatewayHeaders['content-security-policy'] = @([string]$policy.htmlClasses.notificationGateway.reportOnlyCsp)
+$gatewayHeaders['content-security-policy'] = @([string]$policy.htmlClasses.notificationGateway.enforcementCsp)
 $gatewayHeaders['content-security-policy-report-only'] = @('default-src none')
 if (-not (@(Check-Route '/notificacoes/' 'notificationGateway' 'GET') -match '^FAIL \| CSP Report-Only notificationGateway')) {
     throw 'Unexpected Report-Only was not rejected.'
 }
 $gatewayHeaders.Remove('content-security-policy-report-only')
+$script:mockResponse.Status = '404'
+foreach ($method in @('GET', 'HEAD')) {
+    foreach ($className in @('notFound', 'institutional')) {
+        $route = if ($className -eq 'notFound') { '/__edge-contract-probe__/' } else { '/artigos/__edge-contract-probe__/' }
+        $gatewayHeaders['content-security-policy'] = @([string]$policy.htmlClasses.$className.enforcementCsp)
+        $errorResults = @(Check-Route $route $className $method '404')
+        if ($errorResults -match '^FAIL \|' -or -not ($errorResults -match "^PASS \| CSP enforcement $className")) {
+            throw "HTML 404 enforcement did not pass: $className $method"
+        }
+    }
+}
+$gatewayHeaders['content-security-policy'] = @([string]$policy.htmlClasses.notFound.enforcementCsp)
+$gatewayHeaders['location'] = @('/')
+$gatewayHeaders['content-type'] = @('application/json')
+foreach ($control in @('404 original URL', 'MIME')) {
+    if (-not (@(Check-Route '/__edge-contract-probe__/' 'notFound' 'GET' '404') -match "^FAIL \| $control")) {
+        throw "Invalid HTML 404 response was accepted: $control"
+    }
+}
+$gatewayHeaders.Remove('location')
+$gatewayHeaders['content-type'] = @('text/html; charset=utf-8')
+$script:mockResponse.Status = '200'
+if (-not (@(Check-Route '/__edge-contract-probe__/' 'notFound' 'HEAD' '404') -match '^FAIL \| HTTPS response')) {
+    throw 'A soft 404 was accepted.'
+}
+$gatewayHeaders['content-security-policy'] = @([string]$policy.htmlClasses.notificationGateway.enforcementCsp)
 $gatewayHeaders.Remove('cache-control')
 if (-not (@(Check-Route '/notificacoes/' 'notificationGateway' 'GET') -match '^PENDENTE \| Cache-Control')) {
     throw 'Missing Cache-Control must remain pending.'
 }
-if ((@($rows) -join "`n").Contains($policy.htmlClasses.notificationGateway.reportOnlyCsp)) {
+if ((@($rows) -join "`n").Contains($policy.htmlClasses.notificationGateway.enforcementCsp)) {
     throw 'Raw CSP leaked into sanitized evidence.'
 }
 
@@ -132,6 +172,7 @@ function Assert-PolicyFixture([string]$name, [scriptblock]$change, [bool]$should
     }
 }
 Assert-PolicyFixture 'valid-six' {} $true
+Assert-PolicyFixture 'stale-azure-class' { param($p) $p.htmlClasses | Add-Member -NotePropertyName 'institutionalWithAzure' -NotePropertyValue $p.htmlClasses.notFound; $p.htmlClasses.PSObject.Properties.Remove('notFound') } $false 'missing=notFound; unexpectedCount=1'
 Assert-PolicyFixture 'missing-gateway' { param($p) $p.htmlClasses.PSObject.Properties.Remove('notificationGateway') } $false 'missing=notificationGateway; unexpectedCount=0'
 Assert-PolicyFixture 'missing-resume' { param($p) $p.htmlClasses.PSObject.Properties.Remove('resume') } $false 'missing=resume; unexpectedCount=0'
 Assert-PolicyFixture 'unknown-additional' { param($p) $p.htmlClasses | Add-Member -NotePropertyName 'unreviewedClassSecret' -NotePropertyValue $p.htmlClasses.resume } $false 'unexpectedCount=1'

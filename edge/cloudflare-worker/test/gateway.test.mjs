@@ -117,6 +117,7 @@ test("configuration is validated, sanitized and never cached", async () => {
     assert.equal(response.status, 200);
     assertSafe(response);
     assert.equal(response.headers.get("access-control-allow-origin"), null);
+    assert.equal(response.headers.get("X-Web-Push-Authorial-Click"), "1");
     assert.deepEqual(await response.json(), { enabled: true, vapidPublicKey: publicKey });
   }, pool => pool.intercept({ method: "GET", path: "/api/web-push/config" }).reply(options => {
     assert.equal(options.headers.authorization, `Bearer ${token}`);
@@ -128,7 +129,8 @@ test("configuration is validated, sanitized and never cached", async () => {
     assert.equal(options.headers.origin, undefined);
     assert.match(options.headers["x-correlation-id"], /^[0-9a-f-]{36}$/);
     return { statusCode: 200, data: JSON.stringify({ enabled: true, vapidPublicKey: publicKey }), responseOptions: {
-      headers: { "Content-Type": "application/json", "Set-Cookie": "server=secret", "Cache-Control": "public, max-age=3600" },
+      headers: { "Content-Type": "application/json", "Set-Cookie": "server=secret",
+        "Cache-Control": "public, max-age=3600", "X-Web-Push-Authorial-Click": "1" },
     } };
   }));
 });
@@ -156,15 +158,20 @@ test("registration preserves response capabilities and strips caller headers", a
 });
 
 test("new consent pair is accepted while mixed migration versions are rejected", async () => {
-  const current = { ...registration, consentVersion: "1.3.0", privacyNoticeVersion: "1.3.0" };
+  const current = { ...registration, consentVersion: "1.3.0", privacyNoticeVersion: "1.3.0", authorialClickVersion: 1 };
   await worker(async (dispatch, calls) => {
     const accepted = await dispatch("/api/subscriptions", { ...registerRequest(), body: JSON.stringify(current) });
     assert.equal(accepted.status, 202);
     const before = calls.length;
     const rejected = await dispatch("/api/subscriptions", { ...registerRequest(), body: JSON.stringify({ ...current, privacyNoticeVersion: "1.2.0" }) });
     assert.equal(rejected.status, 400);
+    const unsupported = await dispatch("/api/subscriptions", { ...registerRequest(), body: JSON.stringify({ ...current, authorialClickVersion: 2 }) });
+    assert.equal(unsupported.status, 400);
     assert.equal(calls.length, before, "invalid mixed pair cannot reach Azure or Siteverify");
-  }, pool => pool.intercept({ method: "POST", path: "/api/subscriptions" }).reply(202, "", { headers: { "Content-Type": "application/json" } }));
+  }, pool => pool.intercept({ method: "POST", path: "/api/subscriptions" }).reply(options => {
+    assert.equal(JSON.parse(options.body).authorialClickVersion, 1);
+    return { statusCode: 202, data: "", responseOptions: { headers: { "Content-Type": "application/json" } } };
+  }));
 });
 
 test("revocation is idempotent and strips upstream response metadata", async () => {

@@ -1,0 +1,47 @@
+.not-found {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+}
+
+.not-found .site-header {
+  position: static;
+}
+
+.not-found .header-inner {
+  justify-content: space-between;
+}
+
+.not-found .appearance-picker {
+  margin-inline-start: auto;
+}
+
+.not-found .brand-name {
+  display: inline;
+}
+
+.not-found main {
+  display: flex;
+  align-items: center;
+  flex: 1;
+  padding-block: clamp(3rem, 9vw, 7rem);
+}
+
+.not-found h1 {
+  font-size: clamp(1.875rem, 5vw, 3.5rem);
+  line-height: 1.12;
+  overflow-wrap: anywhere;
+}
+
+.not-found .hero-accent {
+  margin-bottom: 0.75rem;
+  font-size: clamp(3.75rem, 14vw, 8rem);
+  line-height: 1;
+}
+
+.not-found-language-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-block-start: 16px;
+}

@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<rss xmlns:atom="http://www.w3.org/2005/Atom" xmlns:dc="http://purl.org/dc/elements/1.1/" version="2.0">
+  <channel>
+    <title>Artículos — Rodrigo de Oliveira</title>
+    <link>https://rodrioliveira.com/es/articulos/</link>
+    <description>Artículos propios sobre arquitectura de software e ingeniería.</description>
+    <language>es-419</language>
+    <atom:link href="https://rodrioliveira.com/es/articulos/feed.xml" rel="self" type="application/rss+xml" />
+    <item>
+      <title>Dev Containers en proyectos .NET: cuándo convienen y cómo empezar</title>
+      <link>https://rodrioliveira.com/es/articulos/dev-containers-en-proyectos-dotnet/</link>
+      <guid isPermaLink="false">urn:rodrioliveira:article:dev-containers-dotnet-es</guid>
+      <description>Configura el SDK de .NET, agrega PostgreSQL con Docker Compose y ajusta Testcontainers según las necesidades de tu entorno de desarrollo.</description>
+      <pubDate>Wed, 16 Dec 2026 00:00:00 GMT</pubDate>
+      <dc:creator>Rodrigo de Oliveira</dc:creator>
+    </item>
+    <item>
+      <title>Eventos de dominio: escribir código que expresa el negocio</title>
+      <link>https://rodrioliveira.com/es/articulos/eventos-de-dominio/</link>
+      <guid isPermaLink="false">urn:rodrioliveira:article:domain-events-es</guid>
+      <description>Aprende a modelar eventos de dominio en C#, definir límites transaccionales, publicar eventos de integración con Outbox y probar el comportamiento del agregado.</description>
+      <pubDate>Mon, 14 Dec 2026 00:00:00 GMT</pubDate>
+      <dc:creator>Rodrigo de Oliveira</dc:creator>
+    </item>
+    <item>
+      <title>Entity Framework Core 11 y los tipos complejos</title>
+      <link>https://rodrioliveira.com/es/articulos/ef-core-11-tipos-complejos/</link>
+      <guid isPermaLink="false">urn:rodrioliveira:article:ef-core-11-complex-types-es</guid>
+      <description>Conoce cómo EF Core 11 mapea objetos de valor como tipos complejos y usa sus propiedades en claves, índices y documentos JSON.</description>
+      <pubDate>Mon, 30 Nov 2026 00:00:00 GMT</pubDate>
+      <dc:creator>Rodrigo de Oliveira</dc:creator>
+    </item>
+  </channel>
+</rss>

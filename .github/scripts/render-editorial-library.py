@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Render the static editorial library and homepage selections from existing catalogs.
+"""Render the static editorial library and Portuguese newsletter highlights.
 
 This presentation step does not change import identifiers or publication events.
 """
@@ -17,11 +17,12 @@ from editorial_catalog import article_language
 
 ROOT = Path(__file__).resolve().parents[2]
 SOURCES = (
-    ("linkedin", "LinkedIn", "pt-BR", "assets/data/newsletter-articles.json", "index.html", "NEWSLETTER_ARTICLES"),
-    ("devto", "DEV Community", "en", "assets/data/devto-articles.json", "en/index.html", "COMMUNITY_ARTICLES"),
-    ("hashnode", "Hashnode", "es-419", "assets/data/hashnode-articles.json", "es/index.html", "HASHNODE_ARTICLES"),
+    ("linkedin", "LinkedIn", "assets/data/newsletter-articles.json"),
+    ("devto", "DEV Community", "assets/data/devto-articles.json"),
+    ("hashnode", "Hashnode", "assets/data/hashnode-articles.json"),
 )
-PAGES = {"pt-BR": "publicacoes/index.html", "en": "en/publications/index.html", "es-419": "es/publicaciones/index.html"}
+PAGES = {"pt-BR": "publicacoes/index.html"}
+AUTHORIAL_INDEX = {"pt-BR": "/artigos/", "en": "/en/articles/", "es-419": "/es/articulos/"}
 LANGUAGE_ORDER = json.loads((ROOT / ".github/site-language-order.json").read_text(encoding="utf-8"))
 LANGUAGE_LABELS = {"pt-BR": "PT", "en": "EN", "es-419": "ES"}
 SOCIAL_IMAGE = {
@@ -34,14 +35,6 @@ COPY = {
               "eyebrow": "Publicações", "lead": "Compartilho experiências, análises e reflexões sobre arquitetura de software, .NET, sistemas distribuídos e práticas de engenharia. Escrevo para explorar desafios técnicos, discutir alternativas e continuar aprendendo.",
               "search": "Buscar artigos", "empty": "Nenhum artigo corresponde à busca.",
               "home": "Início", "resume": "Currículo", "services": "Serviços", "back": "Voltar ao portfólio"},
-    "en": {"title": "Articles", "description": "My articles on software architecture, .NET, distributed systems, and engineering.",
-           "eyebrow": "Publications", "lead": "I share practical insights and reflections on software architecture, .NET, distributed systems, and engineering practices. I write about technical challenges, design decisions, and lessons learned along the way.",
-           "search": "Search articles", "empty": "No articles match your search.",
-           "home": "Home", "resume": "Resume", "services": "Services", "back": "Back to portfolio"},
-    "es-419": {"title": "Artículos", "description": "Mis artículos sobre arquitectura de software, .NET, sistemas distribuidos e ingeniería.",
-               "eyebrow": "Publicaciones", "lead": "Comparto experiencias, análisis y reflexiones sobre arquitectura de software, .NET, sistemas distribuidos y prácticas de ingeniería. Escribo para explorar desafíos técnicos, analizar alternativas y seguir aprendiendo.",
-               "search": "Buscar artículos", "empty": "Ningún artículo coincide con la búsqueda.",
-               "home": "Inicio", "resume": "Currículo", "services": "Servicios", "back": "Volver al portafolio"},
 }
 MONTHS = {
     "pt-BR": ("jan.", "fev.", "mar.", "abr.", "mai.", "jun.", "jul.", "ago.", "set.", "out.", "nov.", "dez."),
@@ -92,7 +85,7 @@ def publication_date(value: object) -> datetime | None:
 def load_publications(root: Path = ROOT) -> list[dict]:
     publications = []
     seen = set()
-    for source, platform, _, catalog, _, _ in SOURCES:
+    for source, platform, catalog in SOURCES:
         raw = json.loads((root / catalog).read_text(encoding="utf-8"))
         if not isinstance(raw, list):
             raise ValueError(f"Expected a list in {catalog}")
@@ -151,21 +144,23 @@ def replace_block(path: Path, marker: str, rendered: str) -> None:
         path.write_text(updated, encoding="utf-8")
 
 
+def newsletter_highlights(publications: list[dict]) -> str:
+    selected = [item for item in publications if item["source"] == "linkedin" and item["language"] == "pt-BR"][:4]
+    return "\n".join(render_card(item, "pt-BR", "h3") for item in selected)
+
+
 def page_html(locale: str, publications: list[dict]) -> str:
     c = COPY[locale]
     publications = [item for item in publications if item["language"] == locale]
     route = "/" + PAGES[locale].removesuffix("index.html")
     canonical = "https://rodrioliveira.com" + route
     social_image = "https://rodrioliveira.com/assets/social/" + SOCIAL_IMAGE[locale]
-    alternates = "\n".join(
-        f'  <link rel="alternate" hreflang="{language}" href="https://rodrioliveira.com/{PAGES[code].removesuffix("index.html")}">'
-        for language, code in (("pt-BR", "pt-BR"), ("en", "en"), ("es", "es-419"), ("x-default", "pt-BR"))
-    )
-    home = "/" if locale == "pt-BR" else "/" + locale.split("-")[0] + "/"
-    resume = {"pt-BR": "/curriculo/", "en": "/en/resume/", "es-419": "/es/curriculo/"}[locale]
-    services = {"pt-BR": "/servicos/", "en": "/en/services/", "es-419": "/es/servicios/"}[locale]
+    home = "/"
+    resume = "/curriculo/"
+    services = "/servicos/"
+    language_routes = dict(AUTHORIAL_INDEX, **{"pt-BR": route})
     languages = "".join(
-        f'<a class="lang-link{" active" if code == locale else ""}" href="/{PAGES[code].removesuffix("index.html")}" lang="{code}"'
+        f'<a class="lang-link{" active" if code == locale else ""}" href="{language_routes[code]}" lang="{code}"'
         + (' aria-current="page"' if code == locale else "") + f'>{LANGUAGE_LABELS[code]}</a>'
         for code in LANGUAGE_ORDER
     )
@@ -190,9 +185,9 @@ def page_html(locale: str, publications: list[dict]) -> str:
   <title>{c['title']} | Rodrigo de Oliveira</title>
   <meta name="description" content="{c['description']}">
   <link rel="canonical" href="{canonical}">
-{alternates}
   <link rel="icon" type="image/svg+xml" href="/favicon.svg">
   <link rel="manifest" href="/site.webmanifest">
+  <script src="/assets/js/contrast.js"></script>
   <link rel="stylesheet" href="/assets/css/site.css">
   <link rel="stylesheet" href="/assets/css/mobile-enhancements.css">
   <link rel="stylesheet" href="/assets/css/contrast.css">
@@ -207,13 +202,12 @@ def page_html(locale: str, publications: list[dict]) -> str:
   <meta name="twitter:description" content="{c['description']}">
   <meta name="twitter:image" content="{social_image}">
   <script type="application/ld+json">{structured_data}</script>
-  <script src="/assets/js/contrast.js" defer></script>
 </head>
 <body>
   <a class="skip-link" href="#main">{skip}</a>
   <header class="site-header"><div class="container header-inner">
     <a class="brand" href="{home}" aria-label="Rodrigo de Oliveira"><span class="brand-symbol brand-symbol-image" aria-hidden="true"></span><span class="brand-name">Rodrigo de Oliveira</span></a>
-    <nav class="nav" aria-label="{c['title']}"><a href="{home}">{c['home']}</a><a href="{resume}">{c['resume']}</a><a href="{services}">{c['services']}</a></nav>
+    <nav class="nav" aria-label="{c['title']}"><a href="{home}">{c['home']}</a><a href="{resume}">{c['resume']}</a><a href="{AUTHORIAL_INDEX[locale]}">{c['title']}</a><a href="{canonical.removeprefix('https://rodrioliveira.com')}">{c['eyebrow']}</a><a href="{services}">{c['services']}</a></nav>
     <div class="language-switcher" role="group" aria-label="{language_label}">{languages}</div>
   </div></header>
   <main id="main" class="section editorial-library"><div class="container">
@@ -244,10 +238,8 @@ def main() -> None:
         rendered = page_html(locale, publications)
         if not path.exists() or path.read_text(encoding="utf-8") != rendered:
             path.write_text(rendered, encoding="utf-8")
-    for source, _, locale, _, home, marker in SOURCES:
-        selection = [item for item in publications if item["source"] == source and item["language"] == locale][:4]
-        replace_block(ROOT / home, marker, "\n".join(render_card(item, locale, "h3") for item in selection))
-    print(f"Rendered {len(publications)} distinct publication URLs in three library pages and three homepage selections.")
+    replace_block(ROOT / "index.html", "NEWSLETTER_ARTICLES", newsletter_highlights(publications))
+    print(f"Rendered {len(publications)} distinct publication URLs for the Portuguese library and newsletter highlights.")
 
 
 if __name__ == "__main__":

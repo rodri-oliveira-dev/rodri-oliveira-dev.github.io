@@ -69,7 +69,8 @@ public sealed class SubscriptionFunctions
                     contract.PrivacyNoticeVersion ?? string.Empty,
                     contract.ConsentGranted,
                     contract.ConsentMethod ?? string.Empty,
-                    contract.InternationalTransferConsentGranted));
+                    contract.InternationalTransferConsentGranted,
+                    contract.AuthorialClickVersion));
             }
             catch (ArgumentException)
             {
@@ -240,7 +241,8 @@ public sealed class SubscriptionFunctions
         string? PrivacyNoticeVersion,
         bool ConsentGranted,
         string? ConsentMethod,
-        bool InternationalTransferConsentGranted);
+        bool InternationalTransferConsentGranted,
+        int? AuthorialClickVersion);
     private sealed record SubscriptionKeysContract(string? P256Dh, string? Auth);
     private sealed record RevocationContract(string? SubscriptionId, string? Capability);
     private sealed record RegistrationResponse(string SubscriptionId, string CancellationCapability, string RecoveryCapability, DateTimeOffset ExpiresAtUtc);

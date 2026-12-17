@@ -4,15 +4,15 @@
 
 ## Objetivo e escopo
 
-O site expõe seis ferramentas gerais **somente de leitura** e quatro ferramentas adicionais nas páginas de serviços, por meio da [API imperativa WebMCP](https://developer.chrome.com/docs/ai/webmcp/imperative-api). A integração funciona no navegador quando `document.modelContext.registerTool` está disponível; não é uma API REST, não inicia servidor MCP nem altera as páginas para visitantes.
+O site expõe sete ferramentas gerais **somente de leitura** e quatro ferramentas adicionais nas páginas de serviços, por meio da [API imperativa WebMCP](https://developer.chrome.com/docs/ai/webmcp/imperative-api). A integração funciona no navegador quando `document.modelContext.registerTool` está disponível; não é uma API REST, não inicia servidor MCP nem altera as páginas para visitantes.
 
 - Idiomas suportados: `pt-BR`, `en` e `es-419`. A descrição das ferramentas acompanha o idioma da página; cada execução pode solicitar outro idioma.
-- Cobertura: homepages PT/EN/ES, sete estudos de caso em cada idioma, currículos nos três idiomas e páginas de serviços `/servicos/`, `/en/services/`, `/es/servicios/`.
+- Cobertura: homepages PT/EN/ES, sete estudos de caso em cada idioma, currículos, páginas de serviços e índices/artigos autorais nos três idiomas.
 - Dados: informações **públicas** do portfólio, sete projetos em destaque e quatro serviços de consultoria, sem chamadas HTTP, credenciais, analytics ou alterações de estado.
 - Compatibilidade: sem WebMCP ou sem contexto seguro, o site funciona normalmente e não registra ferramentas.
 - Currículo: HTML e PDF próprios em `pt-BR`, `en` e `es-419`; `getResume` devolve a versão correspondente ao parâmetro `language`.
 
-O WebMCP é **experimental**. Ele não substitui SEO, JSON-LD, sitemap nem os links HTML; não garante indexação, descoberta ou recomendações por agentes. O suporte depende do navegador/cliente, versão e eventuais permissões/flags. Este repositório **não configura token de origin trial**.
+O WebMCP é **experimental**. A integração complementa SEO, JSON-LD, sitemap e navegação HTML. As páginas que registram ferramentas fornecem a meta pública do Chrome Origin Trial para `https://rodrioliveira.com:443`. A disponibilidade depende do navegador, da versão e do estado do trial. [Roteiro do Origin Trial no Chrome sem flags](https://github.com/rodri-oliveira-dev/rodri-oliveira-dev.github.io/blob/main/docs/specs/webmcp-origin-trial.md#homologação-manual-no-chrome-devtools)
 
 ## Arquitetura
 
@@ -31,7 +31,7 @@ O WebMCP é **experimental**. Ele não substitui SEO, JSON-LD, sitemap nem os li
 | [`.github/workflows/site-validation.yml`](../.github/workflows/site-validation.yml) | Executa os testes WebMCP em PRs e pushes na `main` |
 | [`.github/workflows/deploy-pages.yml`](../.github/workflows/deploy-pages.yml) | Confirma a inclusão dos módulos no artefato estático do Pages |
 
-As páginas importam somente o módulo `/assets/js/webmcp.js`. Nas três rotas de serviços o módulo importa sob demanda `webmcp-services.mjs`, registrando até dez ferramentas; nas demais, mantém as seis gerais. O JavaScript utiliza ES Modules nativos; não requer build ou pacote npm. A política CSP existente (`script-src 'self'` e `connect-src 'none'`) é preservada.
+As páginas importam somente o módulo `/assets/js/webmcp.js`. Nas três rotas de serviços o módulo importa sob demanda `webmcp-services.mjs`, registrando até onze ferramentas; nas demais, mantém as sete gerais. O JavaScript utiliza ES Modules nativos; não requer build ou pacote npm. A política CSP existente (`script-src 'self'` e `connect-src 'none'`) é preservada.
 
 ## Ferramentas publicadas
 
@@ -40,6 +40,7 @@ As páginas importam somente o módulo `/assets/js/webmcp.js`. Nas três rotas d
 | `getProfile` | `language?` | Nome, cargo, resumo, cinco destaques da trajetória profissional (`careerHighlights`), tempo mínimo de experiência e URL do portfólio |
 | `getSkills` | `language?` | Lista pública de competências técnicas |
 | `searchProjects` | `query?`, `technology?`, `limit?`, `language?` | Total de resultados e projetos com descrições, tecnologias e URLs |
+| `searchArticles` | `query?`, `tag?`, `limit?`, `language?` | Artigos autorais publicados no idioma solicitado; pesquisa título, descrição e tags e retorna URLs canônicas |
 | `getProjectDetails` | `projectId`, `language?` | Detalhes de um dos sete projetos em destaque |
 | `getResume` | `language?` | URLs HTML/PDF no idioma solicitado e `availableLanguages` com `pt-BR`, `en` e `es-419` |
 | `getContactInfo` | `language?` | E-mail, LinkedIn, GitHub e site públicos |
@@ -91,7 +92,7 @@ node --test .github/scripts/test-webmcp-services.mjs
 node .github/scripts/test-site-i18n.cjs
 ```
 
-O primeiro teste verifica as seis ferramentas gerais; o segundo cobre as quatro de serviços, o contrato JSON Schema v1.0.0, os idiomas, os erros, o registro condicionado à rota, o ciclo de vida/bfcache e a consistência com os cartões e textos de serviços do HTML. Nenhum exige rede ou pacotes adicionais. O gate `Site validation` executa as suítes com Node.js 24.
+O primeiro teste verifica as sete ferramentas gerais; o segundo cobre as quatro de serviços, o contrato JSON Schema v1.0.0, os idiomas, os erros, o registro condicionado à rota, o ciclo de vida/bfcache e a consistência com os cartões e textos de serviços do HTML. Nenhum exige rede ou pacotes adicionais. O gate `Site validation` executa as suítes com Node.js 24.
 
 O build do Pages garante a presença dos módulos WebMCP gerais e de serviços no artefato `_site`. **Testes com mocks não comprovam suporte em navegadores reais.** O smoke test manual abaixo complementa o CI.
 
@@ -113,11 +114,11 @@ const result = await context.executeTool(details, {
 console.log(result);
 ```
 
-São esperadas **dez ferramentas** em cada página de serviços (seis gerais e quatro novas), com uma resposta sobre a revisão arquitetural em inglês. Em `/`, `/en/` e `/es/`, o conjunto esperado permanece com **seis ferramentas**. Teste também `getServices`, `getEngagementProcess`, `getConsultingContact` e o erro `SERVICE_NOT_FOUND` para um ID desconhecido. A navegação para fora da página deve cancelar os registros; o retorno via bfcache deve restaurá-los sem duplicação.
+São esperadas **onze ferramentas** em cada página de serviços (sete gerais e quatro novas), com uma resposta sobre a revisão arquitetural em inglês. Em `/`, `/en/` e `/es/`, o conjunto esperado permanece com **sete ferramentas**. Teste também `getServices`, `getEngagementProcess`, `getConsultingContact` e o erro `SERVICE_NOT_FOUND` para um ID desconhecido. A navegação para fora da página deve cancelar os registros; o retorno via bfcache deve restaurá-los sem duplicação.
 
 Este roteiro é **manual e dependente de um navegador com WebMCP nativo habilitado**. Ele não é executado nem comprovado pelo CI com mocks. A API, a flag e o inspector podem variar de acordo com a versão do Chrome; consulte a documentação oficial antes de testar.
 
-## Smoke test manual em navegador compatível
+## Smoke test local opcional com flag experimental
 
 1. Abra uma versão do Chrome que disponibilize a API experimental, acesse `chrome://flags/#enable-webmcp-testing`, habilite a flag e reinicie. A disponibilidade da flag e os requisitos de versão podem mudar; consulte [Chrome Developers: WebMCP](https://developer.chrome.com/docs/ai/webmcp).
 2. Faça checkout da branch do PR. Na raiz, execute `python3 -m http.server 8000` e abra `http://localhost:8000/` (origem local considerada contexto seguro). Para testar a versão em inglês, abra `http://localhost:8000/en/`. Não abra o HTML diretamente via `file://`.
@@ -145,9 +146,9 @@ console.log(output);
 ```
 
 6. Repita em `/en/` com `language: "pt-BR"` e em `/es/` com `language: "es-419"`. Valide também erros `UNSUPPORTED_LANGUAGE`, `INVALID_INPUT` e `PROJECT_NOT_FOUND`.
-7. Confirme que as seis ferramentas aparecem nas três versões. Navegue para fora da página e verifique que `pagehide` cancela os registros. Ao voltar pelo histórico, caso a página seja restaurada do bfcache (`pageshow.persisted`), as seis ferramentas devem ser registradas novamente com um novo `AbortSignal`.
+7. Confirme que as sete ferramentas aparecem nas três versões. Navegue para fora da página e verifique que `pagehide` cancela os registros. Ao voltar pelo histórico, caso a página seja restaurada do bfcache (`pageshow.persisted`), as sete ferramentas devem ser registradas novamente com um novo `AbortSignal`.
 
-Se o navegador não expuser `getTools()` ou `executeTool()` à página/DevTools, use o [Model Context Tool Inspector](https://developer.chrome.com/docs/ai/webmcp) ou a ferramenta equivalente do navegador compatível. Não exponha tokens, nem realize alterações em produção para habilitar o teste. O funcionamento da flag não implica disponibilidade universal a agentes externos.
+Se o navegador expuser o registro, mas reservar `getTools()` e `executeTool()` ao inspetor, use a ferramenta equivalente da versão instalada. A flag habilita apenas este teste local. [WebMCP no Chrome](https://developer.chrome.com/docs/ai/webmcp)
 
 ## Manutenção
 

@@ -10,6 +10,88 @@ public sealed class PublicationCampaignCoordinatorTests
     private static readonly DateTimeOffset PublishedAt = new(2026, 11, 27, 15, 0, 0, TimeSpan.Zero);
 
     [Fact]
+    public async Task Authorial_NewTrilingualEditionCreatesOneDirectCampaignWithVerifiedPublication()
+    {
+        var context = CreateContext();
+        await context.Coordinator.ProcessAsync(Revision(1, Snapshot([], [], [])));
+        var snapshot = Snapshot([Pt("original", "LinkedIn", "Original")], [], []) with
+        {
+            AuthorialJson = $"[{Authorial("texto", original: Original)}, {Authorial("article", "en")}, {Authorial("articulo", "es-419")}, {Authorial("futuro", date: "2026-11-28", translation: "future")}]",
+        };
+        var revision = Revision(2, snapshot) with { AuthorialDestinationsVerified = true };
+        await Task.WhenAll(context.Coordinator.ProcessAsync(revision), context.Coordinator.ProcessAsync(revision));
+        var campaign = Assert.Single(context.CampaignStore.Campaigns);
+        Assert.Equal("Authorial", campaign.Origin);
+        Assert.Equal("Título autoral", campaign.Title);
+        Assert.Equal("Descrição editorial", campaign.Body);
+        Assert.Equal("https://rodrioliveira.com/artigos/texto/", campaign.Url);
+        Assert.Equal(new string('2', 40), campaign.PublicationSha);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task SyndicationAndSlugChangeMaintainOneCampaignInEitherPublicationOrder(bool linkedinFirst)
+    {
+        var context = CreateContext();
+        await context.Coordinator.ProcessAsync(Revision(1, Snapshot([], [], [])));
+        var linkedin = Snapshot([Pt("original", "LinkedIn", "Original")], [], []);
+        var authorial = Snapshot([], [], []) with { AuthorialJson = $"[{Authorial("texto", original: Original)}]" };
+        await context.Coordinator.ProcessAsync(Revision(2, linkedinFirst ? linkedin : authorial) with
+            { AuthorialDestinationsVerified = true });
+        await context.Coordinator.ProcessAsync(Revision(3, linkedin with
+        {
+            AuthorialJson = $"[{Authorial("novo-slug", original: Original)}]",
+        }) with { AuthorialDestinationsVerified = true });
+        await context.Coordinator.ProcessAsync(Revision(4, Snapshot([], [], [])));
+        await context.Coordinator.ProcessAsync(Revision(5, authorial) with { AuthorialDestinationsVerified = true });
+        Assert.Equal(linkedinFirst ? "https://rodrioliveira.com/" : "https://rodrioliveira.com/artigos/texto/",
+            Assert.Single(context.CampaignStore.Campaigns).Url);
+    }
+
+    [Fact]
+    public async Task InitialOrUnverifiedAuthorialRevisionSeedsWithoutRetroactiveCampaigns()
+    {
+        var context = CreateContext();
+        var snapshot = Snapshot([], [], []) with { AuthorialJson = $"[{Authorial("texto")}]" };
+        await context.Coordinator.ProcessAsync(Revision(1, snapshot) with { AuthorialDestinationsVerified = true });
+        var observedWhilePaused = snapshot with { AuthorialJson = $"[{Authorial("outro", translation: "other")}]" };
+        await context.Coordinator.ProcessAsync(Revision(2, observedWhilePaused));
+        await context.Coordinator.ProcessAsync(Revision(3, observedWhilePaused) with { AuthorialDestinationsVerified = true });
+        Assert.Empty(context.CampaignStore.Campaigns);
+    }
+
+    [Theory]
+    [InlineData("https://rodrioliveira.com:443/artigos/texto/")]
+    [InlineData("https://rodrioliveira.com/artigos/texto/?next=/")]
+    [InlineData("https://rodrioliveira.com/artigos/%74exto/")]
+    [InlineData("https://rodri-oliveira-dev.github.io/artigos/texto/")]
+    [InlineData("https://rodrioliveira.com/artigos/../texto/")]
+    public void AuthorialCatalogAndClickPolicyRejectAmbiguousTargets(string url)
+    {
+        var snapshot = Snapshot([], [], []) with
+        {
+            AuthorialJson = $"[{Authorial("texto").Replace("https://rodrioliveira.com/artigos/texto/", url)}]",
+        };
+        Assert.False(PortfolioClickTargetPolicy.IsAuthorial(url));
+        Assert.Throws<InvalidDataException>(() => new JsonArticleCatalogReader().Read(snapshot));
+    }
+
+    private const string Original = "https://www.linkedin.com/pulse/original/";
+
+    private static string Authorial(string slug, string locale = "pt-BR", string? original = null,
+        string date = "2026-11-26", string translation = "shared")
+    {
+        var route = locale == "en" ? "/en/articles/" : locale == "es-419" ? "/es/articulos/" : "/artigos/";
+        return System.Text.Json.JsonSerializer.Serialize(new
+        {
+            translationId = translation, locale, slug, canonicalUrl = "https://rodrioliveira.com" + route + slug + "/",
+            title = "Título autoral", description = "Descrição editorial", status = "published",
+            publishedAt = date, originalUrl = original,
+        });
+    }
+
+    [Fact]
     public void CatalogReader_DetectsThreeOriginsAndKeepsIdentityAcrossEditorialChangesAndReorder()
     {
         var reader = new JsonArticleCatalogReader();

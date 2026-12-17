@@ -12,7 +12,11 @@ namespace Notifications.Functions.Subscriptions;
 
 public sealed record PublicWebPushConfiguration(
     bool Enabled,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? VapidPublicKey = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? VapidPublicKey = null)
+{
+    [JsonIgnore]
+    public bool AuthorialDestinationsEnabled { get; init; }
+}
 
 public interface IPublicWebPushConfigurationProvider
 {
@@ -33,7 +37,7 @@ internal sealed class PublicWebPushConfigurationProvider(
         }
 
         var credentials = await vapidKeys.GetAsync(cancellationToken);
-        return new(true, credentials.PublicKey);
+        return new(true, credentials.PublicKey) { AuthorialDestinationsEnabled = _options.AuthorialDestinationsEnabled };
     }
 }
 
@@ -67,7 +71,10 @@ public sealed class PublicWebPushConfigurationFunction(
         timeout.CancelAfter(TimeSpan.FromSeconds(_options.RequestTimeoutSeconds));
         try
         {
-            return new OkObjectResult(await configuration.GetAsync(timeout.Token));
+            var result = await configuration.GetAsync(timeout.Token);
+            if (result.Enabled && result.AuthorialDestinationsEnabled)
+                request.HttpContext.Response.Headers["X-Web-Push-Authorial-Click"] = "1";
+            return new OkObjectResult(result);
         }
         catch (Exception)
         {

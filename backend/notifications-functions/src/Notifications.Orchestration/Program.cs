@@ -57,7 +57,9 @@ async Task PrepareAsync(string evidencePath, string manifestPath, string summary
         new PublicationCatalogSnapshot(
             evidence.Catalogs.LinkedInPtBrJson,
             evidence.Catalogs.DevCommunityEnglishJson,
-            evidence.Catalogs.HashnodeSpanishJson));
+            evidence.Catalogs.HashnodeSpanishJson,
+            evidence.Catalogs.AuthorialJson),
+        evidence.AuthorialDestinationsVerified);
     var result = await provider.GetRequiredService<ICampaignReconciliationService>().PrepareAsync(
         revision,
         new CampaignReconciliationOptions(),
@@ -138,9 +140,11 @@ internal sealed record PublicationEvidence(
     string SourceRef,
     PublicationConclusion Conclusion,
     bool IsLatestSuccessfulDeployment,
-    PublicationCatalogEvidence Catalogs);
+    PublicationCatalogEvidence Catalogs,
+    bool AuthorialDestinationsVerified = false);
 
 internal sealed record PublicationCatalogEvidence(
     string LinkedInPtBrJson,
     string DevCommunityEnglishJson,
-    string HashnodeSpanishJson);
+    string HashnodeSpanishJson,
+    string? AuthorialJson = null);

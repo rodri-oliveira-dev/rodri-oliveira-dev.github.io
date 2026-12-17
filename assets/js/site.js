@@ -3,18 +3,16 @@ const SITE_LANGUAGE_LABELS = Object.freeze({
     openNavigation: "Abrir navegação",
     closeNavigation: "Fechar navegação",
     primaryNavigation: "Navegação principal",
-    notifications: "Notificações",
     notificationsLabel: "Gerenciar avisos de novos artigos",
     notificationsFooter: "Notificações de artigos",
     installedNavigation: "Navegação do aplicativo",
-    home: "Início", projects: "Projetos", articles: "Artigos", resume: "Currículo", offline: "Offline", more: "Mais", services: "Serviços", contact: "Contato",
+    home: "Início", projects: "Projetos", articles: "Artigos", publications: "Publicações", resume: "Currículo", offline: "Offline", more: "Mais", services: "Serviços", contact: "Contato",
     installHelp: "Ajuda de instalação",
   }),
   en: Object.freeze({
     openNavigation: "Open navigation",
     closeNavigation: "Close navigation",
     primaryNavigation: "Primary navigation",
-    notifications: "Notifications (Brazilian Portuguese)",
     notificationsLabel: "Manage notifications for new articles in Brazilian Portuguese",
     notificationsFooter: "Notifications for articles in Brazilian Portuguese",
     installedNavigation: "App navigation",
@@ -25,7 +23,6 @@ const SITE_LANGUAGE_LABELS = Object.freeze({
     openNavigation: "Abrir navegación",
     closeNavigation: "Cerrar navegación",
     primaryNavigation: "Navegación principal",
-    notifications: "Notificaciones (portugués brasileño)",
     notificationsLabel: "Gestionar notificaciones de nuevos artículos en portugués brasileño",
     notificationsFooter: "Notificaciones de artículos en portugués brasileño",
     installedNavigation: "Navegación de la aplicación",
@@ -43,19 +40,18 @@ const resolveSiteLanguage = (language = "") => {
 };
 
 const SITE_LANGUAGE_PATHS = Object.freeze({
-  "pt-BR": Object.freeze({ home: "/", articles: "/publicacoes/", resume: "/curriculo/", services: "/servicos/", offline: "/biblioteca-offline/" }),
-  en: Object.freeze({ home: "/en/", articles: "/en/publications/", resume: "/en/resume/", services: "/en/services/", offline: "/en/offline-library/" }),
-  "es-419": Object.freeze({ home: "/es/", articles: "/es/publicaciones/", resume: "/es/curriculo/", services: "/es/servicios/", offline: "/es/biblioteca-offline/" }),
+  "pt-BR": Object.freeze({ home: "/", articles: "/artigos/", publications: "/publicacoes/", resume: "/curriculo/", services: "/servicos/", offline: "/biblioteca-offline/" }),
+  en: Object.freeze({ home: "/en/", articles: "/en/articles/", resume: "/en/resume/", services: "/en/services/", offline: "/en/offline-library/" }),
+  "es-419": Object.freeze({ home: "/es/", articles: "/es/articulos/", resume: "/es/curriculo/", services: "/es/servicios/", offline: "/es/biblioteca-offline/" }),
 });
 
 const currentInstalledDestination = (pathname, hash, paths) => {
   if (pathname === paths.home) {
     if (hash === "#projects") return "projects";
-    if (hash === "#writing") return "articles";
     return "home";
   }
   if (pathname.includes("/case-studies/")) return "projects";
-  if (Object.values(SITE_LANGUAGE_PATHS).some((entry) => pathname === entry.articles)) return "articles";
+  if (Object.values(SITE_LANGUAGE_PATHS).some((entry) => pathname.startsWith(entry.articles))) return "articles";
   if (Object.values(SITE_LANGUAGE_PATHS).some((entry) => pathname === entry.resume)) return "resume";
   return "";
 };
@@ -91,6 +87,9 @@ const createInstalledNavigation = (labels, paths, mobileNav) => {
     link.href = href;
     link.textContent = label;
     link.dataset.destination = key;
+    if (key === "articles" && document.querySelector(".authorial-reading")) {
+      link.dataset.authorialBack = "";
+    }
     installedNav.appendChild(link);
   }
   const moreButton = document.createElement("button");
@@ -106,13 +105,15 @@ const createInstalledNavigation = (labels, paths, mobileNav) => {
     const hash = window.location.hash;
     const current = currentInstalledDestination(pathname, hash, paths);
     installedNav.querySelectorAll("a").forEach((link) => {
-      if (link.dataset.destination === current) link.setAttribute("aria-current", "page");
+      if (link.dataset.destination === current)
+        link.setAttribute("aria-current", "authorialBack" in link.dataset ? "location" : "page");
       else link.removeAttribute("aria-current");
     });
     moreButton.classList.toggle("has-current-page", !current);
     if (!current) moreButton.setAttribute("aria-current", "page");
     else moreButton.removeAttribute("aria-current");
     mobileNav.querySelectorAll("a").forEach((link) => {
+      if (link.classList.contains("authorial-section-link")) return;
       const target = new URL(link.href, window.location.href);
       if ((!current || current === "resume") && target.pathname === pathname && target.hash === hash)
         link.setAttribute("aria-current", "page");
@@ -127,30 +128,15 @@ const createInstalledNavigation = (labels, paths, mobileNav) => {
 };
 
 const addSiteLinks = (desktopNav, labels, language, homePath, isInstalled) => {
-  if (!desktopNav.querySelector('a[href="/notificacoes/"]')) {
-    const notificationLink = document.createElement("a");
-    notificationLink.className = "nav-notifications";
-    notificationLink.href = "/notificacoes/";
-    notificationLink.setAttribute("aria-label", labels.notificationsLabel);
-    if (language !== "pt-BR") notificationLink.hreflang = "pt-BR";
-
-    const svgNamespace = "http://www.w3.org/2000/svg";
-    const icon = document.createElementNS(svgNamespace, "svg");
-    icon.setAttribute("viewBox", "0 0 24 24");
-    icon.setAttribute("aria-hidden", "true");
-    icon.setAttribute("focusable", "false");
-    const path = document.createElementNS(svgNamespace, "path");
-    path.setAttribute("d", "M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4");
-    icon.appendChild(path);
-
-    const text = document.createElement("span");
-    text.textContent = labels.notifications;
-    notificationLink.append(icon, text);
-    desktopNav.appendChild(notificationLink);
+  const articlePath = SITE_LANGUAGE_PATHS[language].articles;
+  if (!desktopNav.querySelector(`a[href="${articlePath}"]`)) {
+    const articleLink = document.createElement("a");
+    articleLink.href = articlePath;
+    articleLink.textContent = labels.articles;
+    desktopNav.appendChild(articleLink);
   }
-
   const footer = document.querySelector(".site-footer .footer-inner");
-  if (footer && !footer.querySelector('a[href="/notificacoes/"]')) {
+  if (footer && !footer.querySelector('a[href="/notificacoes/"]') && !document.querySelector("[data-notification-invitation]")) {
     const footerLink = document.createElement("a");
     footerLink.href = "/notificacoes/";
     footerLink.textContent = labels.notificationsFooter;
@@ -165,37 +151,110 @@ const addSiteLinks = (desktopNav, labels, language, homePath, isInstalled) => {
   }
 };
 
-const createResumeInstalledMenu = (labels, paths) => {
+const addNotificationControl = (header, labels, language) => {
+  const link = header.querySelector('a[href="/notificacoes/"]') || document.createElement("a");
+  link.classList.add("nav-notifications", "header-control");
+  link.href = "/notificacoes/";
+  link.setAttribute("aria-label", labels.notificationsLabel);
+  link.title = labels.notificationsLabel;
+  if (language !== "pt-BR") link.hreflang = "pt-BR";
+  if (!link.querySelector("svg")) {
+    link.replaceChildren(portfolioIcon("M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"));
+  }
+  header.append(link);
+};
+
+const addLanguageControl = (switcher, language, compact) => {
+  const locales = { "pt-BR": ["PT", "Português"], en: ["EN", "English"], "es-419": ["ES", "Español"] };
+  const [code, name] = locales[language];
+  const wrapper = document.createElement("div");
+  wrapper.className = "header-language";
+  const trigger = document.createElement("button");
+  trigger.type = "button";
+  trigger.className = "header-control";
+  trigger.id = "language-toggle";
+  trigger.textContent = code;
+  trigger.setAttribute("aria-label", switcher.getAttribute("aria-label") + " · " + code + " (" + name + ")");
+  const activeLink = switcher.querySelector('[aria-current="page"]');
+  for (const link of switcher.querySelectorAll("a[lang]:not([aria-label])")) {
+    link.setAttribute("aria-label", locales[resolveSiteLanguage(link.lang)][1]);
+  }
+
+  switcher.id = "header-language-options";
+  switcher.before(wrapper);
+  wrapper.append(trigger, switcher);
+  const setOpen = setupHeaderDisclosure(trigger, switcher, { focusOnOpen: () => activeLink || switcher.querySelector("a") });
+  const sync = () => {
+    setOpen(false);
+    trigger.hidden = !compact();
+    switcher.hidden = compact();
+  };
+  sync();
+  return sync;
+};
+
+const makeNavigationToggle = (labels) => {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "mobile-nav-toggle header-control";
+  button.setAttribute("aria-label", labels.openNavigation);
+  button.setAttribute("aria-controls", "mobile-navigation");
+  button.setAttribute("aria-expanded", "false");
+  button.append(portfolioIcon("M3 6h18M3 12h18M3 18h18"));
+  return button;
+};
+
+const createResumeInstalledMenu = (labels, paths, header, toggle) => {
   const menu = document.createElement("nav");
   menu.id = "mobile-navigation";
-  menu.className = "mobile-nav-panel resume-more-panel";
-  menu.setAttribute("aria-label", labels.more);
-  menu.setAttribute("aria-hidden", "true");
+  menu.className = "resume-more-panel";
+  menu.setAttribute("aria-label", labels.primaryNavigation);
+  menu.hidden = true;
   for (const [label, href] of [
+    [labels.home, paths.home], [labels.articles, paths.articles],
     [labels.offline, paths.offline], [labels.services, paths.services],
-    [labels.contact, paths.home + "#contact"], [labels.notifications, "/notificacoes/"],
+    [labels.publications, paths.publications], [labels.contact, paths.home + "#contact"],
   ]) {
+    if (!href) continue;
     const link = document.createElement("a");
     link.href = href;
     link.textContent = label;
-    menu.appendChild(link);
+    menu.append(link);
   }
-  document.body.appendChild(menu);
+  header.querySelectorAll(".download-link, .back-link").forEach((link) => {
+    const copy = link.cloneNode(true);
+    copy.classList.remove("download-link", "back-link");
+    menu.append(copy);
+  });
+  header.append(menu);
   const { moreButton } = createInstalledNavigation(labels, paths, menu);
-  const setOpen = (open) => {
+  let opener = toggle;
+  const setOpen = (open, restore = false) => {
+    menu.hidden = !open;
     menu.classList.toggle("is-open", open);
-    menu.setAttribute("aria-hidden", String(!open));
-    moreButton.setAttribute("aria-expanded", String(open));
-    if (open) menu.querySelector("a")?.focus();
-    else moreButton.focus();
+    menu.classList.toggle("is-open-from-bottom", open && opener === moreButton);
+    toggle.setAttribute("aria-label", open ? labels.closeNavigation : labels.openNavigation);
+    for (const button of [toggle, moreButton]) button.setAttribute("aria-expanded", String(open));
+    if (open) menu.querySelector("a")?.focus({ preventScroll: true });
+    else if (restore) opener.focus({ preventScroll: true });
   };
-  moreButton.addEventListener("click", () => setOpen(moreButton.getAttribute("aria-expanded") !== "true"));
-  document.addEventListener("keydown", (event) => {
-    if (event.key === "Escape" && moreButton.getAttribute("aria-expanded") === "true") {
-      event.preventDefault();
-      setOpen(false);
+  for (const button of [toggle, moreButton]) button.addEventListener("click", () => {
+    if (!menu.hidden) setOpen(false, true);
+    else {
+      opener = button;
+      setOpen(true);
     }
   });
+  const contains = (target) => menu.contains(target) || toggle.contains(target) || moreButton.contains(target);
+  document.addEventListener("focusin", (event) => { if (!contains(event.target)) setOpen(false); });
+  document.addEventListener("click", (event) => { if (!contains(event.target)) setOpen(false); });
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && !menu.hidden) {
+      event.preventDefault();
+      setOpen(false, true);
+    }
+  });
+  return setOpen;
 };
 
 if (typeof module !== "undefined" && module.exports) {
@@ -211,14 +270,8 @@ if (typeof document !== "undefined" && typeof window !== "undefined") (() => {
   const siteHeader = document.querySelector(".site-header");
   const headerInner = document.querySelector(".header-inner");
   const desktopNav = document.querySelector(".nav");
-  const languageSwitcher = document.querySelector(".language-switcher");
+  let languageSwitcher = document.querySelector(".language-switcher, .language-nav");
   const languageKey = "pwa-explicit-language-v1";
-  document.querySelectorAll(".language-switcher a[lang], .language-nav a[lang]").forEach((link) =>
-    link.addEventListener("click", () => {
-      try { window.localStorage.setItem(languageKey, resolveSiteLanguage(link.lang)); }
-      catch { /* Navigation still works. */ }
-    }));
-
   const language = resolveSiteLanguage(document.documentElement.lang);
   const labels = SITE_LANGUAGE_LABELS[language];
   const paths = SITE_LANGUAGE_PATHS[language];
@@ -226,14 +279,50 @@ if (typeof document !== "undefined" && typeof window !== "undefined") (() => {
 
   const installedMedia = window.matchMedia("(display-mode: standalone)");
   const isInstalledContext = () => installedMedia.matches || window.navigator.standalone === true;
-  const syncInstalledContext = () => {
+  const compact = () => mobileViewport.matches || isInstalledContext();
+  const controls = headerInner || document.querySelector(".topbar-actions");
+  let syncLanguage;
+  let closeNavigation;
+  const syncLayout = () => {
     document.documentElement.classList.toggle("pwa-standalone", isInstalledContext());
+    document.documentElement.classList.toggle("compact-header", compact());
+    syncLanguage?.();
+    if (!compact()) closeNavigation?.(false);
   };
-  syncInstalledContext();
-  installedMedia.addEventListener?.("change", syncInstalledContext);
-
-  if (!siteHeader || !headerInner || !desktopNav) {
-    if (window.location.pathname === paths.resume) createResumeInstalledMenu(labels, paths);
+  syncLayout();
+  for (const media of [installedMedia, mobileViewport]) {
+    if (media.addEventListener) media.addEventListener("change", syncLayout);
+    else media.addListener?.(syncLayout);
+  }
+  if (!controls) return;
+  if (!languageSwitcher) {
+    languageSwitcher = document.createElement("div");
+    languageSwitcher.className = "language-switcher";
+    languageSwitcher.setAttribute("role", "group");
+    languageSwitcher.setAttribute("aria-label", language === "en" ? "Language" : "Idioma");
+    for (const [locale, entry] of Object.entries(SITE_LANGUAGE_PATHS)) {
+      const link = document.createElement("a");
+      link.href = locale === language ? window.location.pathname : entry.home;
+      link.lang = locale;
+      link.className = "lang-link";
+      link.textContent = locale.slice(0, 2).toUpperCase();
+      if (locale === language) link.setAttribute("aria-current", "page");
+      languageSwitcher.append(link);
+    }
+    controls.append(languageSwitcher);
+  }
+  languageSwitcher.addEventListener("click", (event) => {
+    const link = event.target.closest("a[lang]");
+    if (!link) return;
+    try { window.localStorage.setItem(languageKey, resolveSiteLanguage(link.lang)); }
+    catch { /* Navigation still works. */ }
+  });
+  addNotificationControl(controls, labels, language);
+  syncLanguage = addLanguageControl(languageSwitcher, language, compact);
+  const toggle = makeNavigationToggle(labels);
+  controls.prepend(toggle);
+  if (!siteHeader || !desktopNav) {
+    closeNavigation = createResumeInstalledMenu(labels, paths, controls, toggle);
     return;
   }
 
@@ -253,20 +342,6 @@ if (typeof document !== "undefined" && typeof window !== "undefined") (() => {
   restoreInstalledLanguage(languageKey, isInstalledContext);
 
   addSiteLinks(desktopNav, labels, language, homePath, isInstalledContext());
-
-  const toggle = document.createElement("button");
-  toggle.type = "button";
-  toggle.className = "mobile-nav-toggle";
-  toggle.setAttribute("aria-label", labels.openNavigation);
-  toggle.setAttribute("aria-controls", "mobile-navigation");
-  toggle.setAttribute("aria-expanded", "false");
-
-  for (let index = 0; index < 3; index += 1) {
-    const line = document.createElement("span");
-    line.className = "mobile-nav-toggle-line";
-    line.setAttribute("aria-hidden", "true");
-    toggle.appendChild(line);
-  }
 
   const mobileNav = document.createElement("nav");
   mobileNav.id = "mobile-navigation";
@@ -289,8 +364,7 @@ if (typeof document !== "undefined" && typeof window !== "undefined") (() => {
   moreOffline.className = "installed-more-offline";
   mobileNav.appendChild(moreOffline);
 
-  headerInner.insertBefore(toggle, headerInner.firstChild);
-  headerInner.insertBefore(mobileNav, languageSwitcher || null);
+  toggle.after(mobileNav);
   document.documentElement.classList.add("mobile-nav-ready");
 
   const { installedNav, moreButton, syncActive } = createInstalledNavigation(labels, paths, mobileNav);
@@ -330,6 +404,8 @@ if (typeof document !== "undefined" && typeof window !== "undefined") (() => {
       menuOpener.focus();
     }
   };
+
+  closeNavigation = setMenuOpen;
 
   const getSectionContent = (target) => {
     const directContainer = Array.from(target.children).find((child) =>
@@ -387,7 +463,7 @@ if (typeof document !== "undefined" && typeof window !== "undefined") (() => {
     const link = event.target.closest("a");
     if (!link) return;
 
-    if (mobileViewport.matches && navigateToMobileAnchor(link, { focusTarget: event.detail === 0 })) {
+    if (compact() && navigateToMobileAnchor(link, { focusTarget: event.detail === 0 })) {
       event.preventDefault();
       return;
     }
@@ -418,24 +494,16 @@ if (typeof document !== "undefined" && typeof window !== "undefined") (() => {
   toggle.addEventListener("focusout", closeMenuAfterFocusLeaves);
 
   document.addEventListener("click", (event) => {
-    if (toggle.getAttribute("aria-expanded") === "true" && !siteHeader.contains(event.target) && !installedNav.contains(event.target)) {
+    if (toggle.getAttribute("aria-expanded") === "true" && !toggle.contains(event.target) && !mobileNav.contains(event.target) && !installedNav.contains(event.target)) {
       setMenuOpen(false);
     }
   });
 
   document.addEventListener("keydown", (event) => {
     if (event.key === "Escape" && toggle.getAttribute("aria-expanded") === "true") {
+      event.preventDefault();
       setMenuOpen(false, { restoreToggle: true });
     }
   });
 
-  const closeMenuOnDesktop = (event) => {
-    if (!event.matches) setMenuOpen(false);
-  };
-
-  if (typeof mobileViewport.addEventListener === "function") {
-    mobileViewport.addEventListener("change", closeMenuOnDesktop);
-  } else if (typeof mobileViewport.addListener === "function") {
-    mobileViewport.addListener(closeMenuOnDesktop);
-  }
 })();

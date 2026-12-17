@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<rss xmlns:atom="http://www.w3.org/2005/Atom" xmlns:dc="http://purl.org/dc/elements/1.1/" version="2.0">
+  <channel>
+    <title>Articles — Rodrigo de Oliveira</title>
+    <link>https://rodrioliveira.com/en/articles/</link>
+    <description>Original articles about software architecture and engineering.</description>
+    <language>en</language>
+    <atom:link href="https://rodrioliveira.com/en/articles/feed.xml" rel="self" type="application/rss+xml" />
+    <item>
+      <title>Dev Containers for .NET: When to use them and how to start</title>
+      <link>https://rodrioliveira.com/en/articles/dev-containers-for-dotnet/</link>
+      <guid isPermaLink="false">urn:rodrioliveira:article:dev-containers-dotnet-en</guid>
+      <description>Start with the .NET SDK, then add PostgreSQL with Docker Compose and configure Testcontainers when your development workflow needs them.</description>
+      <pubDate>Wed, 16 Dec 2026 00:00:00 GMT</pubDate>
+      <dc:creator>Rodrigo de Oliveira</dc:creator>
+    </item>
+    <item>
+      <title>Domain events: writing code that expresses the business</title>
+      <link>https://rodrioliveira.com/en/articles/domain-events/</link>
+      <guid isPermaLink="false">urn:rodrioliveira:article:domain-events-en</guid>
+      <description>Model domain events in C#, define transaction boundaries, publish integration events with an outbox, and test aggregate behavior.</description>
+      <pubDate>Mon, 14 Dec 2026 00:00:00 GMT</pubDate>
+      <dc:creator>Rodrigo de Oliveira</dc:creator>
+    </item>
+    <item>
+      <title>Entity Framework Core 11 and complex types</title>
+      <link>https://rodrioliveira.com/en/articles/ef-core-11-complex-types/</link>
+      <guid isPermaLink="false">urn:rodrioliveira:article:ef-core-11-complex-types-en</guid>
+      <description>See how EF Core 11 maps value objects as complex types and uses their properties in keys, indexes, and JSON documents.</description>
+      <pubDate>Mon, 30 Nov 2026 00:00:00 GMT</pubDate>
+      <dc:creator>Rodrigo de Oliveira</dc:creator>
+    </item>
+  </channel>
+</rss>

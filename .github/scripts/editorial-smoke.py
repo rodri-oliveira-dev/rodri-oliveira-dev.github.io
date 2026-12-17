@@ -6,9 +6,9 @@ import json
 import os
 import re
 import time
-import urllib.error
-import urllib.request
 from pathlib import Path
+
+from release_http import ProbeError, probe
 
 ORIGIN = "https://rodrioliveira.com"
 SHA = re.compile(r"[0-9a-f]{40}")
@@ -23,21 +23,15 @@ ESSENTIAL = {"sw.js", "sitemap.xml", "site.webmanifest", "robots.txt", "offline.
 PDFS = {"curriculo/rodrigo-de-oliveira.pdf", "en/resume/rodrigo-de-oliveira.pdf", "es/curriculo/rodrigo-de-oliveira.pdf"}
 
 
-class NoRedirect(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        return None
-
-
 def request(url, limit):
-    req = urllib.request.Request(url, headers={"Cache-Control": "no-cache", "Accept-Encoding": "identity",
-                                              "User-Agent": "portfolio-editorial-smoke/1"})
-    with urllib.request.build_opener(NoRedirect()).open(req, timeout=20) as response:
-        if response.status != 200 or response.geturl() != url:
-            raise ValueError("Unexpected public response identity")
+    def inspect(response):
         body = response.read(limit + 1)
         if len(body) > limit:
-            raise ValueError("Public response too large")
+            raise ProbeError("Public response too large", status=200, headers=response.headers)
         return response.headers.get_content_type(), body
+
+    return probe(url, inspect, headers={"Cache-Control": "no-cache", "Accept-Encoding": "identity"},
+                 timeout=20, attempts=1)
 
 
 def verify(root, plan, pdfs, http=request, sleep=time.sleep):
@@ -63,10 +57,14 @@ def verify(root, plan, pdfs, http=request, sleep=time.sleep):
                 content_type, body = http(url, limit)
                 valid_type = (content_type == "application/pdf" and body.startswith(b"%PDF-") if path in PDFS
                               else content_type == "text/html" if path.endswith(".html") else True)
-                if valid_type and hashlib.sha256(body).hexdigest() == expected:
+                if not valid_type:
+                    raise ProbeError("Unexpected public media type or PDF signature", status=200)
+                if hashlib.sha256(body).hexdigest() == expected:
                     break
-            except (OSError, urllib.error.URLError, ValueError):
-                pass
+            except ProbeError as error:
+                if not error.transient or attempt == 3:
+                    raise RuntimeError(f"Public endpoint {path}: {error}") from None
+                print(f"Public endpoint {path}, attempt {attempt + 1}/4: {error}", flush=True)
             if attempt == 3:
                 raise RuntimeError(f"Published content differs from exact candidate: {path}")
             sleep(attempt + 1)

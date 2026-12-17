@@ -26,7 +26,7 @@ jobs:
           persist-credentials: false
 
       - name: Set up Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           package-manager-cache: false
@@ -83,11 +83,19 @@ jobs:
           PRODUCT_TESTS_RESULT: ${{ needs.product-tests.result }}
         run: test "$PRODUCT_TESTS_RESULT" = success
 
-      - name: Test external article synchronization boundaries
-        run: python3 -m unittest discover -s .github/scripts -p 'test_sync_*articles.py'
+      - name: Install pinned authorial renderer dependencies
+        run: python3 -m pip install --no-deps -r .github/requirements-editorial.txt
 
       - name: Test editorial library and case study presentation
         run: |
+          python3 -m unittest discover -s .github/scripts -p 'test_editorial_content.py'
+          python3 .github/scripts/editorial_content.py
+          python3 -m unittest discover -s .github/scripts -p 'test_render_authorial_articles.py'
+          python3 -m unittest discover -s .github/scripts -p 'test_authorial_seo.py'
+          python3 .github/scripts/render-authorial-articles.py --check
+          python3 .github/scripts/generate-authorial-feeds.py --check
+          python3 .github/scripts/validate-authorial-seo.py
+          python3 .github/scripts/build-authorial-site.py --check
           python3 -m unittest discover -s .github/scripts -p 'test_editorial_catalog.py'
           python3 -m unittest discover -s .github/scripts -p 'test_editorial_library.py'
           python3 -m unittest discover -s .github/scripts -p 'test_editorial_html.py'
@@ -145,7 +153,9 @@ jobs:
           python3 -m unittest discover -s .github/scripts -p 'test_editorial_deploy_workflow.py'
           python3 -m unittest discover -s .github/scripts -p 'test_release_authorization.py'
           python3 -m unittest discover -s .github/scripts -p 'test_release_workflow_authorization.py'
+          python3 -m unittest discover -s .github/scripts -p 'test_web_push_release.py'
           python3 -m unittest discover -s .github/scripts -p 'test_web_push_manual_test.py'
+          python3 -m unittest discover -s .github/scripts -p 'test_web_push_migration_evidence.py'
           python3 -m unittest discover -s .github/scripts -p 'test_web_push_window.py'
           python3 -m unittest discover -s .github/scripts -p 'test_web_push_build.py'
           python3 -m unittest discover -s .github/scripts -p 'test_dotnet_sdk.py'
@@ -155,7 +165,7 @@ jobs:
         run: python3 -B .github/scripts/editorial-validation.py validate
 
       - name: Set up Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           package-manager-cache: false
@@ -175,9 +185,10 @@ jobs:
       - name: Validate HTML
         shell: bash
         run: |
-          pages=(index.html en/index.html es/index.html pt-br/index.html curriculo/index.html en/resume/index.html es/curriculo/index.html servicos/index.html en/services/index.html es/servicios/index.html biblioteca-offline/index.html en/offline-library/index.html es/biblioteca-offline/index.html notificacoes/index.html privacidade-web-push/index.html)
+          pages=(404.html index.html en/index.html es/index.html pt-br/index.html curriculo/index.html en/resume/index.html es/curriculo/index.html servicos/index.html en/services/index.html es/servicios/index.html biblioteca-offline/index.html en/offline-library/index.html es/biblioteca-offline/index.html notificacoes/index.html privacidade-web-push/index.html artigos/index.html en/articles/index.html es/articulos/index.html)
           mapfile -t case_studies < <(find case-studies en/case-studies es/case-studies -mindepth 2 -maxdepth 2 -name index.html -print | sort)
-          npx --no-install html-validate "${pages[@]}" "${case_studies[@]}"
+          mapfile -t authorial_articles < <(find artigos en/articles es/articulos -mindepth 2 -maxdepth 2 -name index.html -print | sort)
+          npx --no-install html-validate "${pages[@]}" "${case_studies[@]}" "${authorial_articles[@]}"
 
       # Keep the general link gate strict; GitHub file links are handled
       # separately because GitHub may return intermittent 503s to CI crawlers.
@@ -219,6 +230,12 @@ jobs:
             './en/services/index.html'
             './es/servicios/index.html'
             './case-studies/**/*.html'
+            './artigos/index.html'
+            './en/articles/index.html'
+            './es/articulos/index.html'
+            './artigos/**/*.html'
+            './en/articles/**/*.html'
+            './es/articulos/**/*.html'
             './en/case-studies/**/*.html'
             './es/**/*.html'
             './README.md'
@@ -260,6 +277,9 @@ jobs:
             './en/services/index.html'
             './es/servicios/index.html'
             './case-studies/**/*.html'
+            './artigos/**/*.html'
+            './en/articles/**/*.html'
+            './es/articulos/**/*.html'
             './en/case-studies/**/*.html'
             './es/case-studies/**/*.html'
             './README.md'

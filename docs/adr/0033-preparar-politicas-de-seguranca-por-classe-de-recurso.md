@@ -30,6 +30,10 @@ Alternativas consideradas:
 
 A política e os testes deixam a proposta revisável, sem afirmar que os controles já protegem a origem publicada. A Cloudflare Free possui limite de regras e não oferece regex para Transform Rules; a expressão final, ordem e quota da conta precisam ser validadas no painel antes da ativação. A origem GitHub Pages direta continuará com cabeçalhos próprios. Alertas dependentes da borda só poderão receber disposição definitiva depois de testes reais, DAST estrito e aprovação humana. Esta ADR permanece Proposed até aceite arquitetural explícito.
 
+## Fallback 404 do GitHub Pages
+
+O arquivo estático na raiz do artefato preserva a URL solicitada e o status de erro do Pages. A CSP em meta entra em vigor no próprio documento, inclusive em caminhos fora das classes exatas. A classe HTTP correspondente deve considerar o status e o tipo da resposta, pois o filtro de requisição para `/404.html` só cobre o acesso direto. Uma CSP global poderia interferir nas páginas válidas e na integração de notificações. A proposta usa uma regra de resposta que acrescenta a política em enforcement sem substituir headers existentes, condicionada a comprovação de compatibilidade, quota e autorização operacional. A expressão, os controles e os critérios de homologação estão no [runbook da página 404](../security/cloudflare-final-runbook.md#fallback-404-do-github-pages).
+
 ## Revisão operacional — 04/12/2026
 
 Após o cutover do PR #309, o proprietário informou a ativação dos cabeçalhos básicos, de `Permissions-Policy: camera=(), microphone=(), geolocation=()` e de HSTS gradual `max-age=300`, sem `includeSubDomains` nem preload. Uma amostra pública confirma esses valores nas rotas verificadas, mas não substitui inspeção das regras no painel. A política versionada registra os valores e o gerador de expressões exatas das cinco classes. A regra `cors-html` e o enforcement CSP continuam sem ativação comprovada. O candidato `same-origin` para Referrer-Policy e qualquer promoção de HSTS exigem aprovação separada. Nenhuma mudança de status da ADR decorre desta revisão.
@@ -55,3 +59,7 @@ O active DAST local revalidou 10106 no transporte HTTP do harness `Docker --inte
 ### Reconciliação proposta para o gateway — #365
 
 A implementação Web Push da #363 exige política distinta em `/notificacoes/` para Turnstile, enquanto o inventário #311 ocupa 10/10 regras. O candidato versionado retira essa rota da CSP Azure institucional e propõe uma sexta classe. Para manter dez regras sem afrouxar CSP, combina `Permissions-Policy` com os outros headers da regra global que já possui a mesma expressão, após revisão administrativa de valores e ordem. O inventário de dez regras ativas continua histórico e separado do candidato; nenhuma consolidação ocorreu no painel. Se o operador não puder provar equivalência e espaço de quota, o cutover fica bloqueado. O status permanece `Proposed`.
+
+## Reconciliação operacional — 14/12/2026
+
+O mantenedor homologou a ampliação da classe institucional para a homepage PT-BR e os três prefixos autorais. A classe de notificações preserva sua CSP própria. A regra anteriormente dedicada à classe Azure passou a cobrir respostas HTML 404, com `frame-ancestors 'none'` em enforcement. O reaproveitamento preserva a quota de dez regras. A alternativa de uma regra adicional consumiria uma posição além da quota. A [revisão do runbook](../security/cloudflare-final-runbook.md#consolidação-homologada) registra a precedência observada nos 404, as evidências sanitizadas e as verificações administrativas pendentes. A política permanece declarativa e a ADR conserva o status `Proposed`.

@@ -26,7 +26,7 @@ const TOOL_NAMES = [
   "getServices", "getServiceDetails", "getEngagementProcess", "getConsultingContact",
 ];
 const GENERAL_NAMES = [
-  "getProfile", "getSkills", "searchProjects", "getProjectDetails", "getResume", "getContactInfo",
+  "getProfile", "getSkills", "searchProjects", "getProjectDetails", "getResume", "getContactInfo", "searchArticles",
 ];
 const PAGES = Object.freeze({
   "pt-BR": "servicos/index.html",
@@ -357,7 +357,7 @@ test("browser registration, absence of support, lifecycle and restoration are is
     assert.deepEqual(output.first, scenario.expected, JSON.stringify(scenario));
     assert.deepEqual(output.statuses, scenario.expected.map(() => "fulfilled"),
       JSON.stringify(scenario) + " statuses");
-    assert.equal(output.servicesPage, scenario.expected.length === 10 ? true :
+    assert.equal(output.servicesPage, scenario.expected.length === GENERAL_NAMES.length + TOOL_NAMES.length ? true :
       scenario.secure && scenario.supported ? false : null);
     if (scenario.expected.length) {
       assert.equal(output.aborted, true);
@@ -401,7 +401,7 @@ test("CSP, read-only behavior and Pages bundle checks remain enforced", () => {
     assert.doesNotMatch(read(file), /\b(?:fetch|XMLHttpRequest|sendBeacon|eval)\s*\(/);
     assert.doesNotMatch(read(file), /\b(?:localStorage|sessionStorage|navigator\.sendBeacon)\b/);
   }
-  assert.equal(createPortfolioTools("pt-BR").length, 6);
+  assert.equal(createPortfolioTools("pt-BR").length, GENERAL_NAMES.length);
   assert.equal(createServiceTools("pt-BR").length, 4);
   assert.equal(createWebMCPRegistry(undefined, undefined), null);
 });

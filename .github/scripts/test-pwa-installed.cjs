@@ -56,9 +56,9 @@ const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
       const errors = [];
       page.on("pageerror", (error) => errors.push(error.message));
       for (const [home, articles, offline, resume] of [
-        ["/", "/publicacoes/", "/biblioteca-offline/", "/curriculo/"],
-        ["/en/", "/en/publications/", "/en/offline-library/", "/en/resume/"],
-        ["/es/", "/es/publicaciones/", "/es/biblioteca-offline/", "/es/curriculo/"],
+        ["/", "/artigos/", "/biblioteca-offline/", "/curriculo/"],
+        ["/en/", "/en/articles/", "/en/offline-library/", "/en/resume/"],
+        ["/es/", "/es/articulos/", "/es/biblioteca-offline/", "/es/curriculo/"],
       ]) {
         await page.goto(origin + home);
         assert.equal(await page.locator(".installed-nav").isVisible(), true,
@@ -107,8 +107,9 @@ const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
         };
         await assertSkipLinkHover("rgb(7, 11, 20)", "rgb(237, 242, 255)");
         const contrastToggle = page.locator("#contrast-preference");
-        await contrastToggle.click();
-        assert.equal(await contrastToggle.getAttribute("aria-checked"), "true");
+        await page.locator("#appearance-toggle").click();
+        await contrastToggle.check();
+        await page.keyboard.press("Escape");
         assert.equal((await resumeColors()).canvas, "rgb(0, 0, 0)");
         assert.equal((await resumeColors()).ink, "rgb(255, 255, 255)");
         await assertSkipLinkHover("rgb(0, 0, 0)", "rgb(255, 255, 255)");
@@ -121,8 +122,9 @@ const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
         assert.equal(print.navigation, "none");
         assert.equal(await page.locator(".installed-nav").isVisible(), false);
         await page.emulateMedia({ media: "screen" });
-        await contrastToggle.click();
-        assert.equal(await contrastToggle.getAttribute("aria-checked"), "false");
+        await page.locator("#appearance-toggle").click();
+        await contrastToggle.uncheck();
+        await page.keyboard.press("Escape");
         for (const width of [320, 360, 390, 768, 1024, 1440]) {
           await page.setViewportSize({ width, height: 844 });
           assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1),
@@ -133,8 +135,15 @@ const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
           fs.mkdirSync(process.env.PWA_EVIDENCE_DIR, { recursive: true });
           await page.screenshot({ path: path.join(process.env.PWA_EVIDENCE_DIR, "resume-standalone.png") });
         }
+        await page.evaluate(() => scrollTo(0, document.body.scrollHeight));
         await page.locator(".installed-nav button").click();
-        assert.equal(await page.locator(`#mobile-navigation a[href="${offline}"]`).isVisible(), true);
+        const offlineLink = page.locator(`#mobile-navigation a[href="${offline}"]`);
+        assert.equal(await offlineLink.isVisible(), true);
+        const menuViewport = await page.locator("#mobile-navigation").evaluate((menu) => {
+          const { top, bottom } = menu.getBoundingClientRect();
+          return top >= 0 && bottom <= innerHeight;
+        });
+        assert.equal(menuViewport, true, "The installed menu opens above the bottom bar even after scrolling");
         await page.keyboard.press("Escape");
         assert.equal(await page.evaluate(() => document.activeElement?.matches(".installed-nav button")), true);
         await page.goto(origin + offline);
@@ -155,6 +164,7 @@ const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
         }
       }
       await page.goto(origin + "/");
+      await page.locator("#language-toggle").click();
       await page.locator('.language-switcher a[lang="en"]').click();
       assert.equal(await page.evaluate(() => localStorage.getItem("pwa-explicit-language-v1")), "en");
       // Headless WebKit drops a synthetic Cache Storage response on navigation;
@@ -174,7 +184,7 @@ const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
       await page.goto(origin + "/#projects");
       assert.equal(new URL(page.url()).hash, "#projects", "deep link keeps its destination");
       assert.equal(await page.locator('.installed-nav a[aria-current="page"]').getAttribute("data-destination"), "projects");
-      await page.goto(origin + "/publicacoes/");
+      await page.goto(origin + "/artigos/");
       await page.goBack();
       assert.equal(new URL(page.url()).hash, "#projects", "back restores the deep link");
       assert.equal(await page.locator('.installed-nav a[aria-current="page"]').getAttribute("data-destination"), "projects");

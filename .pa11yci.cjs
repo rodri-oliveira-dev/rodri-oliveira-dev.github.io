@@ -17,6 +17,14 @@ const caseStudyUrls = languageRoots
     .filter((entry) => entry.isDirectory() && fs.existsSync(path.join(root, entry.name, "index.html")))
     .map((entry) => `${localOrigin}/${root.split(path.sep).join("/")}/${entry.name}/`))
   .sort();
+const authorialUrls = ["artigos", "en/articles", "es/articulos"]
+  .flatMap((root) => {
+    const index = `${localOrigin}/${root}/`;
+    const children = fs.existsSync(root) ? fs.readdirSync(root, { withFileTypes: true })
+      .filter((entry) => entry.isDirectory() && fs.existsSync(path.join(root, entry.name, "index.html")))
+      .map((entry) => `${index}${entry.name}/`) : [];
+    return [index, ...children];
+  });
 
 module.exports = {
   defaults: {
@@ -35,8 +43,7 @@ module.exports = {
     `${localOrigin}/en/offline-library/`,
     `${localOrigin}/es/biblioteca-offline/`,
     `${localOrigin}/publicacoes/`,
-    `${localOrigin}/en/publications/`,
-    `${localOrigin}/es/publicaciones/`,
+    ...authorialUrls,
     `${localOrigin}/notificacoes/`,
     `${localOrigin}/privacidade-web-push/`,
     ...[
@@ -46,5 +53,6 @@ module.exports = {
     ].filter(([file]) => fs.existsSync(file)).map(([, url]) => url),
     ...caseStudyUrls,
     ...languageRoots.map((root) => `${localOrigin}/${root ? `${root}/` : ""}offline.html`),
+    ...languageRoots.map((root) => `${localOrigin}/${root ? `${root}/` : ""}__test_not_found__/`),
   ],
 };

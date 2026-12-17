@@ -57,7 +57,7 @@ jobs:
           if-no-files-found: error
 
       - name: Set up Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           package-manager-cache: false
@@ -79,7 +79,7 @@ jobs:
         env:
           PLAN_REASON: ${{ steps.plan.outputs.reason }}
         run: |
-          printf '## Accessibility workflow\n\n%s. Required check passed without a scan.\n' "$PLAN_REASON" >> "$GITHUB_STEP_SUMMARY"
+          printf '## Accessibility workflow\n\nMode: none (0 URLs)\n\n%s. Required check passed without a scan.\n' "$PLAN_REASON" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Install Pa11y CI
         if: steps.plan.outputs.run != 'false'
@@ -97,7 +97,7 @@ jobs:
           echo "PUPPETEER_EXECUTABLE_PATH=${chrome_path}" >> "$GITHUB_ENV"
 
       - name: Validate contrast tokens
-        if: steps.plan.outputs.run != 'false'
+        if: steps.plan.outputs.mode == 'full'
         id: tokens
         run: node .github/scripts/check-contrast.mjs
 
@@ -118,6 +118,8 @@ jobs:
             if (!fs.existsSync(route)) throw new Error(`Missing offline page: ${route}`);
             expected.add(`${origin}/${route.split(path.sep).join("/")}`);
           }
+          if (!fs.existsSync("404.html")) throw new Error("Missing Pages 404 document");
+          for (const prefix of ["", "en/", "es/"]) expected.add(`${origin}/${prefix}__test_not_found__/`);
           for (const route of ["curriculo/", "en/resume/", "es/curriculo/"]) {
             if (!fs.existsSync(`${route}index.html`)) throw new Error(`Missing resume page: ${route}`);
             expected.add(`${origin}/${route}`);
@@ -130,9 +132,17 @@ jobs:
             if (!fs.existsSync(`${route}index.html`)) throw new Error(`Missing offline library page: ${route}`);
             expected.add(`${origin}/${route}`);
           }
-          for (const route of ["publicacoes/", "en/publications/", "es/publicaciones/"]) {
+          for (const route of ["publicacoes/"]) {
             if (!fs.existsSync(`${route}index.html`)) throw new Error(`Missing editorial page: ${route}`);
             expected.add(`${origin}/${route}`);
+          }
+          for (const route of ["artigos/", "en/articles/", "es/articulos/"]) {
+            if (!fs.existsSync(`${route}index.html`)) throw new Error(`Missing authorial index: ${route}`);
+            expected.add(`${origin}/${route}`);
+            for (const entry of fs.readdirSync(route, { withFileTypes: true })) {
+              if (entry.isDirectory() && fs.existsSync(path.join(route, entry.name, "index.html")))
+                expected.add(`${origin}/${route}${entry.name}/`);
+            }
           }
           if (!fs.existsSync("privacidade-web-push/index.html")) throw new Error("Missing privacy notice");
           expected.add(`${origin}/privacidade-web-push/`);
@@ -186,7 +196,9 @@ jobs:
           python3 - <<'PY'
           from pathlib import Path
 
-          pages = [Path("index.html"), Path("en/index.html"), Path("es/index.html"), Path("curriculo/index.html"), Path("en/resume/index.html"), Path("es/curriculo/index.html"), Path("servicos/index.html"), Path("en/services/index.html"), Path("es/servicios/index.html"), Path("publicacoes/index.html"), Path("en/publications/index.html"), Path("es/publicaciones/index.html"), Path("notificacoes/index.html"), Path("privacidade-web-push/index.html")]
+          pages = [Path("index.html"), Path("en/index.html"), Path("es/index.html"), Path("curriculo/index.html"), Path("en/resume/index.html"), Path("es/curriculo/index.html"), Path("servicos/index.html"), Path("en/services/index.html"), Path("es/servicios/index.html"), Path("publicacoes/index.html"), Path("artigos/index.html"), Path("en/articles/index.html"), Path("es/articulos/index.html"), Path("notificacoes/index.html"), Path("privacidade-web-push/index.html")]
+          for root in (Path("artigos"), Path("en/articles"), Path("es/articulos")):
+              pages.extend(sorted(root.glob("*/index.html")))
           for root in (Path("case-studies"), Path("en/case-studies"), Path("es/case-studies")):
               pages.extend(sorted(root.glob("*/index.html")))
           for path in pages:
@@ -201,7 +213,7 @@ jobs:
         if: steps.plan.outputs.run != 'false'
         id: site
         run: |
-          python3 -m http.server 8080 --bind 127.0.0.1 > /tmp/portfolio-http.log 2>&1 &
+          python3 .github/scripts/serve-test-site.py --port 8080 --bind 127.0.0.1 > /tmp/portfolio-http.log 2>&1 &
           echo $! > /tmp/portfolio-http.pid
 
           for _ in {1..20}; do
@@ -215,7 +227,7 @@ jobs:
           exit 1
 
       - name: Run WCAG 2 AA checks
-        if: steps.plan.outputs.run != 'false' && steps.scope.outputs.mode != 'incremental'
+        if: steps.plan.outputs.mode == 'full' && steps.scope.outputs.mode != 'incremental'
         id: pa11y
         run: npx --no-install pa11y-ci --config .pa11yci.cjs --threshold 0
 
@@ -226,40 +238,69 @@ jobs:
           EDITORIAL_URLS: ${{ steps.scope.outputs.urls }}
         run: npx --no-install pa11y-ci --config .github/scripts/pa11y-editorial.cjs --threshold 0
 
+      - name: Run impacted WCAG 2 AA checks
+        if: steps.plan.outputs.mode == 'incremental'
+        id: impacted_pa11y
+        env:
+          ACCESSIBILITY_URLS: ${{ steps.plan.outputs.urls }}
+        run: npx --no-install pa11y-ci --config .github/scripts/pa11y-impact.cjs --threshold 0
+
       - name: Diagnose rendered contrast on Pa11y failure
         id: diagnosis
-        if: ${{ !cancelled() && steps.plan.outputs.run != 'false' && (steps.pa11y.outcome == 'failure' || steps.editorial_pa11y.outcome == 'failure') }}
+        if: ${{ !cancelled() && (steps.pa11y.outcome == 'failure' || steps.editorial_pa11y.outcome == 'failure' || steps.impacted_pa11y.outcome == 'failure') }}
+        env:
+          ACCESSIBILITY_URLS: ${{ steps.plan.outputs.mode == 'incremental' && steps.plan.outputs.urls || '' }}
         run: node .github/scripts/diagnose-rendered-contrast.cjs
 
       - name: Validate responsive layout and keyboard navigation
         id: responsive
-        if: ${{ !cancelled() && steps.plan.outputs.run != 'false' && steps.site.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.plan.outputs.responsive == 'true' && steps.site.outcome == 'success' }}
+        env:
+          ACCESSIBILITY_URLS: ${{ steps.plan.outputs.mode == 'incremental' && steps.plan.outputs.urls || '' }}
         run: node .github/scripts/test-responsive.cjs
+
+      - name: Test authorial reading across responsive widths
+        id: authorial
+        if: ${{ !cancelled() && steps.plan.outputs.authorial == 'true' && steps.site.outcome == 'success' }}
+        run: |
+          python3 -m pip install --no-deps -r .github/requirements-editorial.txt
+          node .github/scripts/test-authorial-browser.cjs
 
       - name: Validate text adaptations and accessibility tree
         id: adaptations
         if: ${{ !cancelled() && steps.plan.outputs.run != 'false' && steps.site.outcome == 'success' }}
+        env:
+          ACCESSIBILITY_URLS: ${{ steps.plan.outputs.mode == 'incremental' && steps.plan.outputs.urls || '' }}
         run: node .github/scripts/test-accessibility-adaptations.cjs
 
       - name: Validate contrast preferences
         id: preferences
         if: ${{ !cancelled() && steps.plan.outputs.run != 'false' && steps.site.outcome == 'success' }}
+        env:
+          ACCESSIBILITY_URLS: ${{ steps.plan.outputs.mode == 'incremental' && steps.plan.outputs.urls || '' }}
         run: node .github/scripts/test-contrast-preference.cjs
 
       - name: Summarize accessibility workflow
         if: ${{ always() && steps.plan.outputs.run != 'false' }}
         env:
+          MODE: ${{ steps.scope.outputs.mode == 'incremental' && 'editorial' || steps.plan.outputs.mode }}
+          REASON: ${{ steps.scope.outputs.mode == 'incremental' && 'Proven editorial Pa11y scope; complete behavioral suites' || steps.plan.outputs.reason }}
+          URLS: ${{ steps.scope.outputs.mode == 'incremental' && steps.scope.outputs.urls || steps.plan.outputs.urls }}
           TOKENS: ${{ steps.tokens.outcome }}
           DISCOVERY: ${{ steps.discovery.outcome }}
           SITE: ${{ steps.site.outcome }}
-          PA11Y: ${{ steps.scope.outputs.mode == 'incremental' && steps.editorial_pa11y.outcome || steps.pa11y.outcome }}
+          PA11Y: ${{ steps.scope.outputs.mode == 'incremental' && steps.editorial_pa11y.outcome || steps.plan.outputs.mode == 'incremental' && steps.impacted_pa11y.outcome || steps.pa11y.outcome }}
           DIAGNOSIS: ${{ steps.diagnosis.outcome }}
           RESPONSIVE: ${{ steps.responsive.outcome }}
+          AUTHORIAL: ${{ steps.authorial.outcome }}
           ADAPTATIONS: ${{ steps.adaptations.outcome }}
           PREFERENCES: ${{ steps.preferences.outcome }}
         run: |
           {
             echo '## Accessibility workflow'
+            printf '\nMode: %s\n\n%s\n\n' "${MODE:-unavailable}" "${REASON:-Plan failed}"
+            node -e 'const urls = JSON.parse(process.env.URLS || "[]"); console.log("Pa11y URLs (" + urls.length + ")\n"); for (const url of urls) console.log("- " + url);'
+            echo
             echo '| Suite | Result |'
             echo '| --- | --- |'
             printf '| Contrast tokens | %s |\n' "${TOKENS:-not run}"
@@ -268,6 +309,7 @@ jobs:
             printf '| Pa11y / axe | %s |\n' "${PA11Y:-not run}"
             printf '| Contrast diagnostics | %s |\n' "${DIAGNOSIS:-not run}"
             printf '| Responsive and keyboard | %s |\n' "${RESPONSIVE:-not run}"
+            printf '| Authorial reading | %s |\n' "${AUTHORIAL:-not run}"
             printf '| Text adaptations and AX tree | %s |\n' "${ADAPTATIONS:-not run}"
             printf '| Contrast preferences | %s |\n' "${PREFERENCES:-not run}"
           } >> "$GITHUB_STEP_SUMMARY"

@@ -13,7 +13,7 @@ Leitura de 08/12/2026: ruleset [main 23564679](https://github.com/rodri-oliveira
 | Site validation | Integral + schema, URL, HTML/RSS determinístico e PWA | Integral | Integral |
 | SEO metadata consistency | Integral | Integral | Integral |
 | Lighthouse quality | #348 incremental, baseline publicada e fallback | Full | Contrato #348 |
-| WCAG 2 AA accessibility | Pa11y/axe somente home/bibliotecas afetadas; tokens, descoberta, sitemap, responsivo, teclado, adaptações e preferências integrais | Integral | Contrato anterior |
+| WCAG 2 AA accessibility | Pa11y/axe somente home/bibliotecas afetadas; tokens, descoberta, sitemap, responsivo, teclado, adaptações e preferências integrais | Integral | [Seleção por impacto do PR](accessibility-impact-selection.md); manual padrão integral |
 | zizmor e ADR Guard | Integral | Integral | Integral |
 | Terraform fmt and validate | No-op explícito por evidência integral anterior e insumos idênticos | Integral | Integral |
 | Build and test notifications backend | Reutilizar build/test comprovados; restore locked e auditoria de advisories atual | Integral | Integral |

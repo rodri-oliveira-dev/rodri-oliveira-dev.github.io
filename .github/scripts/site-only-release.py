@@ -35,7 +35,7 @@ FULL_JOBS = {
     "Deploy and verify notifications backend",
 }
 PUBLIC_PREFIXES = (
-    ".well-known/", "assets/", "biblioteca-offline/", "case-studies/", "curriculo/", "en/", "es/",
+    ".well-known/", "artigos/", "assets/", "biblioteca-offline/", "case-studies/", "curriculo/", "en/", "es/",
     "newsletter/", "notificacoes/", "pt-br/", "servicos/", "publicacoes/", "privacidade-web-push/", "docs/",
 )
 SITE_FILES = {
@@ -59,6 +59,12 @@ SITE_FILES = {
     ".github/scripts/test-select-accessibility-impact.cjs",
     ".github/scripts/test-select-lighthouse-pages.mjs", ".github/scripts/test-services.cjs",
     ".github/scripts/test-webmcp.mjs", ".github/scripts/test-webmcp-services.mjs",
+    ".github/scripts/webmcp_origin_trial.py",
+    ".github/scripts/editorial_content.py", ".github/scripts/test_editorial_content.py",
+    ".github/scripts/render-authorial-articles.py", ".github/scripts/test_render_authorial_articles.py",
+    ".github/scripts/generate-authorial-feeds.py", ".github/scripts/test_authorial_seo.py",
+    ".github/scripts/validate-authorial-seo.py", ".github/scripts/test-authorial-browser.cjs",
+    ".github/scripts/build-authorial-site.py",
     ".github/scripts/check-contrast.mjs", ".github/scripts/product-coverage.sh",
     ".github/scripts/select-accessibility-impact.cjs",
     ".github/scripts/select-lighthouse-pages.cjs", ".github/scripts/serve-test-site.py",
@@ -76,6 +82,7 @@ SITE_TOOLING = {
     ".github/scripts/capture-editorial-evidence.cjs",
     ".github/scripts/capture-pwa-screenshots.cjs",
     ".github/scripts/test-pwa-installed.cjs",
+    ".github/scripts/test-pwa-authorial-reading.cjs",
     ".github/scripts/test-security-edge-policy.cjs",
     ".github/scripts/test-security-edge-browser.cjs",
     ".github/scripts/test_site_domain.py",
@@ -101,10 +108,13 @@ PROTECTED_FILES = {
     ".github/scripts/editorial-deploy.py", ".github/scripts/editorial-smoke.py",
     ".github/scripts/editorial-routing.py",
     ".github/scripts/editorial-validation.py", ".github/scripts/resume-pdf-cache.py",
+    ".github/scripts/test_resume_pdf_cache.py",
     ".github/scripts/indexnow-mode.py", ".github/scripts/indexnow-payload.py",
     ".github/scripts/indexnow-recovery.py", ".github/scripts/test_indexnow_recovery.py",
     ".github/scripts/function-release.py", ".github/scripts/backend-rollback.py",
+    ".github/scripts/test_gateway_release_contract.py",
     ".github/scripts/web-push-release.py", ".github/scripts/web-push-authorization.py",
+    ".github/scripts/release_http.py", ".github/scripts/verify-web-push-smoke.py",
     ".github/scripts/release-config.py", ".github/scripts/release-authorization.py",
     ".github/scripts/prepare-web-push-manual-fixture.py",
     ".github/scripts/fixtures/web-push-manual.html",
@@ -115,7 +125,9 @@ PROTECTED_FILES = {
     "zizmor.yml", "sonar-project.properties",
 }
 SITE_ROOT_CONFIG = {".cspell.json", "lighthouserc.cjs"}
-SITE_GITHUB_CONFIG = {".github/agent-readiness.json", ".github/site-language-order.json"}
+SITE_GITHUB_CONFIG = {
+    ".github/agent-readiness.json", ".github/site-language-order.json", ".github/webmcp-origin-trial.json",
+}
 DRAFT_SUFFIXES = {".md", ".svg", ".html"}
 PROTECTED_SCRIPT_PREFIXES = (
     ".github/scripts/terraform-", ".github/scripts/test_terraform_",
@@ -161,7 +173,7 @@ def classify_path(path):
     if path == ".github/security-edge-policy.json":
         return "eligible", "edge validation proposal", "declarative frontend proposal; disabled state verified at preflight"
     if path in SITE_GITHUB_CONFIG:
-        return "eligible", "site metadata", "static agent-readiness or language contract"
+        return "eligible", "site metadata", "versioned configuration for static site metadata"
     if path in SITE_ROOT_CONFIG or (path.startswith(".cspell/") and path.endswith(".txt")):
         return "eligible", "frontend quality", "CSpell or Lighthouse site configuration"
     if path.startswith(".github/drafts/"):
@@ -169,6 +181,11 @@ def classify_path(path):
         if Path(path).suffix in DRAFT_SUFFIXES or name in ("render_diagrams.py", "render_previews.py"):
             return "eligible", "editorial draft", "non-published editorial source or local renderer"
         return "unknown", "editorial draft", "draft file type requires review"
+    if path.startswith("content/articles/"):
+        parts = path.split("/")
+        if len(parts) == 4 and parts[2] in {"pt-BR", "en", "es-419"} and path.endswith(".md"):
+            return "eligible", "authorial source", "validated Markdown source for static site"
+        return "unknown", "authorial source", "unreviewed editorial content path"
     if path in SITE_TOOLING:
         return "eligible", "site tooling", "reviewed site content, evidence, validation or DAST script"
     if path.startswith(".github/skills/portfolio-") and path.endswith(".md"):

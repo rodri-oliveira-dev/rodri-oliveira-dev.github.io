@@ -18,7 +18,8 @@ public sealed record PublishedRevision(
     string SourceRef,
     PublicationConclusion Conclusion,
     bool IsLatestSuccessfulDeployment,
-    PublicationCatalogSnapshot Catalogs);
+    PublicationCatalogSnapshot Catalogs,
+    bool AuthorialDestinationsVerified = false);
 
 public enum PublicationProcessingStatus
 {
@@ -93,18 +94,19 @@ internal sealed partial class PublicationCampaignCoordinator : IPublicationCampa
         CancellationToken cancellationToken = default)
     {
         ValidateEvidence(revision);
-        var articles = _catalogReader.Read(revision.Catalogs);
+        var articles = _catalogReader.Read(revision.Catalogs)
+            .Where(article => article.WasPublishedBy(revision.PublishedAtUtc)).ToArray();
 
         for (var retry = 0; retry < MaximumConcurrencyRetries; retry++)
         {
             var baseline = await _baselineStore.ReadAsync(cancellationToken);
             if (baseline is null)
             {
-                var seed = CreateBaseline(revision, articles.Select(article => article.Id), string.Empty);
+                var seed = CreateBaseline(revision, KnownIds(articles), string.Empty);
                 var created = await _baselineStore.CreateAsync(seed, cancellationToken);
                 if (created.Status == BaselineWriteStatus.Created)
                 {
-                    return new(PublicationProcessingStatus.Seeded, articles.Count, 0, 0, []);
+                    return new(PublicationProcessingStatus.Seeded, articles.Length, 0, 0, []);
                 }
 
                 continue;
@@ -127,25 +129,33 @@ internal sealed partial class PublicationCampaignCoordinator : IPublicationCampa
                     []);
             }
 
-            var newArticles = articles
-                .Where(article => !baseline.KnownArticleIds.Contains(article.Id))
-                .OrderBy(article => article.Id, StringComparer.Ordinal)
+            var newArticles = articles.GroupBy(article => article.Id, StringComparer.Ordinal)
+                .Where(editions => !editions.Any(article => article.IsKnown(baseline.KnownArticleIds)))
+                .OrderBy(editions => editions.Key, StringComparer.Ordinal)
                 .ToArray();
-            var eligible = newArticles.Where(_eligibility.IsEligible).ToArray();
+            var eligible = newArticles.Select(editions => editions.Where(_eligibility.IsEligible)
+                    .Where(article => article.Origin != ArticleOrigin.Authorial || revision.AuthorialDestinationsVerified)
+                    .OrderByDescending(article => article.Origin == ArticleOrigin.Authorial)
+                    .FirstOrDefault())
+                .OfType<PublishedArticle>().ToArray();
 
             // Campaigns are conditionally created before the baseline advances. If any
             // write fails, replay repeats idempotent creates and no article is lost.
             var deduplicated = 0;
+            var campaignIds = new List<string>(eligible.Length);
             foreach (var article in eligible)
             {
-                var created = await _campaigns.CreateAsync(
-                    CampaignDefinition.FromArticle(
-                        article,
-                        revision.Sha,
-                        revision.Sequence,
-                        revision.PublishedAtUtc,
-                        _portfolioOrigin),
-                    cancellationToken);
+                if (article.AuthorialId is { } alias && alias != article.Id &&
+                    await _campaigns.GetAsync(CampaignIdentity.ForArticle(alias), cancellationToken) is { } prior)
+                {
+                    deduplicated++;
+                    campaignIds.Add(prior.Definition.CampaignId);
+                    continue;
+                }
+                var campaign = CampaignDefinition.FromArticle(article, revision.Sha, revision.Sequence,
+                    revision.PublishedAtUtc, _portfolioOrigin);
+                var created = await _campaigns.CreateAsync(campaign, cancellationToken);
+                campaignIds.Add(campaign.CampaignId);
                 if (created.Status == CampaignWriteStatus.Duplicate)
                 {
                     deduplicated++;
@@ -153,7 +163,7 @@ internal sealed partial class PublicationCampaignCoordinator : IPublicationCampa
             }
 
             var known = new HashSet<string>(baseline.KnownArticleIds, StringComparer.Ordinal);
-            known.UnionWith(articles.Select(article => article.Id));
+            known.UnionWith(KnownIds(articles));
             var next = CreateBaseline(revision, known, baseline.ETag);
             var replaced = await _baselineStore.ReplaceAsync(next, baseline.ETag, cancellationToken);
             if (replaced.Status == BaselineWriteStatus.Updated)
@@ -163,12 +173,16 @@ internal sealed partial class PublicationCampaignCoordinator : IPublicationCampa
                     newArticles.Length,
                     eligible.Length,
                     deduplicated,
-                    eligible.Select(article => CampaignIdentity.ForArticle(article.Id)).ToArray());
+                    campaignIds);
             }
         }
 
         throw new InvalidOperationException("A baseline editorial permaneceu em conflito após tentativas limitadas.");
     }
+
+    private static IEnumerable<string> KnownIds(IEnumerable<PublishedArticle> articles) =>
+        articles.Select(article => article.Id)
+            .Concat(articles.Select(article => article.AuthorialId).OfType<string>());
 
     private static PublicationBaseline CreateBaseline(
         PublishedRevision revision,

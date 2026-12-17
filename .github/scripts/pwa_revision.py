@@ -68,18 +68,24 @@ def policy_paths(root: Path, policy_root: Path | None = None) -> list[str]:
                 (path.endswith(".css") and any(path.startswith(route) for route in institutional_routes))) or
            path.endswith((".pdf", ".vcf")) for path in policy["assets"]):
         raise ValueError("Nonessential or forbidden PWA shell asset")
-    if any("/case-studies/" in path or "/newsletter/" in path or "/api/" in path
+    if any("/case-studies/" in path or "/newsletter/" in path or "/api/" in path or
+           path.startswith(("/artigos/", "/en/articles/", "/es/articulos/"))
            for path in paths):
         raise ValueError("Editorial or API resource in PWA shell")
     discovered = {"/" if file == root / "index.html" else
                   "/" + file.parent.relative_to(root).as_posix() + "/"
                   for file in root.rglob("index.html")
                   if not any(part in {"node_modules", "case-studies", "newsletter", ".git"}
-                             for part in file.relative_to(root).parts)}
+                             for part in file.relative_to(root).parts)
+                  and file.relative_to(root).parts[0] != "artigos"
+                  and file.relative_to(root).parts[:2] not in {("en", "articles"), ("es", "articulos")}}
     if discovered != set(path for group in groups.values() for path in group) | set(policy["excluded_redirects"]):
         raise ValueError("Institutional page inventory differs from PWA policy")
-    if policy["excluded_redirects"] != ["/pt-br/"]:
-        raise ValueError("Unexpected excluded redirect")
+    for path in policy["excluded_redirects"]:
+        markup = public_file(root, path).read_text(encoding="utf-8")
+        if '<meta name="robots" content="noindex,follow">' not in markup or not re.search(
+                r'<meta http-equiv="refresh" content="0; url=/(?!/)[^"]*">', markup):
+            raise ValueError(f"Excluded PWA page must redirect within the site: {path}")
     for path in paths:
         size = public_file(root, path).stat().st_size
         if size > MAX_SHELL_RESOURCE_BYTES:
@@ -129,7 +135,10 @@ class Dependencies(HTMLParser):
 def verify_dependencies(root: Path, paths: list[str], groups: dict, fallbacks: list[str]) -> None:
     shell = set(paths)
     required: set[str] = set()
-    for page in [path for group in groups.values() for path in group] + fallbacks:
+    # Authorial indexes are mutable and stay outside the shell. Their shared
+    # reading assets still need a stable offline copy for explicitly saved pages.
+    authorial_indexes = ["/artigos/", "/en/articles/", "/es/articulos/"]
+    for page in [path for group in groups.values() for path in group] + fallbacks + authorial_indexes:
         parser = Dependencies(page)
         parser.feed(public_file(root, page).read_text(encoding="utf-8"))
         required.update(parser.paths)

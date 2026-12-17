@@ -50,15 +50,11 @@ class EditorialLibraryTests(unittest.TestCase):
             self.assertTrue(rows[2]["url"].endswith("?ref=home"))
             self.assertEqual(sum(row["title"] == "Same title" for row in rows), 2)
             self.assertEqual([row["language"] for row in rows if row["source"] == "devto"], ["en", "en", "pt-BR"])
-            for locale, included, excluded in (("pt-BR", "Portuguese on DEV", "English on LinkedIn"),
-                                                ("en", "English on LinkedIn", "Portuguese on DEV"),
-                                                ("es-419", "Spanish", "English on LinkedIn")):
-                page = editorial.page_html(locale, rows)
-                self.assertIn('content="https://rodrioliveira.com/assets/social/' + editorial.SOCIAL_IMAGE[locale] + '"', page)
-                self.assertIn(included, page)
-                self.assertNotIn(excluded, page)
-                self.assertNotIn("Unknown", page)
-                self.assertEqual(page.count('class="editorial-entry"'), sum(row["language"] == locale for row in rows))
+            page = editorial.page_html("pt-BR", rows)
+            self.assertIn("Portuguese on DEV", page)
+            self.assertNotIn("English on LinkedIn", page)
+            self.assertNotIn("Unknown", page)
+            self.assertEqual(page.count('class="editorial-entry"'), 3)
 
     def test_external_metadata_is_escaped_and_missing_fields_are_omitted(self):
         item = {"title": '<script>alert("x")</script>', "url": "https://dev.to/rodri-oliveira-dev/a?b=1&c=2",
@@ -88,7 +84,7 @@ class EditorialLibraryTests(unittest.TestCase):
         self.assertIn('article class="editorial-entry" lang="pt-BR"', editorial.render_card(item, "pt-BR"))
 
     def test_empty_language_has_a_visible_localized_message_without_javascript(self):
-        for language in ("pt-BR", "en", "es-419"):
+        for language in editorial.PAGES:
             page = editorial.page_html(language, [])
             self.assertIn('<p class="editorial-no-results" role="status">', page)
             self.assertEqual(page.count('class="editorial-entry"'), 0)

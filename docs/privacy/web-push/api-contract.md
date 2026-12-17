@@ -80,3 +80,7 @@ A ordem padrão futura é **revogar no backend e somente depois chamar `PushSubs
 | Backend indisponível | Não chamar `unsubscribe()` na sequência normal; conservar capacidade e repetir com backoff/jitter e limite. |
 
 Não há atomicidade entre navegador, Cosmos DB e provedor. A consistência de sessão oferece leitura das próprias escritas dentro da sessão do SDK, mas não recolhe requisição Web Push já aceita nem coordena dispositivos ou serviços externos.
+
+## Compatibilidade de destino autoral
+
+O JSON de configuração continua com `enabled` e, quando disponível, `vapidPublicKey`. A resposta same-origin pode incluir o header `X-Web-Push-Authorial-Click: 1` quando a capacidade está autorizada no backend e o gateway a encaminha. Um registro humano pode incluir `authorialClickVersion: 1` após consultar o Service Worker ativo. A ausência do campo mantém a inscrição legada, com a mesma finalidade, expiração e revogação. Consulte o [runbook de Web Push autoral](../../specs/authorial-web-push.md) para as condições de uso e reversão.

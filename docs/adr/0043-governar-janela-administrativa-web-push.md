@@ -2,11 +2,11 @@
 
 ## Status
 
-Proposed
+Accepted
 
 ## Context
 
-O teste manual #399, relacionado ao roadmap #357, recebeu HTTP 401 porque `Notifications__ManualTestEnabled=false`. A release normal declara esse valor como falso e a variável de Environment que permite executar o workflow de envio não altera a Function App. Uma tentativa autorizada de mudar App Settings falhou ao encontrar `AzureWebJobs.register-subscription.Disabled`, incompatível com a desabilitação de funções em Linux. A plataforma pode reiniciar a Function App ao mudar configurações. Function Keys individuais estão vinculadas aos identificadores internos de cada operação.
+O teste manual #399, relacionado ao roadmap #357, recebeu HTTP 401 porque configuração administrativa desabilitada. A release normal declara esse valor como falso e a variável de Environment que permite executar o workflow de envio não altera a Function App. Uma tentativa autorizada de mudar App Settings falhou ao encontrar a configuração de desabilitação de uma função com identificador legado, incompatível com a desabilitação de funções em Linux. A plataforma pode reiniciar a Function App ao mudar configurações. Function Keys individuais estão vinculadas aos identificadores internos de cada operação.
 
 ## Decision
 
@@ -24,4 +24,6 @@ Terraform mantém a janela fechada por padrão. Uma operação administrativa se
 
 ## Consequences
 
-Há uma identidade e role novas, sem serviço Azure adicional. O root `notification-iam` e os App Settings exigem operações futuras separadas e aprovadas; esta ADR não as autoriza. A migração das Function Keys e secrets do Worker depende de gates humanos e pode exigir roll-forward. A expiração não substitui a verificação de fechamento. A homologação física continua pendente.
+Há uma identidade e role novas, sem serviço Azure adicional. O root `notification-iam` e os App Settings continuam sujeitos a operações separadas e aprovadas; esta ADR não autoriza novas alterações produtivas. A migração das Function Keys e secrets do Worker depende de gates técnicos e humanos e pode exigir roll-forward. A expiração não substitui a verificação de fechamento.
+
+O mantenedor aprovou explicitamente esta ADR em 13/12/2026, após aceitar formalmente a homologação operacional. A [homologação da #399](https://github.com/rodri-oliveira-dev/rodri-oliveira-dev.github.io/issues/399#issuecomment-7674044861) registrou abertura autorizada, envio administrativo individual, recebimento visual confirmado pelo proprietário no iPhone, fechamento e reconciliação final da janela. O proprietário dispensou testes visuais adicionais em Windows e Android; eles não foram executados. O aceite desta decisão não substitui autorizações específicas para outro Full, Terraform Apply, mudanças produtivas Cloudflare ou novos envios.

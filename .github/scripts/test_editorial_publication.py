@@ -1,5 +1,6 @@
 """No-network contract tests for editorial publication coordination."""
 import importlib.util
+import json
 import os
 import re
 import subprocess
@@ -28,9 +29,9 @@ BASE = "b" * 40
 
 
 class EditorialWorkflowTests(unittest.TestCase):
-    def test_all_three_flows_share_gates_merge_and_publication(self):
+    def test_newsletter_flows_share_gates_merge_and_publication(self):
         workflows = ROOT / ".github/workflows"
-        for name in ("import-newsletter-article", "sync-rss-articles", "sync-newsletter-articles"):
+        for name in ("import-newsletter-article", "sync-newsletter-articles"):
             text = (workflows / f"{name}.yml").read_text(encoding="utf-8")
             self.assertIn("uses: ./.github/workflows/editorial-pr.yml", text)
             self.assertNotIn("repos/${GH_REPO}/pages/builds", text)
@@ -50,12 +51,25 @@ class EditorialWorkflowTests(unittest.TestCase):
         self.assertEqual((workflows / "sync-newsletter-articles.yml").read_text(encoding="utf-8").count("schedule:"), 0)
         self.assertFalse((workflows / "sync-devto-articles.yml").exists())
         self.assertFalse((workflows / "sync-hashnode-articles.yml").exists())
-        rss = (workflows / "sync-rss-articles.yml").read_text(encoding="utf-8")
-        self.assertIn('45 10 * * *', rss)
-        self.assertEqual(rss.count('cron:'), 1)
-        self.assertIn("github.ref == 'refs/heads/main'", rss)
-        self.assertIn("sync-rss-articles.py collect", rss)
-        self.assertIn("sync-rss-articles.py apply", rss)
+
+    def test_legacy_feed_importers_are_retired(self):
+        self.assertFalse((ROOT / ".github/workflows/sync-rss-articles.yml").exists())
+        for source in ("devto", "hashnode"):
+            self.assertFalse((ROOT / f".github/scripts/sync-{source}-articles.py").exists())
+            self.assertTrue((ROOT / f"assets/data/{source}-articles.json").is_file())
+
+    def test_newsletter_and_authorial_publication_paths_stay_independent(self):
+        workflows = ROOT / ".github/workflows"
+        for path in ("import-newsletter-article.yml", "sync-newsletter-articles.yml"):
+            text = (workflows / path).read_text(encoding="utf-8")
+            self.assertIn("workflow_dispatch:", text)
+            self.assertIn("render-newsletter.py", text)
+            self.assertIn("generate-newsletter-feed.py", text)
+            self.assertNotIn("sync-rss-articles.py", text)
+        self.assertIn('cron: "7 * * * *"', (workflows / "editorial-publication.yml").read_text(encoding="utf-8"))
+        authorial = load("editorial_content", "editorial_content.py")
+        self.assertEqual(set(authorial.ROUTES), {"pt-BR", "en", "es-419"})
+        self.assertNotIn("sync-rss-articles.py", (ROOT / ".github/scripts/build-authorial-site.py").read_text(encoding="utf-8"))
 
     def assert_merge_checkout_contract(self, workflow):
         merge_job = workflow.split("\n  merge:\n", 1)[1].split("\n  reconcile:\n", 1)[0]
@@ -151,9 +165,9 @@ class EditorialWorkflowTests(unittest.TestCase):
 
     def test_shared_file_regeneration_restores_main_before_render(self):
         text = Path(rebase.__file__).read_text(encoding="utf-8")
-        self.assertLess(text.index('subprocess.run(["git", "restore"'), text.index('if source == "newsletter":'))
+        self.assertLess(text.index('subprocess.run(["git", "restore"'), text.index('render-newsletter.py'))
         self.assertTrue({"index.html", "en/index.html", "es/index.html", "publicacoes/index.html",
-                         "en/publications/index.html", "es/publicaciones/index.html", "sitemap.xml"}
+                         "sitemap.xml"}
                         .issubset(set(rebase.SHARED)))
         self.assertLess(text.index('render-editorial-library.py'), text.index('sync-seo.py'))
         self.assertIn('subprocess.run(["python3", ".github/scripts/sync-seo.py"', text)
@@ -230,6 +244,43 @@ class EditorialDecisionTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "main advanced"):
                 publication.dispatch_validation("owner/repo", "lighthouse.yml", BASE, SHA)
             run.assert_not_called()
+
+    def test_active_lighthouse_can_complete_beyond_the_other_gates_deadline(self):
+        success = {"status": "completed", "conclusion": "success"}
+        with patch.object(publication, "dispatch_missing_validations"), patch.object(
+            publication, "VALIDATION_WORKFLOWS", ("lighthouse.yml", "site-validation.yml")
+        ), patch.object(publication, "chosen_validation", side_effect=[
+            {"status": "in_progress"}, success, success, success
+        ]), patch.object(publication.time, "monotonic", side_effect=[0, 65 * 60]), patch.object(
+            publication.time, "sleep"
+        ) as sleep, patch.object(publication.release, "check_runs") as check_runs:
+            self.assertTrue(publication.await_validations("owner/repo", SHA, BASE))
+            sleep.assert_called_once_with(60)
+            check_runs.assert_called_once_with("owner/repo", SHA)
+
+    def test_only_an_active_lighthouse_run_can_defer_to_the_next_reconciliation(self):
+        success = {"status": "completed", "conclusion": "success"}
+        cases = (
+            ({"status": "in_progress"}, success, 120, False),
+            (None, success, 55, None),
+            ({"status": "in_progress"}, {"status": "in_progress"}, 55, None),
+        )
+        for lighthouse, site, minutes, result in cases:
+            with self.subTest(lighthouse=lighthouse, site=site), patch.object(
+                publication, "dispatch_missing_validations"
+            ), patch.object(publication, "VALIDATION_WORKFLOWS", ("lighthouse.yml", "site-validation.yml")), patch.object(
+                publication, "chosen_validation", side_effect=[lighthouse, site]
+            ), patch.object(publication.time, "monotonic", side_effect=[0, minutes * 60]), patch.object(
+                publication.release, "check_runs"
+            ) as check_runs, patch.object(publication, "summary") as summary:
+                if result is None:
+                    with self.assertRaisesRegex(RuntimeError, "Timed out"):
+                        publication.await_validations("owner/repo", SHA, BASE)
+                    summary.assert_not_called()
+                else:
+                    self.assertIs(publication.await_validations("owner/repo", SHA, BASE), result)
+                    summary.assert_called_once()
+                check_runs.assert_not_called()
 
     def test_push_visibility_grace_avoids_duplicate_full_validation(self):
         visible = {"status": "in_progress", "conclusion": None}

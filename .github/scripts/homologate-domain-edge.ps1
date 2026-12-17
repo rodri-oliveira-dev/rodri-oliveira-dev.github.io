@@ -11,7 +11,7 @@ $policy = Get-Content -LiteralPath (Join-Path $root '.github/security-edge-polic
 if ($policy.targetHost -cne 'rodrioliveira.com') {
     throw 'Unexpected policy host.'
 }
-$expectedCspClasses = @('institutionalWithAzure', 'notificationGateway', 'institutional', 'resume', 'offline', 'redirect')
+$expectedCspClasses = @('notFound', 'notificationGateway', 'institutional', 'resume', 'offline', 'redirect')
 $actualCspClasses = @($policy.htmlClasses.PSObject.Properties.Name)
 $missingCspClasses = @($expectedCspClasses | Where-Object { $actualCspClasses -cnotcontains $_ })
 $unexpectedCspClasses = @($actualCspClasses | Where-Object { $expectedCspClasses -cnotcontains $_ })
@@ -123,13 +123,15 @@ function Check-Cors($response, [string]$route, [string]$method) {
         Add-Result "OBS | CORS outside contract | $method $route | $(if ($acao) {'ACAO present'} else {'ACAO absent'})"
     }
 }
-function Check-Route([string]$route, [string]$className, [string]$method) {
+function Check-Route([string]$route, [string]$className, [string]$method, [string]$expectedStatus = '200') {
     $response = Request-Headers $route $method
-    if ($response.ExitCode -ne 0 -or $response.Status -ne '200') {
-        Add-Control 'FAIL' 'HTTPS response' "$method $route" "status=$($response.Status); curlExit=$($response.ExitCode)"; return
+    if ($response.ExitCode -ne 0 -or $response.Status -ne $expectedStatus) {
+        Add-Control 'FAIL' 'HTTPS response' "$method $route" "status=$($response.Status); expected=$expectedStatus; curlExit=$($response.ExitCode)"; return
     }
-    Add-Control 'PASS' 'HTTPS response' "$method $route" 'status=200; TLS verified by curl'
-    $baseline = @()
+    Add-Control 'PASS' 'HTTPS response' "$method $route" "status=$expectedStatus; TLS verified by curl"
+    if ($expectedStatus -eq '404') {
+        Add-Control $(if (Header-Value $response 'location') {'FAIL'} else {'PASS'}) '404 original URL' "$method $route" 'Location must be absent'
+    }
     foreach ($header in $policy.baselineRule.headers.PSObject.Properties) {
         $actual = Header-Value $response $header.Name.ToLowerInvariant()
         Add-Control $(if ($actual -ceq $header.Value) {'PASS'} else {'FAIL'}) $header.Name "$method $route" $(if ($actual) {'observed'} else {'absent'})
@@ -137,10 +139,11 @@ function Check-Route([string]$route, [string]$className, [string]$method) {
     $permissions = Header-Value $response 'permissions-policy'
     Add-Control $(if ($permissions -ceq $policy.permissionsPolicyRule.value) {'PASS'} else {'FAIL'}) 'Permissions-Policy' "$method $route" $(if ($permissions) {'observed'} else {'absent'})
     if ($className) {
-        $candidate = $policy.htmlClasses.$className.reportOnlyCsp -replace '; upgrade-insecure-requests(?=;|$)', ''
+        $expectedCsp = $policy.htmlClasses.$className.enforcementCsp
+        $candidate = $expectedCsp -replace '; upgrade-insecure-requests(?=;|$)', ''
         $csp = Compare-Csp $response $candidate
         $enforced = Header-Value $response 'content-security-policy'
-        $enforcementState = if (-not $enforced) {'FAIL'} elseif ($enforced -eq '[multiple]') {'FAIL'} elseif ((Normalize-Csp $enforced) -ceq (Normalize-Csp $policy.htmlClasses.$className.reportOnlyCsp)) {'PASS'} else {'FAIL'}
+        $enforcementState = if (-not $enforced) {'FAIL'} elseif ($enforced -eq '[multiple]') {'FAIL'} elseif ((Normalize-Csp $enforced) -ceq (Normalize-Csp $expectedCsp)) {'PASS'} else {'FAIL'}
         $reportOnlyState = if ($csp -eq 'absent' -and $enforcementState -eq 'PASS') {'PASS'} elseif ($csp -eq 'absent' -or $csp -eq 'match') {'PENDENTE'} else {'FAIL'}
         Add-Control $reportOnlyState "CSP Report-Only $className" "$method $route" $csp
         Add-Control $enforcementState "CSP enforcement $className" "$method $route" $(if ($enforced) {'observed value compared to policy; browser validation still required'} else {'absent; expected enforcement missing'})
@@ -152,7 +155,9 @@ function Check-Route([string]$route, [string]$className, [string]$method) {
     }
     $mime = Header-Value $response 'content-type'
     $expectedMime = Expected-Mime $route
-    Add-Control $(if ($mime -like "*$expectedMime*") {'PASS'} else {'FAIL'}) 'MIME' "$method $route" "expected=$expectedMime"
+    $mimeMatches = if ($expectedMime -eq 'text/html') { ($mime -split ';', 2)[0].Trim() -eq $expectedMime }
+        else { $mime -like "*$expectedMime*" }
+    Add-Control $(if ($mimeMatches) {'PASS'} else {'FAIL'}) 'MIME' "$method $route" "expected=$expectedMime"
     $hsts = Header-Value $response 'strict-transport-security'
     Add-Control $(if ($hsts -ceq $policy.hsts.observed) {'PASS'} else {'FAIL'}) 'HSTS HTTPS' "$method $route" $(if ($hsts) {'observed value compared to policy'} else {'absent'})
     $cache = Header-Value $response 'cache-control'
@@ -164,13 +169,22 @@ function Get-RouteChecks([switch]$SampleMode) {
         if ($SampleMode) { $routes = @($routes[0]) }
         foreach ($route in $routes) {
             foreach ($method in @('GET', 'HEAD')) {
-                [pscustomobject]@{ Route=$route; ClassName=$group.Name; Method=$method }
+                [pscustomobject]@{ Route=$route; ClassName=$group.Name; Method=$method; Status='200' }
             }
             if ($route.EndsWith('/') -and (@($policy.corsHtmlRule.paths) -ccontains ($route + 'index.html'))) {
                 foreach ($method in @('GET', 'HEAD')) {
-                    [pscustomobject]@{ Route=($route + 'index.html'); ClassName=''; Method=$method }
+                    [pscustomobject]@{ Route=($route + 'index.html'); ClassName=''; Method=$method; Status='200' }
                 }
             }
+        }
+    }
+    $missingPath = '__edge-contract-probe__/'
+    foreach ($method in @('GET', 'HEAD')) {
+        [pscustomobject]@{ Route=('/' + $missingPath); ClassName='notFound'; Method=$method; Status='404' }
+        foreach ($prefix in $policy.htmlClasses.institutional.pathPrefixes) {
+            [pscustomobject]@{ Route=$prefix; ClassName='institutional'; Method=$method; Status='200' }
+            # Institutional Set static runs after the 404 rule for these paths.
+            [pscustomobject]@{ Route=($prefix + $missingPath); ClassName='institutional'; Method=$method; Status='404' }
         }
     }
     $resources = @('/sw.js', '/site.webmanifest', '/sitemap.xml', '/robots.txt', '/llms.txt',
@@ -184,7 +198,7 @@ function Get-RouteChecks([switch]$SampleMode) {
     if ($SampleMode) { $resources = @('/sw.js', '/site.webmanifest', '/llms.txt', '/.well-known/ard.json', '/sitemap.xml') }
     foreach ($route in $resources) {
         foreach ($method in @('GET', 'HEAD')) {
-            [pscustomobject]@{ Route=$route; ClassName=''; Method=$method }
+            [pscustomobject]@{ Route=$route; ClassName=''; Method=$method; Status='200' }
         }
     }
 }
@@ -202,7 +216,7 @@ try {
         Check-Tls '1.2'
         Check-Tls '1.3'
         foreach ($check in @(Get-RouteChecks -SampleMode:$Sample)) {
-            Check-Route $check.Route $check.ClassName $check.Method
+            Check-Route $check.Route $check.ClassName $check.Method $check.Status
         }
     }
     $rulesPath = "$ReportPath.rules.txt"
@@ -215,10 +229,10 @@ try {
         } finally { $ErrorActionPreference = $oldPreference }
         if ($generatorExitCode -eq 0) {
             $generated | Set-Content -LiteralPath $rulesPath -Encoding UTF8
-            Add-Control 'PENDENTE' 'Manual rule candidates' '-' 'Exact expected expressions, operations and values saved in companion .rules.txt; owner inventory recorded, full filter comparison still pending'
-        } else { Add-Control 'FAIL' 'Manual rule candidates' '-' 'Policy generator failed' }
-    } else { Add-Control 'PENDENTE' 'Manual rule candidates' '-' 'Node unavailable; run print-security-edge-rules.cjs separately' }
-    Add-Control 'PENDENTE' 'Manual gates' '-' 'Owner dashboard inventory, functional acceptance and TLS risk acceptance recorded in #311; full saved filter comparison and future HSTS promotions remain separate. DAST disposition unchanged.'
+            Add-Control 'PENDENTE' 'Manual rule comparison' '-' 'Reference expressions and values saved in companion .rules.txt; full dashboard comparison still pending'
+        } else { Add-Control 'FAIL' 'Manual rule comparison' '-' 'Policy generator failed' }
+    } else { Add-Control 'PENDENTE' 'Manual rule comparison' '-' 'Node unavailable; run print-security-edge-rules.cjs separately' }
+    Add-Control 'PENDENTE' 'Manual gates' '-' 'See the Cloudflare runbook for maintainer evidence, dashboard verification and HSTS decisions.'
 } finally {
     $rows | Set-Content -LiteralPath $ReportPath -Encoding UTF8
     Write-Output "Sanitized report: $(Split-Path -Leaf $ReportPath) (in the configured report directory)"

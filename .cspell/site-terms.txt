@@ -43,6 +43,7 @@ lastmod
 LikeC4
 linkedin
 MCP
+MediatR
 mensageria
 mentoria
 mentoría
@@ -135,3 +136,18 @@ reprovisionar
 owasp
 arquitectura
 webmcp
+indexación
+LINQ
+mapeos
+montos
+multiinquilino
+NVARCHAR
+UNIQUEIDENTIFIER
+appdb
+azuretools
+devcontainers
+dotnettools
+healthcheck
+pg_isready
+slnx
+articulos

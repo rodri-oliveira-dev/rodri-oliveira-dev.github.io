@@ -102,22 +102,23 @@ class PolicyTests(unittest.TestCase):
                 for home, marker in policy.HOME_MARKERS.items():
                     write(home, f"<main><!-- {marker}:START -->old<!-- {marker}:END --></main>"
                                 "<!-- SEO_STRUCTURED_DATA:START -->old<!-- SEO_STRUCTURED_DATA:END -->")
-                for _, library in policy.PAGES.values():
-                    write(library, "library")
+                for pages in policy.PAGES.values():
+                    for library in pages[1:]:
+                        write(library, "library")
                 write("sitemap.xml", '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://example.invalid/</loc><lastmod>2026-12-01</lastmod></url></urlset>')
                 write("sw.js", "revision 1")
                 write("backend/code.cs", "unchanged")
                 base = commit()
                 new = row | {"language": "pt-BR"}
                 write(CATALOG, json.dumps([new]))
-                write("en/index.html", Path("en/index.html").read_text().replace("old", "new"))
+                write("publicacoes/index.html", "Updated library")
                 write("sw.js", "revision 2")
                 head = commit()
                 renderer = Mock(valid_url=lambda value, source: value)
                 pwa = Mock(worker_template=lambda value: "revision")
                 with patch.object(policy, "validate_generated", return_value={CATALOG: {row["url"]: new}}), patch.object(policy, "load", side_effect=[renderer, pwa]):
                     scope = policy.prove_scope(base, head)
-                    self.assertEqual(len(scope["urls"]), 6)
+                    self.assertEqual(len(scope["urls"]), 4)
                     self.assertEqual(scope["input_hash"], scope["base_input_hash"])
                 with patch.object(policy, "validate_generated", return_value={CATALOG: {}}), patch.object(policy, "load", return_value=renderer):
                     with self.assertRaisesRegex(ValueError, "history removed"):

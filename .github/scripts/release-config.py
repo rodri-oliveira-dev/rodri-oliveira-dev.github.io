@@ -13,6 +13,7 @@ NAMES = (
     "WEB_PUSH_SENDER_ENABLED",
     "MANUAL_WEB_PUSH_TEST_ENABLED",
 )
+AUTHORIAL_APP = "WEB_PUSH_AUTHORIAL_APP_ENABLED"
 
 
 def resolve(values: dict[str, str]) -> dict[str, bool]:
@@ -24,6 +25,12 @@ def resolve(values: dict[str, str]) -> dict[str, bool]:
         result[name] = value == "true"
     if result["MANUAL_WEB_PUSH_TEST_ENABLED"]:
         raise ValueError("Manual Web Push testing requires the separate administrative workflow")
+    authorial = values.get(AUTHORIAL_APP, "") or "false"
+    if authorial not in ("true", "false"):
+        raise ValueError(f"{AUTHORIAL_APP} must be true or false")
+    if authorial == "true" and not result["WEB_PUSH_PUBLIC_ENABLED"]:
+        raise ValueError("Authorial destinations require public Web Push")
+    result[AUTHORIAL_APP] = authorial == "true"
     return result
 
 

@@ -23,3 +23,9 @@ Registrar barreiras identificadas como trabalho rastreável, priorizando impacto
 A declaração torna o objetivo e as limitações transparentes, sem confundir aprovação de testes com certificação. O custo de manutenção inclui revisão editorial trilíngue e avaliações manuais proporcionais ao risco. Não há necessidade imediata de nova dependência, serviço externo ou alteração da arquitetura de hospedagem.
 
 A implementação incremental depende de avaliação e aprovação humana desta decisão.
+
+### Seleção automatizada por impacto
+
+A proposta de CI reaproveita o grafo de dependências do Lighthouse e preserva o inventário próprio do Pa11y e os cenários comportamentais. O PR pode limitar o escopo rastreável por URL ou dispensar o navegador para mudanças internas classificadas. Impacto indeterminado exige cobertura integral. Os mesmos critérios, runners e limiares se aplicam a cada URL selecionada, e a prova editorial pós-merge conserva seu contrato.
+
+A alternativa de executar toda a suíte em qualquer mudança de site simplifica a seleção, mas repete cenários em páginas independentes. Manter um job único preserva os passos usados pela prova editorial e evita o custo de repetir a preparação do navegador. A divisão por rotas fica sujeita à evolução do tempo observado e a uma consolidação que comprove toda a cobertura planejada. [Spec de seleção](../specs/accessibility-impact-selection.md)

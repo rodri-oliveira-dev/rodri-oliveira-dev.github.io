@@ -1,12 +1,17 @@
 """Regression coverage for deterministic sitemap lastmod generation."""
 
+import base64
 import importlib.util
 import json
+import subprocess
 import tempfile
 import unittest
+from datetime import datetime, timezone
+from html.parser import HTMLParser
 from pathlib import Path
 from unittest.mock import patch
 from site_domain import load_domain_config
+from webmcp_origin_trial import CHARSET, REGISTER_SCRIPT, load_trial, synchronize_meta
 
 
 SCRIPT = Path(__file__).with_name("sync-seo.py")
@@ -14,6 +19,91 @@ SPEC = importlib.util.spec_from_file_location("sync_seo", SCRIPT)
 assert SPEC is not None and SPEC.loader is not None
 sync = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(sync)
+
+
+class WebMCPMarkup(HTMLParser):
+    def __init__(self, source):
+        super().__init__()
+        self.language = None
+        self.in_head = False
+        self.scripts = []
+        self.tokens = []
+        self.feed(source)
+
+    def handle_starttag(self, tag, attrs):
+        attributes = dict(attrs)
+        if tag == "html":
+            self.language = attributes.get("lang")
+        if tag == "head":
+            self.in_head = True
+        if tag == "script" and attributes.get("src") == "/assets/js/webmcp.js":
+            self.scripts.append(self.getpos())
+        if tag == "meta" and (attributes.get("http-equiv") or "").lower() == "origin-trial":
+            self.tokens.append((attributes.get("content"), self.in_head, self.getpos()))
+
+    def handle_endtag(self, tag):
+        if tag == "head":
+            self.in_head = False
+
+
+class WebMCPOriginTrialTests(unittest.TestCase):
+    def test_every_registration_page_uses_the_same_active_token_before_the_script(self):
+        token, expiry = load_trial()
+        if token:
+            self.assertGreater(expiry, datetime.now(timezone.utc), "Renew or remove the expired WebMCP token")
+        paths = subprocess.check_output(["git", "ls-files", "-z", "--", "*.html"], cwd=sync.ROOT).split(b"\0")
+        languages = set()
+        for name in filter(None, paths):
+            path = sync.ROOT / name.decode("utf-8")
+            page = WebMCPMarkup(path.read_text(encoding="utf-8"))
+            with self.subTest(page=path.relative_to(sync.ROOT)):
+                if not page.scripts or not token:
+                    self.assertEqual(len(page.tokens), 0)
+                else:
+                    self.assertEqual(len(page.tokens), 1)
+                    actual_token, in_head, position = page.tokens[0]
+                    self.assertTrue(actual_token == token, "Origin Trial token differs from the versioned configuration")
+                    self.assertTrue(in_head)
+                    self.assertLess(position, page.scripts[0])
+                    languages.add(page.language)
+        if token:
+            self.assertEqual(languages, {"pt-BR", "en", "es-419"})
+
+    def test_token_payload_must_match_origin_feature_and_expiry(self):
+        payload = {"origin": load_domain_config()["canonicalOrigin"] + ":443",
+                   "feature": "WebMCP", "expiry": 1_800_000_000}
+        expected = "2027-01-15T08:00:00Z"
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "origin-trial.json"
+            for changes, error in (
+                ({"origin": "https://other.example:443"}, "canonical origin"),
+                ({"isThirdParty": True}, "canonical origin"),
+                ({"isSubdomain": True}, "canonical origin"),
+                ({"feature": "OtherFeature"}, "must enable WebMCP"),
+                ({"expiry": 1_800_000_001}, "expiry differs"),
+                ({"expiry": False}, "invalid expiry"),
+            ):
+                with self.subTest(changes=changes):
+                    body = json.dumps(payload | changes).encode("utf-8")
+                    fixture = base64.b64encode(b"\x02" + bytes(64) + len(body).to_bytes(4, "big") + body).decode()
+                    path.write_text(json.dumps({"token": fixture, "expiresAt": expected}), encoding="utf-8")
+                    with self.assertRaisesRegex(ValueError, error):
+                        load_trial(path)
+            path.write_text('{"token":"truncated", "expiresAt":"2027-01-15T08:00:00Z"}', encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "Malformed"):
+                load_trial(path)
+            path.write_text('{"token":null, "expiresAt":null}', encoding="utf-8")
+            self.assertEqual(load_trial(path), (None, None))
+
+    def test_rotation_and_removal_only_change_the_generated_meta(self):
+        html = f"<head>\n{CHARSET}</head>\n<body>{REGISTER_SCRIPT}</body>"
+        old = '  <meta http-equiv="origin-trial" content="old">\n'
+        new = old.replace('"old"', '"new"')
+        active = synchronize_meta(html, old)
+        self.assertEqual(active, html.replace(CHARSET, CHARSET + old))
+        self.assertEqual(synchronize_meta(active.replace(old, old * 2), new), html.replace(CHARSET, CHARSET + new))
+        self.assertEqual(synchronize_meta(active, ""), html)
+        self.assertEqual(synchronize_meta(active.replace(REGISTER_SCRIPT, ""), new), html.replace(REGISTER_SCRIPT, ""))
 
 
 class SeoWriterTests(unittest.TestCase):
@@ -25,6 +115,46 @@ class SeoWriterTests(unittest.TestCase):
             timestamp = path.stat().st_mtime_ns
             sync.write_utf8_lf_if_changed(path, "café\r\nnext\r\n")
             self.assertEqual(path.stat().st_mtime_ns, timestamp)
+
+    @patch.object(sync, "page_lastmod", return_value="2026-12-13")
+    def test_authorial_sitemap_excludes_drafts_and_unpublished_translations(self, _lastmod):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for route in ("artigos", "en/articles", "es/articulos", "artigos/primeiro", "en/articles/first"):
+                page = root / route / "index.html"
+                page.parent.mkdir(parents=True, exist_ok=True)
+                page.write_text("generated fixture", encoding="utf-8")
+            for language, identity, slug, state in (
+                ("pt-BR", "primeiro-pt", "primeiro", "published"),
+                ("en", "first-en", "first", "published"),
+                ("es-419", "primero-es", "primero", "draft"),
+            ):
+                source = root / "content/articles" / language / f"{identity}.md"
+                source.parent.mkdir(parents=True, exist_ok=True)
+                source.write_text(f'''---
+id: {identity}
+translation_id: first
+title: "Fixture {identity}"
+description: "Fixture description"
+language: {language}
+slug: {slug}
+author: "Rodrigo de Oliveira"
+tags:
+  - arquitetura
+published_at: 2026-12-01
+status: {state}
+---
+
+Fixture body.
+''', encoding="utf-8")
+            blocks = sync.authorial_sitemap_blocks("2026-12-13", {}, root)
+            self.assertEqual(blocks.count("<loc>"), 4)
+            self.assertIn("https://rodrioliveira.com/en/articles/first/", blocks)
+            self.assertNotIn("<loc>https://rodrioliveira.com/es/articulos/</loc>", blocks)
+            self.assertNotIn("/es/articulos/primero/", blocks)
+            portuguese_article = blocks.split("<loc>https://rodrioliveira.com/artigos/primeiro/</loc>")[1].split("</url>")[0]
+            self.assertIn('hreflang="en" href="https://rodrioliveira.com/en/articles/first/"', portuguese_article)
+            self.assertNotIn('hreflang="es"', portuguese_article)
 
 
 class SitemapLastModifiedTests(unittest.TestCase):
@@ -82,18 +212,12 @@ class ArticleLanguageSeoTests(unittest.TestCase):
     def test_home_structured_data_uses_only_articles_in_the_home_language(self):
         with tempfile.TemporaryDirectory() as directory:
             pt_catalog = Path(directory) / "newsletter.json"
-            es_catalog = Path(directory) / "hashnode.json"
             pt_catalog.write_text(json.dumps([
                 {"title": "Português", "url": "https://www.linkedin.com/pulse/pt", "publishedAt": "2026-11-01", "language": "pt-BR"},
                 {"title": "English", "url": "https://www.linkedin.com/pulse/en", "publishedAt": "2026-11-02", "language": "en"},
             ]), encoding="utf-8")
-            es_catalog.write_text(json.dumps([
-                {"title": "Español", "url": "https://rodri-oliveira-dev.hashnode.dev/es", "publishedAt": "2026-11-01T00:00:00Z", "language": "es-419"},
-                {"title": "Unknown", "url": "https://rodri-oliveira-dev.hashnode.dev/unknown", "publishedAt": "2026-11-02T00:00:00Z", "language": "und"},
-            ]), encoding="utf-8")
-            with patch.object(sync, "DATA_PATH", pt_catalog), patch.object(sync, "HASHNODE_DATA_PATH", es_catalog):
+            with patch.object(sync, "DATA_PATH", pt_catalog):
                 self.assertEqual([item["title"] for item in sync.load_articles()], ["Português"])
-                self.assertEqual([item["title"] for item in sync.load_hashnode_articles()], ["Español"])
 
 
 class SpanishInfrastructureTests(unittest.TestCase):
@@ -104,7 +228,7 @@ class SpanishInfrastructureTests(unittest.TestCase):
             "es-419": "Senior",
         }
         for language, senior_term in senior_terms.items():
-            person = sync.person_node(language, True)
+            person = sync.person_node(language)
 
             self.assertEqual(person["jobTitle"], "Senior Software Architect")
             self.assertIn(senior_term, person["description"])
@@ -134,7 +258,7 @@ class SpanishInfrastructureTests(unittest.TestCase):
             },
         }
         for language, topics in expected_topics.items():
-            person = sync.person_node(language, True)
+            person = sync.person_node(language)
             self.assertTrue(topics.issubset(set(person["knowsAbout"])))
 
     def test_spanish_uses_latin_american_html_language_and_seo_hreflang(self):
@@ -142,7 +266,6 @@ class SpanishInfrastructureTests(unittest.TestCase):
         payload = sync.structured_data(
             "es-419",
             [],
-            False,
             ("pt-BR", "en", "es-419"),
         )
         profile = next(node for node in payload["@graph"] if node["@type"] == "ProfilePage")
@@ -152,41 +275,49 @@ class SpanishInfrastructureTests(unittest.TestCase):
         self.assertEqual(profile["inLanguage"], "es-419")
         self.assertEqual(profile["url"], sync.ES_URL)
 
-    def test_spanish_rss_and_hashnode_articles_are_structured_from_catalog(self):
-        articles = [{
-            "title": "Arquitectura & código",
-            "url": "https://rodri-oliveira-dev.hashnode.dev/arquitectura",
-            "publishedAt": "2026-10-26T20:50:14Z",
-            "description": "Contenido original en español.",
-        }]
-        payload = sync.structured_data("es-419", [], True, ("pt-BR", "en", "es-419"), articles)
-        profile = next(node for node in payload["@graph"] if node["@type"] == "ProfilePage")
-        article = next(node for node in payload["@graph"] if node["@type"] == "Article")
-        person = next(node for node in payload["@graph"] if node["@type"] == "Person")
-        self.assertEqual(sync.rss_discovery("es-419", True).count(sync.ES_FEED_URL), 1)
-        self.assertEqual(profile["hasPart"], [{"@id": article["@id"]}])
-        self.assertEqual(article["inLanguage"], "es-419")
-        self.assertEqual(article["headline"], "Arquitectura & código")
-        self.assertIn(sync.HASHNODE_PROFILE_URL, person["sameAs"])
+    def test_authorial_rss_and_schema_follow_the_same_published_highlights(self):
+        articles = []
+        for language, route in (("en", "/en/articles/"), ("es-419", "/es/articulos/")):
+            for day in (2, 5, 4, 1, 3, 6):
+                articles.append({
+                    "title": f"Article {day}",
+                    "url": f"{route}article-{day}/",
+                    "published_at": f"2026-12-0{day}",
+                    "description": "Description",
+                    "language": language,
+                    "status": "draft" if day == 6 else "published",
+                })
+        for language, route in (("en", "/en/articles/"), ("es-419", "/es/articulos/")):
+            with self.subTest(language=language):
+                graph = sync.structured_data(language, articles)["@graph"]
+                profile = next(node for node in graph if node["@type"] == "ProfilePage")
+                nodes = [node for node in graph if node["@type"] == "Article"]
+                urls = [sync.SITE_URL.rstrip("/") + route + f"article-{day}/" for day in (5, 4, 3, 2)]
+                self.assertEqual([node["url"] for node in nodes], urls)
+                self.assertEqual(profile["hasPart"], [{"@id": url + "#article"} for url in urls])
+                self.assertEqual({node["inLanguage"] for node in nodes}, {language})
+                self.assertIn(f'href="{route}feed.xml"', sync.rss_discovery(language))
+                person = next(node for node in graph if node["@type"] == "Person")
+                self.assertIn(sync.HASHNODE_PROFILE_URL, person["sameAs"])
+                self.assertIn(sync.DEV_PROFILE_URL, person["sameAs"])
+                empty = sync.structured_data(language, [])["@graph"]
+                self.assertFalse(any(node["@type"] == "Article" or "hasPart" in node for node in empty))
 
-    def test_hashnode_title_cannot_terminate_json_ld_script(self):
+    def test_authorial_title_cannot_terminate_json_ld_script(self):
         title = "Arquitectura </script><script>alert(1)</script>"
         articles = [{
             "title": title,
-            "url": "https://rodri-oliveira-dev.hashnode.dev/arquitectura-segura",
-            "publishedAt": "2026-10-26T20:50:14Z",
+            "url": "/es/articulos/arquitectura-segura/",
+            "published_at": "2026-10-26",
             "description": "Contenido original en español.",
+            "language": "es-419",
+            "status": "published",
         }]
-
-        block = sync.structured_block(
-            "es-419", [], True, ("pt-BR", "en", "es-419"), articles
-        )
+        block = sync.structured_block("es-419", articles)
         json_text = block.split('<script type="application/ld+json">\n', 1)[1].rsplit(
             "\n  </script>", 1
         )[0]
-        payload = json.loads(json_text)
-        article = next(node for node in payload["@graph"] if node["@type"] == "Article")
-
+        article = next(node for node in json.loads(json_text)["@graph"] if node["@type"] == "Article")
         self.assertNotIn("</script>", json_text.lower())
         self.assertIn("\\u003c/script>", json_text)
         self.assertEqual(article["headline"], title)

@@ -19,9 +19,9 @@ A integração com agentes de navegador é feita por módulos JavaScript locais,
 - [Guía de WebMCP en español](../docs/webmcp.es-419.md)
 - Teste versionado: `node --test .github/scripts/test-webmcp.mjs` (executado automaticamente no gate `Site validation`).
 - Teste de serviços: `node --test .github/scripts/test-webmcp-services.mjs` cobre os quatro contratos de serviços, paridade editorial PT-BR/EN/ES-419, rotas, simulação do registro e bfcache no mesmo gate.
-- Publicação: `deploy-pages.yml` verifica os módulos JavaScript no artefato estático, sem configurar token experimental.
+- Origin Trial: `.github/webmcp-origin-trial.json` é a fonte pública do token de primeira parte. Os geradores emitem a meta antes dos scripts. `SEO validation` verifica a cobertura, a consistência e a expiração. Consulte o [roteiro de renovação e homologação](../docs/specs/webmcp-origin-trial.md).
 
-Nas páginas de serviços, o WebMCP adiciona quatro ferramentas somente de leitura às seis ferramentas gerais, totalizando dez ferramentas. Em outras páginas permanecem seis. As três versões (português, inglês e espanhol latino-americano) registram ferramentas WebMCP em navegadores compatíveis. A ativação em navegador de teste e a diferença entre CI com mocks e teste real estão descritas nos guias.
+Nas páginas de serviços, o WebMCP adiciona quatro ferramentas somente de leitura às sete ferramentas gerais, totalizando onze ferramentas. As três versões (português, inglês e espanhol latino-americano) registram ferramentas WebMCP em navegadores compatíveis. Os guias descrevem o teste em navegador e a cobertura dos mocks.
 
 ## Agent Readiness estático
 
@@ -59,6 +59,7 @@ Para manutenção, edite as três traduções no mesmo PR e execute `python3 .gi
 | Site validation | [`site-validation.yml`](workflows/site-validation.yml) | Pull Request, push em `main` e manual | Validar HTML, links, ortografia e workflows |
 | PWA cross-browser | [`pwa.yml`](workflows/pwa.yml) | PR/push quando o shell, worker, fixture ou política de headers mudar; manual | Validar offline e candidatos de headers em Chromium, Firefox e WebKit |
 | Release and Deploy | [`deploy-pages.yml`](workflows/deploy-pages.yml) | CI em PR/push; release manual em `main` | Coordenar workload, Function, Pages, tag, release e pós-release no mesmo SHA |
+| Backend rollback diagnostics | [`backend-rollback-diagnostics.yml`](workflows/backend-rollback-diagnostics.yml) | Despacho manual | Homologar o resolvedor do preflight, a integridade do pacote ancestral e a recuperação das evidências históricas com permissões somente de leitura |
 | Release and Deploy (Site Only) | [`deploy-site.yml`](workflows/deploy-site.yml) | Despacho manual ou editorial na `main` | Publicar site/PDFs, tag, release, IndexNow e Web Push conforme autorização vigente, após provar ausência de mudanças protegidas |
 | SEO validation | [`seo-validation.yml`](workflows/seo-validation.yml) | Pull Request, push em `main` e manual | Validar JSON-LD, sitemap, RSS discovery e consistência dos artefatos SEO |
 | Accessibility | [`accessibility.yml`](workflows/accessibility.yml) | Pull Request, push em `main` e manual | Aplicar verificações automatizadas de WCAG 2 AA |
@@ -67,7 +68,6 @@ Para manutenção, edite as três traduções no mesmo PR e execute `python3 .gi
 | External link health | [`external-link-health.yml`](workflows/external-link-health.yml) | Semanal, manual e quando o próprio workflow muda em PR | Detectar link rot com uma verificação externa mais tolerante |
 | Import newsletter article | [`import-newsletter-article.yml`](workflows/import-newsletter-article.yml) | Manual | Importar metadados e atualizar catálogo, homepage, RSS, JSON-LD e sitemap via Pull Request |
 | Sync newsletter articles | [`sync-newsletter-articles.yml`](workflows/sync-newsletter-articles.yml) | Manual, somente fallback | Reconciliar manualmente os artefatos da newsletter caso necessário |
-| Sync RSS articles | [`sync-rss-articles.yml`](workflows/sync-rss-articles.yml) | Diário 10:45 UTC, manual e push main relevante | Consultar DEV Community e Hashnode no mesmo lote |
 | Editorial PR gates and merge | [`editorial-pr.yml`](workflows/editorial-pr.yml) | Chamado pelas três automações editoriais | Exigir checks do SHA, merge ou auto-merge conforme branch protection |
 | Reconcile editorial publication | [`editorial-publication.yml`](workflows/editorial-publication.yml) | Despacho editorial, PR mesclado, horário e manual | Solicitar Site Only patch somente após merge, gates e elegibilidade comprovados |
 | Notify IndexNow | [`indexnow.yml`](workflows/indexnow.yml) | Chamado por Release and Deploy após sucesso | Notificar mecanismos compatíveis com IndexNow sobre URLs publicadas |
@@ -145,7 +145,7 @@ O [`seo-validation.yml`](workflows/seo-validation.yml) valida os artefatos SEO g
 
 Ele verifica que:
 
-- `index.html` e `en/index.html` possuem RSS autodiscovery, sem atribuir uma tradução inexistente à homepage espanhola;
+- as três homepages possuem descoberta RSS no próprio idioma. A portuguesa anuncia Café com código, a inglesa e a espanhola anunciam seus feeds autorais.
 - as três homepages e todos os estudos possuem canonical própria e alternates recíprocos `pt-BR`, `en`, `es` e `x-default`;
 - o JSON-LD estruturado permanece válido e consistente;
 - os estudos de caso reutilizam os `@id` canônicos de `Person` e `WebSite`, identificam a página principal e mantêm uma identidade estável para o repositório descrito como `SoftwareSourceCode`;
@@ -158,7 +158,11 @@ Esse último ponto funciona como um gate de drift: se catálogo, homepage, dados
 
 ### Accessibility
 
-O check `WCAG 2 AA accessibility` é publicado em todos os PRs. O job sempre executa os testes unitários do seletor de impacto e compara os SHAs do PR via Git (three-dot diff, incluindo exclusões e os dois caminhos de renomes). Quando todos os arquivos alterados pertencem à lista conservadora de entradas internas (por exemplo Terraform, documentação interna e workflows de infraestrutura), registra sucesso sem instalar Pa11y, iniciar servidor ou executar navegador. Qualquer entrada desconhecida, alteração de site, dependência compartilhada, configuração ou ferramenta da auditoria exige a suíte completa. Contexto ausente ou falha de comparação também exige auditoria completa. Em todo push para `main` e em execução manual a suíte completa continua obrigatória, independentemente do diff. Não há filtro de paths no gatilho nem alteração de thresholds; o resumo explicita quando não houve scan. O seletor e seus testes ficam em `scripts/select-accessibility-impact.cjs` e `scripts/test-select-accessibility-impact.cjs`.
+O fallback do Pages é auditado pelo Pa11y, axe e HTML_CodeSniffer em três URLs locais inexistentes. O servidor de testes entrega o HTML de `404.html` com status 404 e mantém o caminho solicitado. O workflow PWA cross-browser valida esse contrato, o idioma e a separação do fallback offline. A execução Chromium disponibiliza seis capturas como artefato `localized-404-screenshots`. Para auditorias Lighthouse que exigem 200, o arquivo estático direto na fixture permite medir o documento, com a auditoria de indexabilidade necessariamente reprovada pelo `noindex` intencional. As URLs indexáveis continuam com os thresholds do workflow normal. A comprovação de headers da borda permanece no [runbook](../docs/security/cloudflare-final-runbook.md#fallback-404-do-github-pages).
+
+O check `WCAG 2 AA accessibility` é publicado em todos os PRs. O seletor reutiliza a comparação do merge do PR e o grafo de recursos do Lighthouse com o inventário próprio do Pa11y. Entradas internas classificadas permitem concluir sem instalar Pa11y, iniciar servidor ou executar navegador. Em mudanças de escopo conhecido, as suítes por página usam as URLs afetadas, e os testes de navegação também incluem as homepages ligadas aos destinos afetados. O resumo lista o modo, as URLs Pa11y e os resultados das suítes. Impacto global, desconhecido, mudanças no tooling e falha na comparação exigem cobertura integral.
+
+Push para `main` e despacho manual continuam com a cobertura integral ou, quando comprovado pela política editorial, com a lista editorial aplicada apenas ao Pa11y. O teste responsivo, adaptações, contraste e os demais cenários comportamentais continuam integrais nesse fluxo. Os passos que comprovam cobertura pós-merge mantêm seus nomes. [Spec de seleção](../docs/specs/accessibility-impact-selection.md) · [Proporcionalidade editorial #349](../docs/specs/issue-349-proportional-editorial-gates.md)
 
 
 As suítes de navegador acumulam falhas de cenários independentes por rota, viewport e tipo de validação, com detalhes no log e no `GITHUB_STEP_SUMMARY`. Interações dependentes continuam interrompendo o cenário em caso de falha para evitar erros em cascata; a execução prossegue para os outros cenários. Qualquer falha mantém o código de saída diferente de zero. O resumo final indica também suítes não executadas.
@@ -169,7 +173,7 @@ O contraste textual renderizado é verificado pelo axe no Pa11y CI sem exclusão
 
 A suíte `scripts/test-accessibility-adaptations.cjs` complementa Pa11y com regressões de ampliação de fonte, reflow, espaçamento de texto e árvore AX do Chromium. Não substitui zoom nativo ou testes com leitores de tela.
 
-O [`accessibility.yml`](workflows/accessibility.yml) sobe o site em um servidor HTTP local e executa Pa11y CI contra as três homepages, currículos e páginas de serviços, além de todos os estudos de caso e das três páginas de fallback offline em português, inglês e espanhol. A avaliação direta do fallback não substitui testes do fluxo offline com service worker.
+O [`accessibility.yml`](workflows/accessibility.yml) sobe o site em um servidor HTTP local. O inventário completo em `.pa11yci.cjs` inclui homepages, currículos, serviços, estudos de caso, artigos e seus índices, a página de publicações, notificações, privacidade Web Push, bibliotecas offline e os fallbacks offline e 404 nos três idiomas. Os testes de fluxo offline com service worker cobrem a ativação e o comportamento em perda de conexão.
 
 A configuração usa WCAG 2 AA como baseline e threshold zero para os problemas considerados pelo gate. O objetivo é detectar regressões de semântica, ARIA, estrutura e outras regras automatizáveis de acessibilidade antes do merge.
 
@@ -204,11 +208,11 @@ O relatório estruturado é produzido por [`scripts/summarize-zizmor.mjs`](scrip
 
 ### Lighthouse CI
 
-O [`lighthouse.yml`](workflows/lighthouse.yml) sobe o site localmente e executa Lighthouse CI contra `/`, `/en/`, `/es/`, os três currículos, as três páginas de serviços e todos os estudos de caso trilíngues descobertos.
+O [`lighthouse.yml`](workflows/lighthouse.yml) serve o checkout localmente e usa o inventário de homepages, currículos, serviços, publicações, notificações, estudos de caso e artigos autorais indexáveis.
 
-Em Pull Requests, o seletor incremental compara a branch com a base, considera arquivos adicionados, modificados, renomeados e excluídos e percorre as dependências locais referenciadas por HTML, CSS e JavaScript. Cada página afetada é medida duas vezes. Recursos compartilhados selecionam todas as páginas dependentes; mudanças na configuração ou nos scripts do Lighthouse, falhas na comparação e impactos incertos provocam uma auditoria completa. Alterações apenas internas mantêm o check obrigatório verde sem iniciar o navegador.
+Em Pull Requests, o seletor compara o merge do PR com sua base e percorre as dependências locais em HTML, CSS, JavaScript e SVG nos dois snapshots. Cada URL afetada recebe duas medições. Artigos autorais podem incluir novos caminhos, catálogos, feeds, sitemap e dados gerados do PWA e WebMCP no mesmo diff. O seletor reconhece esses formatos e inclui as páginas que carregam o módulo de dados WebMCP alterado, inclusive por imports transitivos. Mudanças globais, configuração do Lighthouse ou impacto indeterminado exigem cobertura integral. Quando só há arquivos internos classificados, o check `Lighthouse quality` conclui sem instalar nem executar o Lighthouse.
 
-Às 21h de São Paulo (`0 0 * * *` em UTC) e em execuções manuais, todas as páginas são medidas três vezes a partir da branch padrão. Em todos os modos, os valores usados para os gates são agregados pela mediana. Os relatórios JSON e HTML ficam disponíveis como artifact por um dia, inclusive quando o quality gate falha.
+Às 21h de São Paulo (`0 0 * * *` em UTC) e no despacho manual padrão, cada URL do inventário recebe três medições. O plano gera lotes de até 24 medições, com até quatro lotes simultâneos e as medições de cada URL juntas para os asserts por mediana. Os relatórios JSON e HTML ficam disponíveis por um dia, inclusive após falhas. A consolidação confere SHA, run, tentativa, cobertura e asserts antes de concluir o check. Uma nova tentativa com resultados ou plano de tentativa anterior exige reexecutar todos os jobs do workflow Lighthouse.
 
 A reconciliação editorial pós-merge despacha `lighthouse.yml` com `mode=incremental`, `base_sha` da última release publicada e `head_sha` exato da main. A execução verifica a revisão, a origem da baseline, run e job Lighthouse históricos da tentativa correspondente e ancestralidade; sem prova de baseline, executa full (três medições por página), e SHA de head divergente bloqueia. Catálogos são mapeados por fonte e idioma real, `lastmod` isolado não amplia o scan e revisão gerada do worker só é ignorada quando o template e os hashes validam. PRs preservam duas medições por página afetada, cron e despacho manual padrão preservam três. Runs independentes da main não cancelam uns aos outros; apenas PRs supersedidos cancelam. Evidência do plano é registrada mesmo em no-op. Veja a [spec #348](../docs/specs/issue-348-lighthouse-incremental.md).
 
@@ -223,7 +227,7 @@ Os budgets estão definidos em [`../lighthouserc.cjs`](../lighthouserc.cjs):
 
 O audit `robots-txt` é a única exceção: o Lighthouse 13.0.3 ainda trata a diretiva oficial `Content-Signal` como erro. A configuração o exclui do score, enquanto `test_agent_readiness.py` mantém validação bloqueante da política exata, de `Allow: /` e do sitemap canônico. O threshold SEO e os demais audits não são reduzidos.
 
-Em Pull Requests, o workflow mantém um único comentário atualizado com os scores das homepages e de todos os estudos de caso, os thresholds e o resultado de cada gate.
+Em PRs do mesmo repositório, o workflow atualiza um comentário com modo, justificativa, páginas selecionadas, medições verificadas, scores e resultados. A execução sem impacto registra zero páginas e zero medições. Se a API de comentários falhar, o workflow emite um aviso e mantém o resultado da consolidação no check e no resumo da execução.
 
 O resumo é produzido por [`scripts/summarize-lighthouse.mjs`](scripts/summarize-lighthouse.mjs).
 
@@ -270,15 +274,11 @@ Cada execução usa uma branch derivada do `run-id`, evitando que uma nova impor
 
 O workflow não faz push direto para a `main`. Como ele já atualiza catálogo, homepage, RSS, JSON-LD e sitemap no mesmo ciclo da importação, o agendamento diário do `Sync newsletter articles` foi desativado por redundância.
 
-As automações preservam os idiomas de publicação: newsletter/LinkedIn renderiza PT-BR em `index.html`, DEV Community renderiza EN em `en/index.html` e Hashnode renderiza ES-419 em `es/index.html`. Cada fluxo valida que os catálogos e feeds dos outros idiomas não foram alterados; somente metadados SEO compartilhados e determinísticos podem ser atualizados. Não há tradução automática nem equivalência entre artigos externos. Como as três homepages integram o app shell, os três fluxos recalculam `sw.js` depois do SEO e incluem sua revisão gerada no PR. O rebase editorial restaura o worker da `main` antes desse cálculo. O Site Only admite essa revisão apenas quando o código do worker permanece idêntico ao da última release completa e os hashes validam; mudança de lógica continua bloqueada.
+A newsletter/LinkedIn renderiza os destaques de `index.html`. O build autoral renderiza os destaques, o JSON-LD e a descoberta RSS de `en/index.html` e `es/index.html` a partir do Markdown publicado. O lote DEV Community/Hashnode atualiza os catálogos e o acervo externo e rejeita mudanças nas homepages. As três homepages integram o app shell, por isso os fluxos recalculam `sw.js` depois do SEO. O rebase editorial restaura o worker da `main` antes desse cálculo. A elegibilidade Site Only exige revisão gerada e verificada e código do worker idêntico ao da última release completa.
 
 ### Sync RSS articles
 
-O [workflow consolidado](workflows/sync-rss-articles.yml) consulta os RSS de DEV Community e Hashnode a cada execução, diariamente às 10:45 UTC e por despacho manual na main. Mantém a API paginada DEV para metadados de idioma e backfill, catálogos cumulativos separados e validação de origem. A coleta sem escrita gera um manifesto; o checkout atualizado da main aplica somente deltas, preservando alterações concorrentes e recusando colisões na mesma URL.
-
-Se uma fonte falhar, seu catálogo é preservado e a saudável pode publicar com status degradado; se ambas falharem, o lote falha. Sem mudanças, não há PR. O render compartilhado, SEO e revisão PWA ocorrem uma vez no rebase. Um único PR usa a branch `automation/sync-rss-articles`, os mesmos quality gates e reconciliação de publicação. PR pendente idêntico é reutilizado; divergente requer revisão para não descartar conteúdo. Os dois workflows antigos foram substituídos, e o reconciliador mantém reconhecimento das branches legadas para merges anteriores.
-
-Consulte a [spec #347](../docs/specs/issue-347-unified-rss.md) para cenários e comandos de validação.
+O lote RSS de DEV Community e Hashnode foi retirado da árvore de workflows. Os catálogos históricos continuam disponíveis ao contrato de Web Push e as revisões anteriores permanecem rastreáveis. [ADR 0048](../docs/adr/0048-concentrar-descoberta-editorial-em-artigos-autorais.md)
 
 ### Sync newsletter articles
 
@@ -310,6 +310,14 @@ O reconciliador [`editorial-publication.yml`](workflows/editorial-publication.ym
 ### IndexNow
 
 O [`indexnow.yml`](workflows/indexnow.yml) é chamado somente após deploy e GitHub Release bem-sucedidos. A execução usa o sitemap do mesmo SHA publicado e inclui o RSS. Como uma release pode acumular vários PRs, a submissão inclui todas as URLs do sitemap em vez de usar o diff do último push. O padrão `submit` mantém o POST; `skip-preparatory` é escolha manual independente do Web Push, limitada ao checkpoint legado, e registra zero POST. A automação editorial mantém o padrão. Não há agendamento independente nem notificação por merge. Em falha, verificar a publicação e o modo antes de qualquer recuperação.
+
+## Segurança operacional do Web Push
+
+### Gate preventivo de migração das Function Keys (#404)
+
+Quando o manifesto de nomes internos mudar, o Full exige confirmação no despacho e, **depois** do deploy do backend, dois artefatos sanitizados da mesma SHA, run e tentativa: leitura Azure das duas Functions e da chave individual nomeada; leitura Cloudflare dos nomes de secrets e do deployment mais recente, criado após o backend e com uma versão em 100% do tráfego. O token de publicação do Worker é usado apenas em GET no Environment protegido; valores de Function Keys e secrets são capturados somente em memória e descartados. A aprovação final no `edge-worker-production` ocorre após essas verificações e exige comentário exato gerado com desafio da prova técnica, atestando inscrição e cancelamento do dispositivo próprio com Turnstile real e preservação da configuração. O verificador lê o histórico de aprovação do mesmo run e falha fechado se faltar qualquer elemento. Pages e release dependem do job final. O fluxo não cria chaves nem publica Worker; o operador faz essas mudanças apenas sob autorização separada.
+
+O workflow `Web Push - Manual Test` grava um artefato de 30 dias com SHA/run/tentativa, `correlationId` opaco e estado observado limitado a enumeração fechada; não contém ID de inscrição, título, corpo, URL, token ou payload. Um estado `ProviderAccepted` comprova aceitação pelo provedor, nunca recebimento visual. Falha de polling deixa `ObservationUnavailable`/`ObservationIncomplete`, não sucesso terminal. O [runbook #404](../docs/specs/issue-404-web-push-migration-evidence-gate.md) descreve operação, classificação e testes. Nenhuma nova execução produtiva é requerida para testar esta alteração de CI.
 
 ## Descoberta e mensuração de SEO e GEO
 
@@ -420,8 +428,6 @@ Além dos workflows, a automação depende destes arquivos:
 - [`../.pa11yci.cjs`](../.pa11yci.cjs) — configuração de acessibilidade e descoberta das páginas;
 - [`scripts/render-newsletter.py`](scripts/render-newsletter.py) — renderização dos artigos;
 - [`scripts/generate-newsletter-feed.py`](scripts/generate-newsletter-feed.py) — geração do RSS;
-- [`scripts/sync-devto-articles.py`](scripts/sync-devto-articles.py) — catálogo e renderização da publicação inglesa;
-- [`scripts/sync-hashnode-articles.py`](scripts/sync-hashnode-articles.py) — catálogo e renderização da publicação espanhola;
 - [`scripts/sync-seo.py`](scripts/sync-seo.py) — sincronização de JSON-LD, RSS discovery e sitemap;
 - [`scripts/summarize-lighthouse.mjs`](scripts/summarize-lighthouse.mjs) — resumo e comentário do Lighthouse;
 - [`scripts/summarize-zizmor.mjs`](scripts/summarize-zizmor.mjs) — resumo e comentário do zizmor.

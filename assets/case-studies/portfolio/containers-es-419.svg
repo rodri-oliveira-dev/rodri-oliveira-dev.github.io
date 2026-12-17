@@ -1,1 +1,102 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="520" viewBox="0 0 1000 520" role="img" aria-labelledby="title desc" lang="es-419"><title id="title">C4: contenedores del portafolio</title><desc id="desc">Línea continua: llamada síncrona; línea discontinua: flujo asíncrono o eventual.</desc><defs><marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#b7e9ef"/></marker></defs><style>svg{background:#0b1422;font-family:Arial,sans-serif}.name{fill:#fff;font-size:15px;font-weight:bold}.kind{fill:#d7e8f2;font-size:13px}.label{fill:#f3d397;font-size:13px}.legend{fill:#d7e8f2;font-size:14px}.boundary{fill:none;stroke:#88a8c4;stroke-width:2;stroke-dasharray:6 5}</style><path d="M190 113 L245 113" fill="none" stroke="#b7e9ef" stroke-width="2" marker-end="url(#arrow)"/><text x="217.5" y="104.0" class="label" text-anchor="middle"></text><path d="M415 113 L470 113" fill="none" stroke="#b7e9ef" stroke-width="2" marker-end="url(#arrow)"/><text x="442.5" y="104.0" class="label" text-anchor="middle"></text><path d="M105 151 L245 288" fill="none" stroke="#b7e9ef" stroke-width="2" marker-end="url(#arrow)"/><text x="175.0" y="210.5" class="label" text-anchor="middle"></text><path d="M415 288 L470 288" fill="none" stroke="#b7e9ef" stroke-width="2" marker-end="url(#arrow)"/><text x="442.5" y="279.0" class="label" text-anchor="middle"></text><path d="M780 326 L640 448" fill="none" stroke="#b7e9ef" stroke-width="2" marker-end="url(#arrow)" stroke-dasharray="8 6"/><text x="710.0" y="378.0" class="label" text-anchor="middle"></text><path d="M550 410 L550 326" fill="none" stroke="#b7e9ef" stroke-width="2" marker-end="url(#arrow)"/><text x="550.0" y="359.0" class="label" text-anchor="middle"></text><path d="M640 448 L695 448" fill="none" stroke="#b7e9ef" stroke-width="2" marker-end="url(#arrow)" stroke-dasharray="8 6"/><text x="667.5" y="439.0" class="label" text-anchor="middle"></text><path d="M470 448 L415 448" fill="none" stroke="#b7e9ef" stroke-width="2" marker-end="url(#arrow)"/><text x="442.5" y="439.0" class="label" text-anchor="middle"></text><polyline points="190,448 205,448 205,360 780,360 780,326" fill="none" stroke="#b7e9ef" stroke-width="2" marker-end="url(#arrow)" stroke-dasharray="8 6"/><polyline points="865,448 875,485 5,485 5,113 20,113" fill="none" stroke="#b7e9ef" stroke-width="2" marker-end="url(#arrow)" stroke-dasharray="8 6"/><g><rect x="20" y="75" width="170" height="76" rx="8" fill="#18324b" stroke="#76c8d5" stroke-width="2"/><text x="105.0" y="106" class="name" text-anchor="middle">Navegador / PWA</text><text x="105.0" y="130" class="kind" text-anchor="middle">Navegador + SW</text></g><g><rect x="245" y="75" width="170" height="76" rx="8" fill="#18324b" stroke="#76c8d5" stroke-width="2"/><text x="330.0" y="106" class="name" text-anchor="middle">Cloudflare</text><text x="330.0" y="130" class="kind" text-anchor="middle">DNS / borde</text></g><g><rect x="470" y="75" width="170" height="76" rx="8" fill="#18324b" stroke="#76c8d5" stroke-width="2"/><text x="555.0" y="106" class="name" text-anchor="middle">GitHub Pages</text><text x="555.0" y="130" class="kind" text-anchor="middle">HTML / CSS / JS</text></g><g><rect x="245" y="250" width="170" height="76" rx="8" fill="#18324b" stroke="#76c8d5" stroke-width="2"/><text x="330.0" y="275" class="name" text-anchor="middle">Functions API (.NET</text><text x="330.0" y="294" class="name" text-anchor="middle">isolated)</text><text x="330.0" y="314" class="kind" text-anchor="middle">API HTTPS</text></g><g><rect x="470" y="250" width="170" height="76" rx="8" fill="#18324b" stroke="#76c8d5" stroke-width="2"/><text x="555.0" y="281" class="name" text-anchor="middle">Cosmos DB</text><text x="555.0" y="305" class="kind" text-anchor="middle">Datos</text></g><g><rect x="695" y="250" width="170" height="76" rx="8" fill="#18324b" stroke="#76c8d5" stroke-width="2"/><text x="780.0" y="281" class="name" text-anchor="middle">Storage Queue</text><text x="780.0" y="305" class="kind" text-anchor="middle">Mensajes asíncronos</text></g><g><rect x="470" y="410" width="170" height="76" rx="8" fill="#18324b" stroke="#76c8d5" stroke-width="2"/><text x="555.0" y="435" class="name" text-anchor="middle">Functions para</text><text x="555.0" y="454" class="name" text-anchor="middle">envíos</text><text x="555.0" y="474" class="kind" text-anchor="middle">Disparador de cola</text></g><g><rect x="245" y="410" width="170" height="76" rx="8" fill="#18324b" stroke="#76c8d5" stroke-width="2"/><text x="330.0" y="441" class="name" text-anchor="middle">Key Vault</text><text x="330.0" y="465" class="kind" text-anchor="middle">Secretos</text></g><g><rect x="695" y="410" width="170" height="76" rx="8" fill="#18324b" stroke="#76c8d5" stroke-width="2"/><text x="780.0" y="441" class="name" text-anchor="middle">Servicios Web Push</text><text x="780.0" y="465" class="kind" text-anchor="middle">Sistema externo</text></g><g><rect x="20" y="410" width="170" height="76" rx="8" fill="#18324b" stroke="#76c8d5" stroke-width="2"/><text x="105.0" y="441" class="name" text-anchor="middle">GitHub Actions</text><text x="105.0" y="465" class="kind" text-anchor="middle">CI / release</text></g><text x="20" y="505" class="legend">Línea continua: llamada síncrona; línea discontinua: flujo asíncrono o eventual.</text></svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="660" height="1060" viewBox="0 0 660 1060" role="img" aria-labelledby="title desc" lang="es-419">
+  <title id="title">C4 · Contenedores del portafolio</title>
+  <desc id="desc">El navegador carga contenido por la distribución estática y gestiona notificaciones a través del gateway. El backend conserva el estado y procesa campañas por una cola. Las líneas discontinuas indican trabajo asíncrono e intentos de entrega.</desc>
+  <defs>
+    <marker id="arrow" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto" markerUnits="userSpaceOnUse">
+      <path d="M0 0L9 4.5L0 9Z" fill="#b7e9ef"/>
+    </marker>
+  </defs>
+  <style>
+    svg { font-family: Arial, sans-serif; }
+    .title, .name { fill: #fff; font-weight: bold; }
+    .title { font-size: 29px; }
+    .name { font-size: 24px; }
+    .kind, .legend { fill: #d7e8f2; font-size: 22px; }
+    .label { fill: #f3d397; font-size: 23px; }
+    .box { fill: #18324b; stroke: #76c8d5; stroke-width: 2; }
+    .system { fill: #20415e; }
+    .external { fill: #152538; stroke: #88a8c4; }
+    .boundary { fill: none; stroke: #88a8c4; stroke-width: 2; stroke-dasharray: 7 6; }
+    .line { fill: none; stroke: #b7e9ef; stroke-width: 2.6; }
+    .async { stroke-dasharray: 8 6; }
+  </style>
+  <rect width="660" height="1060" fill="#0b1422"/>
+  <text x="30" y="40" class="title">C4 · Contenedores del portafolio</text>
+  <rect x="21" y="62" width="618" height="759" rx="13" class="boundary"/>
+  <text x="40" y="94" class="legend">Sistema del portafolio</text>
+  <path d="M214 206V221H167V274" class="line" marker-end="url(#arrow)"/>
+  <path d="M446 206V221H495V274" class="line" marker-end="url(#arrow)"/>
+  <path d="M167 364V444" class="line" marker-end="url(#arrow)"/>
+  <path d="M495 364V444" class="line" marker-end="url(#arrow)"/>
+  <path d="M373 578V617H131V695" class="line" marker-end="url(#arrow)"/>
+  <path d="M455 578V651H330V695" class="line" marker-end="url(#arrow)"/>
+  <path d="M529 695V578" class="line async" marker-end="url(#arrow)"/>
+  <path d="M169 877V843H500V795" class="line async" marker-end="url(#arrow)"/>
+  <path d="M616 548H650V925H616" class="line async" marker-end="url(#arrow)"/>
+  <text x="111" y="251" class="label" text-anchor="middle">HTTPS</text>
+  <text x="551" y="251" class="label" text-anchor="middle">HTTPS</text>
+  <text x="183" y="413" class="label">Carga archivos</text>
+  <text x="565" y="396" class="label" text-anchor="middle">Autentica</text>
+  <text x="565" y="425" class="label" text-anchor="middle">por HTTPS</text>
+  <text x="230" y="606" class="label" text-anchor="middle">Lee credenciales</text>
+  <text x="261" y="667" class="label" text-anchor="middle">Lee y escribe</text>
+  <text x="588" y="648" class="label" text-anchor="middle">Activa</text>
+  <text x="351" y="868" class="label" text-anchor="middle">Encola</text>
+  <text x="545" y="866" class="label" text-anchor="middle">Intenta enviar</text>
+  <g>
+    <rect x="154" y="114" width="352" height="92" rx="9" class="box system"/>
+    <text x="330" y="154" class="name" text-anchor="middle">Aplicación web / PWA</text>
+    <text x="330" y="180" class="kind" text-anchor="middle">Navegador y service worker</text>
+  </g>
+  <g>
+    <rect x="44" y="274" width="246" height="90" rx="9" class="box"/>
+    <text x="167" y="313" class="name" text-anchor="middle">Distribución</text>
+    <text x="167" y="339" class="kind" text-anchor="middle">Capa de borde</text>
+  </g>
+  <g>
+    <rect x="365" y="274" width="251" height="90" rx="9" class="box"/>
+    <text x="490.5" y="313" class="name" text-anchor="middle">Gateway de API</text>
+    <text x="490.5" y="339" class="kind" text-anchor="middle">Capa de borde</text>
+  </g>
+  <g>
+    <rect x="44" y="444" width="246" height="100" rx="9" class="box"/>
+    <text x="167" y="475" class="name" text-anchor="middle">Alojamiento</text>
+    <text x="167" y="501" class="kind" text-anchor="middle">Archivos estáticos</text>
+    <text x="167" y="527" class="kind" text-anchor="middle">HTML, CSS y JS</text>
+  </g>
+  <g>
+    <rect x="337" y="444" width="279" height="134" rx="9" class="box system"/>
+    <text x="476.5" y="492" class="name" text-anchor="middle">Backend serverless</text>
+    <text x="476.5" y="518" class="kind" text-anchor="middle">API de suscripciones</text>
+    <text x="476.5" y="544" class="kind" text-anchor="middle">y procesador de cola</text>
+  </g>
+  <g>
+    <rect x="44" y="695" width="174" height="100" rx="9" class="box"/>
+    <text x="131" y="739" class="name" text-anchor="middle">Secretos</text>
+    <text x="131" y="765" class="kind" text-anchor="middle">Administrados</text>
+  </g>
+  <g>
+    <rect x="243" y="695" width="174" height="100" rx="9" class="box"/>
+    <text x="330" y="739" class="name" text-anchor="middle">Persistencia</text>
+    <text x="330" y="765" class="kind" text-anchor="middle">Datos y estado</text>
+  </g>
+  <g>
+    <rect x="442" y="695" width="174" height="100" rx="9" class="box"/>
+    <text x="529" y="739" class="name" text-anchor="middle">Mensajería</text>
+    <text x="529" y="765" class="kind" text-anchor="middle">Cola de trabajo</text>
+  </g>
+  <g>
+    <rect x="44" y="877" width="250" height="96" rx="9" class="box external"/>
+    <text x="169" y="919" class="name" text-anchor="middle">Pipeline de CI/CD</text>
+    <text x="169" y="945" class="kind" text-anchor="middle">Publica y reconcilia</text>
+  </g>
+  <g>
+    <rect x="365" y="877" width="251" height="96" rx="9" class="box external"/>
+    <text x="490.5" y="919" class="name" text-anchor="middle">Servicio Web Push</text>
+    <text x="490.5" y="945" class="kind" text-anchor="middle">Entrega al navegador</text>
+  </g>
+  <path d="M31 1024h38" class="line"/>
+  <path d="M342 1024h38" class="line async"/>
+  <text x="81" y="1030" class="legend">Llamada síncrona</text>
+  <text x="392" y="1030" class="legend">Flujo asíncrono</text>
+</svg>

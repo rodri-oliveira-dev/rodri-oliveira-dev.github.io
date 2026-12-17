@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; object-src 'none'; script-src 'self' https://challenges.cloudflare.com; style-src 'self'; img-src 'self'; font-src 'none'; connect-src 'self' https://func-portpush-dev-1350159615.azurewebsites.net; frame-src https://challenges.cloudflare.com; media-src 'none'; worker-src 'self'; form-action 'none'; trusted-types pwa-worker web-push-turnstile; require-trusted-types-for 'script'; upgrade-insecure-requests">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; object-src 'none'; script-src 'self' https://challenges.cloudflare.com; style-src 'self'; img-src 'self'; font-src 'none'; connect-src 'self'; frame-src https://challenges.cloudflare.com; media-src 'none'; worker-src 'self'; form-action 'none'; trusted-types pwa-worker web-push-turnstile; require-trusted-types-for 'script'; upgrade-insecure-requests">
   <meta name="referrer" content="strict-origin-when-cross-origin">
   <title>Gerenciar notificações | Rodrigo de Oliveira</title>
   <meta name="description" content="Ative, consulte, cancele ou recupere sua inscrição para receber avisos de novos artigos publicados em português.">
@@ -16,6 +16,7 @@
   <link rel="manifest" href="/site.webmanifest">
   <link rel="apple-touch-startup-image" href="/assets/brand/iphone-14-pro-portrait.png" media="(device-width: 393px) and (device-height: 852px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
   <link rel="apple-touch-startup-image" href="/assets/brand/ipad-pro-12-9-portrait.png" media="(device-width: 1024px) and (device-height: 1366px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)">
+  <script src="/assets/js/contrast.js"></script>
   <link rel="stylesheet" href="/assets/css/site.css">
   <link rel="stylesheet" href="/assets/css/mobile-enhancements.css">
   <link rel="stylesheet" href="/assets/css/web-push.css">
@@ -44,7 +45,6 @@
     "about": { "@id": "https://rodrioliveira.com/#person" }
   }
   </script>
-  <script src="/assets/js/contrast.js" defer></script>
 </head>
 <body>
   <a class="skip-link" href="#main">Ir para o conteúdo</a>
@@ -55,7 +55,7 @@
         <span class="brand-name">Rodrigo de Oliveira</span>
       </a>
       <nav class="nav" aria-label="Navegação principal">
-        <a href="/#writing">Artigos</a>
+        <a href="/artigos/">Artigos</a>
         <a href="/#contact">Contato</a>
         <a href="/notificacoes/" aria-current="page">Notificações</a>
       </nav>

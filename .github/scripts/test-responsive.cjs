@@ -1,17 +1,15 @@
 const assert = require("node:assert/strict");
-const fs = require("node:fs");
-const path = require("node:path");
 const puppeteer = require("puppeteer");
 
-const ROOT = path.resolve(__dirname, "../..");
+const { selectedUrls, responsiveScope } = require("./accessibility-urls.cjs");
 const ORIGIN = process.env.SITE_ORIGIN || "http://127.0.0.1:8080";
 const results = require("./accessibility-results.cjs").createResults("Responsive layout and keyboard navigation");
 const keyboardOnly = process.env.RESPONSIVE_KEYBOARD_ONLY === "1";
 const navigationOnly = process.env.RESPONSIVE_NAVIGATION_ONLY === "1";
 const widths = [320, 360, 390, 768, 1024, 1440];
-const roots = ["", "en", "es"];
-const servicePaths = ["/servicos/", "/en/services/", "/es/servicios/"];
-const resumePaths = ["/curriculo/", "/en/resume/", "/es/curriculo/"];
+const {
+  layout: urls, homes, services, navigation, privacy, notifications,
+} = responsiveScope(selectedUrls());
 const mobileProfiles = [
   {
     name: "iPhone viewport",
@@ -22,16 +20,6 @@ const mobileProfiles = [
     viewport: { width: 412, height: 915, deviceScaleFactor: 1 },
   },
 ];
-const urls = roots.flatMap((root) => {
-  const prefix = root ? `/${root}` : "";
-  const caseRoot = path.join(ROOT, root, "case-studies");
-  const slugs = fs.readdirSync(caseRoot, { withFileTypes: true })
-    .filter((entry) => entry.isDirectory() && fs.existsSync(path.join(caseRoot, entry.name, "index.html")))
-    .map((entry) => entry.name)
-    .sort();
-  return [`${prefix}/`, ...slugs.map((slug) => `${prefix}/case-studies/${slug}/`)];
-}).concat(servicePaths, resumePaths, ["/notificacoes/", "/biblioteca-offline/", "/en/offline-library/", "/es/biblioteca-offline/"]);
-
 const launchBrowser = () => puppeteer.launch({
   headless: true,
   args: ["--no-sandbox", "--disable-setuid-sandbox", "--disable-dev-shm-usage", "--disable-gpu"],
@@ -43,7 +31,7 @@ const dismissInstallInvitation = async (page) => {
 };
 
 const inspectLayout = () => {
-  const switcher = document.querySelector(".language-switcher, .language-nav");
+  const switcher = document.querySelector("#language-toggle:not([hidden]), .language-switcher:not([hidden]), .language-nav:not([hidden])");
   const rect = switcher?.getBoundingClientRect();
   const heroArtwork = document.querySelector(".hero-artwork")?.getBoundingClientRect();
   const heroActions = document.querySelector(".hero-actions")?.getBoundingClientRect();
@@ -76,6 +64,7 @@ const inspectLayout = () => {
     viewportWidth: window.innerWidth,
     switcherVisible: Boolean(rect && rect.width > 0 && rect.height > 0),
     switcherInsideViewport: Boolean(rect && rect.left >= -1 && rect.right <= window.innerWidth + 1),
+    languageTargets: [...document.querySelectorAll(".language-switcher a[lang]")].map((link) => link.getAttribute("href")),
     heroArtworkWidth: heroArtwork?.width ?? null,
     heroActionsWidth: heroActions?.width ?? null,
     brokenImages,
@@ -255,15 +244,15 @@ const assertMobileLinkNavigation = async (page, url, profileName) => {
       }
       if (!result) throw new Error(`Failed to load ${url} at ${width}px after 3 attempts`, { cause: loadError });
       assert.equal(result.horizontalScroll, 0, `${url} scrolls horizontally at ${width}px (${result.documentWidth}px document): ${result.overflowElements.join(", ")}`);
+      assert.ok(result.switcherVisible, `${url} hides the language switcher at ${width}px`);
+      assert.ok(result.switcherInsideViewport, `${url} clips the language switcher at ${width}px`);
       if (url === "/notificacoes/") {
-        assert.equal(result.switcherVisible, false, `${url} must not fabricate untranslated routes`);
-      } else {
-        assert.ok(result.switcherVisible, `${url} hides the language switcher at ${width}px`);
-        assert.ok(result.switcherInsideViewport, `${url} clips the language switcher at ${width}px`);
+        assert.deepEqual(result.languageTargets, ["/notificacoes/", "/en/", "/es/"],
+          "The notification page switches to each language homepage where a translation is unavailable");
       }
       assert.deepEqual(result.uncontainedOverflowElements, [], `${url} has uncontained overflow at ${width}px`);
       assert.deepEqual(result.brokenImages, [], `${url} has broken images at ${width}px`);
-      if (width <= 640 && roots.map((root) => root ? `/${root}/` : "/").includes(url)) {
+      if (width <= 640 && homes.includes(url)) {
         assert.ok(result.heroArtworkWidth, `${url} shows the hero artwork at ${width}px`);
         assert.ok(result.heroActionsWidth, `${url} shows the hero actions at ${width}px`);
         assert.ok(Math.abs(result.heroArtworkWidth - result.heroActionsWidth) <= 1,
@@ -273,8 +262,7 @@ const assertMobileLinkNavigation = async (page, url, profileName) => {
     }
   }
 
-  for (const root of navigationOnly ? [] : roots) {
-    const url = root ? `/${root}/` : "/";
+  for (const url of navigationOnly ? [] : homes) {
     await results.run(`${url} | keyboard | 390px`, async () => {
     let completed = false;
     let keyboardError;
@@ -285,14 +273,19 @@ const assertMobileLinkNavigation = async (page, url, profileName) => {
         await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 1 });
         await page.goto(`${ORIGIN}${url}`, { waitUntil: "load" });
         await dismissInstallInvitation(page);
-        // These navigation controls use a 44px height and at least 24px width.
-        const targets = await page.$$eval(".mobile-nav-toggle, .language-switcher .lang-link", (elements) =>
-          elements.map((element) => ({ name: element.textContent.trim() || element.getAttribute("aria-label"), width: element.getBoundingClientRect().width, height: element.getBoundingClientRect().height })),
+        const targets = await page.$$eval(".mobile-nav-toggle, #language-toggle, #appearance-toggle, .nav-notifications", (elements) =>
+          elements.map((element) => ({ name: element.textContent.trim() || element.getAttribute("aria-label"), width: element.getBoundingClientRect().width, height: element.getBoundingClientRect().height, top: element.getBoundingClientRect().top })),
         );
         assert.ok(targets.length === 4, `${url} exposes mobile navigation targets`);
         for (const target of targets) {
-          assert.ok(target.height >= 44 && target.width >= 24, `${url} target ${target.name} is ${target.width}x${target.height}px`);
+          assert.ok(target.height === 44 && target.width === 44 && target.top === targets[0].top, `${url} target ${target.name} is ${target.width}x${target.height}px`);
         }
+        await page.focus("#language-toggle");
+        await page.keyboard.press("Enter");
+        assert.equal(await page.$eval("#language-toggle", (button) => button.getAttribute("aria-expanded")), "true");
+        assert.equal(await page.evaluate(() => document.activeElement.closest("#header-language-options") !== null), true);
+        await page.keyboard.press("Escape");
+        assert.equal(await page.evaluate(() => document.activeElement.id), "language-toggle");
         await page.focus(".mobile-nav-toggle");
         await page.keyboard.press("Enter");
         assert.equal(await page.$eval(".mobile-nav-toggle", (toggle) => toggle.getAttribute("aria-expanded")), "true", `${url} keyboard opens menu`);
@@ -329,17 +322,17 @@ const assertMobileLinkNavigation = async (page, url, profileName) => {
   }
 
   if (!keyboardOnly) {
-    await results.run("/privacidade-web-push/ | mobile navigation without language switcher", async () => {
+    if (privacy) await results.run("/privacidade-web-push/ | mobile navigation with direct notifications", async () => {
       const browser = await launchBrowser();
       try {
         const page = await browser.newPage();
         await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 1 });
         await page.goto(`${ORIGIN}/privacidade-web-push/`, { waitUntil: "load" });
-        assert.equal(await page.$(".language-switcher"), null,
-          "Privacy notice intentionally has no language switcher");
+        assert.equal(await page.$eval("#language-toggle", (button) => button.textContent), "PT");
+        assert.equal(await page.$eval(".nav-notifications", (link) => link.pathname), "/notificacoes/");
         assert.deepEqual(
           await page.$$eval(".mobile-nav-panel a", (links) => links.map((link) => link.textContent.trim())),
-          ["Notificações", "Contato", "Offline"],
+          ["Contato", "Artigos", "Offline"],
           "Privacy notice exposes its header links and offline library in the mobile menu",
         );
         await page.focus(".mobile-nav-toggle");
@@ -357,17 +350,17 @@ const assertMobileLinkNavigation = async (page, url, profileName) => {
       }
     });
 
-    await results.run("/notificacoes/ | mobile navigation without language switcher", async () => {
+    if (notifications) await results.run("/notificacoes/ | mobile navigation with direct notifications", async () => {
       const browser = await launchBrowser();
       try {
         const page = await browser.newPage();
         await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 1 });
         await page.goto(`${ORIGIN}/notificacoes/`, { waitUntil: "load" });
-        assert.equal(await page.$(".language-switcher"), null,
-          "Notifications page intentionally has no language switcher");
+        assert.equal(await page.$eval("#language-toggle", (button) => button.textContent), "PT");
+        assert.equal(await page.$eval(".nav-notifications", (link) => link.pathname), "/notificacoes/");
         assert.deepEqual(
           await page.$$eval(".mobile-nav-panel a", (links) => links.map((link) => link.textContent.trim())),
-          ["Artigos", "Contato", "Notificações", "Offline"],
+          ["Artigos", "Contato", "Offline"],
           "Notifications page exposes its header links and offline library in the mobile menu",
         );
         await page.focus(".mobile-nav-toggle");
@@ -386,8 +379,7 @@ const assertMobileLinkNavigation = async (page, url, profileName) => {
     });
 
     for (const profile of mobileProfiles) {
-      for (const root of roots) {
-        const url = root ? `/${root}/` : "/";
+      for (const url of navigation) {
         await results.run(`${url} | mobile navigation | ${profile.name}`, async () => {
         let completed = false;
         let navigationError;
@@ -415,7 +407,7 @@ const assertMobileLinkNavigation = async (page, url, profileName) => {
       }
     }
 
-    await results.run("/ | Safari focusout sequence", async () => {
+    if (homes.includes("/")) await results.run("/ | Safari focusout sequence", async () => {
     const browser = await launchBrowser();
     try {
       const page = await browser.newPage();
@@ -446,18 +438,18 @@ const assertMobileLinkNavigation = async (page, url, profileName) => {
   }
   // Cover representative narrow and wide layouts across every localized route.
   // Reuse one browser; each route starts with a fresh page and native focus order.
-  if (!navigationOnly) {
+  if (!navigationOnly && (urls.length || homes.length)) {
     const browser = await launchBrowser();
     try {
       for (const width of [320, 390, 768, 1440]) {
-        for (const url of (width === 390 || width === 1440 ? urls : roots.map((root) => root ? `/${root}/` : "/"))) {
+        for (const url of (width === 390 || width === 1440 ? urls : homes)) {
           await results.run(`${url} | focus traversal | ${width}px`, async () => {
           const page = await browser.newPage();
           try {
             await page.setViewport({ width, height: 844, deviceScaleFactor: 1 });
             await page.emulateMediaFeatures([{ name: "prefers-reduced-motion", value: "reduce" }]);
             await page.goto(`${ORIGIN}${url}`, { waitUntil: "load" });
-            if (roots.some((root) => url === (root ? `/${root}/` : "/")))
+            if (homes.includes(url))
               await dismissInstallInvitation(page);
             await assertHeaderDoesNotObscureFocus(page, url, width);
           } finally {
@@ -471,11 +463,10 @@ const assertMobileLinkNavigation = async (page, url, profileName) => {
     }
   }
   // Browser emulation checks the contextual card; OS installation still needs devices.
-  if (!navigationOnly) {
+  if (!navigationOnly && homes.length) {
     const browser = await launchBrowser();
     try {
-      for (const root of roots) {
-        const url = root ? "/" + root + "/" : "/";
+      for (const url of homes) {
         await results.run(url + " | installation card", async () => {
           const page = await browser.newPage();
           try {
@@ -511,10 +502,10 @@ const assertMobileLinkNavigation = async (page, url, profileName) => {
       }
     } finally { await browser.close(); }
   }  // Check service-page anchor navigation through the mobile menu.
-  if (!navigationOnly) {
+  if (!navigationOnly && services.length) {
     const browser = await launchBrowser();
     try {
-      for (const servicePath of servicePaths) {
+      for (const servicePath of services) {
         await results.run(`${servicePath} | service anchor navigation`, async () => {
         const page = await browser.newPage();
         try {
@@ -548,7 +539,7 @@ const assertMobileLinkNavigation = async (page, url, profileName) => {
     ? "Validated keyboard navigation in PT/EN/ES."
     : navigationOnly
       ? "Validated mobile link selection in PT/EN/ES."
-      : `Validated ${urls.length} pages at ${widths.join(", ")}px, keyboard navigation, and mobile link selection in PT/EN/ES.`);
+      : `Validated ${urls.length} layout routes at ${widths.join(", ")}px and the selected navigation scenarios.`);
 })().catch((error) => {
   console.error(error);
   process.exitCode = 1;

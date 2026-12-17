@@ -78,7 +78,14 @@ const bootstrap = createWebPushBootstrap({
   createView: (resolvedConfig) => new WebPushView(root, { config: resolvedConfig }),
   createChallenge: () => new URL(location.href).searchParams.get("challenge") === "real"
     ? new WebPushTurnstile(root)
-    : { ready: true, configure: () => {}, prepare: () => {}, reset: () => {}, takeToken: () => "synthetic-token" },
+    : {
+      ready: true,
+      configure: () => {},
+      prepare: () => {},
+      invalidate: () => {},
+      reset: () => {},
+      takeToken: () => "synthetic-token",
+    },
   createLifecycle: (dependencies) => new WebPushLifecycle({
     ...dependencies,
     retryDelays: [],

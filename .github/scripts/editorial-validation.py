@@ -25,8 +25,7 @@ PAGES = {
     "en": ("en/index.html", "en/publications/index.html"),
     "es-419": ("es/index.html", "es/publicaciones/index.html"),
 }
-HOME_MARKERS = dict(zip((pages[0] for pages in PAGES.values()),
-                        ("NEWSLETTER_ARTICLES", "COMMUNITY_ARTICLES", "HASHNODE_ARTICLES")))
+HOME_MARKERS = {"index.html": "NEWSLETTER_ARTICLES", "en/index.html": None, "es/index.html": None}
 EDITORIAL = set(CATALOGS) | {p for pages in PAGES.values() for p in pages} | {
     "newsletter/feed.xml", "sitemap.xml", "sw.js"}
 GATES = {
@@ -99,6 +98,8 @@ def block(text, marker):
 
 
 def strip_home(text, marker):
+    if marker is None:
+        return text  # External imports must preserve authorial homepages byte for byte.
     for name in (marker, "SEO_STRUCTURED_DATA"):
         content = block(text, name)
         text = text.replace(f"<!-- {name}:START -->{content}<!-- {name}:END -->",
@@ -156,14 +157,12 @@ def validate_generated(root=Path.cwd()):
     for name, (source, _) in CATALOGS.items():
         all_rows[name] = catalog((root / name).read_text(encoding="utf-8"), source, renderer.valid_url)
     publications = renderer.load_publications(root)
-    for locale, (_, library) in PAGES.items():
+    for locale, library in renderer.PAGES.items():
         if (root / library).read_text(encoding="utf-8") != renderer.page_html(locale, publications):
             raise ValueError("Editorial library drift")
-    for source, _, locale, _, home, marker in renderer.SOURCES:
+    for home, marker in HOME_MARKERS.items():
         content = (root / home).read_text(encoding="utf-8")
-        selected = [item for item in publications if item["source"] == source and item["language"] == locale][:4]
-        expected = "\n" + "\n".join(renderer.render_card(item, locale, "h3") for item in selected) + "\n"
-        if block(content, marker) != expected:
+        if marker and block(content, marker) != "\n" + renderer.newsletter_highlights(publications) + "\n":
             raise ValueError("Editorial homepage drift")
         seo = block(content, "SEO_STRUCTURED_DATA")
         match = re.fullmatch(r'\s*<script type="application/ld\+json">([\s\S]+)</script>\s*', seo)
@@ -229,7 +228,9 @@ def prove_scope(base, head):
     revision = load("pwa_revision.py")
     if revision.worker_template(read_at(base, "sw.js")) != revision.worker_template(read_at(head, "sw.js")):
         raise ValueError("Executable worker changed")
-    urls = ["http://127.0.0.1:8080/" + p.removesuffix("index.html") for p in sorted(pages)]
+    # Keep the historical release-path contract. Redirects do not need incremental WCAG coverage.
+    redirects = {"en/publications/index.html", "es/publicaciones/index.html"}
+    urls = ["http://127.0.0.1:8080/" + p.removesuffix("index.html") for p in sorted(pages - redirects)]
     return {"input_hash": input_hash(new), "base_input_hash": input_hash(old),
             "changes": sorted(changes), "urls": urls}
 

@@ -5,6 +5,7 @@ import re
 import unittest
 from pathlib import Path
 from urllib.parse import urlparse
+from editorial_content import load_articles as load_authorial_articles
 
 ROOT = Path(__file__).resolve().parents[2]
 spec = importlib.util.spec_from_file_location(
@@ -31,14 +32,18 @@ class AgentReadinessTests(unittest.TestCase):
     def test_llms_indexes_all_localized_public_skill_pages(self):
         text = (ROOT / "llms.txt").read_text(encoding="utf-8")
         origin = self.domain["canonicalOrigin"]
+        published = load_authorial_articles(ROOT)
         self.assertTrue(text.startswith(f"# {self.config['identity']['name']}\n\n> "))
-        self.assertEqual(text.count("## "), len(self.config["skills"]) + 1)
+        self.assertEqual(sum(line.startswith("## ") for line in text.splitlines()),
+                         len(self.config["skills"]) + 1 + bool(published))
         for entry in self.index["skills"]:
             skill = (ROOT / entry["url"].lstrip("/")).read_text(encoding="utf-8")
             for path in re.findall(r"\]\((/[^)\s]*)\)", skill):
                 self.assertIn(f"]({origin}{path})", text)
         urls = re.findall(r"\]\((https://[^)\s]+)\)", text)
-        self.assertEqual(len(urls), 18)
+        self.assertEqual(len(urls), 18 + len(published))
+        for article in published:
+            self.assertIn(f"]({origin}{article['url']})", text)
         self.assertTrue(all(url.startswith(origin + "/") for url in urls))
         self.assertIn(f"]({origin}/sitemap.xml)", text)
         self.assertIn(f"]({origin}/.well-known/agent-skills/index.json)", text)
@@ -46,6 +51,12 @@ class AgentReadinessTests(unittest.TestCase):
         self.assertNotIn(self.domain["legacyOrigin"], text)
         self.assertNotIn("/.github/", text)
         self.assertNotIn("/.agents/", text)
+
+    def test_authorial_titles_escape_markdown_link_delimiters(self):
+        article = {"id": "escaped", "status": "published", "title": "A \\ [B]",
+                   "language": "en", "url": "/en/articles/escaped/", "published_at": "2026-12-14"}
+        text = sync.build_llms(self.config, self.domain["canonicalOrigin"], [article]).decode("utf-8")
+        self.assertIn(r"[A \\ \[B\] (en)]", text)
 
     def test_discovery_index_and_digests_match_public_skills(self):
         self.assertEqual(

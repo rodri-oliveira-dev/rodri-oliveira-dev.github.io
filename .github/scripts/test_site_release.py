@@ -1,7 +1,9 @@
 import importlib.util
+from contextlib import chdir
 import json
 import os
 import re
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -77,7 +79,7 @@ class ReleaseWorkflowTests(unittest.TestCase):
         self.assertEqual(workflow.count("environment: release-dev"), 1)
         self.assertIn("needs: [preflight, release_approval]", workflow)
         self.assertIn("release-authorization.py verify", workflow)
-        self.assertEqual(workflow.count("environment: terraform-dev"), 1)
+        self.assertEqual(workflow.count("environment: terraform-dev"), 2)
         self.assertEqual(workflow.count("environment: terraform-plan-dev"), 1)
         self.assertEqual(workflow.count("environment: terraform-workload-review-dev"), 1)
         self.assertIn("\n  terraform_plan:", workflow)
@@ -99,6 +101,10 @@ class ReleaseWorkflowTests(unittest.TestCase):
         workflow = (WORKFLOWS / "deploy-pages.yml").read_text(encoding="utf-8")
         self.assertNotIn("      enable_manual_web_push_test:", workflow)
         self.assertIn("function_key_migration_approval:", workflow)
+        self.assertIn("function_key_migration_azure:", workflow)
+        self.assertIn("function_key_migration_worker:", workflow)
+        self.assertIn("web-push-migration-evidence.py final", workflow)
+        self.assertIn("migration-approved-${{ github.run_id }}-${{ github.run_attempt }}", workflow)
         self.assertIn("needs: [preflight, backend_deploy, function_key_migration_approval]", workflow)
         self.assertIn("needs.function_key_migration_approval.result == 'success'", workflow)
         self.assertIn("MIGRATE-FUNCTION-KEYS", workflow)
@@ -213,17 +219,23 @@ class SiteOnlyReleaseTests(unittest.TestCase):
     def test_path_allowlist_blocks_unknown_and_backend_changes(self):
         for path in ("index.html", "assets/contact/contact.vcf", ".well-known/ai-catalog.json",
                      ".github/scripts/generate-vcards.cjs", ".github/scripts/test-pwa-browser.cjs",
+                     ".github/scripts/test-pwa-authorial-reading.cjs", "assets/images/articles/future/cover.webp",
                      "notificacoes/index.html", "assets/css/web-push.css", "docs/adr/0012.md",
-                     "AGENTS.md"):
+                     "AGENTS.md", "content/articles/pt-BR/entry.md", "content/articles/en/entry.md",
+                     "content/articles/es-419/entry.md", "artigos/index.html",
+                     ".github/webmcp-origin-trial.json", ".github/scripts/webmcp_origin_trial.py",
+                     "assets/data/authorial-articles.json", "assets/js/webmcp-articles-data.mjs"):
             self.assertTrue(site_only.allowed_path(path), path)
         for path in ("backend/notifications-functions/Program.cs", "infra/terraform/main.tf",
                      ".github/workflows/deploy-pages.yml", ".github/workflows/deploy-site.yml",
                      ".github/workflows/pwa.yml", ".github/scripts/function-release.py",
+                     ".github/workflows/sync-rss-articles.yml", ".github/scripts/test-pwa-authorial-reading-local.cjs",
+                     ".github/webmcp-origin-trial.local.json", ".github/scripts/site-only-release.py",
                      ".github/scripts/verify-runtime-iam.py", "global.json",
                      "assets/js/web-push-platform.mjs", "assets/js/web-push-new-module.mjs",
                      "docs/contracts/web-push/new-contract.json", "docs/privacy/web-push/operational-go.json",
                      "sw.js", "unknown.txt", "AGENTS.md.bak", "backend/AGENTS.md",
-                     "infra/AGENTS.md"):
+                     "infra/AGENTS.md", "content/articles/fr/entry.md", "content/articles/pt-BR/entry.html"):
             self.assertFalse(site_only.allowed_path(path), path)
 
     def test_site_workflow_preserves_common_build_and_action_versions(self):
@@ -359,6 +371,76 @@ class SiteOnlyReleaseTests(unittest.TestCase):
                     self.assertFalse(site_only.generated_worker_only("a" * 40))
             finally:
                 os.chdir(original)
+
+    def test_future_trilingual_article_passes_site_only_after_new_full_baseline(self):
+        run, _ = self.full_evidence()
+        revision = site_only.revision
+        policy = {"schema_version": 1, "institutional": {"home": ["/en/"], "resume": [],
+                  "services": [], "library": [], "web_push": []}, "fallbacks": [],
+                  "excluded_redirects": ["/pt-br/"], "assets": []}
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+
+            def write(path, content):
+                target = root / path
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_text(content, encoding="utf-8", newline="\n")
+
+            def git(*args):
+                return subprocess.check_output(["git", "-C", directory, *args], text=True).strip()
+
+            def commit(message):
+                git("add", "--all")
+                git("-c", "commit.gpgsign=false", "-c", "core.hooksPath=.git/hooks-disabled", "commit", "-qm", message)
+                return git("rev-parse", "HEAD")
+
+            git("init", "-b", "main")
+            git("config", "user.name", "Site Only fixture")
+            git("config", "user.email", "site-only@example.invalid")
+            git("config", "core.autocrlf", "false")
+            write(revision.POLICY, json.dumps(policy))
+            write("site.webmanifest", "{}")
+            for path in ("en", "artigos", "en/articles", "es/articulos"):
+                write(f"{path}/index.html", "<p>Previous content</p>\n")
+            write("pt-br/index.html", (ROOT / "pt-br/index.html").read_text(encoding="utf-8"))
+            write("sw.js", (ROOT / "sw.js").read_text(encoding="utf-8"))
+            write("sw.js", revision.expected_source(root))
+            old_full = commit("Existing Full baseline")
+
+            protected = {".github/scripts/site-only-release.py", ".github/workflows/sync-rss-articles.yml"}
+            for path in sorted(protected):
+                write(path, "Reviewed policy or workflow change\n")
+            write(".github/scripts/test-pwa-authorial-reading.cjs", "Frontend test fixture\n")
+            new_full = commit("Reviewed release policy established by Full")
+
+            article_paths = {"assets/images/articles/future/cover.webp", "sitemap.xml", "llms.txt",
+                             "assets/data/authorial-articles.json", "assets/js/webmcp-articles-data.mjs"}
+            for language, slug in (("pt-BR", "artigos/futuro"), ("en", "en/articles/future"),
+                                   ("es-419", "es/articulos/futuro")):
+                article_paths.update({f"content/articles/{language}/future.md", f"{slug}/index.html",
+                                      f"{slug.rsplit('/', 1)[0]}/feed.xml"})
+            for path in sorted(article_paths):
+                write(path, "Published article fixture\n")
+            write("en/index.html", "<p>New authorial article highlight</p>\n")
+            write("sw.js", revision.expected_source(root))
+            head = commit("Publish the next trilingual article")
+
+            with chdir(root), patch.object(site_only.release, "require_main"), patch.object(
+                site_only.release, "api", return_value="workflow"
+            ), patch.object(site_only, "latest_full_release", return_value=run) as baseline:
+                run["head_sha"] = old_full
+                accumulated = site_only.changed_paths(old_full, head)
+                decisions = site_only.classify_changes(old_full, accumulated)
+                self.assertEqual({path for path, info in decisions.items() if info[0] == "protected"}, protected)
+                self.assertNotIn("unknown", {info[0] for info in decisions.values()})
+                with self.assertRaisesRegex(RuntimeError, "Full release required"):
+                    site_only.guard("owner/repo", head)
+
+                run["head_sha"] = new_full
+                self.assertEqual(set(site_only.changed_paths(new_full, head)), article_paths | {"en/index.html", "sw.js"})
+                self.assertTrue(site_only.generated_worker_only(new_full))
+                self.assertEqual(site_only.guard("owner/repo", head), run)
+                self.assertEqual(baseline.call_count, 2)
 
     def test_guard_allows_generated_worker_but_rejects_other_worker_changes(self):
         run, _ = self.full_evidence()

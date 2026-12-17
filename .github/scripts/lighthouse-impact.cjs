@@ -1,9 +1,17 @@
 // Explicit impact contracts for generated editorial inputs.
 const { spawnSync } = require("node:child_process");
+const { isDeepStrictEqual } = require("node:util");
+const ORIGIN = "https://rodrioliveira.com";
+const ARTICLE_ROOTS = { "pt-BR": "artigos", en: "en/articles", "es-419": "es/articulos" };
+const AUTHORIAL_CATALOG = "assets/data/authorial-articles.json";
+const AUTHORIAL_MODULE = "assets/js/webmcp-articles-data.mjs";
+const OFFLINE_LIBRARIES = new Set([
+  "biblioteca-offline/index.html", "en/offline-library/index.html", "es/biblioteca-offline/index.html",
+]);
 const LANGUAGE_PAGES = {
   "pt-BR": ["index.html", "publicacoes/index.html"],
-  en: ["en/index.html", "en/publications/index.html"],
-  "es-419": ["es/index.html", "es/publicaciones/index.html"],
+  en: ["en/index.html"],
+  "es-419": ["es/index.html"],
 };
 const CATALOGS = {
   "assets/data/newsletter-articles.json": "pt-BR",
@@ -18,9 +26,12 @@ const PUBLIC_DOCS = new Set([
 
 function internal(file) {
   return /^(?:README(?:\.en|\.es)?\.md|AGENTS\.md|ACCESSIBILITY\.md|LICENSE)$/.test(file)
-    || (/^docs\/.+\.(?:md|json)$/.test(file) && !PUBLIC_DOCS.has(file))
+    || (file.startsWith("docs/") && !PUBLIC_DOCS.has(file))
+    || /^content\/articles\/(?:pt-BR|en|es-419)\/(?:[^/]+\.md|\.gitkeep)$/.test(file)
     || /^\.github\/skills\/portfolio-[^/]+\/SKILL\.md$/.test(file)
-    || file === ".github/AUTOMATION.md";
+    || /^\.github\/scripts\/test[_-][^/]+\.(?:py|[cm]?js|ps1)$/.test(file)
+    || [".github/AUTOMATION.md", ".github/scripts/check-information-disclosure.py",
+      ".cspell/site-terms.txt"].includes(file);
 }
 
 function catalogPages(file, before, after) {
@@ -50,21 +61,94 @@ function catalogPages(file, before, after) {
   return affected;
 }
 
-function sitemapMetadataOnly(before, after) {
-  // Generated canonical format: only a valid YYYY-MM-DD lastmod may differ.
-  // All other bytes (including URL inventory and hreflang) must be identical.
-  if (typeof before !== "string" || typeof after !== "string") return false;
-  const strip = (source) => {
-    if (!source.startsWith('<?xml version="1.0" encoding="UTF-8"?>\n<urlset ')
-        || !source.trimEnd().endsWith("</urlset>") || /<!DOCTYPE|<!ENTITY/i.test(source)) return null;
-    const entries = [...source.matchAll(/<url>[\s\S]*?<\/url>/g)];
-    if (!entries.length || entries.some(([entry]) =>
-      (entry.match(/<lastmod>\d{4}-\d{2}-\d{2}<\/lastmod>/g) ?? []).length !== 1
-      || (entry.match(/<loc>https:\/\/rodrioliveira\.com\/[^<]*<\/loc>/g) ?? []).length !== 1)) return null;
-    return source.replace(/<lastmod>\d{4}-\d{2}-\d{2}<\/lastmod>/g, "<lastmod>DATE</lastmod>");
+function articlePage(file) {
+  return Object.values(ARTICLE_ROOTS).some((root) =>
+    file === `${root}/index.html`
+      || (file.startsWith(`${root}/`) && /^[a-z0-9-]+\/index\.html$/.test(file.slice(root.length + 1))));
+}
+
+function routeFile(route) {
+  if (!/^\/(?:[\w-]+\/)*$/.test(route)) throw Error("invalid canonical route");
+  return `${route.slice(1)}index.html`;
+}
+
+function sitemapSnapshot(text) {
+  const match = text?.match(/^(<\?xml version="1\.0" encoding="UTF-8"\?>\s*<urlset\s+[^<>]+>)([\s\S]+)<\/urlset>\s*$/);
+  if (!match) throw Error("invalid sitemap");
+  const entries = new Map();
+  const remainder = match[2].replace(/<url>\s*<loc>([^<>]+)<\/loc>([\s\S]*?)<\/url>/g, (_, url, body) => {
+    if (!url.startsWith(ORIGIN + "/")) throw Error("noncanonical sitemap URL");
+    const file = routeFile(url.slice(ORIGIN.length));
+    const fields = body.trim().match(/^(.*?)<lastmod>\d{4}-\d{2}-\d{2}<\/lastmod>$/s);
+    const alternate = /<xhtml:link rel="alternate" hreflang="(?:pt-BR|en|es|x-default)" href="https:\/\/rodrioliveira\.com\/(?:[\w-]+\/)*"\/>/g;
+    if (entries.has(file) || !fields || fields[1].replace(alternate, "").trim()) {
+      throw Error("invalid sitemap entry");
+    }
+    entries.set(file, (fields[1].match(alternate) ?? []).join("\n"));
+    return "";
+  });
+  if (remainder.trim() || !entries.size) throw Error("invalid sitemap entries");
+  return { header: match[1], entries };
+}
+
+function sitemapImpact(before, after, changed, inventory) {
+  const left = sitemapSnapshot(before);
+  const right = sitemapSnapshot(after);
+  if (left.header !== right.header) throw Error("sitemap structure changed");
+  const affected = new Set();
+  for (const file of new Set([...left.entries.keys(), ...right.entries.keys()])) {
+    if (left.entries.get(file) === right.entries.get(file)) continue;
+    if (!articlePage(file) || !changed.has(file) || inventory.has(file) !== right.entries.has(file)) {
+      throw Error("unexplained sitemap inventory or hreflang change");
+    }
+    if (inventory.has(file)) affected.add(file);
+  }
+  return affected;
+}
+
+function authorialImpact(readBase, readHead, inventory, changed) {
+  const rows = (read) => {
+    const catalog = read(AUTHORIAL_CATALOG)?.trim();
+    const module = read(AUTHORIAL_MODULE);
+    const expected = "// Generated from published authorial Markdown. Do not edit.\n"
+      + `export const ARTICLES = Object.freeze(${catalog?.replaceAll("</", "<\\/")});`;
+    if (!catalog || module?.trimEnd() !== expected) throw Error("authorial module differs from catalog");
+    const list = JSON.parse(catalog);
+    if (!Array.isArray(list)) throw Error("invalid authorial catalog");
+    const result = new Map();
+    for (const row of list) {
+      const root = ARTICLE_ROOTS[row?.language];
+      const file = routeFile(row?.url);
+      if (!Object.hasOwn(ARTICLE_ROOTS, row?.language) || !file.startsWith(`${root}/`)
+          || !articlePage(file) || file === `${root}/index.html`
+          || row.status !== "published" || result.has(file) || read(file) === null) {
+        throw Error("invalid authorial catalog entry");
+      }
+      result.set(file, row);
+    }
+    return result;
   };
-  const left = strip(before), right = strip(after);
-  return left !== null && left === right;
+  const old = rows(readBase), current = rows(readHead);
+  const affected = new Set();
+  for (const file of new Set([...old.keys(), ...current.keys()])) {
+    if (isDeepStrictEqual(old.get(file), current.get(file))) continue;
+    if (inventory.has(file)) affected.add(file);
+    else if (current.has(file) || !changed.has(file)) throw Error("unmapped authorial catalog entry");
+  }
+  return affected;
+}
+
+function generatedMetadataOnly(file, before, after) {
+  if (typeof before !== "string" || typeof after !== "string") return false;
+  if (file === "llms.txt") {
+    const section = /^## Authorial articles\n\n(?:- \[[^\n]+\]\(https:\/\/rodrioliveira\.com\/(?:artigos|en\/articles|es\/articulos)\/[a-z0-9-]+\/\)\n)+\n/gm;
+    return before.replace(section, "") === after.replace(section, "");
+  }
+  if (!OFFLINE_LIBRARIES.has(file)) return false;
+  const strip = (text) => text.includes('<meta name="robots" content="noindex,follow">')
+    ? text.replace(/(<ul data-pwa-saved) data-authorial-copies="[^"]*">/g, "$1>") : null;
+  const old = strip(before);
+  return old !== null && old === strip(after);
 }
 
 function generatedWorkerOnly(root, base) {
@@ -83,7 +167,11 @@ function generatedWorkerOnly(root, base) {
     "if p.worker_template(old) != p.worker_template(new): raise ValueError('worker template changed')",
     "p.verify(root)",
   ].join("\n");
-  return spawnSync("python3", ["-c", code, base], { cwd: root }).status === 0;
+  const python = process.platform === "win32" ? "python" : "python3";
+  return spawnSync(python, ["-B", "-c", code, base], { cwd: root }).status === 0;
 }
 
-module.exports = { CATALOGS, catalogPages, sitemapMetadataOnly, generatedWorkerOnly, internal };
+module.exports = {
+  ARTICLE_ROOTS, AUTHORIAL_CATALOG, AUTHORIAL_MODULE, CATALOGS, ORIGIN,
+  articlePage, authorialImpact, catalogPages, generatedMetadataOnly, generatedWorkerOnly, internal, sitemapImpact,
+};

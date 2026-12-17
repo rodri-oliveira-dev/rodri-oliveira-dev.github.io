@@ -27,6 +27,17 @@ INTERNAL_RULES = (
     ("actual-cost", re.compile(r"\bActualCost\b[^\n]{0,100}(?:BRL|R\$)\s*\d", re.I)),
 )
 
+# Concrete edge identities belong in a private inventory, not public architecture documents.
+# Executable contracts and operational instructions are reviewed separately.
+DOCS_INTERNAL_RULES = (
+    ("edge-operational-id", re.compile(
+        r"\b(?:portfolio-web-push-(?:gateway-)?production|"
+        r"app-portfolio-cloudflare-edge-state-prod|"
+        r"(?:tfplans|tfstate)-cloudflare-edge|"
+        r"cloudflare-edge-(?:route|state)-production|"
+        r"edge-worker-production)\b", re.I)),
+)
+
 # Third-party imported skills are reviewed at import time, not by this project gate.
 DOC_PREFIXES = ("docs/", "infra/terraform/", "backend/", ".github/")
 
@@ -41,6 +52,8 @@ def findings(path, content):
     if path.startswith(".agents/"):
         return []
     patterns = RULES + (INTERNAL_RULES if is_public_prose(path) else ())
+    if path.startswith("docs/") and path.endswith(".md"):
+        patterns += DOCS_INTERNAL_RULES
     result = []
     for number, line in enumerate(content.splitlines(), 1):
         for name, pattern in patterns:

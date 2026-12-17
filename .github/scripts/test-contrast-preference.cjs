@@ -1,113 +1,93 @@
 const assert = require("node:assert/strict");
 const puppeteer = require("puppeteer");
-const { urls } = require("../../.pa11yci.cjs");
+const { selectedUrls } = require("./accessibility-urls.cjs");
+const defaultUrls = selectedUrls();
+const urls = process.env.SITE_ORIGIN
+  ? defaultUrls.map((url) => new URL(new URL(url).pathname, process.env.SITE_ORIGIN).href)
+  : defaultUrls;
+const home = new URL("/", urls[0]).href;
 const results = require("./accessibility-results.cjs").createResults("Contrast preferences");
+
 (async () => {
   const browser = await puppeteer.launch({ headless: true, args: ["--no-sandbox", "--disable-dev-shm-usage"] });
-  const selector = "#contrast-preference";
-  const state = page => page.$eval(selector, el => el.getAttribute("aria-checked"));
-  const mode = page => page.$eval("html", el => el.dataset.contrast);
-  const choose = async (page, value) => {
-    const wanted = value === "high" ? "true" : "false";
-    if (await state(page) !== wanted) await page.click(selector);
-    assert.equal(await state(page), wanted);
-  };
   try {
     const page = await browser.newPage();
+    const palette = "#appearance-toggle";
+    const contrast = "#contrast-preference";
+    const state = () => page.$eval("html", (root) => [root.dataset.theme, root.dataset.contrast]);
+    const choose = async (theme) => {
+      await page.click(palette);
+      await page.click(`#appearance-options [value="${theme}"]`);
+      await page.keyboard.press("Escape");
+    };
     await page.setViewport({ width: 390, height: 844 });
-    await page.goto(urls[0], { waitUntil: "load" });
+    await page.goto(home);
     await page.evaluate(() => localStorage.setItem("portfolio-contrast", "normal"));
     for (const url of urls) {
-      await results.run(url + " | switch and persistence", async () => {
+      await results.run(url + " | appearance and persistence", async () => {
         await page.goto(url, { waitUntil: "load" });
-        await page.waitForSelector(selector, { visible: true });
-        assert.equal(await page.$$eval(selector, els => els.length), 1);
-        assert.equal(await page.$eval(selector, el => el.getAttribute("role")), "switch");
-        assert.ok(await page.$eval(selector, el => el.getAttribute("aria-label")));
-        assert.equal(await page.$eval(selector, el => {
-          const lang = document.querySelector(".site-header .language-switcher, .topbar .language-nav");
-          if (lang) return lang.nextElementSibling === el;
-          const header = el.closest(".site-header, .topbar");
-          if (header) {
-            const host = header.querySelector(".header-inner, .topbar-actions") || header;
-            return el.parentElement === host;
-          }
-          return !!el.closest("main[data-pwa-offline], footer");
-        }), true, "Switch follows language selector or uses the configured page fallback");
+        await page.waitForSelector(palette, { visible: true });
         for (const width of [320, 360, 390, 768, 1024, 1440]) {
           await page.setViewport({ width, height: 844 });
-          const rect = await page.$eval(selector, el => {
-            const r = el.getBoundingClientRect();
-            return { width: r.width, height: r.height, left: r.left, right: r.right };
-          });
-          assert.ok(rect.width >= 44 && rect.height >= 44 && rect.left >= 0 && rect.right <= width + 1,
+          const rect = await page.$eval(palette, (el) => el.getBoundingClientRect().toJSON());
+          assert.ok(rect.width === 44 && rect.height === 44 && rect.left >= 0 && rect.right <= width + 1,
             `${url} at ${width}px: ${JSON.stringify(rect)}`);
-          const languageHeight = await page.$eval(selector, el => {
-            const language = el.previousElementSibling;
-            return language?.matches(".language-switcher, .language-nav")
-              ? language.getBoundingClientRect().height : null;
-          });
-          if (languageHeight !== null) {
-            assert.ok(Math.abs(rect.height - languageHeight) <= 1,
-              `${url} at ${width}px: contrast height ${rect.height}, language height ${languageHeight}`);
-          }
         }
         await page.setViewport({ width: 390, height: 844 });
-        await choose(page, "high");
-        assert.equal(await mode(page), "high");
+        await choose("light");
+        assert.deepEqual(await state(), ["light", "normal"]);
+        await page.click(palette);
+        await page.click(contrast);
+        await page.keyboard.press("Escape");
+        assert.deepEqual(await state(), ["light", "high"]);
         await page.reload({ waitUntil: "load" });
-        await page.waitForSelector(selector);
-        assert.equal(await state(page), "true");
-        await choose(page, "normal");
-        assert.equal(await mode(page), "normal");
+        assert.deepEqual(await state(), ["light", "high"]);
+        await choose("dark");
+        assert.deepEqual(await state(), ["dark", "high"]);
+        await page.click(palette);
+        await page.click(contrast);
+        await page.keyboard.press("Escape");
+        assert.deepEqual(await state(), ["dark", "normal"]);
       });
     }
-    await results.run("Keyboard switch navigation", async () => {
-      await page.goto(urls[0], { waitUntil: "load" });
-      await choose(page, "normal");
-      await page.focus(selector);
-      await page.keyboard.press("Space");
-      assert.equal(await state(page), "true");
-      assert.equal(await mode(page), "high");
-      await page.keyboard.press("Enter");
-      assert.equal(await state(page), "false");
-      assert.equal(await mode(page), "normal");
-      assert.equal(await page.evaluate(() => document.activeElement?.id), "contrast-preference");
-    });
-    await results.run("Stale storage event does not replace current contrast", async () => {
-      await page.goto(urls[0], { waitUntil: "load" });
-      await choose(page, "high");
-      try {
-        await page.evaluate(() => window.dispatchEvent(new StorageEvent("storage", {
-          key: "portfolio-contrast", newValue: "normal", storageArea: localStorage
-        })));
-        assert.equal(await mode(page), "high");
-        assert.equal(await state(page), "true");
-      } finally { await choose(page, "normal"); }
-    });
-    await results.run("System default and explicit choice precedence", async () => {
-      await page.goto(urls[0], { waitUntil: "load" });
+    if (urls.includes(home)) await results.run("Keyboard, system preferences and legacy storage", async () => {
+      await page.goto(home);
       const session = await page.createCDPSession();
       try {
-        await session.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-contrast", value: "more" }] });
-        await page.evaluate(() => localStorage.removeItem("portfolio-contrast"));
-        await page.reload({ waitUntil: "load" });
-        const bg = () => page.$eval("html", el => getComputedStyle(el).getPropertyValue("--bg").trim());
-        assert.equal(await state(page), "true");
-        assert.equal(await bg(), "#000000");
-        await choose(page, "normal");
-        assert.equal(await bg(), "#070b14");
-        await choose(page, "high");
-        assert.equal(await bg(), "#000000");
-        await page.evaluate(() => localStorage.setItem("portfolio-contrast", "system"));
-        await page.reload({ waitUntil: "load" });
-        assert.equal(await state(page), "true", "Legacy system value follows the OS");
-        await session.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-contrast", value: "no-preference" }] });
-        await page.waitForFunction(() => document.querySelector("#contrast-preference").getAttribute("aria-checked") === "false");
-        assert.equal(await bg(), "#070b14");
+        const emulate = (color, contrast) => session.send("Emulation.setEmulatedMedia", {
+          features: [{ name: "prefers-color-scheme", value: color }, { name: "prefers-contrast", value: contrast }],
+        });
+        await emulate("light", "more");
+        await page.evaluate(() => {
+          localStorage.removeItem("portfolio-theme");
+          localStorage.setItem("portfolio-contrast", "system");
+        });
+        await page.reload();
+        assert.deepEqual(await state(), ["dark", "high"]);
+        await page.focus(palette);
+        await page.keyboard.press("Enter");
+        assert.equal(await page.evaluate(() => document.activeElement.value), "dark");
+        await page.keyboard.press("ArrowDown");
+        assert.deepEqual(await state(), ["light", "high"]);
+        await page.keyboard.press("Tab");
+        assert.equal(await page.evaluate(() => document.activeElement.id), "contrast-preference");
+        await page.keyboard.press("Space");
+        assert.deepEqual(await state(), ["light", "normal"]);
+        await page.keyboard.press("Escape");
+        assert.equal(await page.evaluate(() => document.activeElement.id), "appearance-toggle");
+        await emulate("dark", "more");
+        await page.waitForFunction(() => document.documentElement.dataset.theme === "dark");
+        assert.deepEqual(await state(), ["dark", "normal"]);
+        await page.evaluate(() => window.dispatchEvent(new StorageEvent("storage", {
+          key: "portfolio-contrast", newValue: "high", storageArea: localStorage,
+        })));
+        assert.deepEqual(await state(), ["dark", "normal"]);
       } finally {
         await session.detach();
-        await page.evaluate(() => localStorage.removeItem("portfolio-contrast"));
+        await page.evaluate(() => {
+          localStorage.removeItem("portfolio-theme");
+          localStorage.removeItem("portfolio-contrast");
+        });
       }
     });
   } finally { await browser.close(); results.finish(); }
