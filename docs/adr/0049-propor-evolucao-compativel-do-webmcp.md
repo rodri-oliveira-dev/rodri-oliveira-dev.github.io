@@ -1,0 +1,22 @@
+# 0049 — Propor evolução compatível do WebMCP
+
+## Status
+
+Proposed
+
+## Context
+
+O portfólio expõe ferramentas de leitura por `document.modelContext`. O Chrome adicionou schemas de saída e sinalização de prontidão em versões distintas. Os estudos de caso, o currículo e o catálogo autoral já oferecem conteúdo público localizado. A projeção estática permite enriquecer as respostas sob a CSP atual e atender consultas durante a navegação offline. [ADR 0047](0047-propor-origin-trial-webmcp-no-html.md) · [ADR 0048](0048-concentrar-descoberta-editorial-em-artigos-autorais.md)
+
+## Decision
+
+Propor a evolução aditiva em `document.modelContext`, com detecção de `waitForToolsUntil()` e registro por ciclo da página. Extrair os dados de fontes públicas versionadas durante o build. Selecionar trechos nos estudos de caso e campos no currículo. Reaproveitar os metadados e rótulos do pipeline autoral publicado. Manter os contratos de serviços v1.
+
+Um catálogo escrito à mão exigiria manutenção editorial duplicada. Buscar e interpretar páginas em tempo de execução introduziria dependência de rede e exigiria rever CSP e cache. A avaliação de `window.toolManager` fica condicionada à disponibilidade e à homologação da nova interface.
+
+## Consequences
+
+- A resposta cresce somente nas operações de detalhe e currículo. A busca de projetos continua retornando os campos de resumo.
+- Mudanças nas fontes públicas projetadas exigem regeneração determinística e revisão do cache. Uma marcação explícita delimita os extratos dos estudos de caso.
+- A API funciona de forma progressiva. As capacidades de descoberta dependem da versão do navegador. A validação distingue simulação, execução nativa local e Origin Trial em produção.
+- A aceitação desta decisão depende de revisão humana. [Especificação de implementação](../specs/webmcp-modernization.md)
