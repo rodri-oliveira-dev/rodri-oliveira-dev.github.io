@@ -22,8 +22,8 @@ CATALOGS = {
 }
 PAGES = {
     "pt-BR": ("index.html", "publicacoes/index.html"),
-    "en": ("en/index.html",),
-    "es-419": ("es/index.html",),
+    "en": ("en/index.html", "en/publications/index.html"),
+    "es-419": ("es/index.html", "es/publicaciones/index.html"),
 }
 HOME_MARKERS = {"index.html": "NEWSLETTER_ARTICLES", "en/index.html": None, "es/index.html": None}
 EDITORIAL = set(CATALOGS) | {p for pages in PAGES.values() for p in pages} | {
@@ -228,7 +228,9 @@ def prove_scope(base, head):
     revision = load("pwa_revision.py")
     if revision.worker_template(read_at(base, "sw.js")) != revision.worker_template(read_at(head, "sw.js")):
         raise ValueError("Executable worker changed")
-    urls = ["http://127.0.0.1:8080/" + p.removesuffix("index.html") for p in sorted(pages)]
+    # Keep the historical release-path contract. Redirects do not need incremental WCAG coverage.
+    redirects = {"en/publications/index.html", "es/publicaciones/index.html"}
+    urls = ["http://127.0.0.1:8080/" + p.removesuffix("index.html") for p in sorted(pages - redirects)]
     return {"input_hash": input_hash(new), "base_input_hash": input_hash(old),
             "changes": sorted(changes), "urls": urls}
 
