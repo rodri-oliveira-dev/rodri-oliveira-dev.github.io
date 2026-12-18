@@ -17,7 +17,7 @@ Grupo de concorrência de produção compartilhado com os dois perfis existentes
 
 ## Recuperação
 
-Falhas isoladas de IndexNow e Web Push seguem os fluxos específicos [#367](../release-workflows.md#recuperação-isolada-indexnow-367) e [#378](issue-378-web-push-recovery.md). A recuperação geral abaixo cobre os demais casos elegíveis.
+Falhas isoladas de IndexNow e Web Push seguem os fluxos específicos. A recuperação geral cobre os demais casos elegíveis com origem na primeira tentativa. Ela correlaciona Pages e GitHub Release aos jobs originais e exige a prova de que nenhum envio IndexNow foi aceito ou ficou inconclusivo no run original ou em despachos posteriores do mesmo SHA. Recalcular a prova antes do pós-processamento. [IndexNow #367](../release-workflows.md#recuperação-isolada-indexnow-367) · [Web Push #378](issue-378-web-push-recovery.md) · [Contrato entre tentativas](release-operational-resilience.md)
 
 Se Pages, smoke, tag e GitHub Release concluíram com sucesso, mas o run falhou no pós-processamento, uma nova execução autorizada pode usar operation=recover-post-release, recovery_run_id do run original, expected_sha da publicação e main ainda idênticas. Verificar por API o workflow, repositório, evento, SHA, tentativa e jobs exatos, publicação/release atual e anterior, Full baseline, escopo editorial e gates. Nova aprovação release-dev. Pular build, Pages, smoke, tag e release; repetir somente pós-processamento idempotente. Falha antes da conclusão da release, SHA superado ou evidência ambígua bloqueiam; investigar antes de nova operação. Não reutilizar aprovação de tentativa anterior.
 

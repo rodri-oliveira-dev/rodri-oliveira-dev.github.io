@@ -1,6 +1,7 @@
 """Offline evidence and workflow contracts for recovery of an isolated Web Push failure."""
 import os
 import unittest
+from copy import deepcopy
 from pathlib import Path
 from unittest.mock import patch
 
@@ -94,6 +95,8 @@ class Fixture:
                        head_sha=run["head_sha"], started_at=started_at, completed_at=completed_at)
 
     def api(self, repo, endpoint):
+        if endpoint == "git/ref/heads/main":
+            return {"object": {"sha": MAIN}}
         assert repo == REPO
         if endpoint == "deployments?environment=github-pages&per_page=100":
             return self.deployments
@@ -181,7 +184,7 @@ class RecoveryTests(unittest.TestCase):
         for name in (*routing.PUBLICATION_JOBS[f.workflow], *routing.REQUIRED_RELEASE_JOBS[f.workflow],
                      routing.INDEXNOW_JOB, routing.RESULT_JOBS[f.workflow]):
             self.assertFalse(routing.web_push_only_failure(f.workflow, run, states | {name: "cancelled"}), name)
-        self.assertFalse(routing.web_push_only_failure(f.workflow, run | {"run_attempt": 2}, states))
+        self.assertTrue(routing.web_push_only_failure(f.workflow, run | {"run_attempt": 2}, states))
         self.assertFalse(routing.web_push_only_failure(f.workflow, run, states | {"unknown": "success"}))
         self.assertFalse(routing.web_push_only_failure(f.workflow, run, states | {routing.FULL_MIGRATION_JOBS[0]: "success"}))
         self.assertTrue(routing.web_push_only_failure(f.workflow, run, states | dict.fromkeys(routing.FULL_MIGRATION_JOBS, "success")))
@@ -199,6 +202,32 @@ class RecoveryTests(unittest.TestCase):
                          {"GITHUB_RUN_ATTEMPT": "2"}, {"SOURCE_RUN_ID": "0"}):
             with self.assertRaisesRegex(RuntimeError, "protected main"):
                 plan(routing, f.api, f.env | override)
+
+    def test_release_with_rerun_of_failed_web_push_stage_uses_original_publication(self):
+        f = Fixture(routing.PROFILES[2])
+        f.original["run_attempt"] = 2
+        second = deepcopy(f.original_jobs)
+        for job in second.values():
+            job.update(id=job["id"] + 100, run_attempt=2)
+        failed = routing.WEB_PUSH_PREFIX[f.workflow] + routing.WEB_PUSH_STAGES[2]
+        second[failed].update(started_at=at(24), completed_at=at(25))
+        second[routing.RESULT_JOBS[f.workflow]].update(started_at=at(26), completed_at=at(27))
+
+        def api(repo, endpoint):
+            if endpoint == "actions/runs/42/attempts/2":
+                return f.original | {"run_started_at": at(23)}
+            if endpoint == "actions/runs/42/attempts/2/jobs?per_page=100":
+                return {"total_count": len(second), "jobs": list(second.values())}
+            return f.api(repo, endpoint)
+
+        with patch("web_push_recovery.subprocess.check_output", return_value=MAIN), patch("web_push_recovery.subprocess.run"):
+            marker, _, _ = plan(routing, api, f.env)
+            self.assertIn("Web Push recovery v2 for run 42", marker)
+            f.recovery_jobs[marker] = f.recovery_jobs.pop(f.marker) | {"name": marker}
+            self.assertTrue(routing.web_push_recovered(api, REPO, f.workflow, f.original))
+            second[f.pages]["started_at"] = at(23)
+            with self.assertRaisesRegex(RuntimeError, "outside the failed stage"):
+                plan(routing, api, f.env)
 
     def test_routing_after_recovery_uses_normal_diff_and_gates(self):
         f = Fixture(routing.PROFILES[2])

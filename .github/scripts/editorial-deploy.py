@@ -138,6 +138,28 @@ def post_guard(repo, head, plan, editorial, site, published=False):
     editorial.require_main(repo, head, site)
 
 
+def check_recovery_notifications(api, repo, run, jobs):
+    workflow = routing.PROFILES[0]
+    states = {name: job.get("conclusion") for name, job in jobs.items()}
+    require(not routing.indexnow_only_failure(workflow, run, states)
+            and not routing.web_push_only_failure(workflow, run, states),
+            "Use the standalone recovery workflow for the isolated failure")
+    indexnow = jobs.get(routing.INDEXNOW_JOB, {})
+    require(indexnow.get("conclusion") == "skipped" or routing.indexnow_not_submitted(indexnow),
+            "Editorial recovery requires proof that IndexNow did not accept a submission")
+    for prior in routing.run_rows(api, repo, workflow, f"event=workflow_dispatch&head_sha={run['head_sha']}"):
+        if prior["id"] <= run["id"] or prior["status"] != "completed":
+            continue
+        require(prior["head_sha"] == run["head_sha"] and prior.get("run_attempt") == 1,
+                "Ambiguous subsequent Editorial Only attempt; inspect prior effects")
+        previous = routing.jobs_for(api, repo, prior, detailed=True)
+        if not previous and prior.get("conclusion") == "cancelled":
+            continue
+        job = previous.get(routing.INDEXNOW_JOB, {})
+        require(job.get("conclusion") == "skipped" or routing.indexnow_not_submitted(job),
+                "A subsequent Editorial Only run submitted IndexNow or has an ambiguous receipt")
+
+
 def recovery(repo, head, requested, run_id, editorial, site, scope):
     """A fresh approval may retry post-release effects; never redeploy or retag."""
     require(ID.fullmatch(run_id) and run_id != os.environ.get("GITHUB_RUN_ID"), "Invalid recovery run ID")
@@ -149,14 +171,18 @@ def recovery(repo, head, requested, run_id, editorial, site, scope):
             and run.get("status") == "completed" and run.get("conclusion") == "failure"
             and (run.get("repository") or {}).get("full_name") == repo, "Recovery source is not a failed editorial release")
     attempt = run["run_attempt"]
-    require(type(attempt) is int and attempt > 0, "Invalid recovery attempt")
-    jobs = api(repo, f"actions/runs/{run_id}/attempts/{attempt}/jobs?per_page=100")
-    require(jobs["total_count"] == len(jobs["jobs"]), "Incomplete recovery jobs")
-    for name in ("Deploy editorial GitHub Pages", "Verify editorial publication", "Create editorial immutable tag", "Create editorial GitHub Release"):
-        matches = [job for job in jobs["jobs"] if job["name"] == name]
-        require(len(matches) == 1 and matches[0].get("head_sha") == head and matches[0].get("conclusion") == "success",
+    require(attempt == 1, "Editorial recovery across attempts requires a proven standalone recovery")
+    jobs = routing.jobs_for(api, repo, run, detailed=True)
+    pages, *_, release_job = routing.PUBLICATION_JOBS[routing.PROFILES[0]]
+    for name in routing.PUBLICATION_JOBS[routing.PROFILES[0]]:
+        require(jobs.get(name, {}).get("conclusion") == "success",
                 "Recovery requires completed Pages, smoke, tag and release")
+    check_recovery_notifications(api, repo, run, jobs)
     current, status, released = site.publication.resolve_publication(repo, head)
+    require(routing.recovery_pages_ids(api, repo, run, jobs[pages], None) == (current["id"], status["id"]),
+            "Editorial recovery Pages evidence changed")
+    require(routing.recovery_release_id(api, repo, head, released["tag_name"], jobs[release_job]) == released["id"],
+            "Editorial recovery release evidence changed")
     rows = sorted(api(repo, "deployments?environment=github-pages&per_page=100"), key=lambda row: row["id"], reverse=True)
     require(len(rows) >= 2 and rows[0]["id"] == current["id"], "Recovery publication superseded")
     # Stop at the first non-excludable record; IndexNow independently proves
@@ -270,6 +296,9 @@ def main():
         require(own_pending_pages(repo, head, plan["proof"]["deployment_id"], site.publication, env) == pending,
                 "Pages deployment state changed during recheck")
         editorial.require_main(repo, head, site)
+    elif command == "post-publication" and plan["operation"] == "recover-post-release":
+        require(recovery(repo, head, plan["web_push_mode"], plan["recovery_run_id"], editorial, site, scope) == plan,
+                "Editorial recovery proof changed after approval")
     elif command in ("before-metadata", "post-publication"):
         post_guard(repo, head, plan, editorial, site, published=command == "post-publication")
         if command == "before-metadata":

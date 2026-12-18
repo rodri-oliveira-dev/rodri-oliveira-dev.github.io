@@ -35,6 +35,8 @@ def plan(routing, api, env):
                     "Unexpected recovery run identity")
     routing.require(subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip() == revision,
                     "Recovery workflow checkout mismatch")
+    routing.require(api(repo, "git/ref/heads/main").get("object", {}).get("sha") == revision,
+                    "main advanced before Web Push recovery")
     subprocess.run(["git", "merge-base", "--is-ancestor", sha, revision], check=True)
     original = api(repo, f"actions/runs/{source}")
     workflow = original.get("path", "").split("@", 1)[0].removeprefix(".github/workflows/")
@@ -56,8 +58,8 @@ def main():
         with Path(os.environ["GITHUB_OUTPUT"]).open("a", encoding="utf-8") as out:
             out.write(f"marker={value}\nsha={original['head_sha']}\ntag={os.environ['PUBLISHED_TAG']}\n")
         with Path(os.environ["GITHUB_STEP_SUMMARY"]).open("a", encoding="utf-8") as out:
-            out.write(f"## Web Push recovery v1\n\n- Published SHA: {original['head_sha']}\n"
-                      f"- Original workflow: {workflow}\n- Evidence: {value}\n")
+            out.write(f"## Web Push recovery\n\n- Published SHA: {original['head_sha']}\n"
+                      f"- Original workflow: {workflow} / attempt {original['run_attempt']}\n- Evidence: {value}\n")
     elif sys.argv[1:] == ["verify"]:
         routing.require(value == os.environ["EXPECTED_MARKER"], "Approved recovery proof changed")
         load("release-authorization").verify(original["head_sha"])

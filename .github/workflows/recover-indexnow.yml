@@ -42,6 +42,7 @@ jobs:
       deployments: read
     outputs:
       digest: ${{ steps.plan.outputs.digest }}
+      source_attempt: ${{ steps.plan.outputs.source_attempt }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -66,11 +67,12 @@ jobs:
       - name: Record approved execution context
         env:
           PLAN_DIGEST: ${{ needs.plan.outputs.digest }}
+          SOURCE_ATTEMPT: ${{ needs.plan.outputs.source_attempt }}
         run: |
-          printf '## IndexNow recovery approval\n\n- Original run: %s\n- Published SHA: %s\n- Plan digest: %s\n- Workflow SHA: %s\n- Run: %s\n- Attempt: %s\n' "$SOURCE_RUN_ID" "$PUBLISHED_SHA" "$PLAN_DIGEST" "$GITHUB_SHA" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" >>"$GITHUB_STEP_SUMMARY"
+          printf '## IndexNow recovery approval\n\n- Original run: %s / attempt %s\n- Published SHA: %s\n- Plan digest: %s\n- Workflow SHA: %s\n- Run: %s\n- Attempt: %s\n' "$SOURCE_RUN_ID" "$SOURCE_ATTEMPT" "$PUBLISHED_SHA" "$PLAN_DIGEST" "$GITHUB_SHA" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" >>"$GITHUB_STEP_SUMMARY"
 
   recover:
-    name: Recover IndexNow for run ${{ inputs.source_run_id }} SHA ${{ inputs.published_sha }}
+    name: Recover IndexNow for run ${{ inputs.source_run_id }} SHA ${{ inputs.published_sha }} attempt ${{ needs.plan.outputs.source_attempt }}
     needs: [plan, release_approval]
     if: ${{ !cancelled() && needs.plan.result == 'success' && needs.release_approval.result == 'success' }}
     runs-on: ${{ vars.RUNNER_OS || 'ubuntu-26.04' }}
@@ -90,7 +92,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: python3 -B .github/scripts/release-authorization.py verify --revision "$PUBLISHED_SHA"
       - name: Recover confirmed publication
+        id: submit
         env:
           GH_TOKEN: ${{ github.token }}
           PLAN_DIGEST: ${{ needs.plan.outputs.digest }}
         run: python3 -B .github/scripts/indexnow-recovery.py recover
+      - name: Record confirmed IndexNow non-submission
+        if: ${{ failure() && steps.submit.outputs.safe_to_retry == 'true' }}
+        run: echo 'IndexNow did not accept a submission. A new authorized dispatch may retry.'

@@ -11,8 +11,11 @@ import urllib.error
 import urllib.request
 import xml.etree.ElementTree as ET
 from datetime import datetime, timezone
+from http.client import HTTPException
 from pathlib import Path
 from urllib.parse import urlsplit
+
+from release_http import NoRedirect, TRANSIENT_STATUS, transport_failure
 
 ORIGIN = "https://rodrioliveira.com"
 FEED = ORIGIN + "/newsletter/feed.xml"
@@ -190,9 +193,14 @@ def publication(repo, head, tag, base, previous_id, api_module):
     return proof
 
 
-class NoRedirect(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        return None
+class NotSubmitted(RuntimeError):
+    """Retry requires a fresh authorization, but the provider has not accepted a POST."""
+
+
+def record_safe_failure():
+    if path := os.environ.get("GITHUB_OUTPUT"):
+        with Path(path).open("a", encoding="utf-8") as out:
+            out.write("safe_to_retry=true\n")
 
 
 def request(url, body=None):
@@ -201,7 +209,7 @@ def request(url, body=None):
         headers["Content-Type"] = "application/json; charset=utf-8"
     req = urllib.request.Request(url, data=body, headers=headers)
     with urllib.request.build_opener(NoRedirect()).open(req, timeout=10) as response:
-        return response.status, response.read(4096)
+        return response.status, response.read(4096) if body is None else b""
 
 
 def notify(urls, key, recheck, http=request, sleep=time.sleep):
@@ -212,40 +220,52 @@ def notify(urls, key, recheck, http=request, sleep=time.sleep):
     for url in urls:
         canonical(url)
     key_url = ORIGIN + "/" + key + ".txt"
-    for attempt in range(18):
+    for attempt in range(6):
+        transient = False
         try:
             status, body = http(key_url)
             if status == 200 and body in (key.encode(), key.encode() + b"\n"):
-                print(f"IndexNow ownership attempt {attempt + 1}/18: HTTP 200 verified", flush=True)
                 break
-            category = "content-mismatch" if status == 200 else "http-error"
-            print(f"IndexNow ownership attempt {attempt + 1}/18: HTTP {status} {category}", flush=True)
+            reason = "content-mismatch" if status == 200 else f"HTTP {status}"
+            transient = status in TRANSIENT_STATUS or status == 404
         except urllib.error.HTTPError as exc:
-            print(f"IndexNow ownership attempt {attempt + 1}/18: HTTP {exc.code} http-error", flush=True)
-        except (urllib.error.URLError, TimeoutError):
-            print(f"IndexNow ownership attempt {attempt + 1}/18: transport-error", flush=True)
-        if attempt == 17:
-            raise RuntimeError("Public ownership key not verified")
-        sleep(10)
+            reason = f"HTTP {exc.code}"
+            transient = exc.code in TRANSIENT_STATUS or exc.code == 404
+            exc.close()
+        except (OSError, HTTPException) as exc:
+            failure = transport_failure(exc, None, None)
+            reason, transient = str(failure), failure.transient
+        print(f"IndexNow ownership attempt {attempt + 1}/6: {reason}", flush=True)
+        if not transient:
+            raise NotSubmitted("Definitive IndexNow ownership failure; verify the published key")
+        if attempt == 5:
+            raise NotSubmitted("Transient IndexNow ownership failure exhausted; no POST submitted")
+        sleep(5 * 2 ** attempt)
     payload = json.dumps({"host": urlsplit(ORIGIN).hostname, "key": key, "keyLocation": key_url,
                           "urlList": sorted(urls)}, sort_keys=True).encode()
     for attempt in range(3):
         recheck()
+        retry_after = None
         try:
             status, _ = http(ENDPOINT, payload)
         except urllib.error.HTTPError as exc:
             status = exc.code
-        except (urllib.error.URLError, TimeoutError):
-            status = 0
-        print(f"IndexNow submission attempt {attempt + 1}/3: "
-              + (f"HTTP {status}" if status else "transport-error"), flush=True)
+            retry_after = exc.headers.get("Retry-After") if exc.headers else None
+            exc.close()
+        except (OSError, HTTPException):
+            raise RuntimeError("Ambiguous IndexNow submission after transport failure; verify acceptance before retrying") from None
+        print(f"IndexNow submission attempt {attempt + 1}/3: HTTP {status}", flush=True)
         if status in (200, 202):
             return f"accepted-http-{status}"
-        if status not in (0, 408, 429) and not 500 <= status <= 599:
-            raise RuntimeError(f"IndexNow rejected submission (HTTP {status})")
+        if status in (400, 403, 422):
+            raise NotSubmitted(f"Definitive IndexNow rejection (HTTP {status}); correct the configuration")
+        if status != 429:
+            raise RuntimeError(f"Ambiguous IndexNow submission (HTTP {status}); verify acceptance before retrying")
+        if retry_after is not None and (not re.fullmatch(r"[0-9]{1,2}", retry_after) or int(retry_after) > 30):
+            raise NotSubmitted("IndexNow throttled the submission; retry after the provider's delay via a new dispatch")
         if attempt == 2:
-            raise RuntimeError(f"IndexNow retries exhausted (status {status})")
-        sleep(2 ** attempt)
+            raise NotSubmitted("IndexNow throttling retries exhausted (HTTP 429); no POST accepted")
+        sleep(max(2 ** attempt, int(retry_after or 0)))
 
 
 def main():
@@ -299,6 +319,10 @@ def main():
         try:
             recheck()
             result = notify(urls, key, recheck)
+        except NotSubmitted:
+            record_safe_failure()
+            out.write("- Resultado: nenhuma submissão aceita. Consulte a categoria no log.\n")
+            raise
         except Exception:
             out.write("- Resultado: falha pós-publicação; publicação não desfeita.\n")
             raise

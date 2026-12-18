@@ -175,9 +175,9 @@ class HttpTests(unittest.TestCase):
         http.assert_not_called()
         check.assert_not_called()
 
-    def test_success_and_idempotent_bounded_retry(self):
+    def test_success_after_explicit_throttling(self):
         urls = [p.ORIGIN + "/en/"]
-        http = Mock(side_effect=[(200, KEY.encode()), TimeoutError(), (503, b""), (202, b"")])
+        http = Mock(side_effect=[(200, KEY.encode()), (429, b""), (429, b""), (202, b"")])
         check, sleep = Mock(), Mock()
         self.assertEqual(p.notify(urls, KEY, check, http, sleep), "accepted-http-202")
         self.assertEqual(check.call_count, 3)
@@ -190,7 +190,7 @@ class HttpTests(unittest.TestCase):
         http = Mock(return_value=(200, b"wrong"))
         with self.assertRaisesRegex(RuntimeError, "ownership"):
             p.notify([p.ORIGIN + "/"], KEY, Mock(), http, Mock())
-        self.assertEqual(http.call_count, 18)
+        self.assertEqual(http.call_count, 1)
         http = Mock(side_effect=[(200, KEY.encode()), urllib.error.HTTPError(p.ENDPOINT, 403, "forbidden", {}, None)])
         with self.assertRaisesRegex(RuntimeError, "403"):
             p.notify([p.ORIGIN + "/"], KEY, Mock(), http, Mock())
@@ -205,6 +205,22 @@ class HttpTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "superseded"):
             p.notify([p.ORIGIN + "/"], KEY, Mock(side_effect=RuntimeError("superseded")), http, Mock())
         self.assertEqual(http.call_count, 1)
+
+    def test_throttle_respects_provider_delay_or_defers_to_operator(self):
+        urls = [p.ORIGIN + "/"]
+        for delay in (12, 60):
+            with self.subTest(delay=delay):
+                throttle = urllib.error.HTTPError(p.ENDPOINT, 429, "limited", {"Retry-After": str(delay)}, None)
+                http = Mock(side_effect=[(200, KEY.encode()), throttle, (202, b"")])
+                sleep = Mock()
+                if delay == 12:
+                    self.assertEqual(p.notify(urls, KEY, Mock(), http, sleep), "accepted-http-202")
+                    sleep.assert_called_once_with(12)
+                else:
+                    with self.assertRaises(p.NotSubmitted):
+                        p.notify(urls, KEY, Mock(), http, sleep)
+                    sleep.assert_not_called()
+                    self.assertEqual(http.call_count, 2)
 
 
 if __name__ == "__main__":

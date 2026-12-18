@@ -3,8 +3,6 @@ import contextlib
 import hashlib
 import importlib.util
 import io
-import json
-import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -157,9 +155,12 @@ class DeploymentTests(unittest.TestCase):
         run = dict(id=41, head_sha=HEAD, head_branch='main', path=deploy.WORKFLOW, event='workflow_dispatch',
                    status='completed', conclusion='failure', repository={'full_name': REPO}, run_attempt=1)
         names = ('Deploy editorial GitHub Pages', 'Verify editorial publication', 'Create editorial immutable tag', 'Create editorial GitHub Release')
-        jobs = [dict(name=name, head_sha=HEAD, conclusion='success') for name in names]
-        api.side_effect = [run, {'total_count': 4, 'jobs': jobs}, [deployment(11, HEAD), deployment(10, BASE)], [{"state": "inactive"}]]
-        self.site.publication.resolve_publication.return_value = (deployment(11, HEAD), {'state': 'success'}, {'tag_name': '1.2.4'})
+        jobs = [dict(name=name, head_sha=HEAD, run_id=41, run_attempt=1, conclusion='success') for name in names]
+        jobs.append(dict(name=deploy.routing.INDEXNOW_JOB, head_sha=HEAD, run_id=41, run_attempt=1, conclusion='skipped'))
+        api.side_effect = [run, {'total_count': 5, 'jobs': jobs}, {'total_count': 1, 'workflow_runs': [run]},
+                           [deployment(11, HEAD), deployment(10, BASE)], [{"state": "inactive"}]]
+        self.site.publication.resolve_publication.return_value = (
+            deployment(11, HEAD), {'state': 'success', 'id': 111}, {'tag_name': '1.2.4', 'id': 21})
         self.editorial.require_sha.return_value = BASE
         self.editorial.ancestor.return_value = True
         self.editorial.classify_site.return_value = ('site', [], '')
@@ -169,13 +170,28 @@ class DeploymentTests(unittest.TestCase):
         self.site.latest_full_release.return_value = dict(id=9, run_attempt=1, head_sha=FULL)
         index = Mock()
         index.publication.return_value = dict(previous_status=100, previous_release=20, previous_tag='1.2.3')
-        with patch.object(deploy, 'load', return_value=index), patch.object(deploy, 'check_gates'), patch.object(deploy, 'post_guard'):
+        with patch.object(deploy, 'load', return_value=index), patch.object(deploy, 'check_gates'), patch.object(
+                deploy, 'post_guard'), patch.object(deploy.routing, 'recovery_pages_ids', return_value=(11, 111)), patch.object(
+                deploy.routing, 'recovery_release_id', return_value=21):
             plan = deploy.recovery(REPO, HEAD, 'auto', '41', self.editorial, self.site, self.scope)
             self.assertEqual(plan['operation'], 'recover-post-release')
             self.assertEqual(plan['target_tag'], '1.2.4')
             self.assertEqual(plan['proof']['published_sha'], BASE)
             self.site.release.create_tag.assert_not_called()
             self.site.release.publish_release.assert_not_called()
+
+    def test_combined_editorial_recovery_blocks_prior_indexnow_submission_or_uncertainty(self):
+        run = {"id": 41, "head_sha": HEAD}
+        for result in ("success", "failure", "cancelled"):
+            job = {"conclusion": result, "status": "completed", "steps": []}
+            with self.assertRaisesRegex(RuntimeError, "did not accept"):
+                deploy.check_recovery_notifications(Mock(), REPO, run, {deploy.routing.INDEXNOW_JOB: job})
+        previous = {"id": 42, "head_sha": HEAD, "status": "completed", "run_attempt": 1}
+        with patch.object(deploy.routing, "run_rows", return_value=[previous]), patch.object(
+                deploy.routing, "jobs_for", return_value={deploy.routing.INDEXNOW_JOB: {"conclusion": "success"}}):
+            with self.assertRaisesRegex(RuntimeError, "subsequent Editorial"):
+                deploy.check_recovery_notifications(Mock(), REPO, run,
+                                                    {deploy.routing.INDEXNOW_JOB: {"conclusion": "skipped"}})
 
     def test_result_distinguishes_publication_post_failure_and_recovery(self):
         env = dict(OPERATION='release', **{name: 'success' for name in ('PREFLIGHT_RESULT', 'APPROVAL_RESULT',
