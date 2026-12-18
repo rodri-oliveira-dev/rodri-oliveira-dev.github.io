@@ -48,7 +48,7 @@ As rotas utilitárias `/biblioteca-offline/`, `/en/offline-library/` e `/es/bibl
 
 ### Catálogo, lista pessoal e persistência
 
-O shell inclui os três catálogos em HTML e o manifesto JSON de publicação. Em falhas temporárias e desconexão, consultas e temas válidos recuperam a representação verificada. A busca por metadados continua disponível; a integral depende de um módulo local compatível, fora do precache. O worker compara a revisão e os hashes do HTML e das imagens salvas à revisão publicada no seu shell antes de anunciar ou servir o artigo offline.
+O shell inclui os três catálogos em HTML e o manifesto JSON de publicação. Em falhas temporárias e desconexão, consultas e temas válidos recuperam a representação verificada. A busca por metadados continua disponível; a integral depende de um módulo local compatível, fora do precache. O worker compara a revisão e os hashes do HTML e das imagens salvas à revisão publicada no seu shell antes de anunciar ou servir o artigo offline. Uma nova edição publicada durante a transição pode ser salva após a ativação do shell correspondente.
 
 A lista de leitura combina escolhas explícitas, progresso por revisão e cópias verificadas. Favoritos usam uma chave versionada por idioma e ID público com até 252 caracteres e valor `1`. Cada chave independe das demais e o navegador limita a quota da origem. Nenhuma escolha é transmitida, sincronizada com servidor ou gravada em cookie. A limpeza de favoritos atua no idioma da biblioteca e preserva progresso e downloads. Artigos que saem do catálogo deixam de aparecer na lista. Sua chave local permanece até que o visitante limpe os favoritos do idioma ou os dados do site.
 

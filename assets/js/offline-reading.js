@@ -30,6 +30,7 @@
     note: "Institutional pages are prepared automatically online. Save articles and case studies here. Your browser may clear offline data.",
     empty: "No saved articles or case studies are available offline.", saving: "Saving for offline reading…", removing: "Removing saved page…",
     storage: "Offline storage is unavailable. Try again later.", library: "Open offline library",
+    update: "Activate the PWA update before saving this edition.",
     copyUnavailable: "This offline copy is no longer available."
   } : lang.startsWith("es") ? {
     heading: "Guardados para leer sin conexión", save: article ? "Guardar para leer sin conexión" : "Guardar este estudio de caso", remove: "Quitar",
@@ -39,6 +40,7 @@
     note: "Las páginas institucionales se preparan automáticamente con conexión. Guarda aquí artículos y estudios de caso. El navegador puede borrar los datos sin conexión.",
     empty: "No hay artículos ni estudios de caso guardados sin conexión.", saving: "Guardando para leer sin conexión…", removing: "Quitando la página guardada…",
     storage: "El almacenamiento sin conexión no está disponible. Inténtalo más tarde.", library: "Abrir biblioteca sin conexión",
+    update: "Activa la actualización de la PWA antes de guardar esta edición.",
     copyUnavailable: "Esta copia sin conexión ya no está disponible."
   } : {
     heading: "Salvos para leitura offline", save: article ? "Salvar para ler offline" : "Salvar este estudo de caso", remove: "Remover",
@@ -48,6 +50,7 @@
     note: "As páginas institucionais são preparadas automaticamente com internet. Salve artigos e estudos de caso aqui. O navegador pode apagar os dados offline.",
     empty: "Nenhum artigo ou estudo de caso salvo está disponível offline.", saving: "Salvando para leitura offline…", removing: "Removendo página salva…",
     storage: "O armazenamento offline está indisponível. Tente novamente mais tarde.", library: "Abrir biblioteca offline",
+    update: "Ative a atualização do PWA antes de salvar esta edição.",
     copyUnavailable: "Esta cópia offline não está mais disponível."
   };
 
@@ -102,7 +105,8 @@
       clearTimeout(timer);
       channel.port1.close();
       if (event.data?.type === "PWA_SAVE_RESULT" && event.data.ok) resolve(event.data.bytes);
-      else reject(new Error("Offline download failed"));
+      else reject(new Error(event.data?.type === "PWA_SAVE_RESULT" && event.data.reason === "revision"
+        ? labels.update : labels.failed));
     };
     worker.postMessage({ type: "PWA_SAVE", path, assets, deadline }, [channel.port2]);
   });
@@ -379,7 +383,7 @@
       writeIndex([...current, { path, title, lang, bytes, assets }]);
       await render();
       return !articleControls.length || currentArticle ? labels.saved : labels.failed;
-    } catch {
+    } catch (error) {
       const latest = readIndex();
       if (saved && !latest.some((item) => item.path === path)) {
         const cache = await caches.open(CACHE);
@@ -388,7 +392,7 @@
           if (!latest.some((item) => item.assets.includes(asset))) await cache.delete(asset);
         }
       }
-      return labels.failed;
+      return error?.message === labels.update ? labels.update : labels.failed;
     }
   };
 

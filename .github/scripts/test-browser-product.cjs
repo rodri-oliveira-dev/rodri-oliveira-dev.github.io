@@ -1298,7 +1298,7 @@ async function offlineFixture(pathname, { article = false, unavailable = false, 
       responses.set(pathname, true);
       responses.set(asset, true);
     }
-    setImmediate(() => ports[0].postMessage({ type: "PWA_SAVE_RESULT", ok: !worker.fails, bytes: 120 }));
+    setImmediate(() => ports[0].postMessage({ type: "PWA_SAVE_RESULT", ok: !worker.fails, bytes: 120, reason: worker.reason }));
   } } } };
   class MessageChannel {
     constructor() {
@@ -1412,6 +1412,9 @@ test("offline article actions share one download and report a failed retry in th
   assert.equal(view.worker.requests, 2);
   assert.equal(top.attrs["aria-label"], "Salvar para ler offline");
   assert.match(endStatus.textContent, /Não foi possível/);
+  view.worker.reason = "revision";
+  await end.events.click();
+  assert.equal(endStatus.textContent, "Ative a atualização do PWA antes de salvar esta edição.");
   view.events.pageshow({ persisted: true });
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(end.attrs["aria-label"], "Salvar para ler offline");
