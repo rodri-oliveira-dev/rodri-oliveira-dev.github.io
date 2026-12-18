@@ -26,8 +26,8 @@ function loadNarration(voices, { text = ["Primer segmento."], supported = true }
   const pageEvents = {};
   const heading = {};
   const body = { contains: (node) => node === heading };
-  const header = { append: (details) => { controls.details = details; } };
-  const reading = { querySelector: (selector) => ({ ".authorial-body": body, "article > header": header })[selector] };
+  const layout = { before: (details) => { controls.details = details; } };
+  const reading = { querySelector: (selector) => ({ ".authorial-body": body, ".authorial-text-layout": layout })[selector] };
   const document = {
     documentElement: { lang: "es-419" },
     querySelector: (selector) => selector === ".authorial-reading" ? reading : null,

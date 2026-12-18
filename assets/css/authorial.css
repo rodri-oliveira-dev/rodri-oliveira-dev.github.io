@@ -199,6 +199,7 @@
 .authorial-reading article > header,
 .authorial-reading .authorial-body > :is(p, ul, ol, blockquote, h2, h3, h4, hr, .authorial-code),
 .authorial-toc,
+.authorial-narration,
 .authorial-figure,
 .authorial-share,
 .authorial-related,

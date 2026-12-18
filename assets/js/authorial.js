@@ -700,8 +700,8 @@
 
   const reading = document.querySelector(".authorial-reading");
   const narrationBody = reading?.querySelector(".authorial-body");
-  const narrationHeader = reading?.querySelector("article > header");
-  if (narrationBody && narrationHeader) initNarration(narrationHeader, narrationBody);
+  const narrationLayout = reading?.querySelector(".authorial-text-layout");
+  if (narrationBody && narrationLayout) initNarration(narrationLayout, narrationBody);
 
   function* narrationSegments(body) {
     const editorial = "h2,h3,h4,h5,h6,p,li,figcaption,caption";
@@ -744,7 +744,7 @@
     yield* split(text);
   }
 
-  function initNarration(header, body) {
+  function initNarration(layout, body) {
     const labels = {
       "pt-BR": {
         title: "Narração local", play: "Ouvir artigo", pause: "Pausar", resume: "Retomar", stop: "Parar",
@@ -782,7 +782,7 @@
     const status = document.createElement("p");
     status.setAttribute("role", "status");
     details.append(summary, panel, status);
-    header.append(details);
+    layout.before(details);
 
     const synth = window.speechSynthesis;
     const Utterance = window.SpeechSynthesisUtterance;
