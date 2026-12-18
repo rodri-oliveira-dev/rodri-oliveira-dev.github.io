@@ -205,6 +205,7 @@ function load({ cards = [], nativeShare, clipboard, codeText } = {}) {
   };
   for (const card of cards) {
     card.querySelector = () => null;
+    card.querySelectorAll = () => [];
     card.parentElement = list;
     Object.defineProperty(card, "nextElementSibling", { get: () => list.children[list.children.indexOf(card) + 1] });
   }
