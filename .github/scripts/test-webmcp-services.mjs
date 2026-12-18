@@ -26,7 +26,7 @@ const TOOL_NAMES = [
   "getServices", "getServiceDetails", "getEngagementProcess", "getConsultingContact",
 ];
 const GENERAL_NAMES = [
-  "getProfile", "getSkills", "searchProjects", "getProjectDetails", "getResume", "getContactInfo", "searchArticles",
+  "getProfile", "getSkills", "searchProjects", "getProjectDetails", "getResume", "getContactInfo", "searchArticles", "getArticleDetails",
 ];
 const PAGES = Object.freeze({
   "pt-BR": "servicos/index.html",
@@ -320,10 +320,10 @@ test("browser registration, absence of support, lifecycle and restoration are is
     // A new child process prevents the ESM cache from hiding import-time bugs.
     const runner = [
       'const arg = JSON.parse(process.argv[1]);',
-      'const registrations = []; const handlers = new Map();',
+      'const registrations = []; const handlers = new Map(); let readiness;',
       'globalThis.document = { documentElement: { lang: arg.language },',
       ' location: { pathname: arg.pathname },',
-      ' modelContext: arg.supported ? { registerTool(tool, opts) {',
+      ' modelContext: arg.supported ? { waitForToolsUntil(promise) { readiness = promise; }, registerTool(tool, opts) {',
       ' registrations.push({ name: tool.name, signal: opts.signal }); return Promise.resolve();',
       ' } } : undefined };',
       'globalThis.window = { isSecureContext: arg.secure,',
@@ -331,8 +331,9 @@ test("browser registration, absence of support, lifecycle and restoration are is
       ' addEventListener(name, fn) { handlers.set(name, fn); },',
       ' removeEventListener(name) { handlers.delete(name); } };',
       'const entry = await import("./assets/js/webmcp.js");',
-      'const outcomes = await entry.webMCPRegistrations;',
+      'await readiness;',
       'const first = registrations.map((item) => item.name);',
+      'const outcomes = await entry.webMCPRegistrations;',
       'const statuses = outcomes.map((item) => item.status);',
       'const signal = registrations[0]?.signal;',
       'handlers.get("pagehide")?.();',

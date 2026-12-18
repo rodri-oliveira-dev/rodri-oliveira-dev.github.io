@@ -702,9 +702,18 @@ def render(root: Path, check: bool = False) -> None:
         expected[path] = updated
     manifest = json.dumps(records, ensure_ascii=False, sort_keys=True, separators=(",", ":")) + "\n"
     expected[root / "assets/data/authorial-articles.json"] = manifest
+    published_dates = {article["id"]: article["published_at"] for article in articles}
+    public_tools = [
+        record | {
+            "publishedAt": published_dates[record["id"]],
+            "tagLabels": [topic_label(tag, record["language"]) for tag in record["tags"]],
+        }
+        for record in records
+    ]
+    webmcp_data = json.dumps(public_tools, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
     expected[root / "assets/js/webmcp-articles-data.mjs"] = (
         "// Generated from published authorial Markdown. Do not edit.\n"
-        "export const ARTICLES = Object.freeze(" + manifest.strip().replace("</", "<\\/") + ");\n")
+        "export const ARTICLES = Object.freeze(" + webmcp_data.replace("</", "<\\/") + ");\n")
     for language in LANG_ORDER:
         base = output_path(root, ROUTES[language]).parent
         if base.exists():
