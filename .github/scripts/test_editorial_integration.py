@@ -204,9 +204,10 @@ class IntegratedReleaseTests(unittest.TestCase):
         self.assemble_and_smoke(head, paths)
         self.git('tag', '1.0.1', head)
         _, urls = self.select(head, paths)
-        http = Mock(side_effect=[(200, KEY.encode()), (503, b''), (503, b''), (503, b'')])
-        with self.assertRaisesRegex(RuntimeError, 'retries exhausted'):
+        http = Mock(side_effect=[(200, KEY.encode()), (503, b'')])
+        with self.assertRaisesRegex(RuntimeError, 'Ambiguous IndexNow submission'):
             index.notify(urls, KEY, Mock(), http=http, sleep=lambda _: None)
+        self.assertEqual(http.call_count, 2)
         self.assertEqual(self.git('rev-list', '-n', '1', '1.0.1'), head)
         build = self.root / 'orchestrator'
         (build / 'payload').mkdir(parents=True)

@@ -271,6 +271,10 @@ class PartialRerunTests(unittest.TestCase):
                                                             {"id": 45, "status": "completed"}]), patch.object(
                 routing, "jobs_for", return_value={name: safe}):
             r.check_previous_recoveries(REPO, source, 43)
+        with patch.object(routing, "run_rows", return_value=[{"id": 45, "status": "completed"}]), patch.object(
+                routing, "jobs_for", return_value={routing.RECOVERY_APPROVAL: {"conclusion": "success"}}):
+            with self.assertRaisesRegex(RuntimeError, "approved submission job is missing"):
+                r.check_previous_recoveries(REPO, source, 43)
 
 
 class RecoveryTests(unittest.TestCase):

@@ -220,6 +220,7 @@ def indexnow_recovered(api, repo, workflow, original, jobs):
         return False
     if (original.get("repository") or {}).get("full_name") != repo:
         return False
+    proven = []
     for run in run_rows(api, repo, INDEXNOW_RECOVERY, "event=workflow_dispatch&status=success"):
         if (run["id"] <= original["id"] or run.get("status") != "completed"
                 or run.get("conclusion") != "success" or run.get("run_attempt") != 1):
@@ -237,10 +238,11 @@ def indexnow_recovered(api, repo, workflow, original, jobs):
             if [step.get("conclusion") for step in steps if step.get("name") == step_name] != ["success"]:
                 break
         else:
-            if name == recovery_job_name(original):
-                original_indexnow_evidence(api, repo, workflow, original)
-            return True
-    return False
+            proven.append(name)
+    require(len(proven) <= 1, "Ambiguous IndexNow recovery: multiple matching receipts")
+    if proven == [recovery_job_name(original)]:
+        original_indexnow_evidence(api, repo, workflow, original)
+    return bool(proven)
 
 
 WEB_PUSH_RECOVERY = "reconcile-web-push.yml"

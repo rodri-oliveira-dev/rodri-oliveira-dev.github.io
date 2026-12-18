@@ -108,8 +108,12 @@ def check_previous_recoveries(repo, source, current_id):
         if run.get("status") != "completed":
             continue
         jobs = routing.jobs_for(publication.api, repo, run, detailed=True, attempt=1)
+        recovery_jobs = {name: job for name, job in jobs.items() if name.startswith("Recover IndexNow for run ")}
+        if jobs.get(routing.RECOVERY_APPROVAL, {}).get("conclusion") == "success":
+            require(len(recovery_jobs) == 1,
+                    "Ambiguous previous IndexNow recovery: the approved submission job is missing or duplicated")
         prefix = routing.recovery_job_name(source, legacy=True)
-        for name, job in jobs.items():
+        for name, job in recovery_jobs.items():
             if name != prefix and not re.fullmatch(re.escape(prefix) + r" attempt [1-9][0-9]*", name):
                 continue
             if routing.job_step(job, "Recover confirmed publication"):
