@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta http-equiv="origin-trial" content="AvGFwYWN1sym8b4Ni+LFI1yU4q2YuSL/BbCUsyoynmLFh6ggUoYkSXhswAkuPUTAVoICQkEZlIjlf741iOtdJQwAAABReyJvcmlnaW4iOiJodHRwczovL3JvZHJpb2xpdmVpcmEuY29tOjQ0MyIsImZlYXR1cmUiOiJXZWJNQ1AiLCJleHBpcnkiOjE4MDYzNjQ4MDB9">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; object-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'none'; connect-src 'none'; frame-src 'none'; media-src 'none'; worker-src 'self'; form-action 'none'; trusted-types pwa-worker; require-trusted-types-for 'script'; upgrade-insecure-requests">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; object-src 'none'; script-src 'self'; script-src-elem 'self' https://www.googletagmanager.com; style-src 'self'; img-src 'self' https://www.googletagmanager.com https://www.google-analytics.com https://region1.google-analytics.com; font-src 'none'; connect-src https://www.googletagmanager.com https://www.google-analytics.com https://region1.google-analytics.com; frame-src 'none'; media-src 'none'; worker-src 'self'; form-action 'none'; trusted-types pwa-worker portfolio-analytics; require-trusted-types-for 'script'; upgrade-insecure-requests">
   <meta name="referrer" content="strict-origin-when-cross-origin">
   <title>Rodrigo de Oliveira | Arquitecto de Software Senior</title>
   <meta name="description" content="Rodrigo de Oliveira: arquitecto de software senior con más de 20 años de experiencia en modernización, .NET, sistemas distribuidos, integraciones y plataformas en la nube.">
@@ -68,6 +68,8 @@
   </script>
   <!-- SEO_STRUCTURED_DATA:END -->
   <link rel="stylesheet" href="/assets/css/contrast.css">
+  <link rel="stylesheet" href="/assets/css/analytics.css">
+  <script type="module" src="/assets/js/analytics.mjs"></script>
 </head>
 <body>
   <a class="skip-link" href="#main">Ir al contenido</a>
@@ -425,6 +427,21 @@
       </details></noscript>
       <span>Arquitecto de Software · São Paulo, Brasil</span>
     </div>
+  <section class="analytics-notice" id="analytics-privacy" aria-labelledby="analytics-privacy-title">
+    <h2 id="analytics-privacy-title">Privacidad de las estadísticas</h2>
+    <p>Las estadísticas del portafolio están desactivadas mientras se revisan la configuración de Google Analytics 4 y este aviso. Si se activan, dependerán de lo que elijas en Preferencias de estadísticas, en el pie de página. Podrás aceptar, rechazar o revocar el consentimiento en este navegador sin afectar las notificaciones.</p>
+    <p>Con tu autorización, las estadísticas medirán la ruta pública de la página, el idioma, el uso desde el navegador o la aplicación instalada, las vistas, las interacciones con enlaces profesionales, los clics para descargar el currículum y el tiempo de interacción. La elección se guardará en este navegador hasta por 90 días. Las cookies propias de Google Analytics durarán hasta 90 días y se eliminarán de este navegador cuando revoques el consentimiento. La revocación detiene la recopilación futura. Los datos que Google ya recibió quedan sujetos a las reglas de conservación y eliminación de la propiedad. Para ejercer tus derechos, puedes contactar a Rodrigo de Oliveira en <a href="mailto:rodrigodotnet@outlook.com">rodrigodotnet@outlook.com</a>.</p>
+  </section>
+  <details class="analytics-preferences" data-analytics data-analytics-page="page">
+    <summary>Preferencias de estadísticas</summary>
+    <p role="status" data-analytics-status>La recopilación de estadísticas está desactivada.</p>
+    <div data-analytics-controls hidden>
+      <button type="button" data-analytics-accept>Aceptar estadísticas</button>
+      <button type="button" data-analytics-decline>Rechazar estadísticas</button>
+      <button type="button" data-analytics-revoke>Revocar el consentimiento</button>
+    </div>
+    <a href="/es/#analytics-privacy">Privacidad de las estadísticas</a>
+  </details>
   </footer>
 
   <script src="/assets/js/site.js" defer></script>

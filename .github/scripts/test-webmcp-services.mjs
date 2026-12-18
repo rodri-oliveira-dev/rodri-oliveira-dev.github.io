@@ -269,7 +269,7 @@ test("all service descriptions, process steps and contact data match published H
     assert.ok(contact.includes('href="' + SERVICES_LINKEDIN_URL + '"'), relative + " LinkedIn");
     assert.equal(data.contact.emailUrl.split("?")[0], "mailto:" + SERVICES_CONTACT_EMAIL);
     assert.ok(html.includes('<script type="module" src="/assets/js/webmcp.js"></script>'));
-    assert.ok(html.includes("connect-src 'none'"));
+    assert.ok(html.includes("trusted-types pwa-worker portfolio-analytics;"));
     assert.ok(html.includes("script-src 'self'"));
   }
 });

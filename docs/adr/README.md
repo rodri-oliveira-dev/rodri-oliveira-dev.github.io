@@ -56,6 +56,7 @@ Este diretório registra escolhas que alteram responsabilidades, infraestrutura 
 | [0050](0050-propor-consulta-e-lista-de-leitura-local.md) | Propor consulta e lista de leitura local de artigos | Proposed |
 | [0051](0051-propor-prova-de-recuperacao-isolada-web-push.md) | Propor prova de recuperação isolada de Web Push | Proposed |
 | [0052](0052-propor-narracao-local-dos-artigos.md) | Propor narração local dos artigos | Proposed |
+| [0053](0053-propor-ga4-com-consentimento-basico.md) | Propor GA4 com Consent Mode básico | Proposed |
 
 ## Como manter
 

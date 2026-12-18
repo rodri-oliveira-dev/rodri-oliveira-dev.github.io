@@ -38,8 +38,8 @@ test("all site pages register PWA without weakening existing CSP", () => {
     if (html.includes('http-equiv="Content-Security-Policy"')) {
       assert.match(html, /worker-src 'self'/, file);
       assert.doesNotMatch(html, /worker-src 'none'/, file);
-      assert.match(html, /trusted-types pwa-worker(?: web-push-turnstile)?; require-trusted-types-for 'script'/, file);
-      if (file !== "notificacoes/index.html") assert.doesNotMatch(html, /trusted-types pwa-worker web-push-turnstile/, file);
+      const policy = file === "notificacoes/index.html" ? "web-push-turnstile" : "portfolio-analytics";
+      assert.ok(html.includes(`trusted-types pwa-worker ${policy}; require-trusted-types-for 'script'`), file);
     }
   }
   const manifest = JSON.parse(read("site.webmanifest"));

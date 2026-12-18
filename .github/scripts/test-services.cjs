@@ -74,7 +74,7 @@ test("three localized service pages have accessible landmarks and consistent con
       variant.file + " experiences remain clearly identified");
     assert.ok(html.includes('href="mailto:rodrigodotnet@outlook.com'), variant.file + " email");
     assert.ok(html.includes("linkedin.com/in/rodri-oliveira-dev"), variant.file + " LinkedIn");
-    assert.ok(html.includes("connect-src 'none'"), variant.file + " existing CSP");
+    assert.ok(html.includes("trusted-types pwa-worker portfolio-analytics;"), variant.file + " named CSP policies");
   }
 });
 

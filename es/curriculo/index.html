@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta http-equiv="origin-trial" content="AvGFwYWN1sym8b4Ni+LFI1yU4q2YuSL/BbCUsyoynmLFh6ggUoYkSXhswAkuPUTAVoICQkEZlIjlf741iOtdJQwAAABReyJvcmlnaW4iOiJodHRwczovL3JvZHJpb2xpdmVpcmEuY29tOjQ0MyIsImZlYXR1cmUiOiJXZWJNQ1AiLCJleHBpcnkiOjE4MDYzNjQ4MDB9">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; object-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'none'; connect-src 'none'; frame-src 'none'; media-src 'none'; worker-src 'self'; form-action 'none'; trusted-types pwa-worker; require-trusted-types-for 'script'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; object-src 'none'; script-src 'self'; script-src-elem 'self' https://www.googletagmanager.com; style-src 'self'; img-src 'self' https://www.google-analytics.com https://region1.google-analytics.com; font-src 'none'; connect-src https://www.googletagmanager.com https://www.google-analytics.com https://region1.google-analytics.com; frame-src 'none'; media-src 'none'; worker-src 'self'; form-action 'none'; trusted-types pwa-worker portfolio-analytics; require-trusted-types-for 'script'">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="description" content="Currículum de Rodrigo de Oliveira, Arquitecto de Software Senior con experiencia en .NET, sistemas distribuidos, modernización, integraciones y plataformas cloud.">
   <meta name="theme-color" content="#070b14">
@@ -76,6 +76,8 @@
   <link rel="apple-touch-startup-image" href="/assets/brand/iphone-14-pro-portrait.png" media="(device-width: 393px) and (device-height: 852px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
   <link rel="apple-touch-startup-image" href="/assets/brand/ipad-pro-12-9-portrait.png" media="(device-width: 1024px) and (device-height: 1366px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)">
   <link rel="stylesheet" href="/assets/css/contrast.css">
+  <link rel="stylesheet" href="/assets/css/analytics.css">
+  <script type="module" src="/assets/js/analytics.mjs"></script>
 </head>
 <body>
   <a class="skip-link" href="#contenido">Ir al currículum</a>
@@ -154,7 +156,18 @@
         <section class="section independent" aria-labelledby="independientes"><h2 id="independientes">Proyectos independientes</h2><p>Trabajos de desarrollo y evolución de sistemas empresariales para <strong>Bosch América Latina</strong>, <strong>Nestlé Brasil</strong> y <strong>Novo Nordisk</strong>, en distintos contextos de gestión y operación.</p></section>
       </aside>
     </div>
-    <footer class="resume-footer"><span>Rodrigo de Oliveira <span aria-hidden="true">·</span> Currículum profesional</span><a href="https://rodrioliveira.com/es/">Portafolio y estudios de caso</a></footer>
+    <footer class="resume-footer"><span>Rodrigo de Oliveira <span aria-hidden="true">·</span> Currículum profesional</span><a href="https://rodrioliveira.com/es/">Portafolio y estudios de caso</a>
+  <details class="analytics-preferences" data-analytics data-analytics-page="resume">
+    <summary>Preferencias de estadísticas</summary>
+    <p role="status" data-analytics-status>La recopilación de estadísticas está desactivada.</p>
+    <div data-analytics-controls hidden>
+      <button type="button" data-analytics-accept>Aceptar estadísticas</button>
+      <button type="button" data-analytics-decline>Rechazar estadísticas</button>
+      <button type="button" data-analytics-revoke>Revocar el consentimiento</button>
+    </div>
+    <a href="/es/#analytics-privacy">Privacidad de las estadísticas</a>
+  </details>
+  </footer>
   </main>
   <script type="module" src="/assets/js/webmcp.js"></script>
   <script src="/assets/js/site.js" defer></script>

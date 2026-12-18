@@ -5,7 +5,7 @@
   <meta charset="utf-8">
   <meta http-equiv="origin-trial" content="AvGFwYWN1sym8b4Ni+LFI1yU4q2YuSL/BbCUsyoynmLFh6ggUoYkSXhswAkuPUTAVoICQkEZlIjlf741iOtdJQwAAABReyJvcmlnaW4iOiJodHRwczovL3JvZHJpb2xpdmVpcmEuY29tOjQ0MyIsImZlYXR1cmUiOiJXZWJNQ1AiLCJleHBpcnkiOjE4MDYzNjQ4MDB9">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; object-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'none'; connect-src 'none'; frame-src 'none'; media-src 'none'; worker-src 'self'; form-action 'none'; trusted-types pwa-worker; require-trusted-types-for 'script'; upgrade-insecure-requests">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; object-src 'none'; script-src 'self'; script-src-elem 'self' https://www.googletagmanager.com; style-src 'self'; img-src 'self' https://www.googletagmanager.com https://www.google-analytics.com https://region1.google-analytics.com; font-src 'none'; connect-src https://www.googletagmanager.com https://www.google-analytics.com https://region1.google-analytics.com; frame-src 'none'; media-src 'none'; worker-src 'self'; form-action 'none'; trusted-types pwa-worker portfolio-analytics; require-trusted-types-for 'script'; upgrade-insecure-requests">
   <meta name="referrer" content="strict-origin-when-cross-origin">
   <title>Rodrigo de Oliveira | Arquiteto de Software Sênior</title>
   <meta name="description" content="Rodrigo de Oliveira: arquiteto de software sênior com mais de 20 anos em modernização, .NET, sistemas distribuídos, integrações e cloud.">
@@ -69,6 +69,8 @@
   </script>
   <!-- SEO_STRUCTURED_DATA:END -->
   <link rel="stylesheet" href="/assets/css/contrast.css">
+  <link rel="stylesheet" href="/assets/css/analytics.css">
+  <script type="module" src="/assets/js/analytics.mjs"></script>
 </head>
 <body>
   <a class="skip-link" href="#main">Ir para o conteúdo</a>
@@ -427,6 +429,21 @@
       <a href="/privacidade-web-push/">Privacidade das notificações</a>
       <span>Arquiteto de Software · São Paulo, Brasil</span>
     </div>
+  <section class="analytics-notice" id="analytics-privacy" aria-labelledby="analytics-privacy-title">
+    <h2 id="analytics-privacy-title">Privacidade das estatísticas</h2>
+    <p>As estatísticas do portfólio estão desativadas enquanto a configuração do Google Analytics 4 e este aviso passam por revisão. Se forem ativadas, dependerão da sua escolha em Preferências de estatísticas, no rodapé. Você poderá aceitar, recusar ou revogar o consentimento neste navegador sem afetar as notificações.</p>
+    <p>Com sua autorização, a medição usará o caminho público da página, o idioma, o contexto de navegador ou aplicativo instalado, visualizações, interações com links profissionais, cliques para baixar o currículo e tempo de engajamento. A escolha ficará no navegador por até 90 dias. Os cookies próprios do Google Analytics terão duração de até 90 dias e serão removidos deste navegador quando você revogar. A revogação encerra novas coletas e dados já recebidos pelo Google seguem as regras de retenção e exclusão da propriedade. Para exercer seus direitos, entre em contato com Rodrigo de Oliveira por <a href="mailto:rodrigodotnet@outlook.com">rodrigodotnet@outlook.com</a>.</p>
+  </section>
+  <details class="analytics-preferences" data-analytics data-analytics-page="page">
+    <summary>Preferências de estatísticas</summary>
+    <p role="status" data-analytics-status>A coleta de estatísticas está desativada.</p>
+    <div data-analytics-controls hidden>
+      <button type="button" data-analytics-accept>Aceitar estatísticas</button>
+      <button type="button" data-analytics-decline>Recusar estatísticas</button>
+      <button type="button" data-analytics-revoke>Revogar consentimento</button>
+    </div>
+    <a href="/#analytics-privacy">Privacidade das estatísticas</a>
+  </details>
   </footer>
 
   <script src="/assets/js/site.js" defer></script>
