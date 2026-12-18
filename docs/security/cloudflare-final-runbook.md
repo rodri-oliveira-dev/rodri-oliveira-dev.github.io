@@ -55,7 +55,7 @@ O relatório registra `PASS`, `FAIL`, `PENDENTE` e observações fora do contrat
 
 ### Revisão para Analytics em 18/12/2026
 
-A política registra em `observedCsp` e `observedCspHttpHead` os headers efetivos amostrados nas homepages, no índice PT-BR de artigos e nos três currículos. `enforcementCsp` registra a proposta que corresponde à meta CSP, acrescida de `frame-ancestors 'none'`. A proposta restringe as conexões aos hosts de tag e medição listados e acrescenta a política Trusted Types `portfolio-analytics`. O comparador sinaliza a diferença entre o valor amostrado e o candidato até a homologação da borda. O módulo de Analytics permanece desabilitado. [Checklist de homologação](../privacy/analytics/runbook.md)
+Em 18/12/2026, o mantenedor informou a atualização manual de `csp-institutional` e `csp-resume` e executou comparação integral por HEAD público: HTTP 200, um único cabeçalho CSP de enforcement e igualdade à configuração candidata nas três homepages, nos três índices de artigos e nos três currículos. Resultado agregado: 9 PASS, 0 FAIL (6 institucionais e 3 currículos). A política registra os valores e a amostra em `observedCsp` e `observedCspHttpHead`, agora coincidentes com `enforcementCsp` para estas duas classes. Permanecem os controles de Trusted Types, sem `unsafe-inline` ou `unsafe-eval`. O escopo é amostral, não implica leitura administrativa do painel ou homologação integral das demais regras e rotas, e não comprova a coleta real. A homologação da meta CSP após publicação e a compatibilidade da tag permanecem pendentes. O módulo de Analytics permanece desabilitado. [Checklist de homologação](../privacy/analytics/runbook.md)
 
 ### Controles e histórico
 

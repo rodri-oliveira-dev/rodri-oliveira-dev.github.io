@@ -141,14 +141,13 @@ function validate(policy) {
     assert.equal(candidate.get("base-uri"), "'none'");
     assert.ok(!/unsafe-inline|unsafe-eval|\*/.test(group.enforcementCsp));
     if (["institutional", "resume"].includes(className)) {
-      const observed = directives(group.observedCsp);
-      assert.equal(group.observedCspHttpHead.dateUtc, "2026-12-18");
-      assert.deepEqual(group.observedCspHttpHead.paths, className === "resume" ? group.paths : ["/", "/en/", "/es/", "/artigos/"]);
-      assert.equal(observed.get("trusted-types"), "pwa-worker");
-      assert.equal(observed.get("connect-src"), className === "resume" ? "'none'" :
-        "https://www.googletagmanager.com https://*.google-analytics.com https://*.google.com");
-      assert.equal(observed.get("script-src-elem"), className === "resume" ? undefined :
-        "'self' https://www.googletagmanager.com");
+      const evidence = group.observedCspHttpHead;
+      assert.equal(evidence.dateUtc, "2026-12-18");
+      assert.deepEqual(evidence.paths, className === "resume" ? group.paths : ["/", "/en/", "/es/", "/artigos/", "/en/articles/", "/es/articulos/"]);
+      assert.equal(evidence.source, "maintainer-reported");
+      assert.equal(evidence.pass, evidence.paths.length);
+      assert.equal(evidence.fail, 0);
+      assert.equal(group.observedCsp, group.enforcementCsp);
     } else {
       assert.doesNotMatch(group.enforcementCsp, /portfolio-analytics|google/);
     }

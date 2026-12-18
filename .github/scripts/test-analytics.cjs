@@ -33,7 +33,7 @@ const googleFixture = `
   };
 `;
 
-async function fixture(t, { active = true, observed = false, tagBody = async () => googleFixture } = {}) {
+async function fixture(t, { active = true, observed = false, missingAnalyticsPolicy = false, tagBody = async () => googleFixture } = {}) {
   const context = await browser.newContext({ serviceWorkers: "block" });
   t.after(() => context.close());
   const google = [];
@@ -67,8 +67,11 @@ async function fixture(t, { active = true, observed = false, tagBody = async () 
     const group = Object.values(edge).find((entry) => entry.paths.includes(url.pathname) ||
       entry.pathPrefixes?.some((prefix) => url.pathname.startsWith(prefix)));
     try {
+      const csp = observed ? group?.observedCsp || group?.enforcementCsp : group?.enforcementCsp;
       const headers = group && relative.endsWith(".html") ? {
-        "content-security-policy": observed ? group.observedCsp || group.enforcementCsp : group.enforcementCsp,
+        "content-security-policy": missingAnalyticsPolicy
+          ? csp.replace("trusted-types pwa-worker portfolio-analytics;", "trusted-types pwa-worker;")
+          : csp,
       } : undefined;
       await route.fulfill({ path: file, headers });
     } catch { await route.abort(); }
@@ -143,7 +146,7 @@ test("decline survives navigation and storage denial still blocks Google", async
 });
 
 test("granted consent sends one view per document and only the declared interactions", async (t) => {
-  const { context, page, google, events, violations } = await fixture(t);
+  const { context, page, google, events, violations } = await fixture(t, { observed: true });
   await page.goto(origin + "/en/");
   await open(page);
   for (const width of [320, 360, 390, 768, 1024, 1440]) {
@@ -284,8 +287,8 @@ test("offline documents and offline interactions are not replayed after reconnec
   assert.equal(events.length, 1);
 });
 
-test("the observed institutional header refuses the new Trusted Types policy", async (t) => {
-  const { page, google, violations } = await fixture(t, { observed: true });
+test("a restrictive edge header without the Analytics Trusted Types policy fails closed", async (t) => {
+  const { page, google, violations } = await fixture(t, { observed: true, missingAnalyticsPolicy: true });
   await page.goto(origin + "/");
   if (!await page.evaluate(() => Boolean(window.trustedTypes))) return t.skip("Trusted Types unavailable");
   await open(page);
