@@ -913,17 +913,22 @@ test("offline library status URLs use only the verified shell for their route", 
   await worker.dispatch("install");
   const shell = await worker.caches.open(SHELL_CACHE);
   for (const route of ["/biblioteca-offline/", "/en/offline-library/", "/es/biblioteca-offline/"]) {
-    const request = worker.request(route + "?status=favorites");
+    const filtered = [route, route + "index.html"].map((path) => worker.request(path + "?status=favorites"));
     worker.setServerStatus(404);
-    assert.equal((await worker.dispatch("fetch", request)).status, 404);
+    for (const request of filtered) assert.equal((await worker.dispatch("fetch", request)).status, 404);
     worker.setOffline(true);
-    const response = await worker.dispatch("fetch", request);
-    assert.equal(await response.text(), await (await shell.match(route)).text());
-    const invalid = await worker.dispatch("fetch", worker.request(route + "?query=favorites"));
+    const expected = await (await shell.match(route)).text();
+    assert.equal(await shell.match(route + "index.html"), undefined);
+    for (const request of [...filtered, worker.request(route + "index.html")]) {
+      assert.equal(await (await worker.dispatch("fetch", request)).text(), expected);
+    }
+    const invalid = await worker.dispatch("fetch", worker.request(route + "index.html?query=favorites"));
     assert.ok(!(await invalid.text()).includes(route));
     await shell.put(route, new Response("Damaged shell"));
-    const damaged = await worker.dispatch("fetch", request);
-    assert.notEqual(await damaged.text(), "Damaged shell");
+    for (const request of filtered) {
+      const damaged = await worker.dispatch("fetch", request);
+      assert.notEqual(await damaged.text(), "Damaged shell");
+    }
     worker.setOffline(false);
   }
   const runtime = await worker.caches.open(RUNTIME_CACHE);

@@ -247,6 +247,12 @@ async function checkLibraryUrl(page, language) {
     await page.goto(catalogFavorites);
     assert.equal(await filter.inputValue(), "favorites");
     assert.equal(await page.locator(listCard).count(), 1);
+    const libraryAlias = origin + language.library + "index.html?status=favorites";
+    await page.goto(libraryAlias);
+    await page.reload();
+    assert.equal(page.url(), libraryAlias);
+    assert.equal(await filter.inputValue(), "favorites");
+    assert.equal(await page.locator("[data-personal-items] li:visible").count(), 1);
     await page.goto(favorites);
     await page.reload();
     assert.equal(await page.locator("h1").textContent(), language.libraryTitle);

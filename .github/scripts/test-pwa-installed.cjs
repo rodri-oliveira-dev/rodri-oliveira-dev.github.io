@@ -39,6 +39,18 @@ async function verifyMenuFocusOnResize(page, url) {
     await focusIs(".mobile-nav-toggle");
     assert.equal(await toggle.getAttribute("aria-expanded"), "false");
   }
+
+  const desktopLink = page.locator(".site-header .nav a").first();
+  if (await desktopLink.count()) {
+    for (const [width, trigger] of [[800, ".mobile-nav-toggle"], [600, ".installed-nav button"]]) {
+      await page.setViewportSize({ width: 1024, height: 900 });
+      await desktopLink.waitFor({ state: "visible" });
+      await desktopLink.focus();
+      await page.setViewportSize({ width, height: 900 });
+      await focusIs(trigger);
+      assert.equal(await desktopLink.isVisible(), false);
+    }
+  }
 }
 
 (async () => {

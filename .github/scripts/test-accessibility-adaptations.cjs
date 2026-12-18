@@ -221,13 +221,23 @@ async function assertMobileMenuTree(page, url) {
       } finally { await page.close(); }
     });
     for (const configuredUrl of scopedUrls) {
-      const url = new URL(new URL(configuredUrl).pathname, ORIGIN).href;
+      const pathname = new URL(configuredUrl).pathname;
+      const url = new URL(pathname, ORIGIN).href;
+      const library = /^\/(?:biblioteca-offline|en\/offline-library|es\/biblioteca-offline)\/$/.test(pathname);
       const scenario = async (name, width, height, check) => {
         await results.run(url + " | " + name, async () => {
           const page = await browser.newPage();
           try {
             await page.emulateMediaFeatures([{ name: "prefers-reduced-motion", value: "reduce" }]);
             await page.setViewport({ width, height, deviceScaleFactor: 1 });
+            if (library) {
+              // Compare identical library states even if the worker takes control between scenarios.
+              await page.evaluateOnNewDocument(() => {
+                if (navigator.serviceWorker) {
+                  Object.defineProperty(navigator.serviceWorker, "controller", { get: () => null });
+                }
+              });
+            }
             await page.goto(url, { waitUntil: "load" });
             // Compare spacing and reflow after the progressive controls are
             // ready, so initialization does not change the baseline mid-test.
@@ -248,6 +258,10 @@ async function assertMobileMenuTree(page, url) {
                 (!catalog || !catalog.hidden) && (!articleActions || !articleActions.hidden) &&
                 (!csp?.includes("pwa-worker portfolio-analytics;") || document.querySelector("[data-analytics]"));
             });
+            if (library) {
+              assert.ok(await page.$eval('[data-library-count="downloaded"]', (count) => count.hasAttribute("data-unverified")),
+                "Reflow scenarios compare the library with offline availability unverified");
+            }
             // The homepage may open the install invitation automatically.
             // Close its modal before inspecting the underlying page tree.
             const invitation = await page.$("#home-screen-install");

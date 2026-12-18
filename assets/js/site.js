@@ -293,12 +293,14 @@ if (typeof document !== "undefined" && typeof window !== "undefined") (() => {
   let syncLanguage;
   let closeNavigation;
   let syncBottomNavigation;
+  let compactTrigger;
   const syncLayout = () => {
     const focus = document.activeElement;
+    const isCompact = compact();
     document.documentElement.classList.toggle("pwa-standalone", isInstalledContext());
-    document.documentElement.classList.toggle("compact-header", compact());
+    document.documentElement.classList.toggle("compact-header", isCompact);
     syncLanguage?.();
-    if (!compact()) {
+    if (!isCompact) {
       const inMenu = focus?.closest("#mobile-navigation, .installed-nav");
       const href = inMenu ? focus.getAttribute("href") : null;
       closeNavigation?.(false);
@@ -308,6 +310,7 @@ if (typeof document !== "undefined" && typeof window !== "undefined") (() => {
       }
     }
     syncBottomNavigation?.();
+    if (isCompact && desktopNav?.contains(focus)) compactTrigger?.().focus({ preventScroll: true });
   };
   syncLayout();
   for (const media of [installedMedia, mobileViewport]) {
@@ -344,6 +347,7 @@ if (typeof document !== "undefined" && typeof window !== "undefined") (() => {
 
   function watchBottomNavigation(menu, { installedNav, moreButton }, closeMenu) {
     let bottomVisible = false;
+    compactTrigger = () => bottomVisible ? moreButton : toggle;
     const visualViewport = window.visualViewport;
     syncBottomNavigation = () => {
       const focus = document.activeElement;
@@ -356,7 +360,7 @@ if (typeof document !== "undefined" && typeof window !== "undefined") (() => {
       bottomVisible = showBottom;
       document.documentElement.classList.toggle("pwa-bottom-nav", showBottom);
       closeMenu();
-      if (restoreFocus && compact()) (showBottom ? moreButton : toggle).focus({ preventScroll: true });
+      if (restoreFocus && compact()) compactTrigger().focus({ preventScroll: true });
     };
     const syncBottomBreakpoint = () => {
       if (compact()) syncBottomNavigation();

@@ -597,7 +597,8 @@ h1 {
 }
 
 @media (max-width: 900px) {
-  .nav { display: none; }
+  /* The enhanced header captures focus before .compact-header hides the navigation. */
+  :where(html:not(.mobile-nav-ready)) .nav { display: none; }
   .language-switcher { margin-left: auto; }
   .brand-name { display: none; }
 
