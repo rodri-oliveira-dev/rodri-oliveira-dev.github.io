@@ -1,6 +1,4 @@
 /* Currículos em HTML: estilos compartilhados, sem dependências externas. */
-@import "../assets/css/analytics.css";
-
 :root {
   color-scheme: light;
   --ink: #17283b;
@@ -482,7 +480,7 @@ h2 {
   :root { --ink: #152537; --muted: #425368; --accent: #1a527d; --line: #d2dbe5; }
   html { scroll-behavior: auto; }
   body { background: #fff; font-size: 9.5pt; line-height: 1.37; }
-  .topbar, .skip-link { display: none !important; }
+  .topbar, .skip-link, .analytics-preferences { display: none !important; }
 
   .sheet {
     max-width: none;

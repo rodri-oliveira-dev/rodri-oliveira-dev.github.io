@@ -887,7 +887,10 @@ async function checkNarration(browser) {
       const layout = page.locator(".authorial-text-layout");
       await page.waitForFunction(() => {
         const container = document.querySelector(".authorial-text-layout");
-        return container && parseFloat(getComputedStyle(container).paddingBlockStart) > 0;
+        const cover = document.querySelector(".authorial-cover");
+        const styles = [...document.querySelectorAll('link[rel="stylesheet"]')];
+        return container && cover?.complete && cover.naturalWidth > 0 &&
+          styles.every((link) => link.sheet) && parseFloat(getComputedStyle(container).paddingBlockStart) > 0;
       });
       const textOffset = () => layout.evaluate((element) => {
         const cover = document.querySelector(".authorial-cover").getBoundingClientRect();
@@ -896,7 +899,8 @@ async function checkNarration(browser) {
       const before = await textOffset();
       releaseScript();
       await panel.locator("summary").waitFor();
-      assert.ok(Math.abs(before - await textOffset()) <= 1, "Mounting the closed panel must preserve the body position");
+      const after = await textOffset();
+      assert.ok(Math.abs(before - after) <= 1, `Mounting the closed panel moved the body from ${before}px to ${after}px`);
     } finally {
       releaseScript();
       await page.unroute(script);
