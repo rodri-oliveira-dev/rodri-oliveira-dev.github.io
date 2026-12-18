@@ -16,4 +16,6 @@ Uma nova Full para regularizar a baseline repetiria etapas de publicação e inf
 
 ## Consequences
 
+A [ADR 0054](0054-propor-recuperacao-isolada-entre-tentativas.md) detalha a extensão da prova para retries parciais. O recibo v2 inclui a tentativa mais recente da origem e conserva o vínculo com o job Pages que publicou.
+
 O reconhecimento lógico preserva o resultado histórico de falha. A recuperação vinculada pode usar a revisão protegida do orquestrador para verificar pendências de uma publicação anterior. Inventário inconclusivo, prova indisponível, falhas mistas, dry-run e trabalho pendente bloqueiam a regularização. O comprovante não concede autorização para outra release e a consulta dos validadores permanece somente leitura. Homologação produtiva e aceitação desta decisão dependem de autorização humana.

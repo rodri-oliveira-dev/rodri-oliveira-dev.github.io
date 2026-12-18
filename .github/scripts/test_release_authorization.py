@@ -2,8 +2,11 @@ import importlib.util
 import os
 import tempfile
 import unittest
+from urllib.error import HTTPError
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
+
+import release_http
 
 
 SCRIPT = Path(__file__).with_name("release-authorization.py")
@@ -49,6 +52,7 @@ class ReleaseAuthorizationTests(unittest.TestCase):
 
     def workflow_run(self):
         return {"head_sha": self.revision, "event": "workflow_dispatch",
+                "path": ".github/workflows/deploy-pages.yml",
                 "head_branch": "main", "repository": {"full_name": self.repository},
                 "run_attempt": 1}
 
@@ -118,10 +122,22 @@ class ReleaseAuthorizationTests(unittest.TestCase):
 
     def test_verify_allows_recovery_target_different_from_workflow_sha(self):
         target = "c" * 40
-        with tempfile.TemporaryDirectory() as directory, patch.dict(
-            os.environ, self.environment(str(Path(directory) / "summary")), clear=True
-        ), patch.object(authorization, "api", side_effect=[self.workflow_run(), self.jobs(), self.approvals(), [self.deployment()], self.success_status()]):
-            self.assertEqual(authorization.verify(target), 7)
+        for workflow, name in (("recover-indexnow.yml", "Authorize IndexNow recovery"),
+                               ("reconcile-web-push.yml", "Authorize Web Push recovery")):
+            run = self.workflow_run() | {"path": ".github/workflows/" + workflow}
+            jobs = self.jobs()
+            jobs["jobs"][0]["name"] = name
+            with tempfile.TemporaryDirectory() as directory:
+                env = self.environment(str(Path(directory) / "summary")) | {
+                    "GITHUB_REF": "refs/heads/main", "GITHUB_REF_PROTECTED": "true"}
+                with patch.dict(os.environ, env, clear=True), patch.object(authorization, "api", side_effect=[
+                        run, jobs, self.approvals(), [self.deployment()], self.success_status()]):
+                    self.assertEqual(authorization.verify(target), 7)
+                jobs["jobs"][0]["name"] = "Authorize release"
+                with patch.dict(os.environ, env, clear=True), patch.object(authorization, "api", side_effect=[
+                        run, jobs, self.approvals(), [self.deployment()], self.success_status()]):
+                    with self.assertRaisesRegex(RuntimeError, "missing or ambiguous"):
+                        authorization.verify(target)
 
     def test_verify_rejects_multiple_matching_approvals(self):
         with tempfile.TemporaryDirectory() as directory, patch.dict(
@@ -139,7 +155,7 @@ class ReleaseAuthorizationTests(unittest.TestCase):
             {**self.workflow_run(), "run_attempt": 2}, self.jobs(attempt=1), self.approvals(),
             [self.deployment()], self.success_status()
         ]):
-            with self.assertRaisesRegex(RuntimeError, "missing or ambiguous"):
+            with self.assertRaisesRegex(RuntimeError, "fresh dispatch"):
                 authorization.verify(self.revision)
 
     def test_verify_rejects_missing_human_review_even_if_job_succeeded(self):
@@ -148,6 +164,27 @@ class ReleaseAuthorizationTests(unittest.TestCase):
         ), patch.object(authorization, "api", side_effect=[self.workflow_run(), self.jobs(), []]):
             with self.assertRaisesRegex(RuntimeError, "No human approval"):
                 authorization.verify(self.revision)
+
+    def test_github_evidence_reads_retry_transient_errors_without_repeating_writes(self):
+        for status in (408, 429, 500, 502, 503, 504, 403):
+            with self.subTest(status=status), patch.dict(os.environ, {"GH_TOKEN": "fixture"}), patch.object(
+                    release_http.urllib.request, "build_opener") as opener, patch.object(release_http.time, "sleep") as sleep:
+                failed = HTTPError("https://api.github.com/fixture", status, "fixture", None, None)
+                response = MagicMock()
+                entered = response.__enter__.return_value
+                entered.status = 200
+                entered.geturl.return_value = "https://api.github.com/fixture"
+                entered.read.return_value = b"{}"
+                request = opener.return_value.open
+                request.side_effect = [failed, response]
+                if status == 403:
+                    with self.assertRaises(release_http.ProbeError):
+                        authorization.api("fixture")
+                    sleep.assert_not_called()
+                else:
+                    self.assertEqual(authorization.api("fixture"), {})
+                    sleep.assert_called_once_with(1)
+                self.assertTrue(all(call.args[0].get_method() == "GET" for call in request.call_args_list))
 
     def test_summary_is_sanitized_and_bound_to_context(self):
         with tempfile.TemporaryDirectory() as directory:

@@ -102,6 +102,8 @@ jobs:
       revision: ${{ needs.resolve.outputs.sha }}
       release_tag: ${{ needs.resolve.outputs.tag }}
       prove_recovery: ${{ needs.resolve.outputs.marker != '' }}
+      recovery_marker: ${{ needs.resolve.outputs.marker }}
+      source_run_id: ${{ inputs.source_run_id }}
       mode: ${{ inputs.mode }}
       public_enabled: ${{ vars.WEB_PUSH_PUBLIC_ENABLED }}
       real_enabled: ${{ vars.WEB_PUSH_REAL_PROCESSING_ENABLED }}

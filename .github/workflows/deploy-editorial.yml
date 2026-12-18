@@ -56,6 +56,9 @@ jobs:
       base_sha: ${{ steps.plan.outputs.base_sha }}
       base_deployment_id: ${{ steps.plan.outputs.base_deployment_id }}
       mode: ${{ steps.plan.outputs.mode }}
+      recovery_guard: ${{ steps.plan.outputs.recovery_guard }}
+      run_indexnow: ${{ steps.plan.outputs.run_indexnow }}
+      run_web_push: ${{ steps.plan.outputs.run_web_push }}
       public_enabled: ${{ steps.config.outputs.web_push_public_enabled }}
       real_enabled: ${{ steps.config.outputs.web_push_real_processing_enabled }}
       sender_enabled: ${{ steps.config.outputs.web_push_sender_enabled }}
@@ -98,7 +101,7 @@ jobs:
       - name: Publish sanitized authorization preview
         env:
           AUTHORIZATION_SCOPE: editorial-only portfolio release / ${{ inputs.operation }}
-          AUTHORIZATION_OPERATIONS: ${{ inputs.operation == 'recover-post-release' && 'reconcile IndexNow and Web Push for existing publication only' || 'restore exact validated PDFs and assemble complete site;deploy Pages;create patch tag and release;reconcile IndexNow and Web Push' }}
+          AUTHORIZATION_OPERATIONS: ${{ inputs.operation == 'recover-post-release' && format('reconcile existing publication only;submit IndexNow={0};run Web Push={1}', steps.plan.outputs.run_indexnow, steps.plan.outputs.run_web_push) || 'restore exact validated PDFs and assemble complete site;deploy Pages;create patch tag and release;reconcile IndexNow and Web Push' }}
           AUTHORIZATION_RISKS: cache miss blocks before Pages;exact editorial scope and baselines rechecked after approval;enqueue retains consent and isolated OIDC;post-release failure does not undo Pages
           WEB_PUSH_MODE: ${{ steps.plan.outputs.mode }}
           INDEXNOW_MODE: submit / incremental / block fallback
@@ -297,7 +300,7 @@ jobs:
           python3 .github/scripts/site-only-release.py release
 
   post_guard:
-    name: Verify durable editorial release before post-processing
+    name: ${{ needs.preflight.outputs.recovery_guard || 'Verify durable editorial release before post-processing' }}
     needs: [preflight, release_approval, release]
     if: ${{ !cancelled() && needs.preflight.result == 'success' && needs.release_approval.result == 'success' && (needs.release.result == 'success' || inputs.operation == 'recover-post-release') }}
     runs-on: ${{ vars.RUNNER_OS || 'ubuntu-26.04' }}
@@ -308,6 +311,7 @@ jobs:
       contents: read
       deployments: read
       pages: read
+      pull-requests: read
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -326,7 +330,7 @@ jobs:
   indexnow:
     name: Notify search engines
     needs: [preflight, post_guard]
-    if: ${{ !cancelled() && needs.preflight.result == 'success' && needs.post_guard.result == 'success' }}
+    if: ${{ !cancelled() && needs.preflight.result == 'success' && needs.post_guard.result == 'success' && needs.preflight.outputs.run_indexnow == 'true' }}
     permissions:
       actions: read
       contents: read
@@ -344,7 +348,7 @@ jobs:
   web_push:
     name: Reconcile Web Push after editorial release
     needs: [preflight, post_guard]
-    if: ${{ !cancelled() && needs.preflight.result == 'success' && needs.post_guard.result == 'success' }}
+    if: ${{ !cancelled() && needs.preflight.result == 'success' && needs.post_guard.result == 'success' && needs.preflight.outputs.run_web_push == 'true' }}
     permissions:
       actions: read
       contents: read
@@ -355,6 +359,7 @@ jobs:
       revision: ${{ needs.preflight.outputs.sha }}
       release_tag: ${{ needs.preflight.outputs.tag }}
       mode: ${{ needs.preflight.outputs.mode }}
+      prove_recovery: ${{ inputs.operation == 'recover-post-release' }}
       public_enabled: ${{ needs.preflight.outputs.public_enabled }}
       real_enabled: ${{ needs.preflight.outputs.real_enabled }}
       sender_enabled: ${{ needs.preflight.outputs.sender_enabled }}
@@ -377,6 +382,8 @@ jobs:
       TAG_RESULT: ${{ needs.tag.result }}
       RELEASE_RESULT: ${{ needs.release.result }}
       POST_GUARD_RESULT: ${{ needs.post_guard.result }}
+      RUN_INDEXNOW: ${{ needs.preflight.outputs.run_indexnow }}
+      RUN_WEB_PUSH: ${{ needs.preflight.outputs.run_web_push }}
       INDEXNOW_RESULT: ${{ needs.indexnow.result }}
       WEB_PUSH_RESULT: ${{ needs.web_push.result }}
     steps:

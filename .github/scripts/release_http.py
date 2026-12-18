@@ -114,5 +114,15 @@ def probe(url, inspect, *, headers=None, timeout=8, attempts=3, follow_redirects
             failure = transport_failure(error, status, response_headers)
         if not failure.transient or attempt == attempts:
             raise failure from None
-        print(f"Probe HTTP, tentativa {attempt}/{attempts}: {failure}", flush=True)
-        time.sleep(attempt)
+        print(f"Probe HTTP, falha transitória, tentativa {attempt}/{attempts}: {failure}", flush=True)
+        time.sleep(2 ** (attempt - 1))
+
+
+def github_json(path):
+    """GitHub evidence reads only, without forwarding credentials across redirects."""
+    import os
+
+    return probe(f"https://api.github.com/{path.lstrip('/')}", json.load, timeout=10,
+                 headers={"Accept": "application/vnd.github+json",
+                          "Authorization": f"Bearer {os.environ['GH_TOKEN']}",
+                          "X-GitHub-Api-Version": "2022-11-28"})

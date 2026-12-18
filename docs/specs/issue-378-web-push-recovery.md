@@ -8,7 +8,7 @@ No [incidente de dezembro](https://github.com/rodri-oliveira-dev/rodri-oliveira-
 
 O workflow manual `reconcile-web-push.yml` mantém a reconciliação operacional existente. Para comprovar uma recuperação de release, o operador informa modo `enqueue`, run original, SHA e tag publicados. O workflow prova a publicação efetiva e exibe o plano antes da aprovação `release-dev`. O processamento continua no workflow reutilizável, com build isolado e identidades já segregadas. A recuperação vinculada compila o orquestrador da revisão imutável do workflow para poder conferir pendências ao final, inclusive quando a revisão publicada é anterior a essa verificação. Catálogos e evidência pública continuam vinculados à revisão publicada.
 
-O mesmo predicado de recuperação atende o roteador e o resolvedor Full. Exige a primeira tentativa de uma release manual na main do repositório, inventário fechado por perfil, Pages/smoke/tag/release e gates do perfil bem-sucedidos, IndexNow concluído e uma única falha na cadeia Web Push seguida apenas de skips dependentes. A etapa de verificação do agregador precisa ter falhado. A Full admite o inventário histórico sem os três gates de migração de chaves ou o inventário atual com os três bem-sucedidos ou os três ignorados em conjunto.
+O mesmo predicado de recuperação atende o roteador e o resolvedor Full. Exige release manual na main do repositório, inventário fechado por perfil, Pages/smoke/tag/release e gates do perfil bem-sucedidos, IndexNow concluído e uma única falha na cadeia Web Push seguida apenas de skips dependentes. A etapa de verificação do agregador precisa ter falhado. A Full admite o inventário histórico sem os três gates de migração de chaves ou o inventário atual com os três bem-sucedidos ou os três ignorados em conjunto. Para rerun parcial com prova completa, a origem conserva os IDs dos jobs executados na primeira tentativa e a prova v2 vincula também a tentativa mais recente. Uma nova aprovação em despacho independente continua obrigatória. O preflight e o gate anterior ao acesso à nuvem exigem a revisão do workflow na ponta da main. O comprovante final exige o mesmo marcador aprovado e a publicação ainda efetiva, inclusive se a main avançar depois do processamento. [Contrato entre tentativas](release-operational-resilience.md)
 
 ### Evidência v1
 
@@ -28,7 +28,7 @@ O lock de produção, a deduplicação por campanha, o ETag, o lease, a aprovaç
 | Estado | Resultado esperado |
 | --- | --- |
 | Full, Site Only ou Editorial Only com falha isolada e enqueue concluído ou no-work comprovado | Publicação completa e baseline Full histórica utilizável, quando aplicável |
-| Dry-run, reconciliação sem vínculo, pendência, autorização ausente, rerun, prova ambígua ou incompleta | Bloquear reconhecimento |
+| Dry-run, reconciliação sem vínculo, pendência, autorização ausente, rerun da própria recuperação, prova ambígua ou incompleta | Bloquear reconhecimento |
 | Run, SHA, tag, deployment ou tempo divergente | Bloquear reconhecimento |
 | IndexNow, backend, infraestrutura, build de site, Pages, smoke ou metadados com falha | Bloquear reconhecimento de Web Push e preservar recuperação IndexNow existente |
 | Main avançada sem mudança na publicação efetiva | Aceitar recuperação comprovada e reavaliar o próximo diff |

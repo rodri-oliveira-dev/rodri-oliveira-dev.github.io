@@ -81,6 +81,10 @@ jobs:
           INDEXNOW_FALLBACK: ${{ inputs.fallback }}
         run: python3 -B .github/scripts/indexnow-payload.py
 
+      - name: Record confirmed IndexNow non-submission
+        if: ${{ failure() && steps.submit.outputs.safe_to_retry == 'true' }}
+        run: echo 'IndexNow did not accept a submission. A new authorized dispatch may retry.'
+
       - name: Record post-publication notification result
         if: always()
         env:
