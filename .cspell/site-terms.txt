@@ -108,6 +108,7 @@ auditables
 atomicidad
 cardinalidad
 configurables
+comprenderla
 consolidarla
 descoordinada
 indisponibilidad

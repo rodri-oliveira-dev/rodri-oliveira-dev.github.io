@@ -399,6 +399,35 @@ test("full text uses a compatible index offline, deduplicates terms and degrades
   assert.equal(stale.empty.hidden, false);
 });
 
+test("localized full-text indexes match their published catalogs and section anchors", () => {
+  const catalog = require("../../assets/data/authorial-articles.json");
+  const editions = [
+    ["pt-BR", "artigos", require("../../assets/js/authorial-search-pt-br.mjs")],
+    ["en", "en/articles", require("../../assets/js/authorial-search-en.mjs")],
+    ["es-419", "es/articulos", require("../../assets/js/authorial-search-es-419.mjs")],
+  ];
+  for (const [language, folder, index] of editions) {
+    const listing = fs.readFileSync(path.join(ROOT, folder, "index.html"), "utf8");
+    assert.equal(index.version, 1);
+    assert.equal(index.language, language);
+    assert.ok(listing.includes(`data-search-revision="${index.revision}"`), folder);
+    if (index.records === null) {
+      assert.equal(index.revision, "", folder);
+      continue;
+    }
+    const published = catalog.filter((item) => item.language === language).map((item) => item.url);
+    assert.deepEqual(Object.keys(index.records).sort(), published.sort());
+    for (const [route, [revision, passages]] of Object.entries(index.records)) {
+      const article = fs.readFileSync(path.join(ROOT, route.slice(1), "index.html"), "utf8");
+      assert.ok(article.includes(`data-reading-revision="${revision}"`), route);
+      assert.ok(passages.length > 0, route);
+      for (const [fragment] of passages) {
+        if (fragment) assert.ok(article.includes(`<h2 id="${fragment}"`), `${route}#${fragment}`);
+      }
+    }
+  }
+});
+
 function readingTools({ canShare = true, clipboard = true, storage, hash = "", navigation = "navigate", revision = "rev" } = {}) {
   const node = (properties = {}) => Object.assign(element(), {
     removeAttribute(key) { delete this.attrs[key]; },
