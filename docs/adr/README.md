@@ -52,6 +52,7 @@ Este diretório registra escolhas que alteram responsabilidades, infraestrutura 
 | [0046](0046-propor-release-de-configuracao-no-mesmo-sha.md) | Propor release de configuração no mesmo SHA com evidência e recuperação próprias | Proposed |
 | [0047](0047-propor-origin-trial-webmcp-no-html.md) | Propor Origin Trial do WebMCP nas páginas estáticas que registram ferramentas | Proposed |
 | [0048](0048-concentrar-descoberta-editorial-em-artigos-autorais.md) | Concentrar a descoberta editorial em inglês e espanhol nos artigos autorais | Proposed |
+| [0049](0049-propor-evolucao-compativel-do-webmcp.md) | Propor evolução compatível dos contratos e do ciclo de vida do WebMCP | Proposed |
 
 ## Como manter
 

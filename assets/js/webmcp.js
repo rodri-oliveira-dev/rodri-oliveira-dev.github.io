@@ -1,4 +1,3 @@
-import { createPortfolioTools } from "./webmcp-tools.mjs";
 import { SUPPORTED_LANGUAGES } from "./webmcp-i18n.mjs";
 
 /**
@@ -41,44 +40,83 @@ export function createWebMCPRegistry(doc = globalThis.document, view = globalThi
   }
 
   const definitions = new Map();
+  let attempts = new Map();
   let controller = new AbortController();
+  let initialRegistrations;
   let disposed = false;
 
-  /** Register a tool using the current page-lifecycle signal. */
+  /** Register each owned definition once per lifecycle, even while pending. */
   const registerTool = (tool) => {
-    if (disposed) {
-      return Promise.reject(new Error("WebMCP registry is no longer active."));
-    }
-    // Keep late-loaded definitions for restoration if a pagehide happened
-    // while the services module was still being imported.
-    definitions.set(tool.name, tool);
-    if (controller.signal.aborted) {
-      return Promise.reject(new Error("WebMCP registry is no longer active."));
-    }
-    return modelContext.registerTool(tool, { signal: controller.signal });
+    if (disposed) return Promise.reject(new Error("WebMCP registry is no longer active."));
+    if (!definitions.has(tool.name)) definitions.set(tool.name, tool);
+    const { signal } = controller;
+    if (signal.aborted) return Promise.reject(new Error("WebMCP registry is no longer active."));
+    if (attempts.has(tool.name)) return attempts.get(tool.name);
+
+    const definition = definitions.get(tool.name);
+    const { readOnlyHint, consequentialHint = false, untrustedContentHint = false, debugging = false } =
+      definition.annotations ?? {};
+    // Project only the fields supported by the browser's WebMCP annotation dictionary.
+    const nativeTool = {
+      ...definition,
+      annotations: { readOnlyHint, consequentialHint, untrustedContentHint, debugging },
+      execute(input, options) {
+        options?.signal?.throwIfAborted();
+        return definition.execute(input, options);
+      },
+    };
+    let onAbort;
+    const aborted = new Promise((_, reject) => {
+      onAbort = () => reject(signal.reason);
+      signal.addEventListener("abort", onAbort, { once: true });
+    });
+    const registered = Promise.resolve().then(() => {
+      signal.throwIfAborted();
+      return modelContext.registerTool(nativeTool, { signal });
+    });
+    const registration = Promise.race([registered, aborted])
+      .finally(() => signal.removeEventListener("abort", onAbort));
+    attempts.set(tool.name, registration);
+    return registration;
   };
 
-  /** Unregister tools when leaving the page, including on bfcache entry. */
+  /** Announce asynchronous discovery for the current lifecycle when supported. */
+  function signalReadiness(registrations) {
+    if (typeof modelContext.waitForToolsUntil !== "function") return;
+    const { signal } = controller;
+    let onAbort;
+    const pageHidden = new Promise((resolve) => {
+      onAbort = resolve;
+      signal.addEventListener("abort", onAbort, { once: true });
+    });
+    const ready = Promise.race([registrations.catch(() => {}), pageHidden])
+      .finally(() => signal.removeEventListener("abort", onAbort));
+    try {
+      Promise.resolve(modelContext.waitForToolsUntil(ready)).catch(() => {});
+    } catch {
+      // Registration continues if the experimental readiness API rejects the notification.
+    }
+  }
+
+  function waitForToolsUntil(registrations) {
+    initialRegistrations = registrations;
+    registrations.then(clearInitial, clearInitial);
+    signalReadiness(registrations);
+
+    function clearInitial() {
+      if (initialRegistrations === registrations) initialRegistrations = undefined;
+    }
+  }
+
   const onPageHide = () => controller.abort();
 
-  /**
-   * Restoring a cached document does not re-execute its module script.
-   * Re-register exactly once per bfcache restore; ignore ordinary pageshow.
-   */
   const onPageShow = (event) => {
-    if (event?.persisted !== true || disposed || !controller.signal.aborted) {
-      return;
-    }
-
+    if (event?.persisted !== true || disposed || !controller.signal.aborted) return;
     controller = new AbortController();
-    for (const tool of definitions.values()) {
-      try {
-        // One rejected registration must not break the remaining tools.
-        Promise.resolve(registerTool(tool)).catch(() => {});
-      } catch {
-        // Experimental browsers may reject registration synchronously.
-      }
-    }
+    attempts = new Map();
+    const restored = [...definitions.values()].map(registerTool);
+    if (initialRegistrations) restored.push(initialRegistrations);
+    signalReadiness(Promise.allSettled(restored));
   };
 
   /** Permanently stop this registry and release all lifecycle listeners. */
@@ -87,6 +125,7 @@ export function createWebMCPRegistry(doc = globalThis.document, view = globalThi
     disposed = true;
     controller.abort();
     definitions.clear();
+    attempts.clear();
     if (typeof view.removeEventListener === "function") {
       view.removeEventListener("pagehide", onPageHide);
       view.removeEventListener("pageshow", onPageShow);
@@ -96,7 +135,7 @@ export function createWebMCPRegistry(doc = globalThis.document, view = globalThi
   view.addEventListener("pagehide", onPageHide);
   view.addEventListener("pageshow", onPageShow);
 
-  return Object.freeze({ language, servicesPage: isServicesPage(doc, view), registerTool, dispose });
+  return Object.freeze({ language, servicesPage: isServicesPage(doc, view), registerTool, waitForToolsUntil, dispose });
 }
 
 /**
@@ -105,23 +144,21 @@ export function createWebMCPRegistry(doc = globalThis.document, view = globalThi
  * module cannot prevent registration of the general portfolio tools.
  */
 async function registerPageTools(registry) {
-  const registrations = createPortfolioTools(registry.language).map((tool) =>
-    Promise.resolve().then(() => registry.registerTool(tool))
-  );
+  const generalDefinitions = import("./webmcp-tools.mjs");
+  const general = generalDefinitions
+    .then(({ createPortfolioTools }) =>
+      Promise.allSettled(createPortfolioTools(registry.language).map(registry.registerTool)))
+    .catch((reason) => [{ status: "rejected", reason }]);
+  if (!registry.servicesPage) return general;
 
-  if (registry.servicesPage) {
-    try {
-      const { createServiceTools } = await import("./webmcp-services.mjs");
-      registrations.push(...createServiceTools(registry.language).map((tool) =>
-        Promise.resolve().then(() => registry.registerTool(tool))
-      ));
-    } catch (error) {
-      // Report the failure while allowing the six existing tools to work.
-      registrations.push(Promise.reject(error));
-    }
-  }
-
-  return Promise.allSettled(registrations);
+  const services = generalDefinitions
+    .catch(() => {})
+    .then(() => import("./webmcp-services.mjs"))
+    .then(({ createServiceTools }) =>
+      Promise.allSettled(createServiceTools(registry.language).map(registry.registerTool)))
+    .catch((reason) => [{ status: "rejected", reason }]);
+  const [generalResults, serviceResults] = await Promise.all([general, services]);
+  return [...generalResults, ...serviceResults];
 }
 
 // Register only on supported browsers. A failed tool must not affect the page.
@@ -129,3 +166,4 @@ export const webMCPRegistry = createWebMCPRegistry();
 export const webMCPRegistrations = webMCPRegistry
   ? registerPageTools(webMCPRegistry)
   : Promise.resolve([]);
+webMCPRegistry?.waitForToolsUntil(webMCPRegistrations);

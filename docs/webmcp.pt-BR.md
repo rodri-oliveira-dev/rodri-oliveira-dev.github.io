@@ -4,7 +4,7 @@
 
 ## Objetivo e escopo
 
-O site expõe sete ferramentas gerais **somente de leitura** e quatro ferramentas adicionais nas páginas de serviços, por meio da [API imperativa WebMCP](https://developer.chrome.com/docs/ai/webmcp/imperative-api). A integração funciona no navegador quando `document.modelContext.registerTool` está disponível; não é uma API REST, não inicia servidor MCP nem altera as páginas para visitantes.
+O site expõe oito ferramentas gerais **somente de leitura** e quatro ferramentas adicionais nas páginas de serviços, por meio da [API imperativa WebMCP](https://developer.chrome.com/docs/ai/webmcp/imperative-api). A integração funciona no navegador quando `document.modelContext.registerTool` está disponível; não é uma API REST, não inicia servidor MCP nem altera as páginas para visitantes.
 
 - Idiomas suportados: `pt-BR`, `en` e `es-419`. A descrição das ferramentas acompanha o idioma da página; cada execução pode solicitar outro idioma.
 - Cobertura: homepages PT/EN/ES, sete estudos de caso em cada idioma, currículos, páginas de serviços e índices/artigos autorais nos três idiomas.
@@ -19,7 +19,7 @@ O WebMCP é **experimental**. A integração complementa SEO, JSON-LD, sitemap e
 | Arquivo | Responsabilidade |
 | --- | --- |
 | [`assets/js/webmcp.js`](../assets/js/webmcp.js) | Detecta suporte/idioma, cancela registros em `pagehide` e restaura ferramentas após retorno pelo bfcache |
-| [`assets/js/webmcp-tools.mjs`](../assets/js/webmcp-tools.mjs) | Contratos JSON Schema, validação de entrada e operações somente de leitura |
+| [`assets/js/webmcp-tools.mjs`](../assets/js/webmcp-tools.mjs) | Definições, schemas de entrada e saída, validação e consultas somente de leitura |
 | [`assets/js/webmcp-data.mjs`](../assets/js/webmcp-data.mjs) | Catálogo público de projetos, perfil e competências em português, inglês e espanhol |
 | [`assets/js/webmcp-i18n.mjs`](../assets/js/webmcp-i18n.mjs) | Descrições, parâmetros, erros e seleção de idioma |
 | [`assets/js/webmcp-services.mjs`](../assets/js/webmcp-services.mjs) | Quatro ferramentas read-only de serviços, com schemas e erros localizados |
@@ -31,7 +31,7 @@ O WebMCP é **experimental**. A integração complementa SEO, JSON-LD, sitemap e
 | [`.github/workflows/site-validation.yml`](../.github/workflows/site-validation.yml) | Executa os testes WebMCP em PRs e pushes na `main` |
 | [`.github/workflows/deploy-pages.yml`](../.github/workflows/deploy-pages.yml) | Confirma a inclusão dos módulos no artefato estático do Pages |
 
-As páginas importam somente o módulo `/assets/js/webmcp.js`. Nas três rotas de serviços o módulo importa sob demanda `webmcp-services.mjs`, registrando até onze ferramentas; nas demais, mantém as sete gerais. O JavaScript utiliza ES Modules nativos; não requer build ou pacote npm. A política CSP existente (`script-src 'self'` e `connect-src 'none'`) é preservada.
+As páginas importam somente o módulo `/assets/js/webmcp.js`. Nas três rotas de serviços o módulo importa sob demanda `webmcp-services.mjs`, registrando até doze ferramentas; nas demais, mantém as oito gerais. O JavaScript utiliza ES Modules nativos; não requer build ou pacote npm. A política CSP existente (`script-src 'self'` e `connect-src 'none'`) é preservada.
 
 ## Ferramentas publicadas
 
@@ -40,9 +40,10 @@ As páginas importam somente o módulo `/assets/js/webmcp.js`. Nas três rotas d
 | `getProfile` | `language?` | Nome, cargo, resumo, cinco destaques da trajetória profissional (`careerHighlights`), tempo mínimo de experiência e URL do portfólio |
 | `getSkills` | `language?` | Lista pública de competências técnicas |
 | `searchProjects` | `query?`, `technology?`, `limit?`, `language?` | Total de resultados e projetos com descrições, tecnologias e URLs |
-| `searchArticles` | `query?`, `tag?`, `limit?`, `language?` | Artigos autorais publicados no idioma solicitado; pesquisa título, descrição e tags e retorna URLs canônicas |
-| `getProjectDetails` | `projectId`, `language?` | Detalhes de um dos sete projetos em destaque |
-| `getResume` | `language?` | URLs HTML/PDF no idioma solicitado e `availableLanguages` com `pt-BR`, `en` e `es-419` |
+| `searchArticles` | `query?`, `tag?`, `limit?`, `language?` | Artigos autorais publicados no idioma solicitado, com busca por termos, tags localizadas, IDs estáveis e URLs canônicas |
+| `getArticleDetails` | `articleId`, `language?` | Edição publicada com título, descrição, data, tags, idioma, URL canônica e resumo editorial |
+| `getProjectDetails` | `projectId`, `language?` | Resumo do projeto, contexto, desafios, decisões arquiteturais e resultados documentados |
+| `getResume` | `language?` | Links HTML/PDF, idiomas disponíveis, experiência, formação e competências do currículo público |
 | `getContactInfo` | `language?` | E-mail, LinkedIn, GitHub e site públicos |
 
 ### Ferramentas adicionais disponíveis apenas nas páginas de serviços
@@ -82,6 +83,17 @@ Exemplo de entrada:
 }
 ```
 
+### Contratos e prontidão
+
+- As ferramentas gerais anunciam títulos localizados, `inputSchema` e `outputSchema` com sucesso e erros. Uma falha interna retorna `INTERNAL_ERROR` com mensagem localizada.
+- `searchArticles` combina todos os termos em título, descrição e tags sem diferenciar maiúsculas ou acentos. O filtro `tag` aceita ID estável ou rótulo localizado. `query` tem até 120 caracteres, `tag` até 80 e `limit` vai de 1 a 20, com padrão 20. `total` conta as correspondências antes do limite. As tags devolvidas mantêm os IDs estáveis.
+- `getArticleDetails` recebe o `articleId` retornado pela busca. A edição determina o idioma quando `language` é omitido. Um ID desconhecido, de rascunho ou incompatível com o idioma explícito retorna `ARTICLE_NOT_FOUND`. `publishedAt` usa `YYYY-MM-DD`. `summary` reutiliza a descrição editorial do índice.
+- `getProjectDetails` acrescenta `context`, `challenges`, `architecturalDecisions` e `results` ao objeto `project`. No currículo, `period.start` e `period.end` preservam a precisão publicada em ano ou mês. `period.end: null` indica uma função ou vínculo em andamento.
+
+Quando disponível, `document.modelContext.waitForToolsUntil()` sinaliza a conclusão do registro assíncrono. A restauração via bfcache usa um novo sinal de registro. O cancelamento de execução usa o `AbortSignal` do navegador. [Atualizações da API](https://developer.chrome.com/docs/ai/webmcp/updates)
+
+Em páginas controladas pelo worker atual, os módulos WebMCP usam os hashes da revisão ativa. O registro prossegue enquanto os extratos carregam. Currículo e projetos retornam os campos originais durante a espera ou se o módulo falhar. As próximas consultas incluem os extratos assim que estiverem disponíveis. Se o catálogo ainda estiver na revisão anterior, a busca continua disponível e a consulta por ID aguarda os metadados de publicação.
+
 ## Validação automática
 
 Na raiz do projeto:
@@ -92,7 +104,7 @@ node --test .github/scripts/test-webmcp-services.mjs
 node .github/scripts/test-site-i18n.cjs
 ```
 
-O primeiro teste verifica as sete ferramentas gerais; o segundo cobre as quatro de serviços, o contrato JSON Schema v1.0.0, os idiomas, os erros, o registro condicionado à rota, o ciclo de vida/bfcache e a consistência com os cartões e textos de serviços do HTML. Nenhum exige rede ou pacotes adicionais. O gate `Site validation` executa as suítes com Node.js 24.
+O primeiro teste verifica as oito ferramentas gerais; o segundo cobre as quatro de serviços, o contrato JSON Schema v1.0.0, os idiomas, os erros, o registro condicionado à rota, o ciclo de vida/bfcache e a consistência com os cartões e textos de serviços do HTML. Nenhum exige rede ou pacotes adicionais. O gate `Site validation` executa as suítes com Node.js 24.
 
 O build do Pages garante a presença dos módulos WebMCP gerais e de serviços no artefato `_site`. **Testes com mocks não comprovam suporte em navegadores reais.** O smoke test manual abaixo complementa o CI.
 
@@ -114,7 +126,7 @@ const result = await context.executeTool(details, {
 console.log(result);
 ```
 
-São esperadas **onze ferramentas** em cada página de serviços (sete gerais e quatro novas), com uma resposta sobre a revisão arquitetural em inglês. Em `/`, `/en/` e `/es/`, o conjunto esperado permanece com **sete ferramentas**. Teste também `getServices`, `getEngagementProcess`, `getConsultingContact` e o erro `SERVICE_NOT_FOUND` para um ID desconhecido. A navegação para fora da página deve cancelar os registros; o retorno via bfcache deve restaurá-los sem duplicação.
+São esperadas **doze ferramentas** em cada página de serviços (oito gerais e quatro de serviços), com uma resposta sobre a revisão arquitetural em inglês. Em `/`, `/en/` e `/es/`, o conjunto esperado permanece com **oito ferramentas**. Teste também `getServices`, `getEngagementProcess`, `getConsultingContact` e o erro `SERVICE_NOT_FOUND` para um ID desconhecido. A navegação para fora da página deve cancelar os registros; o retorno via bfcache deve restaurá-los sem duplicação.
 
 Este roteiro é **manual e dependente de um navegador com WebMCP nativo habilitado**. Ele não é executado nem comprovado pelo CI com mocks. A API, a flag e o inspector podem variar de acordo com a versão do Chrome; consulte a documentação oficial antes de testar.
 
@@ -131,7 +143,7 @@ const available = await ctx.getTools();
 available.map((tool) => tool.name);
 ```
 
-A lista deve conter: `getProfile`, `getSkills`, `searchProjects`, `getProjectDetails`, `getResume` e `getContactInfo`.
+Os registros esperados incluem `getProfile`, `getSkills`, `searchProjects`, `getProjectDetails`, `getResume`, `getContactInfo`, `searchArticles`, `getArticleDetails`.
 
 5. Experimente busca e troca de idioma:
 
@@ -146,12 +158,16 @@ console.log(output);
 ```
 
 6. Repita em `/en/` com `language: "pt-BR"` e em `/es/` com `language: "es-419"`. Valide também erros `UNSUPPORTED_LANGUAGE`, `INVALID_INPUT` e `PROJECT_NOT_FOUND`.
-7. Confirme que as sete ferramentas aparecem nas três versões. Navegue para fora da página e verifique que `pagehide` cancela os registros. Ao voltar pelo histórico, caso a página seja restaurada do bfcache (`pageshow.persisted`), as sete ferramentas devem ser registradas novamente com um novo `AbortSignal`.
+7. Confirme que as oito ferramentas aparecem nas três versões. Navegue para fora da página e verifique que `pagehide` cancela os registros. Ao voltar pelo histórico, caso a página seja restaurada do bfcache (`pageshow.persisted`), as oito ferramentas devem ser registradas novamente com um novo `AbortSignal`.
 
 Se o navegador expuser o registro, mas reservar `getTools()` e `executeTool()` ao inspetor, use a ferramenta equivalente da versão instalada. A flag habilita apenas este teste local. [WebMCP no Chrome](https://developer.chrome.com/docs/ai/webmcp)
+
+Em `/artigos/`, procure pela tag `Eventos de domínio` e passe um ID retornado a `getArticleDetails`. Confira data, URL e resumo no artigo. Inspecione `title` e `outputSchema` via `getTools()`. Registre a versão do Chrome e se `typeof ctx.waitForToolsUntil === "function"`.
 
 ## Manutenção
 
 Ao modificar um cartão de projeto em `index.html`, `en/index.html` ou `es/index.html`, atualize `assets/js/webmcp-data.mjs` no mesmo PR. Os testes impedem a divergência de título, descrição, tecnologias ou URLs. Mudanças em competências/identidade também devem preservar consistência com o JSON-LD público. Qualquer mudança nas páginas de serviços deve atualizar também `assets/js/webmcp-services-data.mjs`, manter o contrato versionado e executar `node --test .github/scripts/test-webmcp-services.mjs`. Para alterações no conteúdo do site, mantenha o `lastmod` do sitemap sincronizado. Para novas ferramentas, preserve descrições PT-BR/EN/ES-419, schemas estritos e testes de saída/erro.
+
+Execute `python3 .github/scripts/generate-webmcp-public-content.py` para regenerar os dados dos currículos e os trechos de estudos de caso marcados com `data-webmcp-excerpt`. Para alterações no Markdown publicado, use `python3 .github/scripts/build-authorial-site.py`. Valide o sitemap e regenere a revisão do PWA após alterar os módulos públicos. [SDD](specs/webmcp-modernization.md)
 
 Referências: [WebMCP no Chrome](https://developer.chrome.com/docs/ai/webmcp), [API imperativa](https://developer.chrome.com/docs/ai/webmcp/imperative-api), [especificação comunitária](https://webmachinelearning.github.io/webmcp/).

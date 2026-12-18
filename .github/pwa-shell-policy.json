@@ -38,6 +38,7 @@
     "/assets/js/web-push-view.mjs",
     "/assets/js/webmcp.js",
     "/assets/js/webmcp-tools.mjs",
+    "/assets/js/webmcp-public-content.mjs",
     "/assets/js/webmcp-data.mjs",
     "/assets/js/webmcp-i18n.mjs",
     "/assets/js/webmcp-services.mjs",

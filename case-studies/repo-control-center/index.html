@@ -71,7 +71,7 @@
         <p class="eyebrow">Estudo de caso arquitetural · inteligência de engenharia</p>
         <h1>Transformar dezenas de repositórios em um portfólio observável sem criar outro backend para operar.</h1>
         <!-- READING_TIME:START --><p class="case-study-reading-time">Leitura estimada: 5 min</p><!-- READING_TIME:END -->
-        <p class="case-study-lead">
+        <p data-webmcp-excerpt="context" class="case-study-lead">
           O <strong>Repo Control Center</strong> nasceu de um problema operacional simples: conforme o número de repositórios cresce, CI, entregas, versões, segurança, pacotes e atividade ficam espalhados demais para formar uma visão confiável do conjunto. A solução coleta essas evidências fora do navegador, explicita quando a informação está incompleta e publica um snapshot estático para consulta.
         </p>
         <div class="hero-actions">
@@ -91,7 +91,7 @@
         </div>
         <div class="case-study-copy">
           <p>Compilação, implantação, versões publicadas, atividade, alertas, pacotes e itens abertos existem em superfícies e APIs diferentes. Abrir repositório por repositório funciona enquanto o conjunto é pequeno; depois disso, a própria busca por contexto vira custo operacional.</p>
-          <p>O desafio não era criar mais um dashboard visual. Era construir uma linguagem comum para interpretar o estado dos projetos sem transformar ausência de dados em falha, nem exigir infraestrutura permanente apenas para agregar sinais que mudam em baixa frequência.</p>
+          <p data-webmcp-excerpt="challenges">O desafio não era criar mais um dashboard visual. Era construir uma linguagem comum para interpretar o estado dos projetos sem transformar ausência de dados em falha, nem exigir infraestrutura permanente apenas para agregar sinais que mudam em baixa frequência.</p>
         </div>
       </div>
     </section>
@@ -128,17 +128,17 @@
           </article>
           <article>
             <h3>Snapshot estático como fronteira</h3>
-            <p>O JSON publicado desacopla a SPA das APIs autenticadas e transforma a coleta em um contrato de leitura reproduzível.</p>
+            <p data-webmcp-excerpt="architecturalDecisions">O JSON publicado desacopla a SPA das APIs autenticadas e transforma a coleta em um contrato de leitura reproduzível.</p>
             <p><strong>Trade-off:</strong> o estado exibido representa o último workflow bem-sucedido.</p>
           </article>
           <article>
             <h3>Angular SPA no GitHub Pages</h3>
-            <p>A interface oferece filtros, busca, detalhe por repositório e leitura agregada sem exigir serviço de aplicação em execução.</p>
+            <p data-webmcp-excerpt="results">A interface oferece filtros, busca, detalhe por repositório e leitura agregada sem exigir serviço de aplicação em execução.</p>
             <p><strong>Trade-off:</strong> rotas detalhadas usam hash e o conteúdo depende do snapshot publicado.</p>
           </article>
           <article>
             <h3>Confiança separada de saúde</h3>
-            <p><code>complete</code>, <code>partial</code> e <code>unavailable</code> descrevem a observabilidade da coleta; a saúde do repositório permanece uma classificação distinta.</p>
+            <p data-webmcp-excerpt="architecturalDecisions"><code>complete</code>, <code>partial</code> e <code>unavailable</code> descrevem a observabilidade da coleta; a saúde do repositório permanece uma classificação distinta.</p>
             <p><strong>Trade-off:</strong> a interface precisa comunicar a incerteza em vez de resumir tudo em uma única cor.</p>
           </article>
           <article>
@@ -215,7 +215,7 @@
         </div>
         <div class="case-study-copy">
           <p>O principal aprendizado do projeto não é “como montar um dashboard”. É que consolidar sinais de engenharia exige preservar a diferença entre ausência, falha de coleta, evidência negativa e evidência positiva. Sem isso, uma interface simples pode produzir uma interpretação incorreta do portfólio.</p>
-          <p>Ao tornar cobertura e confiança explícitas, o Repo Control Center trata a qualidade da própria observação como parte do domínio — uma decisão que reduz falsos diagnósticos e mantém a solução útil mesmo quando nem todas as fontes estão disponíveis.</p>
+          <p data-webmcp-excerpt="results">Ao tornar cobertura e confiança explícitas, o Repo Control Center trata a qualidade da própria observação como parte do domínio — uma decisão que reduz falsos diagnósticos e mantém a solução útil mesmo quando nem todas as fontes estão disponíveis.</p>
         </div>
       </div>
     </section>

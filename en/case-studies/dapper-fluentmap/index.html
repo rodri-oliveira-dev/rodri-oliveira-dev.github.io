@@ -55,7 +55,7 @@
         <p class="eyebrow">Architecture case study · open-source library</p>
         <h1>Evolving Data Access Without Coupling the Domain to a Legacy Database</h1>
         <!-- READING_TIME:START --><p class="case-study-reading-time">Estimated reading time: 5 min</p><!-- READING_TIME:END -->
-        <p class="case-study-lead">A <strong>CUSTOMER</strong> table exposes <strong>CUST_NO</strong> and <strong>LEGAL_NM</strong>; the domain model should use <strong>Customer.Id</strong> and <strong>Customer.Name</strong>. FluentMap makes that translation explicit without persistence attributes on the entity.</p>
+        <p data-webmcp-excerpt="context" class="case-study-lead">A <strong>CUSTOMER</strong> table exposes <strong>CUST_NO</strong> and <strong>LEGAL_NM</strong>; the domain model should use <strong>Customer.Id</strong> and <strong>Customer.Name</strong>. FluentMap makes that translation explicit without persistence attributes on the entity.</p>
         <div class="hero-actions"><a class="button primary" href="https://github.com/rodri-oliveira-dev/Dapper-FluentMap" target="_blank" rel="noreferrer">Open repository ↗</a><a class="button secondary" href="https://github.com/rodri-oliveira-dev/Dapper-FluentMap/blob/main/README.md" target="_blank" rel="noreferrer">Read documentation ↗</a></div>
         <p class="case-study-note">The enterprise scenario is illustrative. It demonstrates public library contracts; it is not a customer, deployment, or production performance claim.</p>
       </div>
@@ -66,7 +66,7 @@
       <div class="container case-study-two-column">
         <div><p class="eyebrow">Context and motivation</p><h2>The database vocabulary does not have to become the domain vocabulary.</h2></div>
         <div class="case-study-copy">
-          <p>Legacy schemas contain abbreviations, historical conventions, and names shared across systems that cannot all be updated in a single release. Copying those names into the .NET model spreads database-specific concerns into business rules, APIs, and tests.</p>
+          <p data-webmcp-excerpt="challenges">Legacy schemas contain abbreviations, historical conventions, and names shared across systems that cannot all be updated in a single release. Copying those names into the .NET model spreads database-specific concerns into business rules, APIs, and tests.</p>
           <p>The goal is not to hide SQL or create a full ORM. Dapper remains responsible for queries and connections, while a centralized, strongly typed configuration translates physical names into properties that communicate intent.</p>
         </div>
       </div>
@@ -76,7 +76,7 @@
       <div class="container">
         <div class="section-heading wide-heading"><p class="eyebrow">Constraints and quality attributes</p><h2>Modernize the boundary without breaking historical contracts.</h2></div>
         <div class="case-study-constraint-grid">
-          <article><span>01</span><h3>Stable schema</h3><p>Tables and columns are shared and cannot immediately adopt domain terminology.</p></article>
+          <article><span>01</span><h3>Stable schema</h3><p data-webmcp-excerpt="challenges">Tables and columns are shared and cannot immediately adopt domain terminology.</p></article>
           <article><span>02</span><h3>Clean domain</h3><p>Entities receive no attributes that make them aware of persistence mechanics.</p></article>
           <article><span>03</span><h3>Compatibility</h3><p>The 3.x line preserves primary 2.x APIs, with documented differences and opt-in additions.</p></article>
           <article><span>04</span><h3>Layered evidence</h3><p>Dapper compatibility, Core certification, and Dommel integration are separate claims.</p></article>
@@ -93,8 +93,8 @@
       <div class="container">
         <div class="section-heading wide-heading"><p class="eyebrow">Architecture decisions</p><h2>Mapping is an explicit boundary, not an abstraction over all data access.</h2></div>
         <div class="case-study-decision-grid">
-          <article><h3>Typed maps</h3><p><code>EntityMap&lt;T&gt;</code> connects property expressions to columns. Property renames are checked at compile time, and configuration can be validated at startup.</p><a class="text-link" href="https://github.com/rodri-oliveira-dev/Dapper-FluentMap/blob/main/website/src/content/docs/concepts/property-mapping.md" target="_blank" rel="noreferrer">Property mapping ↗</a></article>
-          <article><h3>Conventions with precedence</h3><p>Conventions reduce repetition when schemas follow patterns. Explicit maps remain suitable for exceptions and follow documented precedence.</p><a class="text-link" href="https://github.com/rodri-oliveira-dev/Dapper-FluentMap/blob/main/website/src/content/docs/concepts/mapping-precedence.md" target="_blank" rel="noreferrer">Mapping precedence ↗</a></article>
+          <article><h3>Typed maps</h3><p data-webmcp-excerpt="architecturalDecisions"><code>EntityMap&lt;T&gt;</code> connects property expressions to columns. Property renames are checked at compile time, and configuration can be validated at startup.</p><a class="text-link" href="https://github.com/rodri-oliveira-dev/Dapper-FluentMap/blob/main/website/src/content/docs/concepts/property-mapping.md" target="_blank" rel="noreferrer">Property mapping ↗</a></article>
+          <article><h3>Conventions with precedence</h3><p data-webmcp-excerpt="architecturalDecisions">Conventions reduce repetition when schemas follow patterns. Explicit maps remain suitable for exceptions and follow documented precedence.</p><a class="text-link" href="https://github.com/rodri-oliveira-dev/Dapper-FluentMap/blob/main/website/src/content/docs/concepts/mapping-precedence.md" target="_blank" rel="noreferrer">Mapping precedence ↗</a></article>
           <article><h3>Immutable configuration</h3><p>Global configuration is built before concurrent queries and then treated as read-only. <code>FluentMapRuntime</code> provides isolated configuration for <code>QueryMapped*</code> APIs.</p><a class="text-link" href="https://github.com/rodri-oliveira-dev/Dapper-FluentMap/blob/main/website/src/content/docs/advanced/runtime-isolation.md" target="_blank" rel="noreferrer">Runtime isolation ↗</a></article>
           <article><h3>Optional Dommel</h3><p>The Dommel package adds metadata and persistence integration, but its resolvers and builders remain process-global. Isolated FluentMap runtimes do not isolate Dommel.</p><a class="text-link" href="https://github.com/rodri-oliveira-dev/Dapper-FluentMap/blob/main/website/src/content/docs/integrations/dommel.md" target="_blank" rel="noreferrer">Dommel integration ↗</a></article>
           <article><h3>Opt-in generation</h3><p>Source generators register eligible maps and materializers for supported shapes. They do not parse SQL or cover every materialization shape; unsupported cases can fall back.</p><a class="text-link" href="https://github.com/rodri-oliveira-dev/Dapper-FluentMap/blob/main/website/src/content/docs/integrations/source-generators.md" target="_blank" rel="noreferrer">Source generators ↗</a></article>
@@ -138,7 +138,7 @@ public sealed class CustomerMap : EntityMap&lt;Customer&gt;
         <p class="case-study-note">The example uses the current documented API. The application and Dapper still own the connection, transaction, parameters, query, and migrations.</p>
         <div class="case-study-two-column">
           <div><h3>Materialization flow</h3></div>
-          <div class="case-study-copy"><p>The ADO.NET provider gives Dapper a reader containing <code>CUST_NO</code> and <code>LEGAL_NM</code>. FluentMap's installed type map resolves those names to <code>Id</code> and <code>Name</code>. Dapper creates and populates <code>Customer</code>; FluentMap neither tracks the entity nor rewrites the SQL.</p></div>
+          <div class="case-study-copy"><p data-webmcp-excerpt="results">The ADO.NET provider gives Dapper a reader containing <code>CUST_NO</code> and <code>LEGAL_NM</code>. FluentMap's installed type map resolves those names to <code>Id</code> and <code>Name</code>. Dapper creates and populates <code>Customer</code>; FluentMap neither tracks the entity nor rewrites the SQL.</p></div>
         </div>
       </div>
     </section>
@@ -163,7 +163,7 @@ public sealed class CustomerMap : EntityMap&lt;Customer&gt;
         <div class="case-study-decision-grid">
           <article><h3>From 2.x to 3.x</h3><p><code>EntityMap&lt;T&gt;</code>, <code>FluentMapper.Initialize(...)</code>, and the Dapper type-map bridge remain. For the typical upgrade path, migration involves coordinated package updates followed by validation and tests.</p><a class="text-link" href="https://github.com/rodri-oliveira-dev/Dapper-FluentMap/blob/main/MIGRATION.md" target="_blank" rel="noreferrer">Migration guide ↗</a></article>
           <article><h3>Bounded global state</h3><p>Normal <code>Dapper.Query&lt;T&gt;()</code> uses Dapper's global type map, and Dommel is also global. <code>FluentMapRuntime</code> isolation applies to mapped APIs that accept or belong to that runtime.</p><a class="text-link" href="https://github.com/rodri-oliveira-dev/Dapper-FluentMap/blob/main/COMPATIBILITY.md#global-state-limitations" target="_blank" rel="noreferrer">Global-state limits ↗</a></article>
-          <article><h3>Provider matrix</h3><p>SQLite, SQL Server, PostgreSQL, MySQL, and MariaDB have real Core and Dommel evidence in the current matrix. Oracle and Firebird have Core evidence but no Dommel certification.</p><a class="text-link" href="https://github.com/rodri-oliveira-dev/Dapper-FluentMap/blob/main/COMPATIBILITY.md#providers" target="_blank" rel="noreferrer">Compatibility matrix ↗</a></article>
+          <article><h3>Provider matrix</h3><p data-webmcp-excerpt="results">SQLite, SQL Server, PostgreSQL, MySQL, and MariaDB have real Core and Dommel evidence in the current matrix. Oracle and Firebird have Core evidence but no Dommel certification.</p><a class="text-link" href="https://github.com/rodri-oliveira-dev/Dapper-FluentMap/blob/main/COMPATIBILITY.md#providers" target="_blank" rel="noreferrer">Compatibility matrix ↗</a></article>
           <article><h3>Verifiable contracts</h3><p>The documented ranges are Dapper <code>[2.1.79,3.0.0)</code> and Dommel <code>[3.5.3,4.0.0)</code>. Experimental canaries do not expand the matrix until it is intentionally updated and reviewed.</p><a class="text-link" href="https://github.com/rodri-oliveira-dev/Dapper-FluentMap/blob/main/eng/compatibility-contract.json" target="_blank" rel="noreferrer">Machine-readable contract ↗</a></article>
         </div>
       </div>

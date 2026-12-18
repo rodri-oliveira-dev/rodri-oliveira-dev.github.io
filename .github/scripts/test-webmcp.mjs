@@ -6,14 +6,16 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { PROJECTS, PROFILES, SKILLS, SITE_URL, projectSummary } from "../../assets/js/webmcp-data.mjs";
 import { DEFAULT_LANGUAGE, MESSAGES, SUPPORTED_LANGUAGES, pageLanguage, resolveLanguage } from "../../assets/js/webmcp-i18n.mjs";
-import { createPortfolioTools } from "../../assets/js/webmcp-tools.mjs";
+import { createPortfolioTools, matchesSchema } from "../../assets/js/webmcp-tools.mjs";
+import { ARTICLES } from "../../assets/js/webmcp-articles-data.mjs";
+import publicContent from "../../assets/js/webmcp-public-content.mjs";
 import { createWebMCPRegistry } from "../../assets/js/webmcp.js";
 
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 const read = (relative) => readFileSync(path.join(ROOT, relative), "utf8");
-const NAMES = ["getProfile", "getSkills", "searchProjects", "getProjectDetails", "getResume", "getContactInfo", "searchArticles"];
+const NAMES = ["getProfile", "getSkills", "searchProjects", "getProjectDetails", "getResume", "getContactInfo", "searchArticles", "getArticleDetails"];
 const PAGE = { "pt-BR": "index.html", en: "en/index.html", "es-419": "es/index.html" };
-const tools = (language) => createPortfolioTools(language);
+const tools = (language) => createPortfolioTools(language, ARTICLES, publicContent);
 const call = (language, name, input = {}) => tools(language).find((tool) => tool.name === name).execute(input);
 
 test("authorial search respects language, tags, canonical URLs and publication state", () => {
@@ -43,7 +45,9 @@ function expectError(output, code, language) {
 /** Normalize project-card HTML into the same plain text used by WebMCP. */
 function cleanHtml(fragment) {
   return fragment.replace(/<wbr\s*\/?>/gi, "").replace(/<[^>]*>/g, "")
-    .replace(/&amp;/g, "&").replace(/&nbsp;/g, " ").replace(/\s+/g, " ").trim();
+    .replace(/&(?:amp|nbsp|lt|gt|quot);/g, (entity) =>
+      ({ "&amp;": "&", "&nbsp;": " ", "&lt;": "<", "&gt;": ">", "&quot;": '"' })[entity])
+    .replace(/\s+/g, " ").trim();
 }
 
 /** Extract published project cards for a locale and detect content drift. */
@@ -85,8 +89,12 @@ test("tool names, schemas and safety annotations remain stable", () => {
       assert.equal(typeof tool.execute, "function");
       assert.ok(tool.description.length > 15, tool.name);
       assert.deepEqual(tool.annotations, {
-        readOnlyHint: true, idempotentHint: true, openWorldHint: false,
+        readOnlyHint: true, consequentialHint: false, untrustedContentHint: false, debugging: false,
+        idempotentHint: true, openWorldHint: false,
       });
+      assert.equal(tool.title, MESSAGES[language].titles[tool.name]);
+      assert.equal(tool.outputSchema.type, "object");
+      assert.ok(tool.outputSchema.oneOf.length >= 2);
       assert.equal(tool.inputSchema.type, "object");
       assert.equal(tool.inputSchema.additionalProperties, false);
       assert.deepEqual(tool.inputSchema.properties.language.enum, [...SUPPORTED_LANGUAGES]);
@@ -108,6 +116,7 @@ test("localized tool descriptions, schema hints, errors and language resolver", 
   assert.equal(resolveLanguage(null, "en"), null);
   for (const name of NAMES) {
     assert.equal(new Set(SUPPORTED_LANGUAGES.map((lang) => MESSAGES[lang].tools[name])).size, 3, name);
+    assert.equal(new Set(SUPPORTED_LANGUAGES.map((lang) => MESSAGES[lang].titles[name])).size, 3, name);
   }
   for (const field of ["language", "query", "technology", "limit", "projectId"]) {
     assert.equal(new Set(SUPPORTED_LANGUAGES.map((lang) => MESSAGES[lang].parameters[field])).size, 3, field);
@@ -117,10 +126,23 @@ test("localized tool descriptions, schema hints, errors and language resolver", 
 test("every tool defaults to page language and accepts an explicit override", () => {
   for (const page of SUPPORTED_LANGUAGES) {
     const other = page === "en" ? "pt-BR" : "en";
-    for (const name of NAMES) {
-      const input = name === "getProjectDetails" ? { projectId: PROJECTS[0].id } : {};
-      const own = call(page, name, input);
-      const cross = call(page, name, { ...input, language: other });
+    for (const tool of tools(page)) {
+      const { name, execute, inputSchema, outputSchema } = tool;
+      const argsFor = (language) => {
+        if (name === "getProjectDetails") return { projectId: PROJECTS[0].id };
+        if (name === "getArticleDetails") {
+          return { articleId: ARTICLES.find((article) => article.language === language).id };
+        }
+        return {};
+      };
+      const input = argsFor(page);
+      const requested = { ...argsFor(other), language: other };
+      assert.ok(matchesSchema(input, inputSchema), name);
+      assert.ok(matchesSchema(requested, inputSchema), name);
+      const own = execute(input);
+      const cross = execute(requested);
+      assert.ok(matchesSchema(own, outputSchema), name);
+      assert.ok(matchesSchema(cross, outputSchema), name);
       assert.equal(own.language, page, name);
       assert.equal(cross.language, other, name);
       assert.doesNotThrow(() => JSON.stringify(own));
@@ -164,12 +186,15 @@ test("search is multilingual, accent-insensitive and applies limits", () => {
 
 test("invalid inputs always return actionable, localized errors", () => {
   for (const language of SUPPORTED_LANGUAGES) {
-    for (const name of NAMES) {
+    for (const { name, execute, inputSchema, outputSchema } of tools(language)) {
       const base = name === "getProjectDetails" ? { projectId: "adr-guard" } : {};
-      expectError(call(language, name, null), "INVALID_INPUT", language);
-      expectError(call(language, name, []), "INVALID_INPUT", language);
-      expectError(call(language, name, { ...base, extra: true }), "INVALID_INPUT", language);
-      expectError(call(language, name, { ...base, language: "es" }), "UNSUPPORTED_LANGUAGE", language);
+      for (const input of [null, [], { ...base, extra: true }, { ...base, language: "es" }]) {
+        assert.ok(!matchesSchema(input, inputSchema), name);
+        const output = execute(input);
+        expectError(output, input?.language ? "UNSUPPORTED_LANGUAGE" : "INVALID_INPUT", language);
+        assert.ok(matchesSchema(output, outputSchema), name);
+        assert.ok(!matchesSchema({ ...output, uncontracted: true }, outputSchema), name);
+      }
     }
     for (const input of [
       { query: "x".repeat(121) }, { technology: "x".repeat(81) },
@@ -200,8 +225,19 @@ test("project catalog is synchronized with HTML content in all three languages",
       assert.ok(card.links.includes(expected.repositoryUrl), relative + " repository: " + project.id);
       assert.ok(card.links.includes(new URL(expected.caseStudyUrl).pathname), relative + " case study: " + project.id);
       assert.ok(existsSync(path.join(ROOT, new URL(expected.caseStudyUrl).pathname.slice(1), "index.html")));
-      assert.deepEqual(call(language, "getProjectDetails", { projectId: project.id }).project, expected,
-        relative + " tool output: " + project.id);
+      const { context, challenges, architecturalDecisions, results: projectResults, ...summary } =
+        call(language, "getProjectDetails", { projectId: project.id }).project;
+      assert.deepEqual(summary, expected, relative + " legacy fields: " + project.id);
+      const caseHtml = read(new URL(expected.caseStudyUrl).pathname.slice(1) + "index.html");
+      for (const [field, excerpts] of Object.entries({
+        context: [context], challenges, architecturalDecisions, results: projectResults,
+      })) {
+        const marked = [...caseHtml.matchAll(new RegExp(
+          `<p\\b[^>]*data-webmcp-excerpt="${field}"[^>]*>([\\s\\S]*?)</p>`, "g",
+        ))].map((match) => cleanHtml(match[1]));
+        assert.ok(marked.length, project.id + " " + field);
+        assert.deepEqual(excerpts, marked);
+      }
       assert.deepEqual(results[index], expected,
         relative + " search output: " + project.id);
     }
@@ -335,6 +371,21 @@ test("profile, skills, contact and resume match published HTML and JSON-LD", () 
     assert.equal(resume.pdfUrl, SITE_URL + route + "rodrigo-de-oliveira.pdf");
     assert.ok(read(file).includes('href="./rodrigo-de-oliveira.pdf"'));
     assert.deepEqual(resume.availableLanguages, ["pt-BR", "en", "es-419"]);
+    assert.deepEqual(resume.experience.map(({ company }) => company),
+      ["CI&T", "IBM", "Pearson", "weme", "Comtel e Fernandez S/A"]);
+    assert.deepEqual(resume.experience[0].period, { start: "2020-03", end: null });
+    assert.equal(resume.experience[0].roles[0].title, PROFILES[language].role);
+    assert.deepEqual(resume.education.map(({ institution, year }) => [institution, year]),
+      [["UNIP", 2008], ["UNINTER", 2025]]);
+    const html = cleanHtml(read(file));
+    for (const fragment of [
+      ...resume.education.map(({ degree }) => degree),
+      ...resume.skills.focusAreas,
+      ...resume.skills.technologies.flatMap(({ category, description }) => [category, description]),
+    ]) assert.ok(html.includes(fragment), fragment);
+    assert.doesNotMatch(JSON.stringify(resume), /Bosch|Nestl[eé]|Novo Nordisk|mailto:|whatsapp/i);
+    resume.experience[0].roles[0].title = "modified";
+    assert.equal(call(language, "getResume").experience[0].roles[0].title, PROFILES[language].role);
   }
   assert.ok(read("index.html").includes('href="/curriculo/"'));
   assert.ok(read("en/index.html").includes('href="/en/resume/"'));
@@ -398,8 +449,9 @@ test("registry handles feature detection, abort and registration failures", asyn
   listeners.get("pageshow")({ persisted: false });
   assert.equal(registered.length, NAMES.length);
 
-  // Returning through the bfcache restores all six tools with a new signal.
+  // Returning through the bfcache restores the tools with a new signal.
   listeners.get("pageshow")({ persisted: true });
+  await Promise.resolve();
   assert.equal(registered.length, NAMES.length * 2);
   assert.deepEqual(registered.slice(NAMES.length).map((item) => item.tool.name), NAMES);
   const restoredSignal = registered[NAMES.length].options.signal;
@@ -409,12 +461,14 @@ test("registry handles feature detection, abort and registration failures", asyn
 
   // Duplicate pageshow events must not register the same tools twice.
   listeners.get("pageshow")({ persisted: true });
+  await Promise.resolve();
   assert.equal(registered.length, NAMES.length * 2);
 
   // A second trip through the bfcache must work with another fresh signal.
   listeners.get("pagehide")();
   assert.ok(restoredSignal.aborted);
   listeners.get("pageshow")({ persisted: true });
+  await Promise.resolve();
   assert.equal(registered.length, NAMES.length * 3);
   assert.notEqual(registered[NAMES.length * 2].options.signal, restoredSignal);
   assert.deepEqual(registered.slice(NAMES.length * 2).map((item) => item.tool.name), NAMES);
@@ -431,7 +485,7 @@ test("registry handles feature detection, abort and registration failures", asyn
     documentElement: { lang: "en" },
     modelContext: { registerTool() { throw Error("registration denied"); } },
   }, window);
-  assert.throws(() => failing.registerTool(tools("en")[0]), /registration denied/);
+  await assert.rejects(failing.registerTool(tools("en")[0]), /registration denied/);
   failing.dispose();
 });
 
@@ -447,9 +501,9 @@ test("browser module automatically registers read-only tools in the presence of 
     "const after = registrations[0].signal.aborted;",
     "handlers.get('pageshow')({ persisted: false }); const nonCachedCount = registrations.length;",
     "handlers.get('pageshow')({ persisted: true }); await Promise.resolve();",
-    "const restored = registrations.slice(7).map((r) => r.name);",
-    "const freshSignal = registrations[7].signal !== registrations[0].signal && !registrations[7].signal.aborted;",
-    "process.stdout.write(JSON.stringify({ names: registrations.slice(0, 7).map((r) => r.name),",
+    "const restored = registrations.slice(nonCachedCount).map((r) => r.name);",
+    "const freshSignal = registrations[nonCachedCount].signal !== registrations[0].signal && !registrations[nonCachedCount].signal.aborted;",
+    "process.stdout.write(JSON.stringify({ names: registrations.slice(0, nonCachedCount).map((r) => r.name),",
     " statuses: outcomes.map((r) => r.status), before, after, nonCachedCount, restored, freshSignal }));",
   ].join("\n");
   const result = JSON.parse(execFileSync(process.execPath, ["--input-type=module", "--eval", runner],
@@ -463,6 +517,233 @@ test("browser module automatically registers read-only tools in the presence of 
   assert.equal(result.freshSignal, true);
 });
 
+
+
+test("pending public excerpts do not postpone general tools, services or readiness", () => {
+  const runner = `
+    import assert from "node:assert/strict";
+    import { registerHooks } from "node:module";
+
+    const content = "./assets/js/webmcp-public-content.mjs";
+    const contentUrl = import.meta.resolve(content);
+    const { promise, resolve } = Promise.withResolvers();
+    globalThis.excerptsGate = promise;
+    registerHooks({
+      load(url, context, nextLoad) {
+        const loaded = nextLoad(url, context);
+        if (url !== contentUrl) return loaded;
+        return { ...loaded, source: "await globalThis.excerptsGate;\\n" + String(loaded.source) };
+      },
+    });
+
+    const tools = new Map();
+    let ready;
+    globalThis.document = {
+      documentElement: { lang: "en" }, location: { pathname: "/en/services/" },
+      modelContext: {
+        registerTool(tool) { tools.set(tool.name, tool); },
+        waitForToolsUntil(pending) { ready = pending; },
+      },
+    };
+    globalThis.window = { isSecureContext: true, addEventListener() {} };
+    const entry = await import("./assets/js/webmcp.js");
+    await ready;
+    const outcomes = await entry.webMCPRegistrations;
+    assert.equal(outcomes.length, 12);
+    assert.ok(outcomes.every(({ status }) => status === "fulfilled"));
+    assert.equal(tools.size, 12);
+    assert.ok(tools.has("getServices"));
+    assert.ok(tools.has("getArticleDetails"));
+
+    const resume = tools.get("getResume");
+    const project = tools.get("getProjectDetails");
+    const beforeResume = resume.execute({});
+    const beforeProject = project.execute({ projectId: "adr-guard" }).project;
+    assert.match(beforeResume.htmlUrl, /en\\/resume\\/$/);
+    assert.equal(beforeResume.experience, undefined);
+    assert.equal(beforeProject.context, undefined);
+
+    resolve();
+    await import(content);
+    const afterResume = resume.execute({});
+    const afterProject = project.execute({ projectId: "adr-guard" }).project;
+    assert.equal(afterResume.htmlUrl, beforeResume.htmlUrl);
+    assert.equal(afterResume.pdfUrl, beforeResume.pdfUrl);
+    assert.ok(afterResume.experience.length);
+    assert.equal(afterProject.caseStudyUrl, beforeProject.caseStudyUrl);
+    assert.ok(afterProject.context);
+    assert.equal(tools.size, 12);
+  `;
+  execFileSync(process.execPath, ["--input-type=module", "--eval", runner],
+    { cwd: ROOT, encoding: "utf8", timeout: 5000 });
+});
+
+test("authorial lookup follows the stable edition ID and projects only published public metadata", () => {
+  const catalog = JSON.parse(read("assets/data/authorial-articles.json"));
+  assert.equal(ARTICLES.length, catalog.length);
+  for (const article of ARTICLES) {
+    assert.equal(article.status, "published");
+    const card = catalog.find(({ id }) => id === article.id);
+    const html = read(card.url.slice(1) + "index.html");
+    assert.ok(html.includes('<link rel="canonical" href="' + SITE_URL + card.url + '">'));
+    assert.ok(html.includes('<time datetime="' + article.publishedAt + '">'));
+    assert.equal(article.tagLabels.length, card.tags.length);
+    for (const label of article.tagLabels) assert.ok(cleanHtml(html).includes(label));
+    const page = article.language === "en" ? "pt-BR" : "en";
+    const { execute, outputSchema } = tools(page).find(({ name }) => name === "getArticleDetails");
+    const result = execute({ articleId: article.id });
+    assert.deepEqual(result, {
+      language: card.language,
+      article: {
+        id: card.id, title: card.title, description: card.description, tags: card.tags,
+        url: SITE_URL + card.url, language: card.language, publishedAt: article.publishedAt,
+        summary: card.description,
+      },
+    });
+    assert.ok(matchesSchema(result, outputSchema));
+    const wrongLocale = execute({ articleId: article.id, language: page });
+    expectError(wrongLocale, "ARTICLE_NOT_FOUND", page);
+    assert.ok(matchesSchema(wrongLocale, outputSchema));
+  }
+
+  const [{ id, ...article }] = ARTICLES;
+  const draft = { ...article, id: "unpublished-edition", status: "draft" };
+  const lookup = createPortfolioTools(article.language, [draft]).at(-1);
+  const missing = lookup.execute({ articleId: draft.id });
+  expectError(missing, "ARTICLE_NOT_FOUND", article.language);
+  assert.ok(matchesSchema(missing, lookup.outputSchema));
+  assert.ok(!("availableIds" in missing));
+  expectError(lookup.execute({ articleId: " " }), "INVALID_INPUT", article.language);
+  const broken = createPortfolioTools(article.language, [{ ...article, id, publishedAt: "invalid" }]).at(-1);
+  const safe = broken.execute({ articleId: id });
+  expectError(safe, "INTERNAL_ERROR", article.language);
+  assert.ok(matchesSchema(safe, broken.outputSchema));
+  assert.ok(!JSON.stringify(safe).includes("invalid"));
+});
+
+test("authorial search combines terms across fields and accepts localized tags or stable IDs", () => {
+  const cases = [
+    ["pt-BR", " C#   OUTBOX domInIo ", "Eventos de dominio", "domain-events-pt"],
+    ["en", "writing   Outbox C#", "Domain events", "domain-events-en"],
+    ["es-419", "NEGOCIO transaccional C#", "Eventos de Dominio", "domain-events-es"],
+  ];
+  for (const [language, query, tag, id] of cases) {
+    const results = call("pt-BR", "searchArticles", { language, query, tag });
+    assert.deepEqual(results.articles.map((item) => item.id), [id]);
+    assert.deepEqual(call("pt-BR", "searchArticles", { language, query, tag: "domain-events" }), results);
+    const limited = call(language, "searchArticles", { limit: 1 });
+    assert.equal(limited.total, ARTICLES.filter((item) => item.language === language).length);
+    assert.equal(limited.articles.length, 1);
+    assert.equal(call(language, "searchArticles", { query: query + " missing" }).total, 0);
+  }
+});
+
+test("article lookup documents the edition language and preserves discovery on the legacy catalog", () => {
+  for (const locale of SUPPORTED_LANGUAGES) {
+    const expected = MESSAGES[locale].parameters;
+    for (const tool of tools(locale)) {
+      assert.equal(tool.inputSchema.properties.language.description,
+        tool.name === "getArticleDetails" ? expected.articleLanguage : expected.language);
+    }
+    assert.match(expected.articleLanguage, /articleId/);
+  }
+
+  const legacy = ARTICLES.map(({ publishedAt, tagLabels, ...row }) => row);
+  const available = createPortfolioTools("pt-BR", legacy, null);
+  assert.deepEqual(available.map(({ name }) => name), NAMES.filter((name) => name !== "getArticleDetails"));
+  const find = (name) => available.find((tool) => tool.name === name);
+  const search = find("searchArticles").execute({ tag: "domain-events" });
+  assert.ok(search.articles.some(({ id }) => id === "domain-events-pt"));
+
+  const project = find("getProjectDetails");
+  const projectResult = project.execute({ projectId: PROJECTS[0].id });
+  assert.deepEqual(projectResult.project, projectSummary(PROJECTS[0], "pt-BR"));
+  assert.ok(matchesSchema(projectResult, project.outputSchema));
+  const resume = find("getResume");
+  const resumeResult = resume.execute({});
+  assert.equal(resumeResult.htmlUrl, SITE_URL + "/curriculo/");
+  assert.equal(resumeResult.pdfUrl, SITE_URL + "/curriculo/rodrigo-de-oliveira.pdf");
+  assert.equal(Object.hasOwn(resumeResult, "experience"), false);
+  assert.ok(matchesSchema(resumeResult, resume.outputSchema));
+});
+
+test("native execution cancellation remains an AbortError and normal calls are still available", () => {
+  const controller = new AbortController();
+  controller.abort();
+  for (const tool of tools("en")) {
+    assert.throws(() => tool.execute({}, { signal: controller.signal }), { name: "AbortError" });
+  }
+  assert.equal(tools("en").find(({ name }) => name === "getResume").execute({}, null).language, "en");
+});
+
+test("readiness waits for pending registrations, isolates failures and resets after pagehide", async () => {
+  const { promise, resolve } = Promise.withResolvers();
+  const ready = [];
+  const seen = [];
+  const view = new EventTarget();
+  view.isSecureContext = true;
+  const [first, second, late] = tools("en");
+  const registry = createWebMCPRegistry({
+    documentElement: { lang: "en" },
+    modelContext: {
+      waitForToolsUntil(settled) { ready.push(settled); },
+      registerTool(tool, { signal }) {
+        seen.push({ name: tool.name, signal, annotations: tool.annotations });
+        if (tool.name === first.name && seen.length === 1) return promise;
+        if (tool.name === second.name) throw Error("registration denied");
+      },
+    },
+  }, view);
+
+  const pending = registry.registerTool(first);
+  assert.equal(registry.registerTool({ ...first, title: "Duplicate definition" }), pending);
+  const registrations = Promise.allSettled([pending, registry.registerTool(second)]);
+  registry.waitForToolsUntil(registrations);
+  assert.equal(ready.length, 1);
+  const stillPending = Symbol();
+  assert.equal(await Promise.race([ready[0], Promise.resolve(stillPending)]), stillPending);
+  assert.deepEqual(seen.map(({ name }) => name), [first.name, second.name]);
+  assert.deepEqual(seen[0].annotations, {
+    readOnlyHint: true, consequentialHint: false, untrustedContentHint: false, debugging: false,
+  });
+
+  view.dispatchEvent(new Event("pagehide"));
+  await ready[0];
+  assert.ok(seen[0].signal.aborted);
+  await assert.rejects(registry.registerTool(late), /no longer active/);
+
+  const restore = new Event("pageshow");
+  Object.defineProperty(restore, "persisted", { value: true });
+  view.dispatchEvent(restore);
+  view.dispatchEvent(restore);
+  assert.equal(ready.length, 2);
+  assert.deepEqual((await registrations).map(({ status }) => status), ["rejected", "rejected"]);
+  await ready[1];
+  resolve();
+  assert.deepEqual(seen.slice(2).map(({ name }) => name), [first.name, second.name, late.name]);
+  assert.ok(seen.slice(2).every(({ signal }) => signal === seen[2].signal && !signal.aborted));
+  registry.dispose();
+  assert.ok(seen[2].signal.aborted);
+});
+
+test("a failing native readiness hook does not stop registrations", async () => {
+  const hooks = [
+    () => { throw Error("readiness unavailable"); },
+    () => Promise.reject(Error("readiness denied")),
+  ];
+  for (const waitForToolsUntil of hooks) {
+    const view = new EventTarget();
+    view.isSecureContext = true;
+    const registry = createWebMCPRegistry({
+      documentElement: { lang: "en" },
+      modelContext: { waitForToolsUntil, registerTool: (tool) => tool.name },
+    }, view);
+    const pending = registry.registerTool(tools("en")[0]);
+    registry.waitForToolsUntil(pending);
+    assert.equal(await pending, "getProfile");
+    registry.dispose();
+  }
+});
 
 test("trilingual WebMCP guides and Pages packaging contract stay discoverable", () => {
   const pt = read("docs/webmcp.pt-BR.md");

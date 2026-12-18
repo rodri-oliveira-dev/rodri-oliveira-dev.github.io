@@ -4,7 +4,7 @@
 
 ## Purpose and scope
 
-The site exposes seven general **read-only** tools plus four additional service-specific tools through the experimental [WebMCP Imperative API](https://developer.chrome.com/docs/ai/webmcp/imperative-api). Tools are registered inside a compatible browser tab using `document.modelContext.registerTool`. This is not a REST endpoint or a remote MCP server; the visual site remains unchanged.
+The site exposes eight general **read-only** tools plus four additional service-specific tools through the experimental [WebMCP Imperative API](https://developer.chrome.com/docs/ai/webmcp/imperative-api). Tools are registered inside a compatible browser tab using `document.modelContext.registerTool`. This is not a REST endpoint or a remote MCP server; the visual site remains unchanged.
 
 - Supported languages: `pt-BR`, `en`, and `es-419`. Tool descriptions follow the page locale, while individual calls may request any of the three response languages.
 - Pages: Portuguese, English and Spanish homepages, seven case studies and a localized resume per language, service pages, and original article indexes and reading pages.
@@ -19,7 +19,7 @@ The site exposes seven general **read-only** tools plus four additional service-
 | File | Purpose |
 | --- | --- |
 | [`assets/js/webmcp.js`](../assets/js/webmcp.js) | Optional feature detection, registration, `pagehide` cleanup and automatic bfcache restoration |
-| [`assets/js/webmcp-tools.mjs`](../assets/js/webmcp-tools.mjs) | Tool definitions, JSON Schema input contracts, validation and read-only operations |
+| [`assets/js/webmcp-tools.mjs`](../assets/js/webmcp-tools.mjs) | Tool definitions, input and output schemas, validation and read-only operations |
 | [`assets/js/webmcp-data.mjs`](../assets/js/webmcp-data.mjs) | Public projects, profile and skills in Portuguese, English and Spanish |
 | [`assets/js/webmcp-i18n.mjs`](../assets/js/webmcp-i18n.mjs) | Tool descriptions, parameter help, localized errors and language negotiation |
 | [`assets/js/webmcp-services.mjs`](../assets/js/webmcp-services.mjs) | Four read-only services tools, strict schemas and localized errors |
@@ -31,7 +31,7 @@ The site exposes seven general **read-only** tools plus four additional service-
 | [`.github/workflows/site-validation.yml`](../.github/workflows/site-validation.yml) | Runs tests in PR and `main` CI |
 | [`.github/workflows/deploy-pages.yml`](../.github/workflows/deploy-pages.yml) | Checks WebMCP modules are included in the GitHub Pages artifact |
 
-Each covered HTML page loads only `/assets/js/webmcp.js`. On the three services routes, the entry point lazy-loads `webmcp-services.mjs` and registers up to eleven tools; other pages retain only the seven general tools. The integration uses native ES Modules and requires no bundler or npm package. The published CSP remains restrictive (`script-src 'self'`; `connect-src 'none'`).
+Each covered HTML page loads only `/assets/js/webmcp.js`. On the three services routes, the entry point lazy-loads `webmcp-services.mjs` and registers up to twelve tools; other pages retain only the eight general tools. The integration uses native ES Modules and requires no bundler or npm package. The published CSP remains restrictive (`script-src 'self'`; `connect-src 'none'`).
 
 ## Public tools
 
@@ -40,9 +40,10 @@ Each covered HTML page loads only `/assets/js/webmcp.js`. On the three services 
 | `getProfile` | `language?` | Name, role, summary, five professional career highlights (`careerHighlights`), minimum years of experience, portfolio URL |
 | `getSkills` | `language?` | Published technical skills |
 | `searchProjects` | `query?`, `technology?`, `limit?`, `language?` | Total matches and project summaries with technologies and links |
-| `searchArticles` | `query?`, `tag?`, `limit?`, `language?` | Published original articles in the requested language; searches titles, descriptions and tags and returns canonical URLs |
-| `getProjectDetails` | `projectId`, `language?` | One featured project's public details |
-| `getResume` | `language?` | Localized HTML/PDF links and `availableLanguages` containing `pt-BR`, `en`, and `es-419` |
+| `searchArticles` | `query?`, `tag?`, `limit?`, `language?` | Published original articles in the requested language, with term and localized tag search, stable IDs and canonical URLs |
+| `getArticleDetails` | `articleId`, `language?` | Published edition with title, description, publication date, tags, language, canonical URL and editorial summary |
+| `getProjectDetails` | `projectId`, `language?` | Project summary, context, challenges, architectural decisions and documented results |
+| `getResume` | `language?` | Localized HTML and PDF links, available languages, experience, education and skills from the public resume |
 | `getContactInfo` | `language?` | Public email, LinkedIn, GitHub and website URLs |
 
 ### Additional tools on the services pages only
@@ -82,6 +83,17 @@ Sample tool request:
 }
 ```
 
+### Contracts and readiness
+
+- General tools advertise localized titles, `inputSchema` and `outputSchema` covering success and errors. An internal failure returns `INTERNAL_ERROR` with a localized message.
+- `searchArticles` matches all terms across titles, descriptions and tags regardless of case or accents. The `tag` filter accepts a stable ID or the localized label. `query` allows up to 120 characters, `tag` up to 80, and `limit` is 1–20 with a default of 20. `total` counts matches before the limit. Returned tags retain their stable IDs.
+- `getArticleDetails` takes the `articleId` returned by search. The edition determines the language when `language` is omitted. An unknown ID, a draft or an explicit language mismatch returns `ARTICLE_NOT_FOUND`. `publishedAt` uses `YYYY-MM-DD`. `summary` reuses the published editorial description from the index.
+- `getProjectDetails` adds `context`, `challenges`, `architecturalDecisions` and `results` to the `project` object. Resume dates in `period.start` and `period.end` retain the published year or month precision. `period.end: null` marks an ongoing role or employment.
+
+When available, `document.modelContext.waitForToolsUntil()` signals completion of asynchronous registration. A bfcache restore uses a fresh registration signal. Execution cancellation uses the browser's `AbortSignal`. [API updates](https://developer.chrome.com/docs/ai/webmcp/updates)
+
+On pages controlled by the current worker, WebMCP modules use the active revision's hashes. Tool registration proceeds while the excerpts load. Resume and project lookups return their original fields while the module is pending or if it fails. Subsequent calls include the excerpts as soon as they become available. If the catalog is still on the previous revision, search remains available and lookup by ID waits for the publication metadata.
+
 ## Automated verification
 
 From the repository root:
@@ -92,7 +104,7 @@ node --test .github/scripts/test-webmcp-services.mjs
 node .github/scripts/test-site-i18n.cjs
 ```
 
-The first suite verifies the seven general tools. The services suite checks four versioned tool contracts, all three locales, output schemas and errors, route-specific registration, browser lifecycle/bfcache simulation, and HTML/content parity across the three service pages. Both are dependency-free and run in the `Site validation` workflow with Node.js 24.
+The first suite verifies the eight general tools. The services suite checks four versioned tool contracts, all three locales, output schemas and errors, route-specific registration, browser lifecycle/bfcache simulation, and HTML/content parity across the three service pages. Both are dependency-free and run in the `Site validation` workflow with Node.js 24.
 
 The GitHub Pages build verifies the general and services WebMCP modules are present in the `_site` static artifact. **Mocked tests do not prove real-browser compatibility.** Use the manual smoke test below in addition to CI.
 
@@ -114,7 +126,7 @@ const result = await context.executeTool(details, {
 console.log(result);
 ```
 
-Each services page should expose **eleven tools** (seven general plus four services tools). The details call should describe the architecture review in English. On `/`, `/en/` and `/es/`, expect **seven general tools** only. Also exercise `getServices`, `getEngagementProcess`, `getConsultingContact` and a nonexistent service ID (`SERVICE_NOT_FOUND`). Verify that leaving a services page unregisters its tools and a bfcache restore re-registers them without duplicates.
+Each services page should expose **twelve tools** (eight general plus four services tools). The details call should describe the architecture review in English. On `/`, `/en/` and `/es/`, expect **eight general tools** only. Also exercise `getServices`, `getEngagementProcess`, `getConsultingContact` and a nonexistent service ID (`SERVICE_NOT_FOUND`). Verify that leaving a services page unregisters its tools and a bfcache restore re-registers them without duplicates.
 
 **This is a manual native-browser acceptance test, not evidence supplied by the mock-based CI suite.** Browser flags, APIs and inspectors are experimental and version-dependent; consult the current official Chrome guidance.
 
@@ -131,7 +143,7 @@ const available = await ctx.getTools();
 available.map((tool) => tool.name);
 ```
 
-Expected names: `getProfile`, `getSkills`, `searchProjects`, `getProjectDetails`, `getResume`, `getContactInfo`.
+Expected tools include `getProfile`, `getSkills`, `searchProjects`, `getProjectDetails`, `getResume`, `getContactInfo`, `searchArticles`, `getArticleDetails`.
 
 5. Call a tool and override the response language:
 
@@ -146,12 +158,16 @@ console.log(output);
 ```
 
 6. Repeat on `/en/` with `language: "pt-BR"` and on `/es/` with `language: "es-419"`. Verify the localized errors `UNSUPPORTED_LANGUAGE`, `INVALID_INPUT` and `PROJECT_NOT_FOUND` as well.
-7. Verify that all seven tools are registered on PT/EN/ES pages. Navigate away to check that the former page's tools are released (`pagehide` aborts its signal), then navigate **Back**: when restored from bfcache (`pageshow.persisted`), all seven tools are registered again with a new signal.
+7. Verify that all eight tools are registered on PT/EN/ES pages. Navigate away to check that the former page's tools are released (`pagehide` aborts its signal), then navigate **Back**: when restored from bfcache (`pageshow.persisted`), all eight tools are registered again with a new signal.
 
 If `getTools()` or `executeTool()` is not available in your browser's DevTools, use the [Model Context Tool Inspector](https://developer.chrome.com/docs/ai/webmcp) or the browser's equivalent inspector instead. Do not publish keys or change production settings just to run the smoke test. Enabling a local flag does not make WebMCP universally available to external agents.
+
+On `/en/articles/`, search for the `Domain events` tag and pass a returned ID to `getArticleDetails`. Compare the date, URL and summary with the article page. Inspect `title` and `outputSchema` via `getTools()`. Record the Chrome version and whether `typeof ctx.waitForToolsUntil === "function"`.
 
 ## Maintenance
 
 When changing a featured project in `index.html`, `en/index.html` or `es/index.html`, update `assets/js/webmcp-data.mjs` in the same PR. CI blocks drift in title, description, tags, repository URL or case-study link. Keep profile/skills consistent with the public JSON-LD. When the services HTML changes, update `assets/js/webmcp-services-data.mjs` in the same PR and run `node --test .github/scripts/test-webmcp-services.mjs`. Keep the versioned contract consistent and update sitemap `lastmod` for changes to site content. New tools must remain read-only, with PT-BR/EN/ES-419 descriptions, strict JSON Schemas and result/error tests.
+
+Run `python3 .github/scripts/generate-webmcp-public-content.py` to regenerate resume data and selected case-study paragraphs marked with `data-webmcp-excerpt`. For published Markdown changes, run `python3 .github/scripts/build-authorial-site.py`. Verify the sitemap and regenerate the PWA revision after public module changes. [SDD](specs/webmcp-modernization.md)
 
 References: [WebMCP overview](https://developer.chrome.com/docs/ai/webmcp), [Imperative API](https://developer.chrome.com/docs/ai/webmcp/imperative-api), [community draft specification](https://webmachinelearning.github.io/webmcp/).
