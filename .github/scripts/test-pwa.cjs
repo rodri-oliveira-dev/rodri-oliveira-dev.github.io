@@ -266,7 +266,7 @@ function createWorker(origin = ORIGIN, articles = []) {
     URL, Response, Headers, AbortController, clearTimeout, ReadableStream, TextEncoder, TextDecoder, Date: WorkerDate,
     crypto: { subtle: { async digest(_algorithm, data) {
       if (!Buffer.from(data).toString().startsWith("shell:")) {
-        if (nextDigestGate) {
+        if (nextDigestGate && (nextDigestGate.body === undefined || Buffer.from(data).toString() === nextDigestGate.body)) {
           const blocked = nextDigestGate;
           nextDigestGate = null;
           blocked.entered();
@@ -413,12 +413,12 @@ function createWorker(origin = ORIGIN, articles = []) {
       runtimePutGate = new Promise((resolve) => { release = resolve; });
       return () => { runtimePutGate = null; release(); };
     },
-    blockNextDigest() {
+    blockNextDigest(body) {
       let entered;
       let release;
       const ready = new Promise((resolve) => { entered = resolve; });
       const gate = new Promise((resolve) => { release = resolve; });
-      nextDigestGate = { entered, gate };
+      nextDigestGate = { entered, gate, body };
       return { ready, release };
     },
     setSavedResponse(pathname, response) { savedResponses.set(pathname, response); },
@@ -936,6 +936,9 @@ test("published articles in three languages can be saved offline and withdrawn c
     const nextWorker = createWorker();
     const saved = await (await worker.caches.open("rodrigo-portfolio-pwa-saved-v1")).match(route);
     await nextWorker.dispatch("install");
+    nextWorker.setSavedResponse("/assets/data/authorial-articles.json", new Response("[]", {
+      headers: { "content-type": "application/json" },
+    }));
     const nextSaved = await nextWorker.caches.open("rodrigo-portfolio-pwa-saved-v1");
     await nextSaved.put(route, saved);
     await nextWorker.dispatch("activate");
@@ -1022,6 +1025,64 @@ test("a new publication cannot be saved against an older active shell", async ()
   });
   assert.deepEqual(result, { type: "PWA_SAVE_RESULT", ok: false, reason: "revision" });
   assert.equal(await (await worker.caches.open("rodrigo-portfolio-pwa-saved-v1")).match(page), undefined);
+});
+
+test("an intermediate shell does not discard a newer saved edition or its image", async () => {
+  const page = "/en/articles/revised/";
+  const asset = "/assets/edition.webp";
+  const body = "<h1>Latest edition</h1>";
+  const sha256 = (value) => createHash("sha256").update(value).digest("hex");
+  const item = { url: page, sha256: sha256(body), revision: "b".repeat(64),
+    assets: { [asset]: sha256("image") }, status: "published" };
+  for (const response of [
+    new Response(JSON.stringify([item]), { headers: { "content-type": "application/json" } }),
+    new Response("", { status: 503 }),
+  ]) {
+    const worker = createWorker(ORIGIN, [{ ...item, revision: "a".repeat(64) }]);
+    await worker.dispatch("install");
+    worker.setSavedResponse("/assets/data/authorial-articles.json", response);
+    const saved = await worker.caches.open("rodrigo-portfolio-pwa-saved-v1");
+    await saved.put(page, new Response(body, { headers: {
+      "content-type": "text/html", "x-pwa-saved-revision": item.revision, "x-pwa-saved-digest": item.sha256,
+      "x-pwa-saved-assets": JSON.stringify([asset]),
+    } }));
+    await saved.put(asset, new Response("image", { headers: { "content-type": "image/webp" } }));
+    await worker.dispatch("activate");
+    assert.equal(await (await saved.match(page)).text(), body);
+    assert.ok(await saved.match(asset));
+    worker.setOffline(true);
+    assert.equal(await (await worker.dispatch("fetch", worker.request(page))).text(), "shell:/en/offline.html");
+  }
+});
+
+test("verification cannot report a saved copy after the request deadline", async () => {
+  const page = "/en/articles/revised/";
+  const body = "<h1>Verified edition</h1>";
+  const item = { url: page, sha256: createHash("sha256").update(body).digest("hex"),
+    revision: "b".repeat(64), assets: {}, status: "published" };
+  const worker = createWorker(ORIGIN, [item]);
+  await worker.dispatch("install");
+  worker.setSavedResponse("/assets/data/authorial-articles.json", new Response(JSON.stringify([item]), {
+    headers: { "content-type": "application/json" },
+  }));
+  const saved = await worker.caches.open("rodrigo-portfolio-pwa-saved-v1");
+  await saved.put(page, new Response(body, { headers: {
+    "content-type": "text/html", "x-pwa-saved-revision": item.revision, "x-pwa-saved-digest": item.sha256,
+  } }));
+  const gate = worker.blockNextDigest(body);
+  let reply;
+  const deadline = Date.now() + 1000;
+  const saving = worker.dispatch("message", undefined, {
+    source: worker.addWindow(ORIGIN + page),
+    data: { type: "PWA_SAVE", path: page, assets: [], deadline },
+    ports: [{ postMessage(value) { reply = value; } }],
+  });
+  await gate.ready;
+  worker.setCurrentTime(deadline);
+  gate.release();
+  await saving;
+  assert.equal(reply.ok, false);
+  assert.equal(await (await saved.match(page)).text(), body);
 });
 
 test("stalled article body falls back to its explicit saved copy before the deadline", async () => {

@@ -114,6 +114,7 @@
     });
   }
   function watchCopyChanges(refresh) {
+    window.addEventListener("pwa-saved-pages-change", refresh);
     window.addEventListener("storage", (event) => {
       if (event.key === null || event.key === savedIndexKey) refresh();
     });
@@ -259,9 +260,9 @@
     watchCopyChanges(refreshCatalogCopies);
   }
   const searchImports = {
-    "pt-BR": () => import("./authorial-search-pt-br.mjs"),
-    en: () => import("./authorial-search-en.mjs"),
-    "es-419": () => import("./authorial-search-es-419.mjs"),
+    "pt-BR": (retry) => retry ? import("./authorial-search-pt-br.mjs#retry") : import("./authorial-search-pt-br.mjs"),
+    en: (retry) => retry ? import("./authorial-search-en.mjs#retry") : import("./authorial-search-en.mjs"),
+    "es-419": (retry) => retry ? import("./authorial-search-es-419.mjs#retry") : import("./authorial-search-es-419.mjs"),
   };
 
   function searchPassages(data, entry) {
@@ -361,7 +362,7 @@
       tags: card.dataset.tags.split(" "),
     }));
     const filter = () => {
-      const terms = searchText(cleanQuery(search.value)).split(" ").filter(Boolean);
+      const terms = [...new Set(searchText(cleanQuery(search.value)).split(" ").filter(Boolean))];
       const tag = topic.value;
       const status = readingStatus?.value;
       const ranked = entries.map((entry) => ({
@@ -419,15 +420,14 @@
     let searchTimer;
     let importPending;
     let indexState = revision ? "idle" : "unavailable";
+    let retriedIndex = false;
 
     function loadSearchIndex() {
-      if (!cleanQuery(search.value) || indexState !== "idle" || importPending) return;
-      if (navigator.onLine === false) {
-        indexState = "offline";
-        render();
-        return;
-      }
-      importPending = Promise.resolve().then(() => searchImports[language]?.()).then((data) => {
+      const retry = indexState === "retry";
+      if (!cleanQuery(search.value) || importPending || (!retry && indexState !== "idle")) return;
+      // The fragment gives reconnection a fresh module record at the same HTTP URL.
+      retriedIndex ||= retry;
+      importPending = Promise.resolve().then(() => searchImports[language]?.(retry)).then((data) => {
         if (data?.version !== 1 || data.language !== language || data.revision !== revision ||
             Object.keys(data.records ?? {}).length !== entries.length) throw new Error("Search index revision mismatch");
         const passages = entries.map((entry) => searchPassages(data, entry));
@@ -448,7 +448,7 @@
       const query = cleanQuery(search.value);
       if (notice) {
         const messages = [];
-        if (query && (indexState === "unavailable" || indexState === "offline")) messages.push(notice.dataset.unavailable);
+        if (query && (indexState === "unavailable" || indexState === "retry")) messages.push(notice.dataset.unavailable);
         if (total > limit) messages.push(notice.dataset.limited.replace("{count}", numbers.format(limit)));
         const message = messages.join(" ");
         if (notice.textContent !== message) notice.textContent = message;
@@ -556,8 +556,12 @@
     }
     window.addEventListener("popstate", readFilters);
     window.addEventListener("online", () => {
-      if (indexState === "offline") indexState = "idle";
-      loadSearchIndex();
+      const retry = () => {
+        if (revision && indexState === "unavailable" && !retriedIndex) indexState = "retry";
+        loadSearchIndex();
+      };
+      if (importPending) void importPending.then(retry);
+      else retry();
     });
     window.addEventListener("pagehide", finishTyping);
     window.addEventListener("pageshow", (event) => {

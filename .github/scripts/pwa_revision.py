@@ -158,6 +158,11 @@ def verify_dependencies(root: Path, paths: list[str], groups: dict, fallbacks: l
                             if (dependency := local_dependency(path, module)) is not None)
             lazy_modules = re.findall(r'\bimport\(\s*["\']([^"\']+)["\']\s*\)', source)
             optional = OPTIONAL_SEARCH if path == "/assets/js/authorial.js" else set()
+            if optional:
+                # A single reconnect retry uses another module identity at the same HTTP URL.
+                lazy_modules = [module.removesuffix("#retry")
+                                if urljoin(path, module.removesuffix("#retry")) in optional else module
+                                for module in lazy_modules]
             required.update(dependency for module in lazy_modules
                             if (dependency := local_dependency(path, module)) is not None and dependency not in optional)
     manifest = json.loads((root / "site.webmanifest").read_text(encoding="utf-8"))

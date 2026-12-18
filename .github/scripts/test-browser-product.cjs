@@ -365,9 +365,9 @@ test("the personal library combines verified downloads, progress and independent
   assert.equal(offline.hidden, false);
 });
 
-test("full text searches a compatible generated index after reconnect and degrades on revision mismatch", async () => {
+test("full text uses a compatible index offline, deduplicates terms and degrades on revision mismatch", async () => {
   const index = require("../../assets/js/authorial-search-pt-br.mjs");
-  const url = "https://example.test/artigos/?q=IDomainEvent";
+  const url = "https://example.test/artigos/?q=IDomainEvent+IDomainEvent";
   const lookup = async (condition) => {
     for (let attempt = 0; attempt < 100 && !condition(); attempt++) {
       await new Promise((resolve) => setTimeout(resolve, 10));
@@ -375,13 +375,12 @@ test("full text searches a compatible generated index after reconnect and degrad
     assert.ok(condition());
   };
   const view = authorialDiscovery(url, { searchIndex: index, online: false });
-  assert.equal(view.notice.textContent, "metadata only");
   assert.equal(view.cover.children.length, 0);
-  view.navigator.onLine = true;
-  view.events.online();
   const article = view.cards.find(({ title }) => title.pathname === "/artigos/eventos-de-dominio/");
   await lookup(() => Boolean(article.link.href));
   assert.equal(view.notice.hidden, true);
+  view.navigator.onLine = true;
+  view.events.online();
   assert.equal(view.cover.children.length, 1);
   assert.equal(article.hidden, false);
   assert.match(article.link.href, /^\/artigos\/eventos-de-dominio\/#section-/);
@@ -396,6 +395,7 @@ test("full text searches a compatible generated index after reconnect and degrad
   assert.equal(view.empty.hidden, false);
   const stale = authorialDiscovery(url, { searchIndex: { ...index, revision: "stale" } });
   await lookup(() => stale.notice.textContent === "metadata only");
+  stale.events.online();
   assert.equal(stale.empty.hidden, false);
 });
 
@@ -1211,9 +1211,12 @@ async function offlineFixture(pathname, { article = false, unavailable = false, 
   let index = null, root;
   const worker = { requests: 0, fails: false };
   const events = {};
+  const notifications = [];
+  const blockedVerifications = [];
   const documentEvents = {};
   let scheduledCheck;
   let cacheUnavailable = unavailable;
+  let verificationUnavailable = false;
   const makeNode = (tag) => ({
     tag, children: [], events: {}, attrs: {},
     classList: { add() {}, toggle() {} },
@@ -1310,12 +1313,15 @@ async function offlineFixture(pathname, { article = false, unavailable = false, 
     document, navigator, MessageChannel,
     location: { pathname, origin: CANONICAL_ORIGIN, assign(url) { this.assigned = url; } },
     window: { isSecureContext: true, caches: {}, addEventListener(name, handler) { events[name] = handler; },
+      dispatchEvent(event) { notifications.push(event.type); },
       authorialReading: savedArticle && {
         read: () => readingRecord, progressText: (record) => String(record.percent),
         continueHash: "#continue-reading", continueReading: "Continuar de onde parei",
         onProgressChange(handler) { events.progress = handler; },
         async verifiedCopies() {
-          if (cacheUnavailable) return null;
+          const blocked = blockedVerifications.shift();
+          if (blocked) await blocked();
+          if (cacheUnavailable || verificationUnavailable) return null;
           const revision = responses.get(savedArticle);
           return new Map(revision && responses.has(asset) ? [[savedArticle, revision]] : []);
         },
@@ -1329,15 +1335,24 @@ async function offlineFixture(pathname, { article = false, unavailable = false, 
     localStorage: { getItem() { return index; }, setItem(key, value) { assert.equal(key, "pwa-saved-pages-v1"); index = value; } },
     setTimeout: savedArticle ? (handler) => { scheduledCheck = handler; return handler; } : setTimeout,
     clearTimeout: savedArticle ? () => { scheduledCheck = undefined; } : clearTimeout,
-    URL, Response, performance
+    URL, Response, performance, Event
   };
   execute("contrast.js", context);
   execute("offline-reading.js", context);
   await new Promise(resolve => setImmediate(resolve));
-  return { asset, responses, hero, slots, context, worker, events, documentEvents, savedList, savedStatus,
+  return { asset, responses, hero, slots, context, worker, events, documentEvents, savedList, savedStatus, notifications,
     storagePanel, storageButton, storageStatus,
     setReadingRecord: (value) => { readingRecord = value; }, nextCopyCheck: () => scheduledCheck,
     setCacheUnavailable: (value) => { cacheUnavailable = value; },
+    setVerificationUnavailable: (value) => { verificationUnavailable = value; },
+    blockNextVerification() {
+      let entered;
+      let release;
+      const ready = new Promise((resolve) => { entered = resolve; });
+      const wait = new Promise((resolve) => { release = resolve; });
+      blockedVerifications.push(() => { entered(); return wait; });
+      return { ready, release };
+    },
     root: () => root, index: () => JSON.parse(index) };
 }
 
@@ -1510,6 +1525,28 @@ test("the library retries a transient cache failure and removes a copy with a mi
   assert.equal(view.nextCopyCheck(), undefined);
 });
 
+test("verification timeout preserves the copy and focus and allows two retries", async () => {
+  const article = "/artigos/eventos/";
+  const view = await offlineFixture("/biblioteca-offline/", { savedArticle: article });
+  const controls = () => view.savedList.children[0].children;
+  controls()[0].focus();
+  view.setVerificationUnavailable(true);
+  await view.nextCopyCheck()();
+  assert.equal(controls()[0].tag, "span");
+  assert.match(controls()[0].textContent, /Não foi possível confirmar/);
+  assert.equal(view.context.document.activeElement, controls()[1]);
+  assert.equal(view.responses.has(article), true);
+  await view.nextCopyCheck()();
+  await view.nextCopyCheck()();
+  assert.equal(view.nextCopyCheck(), undefined);
+  view.setVerificationUnavailable(false);
+  await view.events.focus();
+  assert.equal(controls()[0].tag, "a");
+  assert.equal(view.context.document.activeElement, controls()[1]);
+  await controls()[1].events.click();
+  assert.deepEqual(view.notifications, ["pwa-saved-pages-change"]);
+});
+
 test("the library requests persistence only for a confirmed copy after an explicit action", async () => {
   const path = "/biblioteca-offline/";
   const savedArticle = "/artigos/eventos/";
@@ -1547,4 +1584,26 @@ test("the library requests persistence only for a confirmed copy after an explic
     assert.equal(view.storagePanel.hidden, true);
     assert.equal(requests, 1);
   }
+});
+
+test("a superseded confirmation cannot request persistent storage", async () => {
+  const savedArticle = "/artigos/eventos/";
+  let requests = 0;
+  const view = await offlineFixture("/biblioteca-offline/", { savedArticle, storage: {
+    persisted: async () => false,
+    persist: async () => { requests += 1; return true; },
+  } });
+  const first = view.blockNextVerification();
+  const clicked = view.storageButton.events.click();
+  await first.ready;
+  const next = view.blockNextVerification();
+  const refreshed = view.events.focus();
+  await next.ready;
+  first.release();
+  await clicked;
+  assert.equal(requests, 0);
+  view.responses.delete(savedArticle);
+  next.release();
+  await refreshed;
+  assert.equal(view.storagePanel.hidden, true);
 });

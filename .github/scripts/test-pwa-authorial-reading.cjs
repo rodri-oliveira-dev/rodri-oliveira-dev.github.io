@@ -731,6 +731,12 @@ async function verifyCatalogAndPreferences(browser) {
       await page.goBack();
       await match.first().waitFor();
     }
+    await context.setOffline(true);
+    for (const language of languages) {
+      await page.goto(origin + language.folder + "?q=IDomainEvent+IDomainEvent");
+      await page.locator(listCard + ' [data-article-open="match"]:visible').first().waitFor();
+    }
+    await context.setOffline(false);
 
     const library = origin + "/en/offline-library/";
     const english = editions.find((edition) => edition.lang === "en" && edition.key === "domain-events");
@@ -804,8 +810,12 @@ async function verifyCatalogAndPreferences(browser) {
     await page.goto(origin + english.url);
     assert.equal(await page.locator(".authorial-reading h1").count(), 1);
     await page.goto(library);
+    await page.locator("[data-personal-library] #reading-status").selectOption("downloaded");
+    const downloaded = page.locator(`[data-personal-items] a[href="${english.url}"]:visible`);
+    await downloaded.waitFor();
     await page.locator("[data-pwa-saved] li button").first().press("Enter");
     await page.locator("[data-pwa-saved] li button").first().waitFor({ state: "hidden" });
+    await downloaded.waitFor({ state: "hidden" });
     assert.deepEqual(errors, []);
     console.log(`${browserName}: offline catalogs, search fragments, favorites across tabs and persistence fixtures verified.`);
   } finally { await context.close(); }

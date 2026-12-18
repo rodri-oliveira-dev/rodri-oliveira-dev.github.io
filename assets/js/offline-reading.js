@@ -31,6 +31,7 @@
     empty: "No saved articles or case studies are available offline.", saving: "Saving for offline reading…", removing: "Removing saved page…",
     storage: "Offline storage is unavailable. Try again later.", library: "Open offline library",
     update: "Activate the PWA update before saving this edition.",
+    unconfirmed: "Offline availability could not be confirmed.",
     copyUnavailable: "This offline copy is no longer available."
   } : lang.startsWith("es") ? {
     heading: "Guardados para leer sin conexión", save: article ? "Guardar para leer sin conexión" : "Guardar este estudio de caso", remove: "Quitar",
@@ -41,6 +42,7 @@
     empty: "No hay artículos ni estudios de caso guardados sin conexión.", saving: "Guardando para leer sin conexión…", removing: "Quitando la página guardada…",
     storage: "El almacenamiento sin conexión no está disponible. Inténtalo más tarde.", library: "Abrir biblioteca sin conexión",
     update: "Activa la actualización de la PWA antes de guardar esta edición.",
+    unconfirmed: "No se pudo confirmar la disponibilidad sin conexión.",
     copyUnavailable: "Esta copia sin conexión ya no está disponible."
   } : {
     heading: "Salvos para leitura offline", save: article ? "Salvar para ler offline" : "Salvar este estudo de caso", remove: "Remover",
@@ -51,6 +53,7 @@
     empty: "Nenhum artigo ou estudo de caso salvo está disponível offline.", saving: "Salvando para leitura offline…", removing: "Removendo página salva…",
     storage: "O armazenamento offline está indisponível. Tente novamente mais tarde.", library: "Abrir biblioteca offline",
     update: "Ative a atualização do PWA antes de salvar esta edição.",
+    unconfirmed: "Não foi possível confirmar a disponibilidade offline.",
     copyUnavailable: "Esta cópia offline não está mais disponível."
   };
 
@@ -126,6 +129,9 @@
   const updatePersistence = library && prepareStoragePersistence();
   let readingStates = [];
   let libraryRows = new Map();
+  let verifiedEditions = [];
+  let verificationUnavailable = false;
+  let verificationRetries = 0;
   let verifyCopiesTimer;
   let unavailableCopy;
   const refreshReadingStates = () => {
@@ -187,6 +193,7 @@
     await cache.delete(item.path);
     const remaining = readIndex().filter((entry) => entry.path !== item.path);
     writeIndex(remaining);
+    window.dispatchEvent(new Event("pwa-saved-pages-change"));
     for (const asset of item.assets) {
       let shared = false;
       for (const request of await cache.keys()) {
@@ -235,6 +242,8 @@
     const rows = document.createDocumentFragment();
     const nextReadingStates = [];
     const nextLibraryRows = new Map();
+    const nextVerifiedEditions = [];
+    let nextVerificationUnavailable = false;
     let available = 0;
     const present = [];
     for (const item of items) {
@@ -248,8 +257,12 @@
       item.assets = actualAssets;
       present.push(item);
       const copyRevision = page.headers.get("x-pwa-saved-revision");
-      const verified = !reading?.verifiedCopies || !/^\/(?:artigos|en\/articles|es\/articulos)\//.test(item.path) ||
-        Boolean(copyRevision && confirmed?.get(item.path) === copyRevision);
+      const needsVerification = reading?.verifiedCopies && /^\/(?:artigos|en\/articles|es\/articulos)\//.test(item.path);
+      const verified = !needsVerification || Boolean(copyRevision && confirmed?.get(item.path) === copyRevision);
+      if (needsVerification && copyRevision) {
+        if (verified) nextVerifiedEditions.push([item.path, copyRevision]);
+        else if (!confirmed) nextVerificationUnavailable = true;
+      }
       if (verified) available += 1;
       const row = document.createElement("li");
       const link = document.createElement(verified ? "a" : "span");
@@ -257,7 +270,8 @@
         link.href = item.path;
         link.hreflang = item.lang;
       }
-      link.textContent = verified ? item.title : item.title + " — " + labels.copyUnavailable;
+      const availability = confirmed ? labels.copyUnavailable : labels.unconfirmed;
+      link.textContent = verified ? item.title : item.title + " — " + availability;
       const remove = document.createElement("button");
       remove.type = "button";
       remove.textContent = labels.remove;
@@ -277,7 +291,7 @@
         } catch { status.textContent = labels.failed; remove.disabled = false; }
       });
       row.append(link, remove);
-      const controls = { link, remove };
+      const controls = verified ? { link, remove } : { remove };
       if (reading) nextLibraryRows.set(item.path, controls);
       const metadata = authorialCopies && Object.hasOwn(authorialCopies, copyRevision) && authorialCopies[copyRevision];
       if (verified && metadata && item.lang === lang && new URL(metadata.url).pathname === item.path) {
@@ -322,13 +336,16 @@
     if (updatePersistence) updatePersistence(available > 0);
     readingStates = nextReadingStates;
     libraryRows = nextLibraryRows;
+    verifiedEditions = nextVerifiedEditions;
+    verificationUnavailable = nextVerificationUnavailable;
+    if (confirmed) verificationRetries = 0;
     refreshReadingStates();
     if (focused) {
       const [focusedPath, previous] = focused;
       const action = Object.keys(previous).find((name) => previous[name] === active);
       const replacement = libraryRows.get(focusedPath);
       const control = replacement?.[action];
-      const target = control && !control.hidden ? control : replacement?.link || list;
+      const target = control && !control.hidden ? control : replacement?.link || replacement?.remove || list;
       if (target === list) list.tabIndex = -1;
       target.focus({ preventScroll: true });
     }
@@ -357,6 +374,7 @@
       }
     }
     if (!library) root.hidden = !available && !eligible;
+    return available > 0 ? version : null;
   };
 
   const savePage = async () => {
@@ -381,6 +399,7 @@
       }
       const title = (document.querySelector("main h1")?.textContent || document.title).trim().slice(0, 160);
       writeIndex([...current, { path, title, lang, bytes, assets }]);
+      window.dispatchEvent(new Event("pwa-saved-pages-change"));
       await render();
       return !articleControls.length || currentArticle ? labels.saved : labels.failed;
     } catch (error) {
@@ -489,14 +508,13 @@
       requesting = true;
       present();
       try {
-        await render();
-        if (!copiesConfirmed) return;
         const current = await storage.persisted();
         if (current === true) {
           outcome = "granted";
           return;
         }
         if (current !== false) throw new Error("Unknown persistence state");
+        if (await render() !== renderVersion) return;
         attempted = true;
         const granted = await storage.persist();
         outcome = granted === true ? "granted" : granted === false ? "denied" : "error";
@@ -519,8 +537,16 @@
 
   function scheduleCopyVerification() {
     clearTimeout(verifyCopiesTimer);
-    // Cache Storage has no change event. Check only while this library is visible.
-    if (!document.hidden && readingStates.length) verifyCopiesTimer = setTimeout(verifyCopies, 5000);
+    if (document.hidden) return;
+    if (verificationUnavailable && verificationRetries < 2) {
+      verifyCopiesTimer = setTimeout(() => {
+        verificationRetries += 1;
+        return refresh();
+      }, 5000);
+    } else if (verifiedEditions.length) {
+      // Cache Storage has no eviction event.
+      verifyCopiesTimer = setTimeout(verifyCopies, 5000);
+    }
   }
 
   async function verifyCopies() {
@@ -529,10 +555,10 @@
     let usable;
     try {
       const copies = await reading.verifiedCopies();
-      usable = readingStates.map(({ path, copyRevision }) => copies?.get(path) === copyRevision);
+      usable = verifiedEditions.every(([path, revision]) => copies?.get(path) === revision);
     } catch { /* Reconcile once if the cache can no longer be read. */ }
     if (version !== renderVersion || document.hidden) return;
-    if (!usable?.every(Boolean) || status.textContent === labels.storage) await refresh();
+    if (!usable || status.textContent === labels.storage) await refresh();
     else scheduleCopyVerification();
   }
 

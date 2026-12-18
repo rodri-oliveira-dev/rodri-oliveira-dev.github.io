@@ -276,8 +276,10 @@ async function checkDiscovery(browser, origin) {
       }
     });
     await blocked.setRequestInterception(true);
+    let blockSearchModule = true;
     blocked.on("request", (request) => {
-      if (new URL(request.url()).pathname === cover || request.url().includes("/authorial-search-")) return request.abort();
+      if (new URL(request.url()).pathname === cover ||
+          (blockSearchModule && request.url().includes("/authorial-search-"))) return request.abort();
       return request.continue();
     });
     await blocked.goto(origin + "/artigos/?q=C%23");
@@ -291,6 +293,14 @@ async function checkDiscovery(browser, origin) {
     await blocked.goBack();
     assert.match(blocked.url(), /\?q=C%23$/);
     assert.equal(await count(blocked, visibleCards), 2);
+    await blocked.goto(origin + "/artigos/?q=console.log+console.log");
+    await blocked.waitForSelector("[data-search-notice]:not([hidden])");
+    assert.equal(await count(blocked, visibleCards), 0);
+    blockSearchModule = false;
+    await blocked.evaluate(() => window.dispatchEvent(new Event("online")));
+    await blocked.waitForSelector('[data-article-open="match"]:not([hidden])');
+    assert.equal(await count(blocked, visibleCards), 1);
+    assert.equal(await blocked.$eval('[data-article-open="match"]:not([hidden])', (link) => link.hash), "#section-leitura");
     await blocked.goto(origin + "/empty/artigos/");
     assert.equal(await count(blocked, ".authorial-empty"), 1);
     assert.equal(await count(blocked, ".authorial-controls, .authorial-card"), 0);
