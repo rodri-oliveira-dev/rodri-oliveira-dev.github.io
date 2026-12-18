@@ -1,6 +1,6 @@
 # Consulta técnica e leitura offline · roadmap #467
 
-PR 1, na ordem #468, #469, #470 e #471. A narração da #472 pertence ao PR 2, após a integração do PR 1. A [ADR 0050](../adr/0050-propor-consulta-e-lista-de-leitura-local.md) registra a decisão proposta.
+PR 1, na ordem #468, #469, #470 e #471. A [ADR 0050](../adr/0050-propor-consulta-e-lista-de-leitura-local.md) registra a decisão proposta. A [especificação da #472](issue-472-narracao-local-artigos.md) descreve a narração do PR 2 e sua integração à leitura local.
 
 | Etapa | Contrato | Verificação |
 | --- | --- | --- |
