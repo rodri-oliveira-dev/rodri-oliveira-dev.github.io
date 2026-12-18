@@ -42,6 +42,7 @@ jobs:
       actions: read
       contents: read
       pages: read
+      deployments: read
     outputs:
       sha: ${{ steps.plan.outputs.sha }}
       tag: ${{ steps.plan.outputs.tag }}

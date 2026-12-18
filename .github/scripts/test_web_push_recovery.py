@@ -1,0 +1,249 @@
+"""Offline evidence and workflow contracts for recovery of an isolated Web Push failure."""
+import os
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from web_push_recovery import load, plan
+
+routing = load("editorial-routing")
+site = load("site-only-release")
+editorial = load("editorial-publication")
+REPO = "owner/repo"
+PUBLISHED = "a" * 40
+MAIN = "b" * 40
+TAG = "1.2.3"
+
+
+def at(seconds):
+    return f"2026-01-01T00:00:{seconds:02}Z"
+
+
+def record(name, conclusion="success"):
+    return {"name": name, "status": "completed", "conclusion": conclusion}
+
+
+class Fixture:
+    def __init__(self, workflow, no_work=False):
+        self.workflow = workflow
+        self.original = self.run(42, workflow, PUBLISHED, "failure", at(0))
+        self.recovery = self.run(43, routing.WEB_PUSH_RECOVERY, MAIN, "success", at(30))
+        first = (*routing.PUBLICATION_JOBS[workflow], *routing.REQUIRED_RELEASE_JOBS[workflow], routing.INDEXNOW_JOB)
+        self.original_jobs = {name: record(name) for name in first}
+        self.pages = routing.PUBLICATION_JOBS[workflow][0]
+        aggregate = routing.RESULT_JOBS[workflow]
+        self.original_jobs[aggregate] = record(aggregate, "failure") | {
+            "steps": [record(routing.RELEASE_AGGREGATE_STEPS[workflow], "failure")]}
+        for name, state in zip(routing.WEB_PUSH_STAGES, ("success", "success", "failure", "skipped", "skipped", "skipped")):
+            full_name = routing.WEB_PUSH_PREFIX[workflow] + name
+            self.original_jobs[full_name] = record(full_name, state)
+        self.original_jobs[routing.INDEXNOW_JOB]["steps"] = [record("Select and notify confirmed publication")]
+        if workflow == routing.PROFILES[2]:
+            name = "Build and test notifications backend"
+            self.original_jobs[name] = record(name, "skipped")
+            self.original_jobs["Deploy and verify notifications backend"]["steps"] = [
+                record("Deploy immutable package"), record("Smoke test")]
+        self.bind(self.original_jobs, self.original, at(10), at(20))
+        self.original_jobs[aggregate].update(started_at=at(21), completed_at=at(22))
+        self.deployment = {"id": 91, "sha": PUBLISHED, "ref": "main", "environment": "github-pages",
+                           "task": "deploy", "created_at": at(10), "performed_via_github_app": {"slug": "github-actions"}}
+        self.status = {"id": 92, "state": "success", "created_at": at(12),
+                       "log_url": f"https://github.com/{REPO}/actions/runs/42/job/{self.original_jobs[self.pages]['id']}"}
+        self.release = {"id": 93, "tag_name": TAG, "published_at": at(15), "draft": False, "prerelease": False}
+        self.deployments = [self.deployment]
+        self.statuses = [self.status]
+        self.tag_sha = PUBLISHED
+        self.recoveries = [self.recovery]
+        self.marker = routing.web_push_recovery_marker(self.api, REPO, workflow, self.original,
+                                                       self.recovery, TAG, self.original_jobs)
+        self.stages = [routing.WEB_PUSH_RECOVERY_PREFIX + name for name in routing.WEB_PUSH_STAGES]
+        self.recovery_jobs = {
+            name: record(name) for name in (*self.stages, routing.WEB_PUSH_RECOVERY_RESOLVE,
+                                            routing.WEB_PUSH_RECOVERY_APPROVE, self.marker)
+        }
+        for name, proof in zip(self.stages, (
+                "Validate mode and exact published SHA", "Fail closed until privacy gates and switches are explicit",
+                "Seal build with revision and run identity", "Validate durable no-work proof",
+                "Send campaign IDs only", "Verify recovery drained all enqueue work")):
+            self.recovery_jobs[name]["steps"] = [record(proof)]
+        if no_work:
+            for name in self.stages[-2:]:
+                self.recovery_jobs[name] = record(name, "skipped")
+            self.recovery_jobs[self.stages[3]]["steps"].append(record("Record proven absence of recovery enqueue work"))
+        for name, proof in ((routing.WEB_PUSH_RECOVERY_RESOLVE, "Prove isolated recovery before approval"),
+                            (routing.WEB_PUSH_RECOVERY_APPROVE, "Record approved execution context"),
+                            (self.marker, "Verify authorized isolated recovery proof")):
+            self.recovery_jobs[name]["steps"] = [record(proof)]
+        self.bind(self.recovery_jobs, self.recovery, at(31), at(40))
+        self.recovery_jobs[self.marker].update(started_at=at(41), completed_at=at(42))
+        self.env = {"GITHUB_REPOSITORY": REPO, "SOURCE_RUN_ID": "42", "PUBLISHED_SHA": PUBLISHED,
+                    "PUBLISHED_TAG": TAG, "GITHUB_RUN_ID": "43", "GITHUB_SHA": MAIN, "GITHUB_RUN_ATTEMPT": "1",
+                    "GITHUB_EVENT_NAME": "workflow_dispatch", "GITHUB_REF": "refs/heads/main",
+                    "GITHUB_REF_PROTECTED": "true", "MODE": "enqueue"}
+
+    @staticmethod
+    def run(identifier, workflow, sha, conclusion, created_at):
+        return {"id": identifier, "path": ".github/workflows/" + workflow, "head_sha": sha, "head_branch": "main",
+                "event": "workflow_dispatch", "run_attempt": 1, "repository": {"full_name": REPO},
+                "status": "completed", "conclusion": conclusion, "created_at": created_at}
+
+    @staticmethod
+    def bind(jobs, run, started_at, completed_at):
+        for identifier, job in enumerate(jobs.values(), start=1):
+            job.update(id=identifier, run_id=run["id"], run_attempt=run["run_attempt"],
+                       head_sha=run["head_sha"], started_at=started_at, completed_at=completed_at)
+
+    def api(self, repo, endpoint):
+        assert repo == REPO
+        if endpoint == "deployments?environment=github-pages&per_page=100":
+            return self.deployments
+        if endpoint.startswith("deployments/"):
+            return self.statuses if endpoint.startswith("deployments/91/") else [{"state": "pending"}]
+        if endpoint == f"releases/tags/{TAG}":
+            return self.release
+        if endpoint == f"git/ref/tags/{TAG}":
+            return {"object": {"type": "commit", "sha": self.tag_sha}}
+        if endpoint.startswith(f"actions/workflows/{routing.WEB_PUSH_RECOVERY}/runs?"):
+            return {"total_count": len(self.recoveries), "workflow_runs": self.recoveries}
+        if endpoint.startswith("actions/workflows/deploy-pages.yml/runs?"):
+            return {"total_count": 1, "workflow_runs": [self.original]}
+        if endpoint in ("actions/runs/42", "actions/runs/43"):
+            return self.original if endpoint.endswith("42") else self.recovery
+        if endpoint.startswith(("actions/runs/42/", "actions/runs/43/")):
+            jobs = self.original_jobs if endpoint.startswith("actions/runs/42/") else self.recovery_jobs
+            return {"total_count": len(jobs), "jobs": list(jobs.values())}
+        raise AssertionError(f"Unexpected API request {endpoint}")
+
+    def records(self):
+        states = {name: job["conclusion"] for name, job in self.original_jobs.items()}
+        return [(self.workflow, self.original, states)]
+
+    def state(self):
+        return routing.published_state(self.records(), api=self.api, repo=REPO)
+
+
+class RecoveryTests(unittest.TestCase):
+    def test_all_profiles_accept_enqueue_and_explicit_no_work(self):
+        for profile in routing.PROFILES:
+            for no_work in (True, False):
+                with self.subTest(profile=profile, no_work=no_work):
+                    self.assertEqual(Fixture(profile, no_work).state(), ("complete", 42))
+
+    def test_full_baseline_accepts_recovery_and_can_outlive_current_publication(self):
+        f = Fixture(routing.PROFILES[2])
+        f.deployments.insert(0, f.deployment | {"id": 94, "created_at": at(49), "sha": MAIN})
+        f.statuses.insert(0, f.status | {"id": 95, "created_at": at(50), "state": "inactive"})
+        with patch.object(site, "read_json", f.api):
+            self.assertEqual(site.latest_full_release(REPO), f.original)
+        f.deployments[0]["created_at"] = at(33)
+        with self.assertRaisesRegex(RuntimeError, "superseded"):
+            f.state()
+
+    def test_unproven_recovery_paths_remain_blocked(self):
+        profile = routing.PROFILES[1]
+        for change in (
+            lambda f: f.recoveries.clear(),
+            lambda f: f.recovery.update(run_attempt=2),
+            lambda f: f.recovery.update(created_at=at(19)),
+            lambda f: f.recovery.update(head_sha="c" * 40) or f.bind(f.recovery_jobs, f.recovery, at(30), at(40)),
+            lambda f: f.recovery_jobs[routing.WEB_PUSH_RECOVERY_APPROVE].update(conclusion="skipped"),
+            lambda f: f.recovery_jobs[f.stages[1]].update(conclusion="skipped"),
+            lambda f: f.recovery_jobs[f.stages[-1]].update(conclusion="failure"),
+            lambda f: f.recovery_jobs[f.stages[-1]]["steps"].clear(),
+            lambda f: f.recovery_jobs[f.marker]["steps"].clear(),
+            lambda f: f.recovery_jobs.update({"unknown": f.recovery_jobs[f.stages[0]] | {"name": "unknown", "id": 99}}),
+            lambda f: f.recovery_jobs[f.marker].update(name=f.marker.replace("run 42", "run 41")),
+        ):
+            f = Fixture(profile)
+            change(f)
+            self.assertEqual(f.state(), ("manual-recovery", 42))
+
+    def test_no_work_requires_a_successful_explicit_proof_step(self):
+        f = Fixture(routing.PROFILES[0], no_work=True)
+        f.recovery_jobs[f.stages[3]]["steps"].pop()
+        self.assertEqual(f.state(), ("manual-recovery", 42))
+
+    def test_durable_metadata_must_match_release_and_exact_pages_job(self):
+        f = Fixture(routing.PROFILES[2])
+        f.release["id"] += 1
+        self.assertEqual(f.state(), ("manual-recovery", 42))
+        f.tag_sha = MAIN
+        with self.assertRaisesRegex(RuntimeError, "tag"):
+            f.state()
+        f.tag_sha = PUBLISHED
+        f.status["log_url"] += "1"
+        with self.assertRaisesRegex(RuntimeError, "exact original job"):
+            f.state()
+
+    def test_rejects_missing_mixed_and_ambiguous_original_gates(self):
+        f = Fixture(routing.PROFILES[2])
+        _, run, states = f.records()[0]
+        for name in (*routing.PUBLICATION_JOBS[f.workflow], *routing.REQUIRED_RELEASE_JOBS[f.workflow],
+                     routing.INDEXNOW_JOB, routing.RESULT_JOBS[f.workflow]):
+            self.assertFalse(routing.web_push_only_failure(f.workflow, run, states | {name: "cancelled"}), name)
+        self.assertFalse(routing.web_push_only_failure(f.workflow, run | {"run_attempt": 2}, states))
+        self.assertFalse(routing.web_push_only_failure(f.workflow, run, states | {"unknown": "success"}))
+        self.assertFalse(routing.web_push_only_failure(f.workflow, run, states | {routing.FULL_MIGRATION_JOBS[0]: "success"}))
+        self.assertTrue(routing.web_push_only_failure(f.workflow, run, states | dict.fromkeys(routing.FULL_MIGRATION_JOBS, "success")))
+        f.original_jobs[routing.INDEXNOW_JOB]["steps"][0]["conclusion"] = "skipped"
+        with self.assertRaisesRegex(RuntimeError, "IndexNow"):
+            f.state()
+
+    def test_scoped_preflight_binds_published_revision_to_protected_workflow_revision(self):
+        f = Fixture(routing.PROFILES[0])
+        with patch("web_push_recovery.subprocess.check_output", return_value=MAIN), patch(
+                "web_push_recovery.subprocess.run") as git:
+            self.assertEqual(plan(routing, f.api, f.env)[0], f.marker)
+        git.assert_called_once_with(["git", "merge-base", "--is-ancestor", PUBLISHED, MAIN], check=True)
+        for override in ({"MODE": "dry-run"}, {"PUBLISHED_TAG": ""}, {"GITHUB_REF_PROTECTED": "false"},
+                         {"GITHUB_RUN_ATTEMPT": "2"}, {"SOURCE_RUN_ID": "0"}):
+            with self.assertRaisesRegex(RuntimeError, "protected main"):
+                plan(routing, f.api, f.env | override)
+
+    def test_routing_after_recovery_uses_normal_diff_and_gates(self):
+        f = Fixture(routing.PROFILES[2])
+        path = "assets/data/newsletter-articles.json"
+        with patch.dict(os.environ, {"EVENT_NAME": "schedule"}), patch.object(
+                editorial, "exact_main", return_value=True), patch.object(
+                editorial.routing, "active_release", return_value=None), patch.object(
+                editorial, "api", f.api), patch.object(editorial, "published_base", return_value=PUBLISHED), patch.object(
+                editorial.routing, "history", side_effect=lambda api, repo, sha: f.records() if sha == PUBLISHED else []), patch.object(
+                editorial, "changed_paths", return_value=set()) as paths, patch.object(
+                editorial.eligibility, "classify") as classify, patch.object(
+                editorial, "merged_editorial_pr", return_value=7), patch.object(
+                editorial.release, "tags_at", return_value=[]), patch.object(editorial, "summary"), patch.object(
+                editorial, "prior_dispatch_state", return_value="clear"):
+            self.assertIsNone(editorial.assess(REPO, MAIN, "", wait=False))
+            classify.assert_not_called()
+            paths.return_value = {path, ".github/workflows/deploy-site.yml"}
+            classify.return_value = {"classification": "full"}
+            self.assertIsNone(editorial.assess(REPO, MAIN, "", wait=False))
+            paths.return_value = {path}
+            classify.return_value = {"head": MAIN, "published_sha": PUBLISHED,
+                                     "classification": "editorial", "paths": [path]}
+            with patch.object(editorial, "await_validations", return_value=True) as validations, patch.object(
+                    editorial.deploy, "check_gates") as checks:
+                self.assertEqual(editorial.assess(REPO, MAIN, "", wait=True)["classification"], "editorial")
+                validations.assert_called_once_with(REPO, MAIN, PUBLISHED)
+                checks.assert_called_once()
+
+    def test_workflow_keeps_proof_read_only_and_auth_segregated(self):
+        workflows = Path(__file__).parents[1] / "workflows"
+        recovery = (workflows / routing.WEB_PUSH_RECOVERY).read_text(encoding="utf-8")
+        caller, final = recovery.split("\n  recovery_proof:\n")
+        self.assertIn("production-release-{0}", caller)
+        self.assertIn("environment: release-dev", caller)
+        self.assertIn("prove_recovery:", caller)
+        self.assertIn("needs: [resolve, release_approval, reconcile]", final)
+        self.assertIn("inputs.mode == 'enqueue'", final)
+        self.assertIn("needs.reconcile.result == 'success'", final)
+        for value in ("workflow_run:", "actions/deploy-pages@", "terraform ", "azure/login@", "contents: write"):
+            self.assertNotIn(value, recovery)
+        self.assertNotIn("id-token:", final)
+        worker = (workflows / "web-push-post-release.yml").read_text(encoding="utf-8")
+        self.assertIn("inputs.prove_recovery && steps.no_work.outputs.no_work == 'true'", worker)
+        self.assertLess(worker.index("Complete durable state"), worker.index("Verify recovery drained all enqueue work"))
+
+
+if __name__ == "__main__":
+    unittest.main()

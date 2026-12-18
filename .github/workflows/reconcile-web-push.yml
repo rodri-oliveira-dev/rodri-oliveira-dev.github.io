@@ -9,6 +9,15 @@ on:
         default: dry-run
         type: choice
         options: [dry-run, enqueue]
+      source_run_id:
+        description: Failed release run for an isolated recovery proof
+        type: string
+      published_sha:
+        description: Exact published SHA for the isolated recovery
+        type: string
+      published_tag:
+        description: Exact release tag for the isolated recovery
+        type: string
 
 permissions:
   contents: read
@@ -26,16 +35,31 @@ jobs:
     runs-on: ${{ vars.RUNNER_OS || 'ubuntu-26.04' }}
     timeout-minutes: 5
     permissions:
+      actions: read
       contents: read
       deployments: read
     outputs:
-      sha: ${{ steps.publication.outputs.sha }}
+      sha: ${{ steps.proof.outputs.sha || steps.publication.outputs.sha }}
+      marker: ${{ steps.proof.outputs.marker }}
+      tag: ${{ steps.proof.outputs.tag }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           persist-credentials: false
-          ref: main
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+      - name: Prove isolated recovery before approval
+        if: inputs.source_run_id != '' || inputs.published_sha != '' || inputs.published_tag != ''
+        id: proof
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MODE: ${{ inputs.mode }}
+          SOURCE_RUN_ID: ${{ inputs.source_run_id }}
+          PUBLISHED_SHA: ${{ inputs.published_sha }}
+          PUBLISHED_TAG: ${{ inputs.published_tag }}
+        run: python3 -B .github/scripts/web_push_recovery.py plan
       - name: Resolve durable Pages deployment and GitHub Release
+        if: steps.proof.outcome == 'skipped'
         id: publication
         env:
           GH_TOKEN: ${{ github.token }}
@@ -45,7 +69,8 @@ jobs:
           AUTHORIZATION_SCOPE: recovery of the latest effective Web Push publication
           AUTHORIZATION_OPERATIONS: ${{ inputs.mode == 'enqueue' && 'reconcile idempotent campaigns;enqueue bounded campaign IDs;persist enqueue outcomes' || 'validate publication evidence only;no Azure authentication or writes' }}
           AUTHORIZATION_RISKS: ${{ inputs.mode == 'enqueue' && 'duplicate campaigns prevented by durable idempotency;kill switches and privacy gates remain fail-closed;no infrastructure or site redeploy' || 'dry-run is side-effect free and requires no human approval' }}
-        run: python3 .github/scripts/release-authorization.py summarize --revision "${{ steps.publication.outputs.sha }}"
+          REVISION: ${{ steps.proof.outputs.sha || steps.publication.outputs.sha }}
+        run: python3 .github/scripts/release-authorization.py summarize --revision "$REVISION"
 
   release_approval:
     name: Authorize Web Push recovery
@@ -75,7 +100,35 @@ jobs:
     uses: ./.github/workflows/web-push-post-release.yml
     with:
       revision: ${{ needs.resolve.outputs.sha }}
+      release_tag: ${{ needs.resolve.outputs.tag }}
+      prove_recovery: ${{ needs.resolve.outputs.marker != '' }}
       mode: ${{ inputs.mode }}
       public_enabled: ${{ vars.WEB_PUSH_PUBLIC_ENABLED }}
       real_enabled: ${{ vars.WEB_PUSH_REAL_PROCESSING_ENABLED }}
       sender_enabled: ${{ vars.WEB_PUSH_SENDER_ENABLED }}
+
+  recovery_proof:
+    name: ${{ needs.resolve.outputs.marker || 'Record scoped Web Push recovery proof' }}
+    needs: [resolve, release_approval, reconcile]
+    if: inputs.mode == 'enqueue' && needs.resolve.outputs.marker != '' && needs.release_approval.result == 'success' && needs.reconcile.result == 'success'
+    runs-on: ${{ vars.RUNNER_OS || 'ubuntu-26.04' }}
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+      deployments: read
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+      - name: Verify authorized isolated recovery proof
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MODE: ${{ inputs.mode }}
+          SOURCE_RUN_ID: ${{ inputs.source_run_id }}
+          PUBLISHED_SHA: ${{ inputs.published_sha }}
+          PUBLISHED_TAG: ${{ inputs.published_tag }}
+          EXPECTED_MARKER: ${{ needs.resolve.outputs.marker }}
+        run: python3 -B .github/scripts/web_push_recovery.py verify

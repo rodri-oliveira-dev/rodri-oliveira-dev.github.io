@@ -17,6 +17,10 @@ on:
         required: false
         default: dry-run
         type: string
+      prove_recovery:
+        description: Require drained enqueue work for a release-linked recovery
+        default: false
+        type: boolean
       public_enabled:
         required: true
         type: string
@@ -151,12 +155,14 @@ jobs:
         id: build
         env:
           REVISION: ${{ inputs.revision }}
+          PROVE_RECOVERY: ${{ inputs.prove_recovery }}
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$REVISION"
           test "$(git -C .authorization-source rev-parse HEAD)" = "$GITHUB_SHA"
           sdk="$(bash .authorization-source/.github/scripts/dotnet-sdk.sh version)"
           project=backend/notifications-functions/src/Notifications.Orchestration/Notifications.Orchestration.csproj
+          if [[ "$PROVE_RECOVERY" == true ]]; then project=".authorization-source/$project"; fi
           dotnet restore "$project" --locked-mode -p:UseAppHost=false
           dotnet publish "$project" --configuration Release --no-restore --no-self-contained -p:UseAppHost=false --output "$RUNNER_TEMP/web-push-build/payload"
           printf 'sdk=%s\n' "$sdk" >> "$GITHUB_OUTPUT"
@@ -298,6 +304,9 @@ jobs:
         id: no_work
         run: |
           python3 .authorization-source/.github/scripts/web-push-build.py no-work "$RUNNER_TEMP/prepare-summary.json" "$RUNNER_TEMP/enqueue-manifest.json"
+      - name: Record proven absence of recovery enqueue work
+        if: inputs.prove_recovery && steps.no_work.outputs.no_work == 'true'
+        run: printf '## No enqueue work remained after recovery preparation\n' >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: web-push-enqueue-plan-${{ inputs.revision }}-${{ github.run_attempt }}
@@ -522,3 +531,8 @@ jobs:
               out.write(f"- **Duração:** {summary['durationMilliseconds']} ms\n")
               out.write("- **Consumo/custo:** revisar RU do Cosmos, transações da fila, execuções da Function e ingestão do Log Analytics; esta execução não comprova retenção nem custo faturado.\n")
           PY
+      - name: Verify recovery drained all enqueue work
+        if: inputs.prove_recovery
+        run: |
+          dotnet "$RUNNER_TEMP/web-push-build/payload/Notifications.Orchestration.dll" \
+            verify-drained "$RUNNER_TEMP/complete-summary.json"
