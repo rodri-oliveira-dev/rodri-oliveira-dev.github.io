@@ -7,6 +7,14 @@
     <language>pt-BR</language>
     <atom:link href="https://rodrioliveira.com/artigos/feed.xml" rel="self" type="application/rss+xml" />
     <item>
+      <title>O que define um bom desenvolvedor na era da inteligência artificial?</title>
+      <link>https://rodrioliveira.com/artigos/bom-desenvolvedor-na-era-da-ia/</link>
+      <guid isPermaLink="false">urn:rodrioliveira:article:software-developer-age-of-ai-pt</guid>
+      <description>Uma reflexão sobre a evolução da engenharia de software, o discernimento técnico e os desafios da formação de desenvolvedores na era da IA.</description>
+      <pubDate>Fri, 18 Dec 2026 00:00:00 GMT</pubDate>
+      <dc:creator>Rodrigo de Oliveira</dc:creator>
+    </item>
+    <item>
       <title>Dev Containers em projetos .NET: quando valem a pena e como começar</title>
       <link>https://rodrioliveira.com/artigos/dev-containers-em-projetos-dotnet/</link>
       <guid isPermaLink="false">urn:rodrioliveira:article:dev-containers-dotnet-pt</guid>

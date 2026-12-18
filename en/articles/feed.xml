@@ -7,6 +7,14 @@
     <language>en</language>
     <atom:link href="https://rodrioliveira.com/en/articles/feed.xml" rel="self" type="application/rss+xml" />
     <item>
+      <title>What makes a good software developer in the age of AI?</title>
+      <link>https://rodrioliveira.com/en/articles/good-software-developer-in-the-age-of-ai/</link>
+      <guid isPermaLink="false">urn:rodrioliveira:article:software-developer-age-of-ai-en</guid>
+      <description>A personal reflection on the evolution of software engineering, technical judgment, and how we develop experienced professionals in the age of AI.</description>
+      <pubDate>Fri, 18 Dec 2026 00:00:00 GMT</pubDate>
+      <dc:creator>Rodrigo de Oliveira</dc:creator>
+    </item>
+    <item>
       <title>Dev Containers for .NET: When to use them and how to start</title>
       <link>https://rodrioliveira.com/en/articles/dev-containers-for-dotnet/</link>
       <guid isPermaLink="false">urn:rodrioliveira:article:dev-containers-dotnet-en</guid>

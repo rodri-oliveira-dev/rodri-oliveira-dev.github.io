@@ -103,7 +103,7 @@ class AuthorialSeoTests(unittest.TestCase):
 
     def test_published_partial_translations_have_canonicals_jsonld_sitemap_rss_and_llms(self):
         self.write_article("first-pt", "pt-BR", "primeiro", "first", extra="modified_at: 2026-12-02\n")
-        self.write_article("first-en", "en", "first", "first")
+        self.write_article("first-en", "en", "first", "first", extra='seo_title: "Short & distinct?"\n')
         self.write_article("solo-es", "es-419", "solo", "solo")
         self.write_article("draft-pt", "pt-BR", "oculto", "draft", status="draft")
         self.generate()
@@ -113,6 +113,9 @@ class AuthorialSeoTests(unittest.TestCase):
         spanish = (self.root / "es/articulos/solo/index.html").read_text(encoding="utf-8")
         self.assertIn('<link rel="canonical" href="https://rodrioliveira.com/artigos/primeiro/">', portuguese)
         self.assertIn('<link rel="canonical" href="https://rodrioliveira.com/en/articles/first/">', english)
+        self.assertIn('<title>Short &amp; distinct?</title>', english)
+        self.assertIn('<h1 id="continue-reading">Título first-en</h1>', english)
+        self.assertIn('"headline":"Título first-en"', english)
         self.assertNotIn('hreflang="es"', portuguese)
         self.assertNotIn('hreflang="x-default"', spanish)
         self.assertIn('"@type":"BlogPosting"', portuguese)

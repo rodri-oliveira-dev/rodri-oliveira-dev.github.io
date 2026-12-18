@@ -133,7 +133,8 @@ def validate_page(root: Path, path: str, language: str, title: str, description:
     require(page.language == language, f"Wrong document language: {path}")
     require(page.canonical == [canonical], f"Wrong canonical: {path}")
     require(page.alternates == alternates, f"Wrong or nonreciprocal hreflang: {path}")
-    require(page.title == f"{title} | Rodrigo de Oliveira", f"Wrong title: {path}")
+    seo_title = article.get("seo_title") if article else None
+    require(page.title == (seo_title or f"{title} | Rodrigo de Oliveira"), f"Wrong title: {path}")
     require(page.one("description") == description, f"Wrong description: {path}")
     require(page.one("robots") == ("index,follow,max-image-preview:large" if published else "noindex,follow"),
             f"Wrong indexing state: {path}")

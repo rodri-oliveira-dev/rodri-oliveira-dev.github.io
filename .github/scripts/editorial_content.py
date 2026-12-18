@@ -13,10 +13,10 @@ ROOT = Path(__file__).resolve().parents[2]
 SOURCE = Path("content/articles")
 ROUTES = {"pt-BR": "/artigos/", "en": "/en/articles/", "es-419": "/es/articulos/"}
 FIELDS = {
-    "id", "translation_id", "title", "description", "language", "slug", "author",
+    "id", "translation_id", "title", "seo_title", "description", "language", "slug", "author",
     "tags", "published_at", "modified_at", "status", "cover_image", "cover_alt", "original_url",
 }
-REQUIRED = FIELDS - {"modified_at", "cover_image", "cover_alt", "original_url"}
+REQUIRED = FIELDS - {"seo_title", "modified_at", "cover_image", "cover_alt", "original_url"}
 IDENTIFIER = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*\Z")
 SLUG = IDENTIFIER
 KEY = re.compile(r"([a-z_]+):(?: (.*))?\Z")
@@ -100,8 +100,9 @@ def validate_article(path: Path, source_root: Path) -> dict:
         raise ContentError(f"{relative}: language must match directory")
     if data["status"] not in {"draft", "published"}:
         raise ContentError(f"{relative}: invalid status")
-    for field in ("title", "description", "author"):
-        if not isinstance(data[field], str) or not data[field].strip() or data[field] != data[field].strip():
+    for field in ("title", "seo_title", "description", "author"):
+        if field in data and (not isinstance(data[field], str) or not data[field].strip()
+                              or data[field] != data[field].strip()):
             raise ContentError(f"{relative}: invalid {field}")
     if not isinstance(data["tags"], list) or not data["tags"] or any(
         not isinstance(tag, str) or not IDENTIFIER.fullmatch(tag) for tag in data["tags"]

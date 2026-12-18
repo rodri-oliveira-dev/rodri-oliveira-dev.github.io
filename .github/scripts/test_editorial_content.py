@@ -55,6 +55,7 @@ class EditorialContentTests(unittest.TestCase):
     def test_required_fields_and_formats(self):
         cases = [
             (article().replace('title: "Título de teste"\n', ''), "missing title"),
+            (article(extra='seo_title: " "\n'), "invalid seo_title"),
             (article().replace("published_at: 2026-12-01", "published_at: 2026-02-30"), "invalid date"),
             (article(slug='"bad/slug"'), "invalid slug"),
             (article(status="unknown"), "invalid status"),
