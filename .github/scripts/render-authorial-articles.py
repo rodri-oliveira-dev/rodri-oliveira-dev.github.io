@@ -514,7 +514,8 @@ def personal_library(language: str) -> str:
     c = PERSONAL_COPY[language]
     _, available, needs_connection, unknown = OFFLINE_COPY[language]
     counts = "".join(f'<div><dt>{c[status]}</dt><dd data-library-count="{status}">0</dd></div>'
-                     for status in ("favorites", "partial", "downloaded"))
+                     for status in ("favorites", "partial"))
+    counts += f'<div><dt>{c["downloaded"]}</dt><dd data-library-count="downloaded" data-unverified>{unknown}</dd></div>'
     return (f'<section class="authorial-personal" data-personal-library aria-labelledby="personal-title" '
             f'data-empty="{c["empty"]}" data-favorite-label="{c["favorite"]}" data-unread-label="{c["unread_label"]}" '
             f'data-read-label="{COPY[language]["read"]}" '

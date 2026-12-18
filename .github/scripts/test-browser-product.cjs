@@ -270,6 +270,8 @@ test("the personal library combines verified downloads, progress and independent
     contains(item) { return this === item || this.children.some((child) => child.contains?.(item)); },
   }, extra);
   const list = node();
+  const downloadedCount = node({ dataset: { libraryCount: "downloaded" },
+    toggleAttribute(key, active) { if (active) this.attrs[key] = ""; else delete this.attrs[key]; } });
   const filter = node({ value: "", options: ["", "favorites", "partial", "finished", "downloaded"].map(value => ({ value })),
     closest: () => filter });
   const empty = node();
@@ -286,8 +288,10 @@ test("the personal library combines verified downloads, progress and independent
       "#reading-status": filter, "[data-personal-empty]": empty, "[data-personal-items]": list,
       "[data-favorite-feedback]": feedback, "[data-clear-favorites]": clear,
     })[selector],
-    querySelectorAll: (selector) => selector === "[data-favorite]"
-      ? list.children.map((row) => row.children[4].children[2]) : [],
+    querySelectorAll: (selector) => ({
+      "[data-favorite]": list.children.map((row) => row.children[4].children[2]),
+      "[data-library-count]": [downloadedCount],
+    })[selector] ?? [],
   });
   const document = {
     documentElement: { lang: "pt-BR" },
@@ -307,7 +311,7 @@ test("the personal library combines verified downloads, progress and independent
     port.onmessage({ data: { type: "PWA_ARTICLE_COPIES_RESULT", available } });
   } };
   let writesBlocked = false;
-  const location = new URL(CANONICAL_ORIGIN + "/biblioteca-offline/");
+  const location = new URL(CANONICAL_ORIGIN + "/biblioteca-offline/?utm_source=fixture#main");
   const changeUrl = (_, __, url) => { location.href = url; };
   execute("authorial.js", {
     document, URL, setTimeout, clearTimeout, Event, location, portfolioIcon: decorativeIcon,
@@ -325,7 +329,11 @@ test("the personal library combines verified downloads, progress and independent
     },
   });
   const settle = () => new Promise((resolve) => setImmediate(resolve));
+  assert.equal(downloadedCount.textContent, "unknown");
+  assert.ok("data-unverified" in downloadedCount.attrs);
   await settle();
+  assert.equal(downloadedCount.textContent, "1");
+  assert.ok(!("data-unverified" in downloadedCount.attrs));
   const [offline, personal] = list.children;
   const [heading, state, bar, copy, actions] = personal.children;
   const [link] = heading.children;
@@ -337,6 +345,7 @@ test("the personal library combines verified downloads, progress and independent
   assert.equal(button.attrs["aria-pressed"], "true");
   filter.value = "downloaded";
   filter.events.change();
+  assert.equal(location.search + location.hash, "?status=downloaded#main");
   assert.equal(personal.hidden, true);
   assert.equal(offline.hidden, false);
   filter.value = "partial";
@@ -375,6 +384,14 @@ test("the personal library combines verified downloads, progress and independent
   await settle();
   assert.equal(copy.textContent, "unknown");
   assert.equal(offline.hidden, true);
+  assert.equal(downloadedCount.textContent, "unknown");
+  filter.value = "downloaded";
+  filter.events.change();
+  assert.equal(empty.textContent, "unknown");
+  available = [];
+  await events.controllerchange();
+  assert.equal(downloadedCount.textContent, "0");
+  assert.equal(empty.textContent, "empty");
   available = [[downloaded, revision]];
   await events.controllerchange();
   filter.value = "downloaded";

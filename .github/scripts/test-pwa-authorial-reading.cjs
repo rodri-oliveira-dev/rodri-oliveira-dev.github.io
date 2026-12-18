@@ -199,6 +199,12 @@ async function checkSearchHighlights(page, language) {
   const read = card.locator('a[data-article-open="read"]');
   assert.match(await read.getAttribute("aria-label"), /Dev Containers/);
   assert.ok(await read.locator('svg[aria-hidden="true"]').isVisible());
+  await page.emulateMedia({ media: "print" });
+  assert.deepEqual(await read.locator("svg").evaluate((svg) => {
+    const style = getComputedStyle(svg);
+    return [style.width, style.height, style.fill, style.stroke !== "none"];
+  }), ["21px", "21px", "none", true]);
+  await page.emulateMedia({ media: null });
   await captureIssue480(page, language.lang, "busca");
   await page.locator("#article-search").fill("container .NET");
   await page.waitForFunction((selector) => {
@@ -224,11 +230,23 @@ async function checkLibraryUrl(page, language) {
     localStorage.setItem(progressKey, JSON.stringify({ percent: 42, section: 1, offset: .25 }));
   }, { favoriteKey, progressKey });
   const favorites = origin + language.library + "?status=favorites";
-  await page.goto(origin + language.folder + "?q=EF+Core&status=favorites");
+  const catalogStatus = origin + language.folder + "?status=favorites";
+  const catalogFavorites = origin + language.folder + "?q=EF+Core&status=favorites";
+  await page.goto(origin + language.folder + "?utm_source=fixture");
+  await filter.selectOption("favorites");
+  await page.waitForURL(catalogStatus);
+  await page.goto(catalogFavorites + "&utm_source=fixture");
+  await page.waitForURL(catalogFavorites);
   assert.equal(await filter.inputValue(), "favorites");
   assert.equal(await page.locator(listCard).count(), 1);
+  await page.goto(origin + language.library + "?utm_source=fixture");
+  await filter.selectOption("favorites");
+  await page.waitForURL(favorites);
   await page.context().setOffline(true);
   try {
+    await page.goto(catalogFavorites);
+    assert.equal(await filter.inputValue(), "favorites");
+    assert.equal(await page.locator(listCard).count(), 1);
     await page.goto(favorites);
     await page.reload();
     assert.equal(await page.locator("h1").textContent(), language.libraryTitle);

@@ -204,7 +204,7 @@ const makeNavigationToggle = (labels) => {
   return button;
 };
 
-const createResumeInstalledMenu = (labels, paths, header, toggle) => {
+const createResumeInstalledMenu = (labels, paths, header, toggle, watchBottomNavigation) => {
   const menu = document.createElement("nav");
   menu.id = "mobile-navigation";
   menu.className = "resume-more-panel";
@@ -228,7 +228,8 @@ const createResumeInstalledMenu = (labels, paths, header, toggle) => {
     menu.append(copy);
   });
   header.append(menu);
-  const { moreButton } = createInstalledNavigation(labels, paths, menu);
+  const navigation = createInstalledNavigation(labels, paths, menu);
+  const { moreButton } = navigation;
   let opener = toggle;
   const setOpen = (open, restore = false) => {
     menu.hidden = !open;
@@ -255,6 +256,7 @@ const createResumeInstalledMenu = (labels, paths, header, toggle) => {
       setOpen(false, true);
     }
   });
+  watchBottomNavigation(menu, navigation, () => setOpen(false));
   return setOpen;
 };
 
@@ -290,19 +292,22 @@ if (typeof document !== "undefined" && typeof window !== "undefined") (() => {
   const controls = headerInner || document.querySelector(".topbar-actions");
   let syncLanguage;
   let closeNavigation;
+  let syncBottomNavigation;
   const syncLayout = () => {
     const focus = document.activeElement;
     document.documentElement.classList.toggle("pwa-standalone", isInstalledContext());
     document.documentElement.classList.toggle("compact-header", compact());
     syncLanguage?.();
     if (!compact()) {
-      const href = focus?.closest("#mobile-navigation") ? focus.getAttribute("href") : null;
+      const inMenu = focus?.closest("#mobile-navigation, .installed-nav");
+      const href = inMenu ? focus.getAttribute("href") : null;
       closeNavigation?.(false);
-      if (focus?.matches(".mobile-nav-toggle") || href) {
+      if (focus?.matches(".mobile-nav-toggle") || inMenu) {
         const links = [...desktopNav?.querySelectorAll("a") || []];
-        (links.find((link) => link.getAttribute("href") === href) || links[0])?.focus();
+        (links.find((link) => link.getAttribute("href") === href) || links[0] || controls?.querySelector(".back-link"))?.focus();
       }
     }
+    syncBottomNavigation?.();
   };
   syncLayout();
   for (const media of [installedMedia, mobileViewport]) {
@@ -336,8 +341,37 @@ if (typeof document !== "undefined" && typeof window !== "undefined") (() => {
   syncLanguage = addLanguageControl(languageSwitcher, language, compact);
   const toggle = makeNavigationToggle(labels);
   controls.prepend(toggle);
+
+  function watchBottomNavigation(menu, { installedNav, moreButton }, closeMenu) {
+    let bottomVisible = false;
+    const visualViewport = window.visualViewport;
+    syncBottomNavigation = () => {
+      const focus = document.activeElement;
+      const editable = focus?.matches?.("input, textarea, select, [contenteditable='true']");
+      const keyboardOpen = editable && visualViewport && visualViewport.height < window.innerHeight * 0.75;
+      const showBottom = isInstalledContext() && bottomViewport.matches && !keyboardOpen;
+      if (showBottom === bottomVisible) return;
+      const previous = bottomVisible ? installedNav : toggle;
+      const restoreFocus = previous.contains(focus) || menu.contains(focus);
+      bottomVisible = showBottom;
+      document.documentElement.classList.toggle("pwa-bottom-nav", showBottom);
+      closeMenu();
+      if (restoreFocus && compact()) (showBottom ? moreButton : toggle).focus({ preventScroll: true });
+    };
+    const syncBottomBreakpoint = () => {
+      if (compact()) syncBottomNavigation();
+      else syncLayout();
+    };
+    if (bottomViewport.addEventListener) bottomViewport.addEventListener("change", syncBottomBreakpoint);
+    else bottomViewport.addListener?.(syncBottomBreakpoint);
+    visualViewport?.addEventListener("resize", syncBottomNavigation);
+    document.addEventListener("focusin", syncBottomNavigation);
+    document.addEventListener("focusout", () => window.setTimeout(syncBottomNavigation, 0));
+    syncBottomNavigation();
+  }
+
   if (!siteHeader || !desktopNav) {
-    closeNavigation = createResumeInstalledMenu(labels, paths, controls, toggle);
+    closeNavigation = createResumeInstalledMenu(labels, paths, controls, toggle, watchBottomNavigation);
     return;
   }
 
@@ -386,17 +420,8 @@ if (typeof document !== "undefined" && typeof window !== "undefined") (() => {
   toggle.after(mobileNav);
   document.documentElement.classList.add("mobile-nav-ready");
 
-  const { installedNav, moreButton, syncActive } = createInstalledNavigation(labels, paths, mobileNav);
-
-  const visualViewport = window.visualViewport;
-  const syncKeyboard = () => {
-    const editable = document.activeElement?.matches?.("input, textarea, select, [contenteditable='true']");
-    document.documentElement.classList.toggle("pwa-keyboard-open",
-      Boolean(editable && visualViewport && visualViewport.height < window.innerHeight * 0.75));
-  };
-  visualViewport?.addEventListener("resize", syncKeyboard);
-  document.addEventListener("focusin", syncKeyboard);
-  document.addEventListener("focusout", () => window.setTimeout(syncKeyboard, 0));
+  const navigation = createInstalledNavigation(labels, paths, mobileNav);
+  const { installedNav, moreButton, syncActive } = navigation;
 
   let menuFocusTimer;
   let menuBlurTimer;
@@ -426,16 +451,7 @@ if (typeof document !== "undefined" && typeof window !== "undefined") (() => {
 
   closeNavigation = setMenuOpen;
 
-  const syncMenuTrigger = () => {
-    if (!compact() || !isInstalledContext() || toggle.getAttribute("aria-expanded") !== "true") return;
-    const nextTrigger = bottomViewport.matches ? moreButton : toggle;
-    if (nextTrigger === menuOpener) return;
-    const focusInMenu = mobileNav.contains(document.activeElement);
-    setMenuOpen(false);
-    if (focusInMenu) nextTrigger.focus();
-  };
-  if (bottomViewport.addEventListener) bottomViewport.addEventListener("change", syncMenuTrigger);
-  else bottomViewport.addListener?.(syncMenuTrigger);
+  watchBottomNavigation(mobileNav, navigation, () => setMenuOpen(false));
 
   const getSectionContent = (target) => {
     const directContainer = Array.from(target.children).find((child) =>

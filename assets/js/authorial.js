@@ -149,14 +149,17 @@
   const copyLabel = (region, copies, downloaded) => downloaded ? region.dataset.copyAvailable :
     copies ? region.dataset.copyOnline : region.dataset.copyUnknown;
 
-  function restoreStatus(url, filter) {
-    const values = url.searchParams.getAll("status");
+  function restoreStatus(params, filter) {
+    const values = params.getAll("status");
     filter.value = values.length === 1 && [...filter.options].some((item) => item.value === values[0]) ? values[0] : "";
   }
 
-  function setStatus(url, filter) {
-    url.searchParams.delete("status");
-    if (filter?.value) url.searchParams.set("status", filter.value);
+  function filterUrl(status, query = "", tag = "") {
+    const url = new URL(location.href);
+    url.search = "";
+    if (query) url.searchParams.set("q", query);
+    if (tag) url.searchParams.set("tag", tag);
+    if (status) url.searchParams.set("status", status);
     return url;
   }
 
@@ -230,10 +233,12 @@
         visible += 1;
       }
       for (const [status, counter] of Object.entries(counters)) {
-        const value = numbers.format(totals[status]);
+        const unverified = status === "downloaded" && !copies;
+        const value = unverified ? region.dataset.copyUnknown : numbers.format(totals[status]);
         if (counter.textContent !== value) counter.textContent = value;
+        counter.toggleAttribute("data-unverified", unverified);
       }
-      const message = visible ? "" : region.dataset.empty;
+      const message = visible ? "" : filter.value === "downloaded" && !copies ? region.dataset.copyUnknown : region.dataset.empty;
       if (empty.textContent !== message) empty.textContent = message;
     };
     const refreshCopies = async () => {
@@ -246,14 +251,16 @@
     filter.closest("[data-reading-filter]").hidden = false;
     region.hidden = false;
     function readFilter() {
-      const url = new URL(location.href);
-      restoreStatus(url, filter);
-      setStatus(url, filter);
-      if (url.href !== location.href) history.replaceState(history.state, "", url);
+      const params = new URL(location.href).searchParams;
+      restoreStatus(params, filter);
+      if (params.has("status")) {
+        const url = filterUrl(filter.value);
+        if (url.href !== location.href) history.replaceState(history.state, "", url);
+      }
       render();
     }
     filter.addEventListener("change", () => {
-      const url = setStatus(new URL(location.href), filter);
+      const url = filterUrl(filter.value);
       if (url.href !== location.href) history.pushState(history.state, "", url);
       render();
     });
@@ -488,15 +495,6 @@
     onProgressChange(refreshReadingStates);
   }
 
-  function filterUrl(query, tag) {
-    const url = new URL(location.href);
-    url.searchParams.delete("q");
-    url.searchParams.delete("tag");
-    if (query) url.searchParams.set("q", query);
-    if (tag) url.searchParams.set("tag", tag);
-    return setStatus(url, readingStatus);
-  }
-
   if (search && topic && controls && empty && cards.length) {
     for (const card of cards) {
       const title = card.querySelector('[data-article-open="title"]')?.textContent;
@@ -618,7 +616,7 @@
       clear.hidden = !query && !topic.value && !readingStatus?.value;
       for (const link of topics) {
         const tag = link.dataset.topic;
-        link.href = filterUrl(query, tag);
+        link.href = filterUrl(readingStatus?.value, query, tag);
         if (tag === topic.value) link.setAttribute("aria-current", "true");
         else link.removeAttribute("aria-current");
       }
@@ -626,7 +624,7 @@
 
     function writeFilters(method, tag = topic.value) {
       clearTimeout(updateTimer);
-      const url = filterUrl(cleanQuery(search.value), tag);
+      const url = filterUrl(readingStatus?.value, cleanQuery(search.value), tag);
       if (url.href === location.href) return false;
       history[method](method === "replaceState" ? history.state : null, "", url);
       return true;
@@ -640,7 +638,7 @@
       const tags = params.getAll("tag");
       search.value = query.length === 1 ? cleanQuery(query[0]) : "";
       topic.value = tags.length === 1 && knownTags.has(tags[0]) ? tags[0] : "";
-      if (readingStatus) restoreStatus(new URL(location.href), readingStatus);
+      if (readingStatus) restoreStatus(params, readingStatus);
       if (params.has("q") || params.has("tag") || params.has("status")) writeFilters("replaceState");
       render();
       loadSearchIndex();

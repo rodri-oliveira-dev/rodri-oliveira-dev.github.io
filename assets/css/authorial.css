@@ -474,6 +474,7 @@ main[data-pwa-library] :is([data-personal-items], [data-pwa-saved]) > li {
 .authorial-library-counts > div { display: flex; flex-direction: column-reverse; }
 .authorial-library-counts dt { color: var(--muted); font-size: .85rem; }
 .authorial-library-counts dd { margin: 0; font-size: 1.4rem; font-weight: 700; }
+.authorial-library-counts dd[data-unverified] { font-size: .85rem; overflow-wrap: anywhere; }
 main[data-pwa-library] :is([data-personal-items], [data-pwa-saved]) {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));

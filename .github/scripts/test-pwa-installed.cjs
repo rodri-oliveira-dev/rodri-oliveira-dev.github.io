@@ -11,6 +11,36 @@ const { chromium, firefox, webkit } = require("playwright");
 const root = path.resolve(__dirname, "../..");
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
+async function verifyMenuFocusOnResize(page, url) {
+  const toggle = page.locator(".mobile-nav-toggle");
+  const more = page.locator(".installed-nav button");
+  const menu = page.locator("#mobile-navigation");
+  const focusIs = (selector) => page.waitForFunction((target) => document.activeElement.matches(target), selector);
+
+  await page.setViewportSize({ width: 800, height: 900 });
+  await page.goto(url);
+  for (const closeFirst of [true, false]) {
+    await toggle.press("Enter");
+    await menu.waitFor();
+    await page.waitForFunction(() => document.activeElement.closest("#mobile-navigation"));
+    if (closeFirst) {
+      await page.keyboard.press("Escape");
+      await focusIs(".mobile-nav-toggle");
+    }
+    await page.setViewportSize({ width: 600, height: 900 });
+    await focusIs(".installed-nav button");
+    assert.equal(await more.getAttribute("aria-expanded"), "false");
+    assert.equal(await toggle.isVisible(), false);
+    await more.press("Enter");
+    await menu.waitFor();
+    await page.keyboard.press("Escape");
+    await focusIs(".installed-nav button");
+    await page.setViewportSize({ width: 800, height: 900 });
+    await focusIs(".mobile-nav-toggle");
+    assert.equal(await toggle.getAttribute("aria-expanded"), "false");
+  }
+}
+
 (async () => {
   const port = await new Promise((resolve, reject) => {
     const socket = net.createServer();
@@ -163,6 +193,9 @@ const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
           await page.goto(origin + "/servicos/#atuacao");
           assert.equal(await page.locator('#mobile-navigation a[href="#atuacao"][aria-current="page"]').count(), 1);
         }
+        await verifyMenuFocusOnResize(page, origin + articles);
+        await verifyMenuFocusOnResize(page, origin + resume);
+        await page.setViewportSize({ width: 390, height: 844 });
       }
       await page.goto(origin + "/");
       await page.locator("#language-toggle").click();
@@ -194,7 +227,7 @@ const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
       for (const [width, height] of [[320, 700], [360, 760], [375, 812], [390, 844], [393, 852], [430, 932], [640, 400], [768, 900], [1024, 768], [1440, 900], [1920, 1080]]) {
         await page.setViewportSize({ width, height });
         const visible = width <= 700 && height >= 480;
-        assert.equal(await page.locator(".installed-nav").isVisible(), visible, `${width}x${height} contextual visibility`);
+        await page.locator(".installed-nav").waitFor({ state: visible ? "visible" : "hidden" });
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true, `${width} no horizontal overflow`);
       }
       await page.setViewportSize({ width: 800, height: 900 });
