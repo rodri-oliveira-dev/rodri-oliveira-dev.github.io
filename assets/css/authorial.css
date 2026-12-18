@@ -182,7 +182,6 @@ html[data-contrast="high"] main a:not(.button.primary):is(.authorial-card h2 a, 
 @media (scripting: enabled) {
   .authorial-index .authorial-controls[hidden] { display: grid; visibility: hidden; }
   .authorial-index .authorial-result-tools[hidden] { display: flex; visibility: hidden; }
-  .authorial-index .authorial-reading-filter[hidden] { display: contents; visibility: hidden; }
 }
 .authorial-reading {
   padding-block: clamp(1.75rem, 5vw, 4rem) clamp(3rem, 7vw, 5rem);

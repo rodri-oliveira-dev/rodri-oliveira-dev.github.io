@@ -505,7 +505,7 @@ def reading_filter(language: str, *, library: bool = False) -> str:
         names.append("unread")
     options = "".join(f'<option value="{name}">{c[name]}</option>' for name in names)
     default = c["personal"] if library else c["all"]
-    return (f'<span class="authorial-reading-filter" data-reading-filter hidden>'
+    return (f'<span class="authorial-reading-filter" data-reading-filter>'
             f'<label for="reading-status">{c["filter"]}</label>'
             f'<select id="reading-status"><option value="">{default}</option>{options}</select></span>')
 
