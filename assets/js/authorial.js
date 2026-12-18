@@ -783,6 +783,7 @@
     status.setAttribute("role", "status");
     details.append(summary, panel, status);
     layout.before(details);
+    layout.dataset.narrationReady = "";
 
     const synth = window.speechSynthesis;
     const Utterance = window.SpeechSynthesisUtterance;
