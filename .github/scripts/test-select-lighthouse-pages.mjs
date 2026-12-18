@@ -315,7 +315,12 @@ test("trilingual article publication selects changed pages and unchanged WebMCP 
   const current = new Map(old);
   const leaves = ["assets/data/authorial-articles.json", "assets/js/webmcp-articles-data.mjs"];
   old.set(leaves[0], "[]\n");
-  const rows = Object.entries(roots).map(([language, route]) => ({ language, status: "published", url: "/" + route + "/new/" }));
+  const rows = Object.entries(roots).map(([language, route]) => ({
+    language, status: "published", url: "/" + route + "/new/", tags: ["topic"],
+  }));
+  const publishedAt = "2026-12-17";
+  const labels = ["Título", "Tools & Architecture", "Arquitectura"];
+  const enriched = rows.map((row, index) => ({ ...row, publishedAt, tagLabels: [labels[index]] }));
   current.set(leaves[0], JSON.stringify(rows) + "\n");
   for (const snapshot of [old, current]) {
     snapshot.set(leaves[1], "// Generated from published authorial Markdown. Do not edit.\nexport const ARTICLES = Object.freeze("
@@ -349,6 +354,20 @@ test("trilingual article publication selects changed pages and unchanged WebMCP 
   current.set("notificacoes/index.html", "<script>fetch(resolveDataset())</script>");
   assert.match(choose(leaves).reason, /runtime loader/);
   current.set("notificacoes/index.html", "<main>Notifications</main>");
+  const articleModule = current.get(leaves[1]);
+  for (const [index, file] of added.entries()) {
+    current.set(file, `<meta property="article:published_time" content="${publishedAt}">`
+      + `<p class="authorial-tags"><a class="authorial-tag" href="?tag=topic" data-topic="topic">${labels[index].replace("&", "&amp;")}</a></p>`);
+  }
+  const writeModule = (records) => current.set(leaves[1], articleModule.replace(JSON.stringify(rows), JSON.stringify(records)));
+  writeModule(enriched);
+  assert.equal(choose().mode, "incremental");
+  assert.deepEqual(choose(leaves).pages.map(({ file }) => file), ["index.html", ...added, "servicos/index.html"]);
+  for (const mismatch of [{ publishedAt: "2026-12-16" }, { tagLabels: ["Wrong locale"] }, { tagLabels: [] }, { extra: true }]) {
+    writeModule([{ ...enriched[0], ...mismatch }, ...enriched.slice(1)]);
+    assert.equal(choose().mode, "full");
+  }
+  writeModule(enriched);
   current.set(leaves[1], current.get(leaves[1]) + "runExtraCode();");
   assert.equal(choose().mode, "full");
 });

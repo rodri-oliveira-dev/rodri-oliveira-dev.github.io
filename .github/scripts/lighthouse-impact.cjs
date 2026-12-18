@@ -106,24 +106,55 @@ function sitemapImpact(before, after, changed, inventory) {
   return affected;
 }
 
+const ARTICLE_MODULE_PREFIX = "// Generated from published authorial Markdown. Do not edit.\n"
+  + "export const ARTICLES = Object.freeze(";
+
+function articleHtmlLabel(value) {
+  const entities = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#x27;" };
+  return value.replace(/[&<>"']/g, (character) => entities[character]);
+}
+
+function checkEnrichedArticle(record, row, html) {
+  const { publishedAt, tagLabels, ...offlineRecord } = record ?? {};
+  const date = html.match(/<meta property="article:published_time" content="(\d{4}-\d{2}-\d{2})">/)?.[1];
+  const tags = html.match(/<p class="authorial-tags">([\s\S]*?)<\/p>/)?.[1] ?? "";
+  const links = [...tags.matchAll(/<a class="authorial-tag" href="[^"]+" data-topic="([^"]+)">([^<]+)<\/a>/g)];
+  if (!isDeepStrictEqual(offlineRecord, row) || !date || publishedAt !== date ||
+      !Array.isArray(tagLabels) || tagLabels.length !== links.length ||
+      !isDeepStrictEqual(links.map(([, tag]) => tag), row.tags) ||
+      !tagLabels.every((label, index) => typeof label === "string" && articleHtmlLabel(label) === links[index][2])) {
+    throw Error("authorial module differs from published article metadata");
+  }
+}
+
 function authorialImpact(readBase, readHead, inventory, changed) {
   const rows = (read) => {
     const catalog = read(AUTHORIAL_CATALOG)?.trim();
-    const module = read(AUTHORIAL_MODULE);
-    const expected = "// Generated from published authorial Markdown. Do not edit.\n"
-      + `export const ARTICLES = Object.freeze(${catalog?.replaceAll("</", "<\\/")});`;
-    if (!catalog || module?.trimEnd() !== expected) throw Error("authorial module differs from catalog");
+    const source = read(AUTHORIAL_MODULE)?.trimEnd();
+    if (!catalog || !source?.startsWith(ARTICLE_MODULE_PREFIX) || !source.endsWith(");")) {
+      throw Error("invalid authorial module");
+    }
     const list = JSON.parse(catalog);
     if (!Array.isArray(list)) throw Error("invalid authorial catalog");
+    // Older snapshots contain the offline catalog verbatim. For enriched snapshots,
+    // check the two extra fields against the generated, localized article page.
+    const data = source.slice(ARTICLE_MODULE_PREFIX.length, -2);
+    const legacy = data === catalog.replaceAll("</", "<\\/");
+    const enriched = legacy ? list : JSON.parse(data);
+    if (!Array.isArray(enriched) || enriched.length !== list.length) {
+      throw Error("authorial module differs from catalog");
+    }
     const result = new Map();
-    for (const row of list) {
+    for (const [index, row] of list.entries()) {
       const root = ARTICLE_ROOTS[row?.language];
       const file = routeFile(row?.url);
+      const html = read(file);
       if (!Object.hasOwn(ARTICLE_ROOTS, row?.language) || !file.startsWith(`${root}/`)
           || !articlePage(file) || file === `${root}/index.html`
-          || row.status !== "published" || result.has(file) || read(file) === null) {
+          || row.status !== "published" || result.has(file) || html === null) {
         throw Error("invalid authorial catalog entry");
       }
+      if (!legacy) checkEnrichedArticle(enriched[index], row, html);
       result.set(file, row);
     }
     return result;
