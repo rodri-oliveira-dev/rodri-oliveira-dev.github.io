@@ -198,7 +198,8 @@
       resume.href = path + continueHash;
       button.type = "button";
       button.dataset.favorite = edition.id;
-      iconAction(open, "read", region.dataset.readLabel, edition.title);
+      const readLabel = region.dataset.readLabel;
+      iconAction(open, "read", readLabel || edition.title, readLabel ? edition.title : "");
       iconAction(resume, "continue", continueReading, edition.title);
       iconAction(button, "favorite", region.dataset.favoriteLabel, edition.title);
       actions.append(open, resume, button);

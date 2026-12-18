@@ -372,6 +372,7 @@ main[data-pwa-library] button {
 .authorial-share textarea { flex: 1 1 15rem; overflow-wrap: anywhere; resize: vertical; }
 .authorial-share p { flex-basis: 100%; margin: 0; color: var(--muted); font-size: .9rem; }
 .authorial-narration { margin-block-start: .5rem; }
+.authorial-narration:not([open]) > :not(summary) { display: none; }
 .authorial-narration summary {
   min-block-size: 2.75rem;
   inline-size: fit-content;

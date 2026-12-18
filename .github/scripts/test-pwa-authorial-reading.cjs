@@ -175,6 +175,16 @@ async function checkMenu(page, language, width, current) {
   if (compact) await page.keyboard.press("Escape");
 }
 
+async function captureIssue480(page, lang, name) {
+  if (!evidence) return;
+  const viewport = page.viewportSize();
+  for (const width of [390, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.screenshot({ path: path.join(evidence, `${lang}-${name}-${width}.png`) });
+  }
+  await page.setViewportSize(viewport);
+}
+
 async function checkSearchHighlights(page, language) {
   await page.goto(origin + language.folder + "?q=C%C3%93NTAINER");
   const card = page.locator(listCard).filter({ has: page.locator('a[data-article-open="title"][href*="dev-containers"]') });
@@ -189,6 +199,7 @@ async function checkSearchHighlights(page, language) {
   const read = card.locator('a[data-article-open="read"]');
   assert.match(await read.getAttribute("aria-label"), /Dev Containers/);
   assert.ok(await read.locator('svg[aria-hidden="true"]').isVisible());
+  await captureIssue480(page, language.lang, "busca");
   await page.locator("#article-search").fill("container .NET");
   await page.waitForFunction((selector) => {
     const marks = [...document.querySelectorAll(selector)].map((mark) => mark.textContent);
@@ -229,6 +240,7 @@ async function checkLibraryUrl(page, language) {
     assert.ok(await row.locator(`a[href="${edition.url}#continue-reading"]`).isVisible());
     assert.equal(await page.locator('[data-library-count="favorites"]').textContent(), "1");
     assert.equal(await page.locator('[data-library-count="partial"]').textContent(), "1");
+    await captureIssue480(page, language.lang, "biblioteca");
     await row.locator("[data-favorite]").press("Space");
     assert.equal(await row.count(), 0);
     assert.equal(await page.locator('[data-library-count="favorites"]').textContent(), "0");
