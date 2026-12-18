@@ -158,7 +158,10 @@ test("offline libraries have reciprocal routes and do not claim availability bef
   }
 });
 
-function createWorker(origin = ORIGIN) {
+function createWorker(origin = ORIGIN, articles = []) {
+  const catalogBytes = JSON.stringify(articles);
+  const manifest = "/assets/data/authorial-articles.json";
+  const catalogHash = createHash("sha256").update(catalogBytes).digest("hex");
   const listeners = new Map();
   const stores = new Map();
   const notifications = [];
@@ -178,7 +181,6 @@ function createWorker(origin = ORIGIN) {
   let lastWaitUntilCount = 0;
   let lastPending = [];
   let currentTime = Date.now();
-  let shellDigestIndex = 0;
   let badShellDigest = false;
   let badShellMime = false;
   let privateShell = false;
@@ -264,7 +266,7 @@ function createWorker(origin = ORIGIN) {
     URL, Response, Headers, AbortController, clearTimeout, ReadableStream, TextEncoder, TextDecoder, Date: WorkerDate,
     crypto: { subtle: { async digest(_algorithm, data) {
       if (!Buffer.from(data).toString().startsWith("shell:")) {
-        if (nextDigestGate) {
+        if (nextDigestGate && (nextDigestGate.body === undefined || Buffer.from(data).toString() === nextDigestGate.body)) {
           const blocked = nextDigestGate;
           nextDigestGate = null;
           blocked.entered();
@@ -273,7 +275,8 @@ function createWorker(origin = ORIGIN) {
         const digest = createHash("sha256").update(Buffer.from(data)).digest();
         return digest.buffer.slice(digest.byteOffset, digest.byteOffset + digest.byteLength);
       }
-      const hex = badShellDigest ? "00".repeat(32) : Object.values(shellHashes)[shellDigestIndex++ % Object.keys(shellHashes).length];
+      const shellPath = Buffer.from(data).toString().split("\n")[0].slice("shell:".length);
+      const hex = badShellDigest ? "00".repeat(32) : shellHashes[shellPath];
       return Uint8Array.from(hex.match(/.{2}/g), byte => Number.parseInt(byte, 16)).buffer;
     } } },
     setTimeout(callback, timeout, ...args) {
@@ -294,13 +297,18 @@ function createWorker(origin = ORIGIN) {
           Object.defineProperty(saved, "url", { value: new URL(request, origin).href });
           return saved;
         }
+        if (request === manifest && !badShellMime && !badShellDigest && !privateShell) {
+          return new Response(catalogBytes, { headers: { "content-type": "application/json" } });
+        }
         const mime = request.endsWith("/") || request.endsWith(".html") ? "text/html" :
           request.endsWith(".css") ? "text/css" :
             request.endsWith(".js") || request.endsWith(".mjs") ? "text/javascript" :
-              request.endsWith(".webmanifest") ? "application/manifest+json" :
+              request.endsWith(".webmanifest") || request === manifest ? "application/manifest+json" :
                 request.endsWith(".svg") ? "image/svg+xml" :
                   request.endsWith(".webp") ? "image/webp" : "image/png";
-        return new Response("shell:" + request, {
+        const body = "shell:" + request + (["/artigos/", "/en/articles/", "/es/articulos/"].includes(request)
+          ? '\n<select id="article-tag"><option value="ddd">DDD</option></select>' : "");
+        return new Response(body, {
           status: 200, headers: {
             "content-type": badShellMime ? "application/octet-stream" : mime,
             ...(privateShell ? { "cache-control": "private" } : {})
@@ -338,7 +346,7 @@ function createWorker(origin = ORIGIN) {
       });
     }
   };
-  vm.runInNewContext(read("sw.js"), context, { filename: path.join(ROOT, "sw.js") });
+  vm.runInNewContext(workerSource.replace(shellHashes[manifest], catalogHash), context, { filename: path.join(ROOT, "sw.js") });
 
   const dispatch = async (type, request, properties = {}, awaitPending = true) => {
     let response;
@@ -405,12 +413,12 @@ function createWorker(origin = ORIGIN) {
       runtimePutGate = new Promise((resolve) => { release = resolve; });
       return () => { runtimePutGate = null; release(); };
     },
-    blockNextDigest() {
+    blockNextDigest(body) {
       let entered;
       let release;
       const ready = new Promise((resolve) => { entered = resolve; });
       const gate = new Promise((resolve) => { release = resolve; });
-      nextDigestGate = { entered, gate };
+      nextDigestGate = { entered, gate, body };
       return { ready, release };
     },
     setSavedResponse(pathname, response) { savedResponses.set(pathname, response); },
@@ -870,27 +878,44 @@ test("gateway requests bypass the worker cache and offline fallback", async () =
   assert.ok((await runtime.keys()).every((key) => !key.includes("/api/")));
 });
 
-test("authorial indexes bypass caches and unsaved articles cannot enter the runtime cache", async () => {
+test("only the exact authorial catalogs accept validated offline filter URLs", async () => {
   const worker = createWorker();
   await worker.dispatch("install");
   for (const route of ["/artigos/", "/en/articles/", "/es/articulos/",
     "/artigos/exemplo/", "/en/articles/example/", "/es/articulos/ejemplo/"]) {
     const response = await worker.dispatch("fetch", worker.request(route));
-    if (["/artigos/", "/en/articles/", "/es/articulos/"].includes(route)) assert.equal(response, null);
-    else assert.equal(response.status, 200);
+    assert.equal(response.status, 200);
   }
   const runtime = await worker.caches.open(RUNTIME_CACHE);
   assert.ok((await runtime.keys()).every((key) => !/\/(?:artigos|articles|articulos)\//.test(key)));
+  for (const route of ["/artigos/", "/en/articles/", "/es/articulos/"]) {
+    const filtered = worker.request(route + "?q=C%23&tag=ddd");
+    worker.setServerStatus(404);
+    assert.equal((await worker.dispatch("fetch", filtered)).status, 404);
+    worker.setServerStatus(503);
+    assert.match(await (await worker.dispatch("fetch", filtered)).text(), /^shell:/);
+    worker.setOffline(true);
+    assert.match(await (await worker.dispatch("fetch", filtered)).text(), /^shell:/);
+    assert.equal((await worker.dispatch("fetch", worker.request(route + "?tag=unknown"))).type, "error");
+    for (const query of ["?x=1", "?q=x&q=y", "?q=%00", "?q=%ff", "?q=%zz", "?tag=%2F", "?q=" + "x".repeat(161)]) {
+      assert.equal(await worker.dispatch("fetch", worker.request(route + query)), null);
+    }
+    worker.setOffline(false);
+  }
+  const shell = await worker.caches.open(SHELL_CACHE);
+  await shell.delete("/en/articles/");
+  worker.setOffline(true);
+  assert.equal((await worker.dispatch("fetch", worker.request("/en/articles/?q=C%23"))).type, "error");
 });
 
 test("published articles in three languages can be saved offline and withdrawn copies are purged", async () => {
   for (const route of ["/artigos/texto/", "/en/articles/text/", "/es/articulos/texto/"]) {
-    const worker = createWorker();
-    await worker.dispatch("install");
     const body = "<h1>Published article</h1>";
     const sha256 = createHash("sha256").update(body).digest("hex");
     const revision = createHash("sha256").update(sha256 + "{}").digest("hex");
     const catalog = [{ url: route, sha256, revision, assets: {}, status: "published" }];
+    const worker = createWorker(ORIGIN, catalog);
+    await worker.dispatch("install");
     worker.setSavedResponse("/assets/data/authorial-articles.json", new Response(JSON.stringify(catalog), {
       headers: { "content-type": "application/json" }
     }));
@@ -908,8 +933,16 @@ test("published articles in three languages can be saved offline and withdrawn c
     worker.setSavedResponse("/assets/data/authorial-articles.json", new Response("[]", {
       headers: { "content-type": "application/json" }
     }));
-    await worker.dispatch("activate");
-    assert.equal(await (await worker.caches.open("rodrigo-portfolio-pwa-saved-v1")).match(route), undefined);
+    const nextWorker = createWorker();
+    const saved = await (await worker.caches.open("rodrigo-portfolio-pwa-saved-v1")).match(route);
+    await nextWorker.dispatch("install");
+    nextWorker.setSavedResponse("/assets/data/authorial-articles.json", new Response("[]", {
+      headers: { "content-type": "application/json" },
+    }));
+    const nextSaved = await nextWorker.caches.open("rodrigo-portfolio-pwa-saved-v1");
+    await nextSaved.put(route, saved);
+    await nextWorker.dispatch("activate");
+    assert.equal(await nextSaved.match(route), undefined);
     await worker.dispatch("message", undefined, {
       source: client, data: { type: "PWA_SAVE", path: route, assets: [], deadline: Date.now() + 32000 },
       ports: [{ postMessage(value) { replies.push(value); } }]
@@ -933,15 +966,136 @@ test("an online article revision invalidates an older explicit offline copy", as
   assert.equal(await runtime.match(route), undefined);
 });
 
-test("stalled article body falls back to its explicit saved copy before the deadline", async () => {
-  const worker = createWorker();
+test("catalog availability requires the verified manifest, revision, HTML and every saved image", async () => {
+  const url = "/en/articles/verified/";
+  const image = "/assets/cover.webp";
+  const body = "<h1>Verified edition</h1>";
+  const digest = (value) => createHash("sha256").update(value).digest("hex");
+  const revision = "a".repeat(64);
+  const worker = createWorker(ORIGIN, [{
+    url, sha256: digest(body), revision, status: "published", assets: { [image]: digest("cover") },
+  }]);
   await worker.dispatch("install");
+  const saved = await worker.caches.open("rodrigo-portfolio-pwa-saved-v1");
+  const storePage = (text, version = revision) => saved.put(url, new Response(text, { headers: {
+    "content-type": "text/html", "x-pwa-saved-revision": version, "x-pwa-saved-digest": digest(body),
+  } }));
+  const catalog = worker.addWindow(ORIGIN + "/en/articles/?q=verified");
+  const unrelated = worker.addWindow(ORIGIN + "/en/");
+  const available = async (source = catalog) => {
+    let answer;
+    await worker.dispatch("message", undefined, {
+      source, data: { type: "PWA_ARTICLE_COPIES" },
+      ports: [{ postMessage(reply) { answer = JSON.parse(JSON.stringify(reply.available)); } }],
+    });
+    return answer;
+  };
+  assert.equal(await available(unrelated), undefined);
+  await storePage(body);
+  assert.deepEqual(await available(), [], "an absent image invalidates a copy");
+  await saved.put(image, new Response("changed", { headers: { "content-type": "image/webp" } }));
+  assert.deepEqual(await available(), []);
+  await saved.put(image, new Response("cover", { headers: { "content-type": "image/webp" } }));
+  await storePage(body, "b".repeat(64));
+  assert.deepEqual(await available(), [], "an old revision must not appear");
+  await storePage("damaged");
+  assert.deepEqual(await available(), []);
+  await storePage(body);
+  assert.deepEqual(await available(), [[url, revision]]);
+  await (await worker.caches.open(SHELL_CACHE)).delete("/assets/data/authorial-articles.json");
+  assert.equal(await available(), null, "missing manifest makes verification unavailable");
+});
+
+test("a new publication cannot be saved against an older active shell", async () => {
+  const page = "/en/articles/revised/";
+  const body = "<h1>New edition</h1>";
+  const item = { url: page, sha256: createHash("sha256").update(body).digest("hex"),
+    revision: "b".repeat(64), assets: {}, status: "published" };
+  const worker = createWorker(ORIGIN, [{ ...item, revision: "a".repeat(64) }]);
+  await worker.dispatch("install");
+  worker.setSavedResponse("/assets/data/authorial-articles.json", new Response(JSON.stringify([item]), {
+    headers: { "content-type": "application/json" },
+  }));
+  worker.setSavedResponse(page, new Response(body, { headers: { "content-type": "text/html" } }));
+  const source = worker.addWindow(ORIGIN + page);
+  let result;
+  await worker.dispatch("message", undefined, {
+    source, data: { type: "PWA_SAVE", path: page, assets: [], deadline: Date.now() + 32000 },
+    ports: [{ postMessage(value) { result = JSON.parse(JSON.stringify(value)); } }],
+  });
+  assert.deepEqual(result, { type: "PWA_SAVE_RESULT", ok: false, reason: "revision" });
+  assert.equal(await (await worker.caches.open("rodrigo-portfolio-pwa-saved-v1")).match(page), undefined);
+});
+
+test("an intermediate shell does not discard a newer saved edition or its image", async () => {
+  const page = "/en/articles/revised/";
+  const asset = "/assets/edition.webp";
+  const body = "<h1>Latest edition</h1>";
+  const sha256 = (value) => createHash("sha256").update(value).digest("hex");
+  const item = { url: page, sha256: sha256(body), revision: "b".repeat(64),
+    assets: { [asset]: sha256("image") }, status: "published" };
+  for (const response of [
+    new Response(JSON.stringify([item]), { headers: { "content-type": "application/json" } }),
+    new Response("", { status: 503 }),
+  ]) {
+    const worker = createWorker(ORIGIN, [{ ...item, revision: "a".repeat(64) }]);
+    await worker.dispatch("install");
+    worker.setSavedResponse("/assets/data/authorial-articles.json", response);
+    const saved = await worker.caches.open("rodrigo-portfolio-pwa-saved-v1");
+    await saved.put(page, new Response(body, { headers: {
+      "content-type": "text/html", "x-pwa-saved-revision": item.revision, "x-pwa-saved-digest": item.sha256,
+      "x-pwa-saved-assets": JSON.stringify([asset]),
+    } }));
+    await saved.put(asset, new Response("image", { headers: { "content-type": "image/webp" } }));
+    await worker.dispatch("activate");
+    assert.equal(await (await saved.match(page)).text(), body);
+    assert.ok(await saved.match(asset));
+    worker.setOffline(true);
+    assert.equal(await (await worker.dispatch("fetch", worker.request(page))).text(), "shell:/en/offline.html");
+  }
+});
+
+test("verification cannot report a saved copy after the request deadline", async () => {
+  const page = "/en/articles/revised/";
+  const body = "<h1>Verified edition</h1>";
+  const item = { url: page, sha256: createHash("sha256").update(body).digest("hex"),
+    revision: "b".repeat(64), assets: {}, status: "published" };
+  const worker = createWorker(ORIGIN, [item]);
+  await worker.dispatch("install");
+  worker.setSavedResponse("/assets/data/authorial-articles.json", new Response(JSON.stringify([item]), {
+    headers: { "content-type": "application/json" },
+  }));
+  const saved = await worker.caches.open("rodrigo-portfolio-pwa-saved-v1");
+  await saved.put(page, new Response(body, { headers: {
+    "content-type": "text/html", "x-pwa-saved-revision": item.revision, "x-pwa-saved-digest": item.sha256,
+  } }));
+  const gate = worker.blockNextDigest(body);
+  let reply;
+  const deadline = Date.now() + 1000;
+  const saving = worker.dispatch("message", undefined, {
+    source: worker.addWindow(ORIGIN + page),
+    data: { type: "PWA_SAVE", path: page, assets: [], deadline },
+    ports: [{ postMessage(value) { reply = value; } }],
+  });
+  await gate.ready;
+  worker.setCurrentTime(deadline);
+  gate.release();
+  await saving;
+  assert.equal(reply.ok, false);
+  assert.equal(await (await saved.match(page)).text(), body);
+});
+
+test("stalled article body falls back to its explicit saved copy before the deadline", async () => {
   const route = "/en/articles/offline/";
   const body = "<h1>Saved article</h1>";
+  const sha256 = createHash("sha256").update(body).digest("hex");
+  const revision = "f".repeat(64);
+  const worker = createWorker(ORIGIN, [{ url: route, sha256, revision, assets: {}, status: "published" }]);
+  await worker.dispatch("install");
   const saved = await worker.caches.open("rodrigo-portfolio-pwa-saved-v1");
   await saved.put(route, new Response(body, { headers: {
     "content-type": "text/html",
-    "x-pwa-saved-digest": createHash("sha256").update(body).digest("hex")
+    "x-pwa-saved-digest": sha256, "x-pwa-saved-revision": revision
   } }));
   worker.setStalledBody(true);
   assert.equal(await (await worker.dispatch("fetch", worker.request(route))).text(), body);
@@ -949,13 +1103,12 @@ test("stalled article body falls back to its explicit saved copy before the dead
   assert.equal(worker.responseWasAborted, true);
 });
 
-test("stalled catalog read does not block activation or an offline save", async () => {
+test("activation uses the verified local manifest and a stalled live catalog cannot save a copy", async () => {
   const worker = createWorker();
   await worker.dispatch("install");
   worker.setStalledCatalog(true);
-  const started = Date.now();
   await worker.dispatch("activate");
-  assert.ok(Date.now() - started >= 40, "activation must reach the stalled catalog body before timing out");
+  assert.equal(worker.claimed, true);
   const route = "/artigos/offline/";
   const client = worker.addWindow(ORIGIN + route);
   const replies = [];
@@ -967,22 +1120,23 @@ test("stalled catalog read does not block activation or an offline save", async 
 });
 
 test("online revalidation cannot delete an article saved during that navigation", async () => {
-  const worker = createWorker();
-  await worker.dispatch("install");
   const route = "/en/articles/concurrent/";
   const oldBody = "<h1>Old edition</h1>";
   const newBody = "<h1>New edition</h1>";
   const sha256 = createHash("sha256").update(newBody).digest("hex");
   const revision = createHash("sha256").update(sha256 + "{}").digest("hex");
+  const catalog = [{ url: route, sha256, revision, assets: {}, status: "published" }];
+  const worker = createWorker(ORIGIN, catalog);
+  await worker.dispatch("install");
   const saved = await worker.caches.open("rodrigo-portfolio-pwa-saved-v1");
   await saved.put(route, new Response(oldBody, { headers: {
     "content-type": "text/html",
     "x-pwa-saved-digest": createHash("sha256").update(oldBody).digest("hex"),
     "x-pwa-saved-revision": "0".repeat(64)
   } }));
-  worker.setSavedResponse("/assets/data/authorial-articles.json", new Response(JSON.stringify([{
-    url: route, sha256, revision, assets: {}, status: "published"
-  }]), { headers: { "content-type": "application/json" } }));
+  worker.setSavedResponse("/assets/data/authorial-articles.json", new Response(JSON.stringify(catalog), {
+    headers: { "content-type": "application/json" },
+  }));
   worker.setSavedResponse(route, new Response(newBody, { headers: { "content-type": "text/html" } }));
   const gate = worker.blockNextDigest();
   const navigation = worker.dispatch("fetch", worker.request(route));
@@ -1001,16 +1155,17 @@ test("online revalidation cannot delete an article saved during that navigation"
 
 test("article navigation does not wait for an unrelated offline save before serving 200 or 404", async () => {
   for (const status of [200, 404]) {
-    const worker = createWorker();
-    await worker.dispatch("install");
     const savingRoute = "/artigos/saving/";
     const visitingRoute = "/en/articles/visiting/";
     const savingBody = "<h1>Saving</h1>";
     const sha256 = createHash("sha256").update(savingBody).digest("hex");
     const revision = createHash("sha256").update(sha256 + "{}").digest("hex");
-    worker.setSavedResponse("/assets/data/authorial-articles.json", new Response(JSON.stringify([{
-      url: savingRoute, sha256, revision, assets: {}, status: "published"
-    }]), { headers: { "content-type": "application/json" } }));
+    const catalog = [{ url: savingRoute, sha256, revision, assets: {}, status: "published" }];
+    const worker = createWorker(ORIGIN, catalog);
+    await worker.dispatch("install");
+    worker.setSavedResponse("/assets/data/authorial-articles.json", new Response(JSON.stringify(catalog), {
+      headers: { "content-type": "application/json" },
+    }));
     worker.setSavedResponse(savingRoute, new Response(savingBody, { headers: { "content-type": "text/html" } }));
     const saved = await worker.caches.open("rodrigo-portfolio-pwa-saved-v1");
     await saved.put(visitingRoute, new Response("<h1>Old version</h1>", { headers: {
@@ -1054,8 +1209,6 @@ test("article navigation does not wait for an unrelated offline save before serv
 });
 
 test("failed article replacement restores its earlier page and shared image", async () => {
-  const worker = createWorker();
-  await worker.dispatch("install");
   const route = "/artigos/revisado/";
   const asset = "/assets/images/shared.webp";
   const oldPage = "<h1>Earlier edition</h1>";
@@ -1064,9 +1217,12 @@ test("failed article replacement restores its earlier page and shared image", as
   const newImage = "new-image";
   const sha256 = createHash("sha256").update(newPage).digest("hex");
   const revision = createHash("sha256").update(newImage).digest("hex");
-  worker.setSavedResponse("/assets/data/authorial-articles.json", new Response(JSON.stringify([{
-    url: route, sha256, revision, assets: { [asset]: revision }, status: "published"
-  }]), { headers: { "content-type": "application/json" } }));
+  const catalog = [{ url: route, sha256, revision, assets: { [asset]: revision }, status: "published" }];
+  const worker = createWorker(ORIGIN, catalog);
+  await worker.dispatch("install");
+  worker.setSavedResponse("/assets/data/authorial-articles.json", new Response(JSON.stringify(catalog), {
+    headers: { "content-type": "application/json" },
+  }));
   worker.setSavedResponse(route, new Response(newPage, { headers: { "content-type": "text/html" } }));
   worker.setSavedResponse(asset, new Response(newImage, { headers: { "content-type": "image/webp" } }));
   const saved = await worker.caches.open("rodrigo-portfolio-pwa-saved-v1");

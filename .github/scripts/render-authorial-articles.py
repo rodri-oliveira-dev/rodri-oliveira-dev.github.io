@@ -79,6 +79,58 @@ READING_COPY = {
 SECTION_HEADING = re.compile(r"<h2>(.*?)</h2>", re.DOTALL)
 SECTION_MARKER = re.compile(r"\s+\{#(section-[a-z0-9]+(?:-[a-z0-9]+)*)\}\s*$")
 STANDALONE_IMAGE = re.compile(r'<p>\s*(<img\s(?:[^">]|"[^"]*")+>)\s*</p>')
+SEARCH_ASSETS = {"pt-BR": "pt-br", "en": "en", "es-419": "es-419"}
+MAX_SEARCH_BYTES = 512 * 1024
+SEARCH_COPY = {
+    "pt-BR": ("Abrir seção", "Busca por título, resumo e assuntos. O texto integral está indisponível.", "Exibindo os primeiros {count} resultados."),
+    "en": ("Open section", "Searching titles, summaries, and topics. Full text is unavailable.", "Showing the first {count} results."),
+    "es-419": ("Abrir sección", "Búsqueda por título, resumen y temas. El texto completo no está disponible.", "Se muestran los primeros {count} resultados."),
+}
+OFFLINE_COPY = {
+    "pt-BR": ("Biblioteca offline", "Disponível offline", "Precisa de conexão", "Disponibilidade offline não verificada"),
+    "en": ("Offline library", "Available offline", "Needs a connection", "Offline availability could not be verified"),
+    "es-419": ("Biblioteca sin conexión", "Disponible sin conexión", "Necesita conexión", "No se pudo verificar la disponibilidad sin conexión"),
+}
+PERSONAL_COPY = {
+    "pt-BR": {
+        "title": "Lista de leitura", "favorite": "Favorito", "favorites": "Favoritos",
+        "partial": "Em leitura", "finished": "Concluídos", "downloaded": "Baixados",
+        "unread": "Não iniciados", "all": "Todos os artigos", "personal": "Todos da minha lista",
+        "filter": "Estado de leitura", "clear": "Limpar favoritos deste idioma",
+        "empty": "Nenhum artigo nesta seleção.", "error": "Não foi possível alterar os favoritos neste navegador.",
+        "cleared": "Favoritos deste idioma limpos.", "unread_label": "Leitura não iniciada",
+    },
+    "en": {
+        "title": "Reading list", "favorite": "Favorite", "favorites": "Favorites",
+        "partial": "In progress", "finished": "Finished", "downloaded": "Downloaded",
+        "unread": "Unread", "all": "All articles", "personal": "Everything on my list",
+        "filter": "Reading status", "clear": "Clear favorites in this language",
+        "empty": "No articles in this selection.", "error": "Could not update favorites in this browser.",
+        "cleared": "Favorites in this language cleared.", "unread_label": "Unread",
+    },
+    "es-419": {
+        "title": "Lista de lectura", "favorite": "Favorito", "favorites": "Favoritos",
+        "partial": "En lectura", "finished": "Terminados", "downloaded": "Descargados",
+        "unread": "Sin empezar", "all": "Todos los artículos", "personal": "Todo lo de mi lista",
+        "filter": "Estado de lectura", "clear": "Borrar favoritos de este idioma",
+        "empty": "No hay artículos en esta selección.", "error": "No se pudieron actualizar los favoritos en este navegador.",
+        "cleared": "Se borraron los favoritos de este idioma.", "unread_label": "Lectura sin empezar",
+    },
+}
+PERSISTENCE_COPY = {
+    "pt-BR": ("Proteger armazenamento offline",
+              "A persistência reduz o risco de remoção automática dos dados pelo navegador. Você ainda pode limpar os dados. Mantenha um backup separado do que precisar preservar.",
+              "Armazenamento persistente concedido.", "O navegador pode remover dados automaticamente.",
+              "O navegador não concedeu persistência.", "Não foi possível verificar ou solicitar persistência."),
+    "en": ("Protect offline storage",
+           "Persistent storage reduces the risk that the browser will remove data automatically. You can still clear site data. Keep a separate backup of anything you need to retain.",
+           "Persistent storage granted.", "The browser may remove data automatically.",
+           "The browser did not grant persistent storage.", "Could not check or request persistent storage."),
+    "es-419": ("Proteger el almacenamiento sin conexión",
+               "La persistencia reduce el riesgo de que el navegador elimine datos automáticamente. Aún puedes borrar los datos del sitio. Conserva una copia de respaldo aparte de lo que necesites guardar.",
+               "Almacenamiento persistente concedido.", "El navegador puede eliminar datos automáticamente.",
+               "El navegador no concedió persistencia.", "No se pudo verificar ni solicitar la persistencia."),
+}
 
 
 def escape(value: str) -> str:
@@ -179,6 +231,44 @@ class HeadingText(HTMLParser):
             self.parts.append(dict(attrs).get("alt") or "")
         elif tag == "br":
             self.parts.append(" ")
+
+
+class SearchText(HeadingText):
+    """Read editorial text and code, keeping token boundaries across blocks."""
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag in {"p", "li", "pre", "th", "td", "blockquote", "h2", "h3", "h4"}:
+            self.parts.append(" ")
+
+
+def search_sections(body: str) -> list[list[str]]:
+    # The generated code header is UI. The pre/code element contains the source.
+    body = re.sub(r'<div class="authorial-code-header">.*?</div>', "", body, flags=re.DOTALL)
+    parts = re.split(r'<h2 id="([^"]+)" tabindex="-1">(.*?)</h2>', body, flags=re.DOTALL)
+    sections = [("", "", parts[0]), *zip(parts[1::3], parts[2::3], parts[3::3])]
+    passages = []
+    for fragment, heading, markup in sections:
+        subparts = re.split(r'<h[34]>(.*?)</h[34]>', markup, flags=re.DOTALL)
+        for title, content in [(heading, subparts[0]), *zip(subparts[1::2], subparts[2::2])]:
+            label, text = HeadingText(), SearchText()
+            label.feed(title)
+            text.feed(content)
+            name = " ".join("".join(label.parts).split())
+            passage = " ".join("".join(text.parts).split())
+            if name or passage:
+                passages.append([fragment, name, passage])
+    return passages
+
+
+def search_module(language: str, selected: list[dict], reading: dict, sections: dict) -> tuple[str, str]:
+    records = {item["url"]: [reading[item["url"]]["revision"], sections[item["url"]]] for item in selected}
+    corpus = json_script(records)
+    revision = hashlib.sha256(corpus.encode("utf-8")).hexdigest()
+    prefix = f'// Generated from published authorial Markdown.\nexport const version = 1;\nexport const language = "{language}";\n'
+    source = prefix + f'export const revision = "{revision}";\nexport const records = {corpus};\n'
+    if len(source.encode("utf-8")) > MAX_SEARCH_BYTES:
+        return "", prefix + 'export const revision = "";\nexport const records = null;\n'
+    return revision, source
 
 
 def validate_draft_assets(root: Path) -> None:
@@ -381,9 +471,58 @@ def article_actions(article: dict, placement: str, label: str) -> str:
                                 "M10 13a4 4 0 0 0 6 .5l4-4a4 4 0 1 0-5.7-5.7l-2.3 2.3M14 11a4 4 0 0 0-6-.5l-4 4a4 4 0 1 0 5.7 5.7l2.3-2.3")
     share_button = action_button("data-share hidden", COPY[language]["share"],
                                  "M12 15V3m-4 4 4-4 4 4M7 11H5v10h14V11h-2")
+    favorite = favorite_button(article, compact=True) if placement == "start" else ""
+    feedback = favorite_feedback(language) if favorite else ""
     return (f'<div class="authorial-share authorial-actions-{placement}" role="group" aria-label="{label}"{hidden}>'
-            f'<span data-offline-action></span>{copy_button}{share_button}{field}'
+            f'<span data-offline-action></span>{copy_button}{share_button}{favorite}{field}{feedback}'
             f'<p role="status" data-share-status data-copied="{copied}" data-copy-help="{copy_help}"></p></div>')
+
+
+def favorite_button(article: dict, compact: bool = False) -> str:
+    label = PERSONAL_COPY[article["language"]]["favorite"]
+    attrs = (f'data-favorite="{escape(article["id"])}" aria-pressed="false" hidden')
+    if compact:
+        return action_button(attrs, label, "m12 3 2.7 5.5 6.1.9-4.4 4.3 1 6.1-5.4-2.9-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z")
+    return (f'<button type="button" {attrs} aria-label="{escape(label + " — " + article["title"])}">'
+            f'{label}</button>')
+
+
+def favorite_feedback(language: str) -> str:
+    c = PERSONAL_COPY[language]
+    return (f'<p class="authorial-favorite-status" role="status" data-favorite-feedback '
+            f'data-error="{c["error"]}" data-cleared="{c["cleared"]}"></p>')
+
+
+def reading_filter(language: str, *, library: bool = False) -> str:
+    c = PERSONAL_COPY[language]
+    names = ["favorites", "partial", "finished", "downloaded"]
+    if not library:
+        names.append("unread")
+    options = "".join(f'<option value="{name}">{c[name]}</option>' for name in names)
+    default = c["personal"] if library else c["all"]
+    return (f'<span class="authorial-reading-filter" data-reading-filter hidden>'
+            f'<label for="reading-status">{c["filter"]}</label>'
+            f'<select id="reading-status"><option value="">{default}</option>{options}</select></span>')
+
+
+def personal_library(language: str) -> str:
+    c = PERSONAL_COPY[language]
+    _, available, needs_connection, unknown = OFFLINE_COPY[language]
+    return (f'<section class="authorial-personal" data-personal-library aria-labelledby="personal-title" '
+            f'data-empty="{c["empty"]}" data-favorite-label="{c["favorite"]}" data-unread-label="{c["unread_label"]}" '
+            f'data-copy-available="{available}" data-copy-online="{needs_connection}" data-copy-unknown="{unknown}" hidden>'
+            f'<h2 id="personal-title">{c["title"]}</h2>'
+            f'{reading_filter(language, library=True)}'
+            f'<button type="button" data-clear-favorites>{c["clear"]}</button>'
+            f'{favorite_feedback(language)}<p data-personal-empty role="status"></p><ul data-personal-items></ul></section>')
+
+
+def persistent_library(language: str) -> str:
+    label, note, granted, best_effort, denied, error = PERSISTENCE_COPY[language]
+    return (f'<div class="authorial-personal" data-persistent-storage hidden><p id="persistence-note">{note}</p>'
+            f'<p data-persistent-status role="status" data-granted="{granted}" data-default="{best_effort}" '
+            f'data-denied="{denied}" data-error="{error}"></p>'
+            f'<button type="button" aria-describedby="persistence-note" hidden>{label}</button></div>')
 
 
 def alternate_links(variants: dict[str, dict], index: bool = False) -> str:
@@ -518,7 +657,7 @@ def topic_links(tags: list[str], language: str) -> str:
     )
 
 
-def card(article: dict, language: str, reading: dict, *, first: bool = False) -> str:
+def card(article: dict, language: str, reading: dict, copy_revision: str, *, first: bool = False) -> str:
     c = COPY[language]
     tags = topic_links(article["tags"], language)
     cover = article.get("cover_image")
@@ -530,40 +669,52 @@ def card(article: dict, language: str, reading: dict, *, first: bool = False) ->
         search_topics.append("dotnet")
     search_text = " ".join((article["title"], article["description"], *search_topics))
     return (f'<article class="authorial-card" data-tags="{escape(" ".join(article["tags"]))}" '
-            f'data-search="{escape(search_text)}" data-reading-revision="{reading["revision"]}" '
+            f'data-search="{escape(search_text)}" data-search-priority="{escape(" ".join((article["title"], *search_topics)))}" '
+            f'data-copy-revision="{copy_revision}" data-reading-revision="{reading["revision"]}" '
             f'data-reading-sections="{reading["sections"]}">'
             '<div class="authorial-card-content">'
             f'<h2><a href="{article["url"]}" data-article-open="title">{escape(article["title"])}</a></h2>'
             f'<p class="authorial-meta"><time datetime="{article["published_at"]}">{date_label(article["published_at"], language)}</time> · '
             f'{reading_minutes(article["body"])} {c["minute"]}</p>'
             f'<p class="authorial-summary">{escape(article["description"])}</p><p class="authorial-tags">{tags}</p>'
+            f'<p class="authorial-search-match" data-search-match hidden><span></span> '
+            f'<a class="text-link" href="{article["url"]}" data-article-open="match" hidden '
+            f'aria-label="{SEARCH_COPY[language][0]} — {escape(article["title"])}">{SEARCH_COPY[language][0]}</a></p>'
             f'<p class="authorial-reading-state" data-reading-state hidden></p>'
+            '<p class="authorial-reading-state" data-copy-state hidden></p>'
             f'<a class="text-link" href="{article["url"]}" data-article-open="read">{c["read"]}</a>'
             f'<a class="text-link" href="{article["url"]}#continue-reading" data-article-open="continue" '
             f'aria-label="{CONTINUITY_COPY[language][0]} — {escape(article["title"])}" hidden>'
-            f'{CONTINUITY_COPY[language][0]}</a></div>{thumbnail}</article>')
+            f'{CONTINUITY_COPY[language][0]}</a>{favorite_button(article)}</div>{thumbnail}</article>')
 
 
-def index_page(language: str, articles: list[dict], reading: dict) -> str:
+def index_page(language: str, articles: list[dict], reading: dict, revisions: dict, search_revision: str) -> str:
     c = COPY[language]
     selected = published_in_language(articles, language)
     tags = sorted({tag for article in selected for tag in article["tags"]})
     options = "".join(f'<option value="{escape(tag)}">{escape(topic_label(tag, language))}</option>' for tag in tags)
-    entries = "\n".join(card(item, language, reading[item["url"]], first=index == 0)
+    entries = "\n".join(card(item, language, reading[item["url"]], revisions[item["url"]], first=index == 0)
                         for index, item in enumerate(selected))
     empty = f'<p class="authorial-empty">{c["empty"]}</p>' if not selected else ""
     controls = (f'<div class="authorial-filter-bar"><div class="authorial-controls" hidden><label for="article-search">{c["search"]}</label>'
                 f'<input id="article-search" type="search" autocomplete="off" maxlength="160">'
                 f'<label for="article-tag">{c["tag"]}</label><select id="article-tag">'
-                f'<option value="">{c["all"]}</option>{options}</select></div>'
+                f'<option value="">{c["all"]}</option>{options}</select>{reading_filter(language)}</div>'
                 f'<div class="authorial-result-tools" hidden><p role="status" aria-atomic="true" '
                 f'data-one="{c["one_result"]}" data-many="{c["many_results"]}"></p>'
+                f'<p data-search-notice data-unavailable="{SEARCH_COPY[language][1]}" '
+                f'data-limited="{SEARCH_COPY[language][2]}" role="status" hidden></p>'
                 f'<button type="button" data-clear-filters hidden>{c["clear"]}</button></div></div>') if selected else ""
-    body = (f'<main id="main" class="section authorial-index"><div class="container">'
+    library, available_label, needs_connection, unknown = OFFLINE_COPY[language]
+    body = (f'<main id="main" class="section authorial-index" data-search-revision="{search_revision}" '
+            f'data-copy-available="{available_label}" data-copy-online="{needs_connection}" '
+            f'data-copy-unknown="{unknown}"><div class="container">'
             f'{breadcrumbs(language, c["title"])}'
-            f'<h1>{c["title"]}</h1><p class="authorial-lead">{c["lead"]}</p>{controls}'
+            f'<div class="authorial-catalog-title"><h1>{c["title"]}</h1>'
+            f'<a class="text-link" href="{OFFLINE_LIBRARIES[language]}">{library}</a></div>'
+            f'<p class="authorial-lead">{c["lead"]}</p>{controls}'
             f'<p class="authorial-no-results" hidden>{c["no_results"]}</p>'
-            f'{empty}<div class="authorial-list">{entries}</div></div></main>')
+            f'{empty}{favorite_feedback(language)}<div class="authorial-list">{entries}</div></div></main>')
     available = {code: {} for code in LANG_ORDER if any(item["language"] == code for item in articles)}
     return shell(language, c["title"], c["description"], ROUTES[language], body,
                  variants=available if selected else {}, indexable=bool(selected))
@@ -578,7 +729,7 @@ def related(article: dict, articles: list[dict]) -> list[dict]:
     return [item for shared, item in candidates if shared][:3]
 
 
-def article_page(article: dict, articles: list[dict], root: Path) -> tuple[str, dict]:
+def article_page(article: dict, articles: list[dict], root: Path) -> tuple[str, dict, list[list[str]]]:
     language = article["language"]
     c = COPY[language]
     resume, clear, cleared, clear_failed, invitation, notifications = CONTINUITY_COPY[language]
@@ -591,6 +742,7 @@ def article_page(article: dict, articles: list[dict], root: Path) -> tuple[str, 
     body_html, toc = link_sections(body_html, toc_label)
     sections = len(re.findall(r'<h2 id="[^"]+" tabindex="-1">', body_html))
     revision = hashlib.sha256(body_html.encode("utf-8")).hexdigest()
+    passages = search_sections(body_html)
     body_html, dialog = render_figures(body_html, enlarge, dialog_title, close)
     tags = topic_links(article["tags"], language)
     updated = (f'<span> · {c["updated"]} <time datetime="{article["modified_at"]}">{date_label(article["modified_at"], language)}</time></span>'
@@ -634,7 +786,7 @@ def article_page(article: dict, articles: list[dict], root: Path) -> tuple[str, 
             f'{related_html}{notifications_html}<p class="authorial-back"><a class="text-link" href="{ROUTES[language]}" '
             f'data-authorial-back>{c["back"]}</a></p></div></main>')
     return (shell(language, article["title"], article["description"], article["url"], body, variants, article),
-            {"revision": revision, "sections": sections})
+            {"revision": revision, "sections": sections}, passages)
 
 
 def output_path(root: Path, route: str) -> Path:
@@ -668,11 +820,10 @@ def render(root: Path, check: bool = False) -> None:
     articles = load_articles(root)
     expected = {}
     reading = {}
+    sections = {}
     for article in articles:
         url = article["url"]
-        expected[output_path(root, url)], reading[url] = article_page(article, articles, root)
-    for language in LANG_ORDER:
-        expected[output_path(root, ROUTES[language])] = index_page(language, articles, reading)
+        expected[output_path(root, url)], reading[url], sections[url] = article_page(article, articles, root)
     records = []
     for article in articles:
         page_html = expected[output_path(root, article["url"])].replace(
@@ -688,17 +839,34 @@ def render(root: Path, check: bool = False) -> None:
                         ("id", "language", "title", "description", "tags", "url", "status")}
                        | {"sha256": page_hash, "revision": revision, "assets": assets})
     records.sort(key=lambda item: (item["language"], item["url"]))
+    revisions = {item["url"]: item["revision"] for item in records}
+    for language in LANG_ORDER:
+        selected = published_in_language(articles, language)
+        revision, module = search_module(language, selected, reading, sections)
+        expected[root / f"assets/js/authorial-search-{SEARCH_ASSETS[language]}.mjs"] = module
+        expected[output_path(root, ROUTES[language])] = index_page(language, articles, reading, revisions, revision)
     for language, route in OFFLINE_LIBRARIES.items():
         path = output_path(root, route)
         if not path.is_file():
             continue  # Article-only fixtures do not include the offline library.
         copies = {item["revision"]: {**reading[item["url"]], "url": ORIGIN + item["url"]}
+                 | {"id": item["id"], "title": item["title"]}
                   for item in records if item["language"] == language}
-        markup = f'<ul data-pwa-saved data-authorial-copies="{escape(json.dumps(copies, separators=(",", ":")))}">'
+        markup = f'<ul data-pwa-saved data-authorial-copies="{escape(json_script(copies))}">'
         source = path.read_text(encoding="utf-8")
-        updated, count = re.subn(r'<ul data-pwa-saved(?: data-authorial-copies="[^"]*")?>', markup, source)
+        updated, count = re.subn(r'<ul data-pwa-saved(?: data-authorial-copies="[^"]*")?>', lambda _: markup, source)
         if count != 1:
             raise ContentError(f"Missing or duplicate saved reading list: {route}")
+        updated, count = re.subn(r"(<!-- AUTHORIAL_PERSONAL:START -->).*?(<!-- AUTHORIAL_PERSONAL:END -->)",
+                                 lambda match: match[1] + personal_library(language) + match[2], updated,
+                                 flags=re.DOTALL)
+        if count != 1:
+            raise ContentError(f"Missing or duplicate personal reading list marker: {route}")
+        updated, count = re.subn(r"(<!-- PERSISTENCE:START -->).*?(<!-- PERSISTENCE:END -->)",
+                                 lambda match: match[1] + persistent_library(language) + match[2], updated,
+                                 flags=re.DOTALL)
+        if count != 1:
+            raise ContentError(f"Missing or duplicate storage persistence marker: {route}")
         expected[path] = updated
     manifest = json.dumps(records, ensure_ascii=False, sort_keys=True, separators=(",", ":")) + "\n"
     expected[root / "assets/data/authorial-articles.json"] = manifest

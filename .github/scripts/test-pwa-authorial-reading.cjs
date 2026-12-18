@@ -81,9 +81,10 @@ async function checkContinuity(page, edition) {
   await page.waitForURL(index);
   assert.equal(await card.locator("[data-reading-state]").isVisible(), true);
   assert.equal(await card.locator('[data-article-open="continue"]').isVisible(), true);
-  const partialLabel = (await card.locator("[data-reading-state]").textContent()).split(" · ")[0];
-  await page.locator("#article-search").fill(partialLabel);
-  assert.equal(await page.locator(listCard).count(), 0);
+  const localOnly = "FixtureReadingStatusNotInPublishedText";
+  await card.locator("[data-reading-state]").evaluate((state, text) => { state.textContent = text; }, localOnly);
+  await page.locator("#article-search").fill(localOnly);
+  await page.locator(".authorial-no-results:not([hidden])").waitFor();
   await page.goto(index);
   if (evidence && edition.lang === "pt-BR") {
     await page.setViewportSize({ width: 390, height: 844 });
@@ -116,8 +117,9 @@ async function checkContinuity(page, edition) {
   await page.waitForURL(index);
   assert.equal(await card.locator("[data-reading-state]").isVisible(), true);
   assert.equal(await card.locator('[data-article-open="continue"]').isVisible(), false);
-  await page.locator("#article-search").fill(await card.locator("[data-reading-state]").textContent());
-  assert.equal(await page.locator(listCard).count(), 0);
+  await card.locator("[data-reading-state]").evaluate((state, text) => { state.textContent = text; }, localOnly);
+  await page.locator("#article-search").fill(localOnly);
+  await page.locator(".authorial-no-results:not([hidden])").waitFor();
   await page.goto(index);
   await page.evaluate(({ key, saved }) => localStorage.setItem(key, saved), { key: readingKey(edition), saved });
   const second = await page.context().newPage();
@@ -664,6 +666,161 @@ async function checkTouchAndStorage(browser) {
   }
 }
 
+async function verifyCatalogAndPreferences(browser) {
+  const context = await browser.newContext({ serviceWorkers: "allow", viewport: { width: 390, height: 900 } });
+  try {
+    await context.addInitScript(() => {
+      window.persistenceRequests = 0;
+      const mode = localStorage.getItem("fixture-persistence");
+      Object.defineProperty(navigator, "storage", { value: {
+        ...(mode !== "no-status" ? { async persisted() {
+          if (mode === "broken-status") throw new Error("Status unavailable");
+          return localStorage.getItem("fixture-persistence") === "granted";
+        } } : {}),
+        ...(mode !== "no-request" ? { async persist() {
+          window.persistenceRequests += 1;
+          if (mode === "broken-request") throw new Error("Request unavailable");
+          if (mode === "deny") return false;
+          localStorage.setItem("fixture-persistence", "granted");
+          return true;
+        } } : {}),
+      } });
+      const set = Storage.prototype.setItem;
+      Storage.prototype.setItem = function (key, value) {
+        if (window.failFavorites && key.startsWith("authorial-favorite-v1:")) throw new DOMException("Fixture", "QuotaExceededError");
+        return set.call(this, key, value);
+      };
+    });
+    const page = await context.newPage();
+    const errors = [];
+    page.on("pageerror", (error) => {
+      // WebKit reports expected resource failures and canceled loopback imports as page errors.
+      const loopbackFailure = ["Response served by service worker is an error", "Cannot load .", "Context is stopped"];
+      if (browserName !== "webkit" || !loopbackFailure.includes(error.message)) errors.push(error.message);
+    });
+    const requested = [];
+    page.on("request", (request) => {
+      if (request.url().includes("/authorial-search-")) requested.push(request.url());
+    });
+    await page.goto(origin + "/");
+    await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller), null, { timeout: 25000 });
+    assert.deepEqual(requested, []);
+    await context.setOffline(true);
+    for (const language of languages) {
+      await page.goto(origin + language.folder + "?q=C%23&tag=ddd");
+      assert.equal(await page.locator("html").getAttribute("lang"), language.lang);
+      assert.equal(await page.locator("#article-search").inputValue(), "C#");
+      await page.locator(listCard + " [data-copy-state]:visible").first().waitFor();
+    }
+    await context.setOffline(false);
+    for (const language of languages) {
+      await page.goto(origin + language.folder + "?q=IDomainEvent");
+      const match = page.locator(listCard + ' [data-article-open="match"]:visible');
+      await match.first().waitFor();
+      const destination = new URL(await match.first().getAttribute("href"), origin);
+      assert.match(destination.hash, /^#section-/);
+      if (browserName === "webkit") {
+        // The byte-for-byte loopback article keeps its HTTPS upgrade CSP.
+        const pageResponse = await context.request.get(destination.origin + destination.pathname);
+        assert.ok((await pageResponse.text()).includes(`id="${destination.hash.slice(1)}"`));
+        continue;
+      }
+      await match.first().press("Enter");
+      await page.waitForURL(destination.href);
+      assert.equal(await page.locator(destination.hash).count(), 1);
+      await page.goBack();
+      await match.first().waitFor();
+    }
+    await context.setOffline(true);
+    for (const language of languages) {
+      await page.goto(origin + language.folder + "?q=IDomainEvent+IDomainEvent");
+      await page.locator(listCard + ' [data-article-open="match"]:visible').first().waitFor();
+    }
+    await context.setOffline(false);
+
+    const library = origin + "/en/offline-library/";
+    const english = editions.find((edition) => edition.lang === "en" && edition.key === "domain-events");
+    await page.goto(library);
+    assert.equal(await page.locator("[data-persistent-storage] button").isVisible(), false);
+    assert.equal(await page.evaluate(() => window.persistenceRequests), 0);
+    await page.goto(origin + english.folder);
+    const indexFavorite = page.locator(".authorial-card", { has: page.locator(`a[href="${english.url}"]`) })
+      .locator("[data-favorite]");
+    await page.evaluate(() => { window.failFavorites = true; });
+    await indexFavorite.press("Enter");
+    assert.equal(await indexFavorite.getAttribute("aria-pressed"), "false");
+    await page.locator("[data-favorite-feedback]:not(:empty)").waitFor();
+    await page.evaluate(() => { window.failFavorites = false; });
+    await indexFavorite.press("Enter");
+    assert.equal(await indexFavorite.getAttribute("aria-pressed"), "true");
+    if (browserName === "webkit") {
+      await page.goto(library);
+      await page.locator("[data-personal-library] #reading-status").selectOption("favorites");
+      await page.locator(`[data-personal-items] a[href="${english.url}"]:visible`).waitFor();
+      await page.locator("[data-clear-favorites]").press("Enter");
+      assert.equal(await page.locator("[data-personal-items] li:visible").count(), 0);
+      assert.deepEqual(errors, []);
+      console.log("webkit: offline catalogs, search fragments and local favorites verified.");
+      return;
+    }
+    const article = await context.newPage();
+    await article.goto(origin + english.url);
+    const articleFavorite = article.locator("[data-favorite]");
+    assert.equal(await articleFavorite.getAttribute("aria-pressed"), "true");
+    await articleFavorite.press("Enter");
+    await page.waitForFunction((path) => document.querySelector(`.authorial-card a[href="${path}"]`)
+      .closest(".authorial-card").querySelector("[data-favorite]").getAttribute("aria-pressed") === "false", english.url);
+    const save = article.locator(".authorial-actions-start .pwa-save-action");
+    await save.press("Enter");
+    await article.locator(".pwa-save-action.is-saved").first().waitFor();
+    await page.locator(".authorial-card [data-copy-state]:visible").first().waitFor();
+    await indexFavorite.press("Enter");
+    await article.close();
+    await page.goto(library);
+    await page.locator("[data-personal-library] #reading-status").selectOption("favorites");
+    await page.locator(`[data-personal-items] a[href="${english.url}"]:visible`).waitFor();
+    await page.locator("[data-clear-favorites]").press("Enter");
+    assert.equal(await page.locator("[data-personal-items] li:visible").count(), 0);
+    await page.locator("[data-personal-library] #reading-status").selectOption("downloaded");
+    await page.locator(`[data-personal-items] a[href="${english.url}"]:visible`).waitFor();
+    const persist = page.locator("[data-persistent-storage] button");
+    const status = page.locator("[data-persistent-status]");
+    for (const [mode, state] of [["deny", "denied"], ["broken-request", "error"], ["request", "granted"]]) {
+      await page.evaluate((value) => localStorage.setItem("fixture-persistence", value), mode);
+      await page.reload();
+      await persist.waitFor();
+      assert.equal(await page.evaluate(() => window.persistenceRequests), 0);
+      await persist.press("Enter");
+      await persist.waitFor({ state: "hidden" });
+      assert.equal(await status.textContent(), await status.getAttribute("data-" + state));
+      assert.equal(await page.evaluate(() => window.persistenceRequests), 1);
+    }
+    for (const [mode, state] of [["granted", "granted"], ["no-request", "default"], ["broken-status", "error"], ["no-status", null]]) {
+      await page.evaluate((value) => localStorage.setItem("fixture-persistence", value), mode);
+      await page.reload();
+      await page.locator("[data-pwa-saved] li a").first().waitFor();
+      if (state) {
+        await status.waitFor();
+        assert.equal(await status.textContent(), await status.getAttribute("data-" + state));
+      }
+      assert.equal(await persist.isVisible(), false);
+      assert.equal(await page.evaluate(() => window.persistenceRequests), 0);
+    }
+    await context.setOffline(true);
+    await page.goto(origin + english.url);
+    assert.equal(await page.locator(".authorial-reading h1").count(), 1);
+    await page.goto(library);
+    await page.locator("[data-personal-library] #reading-status").selectOption("downloaded");
+    const downloaded = page.locator(`[data-personal-items] a[href="${english.url}"]:visible`);
+    await downloaded.waitFor();
+    await page.locator("[data-pwa-saved] li button").first().press("Enter");
+    await page.locator("[data-pwa-saved] li button").first().waitFor({ state: "hidden" });
+    await downloaded.waitFor({ state: "hidden" });
+    assert.deepEqual(errors, []);
+    console.log(`${browserName}: offline catalogs, search fragments, favorites across tabs and persistence fixtures verified.`);
+  } finally { await context.close(); }
+}
+
 async function verifyOffline(browser) {
   const context = await browser.newContext({ serviceWorkers: "allow", permissions: ["clipboard-read", "clipboard-write"] });
   try {
@@ -847,6 +1004,7 @@ async function verifyOffline(browser) {
   if (evidence) fs.mkdirSync(evidence, { recursive: true });
   const browser = await playwright[browserName].launch();
   try {
+    await verifyCatalogAndPreferences(browser);
     const context = await browser.newContext({ serviceWorkers: "block", reducedMotion: "reduce", contrast: "no-preference" });
     const external = [];
     const errors = [];

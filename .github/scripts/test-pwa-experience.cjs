@@ -45,7 +45,7 @@ const ready = () => new Promise((resolve) => {
         await page.goto(origin + "/", { waitUntil: "load" });
         await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller), null, { timeout: 20000 });
         await page.goto(origin + "/biblioteca-offline/");
-        await page.waitForFunction(() => document.querySelectorAll("[data-pwa-institutional] li").length === 4);
+        await page.waitForFunction(() => document.querySelectorAll("[data-pwa-institutional] li").length === 5);
         assert.equal(await page.locator("[data-pwa-saved] li").count(), 1);
         assert.match(await page.locator("[data-pwa-saved]").innerText(), /Nenhum artigo ou estudo de caso salvo/);
         for (const width of [320, 360, 390, 768, 1024, 1440]) {
@@ -90,7 +90,7 @@ const ready = () => new Promise((resolve) => {
         assert.equal(missing.status(), 404);
         await context.setOffline(true);
         await page.goto(origin + "/case-studies/not-present/");
-        await page.waitForFunction(() => document.querySelectorAll("[data-pwa-institutional] li").length === 4);
+        await page.waitForFunction(() => document.querySelectorAll("[data-pwa-institutional] li").length === 5);
         assert.equal(await page.locator("[data-pwa-retry]").isVisible(), true);
         if (evidenceDir) await page.screenshot({ path: path.join(evidenceDir, name + "-fallback.png"), fullPage: true });
         assert.deepEqual(errors, []);

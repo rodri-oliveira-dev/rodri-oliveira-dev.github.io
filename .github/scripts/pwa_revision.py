@@ -17,6 +17,9 @@ MAX_SHELL_RESOURCE_BYTES = 2 * 1024 * 1024
 HASHES_PATTERN = re.compile(r"const APP_SHELL_HASHES = \{[\s\S]*?\};")
 VERSION_PATTERN = re.compile(r'const CACHE_VERSION = "[^"]+";')
 TEXT_SUFFIXES = {".css", ".html", ".js", ".mjs", ".webmanifest"}
+ARTICLE_CATALOGS = {"/artigos/", "/en/articles/", "/es/articulos/"}
+ARTICLE_MANIFEST = "/assets/data/authorial-articles.json"
+OPTIONAL_SEARCH = {f"/assets/js/authorial-search-{lang}.mjs" for lang in ("pt-br", "en", "es-419")}
 
 
 def shell_paths(source: str) -> list[str]:
@@ -46,7 +49,7 @@ def policy_paths(root: Path, policy_root: Path | None = None) -> list[str]:
     if set(policy) != {"schema_version", "institutional", "fallbacks", "excluded_redirects", "assets"} or policy["schema_version"] != 1:
         raise ValueError("Invalid PWA policy categories")
     groups = policy["institutional"]
-    if set(groups) != {"home", "resume", "services", "library", "web_push"}:
+    if set(groups) != {"home", "resume", "services", "library", "article_catalog", "web_push"}:
         raise ValueError("Invalid institutional page groups")
     if any(not isinstance(value, list) for value in [*groups.values(), policy["fallbacks"],
                                                        policy["excluded_redirects"], policy["assets"]]):
@@ -57,6 +60,8 @@ def policy_paths(root: Path, policy_root: Path | None = None) -> list[str]:
         raise ValueError("Unsafe PWA policy path")
     if len(paths) != len(set(paths)) or len(policy["excluded_redirects"]) != len(set(policy["excluded_redirects"])):
         raise ValueError("Duplicate PWA policy path")
+    if set(groups["article_catalog"]) != ARTICLE_CATALOGS:
+        raise ValueError("Authorial catalog routes differ from PWA policy")
     if set(paths) & set(policy["excluded_redirects"]):
         raise ValueError("Excluded redirect is in shell")
     if any(not path.endswith("/") for path in [item for group in groups.values() for item in group]):
@@ -69,8 +74,8 @@ def policy_paths(root: Path, policy_root: Path | None = None) -> list[str]:
            path.endswith((".pdf", ".vcf")) for path in policy["assets"]):
         raise ValueError("Nonessential or forbidden PWA shell asset")
     if any("/case-studies/" in path or "/newsletter/" in path or "/api/" in path or
-           path.startswith(("/artigos/", "/en/articles/", "/es/articulos/"))
-           for path in paths):
+           any(path.startswith(route) for route in ARTICLE_CATALOGS)
+           for path in paths if path not in ARTICLE_CATALOGS):
         raise ValueError("Editorial or API resource in PWA shell")
     discovered = {"/" if file == root / "index.html" else
                   "/" + file.parent.relative_to(root).as_posix() + "/"
@@ -79,7 +84,7 @@ def policy_paths(root: Path, policy_root: Path | None = None) -> list[str]:
                              for part in file.relative_to(root).parts)
                   and file.relative_to(root).parts[0] != "artigos"
                   and file.relative_to(root).parts[:2] not in {("en", "articles"), ("es", "articulos")}}
-    if discovered != set(path for group in groups.values() for path in group) | set(policy["excluded_redirects"]):
+    if discovered != (set(institutional_routes) - ARTICLE_CATALOGS) | set(policy["excluded_redirects"]):
         raise ValueError("Institutional page inventory differs from PWA policy")
     for path in policy["excluded_redirects"]:
         markup = public_file(root, path).read_text(encoding="utf-8")
@@ -134,11 +139,8 @@ class Dependencies(HTMLParser):
 
 def verify_dependencies(root: Path, paths: list[str], groups: dict, fallbacks: list[str]) -> None:
     shell = set(paths)
-    required: set[str] = set()
-    # Authorial indexes are mutable and stay outside the shell. Their shared
-    # reading assets still need a stable offline copy for explicitly saved pages.
-    authorial_indexes = ["/artigos/", "/en/articles/", "/es/articulos/"]
-    for page in [path for group in groups.values() for path in group] + fallbacks + authorial_indexes:
+    required = {ARTICLE_MANIFEST}  # The worker uses this list to verify saved editions offline.
+    for page in [path for group in groups.values() for path in group] + fallbacks:
         parser = Dependencies(page)
         parser.feed(public_file(root, page).read_text(encoding="utf-8"))
         required.update(parser.paths)
@@ -152,9 +154,17 @@ def verify_dependencies(root: Path, paths: list[str], groups: dict, fallbacks: l
         if path.endswith((".js", ".mjs")):
             source = public_file(root, path).read_text(encoding="utf-8")
             modules = re.findall(r'\b(?:from|import)\s*["\']([^"\']+)', source)
-            modules += re.findall(r'\bimport\(\s*["\']([^"\']+)["\']\s*\)', source)
             required.update(dependency for module in modules
                             if (dependency := local_dependency(path, module)) is not None)
+            lazy_modules = re.findall(r'\bimport\(\s*["\']([^"\']+)["\']\s*\)', source)
+            optional = OPTIONAL_SEARCH if path == "/assets/js/authorial.js" else set()
+            if optional:
+                # A single reconnect retry uses another module identity at the same HTTP URL.
+                lazy_modules = [module.removesuffix("#retry")
+                                if urljoin(path, module.removesuffix("#retry")) in optional else module
+                                for module in lazy_modules]
+            required.update(dependency for module in lazy_modules
+                            if (dependency := local_dependency(path, module)) is not None and dependency not in optional)
     manifest = json.loads((root / "site.webmanifest").read_text(encoding="utf-8"))
     required.update(icon["src"] for icon in manifest.get("icons", []) if icon.get("src", "").startswith("/"))
     for shortcut in manifest.get("shortcuts", []):

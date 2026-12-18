@@ -30,6 +30,8 @@
     note: "Institutional pages are prepared automatically online. Save articles and case studies here. Your browser may clear offline data.",
     empty: "No saved articles or case studies are available offline.", saving: "Saving for offline reading…", removing: "Removing saved page…",
     storage: "Offline storage is unavailable. Try again later.", library: "Open offline library",
+    update: "Activate the PWA update before saving this edition.",
+    unconfirmed: "Offline availability could not be confirmed.",
     copyUnavailable: "This offline copy is no longer available."
   } : lang.startsWith("es") ? {
     heading: "Guardados para leer sin conexión", save: article ? "Guardar para leer sin conexión" : "Guardar este estudio de caso", remove: "Quitar",
@@ -39,6 +41,8 @@
     note: "Las páginas institucionales se preparan automáticamente con conexión. Guarda aquí artículos y estudios de caso. El navegador puede borrar los datos sin conexión.",
     empty: "No hay artículos ni estudios de caso guardados sin conexión.", saving: "Guardando para leer sin conexión…", removing: "Quitando la página guardada…",
     storage: "El almacenamiento sin conexión no está disponible. Inténtalo más tarde.", library: "Abrir biblioteca sin conexión",
+    update: "Activa la actualización de la PWA antes de guardar esta edición.",
+    unconfirmed: "No se pudo confirmar la disponibilidad sin conexión.",
     copyUnavailable: "Esta copia sin conexión ya no está disponible."
   } : {
     heading: "Salvos para leitura offline", save: article ? "Salvar para ler offline" : "Salvar este estudo de caso", remove: "Remover",
@@ -48,6 +52,8 @@
     note: "As páginas institucionais são preparadas automaticamente com internet. Salve artigos e estudos de caso aqui. O navegador pode apagar os dados offline.",
     empty: "Nenhum artigo ou estudo de caso salvo está disponível offline.", saving: "Salvando para leitura offline…", removing: "Removendo página salva…",
     storage: "O armazenamento offline está indisponível. Tente novamente mais tarde.", library: "Abrir biblioteca offline",
+    update: "Ative a atualização do PWA antes de salvar esta edição.",
+    unconfirmed: "Não foi possível confirmar a disponibilidade offline.",
     copyUnavailable: "Esta cópia offline não está mais disponível."
   };
 
@@ -85,11 +91,6 @@
     const assets = savedAssets(response);
     return assets && (await Promise.all(assets.map((asset) => cache.match(asset)))).every(Boolean) ? assets : null;
   };
-  const matchesArticleRevision = (response, revision) => response?.headers.get("x-pwa-saved-revision") === revision;
-  const usableArticleCopy = async (cache, path, revision) => {
-    const response = await cache.match(path);
-    return matchesArticleRevision(response, revision) && Boolean(await availableAssets(cache, response));
-  };
   const ownUrl = (value) => {
     try {
       const url = new URL(value, location.origin);
@@ -107,7 +108,8 @@
       clearTimeout(timer);
       channel.port1.close();
       if (event.data?.type === "PWA_SAVE_RESULT" && event.data.ok) resolve(event.data.bytes);
-      else reject(new Error("Offline download failed"));
+      else reject(new Error(event.data?.type === "PWA_SAVE_RESULT" && event.data.reason === "revision"
+        ? labels.update : labels.failed));
     };
     worker.postMessage({ type: "PWA_SAVE", path, assets, deadline }, [channel.port2]);
   });
@@ -124,8 +126,12 @@
   const status = library ? document.querySelector("[data-pwa-saved-status]") : document.createElement("p");
   const reading = library && window.authorialReading;
   const authorialCopies = reading && JSON.parse(list.dataset.authorialCopies || "{}");
+  const updatePersistence = library && prepareStoragePersistence();
   let readingStates = [];
   let libraryRows = new Map();
+  let verifiedEditions = [];
+  let verificationUnavailable = false;
+  let verificationRetries = 0;
   let verifyCopiesTimer;
   let unavailableCopy;
   const refreshReadingStates = () => {
@@ -187,6 +193,7 @@
     await cache.delete(item.path);
     const remaining = readIndex().filter((entry) => entry.path !== item.path);
     writeIndex(remaining);
+    window.dispatchEvent(new Event("pwa-saved-pages-change"));
     for (const asset of item.assets) {
       let shared = false;
       for (const request of await cache.keys()) {
@@ -207,6 +214,7 @@
   const render = async () => {
     const version = ++renderVersion;
     const cache = await caches.open(CACHE);
+    const confirmed = reading?.verifiedCopies ? await reading.verifiedCopies() : null;
     const items = readIndex();
     const indexed = new Set(items.map((item) => item.path));
     // A tab can close after the worker commits but before localStorage updates.
@@ -234,6 +242,8 @@
     const rows = document.createDocumentFragment();
     const nextReadingStates = [];
     const nextLibraryRows = new Map();
+    const nextVerifiedEditions = [];
+    let nextVerificationUnavailable = false;
     let available = 0;
     const present = [];
     for (const item of items) {
@@ -246,12 +256,22 @@
       }
       item.assets = actualAssets;
       present.push(item);
-      available += 1;
+      const copyRevision = page.headers.get("x-pwa-saved-revision");
+      const needsVerification = reading?.verifiedCopies && /^\/(?:artigos|en\/articles|es\/articulos)\//.test(item.path);
+      const verified = !needsVerification || Boolean(copyRevision && confirmed?.get(item.path) === copyRevision);
+      if (needsVerification && copyRevision) {
+        if (verified) nextVerifiedEditions.push([item.path, copyRevision]);
+        else if (!confirmed) nextVerificationUnavailable = true;
+      }
+      if (verified) available += 1;
       const row = document.createElement("li");
-      const link = document.createElement("a");
-      link.href = item.path;
-      link.hreflang = item.lang;
-      link.textContent = item.title;
+      const link = document.createElement(verified ? "a" : "span");
+      if (verified) {
+        link.href = item.path;
+        link.hreflang = item.lang;
+      }
+      const availability = confirmed ? labels.copyUnavailable : labels.unconfirmed;
+      link.textContent = verified ? item.title : item.title + " — " + availability;
       const remove = document.createElement("button");
       remove.type = "button";
       remove.textContent = labels.remove;
@@ -271,11 +291,10 @@
         } catch { status.textContent = labels.failed; remove.disabled = false; }
       });
       row.append(link, remove);
-      const controls = { link, remove };
+      const controls = verified ? { link, remove } : { remove };
       if (reading) nextLibraryRows.set(item.path, controls);
-      const copyRevision = page.headers.get("x-pwa-saved-revision");
       const metadata = authorialCopies && Object.hasOwn(authorialCopies, copyRevision) && authorialCopies[copyRevision];
-      if (metadata && item.lang === lang && new URL(metadata.url).pathname === item.path) {
+      if (verified && metadata && item.lang === lang && new URL(metadata.url).pathname === item.path) {
         const state = document.createElement("p");
         const resume = document.createElement("a");
         state.hidden = resume.hidden = true;
@@ -287,7 +306,7 @@
               event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
           event.preventDefault();
           try {
-            if (await usableArticleCopy(cache, item.path, copyRevision)) {
+            if ((await reading.verifiedCopies())?.get(item.path) === copyRevision) {
               location.assign(resume.href);
               return;
             }
@@ -304,7 +323,7 @@
       }
       rows.appendChild(row);
     }
-    if (!available) {
+    if (!rows.childElementCount) {
       const empty = document.createElement("li");
       empty.textContent = labels.empty;
       rows.appendChild(empty);
@@ -314,15 +333,19 @@
     const focused = [...libraryRows].find(([, controls]) => Object.values(controls).includes(active));
     list.replaceChildren(rows);
     writeIndex(present);
+    if (updatePersistence) updatePersistence(available > 0);
     readingStates = nextReadingStates;
     libraryRows = nextLibraryRows;
+    verifiedEditions = nextVerifiedEditions;
+    verificationUnavailable = nextVerificationUnavailable;
+    if (confirmed) verificationRetries = 0;
     refreshReadingStates();
     if (focused) {
       const [focusedPath, previous] = focused;
       const action = Object.keys(previous).find((name) => previous[name] === active);
       const replacement = libraryRows.get(focusedPath);
       const control = replacement?.[action];
-      const target = control && !control.hidden ? control : replacement?.link || list;
+      const target = control && !control.hidden ? control : replacement?.link || replacement?.remove || list;
       if (target === list) list.tabIndex = -1;
       target.focus({ preventScroll: true });
     }
@@ -351,6 +374,7 @@
       }
     }
     if (!library) root.hidden = !available && !eligible;
+    return available > 0 ? version : null;
   };
 
   const savePage = async () => {
@@ -375,9 +399,10 @@
       }
       const title = (document.querySelector("main h1")?.textContent || document.title).trim().slice(0, 160);
       writeIndex([...current, { path, title, lang, bytes, assets }]);
+      window.dispatchEvent(new Event("pwa-saved-pages-change"));
       await render();
       return !articleControls.length || currentArticle ? labels.saved : labels.failed;
-    } catch {
+    } catch (error) {
       const latest = readIndex();
       if (saved && !latest.some((item) => item.path === path)) {
         const cache = await caches.open(CACHE);
@@ -386,7 +411,7 @@
           if (!latest.some((item) => item.assets.includes(asset))) await cache.delete(asset);
         }
       }
-      return labels.failed;
+      return error?.message === labels.update ? labels.update : labels.failed;
     }
   };
 
@@ -433,15 +458,95 @@
       if (version !== renderVersion) return;
       if (!library) root.hidden = true;
       status.textContent = labels.storage;
+      if (updatePersistence) updatePersistence(false);
       for (const { button } of articleControls) button.hidden = true;
       if (reading) scheduleCopyVerification();
     }
   };
 
+  function prepareStoragePersistence() {
+    const panel = document.querySelector("[data-persistent-storage]");
+    const button = panel?.querySelector("button");
+    const feedback = panel?.querySelector("[data-persistent-status]");
+    let storage;
+    try { storage = navigator.storage; } catch { return null; }
+    if (!button || !feedback || typeof storage?.persisted !== "function") return null;
+    let copiesConfirmed = false;
+    let outcome = "";
+    let attempted = false;
+    let requesting = false;
+    let observation;
+    let lastObservation = -Infinity;
+
+    const present = () => {
+      const message = feedback.dataset[outcome] || "";
+      panel.hidden = !copiesConfirmed || !message;
+      if (feedback.textContent !== message) feedback.textContent = message;
+      button.hidden = !copiesConfirmed || outcome !== "default" || attempted || typeof storage.persist !== "function";
+      button.setAttribute("aria-disabled", String(requesting));
+    };
+    const observe = (confirmed) => {
+      copiesConfirmed = confirmed;
+      present();
+      if (!confirmed || requesting || observation || performance.now() - lastObservation < 750) return;
+      observation = (async () => {
+        try {
+          const granted = await storage.persisted();
+          if (granted === true) outcome = "granted";
+          else if (granted !== false) outcome = "error";
+          else if (!attempted || outcome === "granted") outcome = "default";
+        } catch { outcome = "error"; }
+        finally {
+          lastObservation = performance.now();
+          present();
+        }
+      })();
+      void observation.finally(() => { observation = null; });
+    };
+    button.addEventListener("click", async () => {
+      if (requesting || attempted || button.hidden) return;
+      requesting = true;
+      present();
+      try {
+        const current = await storage.persisted();
+        if (current === true) {
+          outcome = "granted";
+          return;
+        }
+        if (current !== false) throw new Error("Unknown persistence state");
+        if (await render() !== renderVersion) return;
+        attempted = true;
+        const granted = await storage.persist();
+        outcome = granted === true ? "granted" : granted === false ? "denied" : "error";
+      } catch {
+        attempted = true;
+        outcome = "error";
+      } finally {
+        requesting = false;
+        lastObservation = performance.now();
+        const moveFocus = document.activeElement === button && copiesConfirmed && (attempted || outcome !== "default");
+        present();
+        if (moveFocus) {
+          feedback.tabIndex = -1;
+          feedback.focus({ preventScroll: true });
+        }
+      }
+    });
+    return observe;
+  }
+
   function scheduleCopyVerification() {
     clearTimeout(verifyCopiesTimer);
-    // Cache Storage has no change event. Check only while this library is visible.
-    if (!document.hidden && readingStates.length) verifyCopiesTimer = setTimeout(verifyCopies, 5000);
+    if (document.hidden) return;
+    if (verificationUnavailable && verificationRetries < 2) {
+      verifyCopiesTimer = setTimeout(() => {
+        verificationRetries += 1;
+        return refresh();
+      }, 5000);
+    } else if (verifiedEditions.length) {
+      // Cache Storage has no eviction event.
+      verifyCopiesTimer = setTimeout(verifyCopies, 5000);
+    }
   }
 
   async function verifyCopies() {
@@ -449,12 +554,11 @@
     const version = renderVersion;
     let usable;
     try {
-      const cache = await caches.open(CACHE);
-      usable = await Promise.all(readingStates.map(({ path, copyRevision }) =>
-        usableArticleCopy(cache, path, copyRevision)));
+      const copies = await reading.verifiedCopies();
+      usable = verifiedEditions.every(([path, revision]) => copies?.get(path) === revision);
     } catch { /* Reconcile once if the cache can no longer be read. */ }
     if (version !== renderVersion || document.hidden) return;
-    if (!usable?.every(Boolean) || status.textContent === labels.storage) await refresh();
+    if (!usable || status.textContent === labels.storage) await refresh();
     else scheduleCopyVerification();
   }
 

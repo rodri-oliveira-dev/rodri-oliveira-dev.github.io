@@ -7,9 +7,9 @@ const { webcrypto } = require("node:crypto");
 const { loadSiteDomain } = require("./site-domain.cjs");
 const ROOT = path.resolve(__dirname, "../..");
 const CANONICAL_ORIGIN = loadSiteDomain().canonicalOrigin;
-function execute(file, context) {
+function execute(file, context, options = {}) {
   const filename = path.join(ROOT, "assets/js", file);
-  vm.runInNewContext(fs.readFileSync(filename, "utf8"), context, { filename });
+  vm.runInNewContext(fs.readFileSync(filename, "utf8"), context, { filename, ...options });
 }
 function element() {
   return {
@@ -22,7 +22,8 @@ function element() {
   };
 }
 
-function authorialDiscovery(address, { reading = false, referrer = "", storage = new Map(), progress } = {}) {
+function authorialDiscovery(address, { reading = false, referrer = "", storage = new Map(), progress,
+  searchIndex, online = true } = {}) {
   const node = (properties = {}) => Object.assign(element(), properties, {
     removeAttribute(key) { delete this.attrs[key]; },
     focus() { this.focused = true; },
@@ -34,26 +35,54 @@ function authorialDiscovery(address, { reading = false, referrer = "", storage =
   const topic = node({ value: "", options: ["", "ddd", "outbox"].map((value) => ({ value })) });
   const status = node({ textContent: "", dataset: { one: "{count} artigo", many: "{count} artigos" } });
   const clear = node();
-  const results = node({ querySelector: (selector) => selector === '[role="status"]' ? status : clear });
+  const notice = node({ dataset: { unavailable: "metadata only", limited: "showing {count}" } });
+  const results = node({ querySelector: (selector) => ({
+    '[role="status"]': status, "[data-clear-filters]": clear, "[data-search-notice]": notice,
+  })[selector] });
   const cover = node({ dataset: { cover: "/assets/cover.webp" }, hasAttribute: () => false });
   const lateCover = node({ dataset: { cover: "/assets/other.webp" }, hasAttribute: () => true });
-  const cards = [
+  const cards = searchIndex ? Object.entries(searchIndex.records).map(([pathname, [revision]]) => {
+    const title = node({ pathname });
+    const excerpt = node();
+    const link = node();
+    const box = node({ querySelector: (selector) => selector === "a" ? link : excerpt });
+    return node({
+      dataset: { search: "Published edition", tags: "ddd", readingRevision: revision },
+      querySelector: (selector) => ({
+        '[data-article-open="title"]': title, "[data-search-match]": box,
+      })[selector],
+      box, excerpt, link, title,
+    });
+  }) : [
     node({ dataset: { search: "Eventos de domínio csharp .NET", tags: "ddd" } }),
     node({ dataset: { search: "C++ e Outbox", tags: "outbox" } }),
   ];
   const chip = node({ dataset: { topic: "ddd" }, closest: () => cards[0] });
-  const open = node({ pathname: article, dataset: { articleOpen: "title" }, closest: () => cards[0] });
+  const open = node({ pathname: article, dataset: { articleOpen: "title" },
+    closest: (selector) => selector === "[hidden]" && !cards[0].hidden ? null : cards[0] });
   const next = node({ pathname: index + "outra-leitura/" });
   const readingState = node();
   const resumeReading = node({ pathname: article, hidden: true });
-  if (progress) {
-    Object.assign(cards[0].dataset, { readingRevision: "rev", readingSections: "1" });
+  if (progress) Object.assign(cards[0].dataset, { readingRevision: "rev", readingSections: "1" });
+  if (!searchIndex) {
     cards[0].querySelector = (selector) => ({
       "[data-reading-state]": readingState, '[data-article-open="continue"]': resumeReading,
       '[data-article-open="title"]': open,
     })[selector];
+    cards[1].querySelector = () => null;
   }
-  cards[1].querySelector = () => null;
+  const list = {
+    children: [...cards],
+    get firstElementChild() { return this.children[0]; },
+    insertBefore(card, before) {
+      this.children.splice(this.children.indexOf(card), 1);
+      this.children.splice(before ? this.children.indexOf(before) : this.children.length, 0, card);
+    },
+  };
+  for (const card of cards) {
+    card.parentElement = list;
+    Object.defineProperty(card, "nextElementSibling", { get: () => list.children[list.children.indexOf(card) + 1] });
+  }
   const back = node({ pathname: index, href: index });
   const empty = node();
   const document = {
@@ -62,6 +91,7 @@ function authorialDiscovery(address, { reading = false, referrer = "", storage =
     querySelector: (selector) => ({
       "#article-search": search, "#article-tag": topic, ".authorial-controls": node(),
       ".authorial-no-results": empty, ".authorial-result-tools": results,
+      "[data-search-revision]": searchIndex && node({ dataset: { searchRevision: searchIndex.revision } }),
     })[selector],
     querySelectorAll: (selector) => ({
       ".authorial-thumbnail": reading ? [] : [cover, lateCover],
@@ -105,17 +135,22 @@ function authorialDiscovery(address, { reading = false, referrer = "", storage =
     getItem: (key) => storage.get(key) ?? null,
     removeItem: (key) => storage.delete(key),
   };
-  let pending;
-  execute("authorial.js", { document, window, URL, location, history, sessionStorage,
+  const timers = new Map();
+  let timerId = 0;
+  const navigator = { onLine: online };
+  execute("authorial.js", { document, window, URL, location, history, sessionStorage, navigator,
     localStorage: { getItem: (key) => progress?.get(key) },
     performance: { getEntriesByType: () => [{ type: "navigate" }] },
     requestAnimationFrame: (callback) => callback(),
-    setTimeout: (callback) => { pending = callback; },
-    clearTimeout: () => { pending = null; },
+    setTimeout: (callback) => { timers.set(++timerId, callback); return timerId; },
+    clearTimeout: (id) => { timers.delete(id); },
     Image: function Image() { return node({ remove() { this.removed = true; } }); },
-  });
-  return { search, topic, status, clear, chip, open, back, next, empty, cards, cover, lateCover, readingState, resumeReading,
-    entries, events, window, history, location, storage, move, flush: () => pending?.() };
+  }, searchIndex ? { importModuleDynamically: vm.constants.USE_MAIN_CONTEXT_DEFAULT_LOADER } : {});
+  const flush = () => {
+    for (const [id, callback] of timers) { timers.delete(id); callback(); }
+  };
+  return { search, topic, status, notice, navigator, clear, chip, open, back, next, empty, cards, cover, lateCover, readingState, resumeReading,
+    entries, events, window, history, location, storage, move, flush };
 }
 
 test("article discovery filters shared URLs, retains the journey, and treats covers as optional", () => {
@@ -202,11 +237,166 @@ test("article index updates localized reading state across tabs without adding p
   assert.equal(view.resumeReading.hidden, false);
   view.search.value = "Em leitura";
   view.search.events.input();
+  view.flush();
   assert.equal(view.cards[0].hidden, true);
   records.set(key, '{"percent":100}');
   view.events.storage({ key: null });
   assert.equal(view.readingState.textContent, "Leitura concluída");
   assert.equal(view.resumeReading.hidden, true);
+});
+
+test("the personal library combines verified downloads, progress and independent favorites", async () => {
+  const downloaded = "/artigos/baixado/";
+  const waiting = "/artigos/pendente/";
+  const revision = "a".repeat(64);
+  const otherRevision = "b".repeat(64);
+  const favorite = "authorial-favorite-v1:pt-BR:pendente";
+  const progress = "authorial-reading-v1:pt-BR:" + waiting + ":body";
+  const storage = new Map([[favorite, "1"], ["authorial-favorite-v1:en:pendente", "1"]]);
+  const events = {};
+  const documentEvents = {};
+  const node = (extra = {}) => Object.assign(element(), {
+    closest() { return null; },
+    focus() { document.activeElement = this; },
+    contains(item) { return this.children.includes(item); },
+  }, extra);
+  const list = node();
+  const filter = node({ value: "", closest: () => filter });
+  const empty = node();
+  const clear = node();
+  const feedback = node({ dataset: { cleared: "cleared", error: "error" } });
+  const data = node({ dataset: { authorialCopies: JSON.stringify({
+    [revision]: { id: "baixado", revision: "body", sections: 2, title: "Baixado", url: CANONICAL_ORIGIN + downloaded },
+    [otherRevision]: { id: "pendente", revision: "body", sections: 2, title: "Pendente", url: CANONICAL_ORIGIN + waiting },
+  }) } });
+  const region = node({
+    dataset: { empty: "empty", unreadLabel: "unread", favoriteLabel: "Favorite",
+      copyAvailable: "available", copyOnline: "online", copyUnknown: "unknown" },
+    querySelector: (selector) => ({
+      "#reading-status": filter, "[data-personal-empty]": empty, "[data-personal-items]": list,
+      "[data-favorite-feedback]": feedback, "[data-clear-favorites]": clear,
+    })[selector],
+    querySelectorAll: () => list.children.map((row) => row.children[3]),
+  });
+  const document = {
+    documentElement: { lang: "pt-BR" },
+    querySelector: (selector) => ({
+      "[data-authorial-copies]": data, "[data-personal-library]": region,
+    })[selector],
+    createElement: () => node(),
+    addEventListener(name, callback) { documentEvents[name] = callback; },
+  };
+  const listen = (name, callback) => {
+    const previous = events[name];
+    events[name] = (...args) => { previous?.(...args); return callback(...args); };
+  };
+  let available = [[downloaded, revision]];
+  const worker = { postMessage(message, [port]) {
+    assert.equal(message.type, "PWA_ARTICLE_COPIES");
+    port.onmessage({ data: { type: "PWA_ARTICLE_COPIES_RESULT", available } });
+  } };
+  let writesBlocked = false;
+  execute("authorial.js", {
+    document, URL, setTimeout, clearTimeout, Event,
+    window: { addEventListener: listen, dispatchEvent(event) { events[event.type](); } },
+    localStorage: {
+      getItem: (key) => storage.get(key) ?? null, key: (index) => [...storage.keys()][index],
+      get length() { return storage.size; },
+      setItem(key, value) { if (writesBlocked) throw Error("Fixture quota"); storage.set(key, value); },
+      removeItem(key) { storage.delete(key); },
+    },
+    navigator: { serviceWorker: { controller: worker, addEventListener: listen } },
+    MessageChannel: class {
+      constructor() { this.port1 = { close() {} }; this.port2 = this.port1; }
+    },
+  });
+  const settle = () => new Promise((resolve) => setImmediate(resolve));
+  await settle();
+  const [offline, personal] = list.children;
+  const [link, state, copy, button] = personal.children;
+  assert.equal(link.href, waiting);
+  assert.equal(state.textContent, "unread");
+  assert.equal(copy.textContent, "online");
+  assert.equal(offline.children[2].textContent, "available");
+  assert.equal(button.attrs["aria-pressed"], "true");
+  filter.value = "downloaded";
+  filter.events.change();
+  assert.equal(personal.hidden, true);
+  assert.equal(offline.hidden, false);
+  filter.value = "partial";
+  storage.set(progress, '{"percent":40,"section":1,"offset":0.5}');
+  events.storage({ key: progress });
+  assert.equal(personal.hidden, false);
+  assert.match(state.textContent, /40%/);
+  filter.value = "finished";
+  storage.set(progress, '{"percent":100}');
+  events.storage({ key: progress });
+  assert.equal(state.textContent, "Leitura concluída");
+  filter.value = "favorites";
+  filter.events.change();
+  button.focus();
+  button.events.click();
+  assert.equal(personal.hidden, true);
+  assert.equal(document.activeElement, filter);
+  writesBlocked = true;
+  button.events.click();
+  assert.equal(feedback.textContent, "error");
+  assert.equal(button.attrs["aria-pressed"], "false");
+  writesBlocked = false;
+  button.events.click();
+  assert.equal(button.attrs["aria-pressed"], "true");
+  clear.events.click();
+  assert.equal(storage.has(favorite), false);
+  assert.equal(storage.has(progress), true);
+  assert.equal(storage.get("authorial-favorite-v1:en:pendente"), "1");
+  storage.set(favorite, '{"old":true}');
+  events.storage({ key: favorite });
+  assert.equal(empty.textContent, "empty");
+  available = [{ malformed: true }];
+  filter.value = "finished";
+  documentEvents.visibilitychange();
+  await settle();
+  assert.equal(copy.textContent, "unknown");
+  assert.equal(offline.hidden, true);
+  available = [[downloaded, revision]];
+  await events.controllerchange();
+  filter.value = "downloaded";
+  filter.events.change();
+  assert.equal(offline.hidden, false);
+});
+
+test("full text uses a compatible index offline, deduplicates terms and degrades on revision mismatch", async () => {
+  const index = require("../../assets/js/authorial-search-pt-br.mjs");
+  const url = "https://example.test/artigos/?q=IDomainEvent+IDomainEvent";
+  const lookup = async (condition) => {
+    for (let attempt = 0; attempt < 100 && !condition(); attempt++) {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    assert.ok(condition());
+  };
+  const view = authorialDiscovery(url, { searchIndex: index, online: false });
+  assert.equal(view.cover.children.length, 0);
+  const article = view.cards.find(({ title }) => title.pathname === "/artigos/eventos-de-dominio/");
+  await lookup(() => Boolean(article.link.href));
+  assert.equal(view.notice.hidden, true);
+  view.navigator.onLine = true;
+  view.events.online();
+  assert.equal(view.cover.children.length, 1);
+  assert.equal(article.hidden, false);
+  assert.match(article.link.href, /^\/artigos\/eventos-de-dominio\/#section-/);
+  assert.match(article.excerpt.textContent, /IDomainEvent/i);
+  view.search.value = "Modelando eventos";
+  view.search.events.input();
+  view.flush();
+  assert.match(article.excerpt.textContent, /modelando/i);
+  view.search.value = "fixture completely absent";
+  view.search.events.input();
+  view.flush();
+  assert.equal(view.empty.hidden, false);
+  const stale = authorialDiscovery(url, { searchIndex: { ...index, revision: "stale" } });
+  await lookup(() => stale.notice.textContent === "metadata only");
+  stale.events.online();
+  assert.equal(stale.empty.hidden, false);
 });
 
 function readingTools({ canShare = true, clipboard = true, storage, hash = "", navigation = "navigate", revision = "rev" } = {}) {
@@ -1015,19 +1205,23 @@ test("assisted update announces a waiting worker and reloads only after visitor 
   }
 });
 
-async function offlineFixture(pathname, { article = false, unavailable = false, savedArticle } = {}) {
+async function offlineFixture(pathname, { article = false, unavailable = false, savedArticle, storage } = {}) {
   const asset = "/assets/brand/android-icon-192x192.png";
   const responses = new Map();
   let index = null, root;
   const worker = { requests: 0, fails: false };
   const events = {};
+  const notifications = [];
+  const blockedVerifications = [];
   const documentEvents = {};
   let scheduledCheck;
   let cacheUnavailable = unavailable;
+  let verificationUnavailable = false;
   const makeNode = (tag) => ({
     tag, children: [], events: {}, attrs: {},
     classList: { add() {}, toggle() {} },
     get firstElementChild() { return this.children[0]; },
+    get childElementCount() { return this.children.length; },
     setAttribute(key, value) { this.attrs[key] = value; },
     removeAttribute(key) { delete this.attrs[key]; },
     addEventListener(key, handler) { this.events[key] = handler; },
@@ -1045,6 +1239,12 @@ async function offlineFixture(pathname, { article = false, unavailable = false, 
   const hero = makeNode("div");
   const savedList = makeNode("ul");
   const savedStatus = makeNode("p");
+  const storagePanel = makeNode("section");
+  const storageButton = makeNode("button");
+  const storageStatus = makeNode("p");
+  storageStatus.dataset = { default: "best effort", granted: "granted", denied: "denied", error: "error" };
+  storagePanel.querySelector = (selector) => selector === "button" ? storageButton : storageStatus;
+  storagePanel.hidden = storageButton.hidden = true;
   const body = makeNode("body");
   let readingRecord = { percent: 40 };
   if (savedArticle) {
@@ -1071,6 +1271,7 @@ async function offlineFixture(pathname, { article = false, unavailable = false, 
         if (selector === "[data-pwa-library]") return body;
         if (selector === "[data-pwa-saved]") return savedList;
         if (selector === "[data-pwa-saved-status]") return savedStatus;
+        if (selector === "[data-persistent-storage]") return storagePanel;
       }
       if (selector === "footer") return footer;
       if (selector === ".case-study-hero .container") return hero;
@@ -1091,7 +1292,7 @@ async function offlineFixture(pathname, { article = false, unavailable = false, 
     }) : undefined; },
     async delete(path) { return responses.delete(path); }
   };
-  const navigator = { serviceWorker: { addEventListener(name, handler) { worker[name] = handler; },
+  const navigator = { storage, serviceWorker: { addEventListener(name, handler) { worker[name] = handler; },
     controller: { postMessage(message, ports) {
     assert.equal(message.path, pathname);
     assert.deepEqual(Array.from(message.assets), [asset]);
@@ -1100,7 +1301,7 @@ async function offlineFixture(pathname, { article = false, unavailable = false, 
       responses.set(pathname, true);
       responses.set(asset, true);
     }
-    setImmediate(() => ports[0].postMessage({ type: "PWA_SAVE_RESULT", ok: !worker.fails, bytes: 120 }));
+    setImmediate(() => ports[0].postMessage({ type: "PWA_SAVE_RESULT", ok: !worker.fails, bytes: 120, reason: worker.reason }));
   } } } };
   class MessageChannel {
     constructor() {
@@ -1112,10 +1313,18 @@ async function offlineFixture(pathname, { article = false, unavailable = false, 
     document, navigator, MessageChannel,
     location: { pathname, origin: CANONICAL_ORIGIN, assign(url) { this.assigned = url; } },
     window: { isSecureContext: true, caches: {}, addEventListener(name, handler) { events[name] = handler; },
+      dispatchEvent(event) { notifications.push(event.type); },
       authorialReading: savedArticle && {
         read: () => readingRecord, progressText: (record) => String(record.percent),
         continueHash: "#continue-reading", continueReading: "Continuar de onde parei",
         onProgressChange(handler) { events.progress = handler; },
+        async verifiedCopies() {
+          const blocked = blockedVerifications.shift();
+          if (blocked) await blocked();
+          if (cacheUnavailable || verificationUnavailable) return null;
+          const revision = responses.get(savedArticle);
+          return new Map(revision && responses.has(asset) ? [[savedArticle, revision]] : []);
+        },
       },
     },
     caches: { open: async (name) => {
@@ -1126,14 +1335,24 @@ async function offlineFixture(pathname, { article = false, unavailable = false, 
     localStorage: { getItem() { return index; }, setItem(key, value) { assert.equal(key, "pwa-saved-pages-v1"); index = value; } },
     setTimeout: savedArticle ? (handler) => { scheduledCheck = handler; return handler; } : setTimeout,
     clearTimeout: savedArticle ? () => { scheduledCheck = undefined; } : clearTimeout,
-    URL, Response
+    URL, Response, performance, Event
   };
   execute("contrast.js", context);
   execute("offline-reading.js", context);
   await new Promise(resolve => setImmediate(resolve));
-  return { asset, responses, hero, slots, context, worker, events, documentEvents, savedList, savedStatus,
+  return { asset, responses, hero, slots, context, worker, events, documentEvents, savedList, savedStatus, notifications,
+    storagePanel, storageButton, storageStatus,
     setReadingRecord: (value) => { readingRecord = value; }, nextCopyCheck: () => scheduledCheck,
     setCacheUnavailable: (value) => { cacheUnavailable = value; },
+    setVerificationUnavailable: (value) => { verificationUnavailable = value; },
+    blockNextVerification() {
+      let entered;
+      let release;
+      const ready = new Promise((resolve) => { entered = resolve; });
+      const wait = new Promise((resolve) => { release = resolve; });
+      blockedVerifications.push(() => { entered(); return wait; });
+      return { ready, release };
+    },
     root: () => root, index: () => JSON.parse(index) };
 }
 
@@ -1208,6 +1427,9 @@ test("offline article actions share one download and report a failed retry in th
   assert.equal(view.worker.requests, 2);
   assert.equal(top.attrs["aria-label"], "Salvar para ler offline");
   assert.match(endStatus.textContent, /Não foi possível/);
+  view.worker.reason = "revision";
+  await end.events.click();
+  assert.equal(endStatus.textContent, "Ative a atualização do PWA antes de salvar esta edição.");
   view.events.pageshow({ persisted: true });
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(end.attrs["aria-label"], "Salvar para ler offline");
@@ -1301,4 +1523,87 @@ test("the library retries a transient cache failure and removes a copy with a mi
   assert.equal(responses.has(article), false);
   assert.equal(savedList.children[0].children.length, 0);
   assert.equal(view.nextCopyCheck(), undefined);
+});
+
+test("verification timeout preserves the copy and focus and allows two retries", async () => {
+  const article = "/artigos/eventos/";
+  const view = await offlineFixture("/biblioteca-offline/", { savedArticle: article });
+  const controls = () => view.savedList.children[0].children;
+  controls()[0].focus();
+  view.setVerificationUnavailable(true);
+  await view.nextCopyCheck()();
+  assert.equal(controls()[0].tag, "span");
+  assert.match(controls()[0].textContent, /Não foi possível confirmar/);
+  assert.equal(view.context.document.activeElement, controls()[1]);
+  assert.equal(view.responses.has(article), true);
+  await view.nextCopyCheck()();
+  await view.nextCopyCheck()();
+  assert.equal(view.nextCopyCheck(), undefined);
+  view.setVerificationUnavailable(false);
+  await view.events.focus();
+  assert.equal(controls()[0].tag, "a");
+  assert.equal(view.context.document.activeElement, controls()[1]);
+  await controls()[1].events.click();
+  assert.deepEqual(view.notifications, ["pwa-saved-pages-change"]);
+});
+
+test("the library requests persistence only for a confirmed copy after an explicit action", async () => {
+  const path = "/biblioteca-offline/";
+  const savedArticle = "/artigos/eventos/";
+  let requests = 0;
+  const persist = async () => { requests += 1; return true; };
+  for (const [storage, status, hidden] of [
+    [{ persist }, undefined, true],
+    [{ persisted: async () => true, persist }, "granted", true],
+    [{ persisted: async () => false }, "best effort", true],
+    [{ persisted: async () => { throw new Error("Fixture"); }, persist }, "error", true],
+  ]) {
+    const view = await offlineFixture(path, { savedArticle, storage });
+    assert.equal(view.storageButton.hidden, hidden);
+    assert.equal(view.storageStatus.textContent, status);
+    assert.equal(requests, 0);
+  }
+  for (const [settle, status] of [
+    [() => true, "granted"], [() => false, "denied"], [() => { throw new Error("Fixture"); }, "error"],
+  ]) {
+    requests = 0;
+    const view = await offlineFixture(path, { savedArticle, storage: {
+      persisted: async () => false,
+      persist: async () => { requests += 1; return settle(); },
+    } });
+    assert.equal(view.storageButton.hidden, false);
+    assert.equal(requests, 0);
+    view.storageButton.focus();
+    await Promise.all([view.storageButton.events.click(), view.storageButton.events.click()]);
+    assert.equal(requests, 1);
+    assert.equal(view.storageButton.hidden, true);
+    assert.equal(view.storageStatus.textContent, status);
+    assert.equal(view.context.document.activeElement, view.storageStatus);
+    view.responses.delete(savedArticle);
+    await view.events.focus();
+    assert.equal(view.storagePanel.hidden, true);
+    assert.equal(requests, 1);
+  }
+});
+
+test("a superseded confirmation cannot request persistent storage", async () => {
+  const savedArticle = "/artigos/eventos/";
+  let requests = 0;
+  const view = await offlineFixture("/biblioteca-offline/", { savedArticle, storage: {
+    persisted: async () => false,
+    persist: async () => { requests += 1; return true; },
+  } });
+  const first = view.blockNextVerification();
+  const clicked = view.storageButton.events.click();
+  await first.ready;
+  const next = view.blockNextVerification();
+  const refreshed = view.events.focus();
+  await next.ready;
+  first.release();
+  await clicked;
+  assert.equal(requests, 0);
+  view.responses.delete(savedArticle);
+  next.release();
+  await refreshed;
+  assert.equal(view.storagePanel.hidden, true);
 });

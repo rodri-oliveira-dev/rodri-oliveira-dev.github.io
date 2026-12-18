@@ -5,11 +5,13 @@
     "resume": ["/curriculo/", "/en/resume/", "/es/curriculo/"],
     "services": ["/servicos/", "/en/services/", "/es/servicios/"],
     "library": ["/biblioteca-offline/", "/en/offline-library/", "/es/biblioteca-offline/", "/publicacoes/"],
+    "article_catalog": ["/artigos/", "/en/articles/", "/es/articulos/"],
     "web_push": ["/notificacoes/", "/privacidade-web-push/"]
   },
   "fallbacks": ["/offline.html", "/en/offline.html", "/es/offline.html"],
   "excluded_redirects": ["/pt-br/", "/en/publications/", "/es/publicaciones/"],
   "assets": [
+    "/assets/data/authorial-articles.json",
     "/curriculo/curriculo.css",
     "/assets/css/offline.css",
     "/assets/css/contrast.css",

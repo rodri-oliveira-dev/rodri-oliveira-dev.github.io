@@ -52,6 +52,7 @@ async function checkDiscovery(browser, origin) {
   const value = (selector) => page.$eval(selector, (node) => node.value);
   const go = (query) => page.goto(index + query, { waitUntil: "domcontentloaded" });
   const checkCount = async (expected) => {
+    await page.waitForFunction((selector, total) => document.querySelectorAll(selector).length === total, {}, visibleCards, expected);
     assert.equal(await count(page, visibleCards), expected);
     assert.equal(await text(page, status), expected === 1 ? "1 artigo encontrado" : `${expected} artigos encontrados`);
   };
@@ -209,12 +210,12 @@ async function checkDiscovery(browser, origin) {
         await page.evaluate(() => { document.documentElement.style.fontSize = ""; });
       }
       await page.type("#article-search", "primeiro");
-      assert.equal(await count(page, ".authorial-card:not([hidden])"), 1);
+      await page.waitForFunction((selector) => document.querySelectorAll(selector).length === 1, {}, visibleCards);
       await page.evaluate(() => { const field = document.querySelector("#article-search"); field.value = ""; field.dispatchEvent(new Event("input")); });
       await page.select("#article-tag", "arquitetura");
       assert.equal(await count(page, ".authorial-card:not([hidden])"), 1);
       await page.type("#article-search", "not found");
-      assert.equal(await count(page, ".authorial-no-results:not([hidden])"), 1);
+      await page.waitForSelector(".authorial-no-results:not([hidden])");
       await page.goto(origin + "/artigos/primeiro/", { waitUntil: "domcontentloaded" });
       assert.equal(await text(page, ".authorial-body h2"), "Leitura");
       assert.equal(await count(page, '.authorial-body pre[tabindex="0"][aria-label]'), 1);
@@ -275,11 +276,14 @@ async function checkDiscovery(browser, origin) {
       }
     });
     await blocked.setRequestInterception(true);
+    let blockSearchModule = true;
     blocked.on("request", (request) => {
-      if (new URL(request.url()).pathname === cover) return request.abort();
+      if (new URL(request.url()).pathname === cover ||
+          (blockSearchModule && request.url().includes("/authorial-search-"))) return request.abort();
       return request.continue();
     });
     await blocked.goto(origin + "/artigos/?q=C%23");
+    await blocked.waitForSelector("[data-search-notice]:not([hidden])");
     assert.equal(await count(blocked, visibleCards), 2);
     assert.equal(await count(blocked, ".authorial-thumbnail"), 1);
     assert.equal(await count(blocked, ".authorial-thumbnail img"), 0);
@@ -289,6 +293,14 @@ async function checkDiscovery(browser, origin) {
     await blocked.goBack();
     assert.match(blocked.url(), /\?q=C%23$/);
     assert.equal(await count(blocked, visibleCards), 2);
+    await blocked.goto(origin + "/artigos/?q=console.log+console.log");
+    await blocked.waitForSelector("[data-search-notice]:not([hidden])");
+    assert.equal(await count(blocked, visibleCards), 0);
+    blockSearchModule = false;
+    await blocked.evaluate(() => window.dispatchEvent(new Event("online")));
+    await blocked.waitForSelector('[data-article-open="match"]:not([hidden])');
+    assert.equal(await count(blocked, visibleCards), 1);
+    assert.equal(await blocked.$eval('[data-article-open="match"]:not([hidden])', (link) => link.hash), "#section-leitura");
     await blocked.goto(origin + "/empty/artigos/");
     assert.equal(await count(blocked, ".authorial-empty"), 1);
     assert.equal(await count(blocked, ".authorial-controls, .authorial-card"), 0);

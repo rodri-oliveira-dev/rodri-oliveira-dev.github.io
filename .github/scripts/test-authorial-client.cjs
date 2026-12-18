@@ -61,6 +61,19 @@ function load({ cards = [], nativeShare, clipboard, codeText } = {}) {
     createRange() { return range; },
   };
   const navigator = {};
+  const list = {
+    children: [...cards],
+    get firstElementChild() { return this.children[0]; },
+    insertBefore(card, before) {
+      this.children.splice(this.children.indexOf(card), 1);
+      this.children.splice(before ? this.children.indexOf(before) : this.children.length, 0, card);
+    },
+  };
+  for (const card of cards) {
+    card.querySelector = () => null;
+    card.parentElement = list;
+    Object.defineProperty(card, "nextElementSibling", { get: () => list.children[list.children.indexOf(card) + 1] });
+  }
   if (nativeShare) navigator.share = nativeShare;
   if (clipboard) navigator.clipboard = clipboard;
   const window = { getSelection() { return selection; } };

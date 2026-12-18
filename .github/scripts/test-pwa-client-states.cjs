@@ -24,7 +24,7 @@ test("offline fallback lists only routes confirmed by the active worker in each 
     const retry = { addEventListener(name, callback) { listeners.retry = callback; assert.equal(name, "click"); } };
     const worker = { postMessage(message, ports) {
       assert.equal(message.type, "PWA_AVAILABILITY");
-      assert.equal(message.paths.length, 4);
+      assert.equal(message.paths.length, 5);
       ports[0].onmessage({ data: reply });
     } };
     const serviceWorker = { controller: worker, addEventListener(name, callback) {

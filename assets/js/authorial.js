@@ -29,33 +29,201 @@
   const formatPercent = new Intl.NumberFormat(language, { style: "percent" });
   const progressText = (record) => record.percent === 100 ? finished :
     inProgress + " · " + formatPercent.format(record.percent / 100);
+  const readProgress = (path, metadata) =>
+    parseProgress(readRawProgress(progressKey(path, metadata.revision)), metadata.sections);
+  const favoritePrefix = "authorial-favorite-v1:" + language + ":";
+  const favoriteEvent = "authorial-favorites-change";
+  const validFavoriteId = (id) => typeof id === "string" && id.length <= 252 && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(id);
+  const isFavorite = (id) => validFavoriteId(id) && readRawProgress(favoritePrefix + id) === "1";
+  const readingMatches = (filter, favorite, record, downloaded) => {
+    switch (filter) {
+      case "favorites": return favorite;
+      case "partial": return Boolean(record && record.percent < 100);
+      case "finished": return record?.percent === 100;
+      case "downloaded": return downloaded;
+      case "unread": return !record;
+      default: return true;
+    }
+  };
+
+  function bindFavorites(region, refresh = () => {}) {
+    const buttons = [...region.querySelectorAll("[data-favorite]")].filter((button) => validFavoriteId(button.dataset.favorite));
+    const feedback = region.querySelector("[data-favorite-feedback]");
+    if (!buttons.length && !region.querySelector("[data-clear-favorites]")) return;
+    const sync = () => {
+      for (const button of buttons) button.setAttribute("aria-pressed", String(isFavorite(button.dataset.favorite)));
+      refresh();
+    };
+    const change = (update, success = "") => {
+      try {
+        update();
+        feedback.textContent = success;
+      } catch {
+        feedback.textContent = feedback.dataset.error;
+      }
+      window.dispatchEvent(new Event(favoriteEvent));
+    };
+    for (const button of buttons) {
+      button.hidden = false;
+      button.closest(".authorial-share")?.removeAttribute("hidden");
+      button.addEventListener("click", () => change(() => {
+        const key = favoritePrefix + button.dataset.favorite;
+        if (localStorage.getItem(key) === "1") localStorage.removeItem(key);
+        else localStorage.setItem(key, "1");
+      }));
+    }
+    region.querySelector("[data-clear-favorites]")?.addEventListener("click", () => change(() => {
+      const keys = Array.from({ length: localStorage.length }, (_, index) => localStorage.key(index));
+      for (const key of keys) if (key?.startsWith(favoritePrefix)) localStorage.removeItem(key);
+    }, feedback.dataset.cleared));
+    window.addEventListener(favoriteEvent, sync);
+    window.addEventListener("storage", (event) => {
+      if (event.key === null || event.key.startsWith(favoritePrefix)) sync();
+    });
+    window.addEventListener("focus", sync);
+    window.addEventListener("pageshow", sync);
+    sync();
+  }
   const onProgressChange = (refresh) => {
     window.addEventListener("storage", (event) => {
       if (event.key === null || event.key.startsWith(progressPrefix + language + ":")) refresh(event);
     });
     window.addEventListener("pageshow", refresh);
   };
-  if (document.querySelector("[data-authorial-copies]")) {
+  const savedIndexKey = "pwa-saved-pages-v1";
+  function verifiedCopies() {
+    const worker = navigator.serviceWorker?.controller;
+    if (!worker || typeof MessageChannel !== "function") return Promise.resolve(null);
+    return new Promise((resolve) => {
+      const channel = new MessageChannel();
+      const finish = (value) => {
+        clearTimeout(timer);
+        channel.port1.close();
+        resolve(value);
+      };
+      const timer = setTimeout(() => finish(null), 3000);
+      channel.port1.onmessage = ({ data }) => {
+        if (data?.type !== "PWA_ARTICLE_COPIES_RESULT" || !Array.isArray(data.available) ||
+            data.available.length > 10 || data.available.some((item) =>
+              !Array.isArray(item) || item.length !== 2 || typeof item[0] !== "string" ||
+              !/^[a-f0-9]{64}$/.test(item[1]))) finish(null);
+        else finish(new Map(data.available));
+      };
+      try { worker.postMessage({ type: "PWA_ARTICLE_COPIES" }, [channel.port2]); }
+      catch { finish(null); }
+    });
+  }
+  function watchCopyChanges(refresh) {
+    window.addEventListener("pwa-saved-pages-change", refresh);
+    window.addEventListener("storage", (event) => {
+      if (event.key === null || event.key === savedIndexKey) refresh();
+    });
+    window.addEventListener("pageshow", refresh);
+    window.addEventListener("focus", refresh);
+    window.addEventListener("online", refresh);
+    window.addEventListener("offline", refresh);
+    document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
+    navigator.serviceWorker?.addEventListener("controllerchange", refresh);
+  }
+  const copyLabel = (region, copies, downloaded) => downloaded ? region.dataset.copyAvailable :
+    copies ? region.dataset.copyOnline : region.dataset.copyUnknown;
+
+  function initPersonalLibrary(savedList) {
+    const region = document.querySelector("[data-personal-library]");
+    if (!region) return;
+    const list = region.querySelector("[data-personal-items]");
+    const filter = region.querySelector("#reading-status");
+    const empty = region.querySelector("[data-personal-empty]");
+    let copies = null;
+    let iteration = 0;
+    const items = [];
+    const metadata = parseReadingValue(savedList.dataset.authorialCopies) || {};
+    for (const [copyRevision, edition] of Object.entries(metadata)) {
+      if (!validFavoriteId(edition.id) || typeof edition.title !== "string") continue;
+      const path = new URL(edition.url).pathname;
+      const row = document.createElement("li");
+      const link = document.createElement("a");
+      const state = document.createElement("p");
+      const availability = document.createElement("p");
+      const button = document.createElement("button");
+      row.hidden = true;
+      link.href = path;
+      link.textContent = edition.title;
+      button.type = "button";
+      button.dataset.favorite = edition.id;
+      button.textContent = region.dataset.favoriteLabel;
+      button.setAttribute("aria-label", region.dataset.favoriteLabel + " — " + edition.title);
+      row.append(link, state, availability, button);
+      list.append(row);
+      items.push({ row, path, edition, copyRevision, state, availability });
+    }
+    const render = () => {
+      let visible = 0;
+      for (const { row, path, edition, copyRevision, state, availability } of items) {
+        const focused = row.contains(document.activeElement);
+        const favorite = isFavorite(edition.id);
+        const record = readProgress(path, edition);
+        const downloaded = copies?.get(path) === copyRevision;
+        row.hidden = !(favorite || record || downloaded) || !readingMatches(filter.value, favorite, record, downloaded);
+        if (row.hidden && focused) filter.focus();
+        if (row.hidden) continue;
+        state.textContent = record ? progressText(record) : region.dataset.unreadLabel;
+        availability.textContent = copyLabel(region, copies, downloaded);
+        visible += 1;
+      }
+      const message = visible ? "" : region.dataset.empty;
+      if (empty.textContent !== message) empty.textContent = message;
+    };
+    const refreshCopies = async () => {
+      const token = ++iteration;
+      const verified = await verifiedCopies();
+      if (token !== iteration) return;
+      copies = verified;
+      render();
+    };
+    filter.closest("[data-reading-filter]").hidden = false;
+    region.hidden = false;
+    filter.addEventListener("change", render);
+    bindFavorites(region, render);
+    onProgressChange(render);
+    watchCopyChanges(refreshCopies);
+    void refreshCopies();
+  }
+
+  const readingIndex = document.querySelector("[data-search-revision]");
+  const savedList = document.querySelector("[data-authorial-copies]");
+  if (savedList) {
     // Offline reading verifies the cached copy before presenting these controls.
     window.authorialReading = {
-      read: (path, metadata) => parseProgress(readRawProgress(progressKey(path, metadata.revision)), metadata.sections),
-      progressText, continueReading, continueHash, onProgressChange,
+      read: readProgress,
+      progressText, continueReading, continueHash, onProgressChange, verifiedCopies,
     };
+    initPersonalLibrary(savedList);
     return;
   }
 
-  for (const thumbnail of document.querySelectorAll(".authorial-thumbnail")) {
-    const image = new Image();
-    image.alt = "";
-    image.decoding = "async";
-    image.loading = thumbnail.hasAttribute("data-lazy") ? "lazy" : "eager";
-    image.addEventListener("error", () => image.remove(), { once: true });
-    image.src = thumbnail.dataset.cover;
-    thumbnail.append(image);
+  const thumbnails = [...document.querySelectorAll(".authorial-thumbnail")];
+  function loadThumbnails() {
+    if (navigator.onLine === false) return;
+    for (const thumbnail of thumbnails) {
+      if (thumbnail.firstElementChild) continue;
+      const image = new Image();
+      image.alt = "";
+      image.decoding = "async";
+      image.loading = thumbnail.hasAttribute("data-lazy") ? "lazy" : "eager";
+      image.addEventListener("error", () => image.remove(), { once: true });
+      image.src = thumbnail.dataset.cover;
+      thumbnail.append(image);
+    }
+  }
+  if (thumbnails.length) {
+    loadThumbnails();
+    window.addEventListener("online", loadThumbnails);
   }
 
   const search = document.querySelector("#article-search");
   const topic = document.querySelector("#article-tag");
+  const readingStatus = document.querySelector("#reading-status");
   const controls = document.querySelector(".authorial-controls");
   const empty = document.querySelector(".authorial-no-results");
   const cards = [...document.querySelectorAll(".authorial-list .authorial-card")];
@@ -69,6 +237,88 @@
     .replace(/\b(?:complex\s+types|tipos\s+complexos|tipos\s+complejos)\b/g, "complex-types");
   const cleanQuery = (value) => value && value.length <= 160 && !/[\u0000-\u001f\u007f\ufffd]/.test(value)
     ? value.trim().replace(/\s+/g, " ") : "";
+  let copyCheck = 0;
+  let confirmedCopies = null;
+  let renderIndex;
+  async function refreshCatalogCopies() {
+    const check = ++copyCheck;
+    const copies = await verifiedCopies();
+    if (check !== copyCheck) return;
+    confirmedCopies = copies;
+    for (const card of cards) {
+      const link = card.querySelector('[data-article-open="title"]');
+      const state = card.querySelector("[data-copy-state]");
+      if (!link || !state) continue;
+      const confirmed = copies?.get(link.pathname) === card.dataset.copyRevision;
+      state.textContent = confirmed || !navigator.onLine ? copyLabel(readingIndex, copies, confirmed) : "";
+      state.hidden = !state.textContent;
+    }
+    renderIndex?.();
+  }
+  if (readingIndex && cards.some((card) => card.dataset.copyRevision)) {
+    void refreshCatalogCopies();
+    watchCopyChanges(refreshCatalogCopies);
+  }
+  const searchImports = {
+    "pt-BR": (retry) => retry ? import("./authorial-search-pt-br.mjs#retry") : import("./authorial-search-pt-br.mjs"),
+    en: (retry) => retry ? import("./authorial-search-en.mjs#retry") : import("./authorial-search-en.mjs"),
+    "es-419": (retry) => retry ? import("./authorial-search-es-419.mjs#retry") : import("./authorial-search-es-419.mjs"),
+  };
+
+  function searchPassages(data, entry) {
+    const record = data.records?.[entry.path];
+    if (record?.[0] !== entry.card.dataset.readingRevision || !Array.isArray(record?.[1])) return null;
+    const passages = [];
+    for (const part of record[1]) {
+      if (!Array.isArray(part) || part.length !== 3 || part.some((value) => typeof value !== "string") ||
+          (part[0] && !/^section-[a-z0-9]+(?:-[a-z0-9]+)*$/.test(part[0]))) return null;
+      const [fragment, heading, body] = part;
+      passages.push({ fragment, heading, body, name: searchText(heading), content: searchText(body) });
+    }
+    return passages;
+  }
+
+  function relevance(entry, terms) {
+    if (!terms.length) return { score: 1 };
+    const includes = (text) => terms.every((term) => text.includes(term));
+    const matchCount = (text) => terms.filter((term) => text.includes(term)).length;
+    let score = includes(entry.priority) ? 4 : includes(entry.text) ? 2 : 0;
+    let match;
+    let best = 0;
+    const found = new Set(terms.filter((term) => entry.text.includes(term)));
+    for (const passage of entry.passages || []) {
+      const headingMatches = matchCount(passage.name);
+      const bodyMatches = matchCount(passage.content);
+      if (!headingMatches && !bodyMatches) continue;
+      if (headingMatches === terms.length) score = Math.max(score, 3);
+      for (const term of terms) {
+        if (passage.name.includes(term) || passage.content.includes(term)) found.add(term);
+      }
+      const quality = headingMatches * 2 + bodyMatches;
+      if (quality > best) {
+        best = quality;
+        match = passage;
+      }
+    }
+    return { score: score || Number(found.size === terms.length), match };
+  }
+
+  function showPassage(entry, passage, terms) {
+    const box = entry.card.querySelector("[data-search-match]");
+    if (!box) return;
+    box.hidden = !passage;
+    if (!passage) return;
+    const link = box.querySelector("a");
+    const headingMatch = terms.some((term) => passage.name.includes(term));
+    const sample = headingMatch ? passage.heading : passage.body;
+    const offsets = terms.map((term) => passage.content.indexOf(term)).filter((offset) => offset >= 0);
+    const index = headingMatch || !offsets.length ? 0 : Math.min(...offsets);
+    const start = Math.max(0, index - 58);
+    box.querySelector("span").textContent =
+      (start ? "…" : "") + sample.slice(start, start + 178) + (sample.length > start + 178 ? "…" : "");
+    link.hidden = !passage.fragment;
+    if (passage.fragment) link.href = entry.path + "#" + passage.fragment;
+  }
 
   if (cards.some((card) => card.dataset.readingRevision)) {
     const refreshReadingStates = () => {
@@ -76,8 +326,9 @@
         const state = card.querySelector("[data-reading-state]");
         const resume = card.querySelector('[data-article-open="continue"]');
         if (!state || !resume) continue;
-        const key = progressKey(resume.pathname, card.dataset.readingRevision);
-        const record = parseProgress(readRawProgress(key), Number(card.dataset.readingSections));
+        const record = readProgress(resume.pathname, {
+          revision: card.dataset.readingRevision, sections: Number(card.dataset.readingSections),
+        });
         if (!resume.hidden && (!record || record.percent === 100) && document.activeElement === resume) {
           card.querySelector('[data-article-open="title"]').focus({ preventScroll: true });
         }
@@ -85,6 +336,7 @@
         state.hidden = !record;
         resume.hidden = !record || record.percent === 100;
       }
+      renderIndex?.();
     };
     refreshReadingStates();
     onProgressChange(refreshReadingStates);
@@ -102,47 +354,107 @@
   if (search && topic && controls && empty && cards.length) {
     const entries = cards.map((card) => ({
       card,
+      path: card.querySelector('[data-article-open="title"]')?.pathname,
       text: searchText(card.dataset.search ?? card.textContent),
+      priority: searchText(card.dataset.searchPriority ?? ""),
+      favoriteId: card.querySelector("[data-favorite]")?.dataset.favorite,
+      reading: { revision: card.dataset.readingRevision, sections: Number(card.dataset.readingSections) },
       tags: card.dataset.tags.split(" "),
     }));
     const filter = () => {
-      const terms = searchText(cleanQuery(search.value)).split(" ").filter(Boolean);
+      const terms = [...new Set(searchText(cleanQuery(search.value)).split(" ").filter(Boolean))];
       const tag = topic.value;
-      let visible = 0;
-      for (const { card, text, tags } of entries) {
-        card.hidden = !terms.every((term) => text.includes(term)) || Boolean(tag && !tags.includes(tag));
-        if (!card.hidden) visible += 1;
+      const status = readingStatus?.value;
+      const ranked = entries.map((entry) => ({
+        entry, ...((!tag || entry.tags.includes(tag)) && (!status ||
+          readingMatches(status, isFavorite(entry.favoriteId), readProgress(entry.path, entry.reading),
+            confirmedCopies?.get(entry.path) === entry.card.dataset.copyRevision))
+          ? relevance(entry, terms) : { score: 0 }),
+      }));
+      ranked.sort((a, b) => b.score - a.score);
+      const count = ranked.filter(({ score }) => score > 0).length;
+      const limit = terms.length ? 50 : ranked.length;
+      let next = cards[0].parentElement.firstElementChild;
+      const active = document.activeElement;
+      for (const [index, { entry, score, match }] of ranked.entries()) {
+        const { card } = entry;
+        card.hidden = score === 0 || index >= limit;
+        showPassage(entry, card.hidden ? null : match, terms);
+        if (card !== next) card.parentElement.insertBefore(card, next);
+        next = card.nextElementSibling;
       }
-      empty.hidden = visible !== 0;
-      return visible;
+      if (active?.closest(".authorial-card")) {
+        if (active.closest("[hidden]")) {
+          const target = active.closest(".authorial-card").hidden ? readingStatus || search :
+            active.closest(".authorial-card").querySelector('[data-article-open="title"]');
+          target?.focus();
+        } else if (active !== document.activeElement) active.focus({ preventScroll: true });
+      }
+      empty.hidden = count !== 0;
+      return { count, limit };
     };
     controls.hidden = false;
+    if (readingStatus) readingStatus.closest("[data-reading-filter]").hidden = false;
     if (results) {
-      enhanceIndex(filter);
+      enhanceIndex(filter, entries);
     } else {
       // An older index can still load the shared script during a site update.
       search.addEventListener("input", filter);
       topic.addEventListener("change", filter);
     }
   }
+  const favoriteRegion = document.querySelector(".authorial-index, .authorial-reading");
+  if (favoriteRegion) bindFavorites(favoriteRegion, () => renderIndex?.());
 
-  function enhanceIndex(filter) {
+  function enhanceIndex(filter, entries) {
     const count = results.querySelector('[role="status"]');
     const clear = results.querySelector("[data-clear-filters]");
     const topics = [...document.querySelectorAll(".authorial-list [data-topic]")];
     const articleLinks = [...document.querySelectorAll("[data-article-open]")];
     const knownTags = new Set([...topic.options].map((option) => option.value));
     const numbers = new Intl.NumberFormat(document.documentElement.lang);
+    const notice = results.querySelector("[data-search-notice]");
+    const revision = document.querySelector("[data-search-revision]")?.dataset.searchRevision;
     let typingTag = null;
     let updateTimer;
+    let searchTimer;
+    let importPending;
+    let indexState = revision ? "idle" : "unavailable";
+    let retriedIndex = false;
+
+    function loadSearchIndex() {
+      const retry = indexState === "retry";
+      if (!cleanQuery(search.value) || importPending || (!retry && indexState !== "idle")) return;
+      // The fragment gives reconnection a fresh module record at the same HTTP URL.
+      retriedIndex ||= retry;
+      importPending = Promise.resolve().then(() => searchImports[language]?.(retry)).then((data) => {
+        if (data?.version !== 1 || data.language !== language || data.revision !== revision ||
+            Object.keys(data.records ?? {}).length !== entries.length) throw new Error("Search index revision mismatch");
+        const passages = entries.map((entry) => searchPassages(data, entry));
+        if (passages.some((item) => item === null)) throw new Error("Invalid search record");
+        entries.forEach((entry, index) => { entry.passages = passages[index]; });
+        indexState = "ready";
+      }).catch(() => { indexState = "unavailable"; }).finally(() => {
+        importPending = null;
+        render();
+      });
+    }
 
     function render() {
-      const visible = filter();
-      const label = (visible === 1 ? count.dataset.one : count.dataset.many)
-        .replace("{count}", numbers.format(visible));
+      const { count: total, limit } = filter();
+      const label = (total === 1 ? count.dataset.one : count.dataset.many)
+        .replace("{count}", numbers.format(total));
       if (count.textContent !== label) count.textContent = label;
       const query = cleanQuery(search.value);
-      clear.hidden = !query && !topic.value;
+      if (notice) {
+        const messages = [];
+        if (query && (indexState === "unavailable" || indexState === "retry")) messages.push(notice.dataset.unavailable);
+        if (total > limit) messages.push(notice.dataset.limited.replace("{count}", numbers.format(limit)));
+        const message = messages.join(" ");
+        if (notice.textContent !== message) notice.textContent = message;
+        notice.hidden = !message;
+      }
+      clear.hidden = !query && !topic.value && !readingStatus?.value;
       for (const link of topics) {
         const tag = link.dataset.topic;
         link.href = filterUrl(query, tag);
@@ -155,7 +467,7 @@
       clearTimeout(updateTimer);
       const url = filterUrl(cleanQuery(search.value), tag);
       if (url.href === location.href) return false;
-      history[method]({}, "", url);
+      history[method]({ readingStatus: readingStatus?.value || "" }, "", url);
       return true;
     }
 
@@ -167,8 +479,10 @@
       const tags = params.getAll("tag");
       search.value = query.length === 1 ? cleanQuery(query[0]) : "";
       topic.value = tags.length === 1 && knownTags.has(tags[0]) ? tags[0] : "";
+      if (readingStatus) readingStatus.value = history.state?.readingStatus || "";
       if (params.has("q") || params.has("tag")) writeFilters("replaceState");
       render();
+      loadSearchIndex();
     }
 
     function finishTyping() {
@@ -181,9 +495,11 @@
       topic.value = tag;
       writeFilters("pushState");
       render();
+      loadSearchIndex();
     }
 
     results.hidden = false;
+    renderIndex = render;
     readFilters();
     search.addEventListener("input", () => {
       if (typingTag === null) {
@@ -192,13 +508,26 @@
         clearTimeout(updateTimer);
         updateTimer = setTimeout(() => writeFilters("replaceState", typingTag), 180);
       }
-      render();
+      clearTimeout(searchTimer);
+      searchTimer = setTimeout(() => {
+        render();
+        loadSearchIndex();
+      }, 180);
     });
     search.addEventListener("blur", finishTyping);
     topic.addEventListener("change", () => updateTopic(topic.value));
+    readingStatus?.addEventListener("change", () => {
+      finishTyping();
+      history.replaceState({ ...history.state, readingStatus: readingStatus.value }, "");
+      render();
+    });
     clear.addEventListener("click", () => {
       finishTyping();
       search.value = "";
+      if (readingStatus) {
+        readingStatus.value = "";
+        history.replaceState({ ...history.state, readingStatus: "" }, "");
+      }
       updateTopic("");
       search.focus();
     });
@@ -216,7 +545,7 @@
         if (!plainClick(event)) return;
         finishTyping();
         const article = link.pathname;
-        history.replaceState({ authorialPosition: {
+        history.replaceState({ ...history.state, authorialPosition: {
           article, action: link.dataset.articleOpen, scrollY: window.scrollY,
         } }, "");
         try {
@@ -226,21 +555,33 @@
       });
     }
     window.addEventListener("popstate", readFilters);
+    window.addEventListener("online", () => {
+      const retry = () => {
+        if (revision && indexState === "unavailable" && !retriedIndex) indexState = "retry";
+        loadSearchIndex();
+      };
+      if (importPending) void importPending.then(retry);
+      else retry();
+    });
     window.addEventListener("pagehide", finishTyping);
     window.addEventListener("pageshow", (event) => {
       if (!event.persisted && performance.getEntriesByType("navigation")[0]?.type !== "back_forward") return;
       readFilters();
       const position = history.state?.authorialPosition;
       if (!position) return;
-      const visibleLinks = articleLinks.filter((item) => item.pathname === position.article &&
-        !item.hidden && !item.closest(".authorial-card").hidden);
-      const link = visibleLinks.find((item) => item.dataset.articleOpen === position.action) ||
-        visibleLinks.find((item) => item.dataset.articleOpen === "title");
-      if (!link) return;
-      requestAnimationFrame(() => {
-        link.focus({ preventScroll: true });
-        window.scrollTo({ top: position.scrollY, behavior: "instant" });
-      });
+      const restore = () => {
+        const visibleLinks = articleLinks.filter((item) => item.pathname === position.article && !item.closest("[hidden]"));
+        const link = visibleLinks.find((item) => item.dataset.articleOpen === position.action) ||
+          visibleLinks.find((item) => item.dataset.articleOpen === "title");
+        if (!link) return;
+        requestAnimationFrame(() => {
+          if (document.activeElement !== document.body && document.activeElement !== link) return;
+          link.focus({ preventScroll: true });
+          window.scrollTo({ top: position.scrollY, behavior: "instant" });
+        });
+      };
+      if (importPending) void importPending.then(restore);
+      else restore();
     });
   }
 

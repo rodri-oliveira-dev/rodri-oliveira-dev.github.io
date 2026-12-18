@@ -34,6 +34,12 @@ class AuthorialSeoTests(unittest.TestCase):
             page = self.root / route.lstrip("/") / "index.html"
             page.parent.mkdir(parents=True, exist_ok=True)
             page.write_text('<html><body id="main"></body></html>', encoding="utf-8")
+        for route in renderer.OFFLINE_LIBRARIES.values():
+            page = renderer.output_path(self.root, route)
+            page.parent.mkdir(parents=True, exist_ok=True)
+            page.write_text('<ul data-pwa-saved></ul>'
+                            '<!-- AUTHORIAL_PERSONAL:START --><!-- AUTHORIAL_PERSONAL:END -->'
+                            '<!-- PERSISTENCE:START --><!-- PERSISTENCE:END -->', encoding="utf-8")
         for folder, language in (("en", "en"), ("es", "es-419")):
             (self.root / folder / "index.html").write_text(
                 f'<html><head>{sitemap.rss_discovery(language)}\n{sitemap.structured_block(language, [])}</head>'
