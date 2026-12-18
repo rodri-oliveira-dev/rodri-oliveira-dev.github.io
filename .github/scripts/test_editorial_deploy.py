@@ -3,8 +3,6 @@ import contextlib
 import hashlib
 import importlib.util
 import io
-import json
-import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -157,9 +155,12 @@ class DeploymentTests(unittest.TestCase):
         run = dict(id=41, head_sha=HEAD, head_branch='main', path=deploy.WORKFLOW, event='workflow_dispatch',
                    status='completed', conclusion='failure', repository={'full_name': REPO}, run_attempt=1)
         names = ('Deploy editorial GitHub Pages', 'Verify editorial publication', 'Create editorial immutable tag', 'Create editorial GitHub Release')
-        jobs = [dict(name=name, head_sha=HEAD, conclusion='success') for name in names]
-        api.side_effect = [run, {'total_count': 4, 'jobs': jobs}, [deployment(11, HEAD), deployment(10, BASE)], [{"state": "inactive"}]]
-        self.site.publication.resolve_publication.return_value = (deployment(11, HEAD), {'state': 'success'}, {'tag_name': '1.2.4'})
+        jobs = [dict(name=name, head_sha=HEAD, run_id=41, run_attempt=1, conclusion='success') for name in names]
+        jobs.append(dict(name=deploy.routing.INDEXNOW_CALLER, head_sha=HEAD, run_id=41, run_attempt=1, conclusion='skipped'))
+        api.side_effect = [run, {'total_count': 5, 'jobs': jobs}, {'total_count': 1, 'workflow_runs': [run]},
+                           [deployment(11, HEAD), deployment(10, BASE)], [{"state": "inactive"}]]
+        self.site.publication.resolve_publication.return_value = (
+            deployment(11, HEAD), {'state': 'success', 'id': 111}, {'tag_name': '1.2.4', 'id': 21})
         self.editorial.require_sha.return_value = BASE
         self.editorial.ancestor.return_value = True
         self.editorial.classify_site.return_value = ('site', [], '')
@@ -169,16 +170,64 @@ class DeploymentTests(unittest.TestCase):
         self.site.latest_full_release.return_value = dict(id=9, run_attempt=1, head_sha=FULL)
         index = Mock()
         index.publication.return_value = dict(previous_status=100, previous_release=20, previous_tag='1.2.3')
-        with patch.object(deploy, 'load', return_value=index), patch.object(deploy, 'check_gates'), patch.object(deploy, 'post_guard'):
+        with patch.object(deploy, 'load', return_value=index), patch.object(deploy, 'check_gates'), patch.object(
+                deploy, 'post_guard'), patch.object(deploy.routing, 'recovery_pages_ids', return_value=(11, 111)), patch.object(
+                deploy.routing, 'recovery_release_id', return_value=21):
             plan = deploy.recovery(REPO, HEAD, 'auto', '41', self.editorial, self.site, self.scope)
             self.assertEqual(plan['operation'], 'recover-post-release')
             self.assertEqual(plan['target_tag'], '1.2.4')
             self.assertEqual(plan['proof']['published_sha'], BASE)
+            self.assertEqual(plan['notifications'], {'indexnow': True, 'web_push': True})
             self.site.release.create_tag.assert_not_called()
             self.site.release.publish_release.assert_not_called()
 
+    def test_combined_editorial_recovery_blocks_prior_indexnow_submission_or_uncertainty(self):
+        run = {"id": 41, "head_sha": HEAD}
+        for result in ("success", "failure", "cancelled"):
+            job = {"conclusion": result, "status": "completed", "steps": []}
+            with self.assertRaisesRegex(RuntimeError, "proven IndexNow receipt"):
+                deploy.check_recovery_notifications(Mock(), REPO, run, {deploy.routing.INDEXNOW_JOB: job})
+        previous = {"id": 42, "head_sha": HEAD, "status": "completed", "run_attempt": 1}
+        with patch.object(deploy.routing, "run_rows", return_value=[previous]), patch.object(
+                deploy.routing, "jobs_for", return_value={deploy.routing.INDEXNOW_JOB: {"conclusion": "success"}}):
+            with self.assertRaisesRegex(RuntimeError, "subsequent Editorial"):
+                deploy.check_recovery_notifications(Mock(), REPO, run,
+                                                    {deploy.routing.INDEXNOW_CALLER: {"conclusion": "skipped"}})
+
+    def test_partial_editorial_recovery_reuses_only_proven_components(self):
+        routing = deploy.routing
+        profile = routing.PROFILES[0]
+        run = {"id": 41, "head_sha": HEAD}
+        previous = {"id": 42, "head_sha": HEAD, "status": "completed", "run_attempt": 1}
+        origin = {routing.INDEXNOW_CALLER: {"conclusion": "skipped"}}
+        index_job = {"conclusion": "success", "steps": [
+            {"name": routing.INDEXNOW_SUBMIT, "status": "completed", "conclusion": "success"}]}
+        guard = routing.editorial_recovery_guard(41)
+        prior = {name: {"conclusion": "skipped"} for name in (
+            "Restore PDFs and assemble editorial Pages artifact", *routing.PUBLICATION_JOBS[profile])}
+        prior.update({guard: {"conclusion": "success"}, "Authorize editorial release": {"conclusion": "success"},
+                      routing.INDEXNOW_JOB: index_job})
+        with patch.object(routing, "run_rows", return_value=[previous]), patch.object(
+                routing, "jobs_for", return_value=prior):
+            self.assertEqual(deploy.check_recovery_notifications(Mock(), REPO, run, origin),
+                             {"indexnow": False, "web_push": True})
+            prior.pop(routing.INDEXNOW_JOB)
+            prior.update(origin)
+            prefix = routing.WEB_PUSH_PREFIX[profile]
+            prior.update({prefix + name: {"conclusion": "success"} for name in routing.WEB_PUSH_STAGES})
+            last = prior[prefix + routing.WEB_PUSH_STAGES[-1]]
+            self.assertEqual(deploy.check_recovery_notifications(Mock(), REPO, run, origin),
+                             {"indexnow": True, "web_push": True})
+            last["steps"] = [{"name": "Verify recovery drained all enqueue work", "status": "completed",
+                              "conclusion": "success"}]
+            self.assertEqual(deploy.check_recovery_notifications(Mock(), REPO, run, origin),
+                             {"indexnow": True, "web_push": False})
+            prior[routing.INDEXNOW_JOB] = index_job
+            with self.assertRaisesRegex(RuntimeError, "ambiguous IndexNow"):
+                deploy.check_recovery_notifications(Mock(), REPO, run, origin)
+
     def test_result_distinguishes_publication_post_failure_and_recovery(self):
-        env = dict(OPERATION='release', **{name: 'success' for name in ('PREFLIGHT_RESULT', 'APPROVAL_RESULT',
+        env = dict(OPERATION='release', RUN_INDEXNOW='true', RUN_WEB_PUSH='true', **{name: 'success' for name in ('PREFLIGHT_RESULT', 'APPROVAL_RESULT',
             'BUILD_RESULT', 'PAGES_RESULT', 'SMOKE_RESULT', 'TAG_RESULT', 'RELEASE_RESULT', 'POST_GUARD_RESULT',
             'INDEXNOW_RESULT', 'WEB_PUSH_RESULT')})
         with contextlib.redirect_stdout(io.StringIO()) as out:
@@ -191,6 +240,9 @@ class DeploymentTests(unittest.TestCase):
             self.assertIn('Pages deployed; smoke or release metadata incomplete', out.getvalue())
         recover = env | {'OPERATION': 'recover-post-release'} | {name: 'skipped' for name in ('BUILD_RESULT', 'PAGES_RESULT', 'SMOKE_RESULT', 'TAG_RESULT', 'RELEASE_RESULT')}
         deploy.result(recover)
+        deploy.result(recover | {'RUN_INDEXNOW': 'false', 'INDEXNOW_RESULT': 'skipped'})
+        with self.assertRaisesRegex(RuntimeError, 'INDEXNOW_RESULT'):
+            deploy.result(recover | {'RUN_INDEXNOW': 'false'})
         with self.assertRaisesRegex(RuntimeError, 'must not deploy'):
             deploy.result(recover | {'PAGES_RESULT': 'success'})
 

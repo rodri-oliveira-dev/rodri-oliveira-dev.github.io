@@ -44,8 +44,8 @@ def run_rows(api, repo, workflow, query):
     return sorted(rows, key=lambda row: row["id"], reverse=True)
 
 
-def jobs_for(api, repo, run, *, detailed=False):
-    attempt = run["run_attempt"]
+def jobs_for(api, repo, run, *, detailed=False, attempt=None):
+    attempt = run["run_attempt"] if attempt is None else attempt
     require(type(attempt) is int and attempt > 0, "Invalid run attempt")
     result = api(repo, f"actions/runs/{run['id']}/attempts/{attempt}/jobs?per_page=100")
     jobs = result["jobs"]
@@ -159,7 +159,8 @@ RESULT_JOBS = {"deploy-editorial.yml": "Verify complete editorial release",
                "deploy-pages.yml": "Verify complete release"}
 
 
-INDEXNOW_JOB = "Notify search engines / Submit published public URLs"
+INDEXNOW_CALLER = "Notify search engines"
+INDEXNOW_JOB = INDEXNOW_CALLER + " / Submit published public URLs"
 RECOVERY_APPROVAL = "Authorize IndexNow recovery"
 RECOVERY_PLAN = "Prove IndexNow-only recovery"
 WEB_PUSH_PREFIX = {
@@ -186,7 +187,7 @@ REQUIRED_RELEASE_JOBS = {
 def indexnow_only_failure(workflow, run, jobs):
     """Conservatively prove IndexNow and the aggregate gate are the only failures."""
     if (workflow not in PROFILES or run.get("status") != "completed"
-            or run.get("conclusion") != "failure" or run.get("run_attempt") != 1
+            or run.get("conclusion") != "failure" or not positive_id(run.get("run_attempt"))
             or run.get("event") != "workflow_dispatch" or run.get("head_branch") != "main"
             or run.get("path", "").split("@", 1)[0] != ".github/workflows/" + workflow
             or not SHA.fullmatch(run.get("head_sha", ""))):
@@ -199,23 +200,15 @@ def indexnow_only_failure(workflow, run, jobs):
     failed = {INDEXNOW_JOB, RESULT_JOBS[workflow]}
     if not all(jobs.get(name) == "failure" for name in failed):
         return False
-    gate = [prefix + name for name in ("Enforce privacy and kill-switch gates",
-            "Build immutable Web Push orchestrator", "Reconcile campaigns and claim bounded work")]
-    effects = [prefix + name for name in ("Enqueue validated campaign IDs", "Persist enqueue outcomes")]
-    gate_states, effect_states = [jobs.get(n) for n in gate], [jobs.get(n) for n in effects]
-    if not ((gate_states == ["skipped"] * 3 and effect_states == ["skipped"] * 2)
-            or (gate_states == ["success"] * 3 and effect_states in (["success"] * 2, ["skipped"] * 2))):
+    if not web_push_completed(workflow, jobs):
         return False
-    allowed = required | failed | set(gate) | set(effects)
-    if workflow == PROFILES[2]:
-        allowed.add("Build and test notifications backend")
-        if jobs.get("Build and test notifications backend") != "skipped":
-            return False
-    return set(jobs) == allowed
+    allowed = required | failed | {prefix + name for name in WEB_PUSH_STAGES}
+    return release_inventory(workflow, jobs, allowed)
 
 
-def recovery_job_name(run):
-    return f"Recover IndexNow for run {run['id']} SHA {run['head_sha']}"
+def recovery_job_name(run, *, legacy=False):
+    source = f"run {run['id']} SHA {run['head_sha']}"
+    return f"Recover IndexNow for {source}" + ("" if legacy else f" attempt {run['run_attempt']}")
 
 
 def indexnow_recovered(api, repo, workflow, original, jobs):
@@ -223,12 +216,15 @@ def indexnow_recovered(api, repo, workflow, original, jobs):
         return False
     if (original.get("repository") or {}).get("full_name") != repo:
         return False
+    proven = []
     for run in run_rows(api, repo, INDEXNOW_RECOVERY, "event=workflow_dispatch&status=success"):
         if (run["id"] <= original["id"] or run.get("status") != "completed"
                 or run.get("conclusion") != "success" or run.get("run_attempt") != 1):
             continue
         evidence = jobs_for(api, repo, run, detailed=True)
         name = recovery_job_name(original)
+        if original["run_attempt"] == 1 and name not in evidence:
+            name = recovery_job_name(original, legacy=True)
         if set(evidence) != {RECOVERY_PLAN, RECOVERY_APPROVAL, name}:
             continue
         if not all(job.get("conclusion") == "success" for job in evidence.values()):
@@ -238,8 +234,11 @@ def indexnow_recovered(api, repo, workflow, original, jobs):
             if [step.get("conclusion") for step in steps if step.get("name") == step_name] != ["success"]:
                 break
         else:
-            return True
-    return False
+            proven.append(name)
+    require(len(proven) <= 1, "Ambiguous IndexNow recovery: multiple matching receipts")
+    if proven == [recovery_job_name(original)]:
+        original_indexnow_evidence(api, repo, workflow, original)
+    return bool(proven)
 
 
 WEB_PUSH_RECOVERY = "reconcile-web-push.yml"
@@ -266,7 +265,9 @@ FULL_MIGRATION_JOBS = (
 )
 RECOVERY_TAG = r"[0-9]+\.[0-9]+\.[0-9]+"
 RECOVERY_ID = r"[1-9][0-9]*"
-WEB_PUSH_RECOVERY_MARKER = re.compile(rf"Record Web Push recovery v1 for run ({RECOVERY_ID}) tag ({RECOVERY_TAG}) proof ([0-9a-f]{{64}})")
+WEB_PUSH_RECOVERY_MARKER = re.compile(rf"Record Web Push recovery v[12] for run ({RECOVERY_ID}) tag ({RECOVERY_TAG}) proof ([0-9a-f]{{64}})")
+INDEXNOW_SUBMIT = "Select and notify confirmed publication"
+INDEXNOW_SAFE_FAILURE = "Record confirmed IndexNow non-submission"
 
 
 def recovery_time(value):
@@ -294,10 +295,116 @@ def recovery_jobs_complete(jobs):
             and all(job.get("status") == "completed" for job in jobs.values()))
 
 
+def release_inventory(workflow, jobs, allowed):
+    if workflow == PROFILES[2]:
+        ci = "Build and test notifications backend"
+        if jobs.get(ci) != "skipped":
+            return False
+        allowed.add(ci)
+        if set(FULL_MIGRATION_JOBS) & jobs.keys():
+            if [jobs.get(name) for name in FULL_MIGRATION_JOBS] not in (["success"] * 3, ["skipped"] * 3):
+                return False
+            allowed.update(FULL_MIGRATION_JOBS)
+    return set(jobs) == allowed
+
+
+def indexnow_not_submitted(job, step=INDEXNOW_SUBMIT):
+    return (job_step(job, step, "skipped")
+            or (job_step(job, step, "failure") and job_step(job, INDEXNOW_SAFE_FAILURE)))
+
+
+def editorial_indexnow_state(jobs):
+    caller, submit = jobs.get(INDEXNOW_CALLER), jobs.get(INDEXNOW_JOB)
+    if caller is not None:
+        return "pending" if submit is None and caller.get("conclusion") == "skipped" else "ambiguous"
+    if submit is not None:
+        if submit.get("conclusion") == "success" and job_step(submit, INDEXNOW_SUBMIT):
+            return "complete"
+        if submit.get("conclusion") == "skipped" or indexnow_not_submitted(submit):
+            return "pending"
+    return "ambiguous"
+
+
+def web_push_completed(workflow, conclusions):
+    prefix = WEB_PUSH_PREFIX[workflow]
+    evidence, *gate, enqueue, persist = [conclusions.get(prefix + name) for name in WEB_PUSH_STAGES]
+    return evidence == "success" and (
+        (gate == ["skipped"] * 3 and enqueue == persist == "skipped")
+        or (gate == ["success"] * 3 and enqueue == persist and enqueue in {"success", "skipped"})
+    )
+
+
+def editorial_recovery_guard(run_id):
+    return f"Verify durable editorial recovery for original run {run_id}"
+
+
+def editorial_recovery_verified(original, conclusions):
+    profile = PROFILES[0]
+    return (conclusions.get(editorial_recovery_guard(original["id"])) == "success"
+            and conclusions.get("Authorize editorial release") == "success"
+            and all(conclusions.get(name) == "skipped" for name in (
+                "Restore PDFs and assemble editorial Pages artifact", *PUBLICATION_JOBS[profile])))
+
+
+def isolated_attempts(api, repo, workflow, original, classify, component):
+    """Use the original job IDs; later attempt listings can clone carried job records."""
+    latest = original.get("run_attempt")
+    require(positive_id(latest) and latest <= 10
+            and (original.get("repository") or {}).get("full_name") == repo,
+            "Ambiguous release: invalid repository or attempt inventory")
+    first = previous_end = None
+    aggregate = RESULT_JOBS[workflow]
+    for number in range(1, latest + 1):
+        jobs = jobs_for(api, repo, original, detailed=True, attempt=number)
+        states = {name: job.get("conclusion") for name, job in jobs.items()}
+        require(recovery_jobs_complete(jobs) and classify(workflow, original, states),
+                "Ambiguous release: missing, inconsistent or non-isolated jobs")
+        require(job_step(jobs[aggregate], RELEASE_AGGREGATE_STEPS[workflow], "failure"),
+                "Ambiguous release: aggregate failure step is missing")
+        if first is None:
+            first = jobs
+        else:
+            attempt = api(repo, f"actions/runs/{original['id']}/attempts/{number}")
+            require(all(attempt.get(key) == original.get(key) for key in
+                        ("id", "head_sha", "head_branch", "event", "path"))
+                    and (attempt.get("repository") or {}).get("full_name") == repo
+                    and attempt.get("run_attempt") == number and attempt.get("status") == "completed"
+                    and attempt.get("conclusion") == "failure",
+                    "Ambiguous release: attempt identity or conclusion changed")
+            started = recovery_time(attempt.get("run_started_at"))
+            require(previous_end <= started <= recovery_time(jobs[aggregate].get("started_at")),
+                    "Ambiguous release: attempt chronology is inconsistent")
+            for name, job in jobs.items():
+                if name in {aggregate, component}:
+                    continue
+                prior = first.get(name, {})
+                fields = ("conclusion", "steps") if prior.get("conclusion") == "skipped" else (
+                    "conclusion", "steps", "started_at", "completed_at")
+                require(all(job.get(field) == prior.get(field) for field in fields),
+                        "Ambiguous release: steps outside the failed stage changed")
+        previous_end = recovery_time(jobs[aggregate].get("completed_at"))
+        failed = jobs.get(component, {})
+        require(failed.get("conclusion") == "failure"
+                and recovery_time(failed.get("completed_at")) <= recovery_time(jobs[aggregate].get("started_at")),
+                "Ambiguous release: failed stage or chronology changed")
+        if component == INDEXNOW_JOB:
+            require(indexnow_not_submitted(failed),
+                    "Ambiguous IndexNow receipt: verify acceptance before attempting another submission")
+    if workflow == PROFILES[2]:
+        backend = first["Deploy and verify notifications backend"]
+        require(all(job_step(backend, name) for name in ("Deploy immutable package", "Smoke test")),
+                "Original Full backend deploy and smoke are not proven")
+    return first, previous_end
+
+
+def original_indexnow_evidence(api, repo, workflow, original):
+    return isolated_attempts(api, repo, workflow, original, indexnow_only_failure, INDEXNOW_JOB)
+
+
 def web_push_only_failure(workflow, run, jobs):
     """Check the complete inventory of an original release attempt."""
     if (workflow not in PROFILES or run.get("status") != "completed"
-            or run.get("conclusion") != "failure" or run.get("run_attempt") != 1
+            or run.get("conclusion") != "failure" or not positive_id(run.get("run_attempt"))
             or run.get("event") != "workflow_dispatch" or run.get("head_branch") != "main"
             or run.get("path", "").split("@", 1)[0] != ".github/workflows/" + workflow
             or not SHA.fullmatch(run.get("head_sha", ""))):
@@ -317,16 +424,7 @@ def web_push_only_failure(workflow, run, jobs):
     if states != ["success"] * failed + ["failure"] + ["skipped"] * (len(push) - failed - 1):
         return False
     allowed = required | set(push) | {aggregate}
-    if workflow == PROFILES[2]:
-        ci = "Build and test notifications backend"
-        if jobs.get(ci) != "skipped":
-            return False
-        allowed.add(ci)
-        if set(FULL_MIGRATION_JOBS) & jobs.keys():
-            if [jobs.get(name) for name in FULL_MIGRATION_JOBS] not in (["success"] * 3, ["skipped"] * 3):
-                return False
-            allowed.update(FULL_MIGRATION_JOBS)
-    return set(jobs) == allowed
+    return release_inventory(workflow, jobs, allowed)
 
 
 def original_web_push_evidence(api, repo, workflow, original):
@@ -343,6 +441,8 @@ def original_web_push_evidence(api, repo, workflow, original):
                     and job_step(jobs[INDEXNOW_JOB], "Select and notify confirmed publication")
                     and recovery_time(failed.get("completed_at")) <= recovery_time(aggregate.get("started_at")),
                     "Original release aggregate or IndexNow evidence is incomplete")
+    if original["run_attempt"] > 1:
+        return isolated_attempts(api, repo, workflow, original, web_push_only_failure, failed["name"])
     if workflow == PROFILES[2]:
         backend = jobs["Deploy and verify notifications backend"]
         require(all(job_step(backend, name) for name in ("Deploy immutable package", "Smoke test")),
@@ -397,14 +497,16 @@ def web_push_recovery_marker(api, repo, workflow, original, recovery, tag, jobs,
     pages, *_, release = PUBLICATION_JOBS[workflow]
     deployment_id, status_id = recovery_pages_ids(api, repo, original, jobs[pages], cutoff)
     release_id = recovery_release_id(api, repo, original["head_sha"], tag, jobs[release])
+    attempt = original["run_attempt"]
+    version = 1 if attempt == 1 else 2
     proof = {
-        "schema": 1, "repository": repo, "mode": "enqueue", "authorization": "release-dev", "workflow": workflow,
-        "published_sha": original["head_sha"], "source_run": original["id"], "source_attempt": 1,
+        "schema": version, "repository": repo, "mode": "enqueue", "authorization": "release-dev", "workflow": workflow,
+        "published_sha": original["head_sha"], "source_run": original["id"], "source_attempt": attempt,
         "recovery_sha": recovery["head_sha"], "recovery_run": recovery["id"], "recovery_attempt": 1,
         "deployment": deployment_id, "status": status_id, "release": release_id, "tag": tag,
     }
     digest = hashlib.sha256(json.dumps(proof, sort_keys=True).encode()).hexdigest()
-    return f"Record Web Push recovery v1 for run {original['id']} tag {tag} proof {digest}"
+    return f"Record Web Push recovery v{version} for run {original['id']} tag {tag} proof {digest}"
 
 
 def web_push_recovery_result_job(jobs, original):
@@ -462,7 +564,8 @@ def web_push_recovered(api, repo, workflow, original):
             continue
         if name == web_push_recovery_marker(api, repo, workflow, original, run, tag, original_jobs, cutoff):
             proven.append(run["id"])
-    return len(proven) == 1
+    require(len(proven) <= 1, "Ambiguous Web Push recovery: multiple matching receipts")
+    return bool(proven)
 
 
 def post_release_recovered(api, repo, workflow, original, jobs):
@@ -490,10 +593,11 @@ def published_state(records, *, api=None, repo=None):
     for candidate_workflow, candidate, jobs in records:
         if candidate["id"] <= run["id"]:
             break
-        if (candidate_workflow == "deploy-editorial.yml" and candidate.get("conclusion") == "success"
-                and jobs.get("Verify complete editorial release") == "success"
-                and jobs.get("Verify durable editorial release before post-processing") == "success"
-                and all(jobs.get(name) == "skipped" for name in PUBLICATION_JOBS[candidate_workflow])):
+        if (workflow == candidate_workflow == PROFILES[0] and candidate.get("head_sha") == run.get("head_sha")
+                and candidate.get("conclusion") == "success" and jobs.get(RESULT_JOBS[workflow]) == "success"
+                and ((candidate.get("run_attempt") == 1 and editorial_recovery_verified(run, jobs))
+                     or (jobs.get("Verify durable editorial release before post-processing") == "success"
+                         and all(jobs.get(name) == "skipped" for name in PUBLICATION_JOBS[workflow])))):
             return "complete", candidate["id"]
     if indexnow_only_failure(workflow, run, original_jobs):
         if api is not None and post_release_recovered(api, repo, workflow, run, original_jobs):

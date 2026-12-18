@@ -4,19 +4,30 @@
 from __future__ import annotations
 
 import argparse
-import json
 import os
 import re
 import urllib.parse
-import urllib.request
 from pathlib import Path
 
+from release_http import github_json
 
 ENVIRONMENT = "release-dev"
 SHA = re.compile(r"[0-9a-f]{40}")
 RUN_ID = re.compile(r"[1-9][0-9]*")
 JOB_URL = re.compile(r"https://github\.com/([^/]+/[^/]+)/actions/runs/([1-9][0-9]*)/job/([1-9][0-9]*)")
 REPOSITORY = re.compile(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")
+APPROVAL_JOBS = {
+    "deploy-pages.yml": "Authorize release",
+    "deploy-site.yml": "Authorize site-only release",
+    "deploy-editorial.yml": "Authorize editorial release",
+    "recover-indexnow.yml": "Authorize IndexNow recovery",
+    "reconcile-web-push.yml": "Authorize Web Push recovery",
+    "terraform-diagnostics.yml": "Authorize diagnostic settings Apply",
+    "web-push-diagnostic-window.yml": "Authorize diagnostic window operation",
+    "web-push-manual-test.yml": "Authorize manual Web Push test",
+}
+RECOVERY_WORKFLOWS = {"recover-indexnow.yml", "reconcile-web-push.yml"}
+PUBLICATION_WORKFLOWS = {"deploy-pages.yml", "deploy-site.yml", "deploy-editorial.yml"}
 
 
 def required(name: str) -> str:
@@ -27,18 +38,7 @@ def required(name: str) -> str:
 
 
 def api(path: str) -> object:
-    token = required("GH_TOKEN")
-    request = urllib.request.Request(
-        f"https://api.github.com/{path.lstrip('/')}",
-        headers={
-            "Accept": "application/vnd.github+json",
-            "Authorization": f"Bearer {token}",
-            "X-GitHub-Api-Version": "2022-11-28",
-            "User-Agent": "portfolio-release-authorization",
-        },
-    )
-    with urllib.request.urlopen(request, timeout=20) as response:
-        return json.load(response)
+    return github_json(path)
 
 
 def safe_text(value: str, label: str, limit: int = 500) -> str:
@@ -94,10 +94,20 @@ def verify(revision: str) -> int:
             or run.get("repository", {}).get("full_name") != repository
             or str(run.get("run_attempt")) != attempt):
         raise RuntimeError("Current workflow run does not match authorization context")
-    if str(run.get("path", "")).split("@", 1)[0] == ".github/workflows/editorial-publication.yml":
+    path = str(run.get("path", "")).split("@", 1)[0]
+    workflow = path.removeprefix(".github/workflows/")
+    if workflow == "editorial-publication.yml":
         raise RuntimeError("Editorial reconciliation is a request, not release authorization")
+    if path != f".github/workflows/{workflow}" or workflow not in APPROVAL_JOBS:
+        raise RuntimeError("Release workflow identity is missing or inconsistent")
+    if workflow in PUBLICATION_WORKFLOWS | RECOVERY_WORKFLOWS and attempt != "1":
+        raise RuntimeError("Authorization requires a fresh dispatch: review history is scoped to the run")
+    if workflow in RECOVERY_WORKFLOWS and (
+            os.environ.get("GITHUB_REF") != "refs/heads/main"
+            or os.environ.get("GITHUB_REF_PROTECTED") != "true"):
+        raise RuntimeError("Recovery requires a fresh dispatch and human approval on protected main")
     # Editorial Only has an exact-SHA contract even when retrying post-processing.
-    editorial = str(run.get("path", "")).split("@", 1)[0] == ".github/workflows/deploy-editorial.yml"
+    editorial = workflow == "deploy-editorial.yml"
     if os.environ.get("GITHUB_WORKFLOW") == "Release and Deploy (Editorial Only)" and not editorial:
         raise RuntimeError("Editorial workflow identity is missing or inconsistent")
     if editorial and (revision != workflow_revision or os.environ.get("GITHUB_REF") != "refs/heads/main"
@@ -140,8 +150,7 @@ def verify(revision: str) -> int:
             matches = [job for job in jobs["jobs"] if str(job.get("id")) == match.group(3)]
             return (len(matches) == 1 and matches[0].get("conclusion") == "success"
                     and str(matches[0].get("run_attempt")) == attempt
-                    and (matches[0].get("name") == "Authorize editorial release" if editorial
-                         else matches[0].get("name", "").startswith("Authorize ")))
+                    and matches[0].get("name") == APPROVAL_JOBS[workflow])
         if any(approved_in_current_attempt(status) for status in statuses):
             matching.append(deployment["id"])
     if len(matching) != 1:
@@ -155,6 +164,7 @@ def verify(revision: str) -> int:
         f"- Revisão da execução: `{workflow_revision}`",
         f"- Revisão operacional autorizada: `{revision}`",
         f"- Execução: `{run_id}`",
+        f"- Tentativa: `{attempt}`",
         "- Evidência: deployment do GitHub Actions concluído com sucesso para esta execução e revisão.",
     ])
     return matching[0]

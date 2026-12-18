@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import importlib.util
+import hashlib
 import json
 import os
 import re
@@ -19,7 +20,6 @@ def load(name):
 index = load("indexnow-payload")
 routing = index.routing
 publication = load("web-push-release")
-authorization = load("release-authorization")
 require = routing.require
 ID = re.compile(r"[1-9][0-9]*")
 
@@ -55,12 +55,11 @@ def plan(repo, source, head, key, env):
     require(str(run.get("id")) == source and run.get("head_sha") == head
             and (run.get("repository") or {}).get("full_name") == repo
             and workflow in routing.PROFILES, "Invalid original release identity")
-    jobs = routing.jobs_for(publication.api, repo, run, detailed=True)
-    conclusions = {name: job.get("conclusion") for name, job in jobs.items()}
-    require(routing.indexnow_only_failure(workflow, run, conclusions),
-            "Original release is not a proven isolated IndexNow failure")
-    require(not routing.indexnow_recovered(publication.api, repo, workflow, run, conclusions),
-            "Original release already has successful IndexNow recovery")
+    jobs, failed_at = routing.original_indexnow_evidence(publication.api, repo, workflow, run)
+    recovery_run = publication.api(repo, f"actions/runs/{env['GITHUB_RUN_ID']}")
+    require(routing.recovery_time(recovery_run.get("created_at")) >= failed_at,
+            "Recovery must be dispatched after the original failure")
+    check_previous_recoveries(repo, run, int(env["GITHUB_RUN_ID"]))
     current, status, release = publication.resolve_publication(repo, head)
     pages = jobs[routing.PUBLICATION_JOBS[workflow][0]]
     require(type(pages.get("id")) is int and pages["id"] > 0
@@ -83,28 +82,55 @@ def plan(repo, source, head, key, env):
         require(json.loads(index.read_at(base, ".github/site-domain.json"))["canonicalOrigin"] == index.ORIGIN,
                 "Prior canonical origin differs")
     proof = index.publication(repo, head, release["tag_name"], base, previous_id, publication)
-    require(proof["deployment"] == current["id"] and proof["status"] == status["id"],
+    deployment_id, status_id = routing.recovery_pages_ids(publication.api, repo, run, pages, None)
+    release_id = routing.recovery_release_id(publication.api, repo, head, release["tag_name"],
+                                             jobs[routing.PUBLICATION_JOBS[workflow][-1]])
+    require(proof["deployment"] == deployment_id == current["id"]
+            and proof["status"] == status_id == status["id"] and proof["release"] == release_id,
             "Publication changed during recovery planning")
     feed = index.xml(index.read_at(head, "newsletter/feed.xml"))
     require(feed.tag == "rss" and feed.find("channel") is not None, "Invalid published newsletter feed")
     urls = set(index.sitemap(index.read_at(head, "sitemap.xml"))) | {index.FEED}
     if base:
         urls.update(index.sitemap(index.read_at(base, "sitemap.xml")))
-    return {"source_run": int(source), "source_attempt": 1, "workflow": workflow,
+    return {"repository": repo, "source_run": int(source), "source_attempt": run["run_attempt"],
+            "publication_attempt": 1, "workflow": workflow, "scope": "full-sitemap",
+            "recovery_run": recovery_run["id"], "recovery_attempt": 1, "recovery_sha": env["GITHUB_SHA"],
             "proof": proof, "urls": sorted(urls)}
 
 
-def recover(repo, source, head, key, env, expected):
-    selected = plan(repo, source, head, key, env)
-    require(selected == expected, "Recovery proof changed after authorization preview")
+def check_previous_recoveries(repo, source, current_id):
+    for run in routing.run_rows(publication.api, repo, routing.INDEXNOW_RECOVERY, "event=workflow_dispatch"):
+        if run["id"] <= source["id"] or run["id"] == current_id:
+            continue
+        # The lock prevents another recovery from executing while this one is active.
+        # Queued dispatches may remain pending or be replaced by GitHub.
+        if run.get("status") != "completed":
+            continue
+        jobs = routing.jobs_for(publication.api, repo, run, detailed=True, attempt=1)
+        recovery_jobs = {name: job for name, job in jobs.items() if name.startswith("Recover IndexNow for run ")}
+        if jobs.get(routing.RECOVERY_APPROVAL, {}).get("conclusion") == "success":
+            require(len(recovery_jobs) == 1,
+                    "Ambiguous previous IndexNow recovery: the approved submission job is missing or duplicated")
+        prefix = routing.recovery_job_name(source, legacy=True)
+        for name, job in recovery_jobs.items():
+            if name != prefix and not re.fullmatch(re.escape(prefix) + r" attempt [1-9][0-9]*", name):
+                continue
+            if routing.job_step(job, "Recover confirmed publication"):
+                raise RuntimeError("IndexNow submission already completed in a previous recovery")
+            require(job.get("conclusion") == "skipped"
+                    or routing.indexnow_not_submitted(job, "Recover confirmed publication"),
+                    "Ambiguous previous IndexNow recovery: verify provider acceptance before retrying")
 
+
+def recover(repo, source, head, key, env, selected):
     def recheck():
         require(plan(repo, source, head, key, env) == selected, "Recovery evidence changed")
 
-    recheck()
     result = index.notify(selected["urls"], key, recheck)
     with Path(env["GITHUB_STEP_SUMMARY"]).open("a", encoding="utf-8") as out:
         out.write(f"## IndexNow recovery\n\n- Original run: {source}\n- Published SHA: {head}\n"
+                  f"- Source attempt: {selected['source_attempt']}\n"
                   f"- Release: {selected['proof']['tag']}\n- Scope: explicitly authorized full sitemap\n"
                   f"- URLs: {len(selected['urls'])}\n- Result: {result}\n"
                   "- No Pages, tag, release, Terraform, backend or Web Push mutation.\n")
@@ -116,22 +142,24 @@ def main():
                               ("GITHUB_REPOSITORY", "SOURCE_RUN_ID", "PUBLISHED_SHA", "INDEXNOW_KEY"))
     if sys.argv[1] == "plan":
         selected = plan(repo, source, head, key, env)
-        # Only a digest of the plan crosses the approval boundary.
-        import hashlib
+        # Only public correlation metadata crosses the approval boundary.
         digest = hashlib.sha256(json.dumps(selected, sort_keys=True).encode()).hexdigest()
         with Path(env["GITHUB_OUTPUT"]).open("a", encoding="utf-8") as out:
-            out.write(f"digest={digest}\n")
+            out.write(f"digest={digest}\nsource_attempt={selected['source_attempt']}\n")
         with Path(env["GITHUB_STEP_SUMMARY"]).open("a", encoding="utf-8") as out:
-            out.write(f"## IndexNow-only recovery preview\n\n- Original run: {source}\n"
+            out.write(f"## IndexNow-only recovery preview\n\n- Original run: {source} / attempt {selected['source_attempt']}\n"
                       f"- Published SHA: {head}\n- Release: {selected['proof']['tag']}\n"
                       f"- Full sitemap URLs: {len(selected['urls'])}\n- Plan SHA-256: {digest}\n")
     elif sys.argv[1] == "recover":
-        import hashlib
-        authorization.verify(head)
-        selected = plan(repo, source, head, key, env)
-        digest = hashlib.sha256(json.dumps(selected, sort_keys=True).encode()).hexdigest()
-        require(digest == env["PLAN_DIGEST"], "Recovery plan no longer matches approved preview")
-        recover(repo, source, head, key, env, selected)
+        with index.before_submission():
+            selected = plan(repo, source, head, key, env)
+            digest = hashlib.sha256(json.dumps(selected, sort_keys=True).encode()).hexdigest()
+            require(digest == env["PLAN_DIGEST"], "Recovery plan no longer matches approved preview")
+        try:
+            recover(repo, source, head, key, env, selected)
+        except index.NotSubmitted:
+            index.record_safe_failure()
+            raise
     else:
         raise RuntimeError("Unknown IndexNow recovery operation")
 

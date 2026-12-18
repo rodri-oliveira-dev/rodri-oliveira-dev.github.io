@@ -238,8 +238,8 @@ def latest_full_release(repo):
     if jobs["total_count"] != len(jobs["jobs"]):
         raise RuntimeError("Incomplete full release job evidence")
     if latest.get("conclusion") != "success":
-        if latest.get("run_attempt") != 1:
-            raise RuntimeError("Latest full release is not successful and its recovery attempt cannot be proven")
+        if not routing.positive_id(latest.get("run_attempt")):
+            raise RuntimeError("Latest full release has no usable attempt evidence")
         exact = routing.jobs_for(read_json, repo, latest)
         if exact != {job["name"]: job.get("conclusion") for job in jobs["jobs"]}:
             raise RuntimeError("Full release jobs changed during attempt verification")

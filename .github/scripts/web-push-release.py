@@ -12,7 +12,7 @@ from pathlib import Path
 from urllib.parse import quote
 
 from editorial_content import SOURCE, load_articles
-from release_http import ProbeError, probe, response_details
+from release_http import ProbeError, github_json, probe, response_details
 from site_domain import CONFIG_PATH, SCHEMA_PATH, load_domain_config
 
 SHA = re.compile(r"[0-9a-f]{40}")
@@ -26,10 +26,7 @@ CATALOGS = {
 
 
 def api(repo: str, endpoint: str):
-    output = subprocess.check_output(
-        ["gh", "api", f"repos/{repo}/{endpoint}"], text=True, encoding="utf-8"
-    )
-    return json.loads(output)
+    return github_json(f"repos/{repo}/{endpoint}")
 
 
 def latest_successful_pages_deployment(repo: str) -> tuple[dict, dict]:
@@ -76,6 +73,8 @@ def published_release_for(repo: str, sha: str, expected_tag: str | None = None) 
         try:
             if tag_sha(repo, tag) == sha:
                 return release
+        except ProbeError:
+            raise
         except RuntimeError:
             invalid_tags += 1
     raise RuntimeError(f"O SHA publicado ainda não possui GitHub Release válida; {invalid_tags} tag(s) não resolveram para commit")
