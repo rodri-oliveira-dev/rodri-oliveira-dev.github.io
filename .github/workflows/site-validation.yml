@@ -159,6 +159,7 @@ jobs:
           python3 -m unittest discover -s .github/scripts -p 'test_web_push_migration_evidence.py'
           python3 -m unittest discover -s .github/scripts -p 'test_web_push_window.py'
           python3 -m unittest discover -s .github/scripts -p 'test_web_push_build.py'
+          python3 -m unittest discover -s .github/scripts -p 'test_web_push_recovery.py'
           python3 -m unittest discover -s .github/scripts -p 'test_dotnet_sdk.py'
           python3 -m unittest discover -s .github/scripts -p 'test_indexnow*.py'
 

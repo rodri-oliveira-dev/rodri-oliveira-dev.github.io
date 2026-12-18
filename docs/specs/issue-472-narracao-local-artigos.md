@@ -1,6 +1,6 @@
 # Narração local de artigos · PR 2 do roadmap #467
 
-O PR 2 implementa a [issue #472](https://github.com/rodri-oliveira-dev/rodri-oliveira-dev.github.io/issues/472) após a integração do [PR #473](https://github.com/rodri-oliveira-dev/rodri-oliveira-dev.github.io/pull/473) à `main` em `b85eecab51851cd286e9ad9255c148288b68ffc3`. A [ADR 0051](../adr/0051-propor-narracao-local-dos-artigos.md) registra a proposta. As rotas de detalhe sob `/artigos/`, `/en/articles/` e `/es/articulos/` compartilham o contrato abaixo.
+O PR 2 implementa a [issue #472](https://github.com/rodri-oliveira-dev/rodri-oliveira-dev.github.io/issues/472) após a integração do [PR #473](https://github.com/rodri-oliveira-dev/rodri-oliveira-dev.github.io/pull/473) à `main` em `b85eecab51851cd286e9ad9255c148288b68ffc3`. A [ADR 0052](../adr/0052-propor-narracao-local-dos-artigos.md) registra a proposta. As rotas de detalhe sob `/artigos/`, `/en/articles/` e `/es/articulos/` compartilham o contrato abaixo.
 
 | Cenário | Contrato verificável |
 | --- | --- |

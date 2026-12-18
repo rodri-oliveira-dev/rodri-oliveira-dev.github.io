@@ -12,6 +12,8 @@ Refina a [ADR 0010](../adr/0010-tratar-acessibilidade-como-requisito-transversal
 
 ## Aceite e evidência
 
+O [contrato #465](issue-465-contrast-preferences.md) cobre isolamento de preferências por rota, acionabilidade de mouse e atualização assíncrona nas páginas offline.
+
 | Cenário | Antes | Plano esperado |
 | --- | --- | --- |
 | #461, documentação e scripts internos de verificação | 54 URLs Pa11y e suítes integrais | 0 URLs e zero suítes de navegador |

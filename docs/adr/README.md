@@ -54,7 +54,8 @@ Este diretório registra escolhas que alteram responsabilidades, infraestrutura 
 | [0048](0048-concentrar-descoberta-editorial-em-artigos-autorais.md) | Concentrar a descoberta editorial em inglês e espanhol nos artigos autorais | Proposed |
 | [0049](0049-propor-evolucao-compativel-do-webmcp.md) | Propor evolução compatível dos contratos e do ciclo de vida do WebMCP | Proposed |
 | [0050](0050-propor-consulta-e-lista-de-leitura-local.md) | Propor consulta e lista de leitura local de artigos | Proposed |
-| [0051](0051-propor-narracao-local-dos-artigos.md) | Propor narração local dos artigos | Proposed |
+| [0051](0051-propor-prova-de-recuperacao-isolada-web-push.md) | Propor prova de recuperação isolada de Web Push | Proposed |
+| [0052](0052-propor-narracao-local-dos-artigos.md) | Propor narração local dos artigos | Proposed |
 
 ## Como manter
 

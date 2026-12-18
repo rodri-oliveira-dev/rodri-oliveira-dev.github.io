@@ -151,7 +151,7 @@ A [política de elegibilidade](specs/issue-350-editorial-release-eligibility.md)
 
 [Contrato SDD](specs/issue-353-editorial-only-workflow.md). Novo perfil exclusivamente manual/API, expected_sha obrigatório, bump patch, web_push_mode auto, operation release. Prova editorial e aprovação por tentativa; exige cache exato dos três PDFs, sem geração em miss, montagem integral, smoke por hashes antes de tag/release. IndexNow incremental sem fallback e Web Push conforme diff. Lock compartilhado com Full/Site Only.
 
-Para cache indisponível, avaliar Site Only e solicitar aprovação própria; não despachar fallback automaticamente. Para falha isolada de IndexNow, usar exclusivamente `recover-indexnow.yml` conforme #367. Para as demais falhas pós-release elegíveis, usar nova execução Editorial Only com operation=recover-post-release, recovery_run_id do run falho com Pages/smoke/tag/release bem-sucedidos e expected_sha ainda igual à main publicada. Não repetir Pages nem tags. Se a revisão avançou ou a evidência é incompleta, interromper e investigar. A recuperação preserva as autorizações e kill switches existentes. Ativação após revisão, baseline Full aprovada e homologação; roteamento #354 não pertence a esta entrega.
+Para cache indisponível, avaliar Site Only e solicitar aprovação própria. Falhas isoladas seguem os workflows específicos de IndexNow (#367) ou Web Push (#378). Para as demais falhas pós-release elegíveis, usar nova execução Editorial Only com operation=recover-post-release, recovery_run_id do run falho com Pages/smoke/tag/release bem-sucedidos e expected_sha ainda igual à main publicada. Se a revisão avançou ou a evidência é incompleta, interromper e investigar. A recuperação preserva as autorizações e kill switches existentes.
 
 ### Roteamento automático (#354)
 
@@ -174,6 +174,18 @@ A prova exige publicação atual, tag/release correspondente, associação ao jo
 - Full: o job de CI `Build and test notifications backend` deve estar `skipped`; o build/package/deploy de produção e as etapas obrigatórias do Full devem ter sucesso.
 
 Jobs ausentes ou inesperados, reruns, estados ambíguos ou publicação superada bloqueiam. O reconciliador e a baseline Full reconhecem recuperação bem-sucedida vinculada ao run/SHA original; falhas diferentes permanecem bloqueadas. O status histórico do run original não muda. Mudanças protegidas da correção continuam exigindo nova baseline Full para futuras releases; a recuperação não altera a classificação de caminhos. O User-Agent Portfolio-IndexNow/1.0 identifica GET e POST; logs registram somente status/categoria por tentativa.
+
+### Recuperação isolada de Web Push (#378)
+
+Se Pages, smoke, tag, GitHub Release, IndexNow e os gates do perfil concluíram e só Web Push e o agregador falharam, confirme o run original, SHA e tag da publicação efetiva. Após autorização para a operação, despache na main protegida. O workflow exibirá o plano e aguardará uma aprovação própria em `release-dev`.
+
+```powershell
+gh workflow run reconcile-web-push.yml --ref main -f mode=enqueue -f source_run_id=123456 -f published_sha=<SHA-publicado> -f published_tag=1.2.3
+```
+
+O run prova enqueue concluído e ausência de pendências, ou no-work validado. Dry-run valida a publicação para diagnóstico. Um enqueue sem vínculo explícito reconcilia operacionalmente campanhas. A conclusão lógica para o roteador e para a baseline Full exige a prova v1 com origem e aprovação da tentativa exatas. O status histórico da release continua em falha. O avanço da main desde a publicação é válido quando Pages e release ainda correspondem à tentativa original. A elegibilidade da próxima publicação continua sujeita ao diff, baseline, gates e aprovação. A recuperação não dispara um workflow de publicação.
+
+Se a prova estiver ausente, o deployment tiver sido sucedido antes da recuperação, o lote ainda tiver pendências, ou os jobs indicarem falha mista, investigue a publicação efetiva e as pendências antes de autorizar outra operação. Para falha exclusiva de IndexNow use o fluxo #367. Falhas mistas seguem reconciliação operacional do perfil, com prova própria de cada componente. Preserve Pages, backend, tag e GitHub Release durante a recuperação Web Push. [Contrato SDD](specs/issue-378-web-push-recovery.md)
 
 ### Validação integrada e recuperação (#355)
 

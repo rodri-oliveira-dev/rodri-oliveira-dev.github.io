@@ -8,6 +8,8 @@ Etapa 06 do [roadmap #345](https://github.com/rodri-oliveira-dev/rodri-oliveira-
 
 ## Matriz de classificação
 
+A conclusão lógica de uma baseline Full após recuperação isolada de Web Push é definida na [#378](issue-378-web-push-recovery.md). A prova da recuperação integra a validação da baseline. A classificação de caminhos e o replay editorial seguem a política abaixo.
+
 | Resultado | Critério |
 |---|---|
 | editorial | Site Only elegível segundo Full + delta acumulado exclusivo dos catálogos e artefatos gerados; cada merge e reconstrução comprovados |

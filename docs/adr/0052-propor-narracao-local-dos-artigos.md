@@ -1,4 +1,4 @@
-# ADR 0051 · Propor narração local dos artigos
+# ADR 0052 · Propor narração local dos artigos
 
 ## Status
 
