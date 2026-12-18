@@ -1,7 +1,7 @@
 import { PROJECTS, PROFILES, SITE_URL, SKILLS, projectSummary } from "./webmcp-data.mjs";
 import { MESSAGES, SUPPORTED_LANGUAGES, pageLanguage, resolveLanguage } from "./webmcp-i18n.mjs";
 import { ARTICLES } from "./webmcp-articles-data.mjs";
-import { CASE_STUDIES, RESUMES } from "./webmcp-public-content.mjs";
+import publicContent from "./webmcp-public-content.mjs";
 import { matchesSchema, OUTPUT_SCHEMAS } from "./webmcp-schemas.mjs";
 
 const READ_ONLY = Object.freeze({
@@ -61,7 +61,7 @@ export function createPortfolioTools(pageLocale = "pt-BR", articles = ARTICLES) 
         signal?.throwIfAborted();
         let language = page;
         try {
-          if (input === null || typeof input !== "object" || Array.isArray(input) ||
+          if (!input || typeof input !== "object" || Array.isArray(input) ||
               Object.keys(input).some((key) => !Object.hasOwn(inputSchema.properties, key))) {
             return invalidInput(page);
           }
@@ -121,14 +121,14 @@ export function createPortfolioTools(pageLocale = "pt-BR", articles = ARTICLES) 
     }, ["projectId"], (input, language) => {
       const project = PROJECTS.find((item) => item.id === normalized(input.projectId));
       return project
-        ? { language, project: { ...projectSummary(project, language), ...structuredClone(CASE_STUDIES[language][project.id]) } }
+        ? { language, project: { ...projectSummary(project, language), ...structuredClone(publicContent.caseStudies[language][project.id]) } }
         : {
             ...failure(language, "PROJECT_NOT_FOUND", MESSAGES[language].projectNotFound),
             availableIds: PROJECTS.map((item) => item.id),
           };
     }),
     definition("getResume", {}, [], (_, language) => {
-      const { route, ...content } = RESUMES[language];
+      const { route, ...content } = publicContent.resumes[language];
       return {
         language,
         availableLanguages: [...SUPPORTED_LANGUAGES],

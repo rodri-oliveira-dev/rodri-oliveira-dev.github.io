@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Project selected public resume and case-study HTML into a WebMCP module."""
+"""Project selected public resume and case-study HTML into a static WebMCP catalog."""
 
 import argparse
 from html import unescape
@@ -110,13 +110,12 @@ def main(check):
     if not studies["pt-BR"] or any(group.keys() != studies["pt-BR"].keys() for group in studies.values()):
         raise ValueError("The case studies must have matching IDs across locales")
 
-    def export(name, payload):
-        data = json.dumps(payload, ensure_ascii=False, indent=2).replace("</", "<\\/")
-        return f"export const {name} = Object.freeze({data});\n"
-
     output = ROOT / "assets/js/webmcp-public-content.mjs"
+    data = json.dumps({"resumes": resumes, "caseStudies": studies}, ensure_ascii=False, separators=(",", ":"))
+    # Serve the static JSON as an ES module so connect-src can stay closed.
+    literal = json.dumps(data, ensure_ascii=False)
     expected = "// Generated from published resumes and case-study excerpts. Do not edit.\n"
-    expected += export("RESUMES", resumes) + "\n" + export("CASE_STUDIES", studies)
+    expected += f"export default Object.freeze(JSON.parse({literal}));\n"
     if check:
         if not output.is_file() or output.read_bytes() != expected.encode("utf-8"):
             raise SystemExit("Run python3 .github/scripts/generate-webmcp-public-content.py to regenerate public WebMCP content")
