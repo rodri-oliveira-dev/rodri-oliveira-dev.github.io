@@ -8,13 +8,14 @@ import { PROJECTS, PROFILES, SKILLS, SITE_URL, projectSummary } from "../../asse
 import { DEFAULT_LANGUAGE, MESSAGES, SUPPORTED_LANGUAGES, pageLanguage, resolveLanguage } from "../../assets/js/webmcp-i18n.mjs";
 import { createPortfolioTools, matchesSchema } from "../../assets/js/webmcp-tools.mjs";
 import { ARTICLES } from "../../assets/js/webmcp-articles-data.mjs";
+import publicContent from "../../assets/js/webmcp-public-content.mjs";
 import { createWebMCPRegistry } from "../../assets/js/webmcp.js";
 
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 const read = (relative) => readFileSync(path.join(ROOT, relative), "utf8");
 const NAMES = ["getProfile", "getSkills", "searchProjects", "getProjectDetails", "getResume", "getContactInfo", "searchArticles", "getArticleDetails"];
 const PAGE = { "pt-BR": "index.html", en: "en/index.html", "es-419": "es/index.html" };
-const tools = (language) => createPortfolioTools(language);
+const tools = (language) => createPortfolioTools(language, ARTICLES, publicContent);
 const call = (language, name, input = {}) => tools(language).find((tool) => tool.name === name).execute(input);
 
 test("authorial search respects language, tags, canonical URLs and publication state", () => {
@@ -517,6 +518,65 @@ test("browser module automatically registers read-only tools in the presence of 
 });
 
 
+
+test("pending public excerpts do not postpone general tools, services or readiness", () => {
+  const runner = `
+    import assert from "node:assert/strict";
+    import { registerHooks } from "node:module";
+
+    const content = "./assets/js/webmcp-public-content.mjs";
+    const contentUrl = import.meta.resolve(content);
+    const { promise, resolve } = Promise.withResolvers();
+    globalThis.excerptsGate = promise;
+    registerHooks({
+      load(url, context, nextLoad) {
+        const loaded = nextLoad(url, context);
+        if (url !== contentUrl) return loaded;
+        return { ...loaded, source: "await globalThis.excerptsGate;\\n" + String(loaded.source) };
+      },
+    });
+
+    const tools = new Map();
+    let ready;
+    globalThis.document = {
+      documentElement: { lang: "en" }, location: { pathname: "/en/services/" },
+      modelContext: {
+        registerTool(tool) { tools.set(tool.name, tool); },
+        waitForToolsUntil(pending) { ready = pending; },
+      },
+    };
+    globalThis.window = { isSecureContext: true, addEventListener() {} };
+    const entry = await import("./assets/js/webmcp.js");
+    await ready;
+    const outcomes = await entry.webMCPRegistrations;
+    assert.equal(outcomes.length, 12);
+    assert.ok(outcomes.every(({ status }) => status === "fulfilled"));
+    assert.equal(tools.size, 12);
+    assert.ok(tools.has("getServices"));
+    assert.ok(tools.has("getArticleDetails"));
+
+    const resume = tools.get("getResume");
+    const project = tools.get("getProjectDetails");
+    const beforeResume = resume.execute({});
+    const beforeProject = project.execute({ projectId: "adr-guard" }).project;
+    assert.match(beforeResume.htmlUrl, /en\\/resume\\/$/);
+    assert.equal(beforeResume.experience, undefined);
+    assert.equal(beforeProject.context, undefined);
+
+    resolve();
+    await import(content);
+    const afterResume = resume.execute({});
+    const afterProject = project.execute({ projectId: "adr-guard" }).project;
+    assert.equal(afterResume.htmlUrl, beforeResume.htmlUrl);
+    assert.equal(afterResume.pdfUrl, beforeResume.pdfUrl);
+    assert.ok(afterResume.experience.length);
+    assert.equal(afterProject.caseStudyUrl, beforeProject.caseStudyUrl);
+    assert.ok(afterProject.context);
+    assert.equal(tools.size, 12);
+  `;
+  execFileSync(process.execPath, ["--input-type=module", "--eval", runner],
+    { cwd: ROOT, encoding: "utf8", timeout: 5000 });
+});
 
 test("authorial lookup follows the stable edition ID and projects only published public metadata", () => {
   const catalog = JSON.parse(read("assets/data/authorial-articles.json"));

@@ -21,5 +21,5 @@ Para requisições de módulos WebMCP controladas pelo PWA, manter a rede como p
 - A resposta cresce somente nas operações de detalhe e currículo. A busca de projetos continua retornando os campos de resumo.
 - Mudanças nas fontes públicas projetadas exigem regeneração determinística e revisão do cache. Uma marcação explícita delimita os extratos dos estudos de caso.
 - A API funciona de forma progressiva. As capacidades de descoberta dependem da versão do navegador. A validação distingue simulação, execução nativa local e Origin Trial em produção.
-- Durante a transição do worker anterior ou sem controle do worker, a indisponibilidade do módulo de extratos mantém os campos originais de currículo e projetos. A consulta por ID só é anunciada quando o catálogo publicado contém as datas necessárias.
+- O módulo de extratos carrega em paralelo ao registro. Currículo e projetos respondem com os campos originais enquanto o carregamento está pendente ou se falhar. As consultas seguintes incluem os extratos assim que chegam, com os mesmos registros. A consulta por ID só é anunciada quando o catálogo publicado contém as datas necessárias.
 - A aceitação desta decisão depende de revisão humana. [Especificação de implementação](../specs/webmcp-modernization.md)

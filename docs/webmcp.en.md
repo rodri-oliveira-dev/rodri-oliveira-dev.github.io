@@ -92,7 +92,7 @@ Sample tool request:
 
 When available, `document.modelContext.waitForToolsUntil()` signals completion of asynchronous registration. A bfcache restore uses a fresh registration signal. Execution cancellation uses the browser's `AbortSignal`. [API updates](https://developer.chrome.com/docs/ai/webmcp/updates)
 
-On pages controlled by the current worker, WebMCP modules use the active revision's hashes. If the excerpts module is temporarily unavailable, resume and project lookups return their original fields. If the catalog is still on the previous revision, search remains available and lookup by ID waits for the publication metadata.
+On pages controlled by the current worker, WebMCP modules use the active revision's hashes. Tool registration proceeds while the excerpts load. Resume and project lookups return their original fields while the module is pending or if it fails. Subsequent calls include the excerpts as soon as they become available. If the catalog is still on the previous revision, search remains available and lookup by ID waits for the publication metadata.
 
 ## Automated verification
 

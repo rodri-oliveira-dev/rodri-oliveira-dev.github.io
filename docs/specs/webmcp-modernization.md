@@ -13,7 +13,7 @@ Base de implementação: `origin/main` em `737c40d`. Decisão proposta na [ADR 0
 
 ## Revisão do PR #466
 
-- O worker verifica os módulos WebMCP contra os hashes da revisão ativa antes de responder. Em uma publicação parcial, a navegação controlada usa módulos desse mesmo shell. Sem os extratos, os campos originais de currículo e projetos continuam disponíveis. A busca permanece disponível com o catálogo anterior, e a consulta por ID só é anunciada quando as datas publicadas estão presentes.
+- O worker verifica os módulos WebMCP contra os hashes da revisão ativa antes de responder. Em uma publicação parcial, a navegação controlada usa módulos desse mesmo shell. O registro das ferramentas gerais e de serviços prossegue durante o carregamento dos extratos. Currículo e projetos respondem com os campos originais durante a espera ou em caso de falha e passam a incluir os extratos quando o módulo conclui. A busca permanece disponível com o catálogo anterior, e a consulta por ID só é anunciada quando as datas publicadas estão presentes.
 - O seletor incremental de auditorias verifica o módulo autoral pelo manifesto offline e pelos metadados localizados do HTML gerado. O formato legado continua válido para snapshots anteriores. Alterações não explicadas pelos artefatos acionam a auditoria integral.
 - O sitemap acompanha também as três rotas indexáveis sem WebMCP que usam o worker modificado.
 

@@ -2,9 +2,11 @@ import { PROJECTS, PROFILES, SITE_URL, SKILLS, projectSummary } from "./webmcp-d
 import { MESSAGES, SUPPORTED_LANGUAGES, pageLanguage, resolveLanguage } from "./webmcp-i18n.mjs";
 import { ARTICLES } from "./webmcp-articles-data.mjs";
 
-// The previous worker can still control a tab while these optional excerpts are published.
-const publicContent = await import("./webmcp-public-content.mjs")
-  .then(({ default: content }) => content, () => null);
+// Discovery and legacy responses can proceed while the optional excerpts load.
+let publicContent = null;
+import("./webmcp-public-content.mjs").then(({ default: content }) => {
+  publicContent = content;
+}, () => {});
 
 const RESUME_ROUTES = { "pt-BR": "/curriculo/", en: "/en/resume/", "es-419": "/es/curriculo/" };
 
@@ -160,9 +162,10 @@ function articleSummary({ id, title, description, tags, url }) {
 }
 
 /** Build tool definitions in the page locale. Calls can select a response locale. */
-export function createPortfolioTools(pageLocale = "pt-BR", articles = ARTICLES, content = publicContent) {
+export function createPortfolioTools(pageLocale = "pt-BR", articles = ARTICLES, content) {
   const page = pageLanguage(pageLocale);
   const text = MESSAGES[page];
+  const getContent = () => content === undefined ? publicContent : content;
 
   function definition(name, properties, required, run) {
     const inputSchema = {
@@ -250,14 +253,14 @@ export function createPortfolioTools(pageLocale = "pt-BR", articles = ARTICLES, 
     }, ["projectId"], (input, language) => {
       const project = PROJECTS.find((item) => item.id === normalized(input.projectId));
       return project
-        ? { language, project: { ...projectSummary(project, language), ...structuredClone(content?.caseStudies?.[language]?.[project.id]) } }
+        ? { language, project: { ...projectSummary(project, language), ...structuredClone(getContent()?.caseStudies?.[language]?.[project.id]) } }
         : {
             ...failure(language, "PROJECT_NOT_FOUND", MESSAGES[language].projectNotFound),
             availableIds: PROJECTS.map((item) => item.id),
           };
     }),
     definition("getResume", {}, [], (_, language) => {
-      const { route = RESUME_ROUTES[language], ...resume } = content?.resumes?.[language] ?? {};
+      const { route = RESUME_ROUTES[language], ...resume } = getContent()?.resumes?.[language] ?? {};
       return {
         language,
         availableLanguages: [...SUPPORTED_LANGUAGES],
