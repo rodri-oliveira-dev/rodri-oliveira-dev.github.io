@@ -44,7 +44,10 @@ class RevisionPolicyTests(unittest.TestCase):
         self.assertIn("/assets/css/authorial.css", paths)
         self.assertIn("/assets/js/authorial.js", paths)
         self.assertIn("/assets/js/webmcp-articles-data.mjs", paths)
-        for route in ("/artigos/", "/en/publications/", "/es/publicaciones/"):
+        self.assertTrue(pwa.ARTICLE_CATALOGS <= set(paths))
+        self.assertIn(pwa.ARTICLE_MANIFEST, paths)
+        self.assertTrue(pwa.OPTIONAL_SEARCH.isdisjoint(paths))
+        for route in ("/en/publications/", "/es/publicaciones/"):
             self.assertNotIn(route, paths)
         first = pwa.expected_source(self.root)
         self.assertEqual(first, pwa.expected_source(self.root))
@@ -53,13 +56,18 @@ class RevisionPolicyTests(unittest.TestCase):
                                  for path in pwa.policy_paths(self.root)), pwa.MAX_SHELL_BYTES)
 
     def test_published_article_pages_stay_outside_institutional_shell(self):
-        for route in ("/artigos/", "/en/articles/", "/es/articulos/"):
-            self.assertNotIn(route, pwa.policy_paths(self.root))
         for route in ("artigos/exemplo", "en/articles/example", "es/articulos/ejemplo"):
             page = self.root / route / "index.html"
             page.parent.mkdir(parents=True)
             page.write_text("published fixture", encoding="utf-8")
             self.assertNotIn("/" + route + "/", pwa.policy_paths(self.root))
+
+    def test_rejects_replacing_a_catalog_with_a_reading_page(self):
+        policy = self.policy()
+        policy["institutional"]["article_catalog"][0] = "/artigos/exemplo/"
+        self.write_policy(policy)
+        with self.assertRaisesRegex(ValueError, "catalog routes"):
+            pwa.policy_paths(self.root)
 
     def test_rejects_missing_resource_and_stale_hash(self):
         pwa.public_file(self.root, "/assets/css/site.css").unlink()

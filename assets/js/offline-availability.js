@@ -10,19 +10,19 @@
   let checking;
   if (en) {
     routes = [["/en/", "Home"], ["/en/resume/", "Resume"],
-      ["/en/services/", "Services"], ["/en/offline-library/", "Offline library"]];
+      ["/en/services/", "Services"], ["/en/articles/", "Articles"], ["/en/offline-library/", "Offline library"]];
     unavailable = "No prepared pages could be verified on this device.";
     availableLabel = "Available offline";
     checking = "Checking pages available on this device…";
   } else if (es) {
     routes = [["/es/", "Inicio"], ["/es/curriculo/", "Currículum"],
-      ["/es/servicios/", "Servicios"], ["/es/biblioteca-offline/", "Biblioteca sin conexión"]];
+      ["/es/servicios/", "Servicios"], ["/es/articulos/", "Artículos"], ["/es/biblioteca-offline/", "Biblioteca sin conexión"]];
     unavailable = "No se pudieron verificar páginas preparadas en este dispositivo.";
     availableLabel = "Disponible sin conexión";
     checking = "Verificando páginas disponibles en este dispositivo…";
   } else {
     routes = [["/", "Início"], ["/curriculo/", "Currículo"],
-      ["/servicos/", "Serviços"], ["/biblioteca-offline/", "Biblioteca offline"]];
+      ["/servicos/", "Serviços"], ["/artigos/", "Artigos"], ["/biblioteca-offline/", "Biblioteca offline"]];
     unavailable = "Não foi possível verificar páginas preparadas neste dispositivo.";
     availableLabel = "Disponível offline";
     checking = "Verificando páginas disponíveis neste dispositivo…";

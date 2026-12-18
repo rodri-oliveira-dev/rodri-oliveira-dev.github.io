@@ -155,6 +155,34 @@ class AuthorialRendererTests(unittest.TestCase):
                       (self.root / "assets/js/webmcp-articles-data.mjs").read_text(encoding="utf-8"))
         renderer.render(self.root, check=True)
 
+    def test_search_corpus_contains_only_published_sanitized_local_editions(self):
+        routes = renderer.ROUTES
+        for language, word in (("pt-BR", "açúcar"), ("en", "granular"), ("es-419", "mañana")):
+            self.write("local-" + language.lower(), language, "example", "shared",
+                       body=f"## Seção {{#section-stable}}\n\n{word}\n\n"
+                            "\x60\x60\x60csharp\nC# .NET UniqueApi.Call();\n\x60\x60\x60\n\n"
+                            "<script>UnpublishedPayload</script>\n\n\x60</script>\x60")
+        self.write("draft", "pt-BR", "draft", "unused", status="draft", body="SecretDraftQuery")
+        renderer.render(self.root)
+        for language, asset in renderer.SEARCH_ASSETS.items():
+            module = (self.root / f"assets/js/authorial-search-{asset}.mjs").read_text(encoding="utf-8")
+            records = json.loads(module.split("export const records = ", 1)[1].removesuffix(";\n"))
+            self.assertEqual(list(records), [routes[language] + "example/"])
+            _, passages = records[routes[language] + "example/"]
+            self.assertEqual(passages[0][0], "section-stable")
+            self.assertIn("C# .NET UniqueApi.Call();", passages[0][2])
+            self.assertNotIn("UnpublishedPayload", module)
+            self.assertNotIn("SecretDraftQuery", module)
+            self.assertNotIn("</script>", module)
+        renderer.render(self.root, check=True)
+
+    def test_search_budget_falls_back_to_metadata(self):
+        revision, module = renderer.search_module("en", [{"url": "/en/articles/example/"}],
+                                                  {"/en/articles/example/": {"revision": "x"}},
+                                                  {"/en/articles/example/": [["", "", "x" * renderer.MAX_SEARCH_BYTES]]})
+        self.assertEqual(revision, "")
+        self.assertIn("records = null", module)
+
     def test_published_articles_are_sorted_and_drafts_never_render(self):
         self.write("older-pt", "pt-BR", "antigo", "older", published="2026-11-01")
         self.write("newer-pt", "pt-BR", "novo", "newer", published="2026-12-01")
@@ -201,7 +229,9 @@ class AuthorialRendererTests(unittest.TestCase):
         self.write("first-en", "en", "first", "first")
         library = renderer.output_path(self.root, "/biblioteca-offline/")
         library.parent.mkdir()
-        library.write_text('<ul data-pwa-saved></ul>', encoding="utf-8")
+        library.write_text('<ul data-pwa-saved></ul>'
+                           '<!-- AUTHORIAL_PERSONAL:START --><!-- AUTHORIAL_PERSONAL:END -->'
+                           '<!-- PERSISTENCE:START --><!-- PERSISTENCE:END -->', encoding="utf-8")
         renderer.render(self.root)
         renderer.render(self.root, check=True)
         article = renderer.output_path(self.root, "/artigos/primeiro/")

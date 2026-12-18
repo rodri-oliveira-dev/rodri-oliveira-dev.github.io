@@ -53,6 +53,7 @@ Este diretório registra escolhas que alteram responsabilidades, infraestrutura 
 | [0047](0047-propor-origin-trial-webmcp-no-html.md) | Propor Origin Trial do WebMCP nas páginas estáticas que registram ferramentas | Proposed |
 | [0048](0048-concentrar-descoberta-editorial-em-artigos-autorais.md) | Concentrar a descoberta editorial em inglês e espanhol nos artigos autorais | Proposed |
 | [0049](0049-propor-evolucao-compativel-do-webmcp.md) | Propor evolução compatível dos contratos e do ciclo de vida do WebMCP | Proposed |
+| [0050](0050-propor-consulta-e-lista-de-leitura-local.md) | Propor consulta e lista de leitura local de artigos | Proposed |
 
 ## Como manter
 

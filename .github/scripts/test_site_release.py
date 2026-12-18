@@ -376,8 +376,8 @@ class SiteOnlyReleaseTests(unittest.TestCase):
         run, _ = self.full_evidence()
         revision = site_only.revision
         policy = {"schema_version": 1, "institutional": {"home": ["/en/"], "resume": [],
-                  "services": [], "library": [], "web_push": []}, "fallbacks": [],
-                  "excluded_redirects": ["/pt-br/"], "assets": []}
+                  "services": [], "library": [], "web_push": [], "article_catalog": sorted(revision.ARTICLE_CATALOGS)},
+                  "fallbacks": [], "excluded_redirects": ["/pt-br/"], "assets": [revision.ARTICLE_MANIFEST]}
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
 
@@ -400,6 +400,7 @@ class SiteOnlyReleaseTests(unittest.TestCase):
             git("config", "core.autocrlf", "false")
             write(revision.POLICY, json.dumps(policy))
             write("site.webmanifest", "{}")
+            write(revision.ARTICLE_MANIFEST.lstrip("/"), "[]\n")
             for path in ("en", "artigos", "en/articles", "es/articulos"):
                 write(f"{path}/index.html", "<p>Previous content</p>\n")
             write("pt-br/index.html", (ROOT / "pt-br/index.html").read_text(encoding="utf-8"))
@@ -415,6 +416,7 @@ class SiteOnlyReleaseTests(unittest.TestCase):
 
             article_paths = {"assets/images/articles/future/cover.webp", "sitemap.xml", "llms.txt",
                              "assets/data/authorial-articles.json", "assets/js/webmcp-articles-data.mjs"}
+            article_paths.update(path.lstrip("/") for path in revision.OPTIONAL_SEARCH)
             for language, slug in (("pt-BR", "artigos/futuro"), ("en", "en/articles/future"),
                                    ("es-419", "es/articulos/futuro")):
                 article_paths.update({f"content/articles/{language}/future.md", f"{slug}/index.html",

@@ -85,11 +85,6 @@
     const assets = savedAssets(response);
     return assets && (await Promise.all(assets.map((asset) => cache.match(asset)))).every(Boolean) ? assets : null;
   };
-  const matchesArticleRevision = (response, revision) => response?.headers.get("x-pwa-saved-revision") === revision;
-  const usableArticleCopy = async (cache, path, revision) => {
-    const response = await cache.match(path);
-    return matchesArticleRevision(response, revision) && Boolean(await availableAssets(cache, response));
-  };
   const ownUrl = (value) => {
     try {
       const url = new URL(value, location.origin);
@@ -124,6 +119,7 @@
   const status = library ? document.querySelector("[data-pwa-saved-status]") : document.createElement("p");
   const reading = library && window.authorialReading;
   const authorialCopies = reading && JSON.parse(list.dataset.authorialCopies || "{}");
+  const updatePersistence = library && prepareStoragePersistence();
   let readingStates = [];
   let libraryRows = new Map();
   let verifyCopiesTimer;
@@ -207,6 +203,7 @@
   const render = async () => {
     const version = ++renderVersion;
     const cache = await caches.open(CACHE);
+    const confirmed = reading?.verifiedCopies ? await reading.verifiedCopies() : null;
     const items = readIndex();
     const indexed = new Set(items.map((item) => item.path));
     // A tab can close after the worker commits but before localStorage updates.
@@ -246,12 +243,17 @@
       }
       item.assets = actualAssets;
       present.push(item);
-      available += 1;
+      const copyRevision = page.headers.get("x-pwa-saved-revision");
+      const verified = !reading?.verifiedCopies || !/^\/(?:artigos|en\/articles|es\/articulos)\//.test(item.path) ||
+        Boolean(copyRevision && confirmed?.get(item.path) === copyRevision);
+      if (verified) available += 1;
       const row = document.createElement("li");
-      const link = document.createElement("a");
-      link.href = item.path;
-      link.hreflang = item.lang;
-      link.textContent = item.title;
+      const link = document.createElement(verified ? "a" : "span");
+      if (verified) {
+        link.href = item.path;
+        link.hreflang = item.lang;
+      }
+      link.textContent = verified ? item.title : item.title + " — " + labels.copyUnavailable;
       const remove = document.createElement("button");
       remove.type = "button";
       remove.textContent = labels.remove;
@@ -273,9 +275,8 @@
       row.append(link, remove);
       const controls = { link, remove };
       if (reading) nextLibraryRows.set(item.path, controls);
-      const copyRevision = page.headers.get("x-pwa-saved-revision");
       const metadata = authorialCopies && Object.hasOwn(authorialCopies, copyRevision) && authorialCopies[copyRevision];
-      if (metadata && item.lang === lang && new URL(metadata.url).pathname === item.path) {
+      if (verified && metadata && item.lang === lang && new URL(metadata.url).pathname === item.path) {
         const state = document.createElement("p");
         const resume = document.createElement("a");
         state.hidden = resume.hidden = true;
@@ -287,7 +288,7 @@
               event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
           event.preventDefault();
           try {
-            if (await usableArticleCopy(cache, item.path, copyRevision)) {
+            if ((await reading.verifiedCopies())?.get(item.path) === copyRevision) {
               location.assign(resume.href);
               return;
             }
@@ -304,7 +305,7 @@
       }
       rows.appendChild(row);
     }
-    if (!available) {
+    if (!rows.childElementCount) {
       const empty = document.createElement("li");
       empty.textContent = labels.empty;
       rows.appendChild(empty);
@@ -314,6 +315,7 @@
     const focused = [...libraryRows].find(([, controls]) => Object.values(controls).includes(active));
     list.replaceChildren(rows);
     writeIndex(present);
+    if (updatePersistence) updatePersistence(available > 0);
     readingStates = nextReadingStates;
     libraryRows = nextLibraryRows;
     refreshReadingStates();
@@ -433,10 +435,83 @@
       if (version !== renderVersion) return;
       if (!library) root.hidden = true;
       status.textContent = labels.storage;
+      if (updatePersistence) updatePersistence(false);
       for (const { button } of articleControls) button.hidden = true;
       if (reading) scheduleCopyVerification();
     }
   };
+
+  function prepareStoragePersistence() {
+    const panel = document.querySelector("[data-persistent-storage]");
+    const button = panel?.querySelector("button");
+    const feedback = panel?.querySelector("[data-persistent-status]");
+    let storage;
+    try { storage = navigator.storage; } catch { return null; }
+    if (!button || !feedback || typeof storage?.persisted !== "function") return null;
+    let copiesConfirmed = false;
+    let outcome = "";
+    let attempted = false;
+    let requesting = false;
+    let observation;
+    let lastObservation = -Infinity;
+
+    const present = () => {
+      const message = feedback.dataset[outcome] || "";
+      panel.hidden = !copiesConfirmed || !message;
+      if (feedback.textContent !== message) feedback.textContent = message;
+      button.hidden = !copiesConfirmed || outcome !== "default" || attempted || typeof storage.persist !== "function";
+      button.setAttribute("aria-disabled", String(requesting));
+    };
+    const observe = (confirmed) => {
+      copiesConfirmed = confirmed;
+      present();
+      if (!confirmed || requesting || observation || performance.now() - lastObservation < 750) return;
+      observation = (async () => {
+        try {
+          const granted = await storage.persisted();
+          if (granted === true) outcome = "granted";
+          else if (granted !== false) outcome = "error";
+          else if (!attempted || outcome === "granted") outcome = "default";
+        } catch { outcome = "error"; }
+        finally {
+          lastObservation = performance.now();
+          present();
+        }
+      })();
+      void observation.finally(() => { observation = null; });
+    };
+    button.addEventListener("click", async () => {
+      if (requesting || attempted || button.hidden) return;
+      requesting = true;
+      present();
+      try {
+        await render();
+        if (!copiesConfirmed) return;
+        const current = await storage.persisted();
+        if (current === true) {
+          outcome = "granted";
+          return;
+        }
+        if (current !== false) throw new Error("Unknown persistence state");
+        attempted = true;
+        const granted = await storage.persist();
+        outcome = granted === true ? "granted" : granted === false ? "denied" : "error";
+      } catch {
+        attempted = true;
+        outcome = "error";
+      } finally {
+        requesting = false;
+        lastObservation = performance.now();
+        const moveFocus = document.activeElement === button && copiesConfirmed && (attempted || outcome !== "default");
+        present();
+        if (moveFocus) {
+          feedback.tabIndex = -1;
+          feedback.focus({ preventScroll: true });
+        }
+      }
+    });
+    return observe;
+  }
 
   function scheduleCopyVerification() {
     clearTimeout(verifyCopiesTimer);
@@ -449,9 +524,8 @@
     const version = renderVersion;
     let usable;
     try {
-      const cache = await caches.open(CACHE);
-      usable = await Promise.all(readingStates.map(({ path, copyRevision }) =>
-        usableArticleCopy(cache, path, copyRevision)));
+      const copies = await reading.verifiedCopies();
+      usable = readingStates.map(({ path, copyRevision }) => copies?.get(path) === copyRevision);
     } catch { /* Reconcile once if the cache can no longer be read. */ }
     if (version !== renderVersion || document.hidden) return;
     if (!usable?.every(Boolean) || status.textContent === labels.storage) await refresh();

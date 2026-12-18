@@ -158,7 +158,10 @@ test("offline libraries have reciprocal routes and do not claim availability bef
   }
 });
 
-function createWorker(origin = ORIGIN) {
+function createWorker(origin = ORIGIN, articles = []) {
+  const catalogBytes = JSON.stringify(articles);
+  const manifest = "/assets/data/authorial-articles.json";
+  const catalogHash = createHash("sha256").update(catalogBytes).digest("hex");
   const listeners = new Map();
   const stores = new Map();
   const notifications = [];
@@ -178,7 +181,6 @@ function createWorker(origin = ORIGIN) {
   let lastWaitUntilCount = 0;
   let lastPending = [];
   let currentTime = Date.now();
-  let shellDigestIndex = 0;
   let badShellDigest = false;
   let badShellMime = false;
   let privateShell = false;
@@ -273,7 +275,8 @@ function createWorker(origin = ORIGIN) {
         const digest = createHash("sha256").update(Buffer.from(data)).digest();
         return digest.buffer.slice(digest.byteOffset, digest.byteOffset + digest.byteLength);
       }
-      const hex = badShellDigest ? "00".repeat(32) : Object.values(shellHashes)[shellDigestIndex++ % Object.keys(shellHashes).length];
+      const shellPath = Buffer.from(data).toString().split("\n")[0].slice("shell:".length);
+      const hex = badShellDigest ? "00".repeat(32) : shellHashes[shellPath];
       return Uint8Array.from(hex.match(/.{2}/g), byte => Number.parseInt(byte, 16)).buffer;
     } } },
     setTimeout(callback, timeout, ...args) {
@@ -294,13 +297,18 @@ function createWorker(origin = ORIGIN) {
           Object.defineProperty(saved, "url", { value: new URL(request, origin).href });
           return saved;
         }
+        if (request === manifest && !badShellMime && !badShellDigest && !privateShell) {
+          return new Response(catalogBytes, { headers: { "content-type": "application/json" } });
+        }
         const mime = request.endsWith("/") || request.endsWith(".html") ? "text/html" :
           request.endsWith(".css") ? "text/css" :
             request.endsWith(".js") || request.endsWith(".mjs") ? "text/javascript" :
-              request.endsWith(".webmanifest") ? "application/manifest+json" :
+              request.endsWith(".webmanifest") || request === manifest ? "application/manifest+json" :
                 request.endsWith(".svg") ? "image/svg+xml" :
                   request.endsWith(".webp") ? "image/webp" : "image/png";
-        return new Response("shell:" + request, {
+        const body = "shell:" + request + (["/artigos/", "/en/articles/", "/es/articulos/"].includes(request)
+          ? '\n<select id="article-tag"><option value="ddd">DDD</option></select>' : "");
+        return new Response(body, {
           status: 200, headers: {
             "content-type": badShellMime ? "application/octet-stream" : mime,
             ...(privateShell ? { "cache-control": "private" } : {})
@@ -338,7 +346,7 @@ function createWorker(origin = ORIGIN) {
       });
     }
   };
-  vm.runInNewContext(read("sw.js"), context, { filename: path.join(ROOT, "sw.js") });
+  vm.runInNewContext(workerSource.replace(shellHashes[manifest], catalogHash), context, { filename: path.join(ROOT, "sw.js") });
 
   const dispatch = async (type, request, properties = {}, awaitPending = true) => {
     let response;
@@ -870,27 +878,44 @@ test("gateway requests bypass the worker cache and offline fallback", async () =
   assert.ok((await runtime.keys()).every((key) => !key.includes("/api/")));
 });
 
-test("authorial indexes bypass caches and unsaved articles cannot enter the runtime cache", async () => {
+test("only the exact authorial catalogs accept validated offline filter URLs", async () => {
   const worker = createWorker();
   await worker.dispatch("install");
   for (const route of ["/artigos/", "/en/articles/", "/es/articulos/",
     "/artigos/exemplo/", "/en/articles/example/", "/es/articulos/ejemplo/"]) {
     const response = await worker.dispatch("fetch", worker.request(route));
-    if (["/artigos/", "/en/articles/", "/es/articulos/"].includes(route)) assert.equal(response, null);
-    else assert.equal(response.status, 200);
+    assert.equal(response.status, 200);
   }
   const runtime = await worker.caches.open(RUNTIME_CACHE);
   assert.ok((await runtime.keys()).every((key) => !/\/(?:artigos|articles|articulos)\//.test(key)));
+  for (const route of ["/artigos/", "/en/articles/", "/es/articulos/"]) {
+    const filtered = worker.request(route + "?q=C%23&tag=ddd");
+    worker.setServerStatus(404);
+    assert.equal((await worker.dispatch("fetch", filtered)).status, 404);
+    worker.setServerStatus(503);
+    assert.match(await (await worker.dispatch("fetch", filtered)).text(), /^shell:/);
+    worker.setOffline(true);
+    assert.match(await (await worker.dispatch("fetch", filtered)).text(), /^shell:/);
+    assert.equal((await worker.dispatch("fetch", worker.request(route + "?tag=unknown"))).type, "error");
+    for (const query of ["?x=1", "?q=x&q=y", "?q=%00", "?q=%ff", "?q=%zz", "?tag=%2F", "?q=" + "x".repeat(161)]) {
+      assert.equal(await worker.dispatch("fetch", worker.request(route + query)), null);
+    }
+    worker.setOffline(false);
+  }
+  const shell = await worker.caches.open(SHELL_CACHE);
+  await shell.delete("/en/articles/");
+  worker.setOffline(true);
+  assert.equal((await worker.dispatch("fetch", worker.request("/en/articles/?q=C%23"))).type, "error");
 });
 
 test("published articles in three languages can be saved offline and withdrawn copies are purged", async () => {
   for (const route of ["/artigos/texto/", "/en/articles/text/", "/es/articulos/texto/"]) {
-    const worker = createWorker();
-    await worker.dispatch("install");
     const body = "<h1>Published article</h1>";
     const sha256 = createHash("sha256").update(body).digest("hex");
     const revision = createHash("sha256").update(sha256 + "{}").digest("hex");
     const catalog = [{ url: route, sha256, revision, assets: {}, status: "published" }];
+    const worker = createWorker(ORIGIN, catalog);
+    await worker.dispatch("install");
     worker.setSavedResponse("/assets/data/authorial-articles.json", new Response(JSON.stringify(catalog), {
       headers: { "content-type": "application/json" }
     }));
@@ -908,8 +933,13 @@ test("published articles in three languages can be saved offline and withdrawn c
     worker.setSavedResponse("/assets/data/authorial-articles.json", new Response("[]", {
       headers: { "content-type": "application/json" }
     }));
-    await worker.dispatch("activate");
-    assert.equal(await (await worker.caches.open("rodrigo-portfolio-pwa-saved-v1")).match(route), undefined);
+    const nextWorker = createWorker();
+    const saved = await (await worker.caches.open("rodrigo-portfolio-pwa-saved-v1")).match(route);
+    await nextWorker.dispatch("install");
+    const nextSaved = await nextWorker.caches.open("rodrigo-portfolio-pwa-saved-v1");
+    await nextSaved.put(route, saved);
+    await nextWorker.dispatch("activate");
+    assert.equal(await nextSaved.match(route), undefined);
     await worker.dispatch("message", undefined, {
       source: client, data: { type: "PWA_SAVE", path: route, assets: [], deadline: Date.now() + 32000 },
       ports: [{ postMessage(value) { replies.push(value); } }]
@@ -934,14 +964,16 @@ test("an online article revision invalidates an older explicit offline copy", as
 });
 
 test("stalled article body falls back to its explicit saved copy before the deadline", async () => {
-  const worker = createWorker();
-  await worker.dispatch("install");
   const route = "/en/articles/offline/";
   const body = "<h1>Saved article</h1>";
+  const sha256 = createHash("sha256").update(body).digest("hex");
+  const revision = "f".repeat(64);
+  const worker = createWorker(ORIGIN, [{ url: route, sha256, revision, assets: {}, status: "published" }]);
+  await worker.dispatch("install");
   const saved = await worker.caches.open("rodrigo-portfolio-pwa-saved-v1");
   await saved.put(route, new Response(body, { headers: {
     "content-type": "text/html",
-    "x-pwa-saved-digest": createHash("sha256").update(body).digest("hex")
+    "x-pwa-saved-digest": sha256, "x-pwa-saved-revision": revision
   } }));
   worker.setStalledBody(true);
   assert.equal(await (await worker.dispatch("fetch", worker.request(route))).text(), body);
@@ -949,13 +981,12 @@ test("stalled article body falls back to its explicit saved copy before the dead
   assert.equal(worker.responseWasAborted, true);
 });
 
-test("stalled catalog read does not block activation or an offline save", async () => {
+test("activation uses the verified local manifest and a stalled live catalog cannot save a copy", async () => {
   const worker = createWorker();
   await worker.dispatch("install");
   worker.setStalledCatalog(true);
-  const started = Date.now();
   await worker.dispatch("activate");
-  assert.ok(Date.now() - started >= 40, "activation must reach the stalled catalog body before timing out");
+  assert.equal(worker.claimed, true);
   const route = "/artigos/offline/";
   const client = worker.addWindow(ORIGIN + route);
   const replies = [];
