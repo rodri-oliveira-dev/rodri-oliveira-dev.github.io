@@ -1,6 +1,6 @@
 # Medição opcional do portfólio com GA4
 
-A [ADR 0053](../adr/0053-propor-ga4-com-consentimento-basico.md) registra a proposta. O script compartilhado do site carrega `assets/js/analytics.mjs` da mesma origem. O módulo monta as preferências localizadas e os avisos de privacidade continuam disponíveis em HTML. Os geradores de artigos e publicações reutilizam o contrato da meta CSP. A implementação está desabilitada, com `measurementId` vazio.
+A [ADR 0053](../adr/0053-propor-ga4-com-consentimento-basico.md) registra a proposta. O script compartilhado do site carrega `assets/js/analytics.mjs` da mesma origem. O módulo monta as preferências localizadas e os avisos de privacidade continuam disponíveis em HTML. Os geradores de artigos e publicações reutilizam o contrato da meta CSP. A implementação publicada está desabilitada, com `measurementId` vazio. A associação administrativa ao destino foi confirmada e registrada no runbook; o valor ainda não integra o módulo executável. Uma sessão controlada pode substituir o módulo somente no perfil local autorizado, mantendo os headers e as metas CSP publicados e sem coletar dados de visitantes.
 
 | Cenário | Contrato verificável |
 | --- | --- |
