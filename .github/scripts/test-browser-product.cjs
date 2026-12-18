@@ -34,7 +34,9 @@ function authorialDiscovery(address, { reading = false, referrer = "", storage =
   const topic = node({ value: "", options: ["", "ddd", "outbox"].map((value) => ({ value })) });
   const status = node({ textContent: "", dataset: { one: "{count} artigo", many: "{count} artigos" } });
   const clear = node();
-  const results = node({ querySelector: (selector) => selector === '[role="status"]' ? status : clear });
+  const results = node({ querySelector: (selector) => ({
+    '[role="status"]': status, "[data-clear-filters]": clear,
+  })[selector] });
   const cover = node({ dataset: { cover: "/assets/cover.webp" }, hasAttribute: () => false });
   const lateCover = node({ dataset: { cover: "/assets/other.webp" }, hasAttribute: () => true });
   const cards = [
@@ -42,18 +44,29 @@ function authorialDiscovery(address, { reading = false, referrer = "", storage =
     node({ dataset: { search: "C++ e Outbox", tags: "outbox" } }),
   ];
   const chip = node({ dataset: { topic: "ddd" }, closest: () => cards[0] });
-  const open = node({ pathname: article, dataset: { articleOpen: "title" }, closest: () => cards[0] });
+  const open = node({ pathname: article, dataset: { articleOpen: "title" },
+    closest: (selector) => selector === "[hidden]" && !cards[0].hidden ? null : cards[0] });
   const next = node({ pathname: index + "outra-leitura/" });
   const readingState = node();
   const resumeReading = node({ pathname: article, hidden: true });
-  if (progress) {
-    Object.assign(cards[0].dataset, { readingRevision: "rev", readingSections: "1" });
-    cards[0].querySelector = (selector) => ({
-      "[data-reading-state]": readingState, '[data-article-open="continue"]': resumeReading,
-      '[data-article-open="title"]': open,
-    })[selector];
-  }
+  if (progress) Object.assign(cards[0].dataset, { readingRevision: "rev", readingSections: "1" });
+  cards[0].querySelector = (selector) => ({
+    "[data-reading-state]": readingState, '[data-article-open="continue"]': resumeReading,
+    '[data-article-open="title"]': open,
+  })[selector];
   cards[1].querySelector = () => null;
+  const list = {
+    children: [...cards],
+    get firstElementChild() { return this.children[0]; },
+    insertBefore(card, before) {
+      this.children.splice(this.children.indexOf(card), 1);
+      this.children.splice(before ? this.children.indexOf(before) : this.children.length, 0, card);
+    },
+  };
+  for (const card of cards) {
+    card.parentElement = list;
+    Object.defineProperty(card, "nextElementSibling", { get: () => list.children[list.children.indexOf(card) + 1] });
+  }
   const back = node({ pathname: index, href: index });
   const empty = node();
   const document = {
@@ -105,17 +118,21 @@ function authorialDiscovery(address, { reading = false, referrer = "", storage =
     getItem: (key) => storage.get(key) ?? null,
     removeItem: (key) => storage.delete(key),
   };
-  let pending;
-  execute("authorial.js", { document, window, URL, location, history, sessionStorage,
+  const timers = new Map();
+  let timerId = 0;
+  execute("authorial.js", { document, window, URL, location, history, sessionStorage, navigator: { onLine: true },
     localStorage: { getItem: (key) => progress?.get(key) },
     performance: { getEntriesByType: () => [{ type: "navigate" }] },
     requestAnimationFrame: (callback) => callback(),
-    setTimeout: (callback) => { pending = callback; },
-    clearTimeout: () => { pending = null; },
+    setTimeout: (callback) => { timers.set(++timerId, callback); return timerId; },
+    clearTimeout: (id) => { timers.delete(id); },
     Image: function Image() { return node({ remove() { this.removed = true; } }); },
   });
+  const flush = () => {
+    for (const [id, callback] of timers) { timers.delete(id); callback(); }
+  };
   return { search, topic, status, clear, chip, open, back, next, empty, cards, cover, lateCover, readingState, resumeReading,
-    entries, events, window, history, location, storage, move, flush: () => pending?.() };
+    entries, events, window, history, location, storage, move, flush };
 }
 
 test("article discovery filters shared URLs, retains the journey, and treats covers as optional", () => {
@@ -202,6 +219,7 @@ test("article index updates localized reading state across tabs without adding p
   assert.equal(view.resumeReading.hidden, false);
   view.search.value = "Em leitura";
   view.search.events.input();
+  view.flush();
   assert.equal(view.cards[0].hidden, true);
   records.set(key, '{"percent":100}');
   view.events.storage({ key: null });
@@ -1015,7 +1033,7 @@ test("assisted update announces a waiting worker and reloads only after visitor 
   }
 });
 
-async function offlineFixture(pathname, { article = false, unavailable = false, savedArticle } = {}) {
+async function offlineFixture(pathname, { article = false, unavailable = false, savedArticle, storage } = {}) {
   const asset = "/assets/brand/android-icon-192x192.png";
   const responses = new Map();
   let index = null, root;
@@ -1028,6 +1046,7 @@ async function offlineFixture(pathname, { article = false, unavailable = false, 
     tag, children: [], events: {}, attrs: {},
     classList: { add() {}, toggle() {} },
     get firstElementChild() { return this.children[0]; },
+    get childElementCount() { return this.children.length; },
     setAttribute(key, value) { this.attrs[key] = value; },
     removeAttribute(key) { delete this.attrs[key]; },
     addEventListener(key, handler) { this.events[key] = handler; },
@@ -1045,6 +1064,12 @@ async function offlineFixture(pathname, { article = false, unavailable = false, 
   const hero = makeNode("div");
   const savedList = makeNode("ul");
   const savedStatus = makeNode("p");
+  const storagePanel = makeNode("section");
+  const storageButton = makeNode("button");
+  const storageStatus = makeNode("p");
+  storageStatus.dataset = { default: "best effort", granted: "granted", denied: "denied", error: "error" };
+  storagePanel.querySelector = (selector) => selector === "button" ? storageButton : storageStatus;
+  storagePanel.hidden = storageButton.hidden = true;
   const body = makeNode("body");
   let readingRecord = { percent: 40 };
   if (savedArticle) {
@@ -1071,6 +1096,7 @@ async function offlineFixture(pathname, { article = false, unavailable = false, 
         if (selector === "[data-pwa-library]") return body;
         if (selector === "[data-pwa-saved]") return savedList;
         if (selector === "[data-pwa-saved-status]") return savedStatus;
+        if (selector === "[data-persistent-storage]") return storagePanel;
       }
       if (selector === "footer") return footer;
       if (selector === ".case-study-hero .container") return hero;
@@ -1091,7 +1117,7 @@ async function offlineFixture(pathname, { article = false, unavailable = false, 
     }) : undefined; },
     async delete(path) { return responses.delete(path); }
   };
-  const navigator = { serviceWorker: { addEventListener(name, handler) { worker[name] = handler; },
+  const navigator = { storage, serviceWorker: { addEventListener(name, handler) { worker[name] = handler; },
     controller: { postMessage(message, ports) {
     assert.equal(message.path, pathname);
     assert.deepEqual(Array.from(message.assets), [asset]);
@@ -1116,6 +1142,11 @@ async function offlineFixture(pathname, { article = false, unavailable = false, 
         read: () => readingRecord, progressText: (record) => String(record.percent),
         continueHash: "#continue-reading", continueReading: "Continuar de onde parei",
         onProgressChange(handler) { events.progress = handler; },
+        async verifiedCopies() {
+          if (cacheUnavailable) return null;
+          const revision = responses.get(savedArticle);
+          return new Map(revision && responses.has(asset) ? [[savedArticle, revision]] : []);
+        },
       },
     },
     caches: { open: async (name) => {
@@ -1126,12 +1157,13 @@ async function offlineFixture(pathname, { article = false, unavailable = false, 
     localStorage: { getItem() { return index; }, setItem(key, value) { assert.equal(key, "pwa-saved-pages-v1"); index = value; } },
     setTimeout: savedArticle ? (handler) => { scheduledCheck = handler; return handler; } : setTimeout,
     clearTimeout: savedArticle ? () => { scheduledCheck = undefined; } : clearTimeout,
-    URL, Response
+    URL, Response, performance
   };
   execute("contrast.js", context);
   execute("offline-reading.js", context);
   await new Promise(resolve => setImmediate(resolve));
   return { asset, responses, hero, slots, context, worker, events, documentEvents, savedList, savedStatus,
+    storagePanel, storageButton, storageStatus,
     setReadingRecord: (value) => { readingRecord = value; }, nextCopyCheck: () => scheduledCheck,
     setCacheUnavailable: (value) => { cacheUnavailable = value; },
     root: () => root, index: () => JSON.parse(index) };
@@ -1301,4 +1333,43 @@ test("the library retries a transient cache failure and removes a copy with a mi
   assert.equal(responses.has(article), false);
   assert.equal(savedList.children[0].children.length, 0);
   assert.equal(view.nextCopyCheck(), undefined);
+});
+
+test("the library requests persistence only for a confirmed copy after an explicit action", async () => {
+  const path = "/biblioteca-offline/";
+  const savedArticle = "/artigos/eventos/";
+  let requests = 0;
+  const persist = async () => { requests += 1; return true; };
+  for (const [storage, status, hidden] of [
+    [{ persist }, undefined, true],
+    [{ persisted: async () => true, persist }, "granted", true],
+    [{ persisted: async () => false }, "best effort", true],
+    [{ persisted: async () => { throw new Error("Fixture"); }, persist }, "error", true],
+  ]) {
+    const view = await offlineFixture(path, { savedArticle, storage });
+    assert.equal(view.storageButton.hidden, hidden);
+    assert.equal(view.storageStatus.textContent, status);
+    assert.equal(requests, 0);
+  }
+  for (const [settle, status] of [
+    [() => true, "granted"], [() => false, "denied"], [() => { throw new Error("Fixture"); }, "error"],
+  ]) {
+    requests = 0;
+    const view = await offlineFixture(path, { savedArticle, storage: {
+      persisted: async () => false,
+      persist: async () => { requests += 1; return settle(); },
+    } });
+    assert.equal(view.storageButton.hidden, false);
+    assert.equal(requests, 0);
+    view.storageButton.focus();
+    await Promise.all([view.storageButton.events.click(), view.storageButton.events.click()]);
+    assert.equal(requests, 1);
+    assert.equal(view.storageButton.hidden, true);
+    assert.equal(view.storageStatus.textContent, status);
+    assert.equal(view.context.document.activeElement, view.storageStatus);
+    view.responses.delete(savedArticle);
+    await view.events.focus();
+    assert.equal(view.storagePanel.hidden, true);
+    assert.equal(requests, 1);
+  }
 });
