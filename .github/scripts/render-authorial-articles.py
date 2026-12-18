@@ -98,7 +98,7 @@ PERSONAL_COPY = {
         "unread": "Não iniciados", "all": "Todos os artigos", "personal": "Todos da minha lista",
         "filter": "Estado de leitura", "clear": "Limpar favoritos deste idioma",
         "empty": "Nenhum artigo nesta seleção.", "error": "Não foi possível alterar os favoritos neste navegador.",
-        "cleared": "Favoritos deste idioma limpos.", "unstarted": "Leitura não iniciada",
+        "cleared": "Favoritos deste idioma limpos.", "unread_label": "Leitura não iniciada",
     },
     "en": {
         "title": "Reading list", "favorite": "Favorite", "favorites": "Favorites",
@@ -106,7 +106,7 @@ PERSONAL_COPY = {
         "unread": "Unread", "all": "All articles", "personal": "Everything on my list",
         "filter": "Reading status", "clear": "Clear favorites in this language",
         "empty": "No articles in this selection.", "error": "Could not update favorites in this browser.",
-        "cleared": "Favorites in this language cleared.", "unstarted": "Unread",
+        "cleared": "Favorites in this language cleared.", "unread_label": "Unread",
     },
     "es-419": {
         "title": "Lista de lectura", "favorite": "Favorito", "favorites": "Favoritos",
@@ -114,7 +114,7 @@ PERSONAL_COPY = {
         "unread": "Sin empezar", "all": "Todos los artículos", "personal": "Todo lo de mi lista",
         "filter": "Estado de lectura", "clear": "Borrar favoritos de este idioma",
         "empty": "No hay artículos en esta selección.", "error": "No se pudieron actualizar los favoritos en este navegador.",
-        "cleared": "Se borraron los favoritos de este idioma.", "unstarted": "Lectura sin empezar",
+        "cleared": "Se borraron los favoritos de este idioma.", "unread_label": "Lectura sin empezar",
     },
 }
 PERSISTENCE_COPY = {
@@ -509,7 +509,7 @@ def personal_library(language: str) -> str:
     c = PERSONAL_COPY[language]
     _, available, needs_connection, unknown = OFFLINE_COPY[language]
     return (f'<section class="authorial-personal" data-personal-library aria-labelledby="personal-title" '
-            f'data-empty="{c["empty"]}" data-favorite-label="{c["favorite"]}" data-unstarted="{c["unstarted"]}" '
+            f'data-empty="{c["empty"]}" data-favorite-label="{c["favorite"]}" data-unread-label="{c["unread_label"]}" '
             f'data-copy-available="{available}" data-copy-online="{needs_connection}" data-copy-unknown="{unknown}" hidden>'
             f'<h2 id="personal-title">{c["title"]}</h2>'
             f'{reading_filter(language, library=True)}'

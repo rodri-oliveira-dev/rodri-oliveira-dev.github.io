@@ -166,7 +166,7 @@
         row.hidden = !(favorite || record || downloaded) || !readingMatches(filter.value, favorite, record, downloaded);
         if (row.hidden && focused) filter.focus();
         if (row.hidden) continue;
-        state.textContent = record ? progressText(record) : region.dataset.unstarted;
+        state.textContent = record ? progressText(record) : region.dataset.unreadLabel;
         availability.textContent = copyLabel(region, copies, downloaded);
         visible += 1;
       }

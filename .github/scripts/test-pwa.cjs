@@ -963,6 +963,46 @@ test("an online article revision invalidates an older explicit offline copy", as
   assert.equal(await runtime.match(route), undefined);
 });
 
+test("catalog availability requires the verified manifest, revision, HTML and every saved image", async () => {
+  const url = "/en/articles/verified/";
+  const image = "/assets/cover.webp";
+  const body = "<h1>Verified edition</h1>";
+  const digest = (value) => createHash("sha256").update(value).digest("hex");
+  const revision = "a".repeat(64);
+  const worker = createWorker(ORIGIN, [{
+    url, sha256: digest(body), revision, status: "published", assets: { [image]: digest("cover") },
+  }]);
+  await worker.dispatch("install");
+  const saved = await worker.caches.open("rodrigo-portfolio-pwa-saved-v1");
+  const storePage = (text, version = revision) => saved.put(url, new Response(text, { headers: {
+    "content-type": "text/html", "x-pwa-saved-revision": version, "x-pwa-saved-digest": digest(body),
+  } }));
+  const catalog = worker.addWindow(ORIGIN + "/en/articles/?q=verified");
+  const unrelated = worker.addWindow(ORIGIN + "/en/");
+  const available = async (source = catalog) => {
+    let answer;
+    await worker.dispatch("message", undefined, {
+      source, data: { type: "PWA_ARTICLE_COPIES" },
+      ports: [{ postMessage(reply) { answer = JSON.parse(JSON.stringify(reply.available)); } }],
+    });
+    return answer;
+  };
+  assert.equal(await available(unrelated), undefined);
+  await storePage(body);
+  assert.deepEqual(await available(), [], "an absent image invalidates a copy");
+  await saved.put(image, new Response("changed", { headers: { "content-type": "image/webp" } }));
+  assert.deepEqual(await available(), []);
+  await saved.put(image, new Response("cover", { headers: { "content-type": "image/webp" } }));
+  await storePage(body, "b".repeat(64));
+  assert.deepEqual(await available(), [], "an old revision must not appear");
+  await storePage("damaged");
+  assert.deepEqual(await available(), []);
+  await storePage(body);
+  assert.deepEqual(await available(), [[url, revision]]);
+  await (await worker.caches.open(SHELL_CACHE)).delete("/assets/data/authorial-articles.json");
+  assert.equal(await available(), null, "missing manifest makes verification unavailable");
+});
+
 test("stalled article body falls back to its explicit saved copy before the deadline", async () => {
   const route = "/en/articles/offline/";
   const body = "<h1>Saved article</h1>";

@@ -7,9 +7,9 @@ const { webcrypto } = require("node:crypto");
 const { loadSiteDomain } = require("./site-domain.cjs");
 const ROOT = path.resolve(__dirname, "../..");
 const CANONICAL_ORIGIN = loadSiteDomain().canonicalOrigin;
-function execute(file, context) {
+function execute(file, context, options = {}) {
   const filename = path.join(ROOT, "assets/js", file);
-  vm.runInNewContext(fs.readFileSync(filename, "utf8"), context, { filename });
+  vm.runInNewContext(fs.readFileSync(filename, "utf8"), context, { filename, ...options });
 }
 function element() {
   return {
@@ -22,7 +22,8 @@ function element() {
   };
 }
 
-function authorialDiscovery(address, { reading = false, referrer = "", storage = new Map(), progress } = {}) {
+function authorialDiscovery(address, { reading = false, referrer = "", storage = new Map(), progress,
+  searchIndex, online = true } = {}) {
   const node = (properties = {}) => Object.assign(element(), properties, {
     removeAttribute(key) { delete this.attrs[key]; },
     focus() { this.focused = true; },
@@ -34,12 +35,25 @@ function authorialDiscovery(address, { reading = false, referrer = "", storage =
   const topic = node({ value: "", options: ["", "ddd", "outbox"].map((value) => ({ value })) });
   const status = node({ textContent: "", dataset: { one: "{count} artigo", many: "{count} artigos" } });
   const clear = node();
+  const notice = node({ dataset: { unavailable: "metadata only", limited: "showing {count}" } });
   const results = node({ querySelector: (selector) => ({
-    '[role="status"]': status, "[data-clear-filters]": clear,
+    '[role="status"]': status, "[data-clear-filters]": clear, "[data-search-notice]": notice,
   })[selector] });
   const cover = node({ dataset: { cover: "/assets/cover.webp" }, hasAttribute: () => false });
   const lateCover = node({ dataset: { cover: "/assets/other.webp" }, hasAttribute: () => true });
-  const cards = [
+  const cards = searchIndex ? Object.entries(searchIndex.records).map(([pathname, [revision]]) => {
+    const title = node({ pathname });
+    const excerpt = node();
+    const link = node();
+    const box = node({ querySelector: (selector) => selector === "a" ? link : excerpt });
+    return node({
+      dataset: { search: "Published edition", tags: "ddd", readingRevision: revision },
+      querySelector: (selector) => ({
+        '[data-article-open="title"]': title, "[data-search-match]": box,
+      })[selector],
+      box, excerpt, link, title,
+    });
+  }) : [
     node({ dataset: { search: "Eventos de domínio csharp .NET", tags: "ddd" } }),
     node({ dataset: { search: "C++ e Outbox", tags: "outbox" } }),
   ];
@@ -50,11 +64,13 @@ function authorialDiscovery(address, { reading = false, referrer = "", storage =
   const readingState = node();
   const resumeReading = node({ pathname: article, hidden: true });
   if (progress) Object.assign(cards[0].dataset, { readingRevision: "rev", readingSections: "1" });
-  cards[0].querySelector = (selector) => ({
-    "[data-reading-state]": readingState, '[data-article-open="continue"]': resumeReading,
-    '[data-article-open="title"]': open,
-  })[selector];
-  cards[1].querySelector = () => null;
+  if (!searchIndex) {
+    cards[0].querySelector = (selector) => ({
+      "[data-reading-state]": readingState, '[data-article-open="continue"]': resumeReading,
+      '[data-article-open="title"]': open,
+    })[selector];
+    cards[1].querySelector = () => null;
+  }
   const list = {
     children: [...cards],
     get firstElementChild() { return this.children[0]; },
@@ -75,6 +91,7 @@ function authorialDiscovery(address, { reading = false, referrer = "", storage =
     querySelector: (selector) => ({
       "#article-search": search, "#article-tag": topic, ".authorial-controls": node(),
       ".authorial-no-results": empty, ".authorial-result-tools": results,
+      "[data-search-revision]": searchIndex && node({ dataset: { searchRevision: searchIndex.revision } }),
     })[selector],
     querySelectorAll: (selector) => ({
       ".authorial-thumbnail": reading ? [] : [cover, lateCover],
@@ -120,18 +137,19 @@ function authorialDiscovery(address, { reading = false, referrer = "", storage =
   };
   const timers = new Map();
   let timerId = 0;
-  execute("authorial.js", { document, window, URL, location, history, sessionStorage, navigator: { onLine: true },
+  const navigator = { onLine: online };
+  execute("authorial.js", { document, window, URL, location, history, sessionStorage, navigator,
     localStorage: { getItem: (key) => progress?.get(key) },
     performance: { getEntriesByType: () => [{ type: "navigate" }] },
     requestAnimationFrame: (callback) => callback(),
     setTimeout: (callback) => { timers.set(++timerId, callback); return timerId; },
     clearTimeout: (id) => { timers.delete(id); },
     Image: function Image() { return node({ remove() { this.removed = true; } }); },
-  });
+  }, searchIndex ? { importModuleDynamically: vm.constants.USE_MAIN_CONTEXT_DEFAULT_LOADER } : {});
   const flush = () => {
     for (const [id, callback] of timers) { timers.delete(id); callback(); }
   };
-  return { search, topic, status, clear, chip, open, back, next, empty, cards, cover, lateCover, readingState, resumeReading,
+  return { search, topic, status, notice, navigator, clear, chip, open, back, next, empty, cards, cover, lateCover, readingState, resumeReading,
     entries, events, window, history, location, storage, move, flush };
 }
 
@@ -225,6 +243,160 @@ test("article index updates localized reading state across tabs without adding p
   view.events.storage({ key: null });
   assert.equal(view.readingState.textContent, "Leitura concluída");
   assert.equal(view.resumeReading.hidden, true);
+});
+
+test("the personal library combines verified downloads, progress and independent favorites", async () => {
+  const downloaded = "/artigos/baixado/";
+  const waiting = "/artigos/pendente/";
+  const revision = "a".repeat(64);
+  const otherRevision = "b".repeat(64);
+  const favorite = "authorial-favorite-v1:pt-BR:pendente";
+  const progress = "authorial-reading-v1:pt-BR:" + waiting + ":body";
+  const storage = new Map([[favorite, "1"], ["authorial-favorite-v1:en:pendente", "1"]]);
+  const events = {};
+  const documentEvents = {};
+  const node = (extra = {}) => Object.assign(element(), {
+    closest() { return null; },
+    focus() { document.activeElement = this; },
+    contains(item) { return this.children.includes(item); },
+  }, extra);
+  const list = node();
+  const filter = node({ value: "", closest: () => filter });
+  const empty = node();
+  const clear = node();
+  const feedback = node({ dataset: { cleared: "cleared", error: "error" } });
+  const data = node({ dataset: { authorialCopies: JSON.stringify({
+    [revision]: { id: "baixado", revision: "body", sections: 2, title: "Baixado", url: CANONICAL_ORIGIN + downloaded },
+    [otherRevision]: { id: "pendente", revision: "body", sections: 2, title: "Pendente", url: CANONICAL_ORIGIN + waiting },
+  }) } });
+  const region = node({
+    dataset: { empty: "empty", unreadLabel: "unread", favoriteLabel: "Favorite",
+      copyAvailable: "available", copyOnline: "online", copyUnknown: "unknown" },
+    querySelector: (selector) => ({
+      "#reading-status": filter, "[data-personal-empty]": empty, "[data-personal-items]": list,
+      "[data-favorite-feedback]": feedback, "[data-clear-favorites]": clear,
+    })[selector],
+    querySelectorAll: () => list.children.map((row) => row.children[3]),
+  });
+  const document = {
+    documentElement: { lang: "pt-BR" },
+    querySelector: (selector) => ({
+      "[data-authorial-copies]": data, "[data-personal-library]": region,
+    })[selector],
+    createElement: () => node(),
+    addEventListener(name, callback) { documentEvents[name] = callback; },
+  };
+  const listen = (name, callback) => {
+    const previous = events[name];
+    events[name] = (...args) => { previous?.(...args); return callback(...args); };
+  };
+  let available = [[downloaded, revision]];
+  const worker = { postMessage(message, [port]) {
+    assert.equal(message.type, "PWA_ARTICLE_COPIES");
+    port.onmessage({ data: { type: "PWA_ARTICLE_COPIES_RESULT", available } });
+  } };
+  let writesBlocked = false;
+  execute("authorial.js", {
+    document, URL, setTimeout, clearTimeout, Event,
+    window: { addEventListener: listen, dispatchEvent(event) { events[event.type](); } },
+    localStorage: {
+      getItem: (key) => storage.get(key) ?? null, key: (index) => [...storage.keys()][index],
+      get length() { return storage.size; },
+      setItem(key, value) { if (writesBlocked) throw Error("Fixture quota"); storage.set(key, value); },
+      removeItem(key) { storage.delete(key); },
+    },
+    navigator: { serviceWorker: { controller: worker, addEventListener: listen } },
+    MessageChannel: class {
+      constructor() { this.port1 = { close() {} }; this.port2 = this.port1; }
+    },
+  });
+  const settle = () => new Promise((resolve) => setImmediate(resolve));
+  await settle();
+  const [offline, personal] = list.children;
+  const [link, state, copy, button] = personal.children;
+  assert.equal(link.href, waiting);
+  assert.equal(state.textContent, "unread");
+  assert.equal(copy.textContent, "online");
+  assert.equal(offline.children[2].textContent, "available");
+  assert.equal(button.attrs["aria-pressed"], "true");
+  filter.value = "downloaded";
+  filter.events.change();
+  assert.equal(personal.hidden, true);
+  assert.equal(offline.hidden, false);
+  filter.value = "partial";
+  storage.set(progress, '{"percent":40,"section":1,"offset":0.5}');
+  events.storage({ key: progress });
+  assert.equal(personal.hidden, false);
+  assert.match(state.textContent, /40%/);
+  filter.value = "finished";
+  storage.set(progress, '{"percent":100}');
+  events.storage({ key: progress });
+  assert.equal(state.textContent, "Leitura concluída");
+  filter.value = "favorites";
+  filter.events.change();
+  button.focus();
+  button.events.click();
+  assert.equal(personal.hidden, true);
+  assert.equal(document.activeElement, filter);
+  writesBlocked = true;
+  button.events.click();
+  assert.equal(feedback.textContent, "error");
+  assert.equal(button.attrs["aria-pressed"], "false");
+  writesBlocked = false;
+  button.events.click();
+  assert.equal(button.attrs["aria-pressed"], "true");
+  clear.events.click();
+  assert.equal(storage.has(favorite), false);
+  assert.equal(storage.has(progress), true);
+  assert.equal(storage.get("authorial-favorite-v1:en:pendente"), "1");
+  storage.set(favorite, '{"old":true}');
+  events.storage({ key: favorite });
+  assert.equal(empty.textContent, "empty");
+  available = [{ malformed: true }];
+  filter.value = "finished";
+  documentEvents.visibilitychange();
+  await settle();
+  assert.equal(copy.textContent, "unknown");
+  assert.equal(offline.hidden, true);
+  available = [[downloaded, revision]];
+  await events.controllerchange();
+  filter.value = "downloaded";
+  filter.events.change();
+  assert.equal(offline.hidden, false);
+});
+
+test("full text searches a compatible generated index after reconnect and degrades on revision mismatch", async () => {
+  const index = require("../../assets/js/authorial-search-pt-br.mjs");
+  const url = "https://example.test/artigos/?q=IDomainEvent";
+  const lookup = async (condition) => {
+    for (let attempt = 0; attempt < 100 && !condition(); attempt++) {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    assert.ok(condition());
+  };
+  const view = authorialDiscovery(url, { searchIndex: index, online: false });
+  assert.equal(view.notice.textContent, "metadata only");
+  assert.equal(view.cover.children.length, 0);
+  view.navigator.onLine = true;
+  view.events.online();
+  const article = view.cards.find(({ title }) => title.pathname === "/artigos/eventos-de-dominio/");
+  await lookup(() => Boolean(article.link.href));
+  assert.equal(view.notice.hidden, true);
+  assert.equal(view.cover.children.length, 1);
+  assert.equal(article.hidden, false);
+  assert.match(article.link.href, /^\/artigos\/eventos-de-dominio\/#section-/);
+  assert.match(article.excerpt.textContent, /IDomainEvent/i);
+  view.search.value = "Modelando eventos";
+  view.search.events.input();
+  view.flush();
+  assert.match(article.excerpt.textContent, /modelando/i);
+  view.search.value = "fixture completely absent";
+  view.search.events.input();
+  view.flush();
+  assert.equal(view.empty.hidden, false);
+  const stale = authorialDiscovery(url, { searchIndex: { ...index, revision: "stale" } });
+  await lookup(() => stale.notice.textContent === "metadata only");
+  assert.equal(stale.empty.hidden, false);
 });
 
 function readingTools({ canShare = true, clipboard = true, storage, hash = "", navigation = "navigate", revision = "rev" } = {}) {
