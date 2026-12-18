@@ -275,6 +275,7 @@
       const remove = document.createElement("button");
       remove.type = "button";
       remove.textContent = labels.remove;
+      if (library) remove.setAttribute("aria-label", labels.removeCopy + " — " + item.title);
       remove.addEventListener("click", async () => {
         if (articleControls.length && item.path === path) {
           const control = articleControls.at(-1);
@@ -301,6 +302,7 @@
         resume.href = item.path + reading.continueHash;
         resume.textContent = reading.continueReading;
         resume.setAttribute("aria-label", reading.continueReading + " — " + item.title);
+        reading.iconAction?.(resume, "continue", reading.continueReading, item.title);
         resume.addEventListener("click", async (event) => {
           if (event.button !== 0 || event.defaultPrevented ||
               event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
@@ -317,7 +319,8 @@
           await refresh();
           if (document.activeElement === document.body) status.focus({ preventScroll: true });
         });
-        row.append(state, resume);
+        row.insertBefore(state, remove);
+        row.append(resume);
         controls.resume = resume;
         nextReadingStates.push({ path: item.path, metadata, copyRevision, state, resume, link });
       }

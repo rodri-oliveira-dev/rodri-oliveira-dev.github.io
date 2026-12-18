@@ -219,6 +219,7 @@ const createResumeInstalledMenu = (labels, paths, header, toggle) => {
     const link = document.createElement("a");
     link.href = href;
     link.textContent = label;
+    if (href === paths.home || href === paths.articles) link.dataset.installedDuplicate = "";
     menu.append(link);
   }
   header.querySelectorAll(".download-link, .back-link").forEach((link) => {
@@ -235,7 +236,7 @@ const createResumeInstalledMenu = (labels, paths, header, toggle) => {
     menu.classList.toggle("is-open-from-bottom", open && opener === moreButton);
     toggle.setAttribute("aria-label", open ? labels.closeNavigation : labels.openNavigation);
     for (const button of [toggle, moreButton]) button.setAttribute("aria-expanded", String(open));
-    if (open) menu.querySelector("a")?.focus({ preventScroll: true });
+    if (open) [...menu.querySelectorAll("a")].find((link) => link.getClientRects().length)?.focus({ preventScroll: true });
     else if (restore) opener.focus({ preventScroll: true });
   };
   for (const button of [toggle, moreButton]) button.addEventListener("click", () => {
@@ -271,6 +272,7 @@ if (typeof document !== "undefined" && typeof window !== "undefined") (() => {
   if (year) year.textContent = new Date().getFullYear();
 
   const mobileViewport = window.matchMedia("(max-width: 900px)");
+  const bottomViewport = window.matchMedia("(max-width: 700px) and (min-height: 480px)");
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
   const siteHeader = document.querySelector(".site-header");
   const headerInner = document.querySelector(".header-inner");
@@ -284,15 +286,23 @@ if (typeof document !== "undefined" && typeof window !== "undefined") (() => {
 
   const installedMedia = window.matchMedia("(display-mode: standalone)");
   const isInstalledContext = () => installedMedia.matches || window.navigator.standalone === true;
-  const compact = () => mobileViewport.matches || isInstalledContext();
+  const compact = () => mobileViewport.matches || (!desktopNav && isInstalledContext());
   const controls = headerInner || document.querySelector(".topbar-actions");
   let syncLanguage;
   let closeNavigation;
   const syncLayout = () => {
+    const focus = document.activeElement;
     document.documentElement.classList.toggle("pwa-standalone", isInstalledContext());
     document.documentElement.classList.toggle("compact-header", compact());
     syncLanguage?.();
-    if (!compact()) closeNavigation?.(false);
+    if (!compact()) {
+      const href = focus?.closest("#mobile-navigation") ? focus.getAttribute("href") : null;
+      closeNavigation?.(false);
+      if (focus?.matches(".mobile-nav-toggle") || href) {
+        const links = [...desktopNav?.querySelectorAll("a") || []];
+        (links.find((link) => link.getAttribute("href") === href) || links[0])?.focus();
+      }
+    }
   };
   syncLayout();
   for (const media of [installedMedia, mobileViewport]) {
@@ -351,6 +361,7 @@ if (typeof document !== "undefined" && typeof window !== "undefined") (() => {
   const mobileNav = document.createElement("nav");
   mobileNav.id = "mobile-navigation";
   mobileNav.className = "mobile-nav-panel";
+  mobileNav.inert = true;
   mobileNav.setAttribute("aria-hidden", "true");
   mobileNav.setAttribute(
     "aria-label",
@@ -359,8 +370,11 @@ if (typeof document !== "undefined" && typeof window !== "undefined") (() => {
 
   desktopNav.querySelectorAll("a").forEach((link) => {
     const copy = link.cloneNode(true);
-    if (new URL(copy.href, window.location.href).pathname === paths.resume)
+    const { pathname, hash } = new URL(copy.href, window.location.href);
+    if (pathname === paths.resume)
       copy.classList.add("installed-more-resume");
+    if (pathname === paths.resume || pathname === paths.articles ||
+        (pathname === paths.home && (!hash || hash === "#projects"))) copy.dataset.installedDuplicate = "";
     mobileNav.appendChild(copy);
   });
   const moreOffline = document.createElement("a");
@@ -384,7 +398,6 @@ if (typeof document !== "undefined" && typeof window !== "undefined") (() => {
   document.addEventListener("focusin", syncKeyboard);
   document.addEventListener("focusout", () => window.setTimeout(syncKeyboard, 0));
 
-  const firstMenuLink = mobileNav.querySelector("a");
   let menuFocusTimer;
   let menuBlurTimer;
   let menuOpener = toggle;
@@ -395,14 +408,15 @@ if (typeof document !== "undefined" && typeof window !== "undefined") (() => {
     if (open) menuOpener = opener;
     toggle.setAttribute("aria-expanded", String(open));
     toggle.setAttribute("aria-label", open ? labels.closeNavigation : labels.openNavigation);
+    mobileNav.inert = !open;
     mobileNav.setAttribute("aria-hidden", String(!open));
     mobileNav.classList.toggle("is-open", open);
     moreButton.setAttribute("aria-expanded", String(open));
 
-    if (open && focusFirst && firstMenuLink) {
+    if (open && focusFirst) {
       menuFocusTimer = window.setTimeout(() => {
         if (toggle.getAttribute("aria-expanded") === "true") {
-          firstMenuLink.focus({ preventScroll: true });
+          [...mobileNav.querySelectorAll("a")].find((link) => link.getClientRects().length)?.focus({ preventScroll: true });
         }
       }, 180);
     } else if (!open && restoreToggle) {
@@ -411,6 +425,17 @@ if (typeof document !== "undefined" && typeof window !== "undefined") (() => {
   };
 
   closeNavigation = setMenuOpen;
+
+  const syncMenuTrigger = () => {
+    if (!compact() || !isInstalledContext() || toggle.getAttribute("aria-expanded") !== "true") return;
+    const nextTrigger = bottomViewport.matches ? moreButton : toggle;
+    if (nextTrigger === menuOpener) return;
+    const focusInMenu = mobileNav.contains(document.activeElement);
+    setMenuOpen(false);
+    if (focusInMenu) nextTrigger.focus();
+  };
+  if (bottomViewport.addEventListener) bottomViewport.addEventListener("change", syncMenuTrigger);
+  else bottomViewport.addListener?.(syncMenuTrigger);
 
   const getSectionContent = (target) => {
     const directContainer = Array.from(target.children).find((child) =>
@@ -482,7 +507,7 @@ if (typeof document !== "undefined" && typeof window !== "undefined") (() => {
     window.clearTimeout(menuBlurTimer);
     menuBlurTimer = window.setTimeout(() => {
       const focusedElement = document.activeElement;
-      const focusIsInMenu = focusedElement === toggle || mobileNav.contains(focusedElement);
+      const focusIsInMenu = focusedElement === toggle || focusedElement === moreButton || mobileNav.contains(focusedElement);
 
       if (toggle.getAttribute("aria-expanded") === "true" && !focusIsInMenu) {
         setMenuOpen(false);

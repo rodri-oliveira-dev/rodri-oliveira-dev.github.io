@@ -11,9 +11,9 @@ assert.match(origin, /^http:\/\/127\.0\.0\.1:\d{1,5}$/);
 assert.ok(["chromium", "firefox", "webkit"].includes(browserName));
 const catalog = require("../../assets/data/authorial-articles.json");
 const languages = [
-  { lang: "pt-BR", folder: "/artigos/", publications: "/publicacoes/", external: "Publicações externas", breadcrumb: "Caminho de navegação", back: "Voltar aos artigos", index: "Artigos", copy: "Copiar código", copied: "Código copiado." },
-  { lang: "en", folder: "/en/articles/", breadcrumb: "Breadcrumb", back: "Back to articles", index: "Articles", copy: "Copy code", copied: "Code copied." },
-  { lang: "es-419", folder: "/es/articulos/", breadcrumb: "Ruta de navegación", back: "Volver a los artículos", index: "Artículos", copy: "Copiar código", copied: "Código copiado." },
+  { lang: "pt-BR", folder: "/artigos/", library: "/biblioteca-offline/", libraryTitle: "Minha biblioteca", publications: "/publicacoes/", external: "Publicações externas", breadcrumb: "Caminho de navegação", back: "Voltar aos artigos", index: "Artigos", copy: "Copiar código", copied: "Código copiado." },
+  { lang: "en", folder: "/en/articles/", library: "/en/offline-library/", libraryTitle: "My library", breadcrumb: "Breadcrumb", back: "Back to articles", index: "Articles", copy: "Copy code", copied: "Code copied." },
+  { lang: "es-419", folder: "/es/articulos/", library: "/es/biblioteca-offline/", libraryTitle: "Mi biblioteca", breadcrumb: "Ruta de navegación", back: "Volver a los artículos", index: "Artículos", copy: "Copiar código", copied: "Código copiado." },
 ];
 const editions = ["domain-events", "ef-core-11-complex-types"].flatMap((key) => languages.map((language) => {
   const id = `${key}-${language.lang.split("-")[0]}`;
@@ -155,11 +155,16 @@ async function checkContinuity(page, edition) {
 }
 
 async function checkMenu(page, language, width, current) {
-  const compact = width <= 900 || await page.locator("html.pwa-standalone").count() > 0;
+  const compact = width <= 900;
+  const installedNav = page.locator(".installed-nav");
+  const bottom = await installedNav.isVisible();
   const toggle = page.locator(".mobile-nav-toggle");
-  if (compact) await toggle.click();
+  assert.equal(await toggle.isVisible(), compact && !bottom);
+  assert.equal(await page.locator(".site-header .nav").isVisible(), !compact);
+  if (bottom) await installedNav.getByRole("button").click();
+  else if (compact) await toggle.click();
   const menu = page.locator(compact ? ".mobile-nav-panel" : ".site-header .nav");
-  const local = menu.getByRole("link", { name: language.index, exact: true });
+  const local = (bottom ? installedNav : menu).getByRole("link", { name: language.index, exact: true });
   assert.equal(await local.getAttribute("aria-current"), current);
   assert.ok(await local.isVisible());
   assert.match(await local.evaluate((link) => getComputedStyle(link).textDecorationLine), /underline/);
@@ -168,6 +173,78 @@ async function checkMenu(page, language, width, current) {
   assert.equal(await page.locator(".nav-notifications").getAttribute("href"), "/notificacoes/");
   assert.equal(await page.locator(".language-switcher a[aria-current=page]").getAttribute("lang"), language.lang);
   if (compact) await page.keyboard.press("Escape");
+}
+
+async function checkSearchHighlights(page, language) {
+  await page.goto(origin + language.folder + "?q=C%C3%93NTAINER");
+  const card = page.locator(listCard).filter({ has: page.locator('a[data-article-open="title"][href*="dev-containers"]') });
+  for (const selector of ["h2", ".authorial-summary", ".authorial-tags", "[data-search-match]"]) {
+    const mark = card.locator(selector + " mark").first();
+    await mark.waitFor();
+    assert.match(await mark.textContent(), /^container$/i);
+  }
+  const title = card.locator('a[data-article-open="title"]');
+  assert.match(await title.textContent(), /Dev Containers/);
+  assert.equal(await title.evaluate((link) => getComputedStyle(link).textDecorationLine), "none");
+  const read = card.locator('a[data-article-open="read"]');
+  assert.match(await read.getAttribute("aria-label"), /Dev Containers/);
+  assert.ok(await read.locator('svg[aria-hidden="true"]').isVisible());
+  await page.locator("#article-search").fill("container .NET");
+  await page.waitForFunction((selector) => {
+    const marks = [...document.querySelectorAll(selector)].map((mark) => mark.textContent);
+    return marks.includes("Container") && marks.includes(".NET");
+  }, listCard + " h2 mark", { timeout: 5000 });
+  await page.locator("#article-search").fill("C#");
+  await page.waitForFunction((selector) => [...document.querySelectorAll(selector)].some((mark) => mark.textContent === "C#"),
+    listCard + " .authorial-tags mark", { timeout: 5000 });
+  await page.locator("#article-search").fill("<mark>");
+  await page.locator(".authorial-no-results:not([hidden])").waitFor();
+  await page.locator("[data-clear-filters]").press("Enter");
+  assert.equal(await page.locator(".authorial-list mark").count(), 0);
+}
+
+async function checkLibraryUrl(page, language) {
+  const edition = editions.find(({ lang, key }) => lang === language.lang && key === "ef-core-11-complex-types");
+  const filter = page.locator("#reading-status");
+  const favoriteKey = "authorial-favorite-v1:" + language.lang + ":" + edition.source.replace(/\.md$/, "");
+  const progressKey = readingKey(edition);
+  await page.evaluate(({ favoriteKey, progressKey }) => {
+    localStorage.setItem(favoriteKey, "1");
+    localStorage.setItem(progressKey, JSON.stringify({ percent: 42, section: 1, offset: .25 }));
+  }, { favoriteKey, progressKey });
+  const favorites = origin + language.library + "?status=favorites";
+  await page.goto(origin + language.folder + "?q=EF+Core&status=favorites");
+  assert.equal(await filter.inputValue(), "favorites");
+  assert.equal(await page.locator(listCard).count(), 1);
+  await page.context().setOffline(true);
+  try {
+    await page.goto(favorites);
+    await page.reload();
+    assert.equal(await page.locator("h1").textContent(), language.libraryTitle);
+    assert.equal(await filter.inputValue(), "favorites");
+    assert.equal(await page.locator(".authorial-library-institutional").evaluate((details) => details.open), false);
+    const row = page.locator("[data-personal-items] li:visible");
+    assert.equal(await row.count(), 1);
+    assert.equal(await row.locator("progress").evaluate((progress) => progress.value), 42);
+    assert.ok(await row.locator(`a[href="${edition.url}#continue-reading"]`).isVisible());
+    assert.equal(await page.locator('[data-library-count="favorites"]').textContent(), "1");
+    assert.equal(await page.locator('[data-library-count="partial"]').textContent(), "1");
+    await row.locator("[data-favorite]").press("Space");
+    assert.equal(await row.count(), 0);
+    assert.equal(await page.locator('[data-library-count="favorites"]').textContent(), "0");
+    assert.ok(await filter.evaluate((element) => document.activeElement === element));
+    await filter.selectOption("partial");
+    assert.equal(await row.count(), 1);
+    assert.equal(new URL(page.url()).search, "?status=partial");
+    await page.goBack();
+    assert.equal(await filter.inputValue(), "favorites");
+    await page.goto(favorites + "&status=partial");
+    assert.equal(await filter.inputValue(), "");
+    assert.equal(new URL(page.url()).search, "");
+  } finally {
+    await page.context().setOffline(false);
+    await page.evaluate((key) => localStorage.removeItem(key), progressKey);
+  }
 }
 
 async function checkIndex(page, language, width) {
@@ -416,11 +493,12 @@ async function checkLayout(page, width, edition, theme) {
     const icon = button.querySelector("svg");
     return { name: button.getAttribute("aria-label"), width: button.offsetWidth, height: button.offsetHeight,
       iconVisible: getComputedStyle(icon).display !== "none",
-      compact: document.documentElement.classList.contains("compact-header") };
+      labelVisible: getComputedStyle(button.querySelector(".action-label")).display !== "none" };
   });
   assert.ok(action.name);
-  assert.equal(action.iconVisible, action.compact);
-  if (action.compact) assert.deepEqual([action.width, action.height], [44, 44]);
+  assert.equal(action.iconVisible, true);
+  assert.equal(action.labelVisible, false);
+  assert.ok(action.width >= 44 && action.height >= 44);
   const trace = await page.evaluate(() => {
     const h1 = document.querySelector(".authorial-reading h1");
     const code = document.querySelector(".authorial-code pre");
@@ -740,6 +818,11 @@ async function verifyCatalogAndPreferences(browser) {
     }
     await context.setOffline(false);
 
+    for (const language of languages) {
+      await checkSearchHighlights(page, language);
+      await checkLibraryUrl(page, language);
+    }
+
     const library = origin + "/en/offline-library/";
     const english = editions.find((edition) => edition.lang === "en" && edition.key === "domain-events");
     await page.goto(library);
@@ -758,7 +841,7 @@ async function verifyCatalogAndPreferences(browser) {
     if (browserName === "webkit") {
       await page.goto(library);
       await page.locator("[data-personal-library] #reading-status").selectOption("favorites");
-      await page.locator(`[data-personal-items] a[href="${english.url}"]:visible`).waitFor();
+      await page.locator(`[data-personal-items] h3 a[href="${english.url}"]:visible`).waitFor();
       await page.locator("[data-clear-favorites]").press("Enter");
       assert.equal(await page.locator("[data-personal-items] li:visible").count(), 0);
       assert.deepEqual(errors, []);
@@ -780,11 +863,11 @@ async function verifyCatalogAndPreferences(browser) {
     await article.close();
     await page.goto(library);
     await page.locator("[data-personal-library] #reading-status").selectOption("favorites");
-    await page.locator(`[data-personal-items] a[href="${english.url}"]:visible`).waitFor();
+    await page.locator(`[data-personal-items] h3 a[href="${english.url}"]:visible`).waitFor();
     await page.locator("[data-clear-favorites]").press("Enter");
     assert.equal(await page.locator("[data-personal-items] li:visible").count(), 0);
     await page.locator("[data-personal-library] #reading-status").selectOption("downloaded");
-    await page.locator(`[data-personal-items] a[href="${english.url}"]:visible`).waitFor();
+    await page.locator(`[data-personal-items] h3 a[href="${english.url}"]:visible`).waitFor();
     const persist = page.locator("[data-persistent-storage] button");
     const status = page.locator("[data-persistent-status]");
     for (const [mode, state] of [["deny", "denied"], ["broken-request", "error"], ["request", "granted"]]) {
@@ -813,7 +896,7 @@ async function verifyCatalogAndPreferences(browser) {
     assert.equal(await page.locator(".authorial-reading h1").count(), 1);
     await page.goto(library);
     await page.locator("[data-personal-library] #reading-status").selectOption("downloaded");
-    const downloaded = page.locator(`[data-personal-items] a[href="${english.url}"]:visible`);
+    const downloaded = page.locator(`[data-personal-items] h3 a[href="${english.url}"]:visible`);
     await downloaded.waitFor();
     await page.locator("[data-pwa-saved] li button").first().press("Enter");
     await page.locator("[data-pwa-saved] li button").first().waitFor({ state: "hidden" });

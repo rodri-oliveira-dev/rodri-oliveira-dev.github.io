@@ -133,9 +133,15 @@
     column-gap: 6px;
     justify-content: flex-end;
   }
+  :is(.header-inner, .topbar-actions) > .mobile-nav-toggle { display: none; }
   .compact-header :is(.header-inner, .topbar-actions) > .mobile-nav-toggle {
     display: inline-flex;
     margin-inline-end: auto;
+  }
+  @media (max-width: 700px) and (min-height: 480px) {
+    .compact-header.pwa-standalone:not(.pwa-keyboard-open) :is(.header-inner, .topbar-actions) > .mobile-nav-toggle {
+      display: none;
+    }
   }
   .compact-header .header-inner > :is(.brand, .nav) { display: none; }
   .compact-header .header-inner {

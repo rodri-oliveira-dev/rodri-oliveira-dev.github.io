@@ -63,6 +63,7 @@ const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
         await page.goto(origin + home);
         assert.equal(await page.locator(".installed-nav").isVisible(), true,
           `${home} standalone navigation; class=${await page.locator("html").getAttribute("class")}; errors=${errors.join(" | ")}`);
+        assert.equal(await page.locator(".mobile-nav-toggle").isVisible(), false);
         assert.equal(await page.locator('.installed-nav a[aria-current="page"]').count(), 1);
         assert.equal(await page.locator('.installed-nav a[data-destination="articles"]').getAttribute("href"), articles);
         assert.equal(await page.locator('.installed-nav a').count(), 4);
@@ -203,7 +204,10 @@ const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
         "resume remains in More when the installed bottom bar is hidden");
       assert.equal(await page.locator(".installed-more-offline").isVisible(), true,
         "offline remains in More at tablet width");
-      await page.keyboard.press("Escape");
+      await page.setViewportSize({ width: 1024, height: 900 });
+      await page.locator(".site-header .nav").waitFor({ state: "visible" });
+      assert.equal(await page.locator(".mobile-nav-toggle").isVisible(), false);
+      assert.equal(await page.locator(".mobile-nav-toggle").getAttribute("aria-expanded"), "false");
       await page.setViewportSize({ width: 390, height: 844 });
       await page.goto(origin + "/en/");
       await page.evaluate(() => {
@@ -370,7 +374,7 @@ const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
         await offlinePage.locator(".installed-nav button").click();
         await offlinePage.locator('#mobile-navigation a[href="/en/offline-library/"]').click();
         await offlinePage.waitForURL(origin + "/en/offline-library/");
-        assert.equal(await offlinePage.locator("h1").textContent(), "Offline library",
+        assert.equal(await offlinePage.locator("h1").textContent(), "My library",
           "offline library remains reachable through More without network");
         await offlineContext.close();
       }
