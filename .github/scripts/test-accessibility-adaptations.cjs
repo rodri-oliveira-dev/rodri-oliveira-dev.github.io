@@ -235,6 +235,8 @@ async function assertMobileMenuTree(page, url) {
               const connection = document.querySelector(".pwa-connection");
               const reading = document.querySelector(".pwa-reading");
               const availability = document.querySelector("[data-pwa-availability-status]");
+              const saved = document.querySelector("[data-pwa-library] [data-pwa-saved]");
+              const savedStatus = document.querySelector("[data-pwa-saved-status]");
               const eligible = /^\/(?:en\/|es\/)?case-studies\/[a-z0-9]+(?:-[a-z0-9]+)*\/$/.test(location.pathname);
               const catalog = document.querySelector(".authorial-card") && document.querySelector(".authorial-controls");
               const articleActions = document.querySelector(".authorial-actions-start");
@@ -242,6 +244,7 @@ async function assertMobileMenuTree(page, url) {
               return (!connection || connection.hidden || Boolean(connection.textContent.trim())) &&
                 (!eligible || Boolean(reading && !reading.hidden)) &&
                 (!availability || !/^(Checking|Verificando)\b/.test(availability.textContent.trim())) &&
+                (!saved || saved.childElementCount > 0 || Boolean(savedStatus?.textContent.trim())) &&
                 (!catalog || !catalog.hidden) && (!articleActions || !articleActions.hidden) &&
                 (!csp?.includes("pwa-worker portfolio-analytics;") || document.querySelector("[data-analytics]"));
             });
