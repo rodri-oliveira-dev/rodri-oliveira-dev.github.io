@@ -90,6 +90,8 @@ Ejemplo:
 
 Cuando está disponible, `document.modelContext.waitForToolsUntil()` indica que terminó el registro asíncrono. La restauración mediante bfcache usa una señal nueva. La cancelación de la ejecución usa el `AbortSignal` del navegador. [Actualizaciones de la API](https://developer.chrome.com/docs/ai/webmcp/updates)
 
+En páginas controladas por el worker actual, los módulos WebMCP usan los hashes de la revisión activa. Si el módulo de extractos no está disponible temporalmente, el currículum y los proyectos devuelven sus campos originales. Si el catálogo sigue en la revisión anterior, la búsqueda permanece disponible y la consulta por ID espera los metadatos de publicación.
+
 ## Pruebas automatizadas
 
 Desde la raíz del repositorio:

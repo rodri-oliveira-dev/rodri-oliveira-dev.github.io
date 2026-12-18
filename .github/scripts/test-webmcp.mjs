@@ -6,9 +6,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { PROJECTS, PROFILES, SKILLS, SITE_URL, projectSummary } from "../../assets/js/webmcp-data.mjs";
 import { DEFAULT_LANGUAGE, MESSAGES, SUPPORTED_LANGUAGES, pageLanguage, resolveLanguage } from "../../assets/js/webmcp-i18n.mjs";
-import { createPortfolioTools } from "../../assets/js/webmcp-tools.mjs";
+import { createPortfolioTools, matchesSchema } from "../../assets/js/webmcp-tools.mjs";
 import { ARTICLES } from "../../assets/js/webmcp-articles-data.mjs";
-import { matchesSchema } from "../../assets/js/webmcp-schemas.mjs";
 import { createWebMCPRegistry } from "../../assets/js/webmcp.js";
 
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
@@ -577,6 +576,35 @@ test("authorial search combines terms across fields and accepts localized tags o
     assert.equal(limited.articles.length, 1);
     assert.equal(call(language, "searchArticles", { query: query + " missing" }).total, 0);
   }
+});
+
+test("article lookup documents the edition language and preserves discovery on the legacy catalog", () => {
+  for (const locale of SUPPORTED_LANGUAGES) {
+    const expected = MESSAGES[locale].parameters;
+    for (const tool of tools(locale)) {
+      assert.equal(tool.inputSchema.properties.language.description,
+        tool.name === "getArticleDetails" ? expected.articleLanguage : expected.language);
+    }
+    assert.match(expected.articleLanguage, /articleId/);
+  }
+
+  const legacy = ARTICLES.map(({ publishedAt, tagLabels, ...row }) => row);
+  const available = createPortfolioTools("pt-BR", legacy, null);
+  assert.deepEqual(available.map(({ name }) => name), NAMES.filter((name) => name !== "getArticleDetails"));
+  const find = (name) => available.find((tool) => tool.name === name);
+  const search = find("searchArticles").execute({ tag: "domain-events" });
+  assert.ok(search.articles.some(({ id }) => id === "domain-events-pt"));
+
+  const project = find("getProjectDetails");
+  const projectResult = project.execute({ projectId: PROJECTS[0].id });
+  assert.deepEqual(projectResult.project, projectSummary(PROJECTS[0], "pt-BR"));
+  assert.ok(matchesSchema(projectResult, project.outputSchema));
+  const resume = find("getResume");
+  const resumeResult = resume.execute({});
+  assert.equal(resumeResult.htmlUrl, SITE_URL + "/curriculo/");
+  assert.equal(resumeResult.pdfUrl, SITE_URL + "/curriculo/rodrigo-de-oliveira.pdf");
+  assert.equal(Object.hasOwn(resumeResult, "experience"), false);
+  assert.ok(matchesSchema(resumeResult, resume.outputSchema));
 });
 
 test("native execution cancellation remains an AbortError and normal calls are still available", () => {

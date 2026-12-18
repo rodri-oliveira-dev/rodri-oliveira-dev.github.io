@@ -101,6 +101,11 @@ const PARAMETER_COPY = {
     "Project identifier returned by searchProjects.",
     "Identificador devuelto por la herramienta searchProjects.",
   ],
+  articleLanguage: [
+    "Idioma da edição: pt-BR, en ou es-419. Se omitido, o articleId determina o idioma.",
+    "Edition language: pt-BR, en, or es-419. If omitted, articleId determines the language.",
+    "Idioma de la edición: pt-BR, en o es-419. Si se omite, articleId determina el idioma.",
+  ],
   articleId: [
     "Identificador estável da edição retornado por searchArticles.",
     "Stable edition identifier returned by searchArticles.",

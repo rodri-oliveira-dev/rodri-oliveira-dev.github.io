@@ -15,7 +15,6 @@ description: >-
 - `assets/js/webmcp-data.mjs`: informações públicas do portfólio e projetos.
 - `assets/js/webmcp-i18n.mjs`: descrições e mensagens nos três idiomas.
 - Oito ferramentas gerais somente de leitura: `getProfile`, `getSkills`, `searchProjects`, `getProjectDetails`, `getResume`, `getContactInfo`, `searchArticles` e `getArticleDetails`.
-- `assets/js/webmcp-schemas.mjs`: schemas de saída e validação dos contratos gerais.
 - `assets/js/webmcp-public-content.mjs` e `assets/js/webmcp-articles-data.mjs`: projeções de fontes públicas versionadas.
 - Referências completas em `docs/webmcp.pt-BR.md`, `docs/webmcp.en.md` e `docs/webmcp.es-419.md`.
 

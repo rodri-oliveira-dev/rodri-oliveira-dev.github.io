@@ -14,9 +14,12 @@ Propor a evolução aditiva em `document.modelContext`, com detecção de `waitF
 
 Um catálogo escrito à mão exigiria manutenção editorial duplicada. Buscar e interpretar páginas em tempo de execução introduziria dependência de rede e exigiria rever CSP e cache. A avaliação de `window.toolManager` fica condicionada à disponibilidade e à homologação da nova interface.
 
+Para requisições de módulos WebMCP controladas pelo PWA, manter a rede como primeira tentativa e comparar cada resposta com o hash do shell ativo. Se a rede servir bytes de outra revisão, usar somente a cópia verificada desse mesmo shell. A regra se aplica ao grafo WebMCP, cujo código e dados precisam ser compatíveis durante uma publicação ou reversão. O worker mantém a política de atualização assistida e a navegação descritas na [ADR 0029](0029-propor-integridade-e-leitura-offline-do-pwa.md).
+
 ## Consequences
 
 - A resposta cresce somente nas operações de detalhe e currículo. A busca de projetos continua retornando os campos de resumo.
 - Mudanças nas fontes públicas projetadas exigem regeneração determinística e revisão do cache. Uma marcação explícita delimita os extratos dos estudos de caso.
 - A API funciona de forma progressiva. As capacidades de descoberta dependem da versão do navegador. A validação distingue simulação, execução nativa local e Origin Trial em produção.
+- Durante a transição do worker anterior ou sem controle do worker, a indisponibilidade do módulo de extratos mantém os campos originais de currículo e projetos. A consulta por ID só é anunciada quando o catálogo publicado contém as datas necessárias.
 - A aceitação desta decisão depende de revisão humana. [Especificação de implementação](../specs/webmcp-modernization.md)

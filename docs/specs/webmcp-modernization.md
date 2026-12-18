@@ -11,6 +11,12 @@ Base de implementação: `origin/main` em `737c40d`. Decisão proposta na [ADR 0
 | Catálogo autoral | Busca AND por termos em título, descrição e tags, com normalização de acentos. O filtro de tag aceita o ID estável e o rótulo localizado. A listagem preserva idioma, ordem, limite e total antes do corte. O detalhe retorna metadados da edição publicada exata. |
 | Segurança e regressão | Os extratos usam somente fontes públicas selecionadas. Rascunhos e metadados internos não aparecem nas respostas. A integração é estática e somente leitura. Testar WebMCP, SEO, i18n, conteúdo autoral, PWA e navegação no navegador. |
 
+## Revisão do PR #466
+
+- O worker verifica os módulos WebMCP contra os hashes da revisão ativa antes de responder. Em uma publicação parcial, a navegação controlada usa módulos desse mesmo shell. Sem os extratos, os campos originais de currículo e projetos continuam disponíveis. A busca permanece disponível com o catálogo anterior, e a consulta por ID só é anunciada quando as datas publicadas estão presentes.
+- O seletor incremental de auditorias verifica o módulo autoral pelo manifesto offline e pelos metadados localizados do HTML gerado. O formato legado continua válido para snapshots anteriores. Alterações não explicadas pelos artefatos acionam a auditoria integral.
+- O sitemap acompanha também as três rotas indexáveis sem WebMCP que usam o worker modificado.
+
 ## Contratos e ambiguidades
 
 - `getArticleDetails` retorna a edição identificada por `articleId`. Com `language` explícito, o ID deve pertencer ao idioma solicitado. Sem o parâmetro, o ID determina o idioma do conteúdo. Os erros seguem o idioma preferido ou o da página.

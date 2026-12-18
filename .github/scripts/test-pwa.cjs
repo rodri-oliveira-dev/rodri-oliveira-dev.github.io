@@ -193,6 +193,7 @@ function createWorker(origin = ORIGIN) {
   let runtimePutGate = null;
   let nextDigestGate = null;
   const savedResponses = new Map();
+  const networkAssets = new Map();
   class WorkerDate extends Date {
     static now() { return currentTime; }
   }
@@ -309,6 +310,8 @@ function createWorker(origin = ORIGIN) {
       fetchCount += 1;
       if (isOffline) throw new Error("offline");
       if (serverStatus !== 200) return new Response("server:" + serverStatus, { status: serverStatus });
+      const asset = networkAssets.get(new URL(request.url).pathname);
+      if (asset) return asset.clone();
       if (stallResponseBody) {
         return new Response(new ReadableStream({
           start(controller) {
@@ -411,6 +414,7 @@ function createWorker(origin = ORIGIN) {
       return { ready, release };
     },
     setSavedResponse(pathname, response) { savedResponses.set(pathname, response); },
+    setNetworkAsset(pathname, response) { networkAssets.set(pathname, response); },
     closeWindow(client) { windowClients.splice(windowClients.indexOf(client), 1); },
     get fetchCount() { return fetchCount; },
     get preloadEnabled() { return preloadEnabled; },
@@ -712,6 +716,31 @@ test("network-first serves fresh HTML and falls back to the latest stored respon
   assert.match(await (await worker.dispatch("fetch", req)).text(), /^network:/);
   worker.setOffline(true);
   assert.match(await (await worker.dispatch("fetch", req)).text(), /^network:/);
+});
+
+test("WebMCP uses one verified shell revision during publication, rollback and offline fallback", async () => {
+  const worker = createWorker();
+  const entry = "/assets/js/webmcp.js";
+  const leaf = "/assets/js/webmcp-articles-data.mjs";
+  const expected = read(leaf.slice(1)).replace(/\r\n/g, "\n");
+  const script = (body) => new Response(body, { headers: { "content-type": "text/javascript" } });
+  const request = (file) => worker.request(file, "cors", "script");
+  const serve = (file) => worker.dispatch("fetch", request(file));
+  const shell = await worker.caches.open(SHELL_CACHE);
+
+  worker.setNetworkAsset(entry, script(read(entry.slice(1))));
+  assert.equal(await (await serve(entry)).text(), read(entry.slice(1)), "serve verified online entry");
+  await shell.put(leaf, script(expected));
+  const runtime = await worker.caches.open(RUNTIME_CACHE);
+  await runtime.put(leaf, script("An unrelated runtime revision"));
+  worker.setNetworkAsset(leaf, script("A temporarily different published revision"));
+  assert.equal(await (await serve(leaf)).text(), expected, "serve leaf from the same shell as the entry");
+  worker.setServerStatus(404);
+  assert.equal(await (await serve(leaf)).text(), expected, "retain verified leaf while a publication is partial");
+  worker.setOffline(true);
+  assert.equal(await (await serve(leaf)).text(), expected, "serve verified leaf offline");
+  await shell.put(leaf, script("A damaged shell copy"));
+  assert.equal((await serve(leaf)).type, "error", "never use a damaged or unrelated cached leaf");
 });
 
 test("HTTP 200 with a stalled body must time out and use cached content", async () => {
