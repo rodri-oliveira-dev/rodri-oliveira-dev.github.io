@@ -378,6 +378,10 @@ html.authorial-figure-open { overflow: hidden; }
   font-weight: 700;
   cursor: pointer;
 }
+@media screen and (scripting: enabled) {
+  /* Keep the first paragraph in place while the deferred player loads. */
+  .authorial-text-layout:not(.authorial-narration + .authorial-text-layout) { padding-block-start: 2.75rem; }
+}
 .authorial-narration .narration-controls { margin-block: .25rem; }
 .narration-rate { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; }
 .narration-controls select {

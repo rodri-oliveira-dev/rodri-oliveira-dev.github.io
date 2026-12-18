@@ -615,6 +615,8 @@ async function checkWithoutJavaScript(browser) {
     }
     await page.goto(url);
     assert.equal(await page.locator(".authorial-progress").isVisible(), false);
+    assert.equal(await page.locator(".authorial-narration").count(), 0);
+    assert.equal(await page.locator(".authorial-text-layout").evaluate((element) => getComputedStyle(element).paddingBlockStart), "0px");
     assert.equal(await page.locator("[data-copy]:visible, [data-share]:visible, .pwa-save-action").count(), 0);
     assert.equal(await page.locator("[data-share-url]:visible").inputValue(), "https://rodrioliveira.com" + editions[0].url);
     await page.locator(".authorial-toc summary").press("Enter");
@@ -875,6 +877,30 @@ async function checkNarration(browser) {
     "es-419": ["Narración local", "Escuchar artículo", "Pausar", "Reanudar", "Detener", "Velocidad", "No hay una voz local", "Narración terminada"],
   };
   try {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const script = origin + "/assets/js/authorial.js";
+    let releaseScript;
+    const waitForRelease = new Promise((resolve) => { releaseScript = resolve; });
+    await page.route(script, async (route) => { await waitForRelease; await route.continue(); });
+    try {
+      await page.goto(origin + editions[0].url, { waitUntil: "commit" });
+      const layout = page.locator(".authorial-text-layout");
+      await page.waitForFunction(() => {
+        const container = document.querySelector(".authorial-text-layout");
+        return container && parseFloat(getComputedStyle(container).paddingBlockStart) > 0;
+      });
+      const textOffset = () => layout.evaluate((element) => {
+        const cover = document.querySelector(".authorial-cover").getBoundingClientRect();
+        return element.getBoundingClientRect().top - cover.bottom + parseFloat(getComputedStyle(element).paddingBlockStart);
+      });
+      const before = await textOffset();
+      releaseScript();
+      await panel.locator("summary").waitFor();
+      assert.ok(Math.abs(before - await textOffset()) <= 1, "Mounting the closed panel must preserve the body position");
+    } finally {
+      releaseScript();
+      await page.unroute(script);
+    }
     for (const edition of editions.slice(0, languages.length)) {
       const [title, play, pause, resume, stopLabel, speed, unavailable, finished] = strings[edition.lang];
       const alternate = { "pt-BR": "pt-PT", en: "en-US", "es-419": "es-MX" }[edition.lang];
