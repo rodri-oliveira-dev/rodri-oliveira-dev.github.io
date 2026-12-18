@@ -106,6 +106,7 @@ test("the shipped configuration remains off even when a choice has already been 
     assert.equal(await page.locator("[data-analytics] summary").textContent(), label);
     assert.equal(await page.locator("#analytics-privacy h2").count(), 1);
     await open(page);
+    assert.equal(await page.locator("[data-analytics] a").getAttribute("href"), route + "#analytics-privacy");
     assert.equal(await button(page, "accept").isVisible(), false);
     assert.equal(await page.locator('link[rel="preconnect"], link[rel="dns-prefetch"]')
       .evaluateAll((links) => links.some((link) => /google/.test(link.href))), false);

@@ -229,16 +229,21 @@ async function assertMobileMenuTree(page, url) {
             await page.emulateMediaFeatures([{ name: "prefers-reduced-motion", value: "reduce" }]);
             await page.setViewport({ width, height, deviceScaleFactor: 1 });
             await page.goto(url, { waitUntil: "load" });
-            // Both progressive PWA controls settle after load. Capture the
-            // baseline only once they are visible to the visitor.
+            // Compare spacing and reflow after the progressive controls are
+            // ready, so initialization does not change the baseline mid-test.
             await page.waitForFunction(() => {
               const connection = document.querySelector(".pwa-connection");
               const reading = document.querySelector(".pwa-reading");
               const availability = document.querySelector("[data-pwa-availability-status]");
               const eligible = /^\/(?:en\/|es\/)?case-studies\/[a-z0-9]+(?:-[a-z0-9]+)*\/$/.test(location.pathname);
+              const catalog = document.querySelector(".authorial-card") && document.querySelector(".authorial-controls");
+              const articleActions = document.querySelector(".authorial-actions-start");
+              const csp = document.querySelector('meta[http-equiv="Content-Security-Policy"]')?.content;
               return (!connection || connection.hidden || Boolean(connection.textContent.trim())) &&
                 (!eligible || Boolean(reading && !reading.hidden)) &&
-                (!availability || !/^(Checking|Verificando)\b/.test(availability.textContent.trim()));
+                (!availability || !/^(Checking|Verificando)\b/.test(availability.textContent.trim())) &&
+                (!catalog || !catalog.hidden) && (!articleActions || !articleActions.hidden) &&
+                (!csp?.includes("pwa-worker portfolio-analytics;") || document.querySelector("[data-analytics]"));
             });
             // The homepage may open the install invitation automatically.
             // Close its modal before inspecting the underlying page tree.

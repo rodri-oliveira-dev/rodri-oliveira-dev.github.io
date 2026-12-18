@@ -13,7 +13,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from analytics_html import ASSETS as ANALYTICS_ASSETS, meta_csp, preferences
+from analytics_html import meta_csp
 from editorial_catalog import article_language
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -203,7 +203,6 @@ def page_html(locale: str, publications: list[dict]) -> str:
   <meta name="twitter:description" content="{c['description']}">
   <meta name="twitter:image" content="{social_image}">
   <script type="application/ld+json">{structured_data}</script>
-{ANALYTICS_ASSETS}
 </head>
 <body>
   <a class="skip-link" href="#main">{skip}</a>
@@ -223,9 +222,7 @@ def page_html(locale: str, publications: list[dict]) -> str:
 <!-- EDITORIAL_PUBLICATIONS:END -->
     </div>
   </div></main>
-  <footer class="site-footer"><div class="container footer-inner"><span>© Rodrigo de Oliveira</span><a class="text-link" href="{home}">{c['back']}</a></div>
-{preferences(locale)}
-  </footer>
+  <footer class="site-footer"><div class="container footer-inner"><span>© Rodrigo de Oliveira</span><a class="text-link" href="{home}">{c['back']}</a></div></footer>
   <script src="/assets/js/site.js" defer></script>
   <script src="/assets/js/pwa-register.js" defer></script>
   <script src="/assets/js/editorial-search.js" defer></script>

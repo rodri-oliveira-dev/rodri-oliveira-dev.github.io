@@ -28,18 +28,39 @@ const PROFILES = [
 ];
 const COPY = {
   "pt-BR": {
+    home: "/",
+    preferences: "Preferências de estatísticas",
+    privacy: "Privacidade das estatísticas",
+    disabled: "A coleta de estatísticas está desativada.",
+    accept: "Aceitar estatísticas",
+    decline: "Recusar estatísticas",
+    revoke: "Revogar consentimento",
     prompt: "Permitir a medição de uso do portfólio com o Google Analytics?",
     granted: "Você aceitou as estatísticas neste navegador.",
     denied: "As estatísticas estão desativadas neste navegador.",
     unavailable: "Não foi possível salvar sua escolha. As estatísticas estão desativadas nesta página.",
   },
   en: {
+    home: "/en/",
+    preferences: "Analytics preferences",
+    privacy: "Analytics privacy",
+    disabled: "Analytics is currently off.",
+    accept: "Allow analytics",
+    decline: "Decline analytics",
+    revoke: "Withdraw consent",
     prompt: "Allow Google Analytics to measure how this portfolio is used?",
     granted: "You allowed analytics in this browser.",
     denied: "Analytics is off in this browser.",
     unavailable: "Your choice could not be saved. Analytics is off on this page.",
   },
   "es-419": {
+    home: "/es/",
+    preferences: "Preferencias de estadísticas",
+    privacy: "Privacidad de las estadísticas",
+    disabled: "La recopilación de estadísticas está desactivada.",
+    accept: "Aceptar estadísticas",
+    decline: "Rechazar estadísticas",
+    revoke: "Revocar el consentimiento",
     prompt: "¿Permites que Google Analytics mida el uso de este portafolio?",
     granted: "Aceptaste las estadísticas en este navegador.",
     denied: "Las estadísticas están desactivadas en este navegador.",
@@ -88,23 +109,54 @@ function analyticsEvent(event) {
   return profile ? ["professional_link_click", { destination: profile[0] }] : null;
 }
 
-function initialize(panel) {
+function mountPreferences(footer, copy) {
+  const panel = document.createElement("details");
+  panel.className = "analytics-preferences";
+  panel.dataset.analytics = "";
+  const summary = document.createElement("summary");
+  summary.textContent = copy.preferences;
+  const state = document.createElement("p");
+  state.dataset.analyticsStatus = "";
+  state.setAttribute("role", "status");
+  state.textContent = copy.disabled;
+  const controls = document.createElement("div");
+  controls.dataset.analyticsControls = "";
+  controls.hidden = true;
+  const buttons = ["accept", "decline", "revoke"].map((action) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.setAttribute("data-analytics-" + action, "");
+    button.textContent = copy[action];
+    return button;
+  });
+  const notice = document.createElement("a");
+  notice.href = copy.home + "#analytics-privacy";
+  notice.textContent = copy.privacy;
+  controls.append(...buttons);
+  panel.append(summary, state, controls, notice);
+  footer.append(panel);
+  return { state, controls, buttons };
+}
+
+function pageKind(footer) {
+  if (document.querySelector("main.authorial-index, main.editorial-library") ||
+      location.pathname === "/privacidade-web-push/") return "";
+  if (document.querySelector("main.authorial-reading")) return "article";
+  return footer.classList.contains("resume-footer") ? "resume" : "page";
+}
+
+function initialize(footer, copy, language, config) {
+  const { state, controls, buttons } = mountPreferences(footer, copy);
   if (location.origin !== ORIGIN) return;
-  if (!CONFIG.enabled || !/^G-[A-Z0-9]+$/.test(CONFIG.measurementId)) {
+  const { enabled, measurementId } = config;
+  if (!enabled || !/^G-[A-Z0-9]+$/.test(measurementId)) {
     clearAnalyticsCookies();
     return;
   }
-  const language = document.documentElement.lang;
-  const copy = COPY[language];
-  if (!copy) return;
-  const state = panel.querySelector("[data-analytics-status]");
-  const controls = panel.querySelector("[data-analytics-controls]");
-  const accept = controls.querySelector("[data-analytics-accept]");
-  const decline = controls.querySelector("[data-analytics-decline]");
-  const revoke = controls.querySelector("[data-analytics-revoke]");
+  const [accept, decline, revoke] = buttons;
   const canonical = document.querySelector('link[rel="canonical"]')?.href;
-  const collectPage = panel.dataset.analyticsPage;
-  const flag = `ga-disable-${CONFIG.measurementId}`;
+  const collectPage = pageKind(footer);
+  const flag = `ga-disable-${measurementId}`;
   const installed = navigator.standalone === true || matchMedia("(display-mode: standalone)").matches;
   const safePage = collectPage && canonical === ORIGIN + location.pathname &&
     /^\/(?:[a-z0-9-]+\/)*$/.test(location.pathname) && !location.search && !location.hash;
@@ -136,7 +188,7 @@ function initialize(panel) {
 
   function startCollection() {
     if (script || !canCollect()) return;
-    const url = `${TAG}?id=${CONFIG.measurementId}`;
+    const url = `${TAG}?id=${measurementId}`;
     const tag = document.createElement("script");
     try {
       const policy = window.trustedTypes?.createPolicy("portfolio-analytics", {
@@ -159,7 +211,7 @@ function initialize(panel) {
       }
       commands = null;
       ready = true;
-      gtag("event", "page_view", { send_to: CONFIG.measurementId });
+      gtag("event", "page_view", { send_to: measurementId });
     }, { once: true });
     tag.addEventListener("error", stopCollection, { once: true });
     if (window.dataLayer !== undefined) return;
@@ -177,7 +229,7 @@ function initialize(panel) {
       content_type: collectPage,
     });
     gtag("js", new Date());
-    gtag("config", CONFIG.measurementId, {
+    gtag("config", measurementId, {
       send_page_view: false,
       allow_google_signals: false,
       allow_ad_personalization_signals: false,
@@ -236,12 +288,17 @@ function initialize(panel) {
   const recordInteraction = (event) => {
     if (!ready || !canCollect()) return;
     const interaction = analyticsEvent(event);
-    if (interaction) gtag("event", interaction[0], { ...interaction[1], send_to: CONFIG.measurementId });
+    if (interaction) gtag("event", interaction[0], { ...interaction[1], send_to: measurementId });
   };
   document.addEventListener("click", recordInteraction);
   document.addEventListener("auxclick", recordInteraction);
   syncPreference(true);
 }
 
-const panel = document.querySelector("[data-analytics]");
-if (panel) initialize(panel);
+function bootstrap(config = CONFIG) {
+  const footer = document.querySelector("footer.site-footer, footer.resume-footer");
+  const language = document.documentElement.lang;
+  if (footer && Object.hasOwn(COPY, language)) initialize(footer, COPY[language], language, config);
+}
+
+bootstrap();

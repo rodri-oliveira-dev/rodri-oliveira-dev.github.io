@@ -1,4 +1,6 @@
 /* Currículos em HTML: estilos compartilhados, sem dependências externas. */
+@import "../assets/css/analytics.css";
+
 :root {
   color-scheme: light;
   --ink: #17283b;

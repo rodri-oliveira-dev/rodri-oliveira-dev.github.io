@@ -15,6 +15,7 @@ node --test --experimental-test-coverage \
   .github/scripts/test-webmcp.mjs \
   .github/scripts/test-webmcp-services.mjs \
   .github/scripts/test-browser-product.cjs \
+  .github/scripts/test-analytics-unit.cjs \
   .github/scripts/test-authorial-client.cjs \
   .github/scripts/test-editorial-search.cjs \
   .github/scripts/test-pwa-client-states.cjs \
@@ -37,7 +38,7 @@ for (const record of records) {
 for (const required of [
   'sw.js', 'assets/js/site.js', 'assets/js/authorial.js', 'assets/js/home-screen-install.js', 'assets/js/contrast.js',
   'assets/js/not-found.js',
-  'assets/js/pwa-register.js', 'assets/js/web-push-lifecycle.mjs', 'assets/js/web-push-platform.mjs',
+  'assets/js/pwa-register.js', 'assets/js/analytics.mjs', 'assets/js/web-push-lifecycle.mjs', 'assets/js/web-push-platform.mjs',
   'assets/js/web-push-view.mjs', 'assets/js/webmcp-tools.mjs', 'assets/js/webmcp-services.mjs',
 ]) {
   assert.ok(covered.get(required) > 0, 'No executed source lines in LCOV: ' + required);

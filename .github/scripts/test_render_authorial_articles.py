@@ -199,8 +199,6 @@ class AuthorialRendererTests(unittest.TestCase):
         self.assertIn('src="/assets/js/offline-reading.js"', article)
         self.assertIn('type="module" src="/assets/js/webmcp.js"', article)
         self.assertIn("trusted-types pwa-worker portfolio-analytics;", article)
-        self.assertIn('data-analytics-page="article"', article)
-        self.assertNotIn("data-analytics-page=", index)
         self.assertIn('href="https://rodrioliveira.com/en/articles/new-article/"', article)
         self.assertIn('href="/en/articles/new-article/" lang="en"', article)
         self.assertIn('href="/es/articulos/" lang="es-419"', article)

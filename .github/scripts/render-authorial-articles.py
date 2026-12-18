@@ -22,7 +22,7 @@ from markdown.util import ETX, STX
 from pygments.lexers import get_lexer_by_name
 from pygments.token import Comment, Generic, Keyword, Name, Number, Operator, String
 
-from analytics_html import ASSETS as ANALYTICS_ASSETS, meta_csp, preferences
+from analytics_html import meta_csp
 from editorial_content import ContentError, ROOT, ROUTES, homepage_highlights, load_articles, published_in_language
 from webmcp_origin_trial import meta_line
 
@@ -618,7 +618,6 @@ def shell(language: str, title: str, description: str, path: str, body: str, var
   <link rel="stylesheet" href="/assets/css/mobile-enhancements.css">
   <link rel="stylesheet" href="/assets/css/contrast.css">
   <link rel="stylesheet" href="/assets/css/authorial.css">
-{ANALYTICS_ASSETS}
   <meta property="og:type" content="{og_type}">
   <meta property="og:site_name" content="Rodrigo de Oliveira">
   <meta property="og:title" content="{escape(title_text)}">
@@ -640,9 +639,7 @@ def shell(language: str, title: str, description: str, path: str, body: str, var
     {switcher(language, variants if article else None)}
   </div></header>
   {body}
-  <footer class="site-footer"><div class="container footer-inner"><span>© Rodrigo de Oliveira</span></div>
-{preferences(language, "article" if article else "")}
-  </footer>
+  <footer class="site-footer"><div class="container footer-inner"><span>© Rodrigo de Oliveira</span></div></footer>
   <script src="/assets/js/site.js" defer></script>
   <script src="/assets/js/pwa-register.js" defer></script>
   <script src="/assets/js/authorial.js" defer></script>
