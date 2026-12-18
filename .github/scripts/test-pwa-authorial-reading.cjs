@@ -908,6 +908,7 @@ async function checkNarration(browser) {
       await page.goto(origin + edition.url);
       const summary = panel.locator("summary");
       assert.equal(await summary.textContent(), title);
+      assert.equal(await primary.textContent(), play);
       await summary.press("Enter");
       await page.waitForFunction((message) => document.querySelector('.authorial-narration [role="status"]').textContent.startsWith(message), unavailable);
       assert.equal(await primary.isVisible(), false);

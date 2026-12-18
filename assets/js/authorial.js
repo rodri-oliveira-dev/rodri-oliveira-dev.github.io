@@ -799,6 +799,7 @@
     const rateLabel = document.createElement("label");
     const rate = document.createElement("select");
     toggle.type = stop.type = "button";
+    toggle.textContent = labels.play;
     stop.textContent = labels.stop;
     rateControl.className = "narration-rate";
     rate.id = "article-narration-speed";
