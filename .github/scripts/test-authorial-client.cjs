@@ -26,7 +26,7 @@ function loadNarration(voices, { text = ["Primer segmento."], supported = true }
   const pageEvents = {};
   const heading = {};
   const body = { contains: (node) => node === heading };
-  const layout = { before: (details) => { controls.details = details; } };
+  const layout = { dataset: {}, before: (details) => { controls.details = details; } };
   const reading = { querySelector: (selector) => ({ ".authorial-body": body, ".authorial-text-layout": layout })[selector] };
   const document = {
     documentElement: { lang: "es-419" },
@@ -63,6 +63,7 @@ function loadNarration(voices, { text = ["Primer segmento."], supported = true }
     setTimeout: (callback, delay) => { timers.set(callback, delay); return callback; },
     clearTimeout: (callback) => timers.delete(callback),
   }, { filename });
+  assert.equal(layout.dataset.narrationReady, "");
   const [, panel, status] = controls.details.children;
   const [primary, stop] = panel.children;
   controls.details.open = true;

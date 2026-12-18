@@ -89,8 +89,12 @@ async function checkLayout(page, language) {
     page.on("response", (response) => {
       const url = new URL(response.url());
       if (!url.pathname.startsWith("/assets/")) return;
-      if (url.origin !== origin || !response.ok()) errors.push(`Unexpected asset response: ${response.url()}`);
-      assets.add(url.pathname);
+      const knownRevalidation = response.status() === 304 && assets.has(url.href);
+      if (url.origin !== origin || (!response.ok() && !knownRevalidation)) {
+        errors.push(`Unexpected asset response ${response.status()}: ${response.url()}`);
+      } else if (response.ok()) {
+        assets.add(url.href);
+      }
     });
     await page.addInitScript(() => {
       window.violations = [];
@@ -120,7 +124,7 @@ async function checkLayout(page, language) {
     }
     await page.unroute(slashless);
     for (const name of ["css/site.css", "css/contrast.css", "css/not-found.css", "js/not-found.js", "js/contrast.js"]) {
-      assert.ok(assets.has("/assets/" + name), name);
+      assert.ok(assets.has(origin + "/assets/" + name), name);
     }
     assert.equal((await context.request.head(origin + "/" + probe)).status(), 404);
     for (const language of Object.keys(locales)) await checkLayout(page, language);

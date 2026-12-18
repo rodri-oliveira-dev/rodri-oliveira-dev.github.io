@@ -244,3 +244,45 @@
   .pwa-reading :focus-visible { outline-color: Highlight; }
 }
 @media print { .pwa-reading, .pwa-connection, .pwa-save-action, .case-study-hero [role=status] { display: none !important; } }
+
+.analytics-preferences,
+.analytics-notice {
+  width: min(100% - 2rem, 65rem);
+  margin-inline: auto;
+  padding-block: 0.75rem;
+  overflow-wrap: anywhere;
+}
+
+.analytics-preferences summary {
+  min-height: 2.75rem;
+  padding-block: 0.5rem;
+  cursor: pointer;
+}
+
+.analytics-preferences button {
+  min-height: 2.75rem;
+  max-width: 100%;
+  margin: 0 0.25rem 0.5rem 0;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid currentColor;
+  border-radius: 0.3rem;
+  color: inherit;
+  background: transparent;
+  font: inherit;
+  cursor: pointer;
+}
+
+.analytics-preferences :focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+
+.analytics-preferences a {
+  color: inherit;
+  text-decoration: underline;
+}
+
+@media print {
+  .analytics-preferences,
+  .analytics-notice { display: none; }
+}

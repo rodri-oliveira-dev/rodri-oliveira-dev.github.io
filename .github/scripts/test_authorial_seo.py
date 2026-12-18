@@ -29,11 +29,13 @@ class AuthorialSeoTests(unittest.TestCase):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         self.root = Path(temporary.name)
+        privacy_fragment = '<section id="analytics-privacy"></section>'
         for route in (*renderer.HOME.values(), *renderer.RESUME.values(),
                       renderer.PUBLICATIONS, *renderer.SERVICES.values(), renderer.NOTIFICATIONS):
             page = self.root / route.lstrip("/") / "index.html"
             page.parent.mkdir(parents=True, exist_ok=True)
-            page.write_text('<html><body id="main"></body></html>', encoding="utf-8")
+            privacy = privacy_fragment if route in renderer.HOME.values() else ""
+            page.write_text(f'<html><body id="main">{privacy}</body></html>', encoding="utf-8")
         for route in renderer.OFFLINE_LIBRARIES.values():
             page = renderer.output_path(self.root, route)
             page.parent.mkdir(parents=True, exist_ok=True)
@@ -44,7 +46,8 @@ class AuthorialSeoTests(unittest.TestCase):
             (self.root / folder / "index.html").write_text(
                 f'<html><head>{sitemap.rss_discovery(language)}\n{sitemap.structured_block(language, [])}</head>'
                 '<body id="main">'
-                '<!-- AUTHORIAL_HIGHLIGHTS:START --><!-- AUTHORIAL_HIGHLIGHTS:END --></body></html>',
+                '<!-- AUTHORIAL_HIGHLIGHTS:START --><!-- AUTHORIAL_HIGHLIGHTS:END -->'
+                f'{privacy_fragment}</body></html>',
                 encoding="utf-8",
             )
         for image in renderer.SOCIAL.values():

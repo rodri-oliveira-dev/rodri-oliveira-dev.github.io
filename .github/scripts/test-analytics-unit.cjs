@@ -1,0 +1,175 @@
+const assert = require("node:assert/strict");
+const { readFileSync } = require("node:fs");
+const path = require("node:path");
+const test = require("node:test");
+const vm = require("node:vm");
+
+const filename = path.resolve(__dirname, "../../assets/js/analytics.mjs");
+const source = readFileSync(filename, "utf8");
+const key = "portfolio-analytics-v1";
+const origin = "https://rodrioliveira.com";
+const id = "G-LOCALFIXTURE";
+const disable = `ga-disable-${id}`;
+const preference = (decision, duration = 3600000) => JSON.stringify({ decision, expires: Date.now() + duration });
+
+function element() {
+  return {
+    children: [], dataset: {}, listeners: {},
+    append(...children) { this.children.push(...children); },
+    setAttribute() {},
+    addEventListener(name, listener) { this.listeners[name] = listener; },
+    remove() { this.removed = true; },
+  };
+}
+
+function fixture({
+  url = origin + "/", lang = "pt-BR", choice = null, enabled = true, measurement = id,
+  offline = false, article = false, resume = false, search = false, blockedStorage = false,
+  blockedCookies = false, blockedPolicy = false, trustedTypes = true, dataLayer, noFooter = false,
+} = {}) {
+  const location = new URL(url);
+  const navigator = { onLine: !offline, standalone: article };
+  const head = element();
+  const footer = element();
+  footer.classList = { contains: () => resume };
+  const cookies = [];
+  let timer;
+  let mounted = false;
+  const document = {
+    ...element(),
+    head,
+    documentElement: { lang },
+    createElement: element,
+    visibilityState: "visible",
+    querySelector(selector) {
+      if (selector.startsWith("footer")) return mounted && !noFooter ? footer : null;
+      if (selector.includes("authorial-index")) return search;
+      if (selector.includes("authorial-reading")) return article;
+      return { href: origin + location.pathname };
+    },
+    get cookie() {
+      if (blockedCookies) throw new Error("blocked cookies");
+      return "_ga=fixture; _ga_TEST=fixture; essential=yes";
+    },
+    set cookie(value) { cookies.push(value); },
+  };
+  const window = element();
+  window.dataLayer = dataLayer;
+  let policy;
+  if (trustedTypes) window.trustedTypes = {
+    createPolicy(name, rules) {
+      assert.equal(name, "portfolio-analytics");
+      if (blockedPolicy) throw new TypeError("HTTP CSP");
+      return (policy = rules);
+    },
+  };
+  const localStorage = {
+    getItem() { if (blockedStorage) throw new Error("blocked read"); return choice; },
+    setItem(_, value) { if (blockedStorage) throw new Error("blocked write"); choice = value; },
+  };
+  const context = vm.createContext({
+    URL, location, navigator, document, window, localStorage, matchMedia: () => ({ matches: false }),
+    fixtureConfig: { enabled, measurementId: measurement },
+    setTimeout: (callback) => { timer = callback; },
+    clearTimeout: () => { timer = undefined; },
+  });
+  vm.runInContext(source, context, { filename });
+  mounted = true;
+  vm.runInContext("bootstrap(fixtureConfig)", context);
+  const panel = footer.children[0];
+  const controls = panel?.children[2];
+  return {
+    window, navigator, document, cookies, controls, notice: panel?.children[3],
+    status: () => panel.children[1].textContent,
+    tag: () => head.children[0],
+    choose: (index) => controls.children[index].listeners.click(),
+    policy: () => policy,
+    store(value, name = key) { choice = value; window.listeners.storage({ key: name, newValue: value }); },
+    expire() { choice = preference("granted", -10); timer(); },
+    commands: (kind) => Array.from(window.dataLayer ?? [], (entry) => [...entry]).filter(([name]) => name === kind),
+    click(href, { button = 0, type = "click", download = false, isTrusted = true, defaultPrevented = false } = {}) {
+      document.listeners[type]({ type, button, isTrusted, defaultPrevented, target: {
+        closest: () => href ? { href, hasAttribute: () => download } : null,
+      } });
+    },
+  };
+}
+
+test("disabled, refused, malformed and unwritable preferences are fail-closed", () => {
+  const disabled = fixture({ enabled: false, choice: preference("granted") });
+  assert.equal(disabled.controls.hidden, true);
+  assert.equal(disabled.cookies.length, 4);
+  assert.ok(disabled.cookies.every((cookie) => !cookie.includes("essential")));
+  for (const options of [
+    { url: "https://example.com/" }, { measurement: "GTM-EXAMPLE" }, { lang: "fr" }, { noFooter: true },
+  ]) assert.equal(fixture({ ...options, choice: preference("granted") }).tag(), undefined);
+  const spanish = fixture({ lang: "es-419", choice: "malformed" });
+  assert.equal(spanish.notice.href, "/es/#analytics-privacy");
+  spanish.choose(1);
+  assert.match(spanish.status(), /desactivadas/);
+  assert.equal(spanish.tag(), undefined);
+  const storage = fixture({ lang: "en", blockedStorage: true, blockedCookies: true });
+  storage.choose(0);
+  assert.match(storage.status(), /could not be saved/);
+  assert.equal(storage.tag(), undefined);
+});
+
+test("a grant loads once and emits only the declared events after readiness", () => {
+  const f = fixture({ article: true });
+  f.choose(0);
+  const tag = f.tag();
+  assert.equal(tag.src, `https://www.googletagmanager.com/gtag/js?id=${id}`);
+  assert.equal(tag.referrerPolicy, "no-referrer");
+  assert.throws(() => f.policy().createScriptURL(tag.src + "&extra=1"), /Unexpected Analytics script URL/);
+  assert.equal(f.commands("consent")[1][2].ad_user_data, "denied");
+  assert.equal(f.commands("set")[0][1].content_type, "article");
+  assert.equal(f.commands("set")[0][1].visit_context, "pwa");
+  assert.equal(f.commands("config")[0][2].send_page_view, false);
+  const professional = "https://github.com/rodri-oliveira-dev/project";
+  f.click(professional);
+  assert.equal(f.commands("event").length, 0);
+  tag.listeners.load();
+  f.choose(0);
+  f.click(professional + "?ignored=1", { type: "auxclick", button: 1 });
+  f.click(origin + "/es/curriculo/rodrigo-de-oliveira.pdf", { download: true });
+  f.click("https://other.example/");
+  f.click("https://user@github.com/rodri-oliveira-dev");
+  f.click(professional, { button: 1 });
+  f.click(professional, { isTrusted: false });
+  f.click(professional, { defaultPrevented: true });
+  f.click(null);
+  assert.deepEqual(f.commands("event").map(([, name]) => name), ["page_view", "professional_link_click", "file_download"]);
+});
+
+test("route, network and Trusted Types restrictions leave the tag unloaded", () => {
+  for (const options of [
+    { search: true }, { url: origin + "/?q=fixture" }, { url: origin + "/#private" },
+    { url: origin + "/privacidade-web-push/" }, { offline: true }, { blockedPolicy: true }, { dataLayer: [] },
+  ]) assert.equal(fixture({ ...options, choice: preference("granted") }).tag(), undefined);
+  const f = fixture({ resume: true, choice: preference("granted"), trustedTypes: false });
+  assert.equal(f.commands("set")[0][1].content_type, "resume");
+  f.tag().listeners.error();
+  assert.equal(f.window[disable], true);
+  assert.equal(f.tag().removed, true);
+  assert.equal(f.commands("event").length, 0);
+});
+
+test("withdrawal, expiration, storage changes, BFCache and offline discard collection", () => {
+  for (const stop of [
+    (f) => f.choose(2), (f) => f.expire(), (f) => f.store(preference("denied")),
+    (f) => f.store(null, null), (f) => f.window.listeners.pagehide({ persisted: true }),
+    (f) => f.window.listeners.offline(),
+    (f) => { f.navigator.onLine = false; f.document.listeners.visibilitychange(); },
+  ]) {
+    const f = fixture({ choice: preference("granted") });
+    f.store(preference("granted"), "unrelated");
+    assert.equal(f.window[disable], false);
+    stop(f);
+    assert.equal(f.window[disable], true);
+    f.tag().listeners.load();
+    f.window.listeners.pageshow({ persisted: true });
+    f.click("https://github.com/rodri-oliveira-dev");
+    assert.equal(f.commands("event").length, 0);
+    assert.equal(f.tag().removed, true);
+  }
+});

@@ -262,6 +262,11 @@ if (typeof module !== "undefined" && module.exports) {
 }
 
 if (typeof document !== "undefined" && typeof window !== "undefined") (() => {
+  const metaCsp = document.querySelector('meta[http-equiv="Content-Security-Policy"]');
+  if (metaCsp?.content?.includes("pwa-worker portfolio-analytics;")) {
+    import("/assets/js/analytics.mjs").catch(() => { /* Site content remains available offline. */ });
+  }
+
   const year = document.getElementById("year");
   if (year) year.textContent = new Date().getFullYear();
 

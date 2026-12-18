@@ -45,10 +45,18 @@ function assertMetaCsp(route, expected, className) {
   assert.ok(!metaDirectives.has("frame-ancestors"), `meta cannot set frame-ancestors: ${route}`);
   metaDirectives.set("frame-ancestors", "'none'");
   assert.deepEqual(expected, metaDirectives, `HTTP CSP must preserve the full meta policy: ${route}`);
+  if (className === "institutional" || className === "resume") {
+    assert.equal(metaDirectives.get("script-src-elem"), "'self' https://www.googletagmanager.com");
+    assert.equal(metaDirectives.get("connect-src"),
+      "https://www.googletagmanager.com https://www.google-analytics.com https://region1.google-analytics.com");
+    assert.equal(metaDirectives.get("trusted-types"), "pwa-worker portfolio-analytics");
+    assert.equal(metaDirectives.get("frame-src"), "'none'");
+    assert.doesNotMatch(html, /<link[^>]+rel="(?:preconnect|dns-prefetch)"[^>]+google/i);
+    assert.doesNotMatch(html, /<(?:script|iframe)[^>]+src="https:\/\/www\.googletagmanager\.com/i);
+  }
   if (className === "resume") {
     assert.equal(metaDirectives.get("script-src"), "'self'");
     assert.equal(metaDirectives.get("style-src"), "'self'");
-    assert.equal(metaDirectives.get("connect-src"), "'none'");
     assert.ok(!/\s(?:style|on[a-z]+)\s*=/i.test(html), `inline style or event handler: ${route}`);
     assert.ok(!/<script(?![^>]*type="application\/ld\+json")[^>]*>(?!\s*<\/script>)/i.test(html),
       `executable inline script: ${route}`);
@@ -132,6 +140,17 @@ function validate(policy) {
     assert.equal(candidate.get("frame-ancestors"), "'none'");
     assert.equal(candidate.get("base-uri"), "'none'");
     assert.ok(!/unsafe-inline|unsafe-eval|\*/.test(group.enforcementCsp));
+    if (["institutional", "resume"].includes(className)) {
+      const evidence = group.observedCspHttpHead;
+      assert.equal(evidence.dateUtc, "2026-12-18");
+      assert.deepEqual(evidence.paths, className === "resume" ? group.paths : ["/", "/en/", "/es/", "/artigos/", "/en/articles/", "/es/articulos/"]);
+      assert.equal(evidence.source, "maintainer-reported");
+      assert.equal(evidence.pass, evidence.paths.length);
+      assert.equal(evidence.fail, 0);
+      assert.equal(group.observedCsp, group.enforcementCsp);
+    } else {
+      assert.doesNotMatch(group.enforcementCsp, /portfolio-analytics|google/);
+    }
     for (const route of group.paths) {
       assert.match(route, /^\/[a-z0-9/.-]*$/);
       assert.ok(!ARTICLE_PREFIXES.some((prefix) => route.startsWith(prefix)), `Route overlaps article prefix: ${route}`);
@@ -227,7 +246,6 @@ test("six Cloudflare filters preserve exact paths, article prefixes and an HTML 
   for (const group of Object.values(POLICY.htmlClasses)) {
     assert.ok(!group.enforcementCsp.includes("azurewebsites.net"), "published CSP candidate must not allow the Azure origin");
   }
-  assert.equal(POLICY.htmlClasses.institutional.enforcementCsp.includes("connect-src 'none'"), true);
   const corsPaths = POLICY.corsHtmlRule.paths;
   assert.equal(corsPaths.length, 47);
   assert.equal(corsPaths.filter((route) => route.endsWith("/index.html")).length, 3);

@@ -396,11 +396,7 @@ test("page loading and CSP remain narrowly scoped and safe", () => {
   for (const language of SUPPORTED_LANGUAGES) {
     const html = read(PAGE[language]);
     assert.ok(html.includes('<script type="module" src="/assets/js/webmcp.js"></script>'));
-    if (language === "pt-BR") {
-      assert.ok(html.includes("connect-src 'none'"));
-    } else {
-      assert.ok(html.includes("connect-src 'none'"));
-    }
+    assert.ok(html.includes("trusted-types pwa-worker portfolio-analytics;"));
     assert.ok(html.includes("script-src 'self'"));
     for (const project of PROJECTS) {
       const relative = (language === "en" ? "en/" : language === "es-419" ? "es/" : "") +

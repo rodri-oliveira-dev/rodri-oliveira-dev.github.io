@@ -198,7 +198,7 @@ class AuthorialRendererTests(unittest.TestCase):
         article = renderer.output_path(self.root, "/artigos/novo/").read_text(encoding="utf-8")
         self.assertIn('src="/assets/js/offline-reading.js"', article)
         self.assertIn('type="module" src="/assets/js/webmcp.js"', article)
-        self.assertIn("connect-src 'none'", article)
+        self.assertIn("trusted-types pwa-worker portfolio-analytics;", article)
         self.assertIn('href="https://rodrioliveira.com/en/articles/new-article/"', article)
         self.assertIn('href="/en/articles/new-article/" lang="en"', article)
         self.assertIn('href="/es/articulos/" lang="es-419"', article)
