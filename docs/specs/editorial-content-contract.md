@@ -15,6 +15,7 @@ O arquivo UTF-8 começa com `---` na primeira linha e fecha o front matter com o
 | `id` | Sim | Identidade editorial global e estável, ASCII minúsculo em `a-z`, `0-9` e hífen; coincide com o nome do arquivo. Nunca reutilizar. |
 | `translation_id` | Sim | Identidade estável do conjunto de traduções, mesmo formato de `id`; no máximo um artigo por idioma em cada conjunto. |
 | `title` | Sim | Texto não vazio, sem espaços nas pontas. |
+| `seo_title` | Não | Título completo para `<title>`, Open Graph e Twitter Cards, sem espaços nas pontas. Quando omitido, os metadados usam `title` com o sufixo do site. |
 | `description` | Sim | Resumo não vazio, sem espaços nas pontas. |
 | `language` | Sim | Exatamente `pt-BR`, `en` ou `es-419`; igual ao diretório. |
 | `slug` | Sim | Segmento localizado em ASCII minúsculo, números e hífens; único dentro do idioma. Evitar trocar após publicação. |

@@ -28,11 +28,15 @@ from webmcp_origin_trial import meta_line
 ORIGIN = "https://rodrioliveira.com"
 LANG_ORDER = ("pt-BR", "en", "es-419")
 TOPIC_LABELS = {
+    "artificial-intelligence": ("Inteligência artificial", "Artificial intelligence", "Inteligencia artificial"),
     "csharp": ("C#", "C#", "C#"),
     "ddd": ("DDD", "DDD", "DDD"),
     "ef-core": ("EF Core", "EF Core", "EF Core"),
     "domain-events": ("Eventos de domínio", "Domain events", "Eventos de dominio"),
     "complex-types": ("Tipos complexos", "Complex Types", "Tipos complejos"),
+    "professional-development": ("Desenvolvimento profissional", "Professional development", "Desarrollo profesional"),
+    "software-architecture": ("Arquitetura de software", "Software architecture", "Arquitectura de software"),
+    "software-engineering": ("Engenharia de software", "Software engineering", "Ingeniería de software"),
     "transactional-outbox": ("Outbox transacional", "Transactional Outbox", "Outbox transaccional"),
 }
 # These editions cover .NET. A C# tag by itself does not imply that scope.
@@ -552,7 +556,8 @@ def shell(language: str, title: str, description: str, path: str, body: str, var
     social = ORIGIN + (article.get("cover_image") if article and article.get("cover_image") else
                        "/assets/social/" + SOCIAL[language])
     og_type = "article" if article else "website"
-    title_text = f"{title} | Rodrigo de Oliveira"
+    seo_title = article.get("seo_title") if article else None
+    title_text = seo_title or f"{title} | Rodrigo de Oliveira"
     structured = {"@context": "https://schema.org", "@type": "BlogPosting" if article else "CollectionPage",
                   "@id": canonical + ("#article" if article else "#collection"), "url": canonical,
                   "name": title, "description": description, "inLanguage": language,
