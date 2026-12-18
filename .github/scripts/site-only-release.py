@@ -238,11 +238,13 @@ def latest_full_release(repo):
     if jobs["total_count"] != len(jobs["jobs"]):
         raise RuntimeError("Incomplete full release job evidence")
     if latest.get("conclusion") != "success":
-        by_name = {job["name"]: job.get("conclusion") for job in jobs["jobs"]}
-        if (not routing.indexnow_only_failure(routing.PROFILES[2], latest, by_name)
-                or not routing.indexnow_recovered(read_json, repo, routing.PROFILES[2], latest,
-                                                routing.jobs_for(read_json, repo, latest))):
-            raise RuntimeError("Latest full release is not successful; use Release and Deploy or authorized IndexNow recovery")
+        if latest.get("run_attempt") != 1:
+            raise RuntimeError("Latest full release is not successful and its recovery attempt cannot be proven")
+        exact = routing.jobs_for(read_json, repo, latest)
+        if exact != {job["name"]: job.get("conclusion") for job in jobs["jobs"]}:
+            raise RuntimeError("Full release jobs changed during attempt verification")
+        if not routing.post_release_recovered(read_json, repo, routing.PROFILES[2], latest, exact):
+            raise RuntimeError("Latest full release is not successful; use Release and Deploy or authorized recovery")
     for name in FULL_JOBS:
         matches = [job for job in jobs["jobs"] if job["name"] == name]
         if len(matches) != 1 or matches[0].get("conclusion") != "success":

@@ -32,6 +32,7 @@ Implementação na branch do roadmap [#345](https://github.com/rodri-oliveira-de
 | Dispatch incerto, recibo ausente/expirado ou sem correspondência, rerun ambíguo | bloquear mesmo com retry_sha; reconciliação operacional |
 | Pages/smoke/tag/release parciais | bloquear, operador reconcilia, não republicar automaticamente |
 | Falha isolada de IndexNow comprovada em Full, Site Only ou Editorial Only | manual-recovery; `recover-indexnow.yml` (#367) com aprovação independente; `retry_sha` não seleciona #353 |
+| Falha isolada de Web Push comprovada em Full, Site Only ou Editorial Only | manual-recovery até prova de enqueue vinculada pelo `reconcile-web-push.yml` (#378). Após a prova, avaliar diff, gates e perfil pelo fluxo habitual |
 | Demais falhas pós-release Editorial Only elegíveis, main ainda publicada | retry_sha explícito => operation=recover-post-release e recovery_run_id original; nova aprovação, sem redeploy |
 | Pós-release anterior incompleto, main avançou ou perfil legado | bloquear novas solicitações automáticas até resolução operacional |
 

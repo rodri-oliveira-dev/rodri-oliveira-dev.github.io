@@ -311,7 +311,7 @@ def assess(repo, sha, retry_sha, *, wait):
             return {"head": sha, "base": base, "recovery_id": source, "mode": recovery["web_push_mode"],
                     "classification": "recovery", "proof": recovery["proof"]}
         summary(f"Published SHA {base}: {state}, source run {source}; reconcile post-release before another publication. "
-                "For isolated IndexNow failure use authorized recover-indexnow; otherwise follow the recovery runbook.")
+                "For an isolated failure use the authorized IndexNow or Web Push workflow from the recovery runbook.")
         raise RuntimeError("Previous publication processing is incomplete or unproven")
     if base == sha:
         summary(f"Revision {sha} is already published and post-processing complete")

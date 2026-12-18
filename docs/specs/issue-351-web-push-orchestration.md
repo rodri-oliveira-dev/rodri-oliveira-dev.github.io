@@ -16,6 +16,8 @@ Etapa 07 do [roadmap #345](https://github.com/rodri-oliveira-dev/rodri-oliveira-
 
 ## Matriz de execução
 
+Para recuperação vinculada à publicação, a [#378](issue-378-web-push-recovery.md) usa a revisão do workflow como fonte do orquestrador e exige prova de ausência de pendências ao concluir um lote. A revisão publicada continua sendo a fonte dos catálogos. O build único, a origem imutável do pacote e as verificações anteriores a cada escrita permanecem.
+
 | Caso | Build | Prepare | Enqueue/complete |
 |---|---:|---:|---:|
 | dry-run | 0 | 0 | 0 |
