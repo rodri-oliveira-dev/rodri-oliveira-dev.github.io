@@ -10,6 +10,7 @@ import time
 import urllib.error
 import urllib.request
 import xml.etree.ElementTree as ET
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from http.client import HTTPException
 from pathlib import Path
@@ -203,6 +204,16 @@ def record_safe_failure():
             out.write("safe_to_retry=true\n")
 
 
+@contextmanager
+def before_submission():
+    """Record failures only where every previous POST was declined or absent."""
+    try:
+        yield
+    except Exception:
+        record_safe_failure()
+        raise
+
+
 def request(url, body=None):
     headers = {"User-Agent": USER_AGENT}
     if body is not None:
@@ -212,9 +223,7 @@ def request(url, body=None):
         return response.status, response.read(4096) if body is None else b""
 
 
-def notify(urls, key, recheck, http=request, sleep=time.sleep):
-    if not urls:
-        return "no-change"
+def submission_payload(urls, key, http, sleep):
     if not re.fullmatch(r"[A-Za-z0-9-]{8,128}", key) or len(urls) > 10000 or len(set(urls)) != len(urls):
         raise ValueError("Invalid IndexNow payload")
     for url in urls:
@@ -237,14 +246,22 @@ def notify(urls, key, recheck, http=request, sleep=time.sleep):
             reason, transient = str(failure), failure.transient
         print(f"IndexNow ownership attempt {attempt + 1}/6: {reason}", flush=True)
         if not transient:
-            raise NotSubmitted("Definitive IndexNow ownership failure; verify the published key")
+            raise RuntimeError("Definitive IndexNow ownership failure; verify the published key")
         if attempt == 5:
-            raise NotSubmitted("Transient IndexNow ownership failure exhausted; no POST submitted")
+            raise RuntimeError("Transient IndexNow ownership failure exhausted; no POST submitted")
         sleep(5 * 2 ** attempt)
-    payload = json.dumps({"host": urlsplit(ORIGIN).hostname, "key": key, "keyLocation": key_url,
-                          "urlList": sorted(urls)}, sort_keys=True).encode()
+    return json.dumps({"host": urlsplit(ORIGIN).hostname, "key": key, "keyLocation": key_url,
+                       "urlList": sorted(urls)}, sort_keys=True).encode()
+
+
+def notify(urls, key, recheck, http=request, sleep=time.sleep):
+    if not urls:
+        return "no-change"
+    with before_submission():
+        payload = submission_payload(urls, key, http, sleep)
     for attempt in range(3):
-        recheck()
+        with before_submission():
+            recheck()
         retry_after = None
         try:
             status, _ = http(ENDPOINT, payload)
@@ -265,11 +282,11 @@ def notify(urls, key, recheck, http=request, sleep=time.sleep):
             raise NotSubmitted("IndexNow throttled the submission; retry after the provider's delay via a new dispatch")
         if attempt == 2:
             raise NotSubmitted("IndexNow throttling retries exhausted (HTTP 429); no POST accepted")
-        sleep(max(2 ** attempt, int(retry_after or 0)))
+        with before_submission():
+            sleep(max(2 ** attempt, int(retry_after or 0)))
 
 
-def main():
-    env = os.environ
+def plan(env):
     head, base, previous_id = env["RELEASE_SHA"], env.get("BASE_SHA", ""), env.get("BASE_DEPLOYMENT_ID", "")
     scope, fallback = env["INDEXNOW_SCOPE"], env["INDEXNOW_FALLBACK"]
     if (env["INDEXNOW_MODE"] != "submit" or env["GITHUB_REF"] != "refs/heads/main"
@@ -316,8 +333,17 @@ def main():
         out.write(f"## IndexNow pós-publicação\n\n- Publicação confirmada: `{head}` / deployment `{proof['deployment']}`\n- Escopo: `{mode}`\n- Base: `{base or 'não aplicável'}`\n- URLs planejadas: {len(urls)}\n")
         for url in urls:
             out.write(f"- {url}\n")
+    return urls, key, recheck
+
+
+def main():
+    env = os.environ
+    with before_submission():
+        urls, key, recheck = plan(env)
+        recheck()
+        summary = Path(env["GITHUB_STEP_SUMMARY"]).open("a", encoding="utf-8")
+    with summary as out:
         try:
-            recheck()
             result = notify(urls, key, recheck)
         except NotSubmitted:
             record_safe_failure()

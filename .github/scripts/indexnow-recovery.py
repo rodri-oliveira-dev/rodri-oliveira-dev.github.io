@@ -151,9 +151,10 @@ def main():
                       f"- Published SHA: {head}\n- Release: {selected['proof']['tag']}\n"
                       f"- Full sitemap URLs: {len(selected['urls'])}\n- Plan SHA-256: {digest}\n")
     elif sys.argv[1] == "recover":
-        selected = plan(repo, source, head, key, env)
-        digest = hashlib.sha256(json.dumps(selected, sort_keys=True).encode()).hexdigest()
-        require(digest == env["PLAN_DIGEST"], "Recovery plan no longer matches approved preview")
+        with index.before_submission():
+            selected = plan(repo, source, head, key, env)
+            digest = hashlib.sha256(json.dumps(selected, sort_keys=True).encode()).hexdigest()
+            require(digest == env["PLAN_DIGEST"], "Recovery plan no longer matches approved preview")
         try:
             recover(repo, source, head, key, env, selected)
         except index.NotSubmitted:

@@ -151,7 +151,7 @@ A [política de elegibilidade](specs/issue-350-editorial-release-eligibility.md)
 
 [Contrato SDD](specs/issue-353-editorial-only-workflow.md). Novo perfil exclusivamente manual/API, expected_sha obrigatório, bump patch, web_push_mode auto, operation release. Prova editorial e aprovação por tentativa; exige cache exato dos três PDFs, sem geração em miss, montagem integral, smoke por hashes antes de tag/release. IndexNow incremental sem fallback e Web Push conforme diff. Lock compartilhado com Full/Site Only.
 
-Para cache indisponível, avaliar Site Only e solicitar aprovação própria. Falhas isoladas seguem os workflows específicos de IndexNow (#367) ou Web Push (#378). Para as demais falhas pós-release elegíveis, usar nova execução Editorial Only com operation=recover-post-release, recovery_run_id do run falho com Pages/smoke/tag/release bem-sucedidos e expected_sha ainda igual à main publicada. Se a revisão avançou ou a evidência é incompleta, interromper e investigar. A recuperação preserva as autorizações e kill switches existentes.
+Para cache indisponível, avaliar Site Only e solicitar aprovação própria. Falhas isoladas seguem os workflows específicos de IndexNow (#367) ou Web Push (#378). Para as demais falhas pós-release elegíveis, despachar Editorial Only com `operation=recover-post-release`, `recovery_run_id` do run que concluiu Pages, smoke, tag e release e `expected_sha` ainda igual à main publicada. Se uma recuperação tiver concluído apenas IndexNow, informe novamente o run que publicou e confira que o novo plano inclui somente Web Push. O mesmo princípio vale quando o Web Push concluiu primeiro. Aprove o novo escopo em `release-dev`. Se a revisão avançou ou se o resultado anterior é incerto, interrompa e investigue. [Contrato Editorial Only](specs/issue-353-editorial-only-workflow.md#recuperação)
 
 ### Roteamento automático (#354)
 
@@ -196,3 +196,5 @@ Se a prova estiver ausente, o deployment tiver sido sucedido antes da recuperaç
 ### Validação integrada e recuperação (#355)
 
 [Runbook e matriz de operação](specs/issue-355-integrated-validation.md): evidência Lighthouse por tentativa com marcador explícito, regressões offline, limites de CI, baseline histórica e plano de benchmark. Falha parcial exige determinar estado durável antes de recovery; rollback via PR de revert e nova publicação aprovada, jamais mover tags ou resetar main. Status proposto e homologação pendente; nenhuma execução operacional autorizada por esta documentação.
+
+Antes de reverter os workflows de recuperação, confira se a publicação vigente ou a baseline Full usa um recibo v2. Preserve os leitores compatíveis quando forem necessários para que a prova já registrada continue utilizável. [Reversão dos workflows](specs/release-operational-resilience.md#reversão-dos-workflows)

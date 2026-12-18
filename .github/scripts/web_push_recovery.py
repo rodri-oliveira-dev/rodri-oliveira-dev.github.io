@@ -15,7 +15,7 @@ def load(name):
     return module
 
 
-def plan(routing, api, env):
+def plan(routing, api, env, *, require_current_main=True):
     repo, source, sha, tag = (env[key] for key in ("GITHUB_REPOSITORY", "SOURCE_RUN_ID",
                                                  "PUBLISHED_SHA", "PUBLISHED_TAG"))
     run_id, revision = env["GITHUB_RUN_ID"], env["GITHUB_SHA"]
@@ -35,8 +35,9 @@ def plan(routing, api, env):
                     "Unexpected recovery run identity")
     routing.require(subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip() == revision,
                     "Recovery workflow checkout mismatch")
-    routing.require(api(repo, "git/ref/heads/main").get("object", {}).get("sha") == revision,
-                    "main advanced before Web Push recovery")
+    if require_current_main:
+        routing.require(api(repo, "git/ref/heads/main").get("object", {}).get("sha") == revision,
+                        "main advanced before Web Push recovery")
     subprocess.run(["git", "merge-base", "--is-ancestor", sha, revision], check=True)
     original = api(repo, f"actions/runs/{source}")
     workflow = original.get("path", "").split("@", 1)[0].removeprefix(".github/workflows/")
@@ -48,11 +49,14 @@ def plan(routing, api, env):
 
 
 def main():
+    command = sys.argv[1:]
+    if command not in (["plan"], ["before-cloud"], ["verify"]):
+        raise RuntimeError("Unknown Web Push recovery operation")
     routing = load("editorial-routing")
     api = load("web-push-release").api
-    value, workflow, original = plan(routing, api, os.environ)
+    value, workflow, original = plan(routing, api, os.environ, require_current_main=command != ["verify"])
     repo = os.environ["GITHUB_REPOSITORY"]
-    if sys.argv[1:] == ["plan"]:
+    if command == ["plan"]:
         routing.require(not routing.web_push_recovered(api, repo, workflow, original),
                         "Original release already has a successful Web Push recovery")
         with Path(os.environ["GITHUB_OUTPUT"]).open("a", encoding="utf-8") as out:
@@ -60,11 +64,9 @@ def main():
         with Path(os.environ["GITHUB_STEP_SUMMARY"]).open("a", encoding="utf-8") as out:
             out.write(f"## Web Push recovery\n\n- Published SHA: {original['head_sha']}\n"
                       f"- Original workflow: {workflow} / attempt {original['run_attempt']}\n- Evidence: {value}\n")
-    elif sys.argv[1:] == ["verify"]:
+    else:
         routing.require(value == os.environ["EXPECTED_MARKER"], "Approved recovery proof changed")
         load("release-authorization").verify(original["head_sha"])
-    else:
-        raise RuntimeError("Unknown Web Push recovery operation")
 
 
 if __name__ == "__main__":

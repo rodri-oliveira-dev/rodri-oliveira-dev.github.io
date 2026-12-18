@@ -1,6 +1,7 @@
 """Offline contracts for isolated IndexNow recovery (#367)."""
 import importlib.util
 import json
+import os
 import tempfile
 import unittest
 import urllib.error
@@ -278,6 +279,37 @@ class PartialRerunTests(unittest.TestCase):
 
 
 class RecoveryTests(unittest.TestCase):
+    def test_plan_error_and_digest_mismatch_record_non_submission(self):
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory) / "output"
+            env = ENV | {"GITHUB_OUTPUT": str(output), "GITHUB_REPOSITORY": REPO, "SOURCE_RUN_ID": SOURCE,
+                         "PUBLISHED_SHA": HEAD, "INDEXNOW_KEY": KEY, "PLAN_DIGEST": "stale"}
+            for result in (RuntimeError("API unavailable"), {"urls": []}):
+                with patch.dict(os.environ, env, clear=True), patch.object(r.sys, "argv", ["recovery", "recover"]), patch.object(
+                        r, "plan", side_effect=[result]), patch.object(r, "recover") as recover:
+                    with self.assertRaisesRegex(RuntimeError, "API unavailable|approved preview"):
+                        r.main()
+                    recover.assert_not_called()
+                    self.assertEqual(output.read_text(), "safe_to_retry=true\n")
+                    output.unlink()
+
+    def test_pre_post_recheck_marks_non_submission_but_lost_post_does_not(self):
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory) / "output"
+            urls = [p.ORIGIN + "/"]
+            with patch.dict(os.environ, {"GITHUB_OUTPUT": str(output)}):
+                for prior_response in ([], [(429, b"")]):
+                    http = Mock(side_effect=[(200, KEY.encode()), *prior_response])
+                    recheck = Mock(side_effect=[None] * len(prior_response) + [RuntimeError("API unavailable")])
+                    with self.assertRaisesRegex(RuntimeError, "API unavailable"):
+                        p.notify(urls, KEY, recheck, http, Mock())
+                    self.assertEqual(output.read_text(), "safe_to_retry=true\n")
+                    output.unlink()
+                http = Mock(side_effect=[(200, KEY.encode()), ConnectionResetError()])
+                with self.assertRaisesRegex(RuntimeError, "Ambiguous"):
+                    p.notify(urls, KEY, Mock(), http, Mock())
+                self.assertFalse(output.exists())
+
     def test_context_rejects_unprotected_ref_nonmanual_rerun_or_missing_confirmation(self):
         for overrides in ({"GITHUB_REF_PROTECTED": "false"}, {"GITHUB_EVENT_NAME": "push"},
                           {"GITHUB_RUN_ATTEMPT": "2"}, {"CONFIRM_FULL_SITEMAP": "false"}):

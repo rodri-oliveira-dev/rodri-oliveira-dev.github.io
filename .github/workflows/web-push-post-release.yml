@@ -128,7 +128,7 @@ jobs:
           python3 .authorization-source/.github/scripts/web-push-release.py gate --repo "$GITHUB_REPOSITORY"
           python3 .authorization-source/.github/scripts/web-push-authorization.py
       - name: Recheck the authorized Web Push recovery before cloud access
-        if: inputs.prove_recovery
+        if: inputs.recovery_marker != ''
         working-directory: .authorization-source
         env:
           GH_TOKEN: ${{ github.token }}
@@ -137,7 +137,7 @@ jobs:
           PUBLISHED_SHA: ${{ inputs.revision }}
           PUBLISHED_TAG: ${{ inputs.release_tag }}
           EXPECTED_MARKER: ${{ inputs.recovery_marker }}
-        run: python3 -B .github/scripts/web_push_recovery.py verify
+        run: python3 -B .github/scripts/web_push_recovery.py before-cloud
 
   build_orchestrator:
     name: Build immutable Web Push orchestrator

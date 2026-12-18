@@ -203,6 +203,22 @@ class RecoveryTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "protected main"):
                 plan(routing, f.api, f.env | override)
 
+    def test_final_receipt_survives_main_advancement_only_for_the_same_publication(self):
+        f = Fixture(routing.PROFILES[0])
+
+        def advanced_main(repo, endpoint):
+            if endpoint == "git/ref/heads/main":
+                return {"object": {"sha": "c" * 40}}
+            return f.api(repo, endpoint)
+
+        with patch("web_push_recovery.subprocess.check_output", return_value=MAIN), patch("web_push_recovery.subprocess.run"):
+            with self.assertRaisesRegex(RuntimeError, "main advanced"):
+                plan(routing, advanced_main, f.env)
+            self.assertEqual(plan(routing, advanced_main, f.env, require_current_main=False)[0], f.marker)
+            f.deployments.insert(0, f.deployment | {"id": 94, "sha": "c" * 40})
+            with self.assertRaisesRegex(RuntimeError, "superseded"):
+                plan(routing, advanced_main, f.env, require_current_main=False)
+
     def test_release_with_rerun_of_failed_web_push_stage_uses_original_publication(self):
         f = Fixture(routing.PROFILES[2])
         f.original["run_attempt"] = 2
@@ -270,6 +286,8 @@ class RecoveryTests(unittest.TestCase):
             self.assertNotIn(value, recovery)
         self.assertNotIn("id-token:", final)
         worker = (workflows / "web-push-post-release.yml").read_text(encoding="utf-8")
+        self.assertIn("web_push_recovery.py before-cloud", worker)
+        self.assertIn("web_push_recovery.py verify", final)
         self.assertIn("inputs.prove_recovery && steps.no_work.outputs.no_work == 'true'", worker)
         self.assertLess(worker.index("Complete durable state"), worker.index("Verify recovery drained all enqueue work"))
 

@@ -95,6 +95,14 @@ class RoutingTests(unittest.TestCase):
         recovered = (EDITORIAL, row(run_id=12), {name: "skipped" for name in routing.PUBLICATION_JOBS[EDITORIAL]}
                      | {routing.RESULT_JOBS[EDITORIAL]: "success", "Verify durable editorial release before post-processing": "success"})
         self.assertEqual(routing.published_state([recovered, rejected, original]), ("complete", 12))
+        scoped = recovered[2].copy()
+        del scoped["Verify durable editorial release before post-processing"]
+        scoped.update({"Authorize editorial release": "success",
+                       "Restore PDFs and assemble editorial Pages artifact": "skipped",
+                       routing.editorial_recovery_guard(10): "success"})
+        self.assertEqual(routing.published_state([(EDITORIAL, recovered[1], scoped), original]), ("complete", 12))
+        scoped[routing.editorial_recovery_guard(10)] = "failure"
+        self.assertEqual(routing.published_state([(EDITORIAL, recovered[1], scoped), original]), ("recover-editorial", 10))
         self.assertEqual(routing.published_state([rejected]), ("unknown", None))
         self.assertEqual(routing.published_state([(SITE, row(SITE, conclusion="failure"), published_jobs(SITE))]), ("manual-recovery", 10))
 

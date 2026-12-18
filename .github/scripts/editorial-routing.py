@@ -159,7 +159,8 @@ RESULT_JOBS = {"deploy-editorial.yml": "Verify complete editorial release",
                "deploy-pages.yml": "Verify complete release"}
 
 
-INDEXNOW_JOB = "Notify search engines / Submit published public URLs"
+INDEXNOW_CALLER = "Notify search engines"
+INDEXNOW_JOB = INDEXNOW_CALLER + " / Submit published public URLs"
 RECOVERY_APPROVAL = "Authorize IndexNow recovery"
 RECOVERY_PLAN = "Prove IndexNow-only recovery"
 WEB_PUSH_PREFIX = {
@@ -199,14 +200,9 @@ def indexnow_only_failure(workflow, run, jobs):
     failed = {INDEXNOW_JOB, RESULT_JOBS[workflow]}
     if not all(jobs.get(name) == "failure" for name in failed):
         return False
-    gate = [prefix + name for name in ("Enforce privacy and kill-switch gates",
-            "Build immutable Web Push orchestrator", "Reconcile campaigns and claim bounded work")]
-    effects = [prefix + name for name in ("Enqueue validated campaign IDs", "Persist enqueue outcomes")]
-    gate_states, effect_states = [jobs.get(n) for n in gate], [jobs.get(n) for n in effects]
-    if not ((gate_states == ["skipped"] * 3 and effect_states == ["skipped"] * 2)
-            or (gate_states == ["success"] * 3 and effect_states in (["success"] * 2, ["skipped"] * 2))):
+    if not web_push_completed(workflow, jobs):
         return False
-    allowed = required | failed | set(gate) | set(effects)
+    allowed = required | failed | {prefix + name for name in WEB_PUSH_STAGES}
     return release_inventory(workflow, jobs, allowed)
 
 
@@ -315,6 +311,39 @@ def release_inventory(workflow, jobs, allowed):
 def indexnow_not_submitted(job, step=INDEXNOW_SUBMIT):
     return (job_step(job, step, "skipped")
             or (job_step(job, step, "failure") and job_step(job, INDEXNOW_SAFE_FAILURE)))
+
+
+def editorial_indexnow_state(jobs):
+    caller, submit = jobs.get(INDEXNOW_CALLER), jobs.get(INDEXNOW_JOB)
+    if caller is not None:
+        return "pending" if submit is None and caller.get("conclusion") == "skipped" else "ambiguous"
+    if submit is not None:
+        if submit.get("conclusion") == "success" and job_step(submit, INDEXNOW_SUBMIT):
+            return "complete"
+        if submit.get("conclusion") == "skipped" or indexnow_not_submitted(submit):
+            return "pending"
+    return "ambiguous"
+
+
+def web_push_completed(workflow, conclusions):
+    prefix = WEB_PUSH_PREFIX[workflow]
+    evidence, *gate, enqueue, persist = [conclusions.get(prefix + name) for name in WEB_PUSH_STAGES]
+    return evidence == "success" and (
+        (gate == ["skipped"] * 3 and enqueue == persist == "skipped")
+        or (gate == ["success"] * 3 and enqueue == persist and enqueue in {"success", "skipped"})
+    )
+
+
+def editorial_recovery_guard(run_id):
+    return f"Verify durable editorial recovery for original run {run_id}"
+
+
+def editorial_recovery_verified(original, conclusions):
+    profile = PROFILES[0]
+    return (conclusions.get(editorial_recovery_guard(original["id"])) == "success"
+            and conclusions.get("Authorize editorial release") == "success"
+            and all(conclusions.get(name) == "skipped" for name in (
+                "Restore PDFs and assemble editorial Pages artifact", *PUBLICATION_JOBS[profile])))
 
 
 def isolated_attempts(api, repo, workflow, original, classify, component):
@@ -564,10 +593,11 @@ def published_state(records, *, api=None, repo=None):
     for candidate_workflow, candidate, jobs in records:
         if candidate["id"] <= run["id"]:
             break
-        if (candidate_workflow == "deploy-editorial.yml" and candidate.get("conclusion") == "success"
-                and jobs.get("Verify complete editorial release") == "success"
-                and jobs.get("Verify durable editorial release before post-processing") == "success"
-                and all(jobs.get(name) == "skipped" for name in PUBLICATION_JOBS[candidate_workflow])):
+        if (workflow == candidate_workflow == PROFILES[0] and candidate.get("head_sha") == run.get("head_sha")
+                and candidate.get("conclusion") == "success" and jobs.get(RESULT_JOBS[workflow]) == "success"
+                and ((candidate.get("run_attempt") == 1 and editorial_recovery_verified(run, jobs))
+                     or (jobs.get("Verify durable editorial release before post-processing") == "success"
+                         and all(jobs.get(name) == "skipped" for name in PUBLICATION_JOBS[workflow])))):
             return "complete", candidate["id"]
     if indexnow_only_failure(workflow, run, original_jobs):
         if api is not None and post_release_recovered(api, repo, workflow, run, original_jobs):
