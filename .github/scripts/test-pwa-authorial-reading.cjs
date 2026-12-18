@@ -984,7 +984,12 @@ async function checkNarration(browser) {
         const parent = node("li", "Parent item.");
         const children = node("ul", "");
         children.append(node("li", "Nested item."));
-        parent.append(children, " Tail item.");
+        const table = node("table", "");
+        const row = table.createTBody().insertRow();
+        row.append(node("th", "Table header must be skipped."));
+        row.insertCell().append(node("p", "Table data must be skipped."));
+        table.createCaption().textContent = "Table caption.";
+        parent.append(children, " Tail item.", table, " After the table.");
         list.append(parent);
         const longText = "A complete sentence. ".repeat(28) + "A long token " + "😀".repeat(115);
         const hidden = node("p", "Hidden prose.");
@@ -1004,7 +1009,8 @@ async function checkNarration(browser) {
       assert.ok(readings[1].text.endsWith("sentence."));
       assert.ok(readings.every((item) => item.voice === "exact" && item.local && item.lang === edition.lang && item.text.length <= 220));
       const text = readings.map((item) => item.text).join(" ");
-      assert.match(text, /Parent item\. Nested item\. Tail item\. Useful caption\./);
+      assert.doesNotMatch(text, /Table (header|data) must be skipped\./);
+      assert.match(text, /Parent item\. Nested item\. Tail item\. Table caption\. After the table\. Useful caption\./);
       assert.doesNotMatch(text, /SOURCE_CODE_MUST_NOT_BE_SPOKEN|Hidden prose\.|[\uD800-\uDFFF]/u);
       assert.deepEqual(await page.evaluate(() => window.narrationViolations), []);
       await primary.press("Enter");

@@ -705,7 +705,7 @@
 
   function* narrationSegments(body) {
     const editorial = "h2,h3,h4,h5,h6,p,li,figcaption,caption";
-    const excluded = "pre,.authorial-code,nav,button,script,style,dialog,[hidden],[aria-hidden='true'],[data-figure-label]";
+    const excluded = "pre,.authorial-code,nav,button,script,style,dialog,th,td,[hidden],[aria-hidden='true'],[data-figure-label]";
     const walker = document.createTreeWalker(body, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, {
       acceptNode(node) {
         if (node.nodeType === Node.TEXT_NODE || node.tagName === "BR") return NodeFilter.FILTER_ACCEPT;
