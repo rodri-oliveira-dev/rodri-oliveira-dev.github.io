@@ -699,6 +699,240 @@
   }
 
   const reading = document.querySelector(".authorial-reading");
+  const narrationBody = reading?.querySelector(".authorial-body");
+  const narrationLayout = reading?.querySelector(".authorial-text-layout");
+  if (narrationBody && narrationLayout) initNarration(narrationLayout, narrationBody);
+
+  function* narrationSegments(body) {
+    const editorial = "h2,h3,h4,h5,h6,p,li,figcaption,caption";
+    const excluded = "pre,.authorial-code,nav,button,script,style,dialog,th,td,[hidden],[aria-hidden='true'],[data-figure-label]";
+    const walker = document.createTreeWalker(body, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, {
+      acceptNode(node) {
+        if (node.nodeType === Node.TEXT_NODE || node.tagName === "BR") return NodeFilter.FILTER_ACCEPT;
+        return node.matches(excluded) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_SKIP;
+      },
+    });
+    const limit = 220;
+    function* split(block) {
+      let text = block.replace(/\s+/gu, " ").trim();
+      while (text.length > limit) {
+        const window = text.slice(0, limit + 1);
+        const sentence = [...window.matchAll(/[.!?…]+[”’"')\]]*(?= )/gu)].at(-1);
+        const wordEnd = window.lastIndexOf(" ");
+        const hardEnd = /[\uD800-\uDBFF]/u.test(text[limit - 1]) ? limit - 1 : limit;
+        const end = sentence ? sentence.index + sentence[0].length : (wordEnd > 0 ? wordEnd : hardEnd);
+        yield text.slice(0, end);
+        text = text.slice(end).trimStart();
+      }
+      if (text) yield text;
+    }
+
+    let block;
+    let text = "";
+    while (walker.nextNode()) {
+      const node = walker.currentNode;
+      const parent = node.parentElement.closest(editorial);
+      const part = node.nodeType === Node.TEXT_NODE ? node.data : " ";
+      if (!parent || !body.contains(parent) || (!part.trim() && !block)) continue;
+      if (parent !== block) {
+        yield* split(text);
+        block = parent;
+        text = "";
+      }
+      text += part;
+    }
+    yield* split(text);
+  }
+
+  function initNarration(layout, body) {
+    const labels = {
+      "pt-BR": {
+        title: "Narração local", play: "Ouvir artigo", pause: "Pausar", resume: "Retomar", stop: "Parar",
+        rate: "Velocidade", unsupported: "Este navegador não oferece narração.",
+        unavailable: "Nenhuma voz local está disponível para este idioma.", ready: "Voz local disponível.",
+        playing: "Narrando o artigo.",
+        paused: "Narração pausada.", stopped: "Narração interrompida.", finished: "Narração concluída.",
+        error: "Não foi possível narrar o artigo com a voz local. Tente novamente.",
+      },
+      en: {
+        title: "Local narration", play: "Listen to article", pause: "Pause", resume: "Resume", stop: "Stop",
+        rate: "Speed", unsupported: "This browser does not offer narration.",
+        unavailable: "No local voice is available for this language.", ready: "Local voice available.",
+        playing: "Reading the article aloud.",
+        paused: "Narration paused.", stopped: "Narration stopped.", finished: "Narration complete.",
+        error: "The local voice could not read the article. Try again.",
+      },
+      "es-419": {
+        title: "Narración local", play: "Escuchar artículo", pause: "Pausar", resume: "Reanudar", stop: "Detener",
+        rate: "Velocidad", unsupported: "Este navegador no ofrece narración.",
+        unavailable: "No hay una voz local disponible para este idioma.", ready: "Hay una voz local disponible.",
+        playing: "Narrando el artículo.",
+        paused: "Narración en pausa.", stopped: "Narración detenida.", finished: "Narración terminada.",
+        error: "No se pudo narrar el artículo con la voz local. Inténtalo de nuevo.",
+      },
+    }[language];
+    if (!labels) return;
+
+    const details = document.createElement("details");
+    details.className = "authorial-narration";
+    const summary = document.createElement("summary");
+    summary.textContent = labels.title;
+    const panel = document.createElement("div");
+    panel.className = "authorial-share narration-controls";
+    const status = document.createElement("p");
+    status.setAttribute("role", "status");
+    details.append(summary, panel, status);
+    layout.before(details);
+
+    const synth = window.speechSynthesis;
+    const Utterance = window.SpeechSynthesisUtterance;
+    if (typeof Utterance !== "function" ||
+        !["getVoices", "speak", "cancel"].every((method) => typeof synth?.[method] === "function")) {
+      panel.hidden = true;
+      status.textContent = labels.unsupported;
+      return;
+    }
+
+    const toggle = document.createElement("button");
+    const stop = document.createElement("button");
+    const rateControl = document.createElement("div");
+    const rateLabel = document.createElement("label");
+    const rate = document.createElement("select");
+    toggle.type = stop.type = "button";
+    toggle.textContent = labels.play;
+    stop.textContent = labels.stop;
+    rateControl.className = "narration-rate";
+    rate.id = "article-narration-speed";
+    rateLabel.htmlFor = rate.id;
+    rateLabel.textContent = labels.rate;
+    rateControl.append(rateLabel, rate);
+    for (const speed of [0.75, 1, 1.25, 1.5]) {
+      const option = document.createElement("option");
+      option.value = String(speed);
+      option.textContent = `${speed.toLocaleString(language)}×`;
+      rate.append(option);
+    }
+    rate.value = "1";
+    panel.append(toggle, stop, rateControl);
+
+    const locale = language.toLowerCase();
+    const baseLanguage = (tag) => tag.split("-")[0];
+    let voice;
+    let state = "idle";
+    let segments;
+    let segment;
+    let current;
+    let timeout;
+
+    function render() {
+      const active = state === "playing" || state === "paused";
+      const action = state === "playing" ? labels.pause : (state === "paused" ? labels.resume : labels.play);
+      if (toggle.textContent !== action) toggle.textContent = action;
+      toggle.setAttribute("aria-disabled", String(!voice && state !== "playing"));
+      stop.setAttribute("aria-disabled", String(!active));
+      const message = labels[state] || (voice ? labels.ready : labels.unavailable);
+      if (status.textContent !== message) status.textContent = message;
+    }
+
+    function clearUtterance() {
+      clearTimeout(timeout);
+      const utterance = current;
+      current = undefined;
+      if (utterance) utterance.onend = utterance.onerror = null;
+      return utterance;
+    }
+
+    function reset(next) {
+      const utterance = clearUtterance();
+      state = next;
+      if (next !== "paused") segments = segment = undefined;
+      if (utterance) {
+        // Detach callbacks before cancel, which may dispatch an error synchronously.
+        try { synth.cancel(); }
+        catch { state = "error"; }
+      }
+      render();
+    }
+
+    function refreshVoice() {
+      let compatible;
+      try {
+        compatible = synth.getVoices().filter((item) => item.localService === true &&
+          baseLanguage(item.lang.toLowerCase()) === baseLanguage(locale));
+      } catch { compatible = []; }
+      const active = state === "playing" || state === "paused";
+      if (active) {
+        const previous = voice;
+        voice = compatible.find((item) => item.voiceURI === previous.voiceURI && item.lang === previous.lang);
+        if (!voice) reset("error");
+      }
+      if (!active || !voice) {
+        voice = compatible.find((item) => item.lang.toLowerCase() === locale) ||
+          compatible.find((item) => item.default) || compatible[0];
+      }
+      // Keep the controls mounted if a voice disappears while they have focus.
+      if (voice) panel.hidden = false;
+      render();
+    }
+
+    function speak() {
+      refreshVoice();
+      if (state !== "playing") return;
+      try {
+        const utterance = new Utterance(segment);
+        utterance.voice = voice;
+        utterance.lang = voice.lang;
+        utterance.rate = Number(rate.value);
+        current = utterance;
+        const fail = () => { if (current === utterance) reset("error"); };
+        utterance.onerror = fail;
+        utterance.onend = () => {
+          if (current !== utterance) return;
+          clearUtterance();
+          segment = segments.next().value;
+          if (segment) speak();
+          else reset("finished");
+        };
+        // Recover even when the engine accepts the request but never emits an event.
+        timeout = setTimeout(fail, 90_000);
+        synth.speak(utterance);
+      } catch { reset("error"); }
+    }
+
+    panel.hidden = true;
+    toggle.addEventListener("click", () => {
+      if (state === "playing") { reset("paused"); return; }
+      const resume = state === "paused";
+      refreshVoice();
+      if (!voice || (resume && state !== "paused")) return;
+      if (!resume) {
+        segments = narrationSegments(body);
+        segment = segments.next().value;
+      }
+      if (!segment) { reset("error"); return; }
+      state = "playing";
+      speak();
+    });
+    stop.addEventListener("click", () => {
+      if (state === "playing" || state === "paused") reset("stopped");
+    });
+    details.addEventListener("toggle", () => {
+      if (details.open) refreshVoice();
+      else if (state === "playing") reset("paused");
+    });
+    const onVoicesChanged = () => { if (details.open) refreshVoice(); };
+    synth.addEventListener?.("voiceschanged", onVoicesChanged);
+    window.addEventListener("pagehide", () => {
+      synth.removeEventListener?.("voiceschanged", onVoicesChanged);
+      reset("idle");
+    });
+    window.addEventListener("pageshow", (event) => {
+      if (!event.persisted) return;
+      synth.addEventListener?.("voiceschanged", onVoicesChanged);
+      onVoicesChanged();
+    });
+  }
+
   const contents = reading?.querySelector(".authorial-toc");
   if (contents) {
     const wide = window.matchMedia("(min-width: 98rem) and (pointer: fine) and (display-mode: browser)");

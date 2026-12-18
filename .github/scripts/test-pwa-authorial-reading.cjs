@@ -615,6 +615,8 @@ async function checkWithoutJavaScript(browser) {
     }
     await page.goto(url);
     assert.equal(await page.locator(".authorial-progress").isVisible(), false);
+    assert.equal(await page.locator(".authorial-narration").count(), 0);
+    assert.equal(await page.locator(".authorial-text-layout").evaluate((element) => getComputedStyle(element).paddingBlockStart), "0px");
     assert.equal(await page.locator("[data-copy]:visible, [data-share]:visible, .pwa-save-action").count(), 0);
     assert.equal(await page.locator("[data-share-url]:visible").inputValue(), "https://rodrioliveira.com" + editions[0].url);
     await page.locator(".authorial-toc summary").press("Enter");
@@ -821,9 +823,252 @@ async function verifyCatalogAndPreferences(browser) {
   } finally { await context.close(); }
 }
 
+function mockNarration() {
+  const engine = new EventTarget();
+  engine.voices = [];
+  engine.calls = [];
+  engine.cancels = 0;
+  engine.getVoices = () => engine.voices;
+  engine.speak = (utterance) => {
+    if (engine.current) throw new Error("Overlapping utterances");
+    engine.current = utterance;
+    engine.lateEnd = utterance.onend;
+    engine.lateError = utterance.onerror;
+    engine.calls.push({ text: utterance.text, rate: utterance.rate, lang: utterance.lang,
+      voice: utterance.voice.voiceURI, local: utterance.voice.localService });
+  };
+  engine.finish = (event = "onend") => {
+    const utterance = engine.current;
+    engine.current = null;
+    utterance[event]?.();
+  };
+  engine.cancel = () => {
+    engine.cancels += 1;
+    engine.current = null;
+    engine.lateError?.();
+  };
+  Object.defineProperty(window, "speechSynthesis", { value: engine, configurable: true });
+  Object.defineProperty(window, "SpeechSynthesisUtterance", {
+    value: class { constructor(text) { this.text = text; } }, configurable: true,
+  });
+  window.narrationMock = engine;
+  window.narrationViolations = [];
+  document.addEventListener("securitypolicyviolation", (event) => window.narrationViolations.push(event.violatedDirective));
+}
+
+async function checkNarration(browser) {
+  const context = await browser.newContext({ serviceWorkers: "block", reducedMotion: "reduce" });
+  await context.addInitScript(mockNarration);
+  if (browserName === "webkit") {
+    await context.route(origin + "/**", async (route) => {
+      if (!route.request().isNavigationRequest()) return route.continue();
+      const response = await route.fetch();
+      return route.fulfill({ response, body: (await response.text()).replace("; upgrade-insecure-requests", "") });
+    });
+  }
+  const page = await context.newPage();
+  const panel = page.locator(".authorial-narration");
+  const primary = panel.locator("button").first();
+  const stop = panel.locator("button").last();
+  const status = panel.getByRole("status");
+  const strings = {
+    "pt-BR": ["Narração local", "Ouvir artigo", "Pausar", "Retomar", "Parar", "Velocidade", "Nenhuma voz local", "Narração concluída"],
+    en: ["Local narration", "Listen to article", "Pause", "Resume", "Stop", "Speed", "No local voice", "Narration complete"],
+    "es-419": ["Narración local", "Escuchar artículo", "Pausar", "Reanudar", "Detener", "Velocidad", "No hay una voz local", "Narración terminada"],
+  };
+  try {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const script = origin + "/assets/js/authorial.js";
+    let releaseScript;
+    const waitForRelease = new Promise((resolve) => { releaseScript = resolve; });
+    await page.route(script, async (route) => { await waitForRelease; await route.continue(); });
+    try {
+      await page.goto(origin + editions[0].url, { waitUntil: "commit" });
+      const layout = page.locator(".authorial-text-layout");
+      await page.waitForFunction(() => {
+        const container = document.querySelector(".authorial-text-layout");
+        return container && parseFloat(getComputedStyle(container).paddingBlockStart) > 0;
+      });
+      const textOffset = () => layout.evaluate((element) => {
+        const cover = document.querySelector(".authorial-cover").getBoundingClientRect();
+        return element.getBoundingClientRect().top - cover.bottom + parseFloat(getComputedStyle(element).paddingBlockStart);
+      });
+      const before = await textOffset();
+      releaseScript();
+      await panel.locator("summary").waitFor();
+      assert.ok(Math.abs(before - await textOffset()) <= 1, "Mounting the closed panel must preserve the body position");
+    } finally {
+      releaseScript();
+      await page.unroute(script);
+    }
+    for (const edition of editions.slice(0, languages.length)) {
+      const [title, play, pause, resume, stopLabel, speed, unavailable, finished] = strings[edition.lang];
+      const alternate = { "pt-BR": "pt-PT", en: "en-US", "es-419": "es-MX" }[edition.lang];
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.goto(origin + edition.url);
+      const summary = panel.locator("summary");
+      assert.equal(await summary.textContent(), title);
+      assert.equal(await primary.textContent(), play);
+      await summary.press("Enter");
+      await page.waitForFunction((message) => document.querySelector('.authorial-narration [role="status"]').textContent.startsWith(message), unavailable);
+      assert.equal(await primary.isVisible(), false);
+      assert.ok(await page.locator(".authorial-body h2").first().isVisible());
+      await page.evaluate(({ locale, variant }) => {
+        const engine = window.narrationMock;
+        engine.voices = [
+          { lang: locale, voiceURI: "remote", localService: false, default: true },
+          { lang: locale, voiceURI: "unknown" },
+          { lang: "de-DE", voiceURI: "incompatible", localService: true },
+        ];
+        engine.dispatchEvent(new Event("voiceschanged"));
+        window.addFixtureVoice = () => {
+          engine.voices.push({ lang: variant, voiceURI: "variant", localService: true, default: true });
+          engine.dispatchEvent(new Event("voiceschanged"));
+        };
+      }, { locale: edition.lang, variant: alternate });
+      assert.equal(await primary.isVisible(), false);
+      await page.evaluate(() => window.addFixtureVoice());
+      const rate = panel.getByLabel(speed, { exact: true });
+      assert.equal(await primary.textContent(), play);
+      assert.equal(await stop.textContent(), stopLabel);
+      assert.equal(await rate.inputValue(), "1");
+      assert.equal(await page.evaluate(() => window.narrationMock.calls.length), 0);
+
+      // Larger type and all required widths, with native keyboard focus and touch-size controls.
+      for (const width of [320, 360, 390, 768, 1024, 1440]) {
+        await page.setViewportSize({ width, height: 844 });
+        await page.emulateMedia({ colorScheme: width < 768 ? "dark" : "light" });
+        assert.ok(await panel.evaluate((element) => {
+          const bounds = element.getBoundingClientRect();
+          return [...element.querySelectorAll("button, select, summary")].every((control) => {
+            const rect = control.getBoundingClientRect();
+            return rect.left >= bounds.left - 1 && rect.right <= bounds.right + 1 && rect.height >= 24;
+          });
+        }));
+      }
+      await page.locator("html").evaluate((root) => { root.style.fontSize = "200%"; });
+      await page.setViewportSize({ width: 320, height: 844 });
+      assert.ok(await panel.evaluate((element) => element.scrollWidth <= element.clientWidth + 1));
+      await page.locator("html").evaluate((root) => root.style.removeProperty("font-size"));
+      if (evidence) {
+        await page.setViewportSize({ width: 390, height: 844 });
+        await panel.scrollIntoViewIfNeeded();
+        await panel.screenshot({ path: path.join(evidence, `narration-${edition.lang}.png`) });
+      }
+
+      await primary.press("Enter");
+      const first = await page.evaluate(() => window.narrationMock.calls[0]);
+      assert.deepEqual([first.voice, first.lang, first.local], ["variant", alternate, true]);
+      assert.equal(await primary.textContent(), pause);
+      assert.ok(await primary.evaluate((button) => button === document.activeElement && getComputedStyle(button).outlineStyle !== "none"));
+      await primary.press("Space");
+      assert.equal(await primary.textContent(), resume);
+      await rate.selectOption("1.25");
+      await page.evaluate(() => { window.oldEnd = window.narrationMock.lateEnd; });
+      await primary.press("Enter");
+      await page.evaluate(() => window.oldEnd());
+      const resumed = await page.evaluate(() => window.narrationMock.calls.at(-1));
+      assert.equal(await page.evaluate(() => window.narrationMock.calls.length), 2);
+      assert.deepEqual([resumed.text, resumed.rate], [first.text, 1.25]);
+      await rate.selectOption("1.5");
+      await page.evaluate(() => window.narrationMock.finish());
+      assert.equal(await page.evaluate(() => window.narrationMock.calls.at(-1).rate), 1.5);
+      await stop.press("Enter");
+      assert.equal(await primary.textContent(), play);
+
+      await page.evaluate((locale) => {
+        const engine = window.narrationMock;
+        engine.voices.push({ lang: locale, voiceURI: "exact", localService: true });
+        const body = document.querySelector(".authorial-body");
+        const node = (tag, text) => Object.assign(document.createElement(tag), { textContent: text });
+        const list = node("ul", "");
+        const parent = node("li", "Parent item.");
+        const children = node("ul", "");
+        children.append(node("li", "Nested item."));
+        const table = node("table", "");
+        const row = table.createTBody().insertRow();
+        row.append(node("th", "Table header must be skipped."));
+        row.insertCell().append(node("p", "Table data must be skipped."));
+        table.createCaption().textContent = "Table caption.";
+        parent.append(children, " Tail item.", table, " After the table.");
+        list.append(parent);
+        const longText = "A complete sentence. ".repeat(28) + "A long token " + "😀".repeat(115);
+        const hidden = node("p", "Hidden prose.");
+        hidden.hidden = true;
+        body.prepend(node("h3", "Heading reads first."), node("p", longText), list,
+          node("pre", "SOURCE_CODE_MUST_NOT_BE_SPOKEN"), node("figcaption", "Useful caption."), hidden);
+        engine.calls.length = 0;
+      }, edition.lang);
+      const readings = await page.evaluate(() => {
+        const engine = window.narrationMock;
+        document.querySelector(".narration-controls button").click();
+        for (let step = 0; step < 600 && engine.current; step += 1) engine.finish();
+        return engine.calls;
+      });
+      assert.equal(await status.textContent(), `${finished}.`);
+      assert.equal(readings[0].text, "Heading reads first.");
+      assert.ok(readings[1].text.endsWith("sentence."));
+      assert.ok(readings.every((item) => item.voice === "exact" && item.local && item.lang === edition.lang && item.text.length <= 220));
+      const text = readings.map((item) => item.text).join(" ");
+      assert.doesNotMatch(text, /Table (header|data) must be skipped\./);
+      assert.match(text, /Parent item\. Nested item\. Tail item\. Table caption\. After the table\. Useful caption\./);
+      assert.doesNotMatch(text, /SOURCE_CODE_MUST_NOT_BE_SPOKEN|Hidden prose\.|[\uD800-\uDFFF]/u);
+      assert.deepEqual(await page.evaluate(() => window.narrationViolations), []);
+      await primary.press("Enter");
+      await page.evaluate(() => window.narrationMock.finish("onerror"));
+      assert.equal(await primary.textContent(), play);
+      assert.ok((await status.textContent()).length > 0);
+      await primary.press("Enter");
+      await summary.press("Enter");
+      await page.waitForFunction(() => window.narrationMock.current === null);
+      await summary.press("Enter");
+      assert.equal(await primary.textContent(), resume);
+      await primary.press("Enter");
+      await page.evaluate(() => {
+        window.dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true }));
+        window.narrationMock.lateEnd();
+        window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
+      });
+      assert.equal(await primary.textContent(), play);
+      assert.equal(await page.evaluate(() => window.narrationMock.current), null);
+      await primary.press("Enter");
+      await page.evaluate(() => {
+        window.addEventListener("pagehide", () => {
+          sessionStorage.setItem("narration-test-pagehide", String(window.narrationMock.current === null));
+        }, { once: true });
+      });
+      await page.goto(origin + edition.folder);
+      assert.equal(await page.evaluate(() => sessionStorage.getItem("narration-test-pagehide")), "true");
+      await page.evaluate(() => sessionStorage.removeItem("narration-test-pagehide"));
+      assert.equal(await panel.count(), 0);
+    }
+  } finally {
+    await context.close();
+  }
+
+  const unsupported = await browser.newPage({ serviceWorkers: "block" });
+  try {
+    await unsupported.addInitScript(() => Object.defineProperty(window, "speechSynthesis", { value: undefined }));
+    if (browserName === "webkit") {
+      await unsupported.route(origin + editions[0].url, async (route) => {
+        const response = await route.fetch();
+        return route.fulfill({ response, body: (await response.text()).replace("; upgrade-insecure-requests", "") });
+      });
+    }
+    await unsupported.goto(origin + editions[0].url);
+    await unsupported.locator(".authorial-narration summary").press("Enter");
+    assert.equal(await unsupported.locator(".authorial-narration [role=status]").textContent(), "Este navegador não oferece narração.");
+    assert.equal(await unsupported.locator(".authorial-narration button").count(), 0);
+    assert.ok(await unsupported.locator(".authorial-body h2").first().isVisible());
+  } finally {
+    await unsupported.context().close();
+  }
+}
+
 async function verifyOffline(browser) {
   const context = await browser.newContext({ serviceWorkers: "allow", permissions: ["clipboard-read", "clipboard-write"] });
   try {
+    await context.addInitScript(mockNarration);
     const page = await context.newPage();
     const url = origin + editions[0].url;
     // Start the same way as the PWA fixtures. The saved article stays byte-for-byte intact.
@@ -960,6 +1205,21 @@ async function verifyOffline(browser) {
     const pasted = await page.evaluate(() => navigator.clipboard.readText());
     assert.equal(pasted.replaceAll("\r\n", "\n"), await code.textContent());
 
+    const narration = page.locator(".authorial-narration");
+    await page.evaluate(() => window.narrationMock.voices.push({ lang: "pt-BR", voiceURI: "offline", localService: true }));
+    await narration.locator("summary").press("Enter");
+    const storage = () => page.evaluate(() => ({ ...localStorage }));
+    const beforeNarration = await storage();
+    await narration.evaluate((element) => {
+      element.querySelector("button").click();
+      window.narrationMock.finish();
+      element.querySelector("button:last-of-type").click();
+    });
+    assert.deepEqual(await page.evaluate(() => window.narrationMock.calls.map((item) => item.voice)), ["offline", "offline"]);
+    assert.deepEqual(await storage(), beforeNarration);
+    assert.deepEqual(await page.evaluate(() => window.narrationViolations), []);
+    await narration.locator("summary").press("Enter");
+
     // A worker update may serve the new CSS alongside HTML saved by an older release.
     await page.evaluate(() => document.documentElement.classList.replace("authorial-page", "authorial-article"));
     await page.emulateMedia({ colorScheme: "light", contrast: "no-preference" });
@@ -1004,6 +1264,7 @@ async function verifyOffline(browser) {
   if (evidence) fs.mkdirSync(evidence, { recursive: true });
   const browser = await playwright[browserName].launch();
   try {
+    await checkNarration(browser);
     await verifyCatalogAndPreferences(browser);
     const context = await browser.newContext({ serviceWorkers: "block", reducedMotion: "reduce", contrast: "no-preference" });
     const external = [];

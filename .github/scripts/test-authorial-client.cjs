@@ -20,6 +20,139 @@ function element(fields = {}) {
   };
 }
 
+function loadNarration(voices, { text = ["Primer segmento."], supported = true } = {}) {
+  const controls = {};
+  const timers = new Map();
+  const pageEvents = {};
+  const heading = {};
+  const body = { contains: (node) => node === heading };
+  const layout = { before: (details) => { controls.details = details; } };
+  const reading = { querySelector: (selector) => ({ ".authorial-body": body, ".authorial-text-layout": layout })[selector] };
+  const document = {
+    documentElement: { lang: "es-419" },
+    querySelector: (selector) => selector === ".authorial-reading" ? reading : null,
+    querySelectorAll: () => [],
+    createElement: () => {
+      const attributes = {};
+      const children = [];
+      return element({ attributes, children, textContent: "", open: false,
+        append: (...nodes) => children.push(...nodes), setAttribute: (name, value) => { attributes[name] = value; } });
+    },
+    createTreeWalker: () => {
+      let cursor = -1;
+      return {
+        get currentNode() { return { nodeType: 3, data: text[cursor], parentElement: { closest: () => heading } }; },
+        nextNode: () => ++cursor < text.length,
+      };
+    },
+  };
+  const utterances = [];
+  const voiceEvents = new Map();
+  const synth = { getVoices: () => voices, speak: (item) => utterances.push(item), cancels: 0, cancel() { this.cancels++; },
+    addEventListener: (name, handler) => voiceEvents.set(name, handler),
+    removeEventListener: (name) => voiceEvents.delete(name),
+  };
+  const window = {
+    speechSynthesis: synth,
+    SpeechSynthesisUtterance: class { constructor(text) { this.text = text; } },
+    addEventListener: (name, handler) => { pageEvents[name] = handler; },
+  };
+  if (!supported) delete window.SpeechSynthesisUtterance;
+  vm.runInNewContext(source, { document, navigator: {}, window, NodeFilter: { SHOW_TEXT: 4, SHOW_ELEMENT: 1 },
+    Node: { TEXT_NODE: 3 },
+    setTimeout: (callback, delay) => { timers.set(callback, delay); return callback; },
+    clearTimeout: (callback) => timers.delete(callback),
+  }, { filename });
+  const [, panel, status] = controls.details.children;
+  const [primary, stop] = panel.children;
+  controls.details.open = true;
+  controls.details.handlers.toggle?.();
+  return { utterances, synth, panel, primary, stop, status, timers, pageEvents, voiceEvents };
+}
+
+test("narration refuses remote and incompatible voices, including a remote exact match", () => {
+  const voices = [{ lang: "es-419", localService: false, default: true }, { lang: "en", localService: true }];
+  const { primary, panel, status, utterances } = loadNarration(voices);
+  assert.equal(panel.hidden, true);
+  assert.match(status.textContent, /No hay una voz local/);
+  primary.handlers.click();
+  assert.deepEqual(utterances, []);
+});
+
+test("narration without an engine offers an explanation and no playback controls", () => {
+  const { panel, status, primary } = loadNarration([], { supported: false });
+  assert.equal(primary, undefined);
+  assert.equal(panel.hidden, true);
+  assert.equal(status.textContent, "Este navegador no ofrece narración.");
+});
+
+test("narration clears a silent engine and invalidates late callbacks before retry", () => {
+  const variant = { lang: "es-MX", voiceURI: "variant", localService: true, default: true };
+  const exact = { lang: "es-419", voiceURI: "exact", localService: true };
+  const { primary, status, utterances, synth, timers, pageEvents } = loadNarration([variant, exact]);
+  assert.deepEqual(utterances, []);
+  primary.handlers.click();
+  assert.equal(utterances[0].voice, exact);
+  assert.equal(utterances[0].text, "Primer segmento.");
+  const late = utterances[0].onend;
+  const [[timeout, delay]] = timers.entries();
+  assert.equal(delay, 90_000);
+  timeout();
+  assert.equal(synth.cancels, 1);
+  assert.match(status.textContent, /No se pudo narrar/);
+  primary.handlers.click();
+  late();
+  assert.equal(utterances.length, 2);
+  assert.equal(primary.textContent, "Pausar");
+  pageEvents.pagehide();
+  assert.equal(synth.cancels, 2);
+  assert.equal(timers.size, 0);
+});
+
+test("narration advances after each segment and uses the chosen rate after a pause", () => {
+  const voice = { lang: "es-MX", voiceURI: "variant", localService: true };
+  const prose = "Esta frase termina aquí. ".repeat(13);
+  const { primary, panel, stop, status, utterances, synth, pageEvents, voiceEvents } = loadNarration([voice], { text: [prose] });
+  primary.handlers.click();
+  assert.equal(utterances.length, 1);
+  const first = utterances[0].text;
+  assert.ok(first.length <= 220 && first.endsWith("aquí."));
+  assert.equal(utterances[0].voice, voice);
+  primary.handlers.click();
+  assert.equal(primary.textContent, "Reanudar");
+  const rate = panel.children[2].children[1];
+  rate.value = "1.5";
+  primary.handlers.click();
+  assert.deepEqual([utterances[1].text, utterances[1].rate], [first, 1.5]);
+  utterances[1].onend();
+  utterances[2].onend();
+  assert.equal(status.textContent, "Narración terminada.");
+  stop.handlers.click();
+  assert.equal(synth.cancels, 1);
+  pageEvents.pagehide();
+  assert.equal(voiceEvents.has("voiceschanged"), false);
+  pageEvents.pageshow({ persisted: true });
+  assert.equal(voiceEvents.has("voiceschanged"), true);
+  assert.equal(utterances.length, 3);
+});
+
+test("a local voice that disappears cancels the active session without speaking a fallback", () => {
+  const voice = { lang: "es-419", voiceURI: "exact", localService: true };
+  const fallback = { lang: "es-MX", voiceURI: "variant", localService: true };
+  const voices = [];
+  const { primary, utterances, status, synth, voiceEvents } = loadNarration(voices);
+  voices.push(voice, fallback);
+  voiceEvents.get("voiceschanged")();
+  primary.handlers.click();
+  voices.shift();
+  voiceEvents.get("voiceschanged")();
+  assert.equal(synth.cancels, 1);
+  assert.equal(utterances.length, 1);
+  assert.match(status.textContent, /No se pudo narrar/);
+  primary.handlers.click();
+  assert.equal(utterances[1].voice, fallback);
+});
+
 function load({ cards = [], nativeShare, clipboard, codeText } = {}) {
   const search = element({ value: "" });
   const topic = element({ value: "" });
