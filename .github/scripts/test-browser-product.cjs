@@ -16,11 +16,17 @@ function element() {
     dataset: {}, attrs: {}, children: [], events: {},
     setAttribute(key, value) { this.attrs[key] = value; },
     append(...children) { this.children.push(...children); },
+    replaceChildren(...children) { this.children = children.flatMap((child) => child.tag === "fragment" ? child.children : [child]); },
+    get childElementCount() { return this.children.filter((child) => typeof child === "object").length; },
+    get textContent() { return this.children.map((child) => typeof child === "string" ? child : child.textContent).join(""); },
+    set textContent(value) { this.children = value ? [String(value)] : []; },
     after(child) { this.next = child; },
     addEventListener(event, handler) { this.events[event] = handler; },
-    classList: { add() {} },
+    classList: { add() {}, toggle() {} },
   };
 }
+
+const decorativeIcon = () => Object.assign(element(), { tag: "svg" });
 
 function authorialDiscovery(address, { reading = false, referrer = "", storage = new Map(), progress,
   searchIndex, online = true } = {}) {
@@ -45,7 +51,7 @@ function authorialDiscovery(address, { reading = false, referrer = "", storage =
     const title = node({ pathname });
     const excerpt = node();
     const link = node();
-    const box = node({ querySelector: (selector) => selector === "a" ? link : excerpt });
+    const box = node({ firstElementChild: excerpt, querySelector: (selector) => selector === "a" ? link : excerpt });
     return node({
       dataset: { search: "Published edition", tags: "ddd", readingRevision: revision },
       querySelector: (selector) => ({
@@ -81,12 +87,15 @@ function authorialDiscovery(address, { reading = false, referrer = "", storage =
   };
   for (const card of cards) {
     card.parentElement = list;
+    card.querySelectorAll = () => [];
     Object.defineProperty(card, "nextElementSibling", { get: () => list.children[list.children.indexOf(card) + 1] });
   }
   const back = node({ pathname: index, href: index });
   const empty = node();
   const document = {
     referrer,
+    createElement: () => node(),
+    createDocumentFragment: () => node({ tag: "fragment" }),
     documentElement: { lang: "pt-BR" },
     querySelector: (selector) => ({
       "#article-search": search, "#article-tag": topic, ".authorial-controls": node(),
@@ -138,7 +147,7 @@ function authorialDiscovery(address, { reading = false, referrer = "", storage =
   const timers = new Map();
   let timerId = 0;
   const navigator = { onLine: online };
-  execute("authorial.js", { document, window, URL, location, history, sessionStorage, navigator,
+  execute("authorial.js", { document, window, URL, location, history, sessionStorage, navigator, portfolioIcon: decorativeIcon,
     localStorage: { getItem: (key) => progress?.get(key) },
     performance: { getEntriesByType: () => [{ type: "navigate" }] },
     requestAnimationFrame: (callback) => callback(),
@@ -241,7 +250,7 @@ test("article index updates localized reading state across tabs without adding p
   assert.equal(view.cards[0].hidden, true);
   records.set(key, '{"percent":100}');
   view.events.storage({ key: null });
-  assert.equal(view.readingState.textContent, "Leitura concluída");
+  assert.equal(view.readingState.textContent, "Leitura concluída · 100%");
   assert.equal(view.resumeReading.hidden, true);
 });
 
@@ -258,10 +267,11 @@ test("the personal library combines verified downloads, progress and independent
   const node = (extra = {}) => Object.assign(element(), {
     closest() { return null; },
     focus() { document.activeElement = this; },
-    contains(item) { return this.children.includes(item); },
+    contains(item) { return this === item || this.children.some((child) => child.contains?.(item)); },
   }, extra);
   const list = node();
-  const filter = node({ value: "", closest: () => filter });
+  const filter = node({ value: "", options: ["", "favorites", "partial", "finished", "downloaded"].map(value => ({ value })),
+    closest: () => filter });
   const empty = node();
   const clear = node();
   const feedback = node({ dataset: { cleared: "cleared", error: "error" } });
@@ -276,7 +286,8 @@ test("the personal library combines verified downloads, progress and independent
       "#reading-status": filter, "[data-personal-empty]": empty, "[data-personal-items]": list,
       "[data-favorite-feedback]": feedback, "[data-clear-favorites]": clear,
     })[selector],
-    querySelectorAll: () => list.children.map((row) => row.children[3]),
+    querySelectorAll: (selector) => selector === "[data-favorite]"
+      ? list.children.map((row) => row.children[4].children[2]) : [],
   });
   const document = {
     documentElement: { lang: "pt-BR" },
@@ -296,8 +307,11 @@ test("the personal library combines verified downloads, progress and independent
     port.onmessage({ data: { type: "PWA_ARTICLE_COPIES_RESULT", available } });
   } };
   let writesBlocked = false;
+  const location = new URL(CANONICAL_ORIGIN + "/biblioteca-offline/");
+  const changeUrl = (_, __, url) => { location.href = url; };
   execute("authorial.js", {
-    document, URL, setTimeout, clearTimeout, Event,
+    document, URL, setTimeout, clearTimeout, Event, location, portfolioIcon: decorativeIcon,
+    history: { replaceState: changeUrl, pushState: changeUrl },
     window: { addEventListener: listen, dispatchEvent(event) { events[event.type](); } },
     localStorage: {
       getItem: (key) => storage.get(key) ?? null, key: (index) => [...storage.keys()][index],
@@ -313,11 +327,13 @@ test("the personal library combines verified downloads, progress and independent
   const settle = () => new Promise((resolve) => setImmediate(resolve));
   await settle();
   const [offline, personal] = list.children;
-  const [link, state, copy, button] = personal.children;
+  const [heading, state, bar, copy, actions] = personal.children;
+  const [link] = heading.children;
+  const button = actions.children[2];
   assert.equal(link.href, waiting);
   assert.equal(state.textContent, "unread");
   assert.equal(copy.textContent, "online");
-  assert.equal(offline.children[2].textContent, "available");
+  assert.equal(offline.children[3].textContent, "available");
   assert.equal(button.attrs["aria-pressed"], "true");
   filter.value = "downloaded";
   filter.events.change();
@@ -328,10 +344,11 @@ test("the personal library combines verified downloads, progress and independent
   events.storage({ key: progress });
   assert.equal(personal.hidden, false);
   assert.match(state.textContent, /40%/);
+  assert.equal(bar.value, 40);
   filter.value = "finished";
   storage.set(progress, '{"percent":100}');
   events.storage({ key: progress });
-  assert.equal(state.textContent, "Leitura concluída");
+  assert.equal(state.textContent, "Leitura concluída · 100%");
   filter.value = "favorites";
   filter.events.change();
   button.focus();
@@ -773,6 +790,7 @@ function headerFixture({ pathname = "/test/", lang = "pt-BR", resume = false, wi
     node.tag = tag;
     node.classList = { add() {}, toggle() {}, contains: (value) => node.className?.split(" ").includes(value) };
     node.getAttribute = (key) => node.attrs[key] ?? null;
+    node.getClientRects = () => node.hidden ? [] : [{}];
     node.removeAttribute = (key) => delete node.attrs[key];
     node.append = (...items) => {
       for (const item of items) {

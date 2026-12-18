@@ -319,8 +319,7 @@
           await refresh();
           if (document.activeElement === document.body) status.focus({ preventScroll: true });
         });
-        row.insertBefore(state, remove);
-        row.append(resume);
+        row.append(state, resume);
         controls.resume = resume;
         nextReadingStates.push({ path: item.path, metadata, copyRevision, state, resume, link });
       }

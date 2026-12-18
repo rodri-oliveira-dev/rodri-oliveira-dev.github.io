@@ -989,13 +989,22 @@ async function checkNarration(browser) {
       });
       const textOffset = () => layout.evaluate((element) => {
         const cover = document.querySelector(".authorial-cover").getBoundingClientRect();
-        return element.getBoundingClientRect().top - cover.bottom + parseFloat(getComputedStyle(element).paddingBlockStart);
+        const narration = element.previousElementSibling;
+        const padding = parseFloat(getComputedStyle(element).paddingBlockStart);
+        return {
+          offset: element.getBoundingClientRect().top - cover.bottom + padding,
+          padding,
+          ready: element.hasAttribute("data-narration-ready"),
+          panelHeight: narration?.matches(".authorial-narration") ? narration.getBoundingClientRect().height : 0,
+        };
       });
       const before = await textOffset();
       releaseScript();
       await panel.locator("summary").waitFor();
+      await settleRendering(page);
       const after = await textOffset();
-      assert.ok(Math.abs(before - after) <= 1, `Mounting the closed panel moved the body from ${before}px to ${after}px`);
+      assert.ok(Math.abs(before.offset - after.offset) <= 1,
+        `Mounting the closed panel moved the body: ${JSON.stringify({ before, after })}`);
     } finally {
       releaseScript();
       await page.unroute(script);
@@ -1182,7 +1191,7 @@ async function verifyOffline(browser) {
     const saveEnd = page.locator(".authorial-actions-end .pwa-save-action");
     await saveTop.waitFor();
     await saveEnd.waitFor();
-    assert.equal(await saveTop.textContent(), "Salvar para ler offline");
+    assert.equal(await saveTop.getAttribute("aria-label"), "Salvar para ler offline");
     assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem("pwa-saved-pages-v1") || "[]")), []);
     await page.evaluate(() => {
       const worker = navigator.serviceWorker.controller;
@@ -1204,8 +1213,8 @@ async function verifyOffline(browser) {
     });
     await page.waitForFunction((route) => JSON.parse(localStorage.getItem("pwa-saved-pages-v1") || "[]")
       .some((item) => item.path === route), new URL(url).pathname);
-    await page.getByText("Remover cópia offline", { exact: true }).first().waitFor();
-    assert.equal(await saveEnd.textContent(), "Remover cópia offline");
+    await page.getByRole("button", { name: "Remover cópia offline", exact: true }).first().waitFor();
+    assert.equal(await saveEnd.getAttribute("aria-label"), "Remover cópia offline");
     assert.equal(await page.evaluate(() => window.saves), 1);
     assert.equal(await page.locator(".pwa-reading li a").count(), 1);
     const section = await readPartially(page, editions[0]);
@@ -1337,7 +1346,7 @@ async function verifyOffline(browser) {
       const value = JSON.parse(localStorage.getItem(key));
       return value?.reset && value.percent === undefined;
     }, readingKey(editions[0]));
-    assert.equal(await saveTop.textContent(), "Remover cópia offline");
+    assert.equal(await saveTop.getAttribute("aria-label"), "Remover cópia offline");
     assert.ok(await page.evaluate(async (url) => {
       const cache = await caches.open("rodrigo-portfolio-pwa-saved-v1");
       return Boolean(await cache.match(url));
@@ -1346,14 +1355,14 @@ async function verifyOffline(browser) {
     await page.waitForFunction((key) => JSON.parse(localStorage.getItem(key))?.percent === 100, readingKey(editions[0]));
     await saveEnd.press("Enter");
     await page.getByText("Removido da leitura offline.", { exact: true }).waitFor();
-    assert.equal(await saveTop.textContent(), "Salvar para ler offline");
-    assert.equal(await saveEnd.textContent(), "Salvar para ler offline");
+    assert.equal(await saveTop.getAttribute("aria-label"), "Salvar para ler offline");
+    assert.equal(await saveEnd.getAttribute("aria-label"), "Salvar para ler offline");
     assert.equal(await page.locator(".pwa-reading li a").count(), 0);
     assert.equal(await saveEnd.evaluate((button) => button === document.activeElement), true);
     assert.ok(await page.evaluate((key) => localStorage.getItem(key), readingKey(editions[0])));
     await saveTop.press("Enter");
     await page.getByText("Não foi possível concluir o download. Tente novamente com conexão.", { exact: true }).waitFor();
-    assert.equal(await saveTop.textContent(), "Salvar para ler offline");
+    assert.equal(await saveTop.getAttribute("aria-label"), "Salvar para ler offline");
   } finally {
     await context.close();
   }

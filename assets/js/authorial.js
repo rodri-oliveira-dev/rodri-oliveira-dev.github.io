@@ -1177,10 +1177,10 @@
     const starts = [body, ...sections];
     const resumePercent = resume.querySelector("[data-resume-percent]");
     const resumeLabel = resume.querySelector(".resume-label")?.textContent || resume.textContent;
-    const savedPercent = document.createElement("span");
-    savedPercent.className = "authorial-saved-percent";
-    savedPercent.hidden = true;
+    const savedPercent = resumePercent && document.createElement("span");
     if (resumePercent) {
+      savedPercent.className = "authorial-saved-percent";
+      savedPercent.hidden = true;
       iconAction(resume, "continue", resumeLabel);
       resume.append(resumePercent);
       controls.prepend(savedPercent);

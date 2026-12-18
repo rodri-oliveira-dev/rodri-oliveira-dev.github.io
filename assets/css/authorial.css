@@ -384,9 +384,7 @@ main[data-pwa-library] button {
 }
 @media screen and (scripting: enabled) {
   /* Keep the first paragraph in place while the deferred player loads. */
-  .authorial-text-layout { padding-block-start: 2.75rem; }
-  .authorial-text-layout[data-narration-ready],
-  .authorial-narration + .authorial-text-layout { padding-block-start: 0; }
+  .authorial-text-layout:not([data-narration-ready]) { padding-block-start: 2.75rem; }
 }
 .authorial-narration .narration-controls { margin-block: .25rem; }
 .narration-rate { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; }
