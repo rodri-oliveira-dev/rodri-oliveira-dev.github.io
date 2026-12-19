@@ -926,6 +926,35 @@ test("mobile navigation keeps notifications outside the menu and has a language 
     assert.equal(notification.children[0].namespaceURI, "http://www.w3.org/2000/svg");
   }
 });
+
+test("notification UI translates the existing route and preserves the Portuguese fallback", () => {
+  for (const [query, language, title, heading] of [
+    ["?lang=en", "en", "Manage notifications", "Manage your notifications"],
+    ["?lang=es", "es-419", "Gestionar notificaciones", "Administra tus notificaciones"],
+    ["?lang=unknown", "pt-BR", "Gerenciar notificações", "Gerencie suas notificações"],
+  ]) {
+    const nodes = [{ data: " Gerencie suas notificações " }, { data: " " }];
+    const notice = Object.assign(element(), { href: CANONICAL_ORIGIN + "/privacidade-web-push/" });
+    const events = {};
+    const document = {
+      documentElement: { lang: "pt-BR" }, title: "Gerenciar notificações | Rodrigo de Oliveira", body: {},
+      addEventListener(name, listener) { events[name] = listener; },
+      createTreeWalker() {
+        let index = 0;
+        return { nextNode() { return (this.currentNode = nodes[index++]); } };
+      },
+      querySelectorAll(selector) { return selector.startsWith("a[href=") ? [notice] : []; },
+    };
+    execute("web-push-language.js", {
+      document, NodeFilter: { SHOW_TEXT: 4 }, URL, URLSearchParams, location: new URL(CANONICAL_ORIGIN + "/notificacoes/" + query),
+    });
+    events.DOMContentLoaded();
+    assert.equal(document.documentElement.lang, language);
+    assert.equal(document.title, title + " | Rodrigo de Oliveira");
+    assert.equal(nodes[0].data, " " + heading + " ");
+    assert.equal(notice.attrs.href, language === "pt-BR" ? undefined : "/privacidade-web-push/" + query);
+  }
+});
 function installationCard({ navigator = { userAgent: "" }, standalone = false, session = new Map() } = {}) {
   const events = {}, mediaEvents = {};
   const document = { activeElement: null, getElementById(id) { return id === "home-screen-install" ? card : trigger; } };

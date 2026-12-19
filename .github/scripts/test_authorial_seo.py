@@ -31,7 +31,7 @@ class AuthorialSeoTests(unittest.TestCase):
         self.root = Path(temporary.name)
         privacy_fragment = '<section id="analytics-privacy"></section>'
         for route in (*renderer.HOME.values(), *renderer.RESUME.values(),
-                      renderer.PUBLICATIONS, *renderer.SERVICES.values(), renderer.NOTIFICATIONS):
+                      renderer.PUBLICATIONS, *renderer.SERVICES.values()):
             page = self.root / route.lstrip("/") / "index.html"
             page.parent.mkdir(parents=True, exist_ok=True)
             privacy = privacy_fragment if route in renderer.HOME.values() else ""
@@ -87,7 +87,7 @@ class AuthorialSeoTests(unittest.TestCase):
         for language, route in renderer.ROUTES.items():
             page = (self.root / route.lstrip("/") / "index.html").read_text(encoding="utf-8")
             self.assertIn('<meta name="robots" content="noindex,follow">', page)
-            self.assertNotIn('hreflang=', page)
+            self.assertEqual(seo.Page(page).alternates, {})
             self.assertEqual(len(ET.parse(feeds.feed_path(self.root, language)).findall("./channel/item")), 0)
 
     def test_homepage_feed_and_structured_data_drift_fail_validation(self):
@@ -97,7 +97,7 @@ class AuthorialSeoTests(unittest.TestCase):
         path = self.root / "en/index.html"
         source = path.read_text(encoding="utf-8")
         for original, invalid, expected in [
-            ('href="/en/articles/feed.xml"', 'href="/newsletter/feed.xml"', "RSS drift"),
+            (f'href="{seo.ORIGIN}/en/articles/feed.xml"', f'href="{seo.ORIGIN}/newsletter/feed.xml"', "RSS drift"),
             ('"headline":"Título first-en"', '"headline":"Stale title"', "JSON-LD drift"),
         ]:
             path.write_text(source.replace(original, invalid), encoding="utf-8")
@@ -194,7 +194,7 @@ class AuthorialSeoTests(unittest.TestCase):
         english = (self.root / "en/articles/index.html").read_text(encoding="utf-8")
         portuguese = (self.root / "artigos/index.html").read_text(encoding="utf-8")
         self.assertNotIn('hreflang="x-default"', english)
-        self.assertNotIn('hreflang="pt-BR"', english)
+        self.assertNotIn("pt-BR", seo.Page(english).alternates)
         self.assertIn('<meta name="robots" content="noindex,follow">', portuguese)
         self.assertEqual(len(ET.parse(self.root / "sitemap.xml").getroot().findall(f"{{{seo.SM}}}url")), 2)
 
