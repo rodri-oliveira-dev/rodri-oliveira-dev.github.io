@@ -31,6 +31,16 @@ jobs:
           node-version: 24
           package-manager-cache: false
 
+      - name: Verify the pinned Motion Mini distribution
+        shell: bash
+        run: |
+          npm ci --prefix .github/frontend-motion --ignore-scripts --no-audit --no-fund
+          npm audit --prefix .github/frontend-motion --omit=dev
+          upstream=.github/frontend-motion/node_modules/framer-motion
+          version="$(node -p "require('./.github/frontend-motion/package.json').dependencies.motion")"
+          cmp "$upstream/dist/dom-mini.js" "assets/js/vendor/motion-mini-$version.js"
+          cmp "$upstream/LICENSE.md" assets/js/vendor/motion-mini-LICENSE.md
+
       - name: Run product tests and generate LCOV
         run: bash .github/scripts/product-coverage.sh
 

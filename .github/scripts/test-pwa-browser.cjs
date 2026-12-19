@@ -82,6 +82,12 @@ const restartServer = async () => {
       });
       assert.ok(shellRoutes?.name, "an activated, complete shell must exist");
       for (const route of routes) assert.ok(shellRoutes.paths.includes(route), "missing institutional shell route " + route);
+      for (const asset of [
+        "/assets/css/design-tokens.css", "/assets/css/navigation.css",
+        "/assets/js/navigation-motion.mjs", "/assets/js/vendor/motion-mini-15.0.3.js",
+      ]) {
+        assert.ok(shellRoutes.paths.includes(asset), "missing verified offline design resource " + asset);
+      }
       await first.evaluate(async () => {
         for (const name of await caches.keys()) {
           if (name.startsWith("rodrigo-portfolio-pwa-runtime-")) await caches.delete(name);
@@ -111,6 +117,16 @@ const restartServer = async () => {
           "never-visited resume stylesheet must be served by the worker");
         await first.waitForFunction(() =>
           document.querySelector(".pwa-connection")?.textContent.includes("Conexão indisponível"));
+        await first.setViewportSize({ width: 390, height: 844 });
+        await first.goto(origin + "/es/curriculo/");
+        const menu = first.locator("#mobile-navigation");
+        await first.locator(".mobile-nav-toggle").press("Enter");
+        await menu.waitFor({ state: "visible" });
+        await first.waitForFunction(() => typeof window.Motion?.animate === "function");
+        assert.equal(await first.locator(".site-header").evaluate((header) => getComputedStyle(header).backgroundColor), "rgb(7, 11, 20)");
+        assert.equal(await first.locator("body").evaluate((body) => getComputedStyle(body).backgroundColor), "rgb(17, 26, 45)");
+        await first.keyboard.press("Escape");
+        assert.equal(await menu.isHidden(), true);
         const evicted = await first.evaluate(async (name) => {
           const cache = await caches.open(name);
           const removed = await cache.delete("/en/resume/");

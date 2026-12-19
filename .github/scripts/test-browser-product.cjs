@@ -853,10 +853,10 @@ function headerFixture({ pathname = "/test/", lang = "pt-BR", resume = false, wi
   const language = make("div"), footer = make("footer"), offline = make("main");
   header.append(controls);
   body.append(header, footer, offline);
-  const contact = Object.assign(make("a"), { href: "/#contact" });
+  const contact = Object.assign(make("a"), { href: "/#contact", textContent: "Contato" });
   const bell = Object.assign(make("a"), { href: "/notificacoes/" });
   nav.append(contact, bell);
-  if (!resume) controls.append(nav);
+  controls.append(nav);
   if (withLanguage) {
     language.setAttribute("aria-label", "Idioma");
     for (const [code, href] of [["pt-BR", "/"], ["en", "/en/"], ["es-419", "/es/"]]) {
@@ -874,10 +874,9 @@ function headerFixture({ pathname = "/test/", lang = "pt-BR", resume = false, wi
     createElement: make, createElementNS(namespaceURI, tag) { return Object.assign(make(tag), { namespaceURI }); },
     querySelector(selector) {
       return ({
-        ".site-header": resume ? null : header, ".header-inner": resume ? null : controls,
-        ".topbar-actions": resume ? controls : null, ".nav": resume ? null : nav,
-        ".language-switcher, .language-nav": withLanguage ? language : null,
-        ".site-footer .footer-inner": footer, ".header-inner, .topbar-actions": placement === "header" ? controls : null,
+        ".site-header": header, ".nav": nav,
+        ".language-switcher": withLanguage ? language : null,
+        ".site-footer .footer-inner": footer, ".header-inner": placement === "header" ? controls : null,
         "main[data-pwa-offline], .footer-inner, .resume-footer": { offline, footer }[placement],
       })[selector] ?? null;
     },
@@ -886,6 +885,7 @@ function headerFixture({ pathname = "/test/", lang = "pt-BR", resume = false, wi
   body.insertBefore = (child) => body.append(child);
   const window = {
     navigator: { standalone: resume }, location: { pathname, search: "", hash: "", href: "https://example.test" + pathname },
+    clearTimeout() {},
     addEventListener: (name, fn) => use(events, name, fn),
   };
   if (withMedia) window.matchMedia = (query) => {
@@ -910,7 +910,7 @@ test("mobile navigation keeps notifications outside the menu and has a language 
     const panel = app.nodes.find((node) => node.id === "mobile-navigation");
     const language = app.nodes.find((node) => node.id === "header-language-options");
     assert.equal(app.controls.children[0], toggle);
-    assert.equal(panel.children.length, 3);
+    assert.equal(panel.children.length, 8);
     assert.equal(panel.children.at(-1).className, "installed-more-offline");
     assert.ok(!panel.children.some((node) => node.href === "/notificacoes/"));
     assert.equal(language.children.length, 3);
@@ -1048,7 +1048,7 @@ test("resume shell keeps its installed destinations and returns menu focus to th
     assert.equal(nav.children[3].href, pathname);
     assert.equal(nav.children[3].attrs["aria-current"], "page");
     assert.ok(panel.children.some((link) => link.href === offline));
-    assert.ok(!panel.children.some((link) => link.href === pathname));
+    assert.ok(panel.children.some((link) => link.href === pathname && "installedDuplicate" in link.dataset));
     const more = nav.children[4];
     more.events.click();
     assert.equal(more.attrs["aria-expanded"], "true");

@@ -7,6 +7,9 @@ const results = require("./accessibility-results.cjs").createResults("Responsive
 const keyboardOnly = process.env.RESPONSIVE_KEYBOARD_ONLY === "1";
 const navigationOnly = process.env.RESPONSIVE_NAVIGATION_ONLY === "1";
 const widths = [320, 360, 390, 768, 1024, 1440];
+const portugueseMobileDestinations = [
+  "Início", "Currículo", "Projetos", "Artigos", "Publicações", "Serviços", "Contato", "Offline",
+];
 const {
   layout: urls, homes, services, navigation, privacy, notifications,
 } = responsiveScope(selectedUrls());
@@ -332,7 +335,7 @@ const assertMobileLinkNavigation = async (page, url, profileName) => {
         assert.equal(await page.$eval(".nav-notifications", (link) => link.pathname), "/notificacoes/");
         assert.deepEqual(
           await page.$$eval(".mobile-nav-panel a", (links) => links.map((link) => link.textContent.trim())),
-          ["Contato", "Artigos", "Offline"],
+          portugueseMobileDestinations,
           "Privacy notice exposes its header links and offline library in the mobile menu",
         );
         await page.focus(".mobile-nav-toggle");
@@ -360,7 +363,7 @@ const assertMobileLinkNavigation = async (page, url, profileName) => {
         assert.equal(await page.$eval(".nav-notifications", (link) => link.pathname), "/notificacoes/");
         assert.deepEqual(
           await page.$$eval(".mobile-nav-panel a", (links) => links.map((link) => link.textContent.trim())),
-          ["Artigos", "Contato", "Offline"],
+          portugueseMobileDestinations,
           "Notifications page exposes its header links and offline library in the mobile menu",
         );
         await page.focus(".mobile-nav-toggle");
@@ -517,6 +520,7 @@ const assertMobileLinkNavigation = async (page, url, profileName) => {
           await page.waitForFunction(() =>
             document.activeElement === document.querySelector(".mobile-nav-panel a"),
           );
+          await page.focus('.mobile-nav-panel a[href="#atuacao"]');
           await page.keyboard.press("Enter");
           await page.waitForFunction(() => window.location.hash === "#atuacao");
           assert.equal(

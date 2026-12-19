@@ -249,13 +249,19 @@ async function assertMobileMenuTree(page, url) {
               const savedStatus = document.querySelector("[data-pwa-saved-status]");
               const eligible = /^\/(?:en\/|es\/)?case-studies\/[a-z0-9]+(?:-[a-z0-9]+)*\/$/.test(location.pathname);
               const catalog = document.querySelector(".authorial-card") && document.querySelector(".authorial-controls");
+              const search = catalog?.querySelector("#article-search");
+              const count = catalog && document.querySelector(".authorial-result-tools [role=status]");
+              const visible = (element) => element?.getClientRects().length > 0
+                && getComputedStyle(element).visibility === "visible";
+              const catalogReady = !catalog || (!catalog.hidden && visible(search) && visible(count)
+                && Boolean(count.textContent.trim()));
               const articleActions = document.querySelector(".authorial-actions-start");
               const csp = document.querySelector('meta[http-equiv="Content-Security-Policy"]')?.content;
               return (!connection || connection.hidden || Boolean(connection.textContent.trim())) &&
                 (!eligible || Boolean(reading && !reading.hidden)) &&
                 (!availability || !/^(Checking|Verificando)\b/.test(availability.textContent.trim())) &&
                 (!saved || saved.childElementCount > 0 || Boolean(savedStatus?.textContent.trim())) &&
-                (!catalog || !catalog.hidden) && (!articleActions || !articleActions.hidden) &&
+                catalogReady && (!articleActions || !articleActions.hidden) &&
                 (!csp?.includes("pwa-worker portfolio-analytics;") || document.querySelector("[data-analytics]"));
             });
             if (library) {

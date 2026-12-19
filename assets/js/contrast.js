@@ -1,3 +1,22 @@
+// A missing animation module leaves menus and focus fully functional.
+const animateHeaderDisclosure = (() => {
+  let module;
+  const pending = new WeakMap();
+  return (panel, open) => {
+    if (open) {
+      if (typeof panel.animate !== "function"
+          || !window.matchMedia?.("(prefers-reduced-motion: no-preference)").matches) return;
+      module ||= import("/assets/js/navigation-motion.mjs");
+    }
+    if (!module) return;
+    const request = {};
+    pending.set(panel, request);
+    module.then(({ updateNavigationMotion }) => {
+      if (pending.get(panel) === request) updateNavigationMotion(panel, open);
+    }).catch(() => { /* The control state is already applied. */ });
+  };
+})();
+
 const setupHeaderDisclosure = (trigger, panel, { focusOnOpen, onChange } = {}) => {
   const isOpen = () => trigger.getAttribute("aria-expanded") === "true";
   const setOpen = (open, restoreFocus = false) => {
@@ -5,6 +24,7 @@ const setupHeaderDisclosure = (trigger, panel, { focusOnOpen, onChange } = {}) =
     trigger.setAttribute("aria-expanded", String(open));
     panel.hidden = !open;
     onChange?.(open);
+    animateHeaderDisclosure(panel, open);
     if (open) focusOnOpen?.()?.focus({ preventScroll: true });
     else if (restoreFocus) trigger.focus({ preventScroll: true });
   };
@@ -139,7 +159,7 @@ const portfolioIcon = (drawing) => {
     };
     apply();
     picker.append(trigger, panel);
-    const header = document.querySelector(".header-inner, .topbar-actions");
+    const header = document.querySelector(".header-inner");
     const bell = header?.querySelector(".nav-notifications");
     if (bell) bell.before(picker);
     else (header || document.querySelector("main[data-pwa-offline], .footer-inner, .resume-footer") || document.body).append(picker);

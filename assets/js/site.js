@@ -16,7 +16,7 @@ const SITE_LANGUAGE_LABELS = Object.freeze({
     notificationsLabel: "Manage notifications for new articles in Brazilian Portuguese",
     notificationsFooter: "Notifications for articles in Brazilian Portuguese",
     installedNavigation: "App navigation",
-    home: "Home", projects: "Projects", articles: "Articles", resume: "Resume", offline: "Offline", more: "More", services: "Services", contact: "Contact",
+    home: "Home", projects: "Projects", articles: "Articles", publications: "Publications", resume: "Resume", offline: "Offline", more: "More", services: "Services", contact: "Contact",
     installHelp: "Installation help",
   }),
   "es-419": Object.freeze({
@@ -26,7 +26,7 @@ const SITE_LANGUAGE_LABELS = Object.freeze({
     notificationsLabel: "Gestionar notificaciones de nuevos artículos en portugués brasileño",
     notificationsFooter: "Notificaciones de artículos en portugués brasileño",
     installedNavigation: "Navegación de la aplicación",
-    home: "Inicio", projects: "Proyectos", articles: "Artículos", resume: "Currículum", offline: "Sin conexión", more: "Más", services: "Servicios", contact: "Contacto",
+    home: "Inicio", projects: "Proyectos", articles: "Artículos", publications: "Publicaciones", resume: "Currículum", offline: "Sin conexión", more: "Más", services: "Servicios", contact: "Contacto",
     installHelp: "Ayuda de instalación",
   }),
 });
@@ -44,6 +44,8 @@ const SITE_LANGUAGE_PATHS = Object.freeze({
   en: Object.freeze({ home: "/en/", articles: "/en/articles/", resume: "/en/resume/", services: "/en/services/", offline: "/en/offline-library/" }),
   "es-419": Object.freeze({ home: "/es/", articles: "/es/articulos/", resume: "/es/curriculo/", services: "/es/servicios/", offline: "/es/biblioteca-offline/" }),
 });
+
+const canonicalPagePath = (path) => path.replace(/\/index\.html$/, "/");
 
 const currentInstalledDestination = (pathname, hash, paths) => {
   if (pathname === paths.home) {
@@ -72,7 +74,7 @@ const restoreInstalledLanguage = (languageKey, isInstalledContext) => {
   }).catch(() => { /* Keep the Portuguese start page if availability cannot be checked. */ });
 };
 
-const createInstalledNavigation = (labels, paths, mobileNav) => {
+const createInstalledNavigation = (labels, paths, desktopNav, mobileNav) => {
   const installedNav = document.createElement("nav");
   installedNav.className = "installed-nav";
   installedNav.setAttribute("aria-label", labels.installedNavigation);
@@ -101,7 +103,7 @@ const createInstalledNavigation = (labels, paths, mobileNav) => {
   document.body.insertBefore(installedNav, document.querySelector(".site-footer"));
 
   const syncActive = () => {
-    const pathname = window.location.pathname;
+    const pathname = canonicalPagePath(window.location.pathname);
     const hash = window.location.hash;
     const current = currentInstalledDestination(pathname, hash, paths);
     installedNav.querySelectorAll("a").forEach((link) => {
@@ -112,13 +114,15 @@ const createInstalledNavigation = (labels, paths, mobileNav) => {
     moreButton.classList.toggle("has-current-page", !current);
     if (!current) moreButton.setAttribute("aria-current", "page");
     else moreButton.removeAttribute("aria-current");
-    mobileNav.querySelectorAll("a").forEach((link) => {
-      if (link.classList.contains("authorial-section-link")) return;
+    for (const link of [...desktopNav.querySelectorAll("a"), ...mobileNav.querySelectorAll("a")]) {
+      if (link.classList.contains("authorial-section-link")) continue;
       const target = new URL(link.href, window.location.href);
-      if ((!current || current === "resume") && target.pathname === pathname && target.hash === hash)
-        link.setAttribute("aria-current", "page");
+      const targetPath = canonicalPagePath(target.pathname);
+      const samePage = targetPath === pathname && target.hash === hash;
+      const homeTop = pathname === paths.home && !hash && targetPath === paths.home && target.hash === "#top";
+      if (samePage || homeTop) link.setAttribute("aria-current", "page");
       else link.removeAttribute("aria-current");
-    });
+    }
   };
   syncActive();
   window.addEventListener("hashchange", syncActive);
@@ -127,14 +131,40 @@ const createInstalledNavigation = (labels, paths, mobileNav) => {
   return { installedNav, moreButton, syncActive };
 };
 
-const addSiteLinks = (desktopNav, labels, language, homePath, isInstalled) => {
-  const articlePath = SITE_LANGUAGE_PATHS[language].articles;
-  if (!desktopNav.querySelector(`a[href="${articlePath}"]`)) {
-    const articleLink = document.createElement("a");
-    articleLink.href = articlePath;
-    articleLink.textContent = labels.articles;
-    desktopNav.appendChild(articleLink);
+const orderSiteLinks = (nav, labels, paths) => {
+  const existing = [...nav.querySelectorAll("a")];
+  const links = [];
+  const { home, resume, articles, publications, services } = paths;
+  const atHome = canonicalPagePath(window.location.pathname) === home;
+  for (const [label, href] of [
+    [labels.home, atHome ? "#top" : home],
+    [labels.resume, resume],
+    [labels.projects, atHome ? "#projects" : home + "#projects"],
+    [labels.articles, articles],
+    [labels.publications, atHome ? "#writing" : publications || home + "#writing"],
+    [labels.services, services],
+    [labels.contact, atHome ? "#contact" : home + "#contact"],
+  ]) {
+    if (!href || !label) continue;
+    const target = new URL(href, window.location.href);
+    const original = existing.find((link) => {
+      const url = new URL(link.href, window.location.href);
+      return url.origin === target.origin
+        && canonicalPagePath(url.pathname) === canonicalPagePath(target.pathname)
+        && url.hash === target.hash;
+    }) || (label === labels.contact && existing.find((link) => link.textContent.trim() === label));
+    const link = original || document.createElement("a");
+    if (!original) {
+      link.href = href;
+      link.textContent = label;
+    }
+    links.push(link);
   }
+  // Keep local section links and their original semantics after the site destinations.
+  nav.replaceChildren(...links, ...existing.filter((link) => !links.includes(link)));
+};
+
+const addFooterLinks = (labels, language, homePath, isInstalled) => {
   const footer = document.querySelector(".site-footer .footer-inner");
   if (footer && !footer.querySelector('a[href="/notificacoes/"]') && !document.querySelector("[data-notification-invitation]")) {
     const footerLink = document.createElement("a");
@@ -185,9 +215,13 @@ const addLanguageControl = (switcher, language, compact) => {
   wrapper.append(trigger, switcher);
   const setOpen = setupHeaderDisclosure(trigger, switcher, { focusOnOpen: () => activeLink || switcher.querySelector("a") });
   const sync = () => {
+    const focused = document.activeElement;
+    const isCompact = compact();
     setOpen(false);
-    trigger.hidden = !compact();
-    switcher.hidden = compact();
+    trigger.hidden = !isCompact;
+    switcher.hidden = isCompact;
+    if (isCompact && switcher.contains(focused)) trigger.focus({ preventScroll: true });
+    if (!isCompact && focused === trigger) activeLink?.focus({ preventScroll: true });
   };
   sync();
   return sync;
@@ -202,62 +236,6 @@ const makeNavigationToggle = (labels) => {
   button.setAttribute("aria-expanded", "false");
   button.append(portfolioIcon("M3 6h18M3 12h18M3 18h18"));
   return button;
-};
-
-const createResumeInstalledMenu = (labels, paths, header, toggle, watchBottomNavigation) => {
-  const menu = document.createElement("nav");
-  menu.id = "mobile-navigation";
-  menu.className = "resume-more-panel";
-  menu.setAttribute("aria-label", labels.primaryNavigation);
-  menu.hidden = true;
-  for (const [label, href] of [
-    [labels.home, paths.home], [labels.articles, paths.articles],
-    [labels.offline, paths.offline], [labels.services, paths.services],
-    [labels.publications, paths.publications], [labels.contact, paths.home + "#contact"],
-  ]) {
-    if (!href) continue;
-    const link = document.createElement("a");
-    link.href = href;
-    link.textContent = label;
-    if (href === paths.home || href === paths.articles) link.dataset.installedDuplicate = "";
-    menu.append(link);
-  }
-  header.querySelectorAll(".download-link, .back-link").forEach((link) => {
-    const copy = link.cloneNode(true);
-    copy.classList.remove("download-link", "back-link");
-    menu.append(copy);
-  });
-  header.append(menu);
-  const navigation = createInstalledNavigation(labels, paths, menu);
-  const { moreButton } = navigation;
-  let opener = toggle;
-  const setOpen = (open, restore = false) => {
-    menu.hidden = !open;
-    menu.classList.toggle("is-open", open);
-    menu.classList.toggle("is-open-from-bottom", open && opener === moreButton);
-    toggle.setAttribute("aria-label", open ? labels.closeNavigation : labels.openNavigation);
-    for (const button of [toggle, moreButton]) button.setAttribute("aria-expanded", String(open));
-    if (open) [...menu.querySelectorAll("a")].find((link) => link.getClientRects().length)?.focus({ preventScroll: true });
-    else if (restore) opener.focus({ preventScroll: true });
-  };
-  for (const button of [toggle, moreButton]) button.addEventListener("click", () => {
-    if (!menu.hidden) setOpen(false, true);
-    else {
-      opener = button;
-      setOpen(true);
-    }
-  });
-  const contains = (target) => menu.contains(target) || toggle.contains(target) || moreButton.contains(target);
-  document.addEventListener("focusin", (event) => { if (!contains(event.target)) setOpen(false); });
-  document.addEventListener("click", (event) => { if (!contains(event.target)) setOpen(false); });
-  document.addEventListener("keydown", (event) => {
-    if (event.key === "Escape" && !menu.hidden) {
-      event.preventDefault();
-      setOpen(false, true);
-    }
-  });
-  watchBottomNavigation(menu, navigation, () => setOpen(false));
-  return setOpen;
 };
 
 if (typeof module !== "undefined" && module.exports) {
@@ -279,7 +257,7 @@ if (typeof document !== "undefined" && typeof window !== "undefined") (() => {
   const siteHeader = document.querySelector(".site-header");
   const headerInner = document.querySelector(".header-inner");
   const desktopNav = document.querySelector(".nav");
-  let languageSwitcher = document.querySelector(".language-switcher, .language-nav");
+  let languageSwitcher = document.querySelector(".language-switcher");
   const languageKey = "pwa-explicit-language-v1";
   const language = resolveSiteLanguage(document.documentElement.lang);
   const labels = SITE_LANGUAGE_LABELS[language];
@@ -288,8 +266,9 @@ if (typeof document !== "undefined" && typeof window !== "undefined") (() => {
 
   const installedMedia = window.matchMedia("(display-mode: standalone)");
   const isInstalledContext = () => installedMedia.matches || window.navigator.standalone === true;
-  const compact = () => mobileViewport.matches || (!desktopNav && isInstalledContext());
-  const controls = headerInner || document.querySelector(".topbar-actions");
+  const compact = () => mobileViewport.matches;
+  const controls = headerInner;
+  if (!siteHeader || !controls || !desktopNav) return;
   let syncLanguage;
   let closeNavigation;
   let syncBottomNavigation;
@@ -305,19 +284,20 @@ if (typeof document !== "undefined" && typeof window !== "undefined") (() => {
       const href = inMenu ? focus.getAttribute("href") : null;
       closeNavigation?.(false);
       if (focus?.matches(".mobile-nav-toggle") || inMenu) {
-        const links = [...desktopNav?.querySelectorAll("a") || []];
-        (links.find((link) => link.getAttribute("href") === href) || links[0] || controls?.querySelector(".back-link"))?.focus();
+        const links = [...desktopNav.querySelectorAll("a")];
+        (links.find((link) => link.getAttribute("href") === href) || links[0])?.focus();
       }
     }
     syncBottomNavigation?.();
-    if (isCompact && desktopNav?.contains(focus)) compactTrigger?.().focus({ preventScroll: true });
+    if (isCompact && (desktopNav.contains(focus) || focus?.closest(".brand"))) {
+      compactTrigger?.().focus({ preventScroll: true });
+    }
   };
   syncLayout();
   for (const media of [installedMedia, mobileViewport]) {
     if (media.addEventListener) media.addEventListener("change", syncLayout);
     else media.addListener?.(syncLayout);
   }
-  if (!controls) return;
   if (!languageSwitcher) {
     languageSwitcher = document.createElement("div");
     languageSwitcher.className = "language-switcher";
@@ -341,6 +321,7 @@ if (typeof document !== "undefined" && typeof window !== "undefined") (() => {
     catch { /* Navigation still works. */ }
   });
   addNotificationControl(controls, labels, language);
+  orderSiteLinks(desktopNav, labels, paths);
   syncLanguage = addLanguageControl(languageSwitcher, language, compact);
   const toggle = makeNavigationToggle(labels);
   controls.prepend(toggle);
@@ -374,11 +355,6 @@ if (typeof document !== "undefined" && typeof window !== "undefined") (() => {
     syncBottomNavigation();
   }
 
-  if (!siteHeader || !desktopNav) {
-    closeNavigation = createResumeInstalledMenu(labels, paths, controls, toggle, watchBottomNavigation);
-    return;
-  }
-
   // Keep native anchor and focus scrolling aligned with a header that can wrap
   // under text enlargement or user-defined spacing. CSS retains its fallback.
   if (typeof window.ResizeObserver === "function") {
@@ -394,12 +370,12 @@ if (typeof document !== "undefined" && typeof window !== "undefined") (() => {
 
   restoreInstalledLanguage(languageKey, isInstalledContext);
 
-  addSiteLinks(desktopNav, labels, language, homePath, isInstalledContext());
+  addFooterLinks(labels, language, homePath, isInstalledContext());
 
   const mobileNav = document.createElement("nav");
   mobileNav.id = "mobile-navigation";
   mobileNav.className = "mobile-nav-panel";
-  mobileNav.inert = true;
+  mobileNav.hidden = true;
   mobileNav.setAttribute("aria-hidden", "true");
   mobileNav.setAttribute(
     "aria-label",
@@ -408,11 +384,10 @@ if (typeof document !== "undefined" && typeof window !== "undefined") (() => {
 
   desktopNav.querySelectorAll("a").forEach((link) => {
     const copy = link.cloneNode(true);
-    const { pathname, hash } = new URL(copy.href, window.location.href);
-    if (pathname === paths.resume)
-      copy.classList.add("installed-more-resume");
+    const { pathname: originalPath, hash } = new URL(copy.href, window.location.href);
+    const pathname = canonicalPagePath(originalPath);
     if (pathname === paths.resume || pathname === paths.articles ||
-        (pathname === paths.home && (!hash || hash === "#projects"))) copy.dataset.installedDuplicate = "";
+        (pathname === paths.home && (!hash || hash === "#top" || hash === "#projects"))) copy.dataset.installedDuplicate = "";
     mobileNav.appendChild(copy);
   });
   const moreOffline = document.createElement("a");
@@ -421,35 +396,28 @@ if (typeof document !== "undefined" && typeof window !== "undefined") (() => {
   moreOffline.className = "installed-more-offline";
   mobileNav.appendChild(moreOffline);
 
-  toggle.after(mobileNav);
-  document.documentElement.classList.add("mobile-nav-ready");
+  siteHeader.append(mobileNav);
 
-  const navigation = createInstalledNavigation(labels, paths, mobileNav);
+  const navigation = createInstalledNavigation(labels, paths, desktopNav, mobileNav);
   const { installedNav, moreButton, syncActive } = navigation;
 
-  let menuFocusTimer;
   let menuBlurTimer;
   let menuOpener = toggle;
 
   const setMenuOpen = (open, { focusFirst = false, restoreToggle = false, opener = toggle } = {}) => {
-    window.clearTimeout(menuFocusTimer);
     window.clearTimeout(menuBlurTimer);
     if (open) menuOpener = opener;
     toggle.setAttribute("aria-expanded", String(open));
     toggle.setAttribute("aria-label", open ? labels.closeNavigation : labels.openNavigation);
-    mobileNav.inert = !open;
+    mobileNav.hidden = !open;
     mobileNav.setAttribute("aria-hidden", String(!open));
-    mobileNav.classList.toggle("is-open", open);
     moreButton.setAttribute("aria-expanded", String(open));
+    animateHeaderDisclosure(mobileNav, open);
 
     if (open && focusFirst) {
-      menuFocusTimer = window.setTimeout(() => {
-        if (toggle.getAttribute("aria-expanded") === "true") {
-          [...mobileNav.querySelectorAll("a")].find((link) => link.getClientRects().length)?.focus({ preventScroll: true });
-        }
-      }, 180);
+      [...mobileNav.querySelectorAll("a")].find((link) => link.getClientRects().length)?.focus({ preventScroll: true });
     } else if (!open && restoreToggle) {
-      menuOpener.focus();
+      menuOpener.focus({ preventScroll: true });
     }
   };
 
@@ -499,20 +467,18 @@ if (typeof document !== "undefined" && typeof window !== "undefined") (() => {
     return true;
   };
 
-  toggle.addEventListener("click", () => {
-    const shouldOpen = toggle.getAttribute("aria-expanded") !== "true";
-    setMenuOpen(shouldOpen, { focusFirst: shouldOpen });
-  });
-  moreButton.addEventListener("click", () => {
-    const shouldOpen = toggle.getAttribute("aria-expanded") !== "true";
-    setMenuOpen(shouldOpen, { focusFirst: shouldOpen, restoreToggle: false, opener: moreButton });
-    if (!shouldOpen) moreButton.focus();
-  });
+  for (const opener of [toggle, moreButton]) {
+    opener.addEventListener("click", () => {
+      const open = mobileNav.hidden;
+      setMenuOpen(open, { focusFirst: open, restoreToggle: !open, opener });
+    });
+  }
 
   mobileNav.addEventListener("click", (event) => {
     const link = event.target.closest("a");
     if (!link) return;
 
+    if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     if (compact() && navigateToMobileAnchor(link, { focusTarget: event.detail === 0 })) {
       event.preventDefault();
       return;
@@ -523,7 +489,8 @@ if (typeof document !== "undefined" && typeof window !== "undefined") (() => {
 
   const cancelMenuBlur = () => window.clearTimeout(menuBlurTimer);
 
-  const closeMenuAfterFocusLeaves = () => {
+  const closeMenuAfterFocusLeaves = (event) => {
+    if (!event.relatedTarget) return;
     window.clearTimeout(menuBlurTimer);
     menuBlurTimer = window.setTimeout(() => {
       const focusedElement = document.activeElement;
@@ -535,13 +502,12 @@ if (typeof document !== "undefined" && typeof window !== "undefined") (() => {
     }, 0);
   };
 
-  // Safari on iOS can report a null relatedTarget while focus moves during a
-  // tap. Waiting for the activation sequence to finish keeps the panel from
-  // becoming non-interactive before the link's click event is dispatched.
-  mobileNav.addEventListener("focusin", cancelMenuBlur);
-  toggle.addEventListener("focusin", cancelMenuBlur);
-  mobileNav.addEventListener("focusout", closeMenuAfterFocusLeaves);
-  toggle.addEventListener("focusout", closeMenuAfterFocusLeaves);
+  // Safari can report a null relatedTarget before activating a link on a tap.
+  // In that case the click handler decides whether to close the panel.
+  for (const element of [mobileNav, toggle, moreButton]) {
+    element.addEventListener("focusin", cancelMenuBlur);
+    element.addEventListener("focusout", closeMenuAfterFocusLeaves);
+  }
 
   document.addEventListener("click", (event) => {
     if (toggle.getAttribute("aria-expanded") === "true" && !toggle.contains(event.target) && !mobileNav.contains(event.target) && !installedNav.contains(event.target)) {
