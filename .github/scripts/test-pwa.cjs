@@ -652,19 +652,27 @@ test("installs localized shell and claims on activation, without deleting unrela
   assert.ok((await worker.caches.keys()).includes("unrelated-cache"));
 });
 
-test("offline availability reports only routes in a complete active shell", async () => {
+test("offline availability requires the active shell except for optional animation", async () => {
   const worker = createWorker();
   await worker.dispatch("install");
   const messages = [];
-  const query = async () => worker.dispatch("message", undefined, {
+  const query = async (paths = ["/", "/biblioteca-offline/"]) => worker.dispatch("message", undefined, {
     source: { url: ORIGIN + "/biblioteca-offline/" },
-    data: { type: "PWA_AVAILABILITY", paths: ["/", "/biblioteca-offline/"] },
+    data: { type: "PWA_AVAILABILITY", paths },
     ports: [{ postMessage(value) { messages.push(value); } }]
   });
   await query();
   assert.equal(messages.at(-1).type, "PWA_AVAILABILITY_RESULT");
   assert.deepEqual(Array.from(messages.at(-1).available), ["/", "/biblioteca-offline/"]);
-  await (await worker.caches.open(SHELL_CACHE)).delete("/assets/css/site.css");
+  const shell = await worker.caches.open(SHELL_CACHE);
+  assert.equal(await shell.delete("/assets/js/navigation-motion.mjs"), true);
+  assert.equal(await shell.delete("/assets/js/vendor/motion-mini-15.0.3.js"), true);
+  await query();
+  assert.deepEqual(Array.from(messages.at(-1).available), ["/", "/biblioteca-offline/"]);
+
+  await query(["/", "/assets/js/navigation-motion.mjs"]);
+  assert.deepEqual(Array.from(messages.at(-1).available), ["/"]);
+  await shell.delete("/assets/css/site.css");
   await query();
   assert.deepEqual(Array.from(messages.at(-1).available), []);
 });

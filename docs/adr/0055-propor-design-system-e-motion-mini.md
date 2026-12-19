@@ -19,6 +19,6 @@ Manter folhas por página preservaria a autonomia de cada área, com custo recor
 ## Consequences
 
 - O pacote acrescenta cerca de 13 kB ao shell offline. O carregamento inicial da página continua independente do JavaScript de animação.
-- Atualizações precisam manter lockfile, bundle, licença e revisão do Service Worker coerentes. O CI audita as dependências e compara o artefato com a distribuição fixada.
+- Atualizações precisam manter lockfile, bundle, licença e revisão do Service Worker coerentes. A checagem de disponibilidade institucional aceita a ausência exclusiva dos recursos de animação após a ativação. A instalação e a ativação continuam exigindo o shell integral. A mudança executável do worker segue o fluxo Full manual da [ADR 0029](0029-propor-integridade-e-leitura-offline-do-pwa.md). O CI audita as dependências e compara o artefato com a distribuição fixada.
 - O CSS de impressão, as chaves de preferência e os contratos públicos permanecem sob os testes existentes. Alterações no cabeçalho são avaliadas também nas páginas de leitura e no currículo.
 - O aceite da decisão exige aprovação humana. A matriz de homologação inclui dispositivos instalados, teclado e movimento reduzido. [SDD](../specs/design-system-navigation-motion.md) · [Design System](../design-system/README.md)

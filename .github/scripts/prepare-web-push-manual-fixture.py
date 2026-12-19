@@ -12,6 +12,7 @@ ROOT = Path(__file__).resolve().parents[2]
 FILES = {
     ".github/scripts/fixtures/web-push-manual.html": "index.html",
     ".github/scripts/fixtures/web-push-manual.mjs": "web-push-manual.mjs",
+    "assets/css/design-tokens.css": "assets/css/design-tokens.css",
     "assets/css/site.css": "assets/css/site.css",
     "assets/css/web-push.css": "assets/css/web-push.css",
     "assets/js/web-push-lifecycle.mjs": "assets/js/web-push-lifecycle.mjs",

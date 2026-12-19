@@ -30,7 +30,7 @@ O módulo [navigation-motion.mjs](../../assets/js/navigation-motion.mjs) usa Mot
 | 180 ms | Entrada dos seletores e do menu do cabeçalho |
 | 250 ms | Entrada do painel aberto pelo botão Mais |
 
-Aplique visibilidade, foco e ARIA imediatamente. Respeite `prefers-reduced-motion` também quando a preferência muda com a página aberta. Preserve as transições nativas para pressões e efeitos locais simples. A página inicia com o CSS e carrega o módulo de animação na primeira abertura elegível. A revisão do Service Worker inclui o módulo e o pacote.
+Aplique visibilidade, foco e ARIA imediatamente. Respeite `prefers-reduced-motion` também quando a preferência muda com a página aberta. Preserve as transições nativas para pressões e efeitos locais simples. A página inicia com o CSS e carrega o módulo de animação na primeira abertura elegível. O Service Worker verifica o módulo e o pacote junto com o shell na instalação e na ativação. Se o navegador remover apenas os arquivos de animação do cache, a disponibilidade das páginas e a navegação offline continuam funcionais.
 
 ## Atualização da dependência
 

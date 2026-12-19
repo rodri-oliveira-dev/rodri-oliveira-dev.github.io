@@ -1,4 +1,5 @@
 import importlib.util
+import re
 import json
 import shutil
 import tempfile
@@ -120,6 +121,9 @@ class AssembleSiteTests(unittest.TestCase):
                 if path.is_file()
             )
             self.assertEqual(files, sorted(fixture_module.FILES.values()))
+            html = (destination / "index.html").read_text(encoding="utf-8")
+            for stylesheet in re.findall(r'<link rel="stylesheet" href="/([^"]+)"', html):
+                self.assertIn(stylesheet, files)
             script = (destination / "web-push-manual.mjs").read_text(encoding="utf-8")
             self.assertNotIn("Notification.requestPermission", script)
             self.assertNotIn("PushManager", script)
