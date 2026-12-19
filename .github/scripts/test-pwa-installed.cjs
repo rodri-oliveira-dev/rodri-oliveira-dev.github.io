@@ -44,6 +44,7 @@ async function verifyIntegratedHeader(browser, origin, engineName) {
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true);
       }
       const desktop = page.getByRole("navigation", { name: navigation, exact: true });
+      await desktop.waitFor({ state: "visible" });
       const destinations = [home, resume, home + "#projects", articles,
         locale === "pt" ? "/publicacoes/" : home + "#writing", services, home + "#contact"];
       assert.deepEqual(await desktop.locator("a").evaluateAll((links) => links.map((link) => link.getAttribute("href"))), destinations);
@@ -69,6 +70,7 @@ async function verifyIntegratedHeader(browser, origin, engineName) {
       await page.locator(".mobile-nav-toggle").press("Enter");
       const primary = menu.getByRole("navigation", { name: navigation, exact: true });
       const contextual = menu.getByRole("navigation", { name: pageNavigation, exact: true });
+      await primary.waitFor({ state: "visible" });
       assert.deepEqual(await primary.locator("a").evaluateAll((links) => links.map((link) => link.getAttribute("href"))), destinations);
       assert.equal(await primary.locator('[aria-current="page"]').getAttribute("href"), services);
       assert.equal(await page.locator(".resume-download").count(), 0);
