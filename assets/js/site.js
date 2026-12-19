@@ -333,7 +333,7 @@ if (typeof document !== "undefined" && typeof window !== "undefined") (() => {
     feedback.setAttribute("role", "status");
     siteHeader.after(feedback);
     download.addEventListener("click", (event) => {
-      if (navigator.onLine !== false && !document.querySelector('.pwa-connection[data-state="offline"]')) {
+      if (navigator.onLine !== false) {
         feedback.textContent = "";
         return;
       }
@@ -510,9 +510,20 @@ if (typeof document !== "undefined" && typeof window !== "undefined") (() => {
     frame = 0;
     const offset = siteHeader.getBoundingClientRect().bottom + 24;
     const atEnd = window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 2;
-    const linked = atEnd && sectionLinks.find(({ target }) => "#" + target.id === window.location.hash &&
-      target.getBoundingClientRect().top < window.innerHeight);
-    const current = linked || sectionLinks.findLast(({ target }) => target.getBoundingClientRect().top <= offset);
+    let current;
+    let currentTop = -Infinity;
+    for (const section of sectionLinks) {
+      const { top, bottom } = section.target.getBoundingClientRect();
+      const linked = "#" + section.target.id === window.location.hash;
+      if (linked && atEnd && top < window.innerHeight && bottom > offset) {
+        current = section;
+        break;
+      }
+      if (top <= offset && (top > currentTop + 1 || (linked && Math.abs(top - currentTop) <= 1))) {
+        current = section;
+        currentTop = top;
+      }
+    }
     for (const section of sectionLinks) {
       for (const link of section.links) {
         if (section === current) link.setAttribute("aria-current", "location");

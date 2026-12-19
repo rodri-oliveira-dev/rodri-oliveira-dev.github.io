@@ -58,7 +58,6 @@
     if (state !== connectionState) {
       const wasOffline = connectionState === "offline";
       connectionState = state;
-      connection.dataset.state = state;
       clearTimeout(onlineNoticeTimer);
       connection.hidden = state === "online" && !wasOffline;
       connection.textContent = connection.hidden ? "" : connectionLabels[state];

@@ -250,10 +250,12 @@ async function assertMobileMenuTree(page, url) {
               const eligible = /^\/(?:en\/|es\/)?case-studies\/[a-z0-9]+(?:-[a-z0-9]+)*\/$/.test(location.pathname);
               const catalog = document.querySelector(".authorial-card") && document.querySelector(".authorial-controls");
               const search = catalog?.querySelector("#article-search");
+              const readingStatus = catalog?.querySelector("#reading-status");
               const count = catalog && document.querySelector(".authorial-result-tools [role=status]");
               const visible = (element) => element?.getClientRects().length > 0
                 && getComputedStyle(element).visibility === "visible";
               const catalogReady = !catalog || (!catalog.hidden && visible(search) && visible(count)
+                && (!readingStatus || visible(readingStatus))
                 && Boolean(count.textContent.trim()));
               const articleActions = document.querySelector(".authorial-actions-start");
               const csp = document.querySelector('meta[http-equiv="Content-Security-Policy"]')?.content;

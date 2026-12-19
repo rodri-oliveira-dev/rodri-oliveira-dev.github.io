@@ -832,12 +832,7 @@ function headerFixture({ pathname = "/test/", lang = "pt-BR", resume = false, wi
     node.contains = (target) => node === target || node.children.some((child) => child.contains?.(target));
     node.focus = () => { document.activeElement = node; };
     node.querySelectorAll = (selector) => node.children.flatMap((child) => {
-      const matches = (() => {
-      if (selector === "a") return child.tag === "a";
-      if (selector.includes("lang")) return child.lang;
-      if (selector === ".download-link, .back-link") return /download-link|back-link/.test(child.className);
-      return false;
-      })();
+      const matches = (selector === "a" && child.tag === "a") || (selector.includes("lang") && child.lang);
       return [...(matches ? [child] : []), ...(child.querySelectorAll?.(selector) || [])];
     });
     node.querySelector = (selector) => {
@@ -1186,7 +1181,7 @@ test("assisted update announces a waiting worker and reloads only after visitor 
     let reloads = 0, badgeClears = 0, policy, probeOutcome = true;
     const probes = [];
     const makeNode = (tag) => ({
-      tag, children: [], events: {}, attrs: {}, dataset: {},
+      tag, children: [], events: {}, attrs: {},
       setAttribute(key, value) { this.attrs[key] = value; },
       addEventListener(name, handler) { this.events[name] = handler; },
       append(...items) { this.children.push(...items); },

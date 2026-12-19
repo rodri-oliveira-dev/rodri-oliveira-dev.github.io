@@ -817,6 +817,8 @@ test("HTTP 200 with a stalled body must time out and use cached content", async 
   assert.match(await (await worker.dispatch("fetch", visitedPage)).text(), /^network:/);
 
   worker.setStalledBody(true);
+  const institutional = await worker.dispatch("fetch", worker.request("/en/"));
+  assert.equal(await institutional.text(), "shell:/en/", "timeout should serve the installed institutional page");
   const cached = await worker.dispatch("fetch", visitedPage);
   assert.match(await cached.text(), /^network:/,
     "timeout should serve the previously visited page");

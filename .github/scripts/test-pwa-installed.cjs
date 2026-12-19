@@ -53,6 +53,15 @@ async function verifyIntegratedHeader(browser, origin, engineName) {
       await page.getByRole("navigation", { name: pageNavigation, exact: true }).waitFor({ state: "visible" });
       await page.keyboard.press("Escape");
       assert.equal(await page.locator(".header-context").evaluate((details) => details.open), false);
+      if (locale === "pt") {
+        await page.locator(".header-context summary").click();
+        const experience = page.locator('.header-context a[href="#experiencia"]');
+        await experience.click();
+        await page.waitForFunction(() =>
+          window.location.hash === "#experiencia" &&
+          document.querySelector(".header-context [aria-current=location]")?.hash === "#experiencia");
+        await page.goto(origin + resume);
+      }
       await page.setViewportSize({ width: 390, height: 844 });
       if (evidence) await page.screenshot({ path: path.join(evidence, `ux-resume-${locale}.png`) });
       await page.goto(origin + services);
