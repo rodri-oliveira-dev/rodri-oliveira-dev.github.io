@@ -404,6 +404,12 @@ for (const [file, language, route] of [
   assert.ok(read(file).includes('aria-current="page"'), `${file} active language`);
   assert.ok(read(file).includes('href="./rodrigo-de-oliveira.pdf"'), `${file} PDF link`);
   assert.ok(read(file).includes('href="/curriculo/"') && read(file).includes('href="/en/resume/"') && read(file).includes('href="/es/curriculo/"'), `${file} reciprocal resume navigation`);
+  const primary = read(file).match(/<nav class="nav"[^>]*>([\s\S]*?)<\/nav>/)?.[1];
+  const publications = { "pt-BR": "/publicacoes/", en: "/en/#writing", "es-419": "/es/#writing" };
+  assert.ok(primary?.includes(`href="${publications[language]}"`), `${file} localized publications destination`);
+  for (const [anchor] of primary.matchAll(/<a\b[^>]*>/g)) {
+    assert.match(anchor, /\bhref="[^"]+"/, `${file} crawlable primary navigation link`);
+  }
   const homepage = language === "pt-BR" ? "index.html" : language === "en" ? "en/index.html" : "es/index.html";
   assert.ok(read(homepage).includes(`href="${route}"`), `${homepage} localized resume link`);
 }

@@ -284,6 +284,8 @@ async function checkLibraryUrl(page, language) {
 }
 
 async function checkIndex(page, language, width) {
+  await page.waitForFunction(() => Boolean(document.querySelector('link[href="/assets/css/authorial.css"]')?.sheet));
+  await settleRendering(page);
   const trace = await page.evaluate(() => {
     const title = document.querySelector("main h1");
     const first = document.querySelector("main h2");
@@ -355,7 +357,7 @@ async function checkJourney(page, language, theme) {
   await page.goto(index, { waitUntil: "load" });
   await page.emulateMedia({ colorScheme: theme === "light" ? "light" : "dark" });
   if (theme === "high") await setHighContrast(page, true);
-  const expectedBackground = { light: "rgb(248, 250, 252)", dark: "rgb(7, 11, 20)", high: "rgb(0, 0, 0)" }[theme];
+  const expectedBackground = { light: "rgb(248, 250, 252)", dark: "rgb(17, 26, 45)", high: "rgb(0, 0, 0)" }[theme];
   await page.waitForFunction((color) => getComputedStyle(document.body).backgroundColor === color, expectedBackground);
   const first = await palette(page);
   assert.equal(first.theme[0], theme === "high" ? "dark" : theme);
