@@ -492,6 +492,7 @@ function readingTools({ canShare = true, clipboard = true, storage, hash = "", n
     contains: (item) => item === resume || item === clear });
   let boxTop = 140, boxHeight = 1200;
   const section = node({ id: "section-example", hasAttribute: () => true,
+    scrollIntoView(options) { this.scrollOptions = options; },
     getBoundingClientRect: () => ({ top: boxTop + 200, bottom: boxTop + 240, height: 40 }) });
   const article = node({
     dataset: storage ? { readingRevision: revision } : {},
@@ -550,7 +551,7 @@ function readingTools({ canShare = true, clipboard = true, storage, hash = "", n
     navigator.copied = value;
   } };
   assert.doesNotThrow(() => execute("authorial.js", {
-    document, window, navigator, crypto: webcrypto, getComputedStyle: () => ({ scrollPaddingTop: "76px" }),
+    document, window, navigator, AbortController, crypto: webcrypto, getComputedStyle: () => ({ scrollPaddingTop: "76px" }),
     requestAnimationFrame: (callback) => frames.push(callback),
     ResizeObserver: class { constructor(callback) { measure = callback; } observe() {} },
     location: { pathname: "/en/articles/reading/", hash, search: "" },
@@ -560,12 +561,35 @@ function readingTools({ canShare = true, clipboard = true, storage, hash = "", n
     setTimeout: () => 1, clearTimeout: () => {},
   }));
   return {
-    document, window, classes, contents, media, progress, sectionLink, copy, share, status, actions, url, navigator,
+    document, window, classes, contents, media, progress, section, sectionLink, copy, share, status, actions, url, navigator,
     close, stage, diagram, label, figure, controls, resume, clear, progressStatus, documentEvents,
     layout(top, height = boxHeight) { boxTop = top; boxHeight = height; measure(); },
-    flush() { assert.equal(frames.length, 1); frames.shift()(); },
+    flush(count = 1) {
+      assert.equal(frames.length, count);
+      for (const callback of frames.splice(0, count)) callback();
+    },
   };
 }
+
+test("a fresh article fragment aligns after setup without interrupting scrolling or history restoration", () => {
+  const selected = { hash: "#section-example" };
+  const direct = readingTools(selected);
+  direct.window.events.pageshow({ persisted: false });
+  direct.flush(2);
+  assert.equal(direct.section.scrollOptions?.block, "start");
+  assert.equal(direct.section.scrollOptions?.behavior, "instant");
+
+  const interrupted = readingTools(selected);
+  interrupted.window.events.wheel();
+  interrupted.window.events.pageshow({ persisted: false });
+  interrupted.flush(2);
+  assert.equal(interrupted.section.scrollOptions, undefined);
+
+  const restored = readingTools({ ...selected, navigation: "back_forward" });
+  restored.window.events.pageshow({ persisted: true });
+  restored.flush();
+  assert.equal(restored.section.scrollOptions, undefined);
+});
 
 test("reading progress preserves an explicit, per-section position and respects clear, revision and history", () => {
   const records = new Map();

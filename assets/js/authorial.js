@@ -1112,6 +1112,23 @@
     const installedNav = document.querySelector(".installed-nav");
     const sections = [...body.querySelectorAll("h2[id]")];
     const links = [...reading.querySelectorAll("[data-authorial-toc] a")];
+    const initialSection = sections.find((heading) => "#" + heading.id === location.hash);
+    if (initialSection && performance.getEntriesByType("navigation")[0]?.type === "navigate") {
+      // Native fragment scrolling can run before the enhanced header settles.
+      // Align a fresh deep link once, leaving history restoration and user input alone.
+      const alignment = new AbortController();
+      for (const type of ["pointerdown", "keydown", "wheel", "touchstart"]) {
+        window.addEventListener(type, () => alignment.abort(), { passive: true, signal: alignment.signal });
+      }
+      window.addEventListener("pageshow", () => {
+        requestAnimationFrame(() => {
+          if (!alignment.signal.aborted && location.hash === "#" + initialSection.id) {
+            initialSection.scrollIntoView({ block: "start", behavior: "instant" });
+          }
+          alignment.abort();
+        });
+      }, { once: true });
+    }
     const readingPosition = body.dataset.readingRevision && keepReadingPosition(body, sections, header, () => schedule());
     let frame = 0;
     let current;

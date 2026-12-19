@@ -125,6 +125,9 @@ async function checkContinuity(page, edition) {
   try {
     await second.goto(origin + edition.url + "#" + section);
     await second.waitForFunction((id) => document.querySelector("[data-authorial-toc] [aria-current=location]")?.hash === "#" + id, section);
+    assert.ok(await second.evaluate((id) => document.getElementById(id).getBoundingClientRect().top >=
+      document.querySelector(".site-header").getBoundingClientRect().bottom - 1, section),
+    "the sticky header must leave the directly linked title visible");
     assert.equal(await second.locator("[data-resume]").isVisible(), false);
     await second.goto(origin + edition.url + "index.html");
     assert.equal(await second.locator("[data-resume]").isVisible(), true);
