@@ -1,0 +1,7 @@
+{
+  "name": "portfolio-frontend-motion",
+  "private": true,
+  "dependencies": {
+    "motion": "15.0.3"
+  }
+}

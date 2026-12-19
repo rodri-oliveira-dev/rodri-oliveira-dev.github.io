@@ -371,3 +371,14 @@ main[data-pwa-offline] .header-options { inset-inline: 0 auto; inset-block: auto
     outline-color: Highlight;
   }
 }
+
+/* Press feedback remains available before the animation module loads. */
+@media (prefers-reduced-motion: no-preference) {
+  :is(.button, .download-link, .header-control, .lang-link, .installed-nav a, .installed-nav button) {
+    transition: transform var(--motion-fast) var(--motion-ease);
+  }
+
+  :is(.button, .download-link, .header-control, .lang-link, .installed-nav a, .installed-nav button):active {
+    transform: scale(.98);
+  }
+}

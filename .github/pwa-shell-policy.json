@@ -28,6 +28,8 @@
     "/assets/js/editorial-search.js",
     "/assets/js/authorial.js",
     "/assets/js/site.js",
+    "/assets/js/navigation-motion.mjs",
+    "/assets/js/vendor/motion-mini-15.0.3.js",
     "/assets/js/home-screen-install.js",
     "/assets/js/pwa-register.js",
     "/assets/js/offline-reading.js",

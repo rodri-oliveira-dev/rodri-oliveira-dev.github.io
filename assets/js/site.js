@@ -412,6 +412,7 @@ if (typeof document !== "undefined" && typeof window !== "undefined") (() => {
     mobileNav.hidden = !open;
     mobileNav.setAttribute("aria-hidden", String(!open));
     moreButton.setAttribute("aria-expanded", String(open));
+    animateHeaderDisclosure(mobileNav, open);
 
     if (open && focusFirst) {
       [...mobileNav.querySelectorAll("a")].find((link) => link.getClientRects().length)?.focus({ preventScroll: true });
