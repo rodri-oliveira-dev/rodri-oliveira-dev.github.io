@@ -1,3 +1,5 @@
+@import url("./design-tokens.css");
+
 .header-control svg, .action-icon {
   width: 21px;
   height: 21px;
@@ -10,45 +12,6 @@
 
 /* Screen preferences leave the approved print palette in the resume CSS. */
 @media screen {
-  html { color-scheme: dark; }
-  html[data-theme="light"] {
-    color-scheme: light;
-    --bg: #f8fafc;
-    --bg-elevated: #fff;
-    --surface: #eaf0f7;
-    --surface-soft: #f0f4f8;
-    --text: #17283b;
-    --muted: #465a70;
-    --line: #cad5e1;
-    --line-strong: #8496aa;
-    --a11y-control-border: #526b82;
-    --accent: #003e70;
-    --accent-2: #56368d;
-    --on-accent: #fff;
-    --site-chrome: #f8fafc;
-    --text-subtle: var(--muted);
-    --site-code-bg: var(--surface-soft);
-    --site-code-text: var(--text);
-    --site-code-keyword: #56368d;
-    --site-code-type: #00655e;
-    --site-code-member: #003e70;
-    --site-code-comment: #465a70;
-  }
-  html:not([data-theme="light"])[data-contrast="high"] {
-    --bg: #000; --bg-elevated: #000; --surface: #111; --surface-soft: #000;
-    --text: #fff; --muted: #fff; --accent: #a8e5ff; --accent-2: #e0d4ff;
-    --line: #a6b2c2; --line-strong: #dce4f4; --a11y-control-border: #fff;
-    --site-chrome: #000; --text-subtle: #fff;
-    --site-code-bg: #000; --site-code-text: #fff;
-    --site-code-keyword: var(--accent-2); --site-code-type: #fff;
-    --site-code-member: var(--accent); --site-code-comment: #fff;
-  }
-  html[data-theme="light"][data-contrast="high"] {
-    --bg: #fff; --bg-elevated: #fff; --surface: #f4f4f4; --surface-soft: #fff;
-    --text: #000; --muted: #000; --accent: #003458; --accent-2: #431874;
-    --line: #333; --line-strong: #222; --a11y-control-border: #222;
-    --site-chrome: #fff;
-  }
   html[data-contrast="high"] .hero-accent {
     color: var(--accent);
     background: none;

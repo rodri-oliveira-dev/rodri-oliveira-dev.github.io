@@ -1,9 +1,6 @@
 import { readFileSync } from "node:fs";
 
-const css = [
-  readFileSync("assets/css/site.css", "utf8"),
-  readFileSync("assets/css/mobile-enhancements.css", "utf8"),
-].join("\n");
+const css = readFileSync("assets/css/design-tokens.css", "utf8").split("@media screen")[0];
 
 const variables = new Map();
 for (const match of css.matchAll(/--([a-z0-9-]+)\s*:\s*([^;]+);/gi)) {
@@ -51,7 +48,8 @@ function composite(foreground, background, alpha) {
 function token(name) {
   const value = variables.get(name);
   if (!value) throw new Error(`Missing CSS variable --${name}`);
-  return value;
+  const alias = value.match(/^var\(--([a-z0-9-]+)\)$/i);
+  return alias ? token(alias[1]) : value;
 }
 
 function assertContrast(label, foreground, background, minimum) {
@@ -90,7 +88,7 @@ assertContrast("hero gradient start", parseHex("#7dd3fc"), bg, 4.5);
 assertContrast("hero gradient end", parseHex("#c4b5fd"), bg, 4.5);
 
 const controlBorder = parseRgba(token("a11y-control-border"));
-for (const [surfaceName, background] of [["bg", bg], ["black mobile header", parseHex("#000000")]]) {
+for (const [surfaceName, background] of [["bg", bg], ["navigation chrome", parseHex(token("site-chrome"))], ["surface", surface]]) {
   const renderedBorder = composite(controlBorder.rgb, background, controlBorder.alpha);
   assertContrast(`control border on ${surfaceName}`, renderedBorder, background, 3);
 }
