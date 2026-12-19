@@ -148,7 +148,7 @@ test("authorial click capability needs the released API gate and the currently a
   }
 });
 
-test("dedicated PT-BR page owns Web Push controls and localized homes expose only access links", () => {
+test("dedicated notification page owns Web Push controls and each home has one bell link", () => {
   const pt = read("index.html");
   const en = read("en/index.html");
   const es = read("es/index.html");
@@ -159,11 +159,12 @@ test("dedicated PT-BR page owns Web Push controls and localized homes expose onl
   assert.match(notifications, /web-push\.mjs/);
   assert.doesNotMatch(en, /data-web-push|web-push\.mjs/);
   assert.doesNotMatch(es, /data-web-push|web-push\.mjs/);
-  for (const home of [pt, en, es]) assert.match(home, /href="\/notificacoes\/"/);
-  assert.match(pt, /Gerenciar avisos de novos artigos<\/a>/);
+  for (const [home, query] of [[pt, ""], [en, "?lang=en"], [es, "?lang=es"]]) {
+    assert.equal((home.match(/href="\/notificacoes\/[^"]*"/g) || []).length, 1);
+    assert.ok(home.includes(`class="nav-notifications header-control" href="/notificacoes/${query}"`));
+  }
   assert.match(notifications, /português brasileiro/);
-  assert.match(en, /new articles in Brazilian Portuguese/);
-  assert.match(es, /nuevos artículos en portugués brasileño/);
+  assert.match(notifications, /web-push-language\.js/);
   assert.doesNotMatch(notifications, /Quando o novo site estiver disponível/);
   assert.ok(notifications.indexOf("data-web-push-status") < notifications.indexOf("data-web-push-consent-input"));
   assert.ok(notifications.indexOf("data-web-push-consent-input") < notifications.indexOf("data-web-push-activate"));

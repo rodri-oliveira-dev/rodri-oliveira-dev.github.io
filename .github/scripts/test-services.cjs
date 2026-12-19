@@ -201,6 +201,6 @@ test("WCAG, Lighthouse, responsive, HTML and spelling gates include the service 
     assert.ok(fs.existsSync(path.join(ROOT, servicePath, "index.html")));
   }
   assert.ok(site.includes("bash .github/scripts/product-coverage.sh") && read(".github/scripts/product-coverage.sh").includes(".github/scripts/test-services.cjs"), "service test in CI");
-  assert.ok(responsive.includes('href.startsWith("/")'), "mobile navigation handles full-page routes");
+  assert.ok(responsive.includes("if (!samePageSection)"), "mobile navigation distinguishes full-page routes from local anchors");
   assert.ok(responsive.includes("waitForNavigation"), "mobile navigation waits for document load");
 });

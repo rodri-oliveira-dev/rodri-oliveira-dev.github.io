@@ -11,6 +11,100 @@ const { chromium, firefox, webkit } = require("playwright");
 const root = path.resolve(__dirname, "../..");
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
+async function verifyIntegratedHeader(browser, origin, engineName) {
+  const evidence = process.env.PWA_EVIDENCE_DIR;
+  if (evidence) fs.mkdirSync(evidence, { recursive: true });
+  const context = await browser.newContext({ reducedMotion: "reduce", serviceWorkers: "block" });
+  try {
+    const page = await context.newPage();
+    await page.route("**/*", async (route) => {
+      const request = route.request();
+      if (!request.url().startsWith(origin + "/") || request.url().startsWith(origin + "/api/")) return route.abort();
+      if (engineName !== "webkit" || request.resourceType() !== "document") return route.continue();
+      const response = await route.fetch();
+      await route.fulfill({ response, body: (await response.text()).replace(/; upgrade-insecure-requests/g, "") });
+    });
+    for (const [home, resume, services, articles, query, navigation, pageNavigation, downloadLabel, panelTitle] of [
+      ["/", "/curriculo/", "/servicos/", "/artigos/", "", "Navegação principal", "Nesta página", "Baixar currículo em PDF", "Gerencie suas notificações"],
+      ["/en/", "/en/resume/", "/en/services/", "/en/articles/", "?lang=en", "Main navigation", "On this page", "Download PDF resume", "Manage your notifications"],
+      ["/es/", "/es/curriculo/", "/es/servicios/", "/es/articulos/", "?lang=es", "Navegación principal", "En esta página", "Descargar currículum en PDF", "Administra tus notificaciones"],
+    ]) {
+      const locale = home.split("/")[1] || "pt";
+      await page.setViewportSize({ width: 320, height: 844 });
+      await page.goto(origin + resume);
+      await page.evaluate((theme) => localStorage.setItem("portfolio-theme", theme), locale === "en" ? "light" : "dark");
+      await page.reload();
+      const download = page.getByRole("link", { name: downloadLabel, exact: true });
+      assert.equal(await download.getAttribute("download"), "rodrigo-de-oliveira.pdf");
+      assert.equal(await download.evaluate((link) => link.pathname), resume + "rodrigo-de-oliveira.pdf");
+      for (const width of [320, 360, 390, 768, 1024, 1440]) {
+        await page.setViewportSize({ width, height: 844 });
+        const box = await download.boundingBox();
+        assert.ok(box?.width >= 44 && box.height >= 44 && box.x + box.width <= width);
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true);
+      }
+      const desktop = page.getByRole("navigation", { name: navigation, exact: true });
+      const destinations = [home, resume, home + "#projects", articles,
+        locale === "pt" ? "/publicacoes/" : home + "#writing", services, home + "#contact"];
+      assert.deepEqual(await desktop.locator("a").evaluateAll((links) => links.map((link) => link.getAttribute("href"))), destinations);
+      assert.equal(await desktop.locator('[aria-current="page"]').getAttribute("href"), resume);
+      assert.equal(await desktop.locator("a svg").count(), 7);
+      await page.locator(".header-context summary").press("Enter");
+      await page.getByRole("navigation", { name: pageNavigation, exact: true }).waitFor({ state: "visible" });
+      await page.keyboard.press("Escape");
+      assert.equal(await page.locator(".header-context").evaluate((details) => details.open), false);
+      await page.setViewportSize({ width: 390, height: 844 });
+      if (evidence) await page.screenshot({ path: path.join(evidence, `ux-resume-${locale}.png`) });
+      await page.goto(origin + services);
+      const menu = page.locator("#mobile-navigation");
+      await page.locator(".mobile-nav-toggle").press("Enter");
+      const primary = menu.getByRole("navigation", { name: navigation, exact: true });
+      const contextual = menu.getByRole("navigation", { name: pageNavigation, exact: true });
+      assert.deepEqual(await primary.locator("a").evaluateAll((links) => links.map((link) => link.getAttribute("href"))), destinations);
+      assert.equal(await primary.locator('[aria-current="page"]').getAttribute("href"), services);
+      assert.equal(await page.locator(".resume-download").count(), 0);
+      if (evidence) await page.screenshot({ path: path.join(evidence, `ux-navigation-${locale}.png`) });
+      await contextual.locator("a").first().press("Enter");
+      await page.waitForURL(origin + services + "#atuacao");
+      assert.equal(await menu.isHidden(), true);
+      await page.waitForFunction(() => document.activeElement?.id === "atuacao");
+      await menu.locator('.contextual-nav [aria-current="location"]').waitFor({ state: "attached" });
+      await page.locator(".mobile-nav-toggle").click();
+      await primary.locator("a").first().click();
+      await page.waitForURL(origin + home);
+      const privacy = page.locator(".analytics-notice");
+      assert.ok((await privacy.locator(":scope > p").textContent()).trim().split(/\s+/).length <= 35);
+      assert.equal(await privacy.locator("details").evaluate((node) => node.open), false);
+      await privacy.locator("summary").press("Enter");
+      assert.ok(await privacy.locator('a[href^="mailto:"]').isVisible());
+      const rss = page.locator('.newsletter-actions a[href$="/newsletter/feed.xml"]');
+      assert.equal(await rss.count(), 1);
+      assert.equal(await page.locator('.site-header a[href$="feed.xml"]').count(), 0);
+      if (evidence && locale === "en") {
+        await page.locator("#writing .section-heading").screenshot({ path: path.join(evidence, "ux-rss-en.png") });
+        await privacy.locator("summary").click();
+        await privacy.screenshot({ path: path.join(evidence, "ux-privacy-en.png") });
+      }
+      await page.locator(".nav-notifications").click();
+      await page.waitForURL(origin + "/notificacoes/" + query);
+      await page.getByRole("heading", { level: 1, name: panelTitle }).waitFor();
+      assert.equal(await page.locator('[data-web-push-activate]').isHidden(), true);
+      const notice = page.locator(".web-push-privacy-link a");
+      assert.equal(await notice.getAttribute("href"), "/privacidade-web-push/" + query);
+      await notice.click();
+      await page.waitForURL(origin + "/privacidade-web-push/" + query);
+      assert.equal(await page.locator("html").getAttribute("lang"), { pt: "pt-BR", en: "en", es: "es-419" }[locale]);
+      await page.setViewportSize({ width: 680, height: 360 });
+      await page.locator(".mobile-nav-toggle").press("Enter");
+      assert.equal(await menu.evaluate((element) =>
+        element.scrollHeight > element.clientHeight && element.getBoundingClientRect().bottom <= innerHeight), true);
+      await page.keyboard.press("Escape");
+    }
+  } finally {
+    await context.close();
+  }
+}
+
 async function verifyMenuFocusOnResize(page, url) {
   const toggle = page.locator(".mobile-nav-toggle");
   const more = page.locator(".installed-nav button");
@@ -180,6 +274,7 @@ async function verifyMotion(page) {
       ? process.env.PWA_TEST_ENGINE : "chromium";
     const browser = await { chromium, firefox, webkit }[engineName].launch({ headless: true });
     try {
+      await verifyIntegratedHeader(browser, origin, engineName);
       const context = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: "block" });
       if (engineName === "webkit") {
         await context.route("**/*", async (route) => {
@@ -224,7 +319,8 @@ async function verifyMotion(page) {
         await page.locator(".installed-nav button").click();
         assert.equal(await page.locator("#mobile-navigation").getAttribute("aria-hidden"), "false");
         await page.locator(`#mobile-navigation a[href="${offline}"]`).waitFor({ state: "visible" });
-        assert.equal(await page.locator(`#mobile-navigation a[href="${resume}"]`).isVisible(), false);
+        assert.equal(await page.locator(`#mobile-navigation a[href="${resume}"]`).isVisible(), true,
+          "The complete main navigation is available from installed mode");
         await page.keyboard.press("Escape");
         assert.equal(await page.locator("#mobile-navigation").getAttribute("aria-hidden"), "true");
         assert.equal(await page.evaluate(() => document.activeElement?.matches(".installed-nav button")), true,
@@ -310,10 +406,10 @@ async function verifyMotion(page) {
           await page.locator('#mobile-navigation a[href="#atuacao"]').click();
           await page.waitForURL(origin + "/servicos/#atuacao");
           assert.equal(new URL(page.url()).hash, "#atuacao", "mobile anchor updates the URL");
-          assert.equal(await page.locator('#mobile-navigation a[href="#atuacao"][aria-current="page"]').count(), 1,
-            "mobile anchor updates the active destination");
+          await page.locator('#mobile-navigation a[href="#atuacao"][aria-current="location"]').waitFor({ state: "attached" });
+          assert.equal(await page.locator('#mobile-navigation a[href="/servicos/"][aria-current="page"]').count(), 1);
           await page.goto(origin + "/servicos/#atuacao");
-          assert.equal(await page.locator('#mobile-navigation a[href="#atuacao"][aria-current="page"]').count(), 1);
+          await page.locator('#mobile-navigation a[href="#atuacao"][aria-current="location"]').waitFor({ state: "attached" });
         }
         await verifyMenuFocusOnResize(page, origin + articles);
         await verifyMenuFocusOnResize(page, origin + resume);

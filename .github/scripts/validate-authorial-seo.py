@@ -62,12 +62,12 @@ class Page(HTMLParser):
         if tag == "link":
             if values.get("rel") == "canonical":
                 self.canonical.append(values.get("href") or "")
+            elif values.get("rel") == "alternate" and values.get("type") == "application/rss+xml":
+                self.feeds.append(values.get("href") or "")
             elif values.get("rel") == "alternate" and values.get("hreflang"):
                 language = values["hreflang"]
                 require(language not in self.alternates, f"Duplicate hreflang: {language}")
                 self.alternates[language] = values.get("href") or ""
-            elif values.get("rel") == "alternate" and values.get("type") == "application/rss+xml":
-                self.feeds.append(values.get("href") or "")
         if tag == "a" and values.get("href"):
             self.links.append(values["href"])
 
@@ -138,7 +138,8 @@ def validate_page(root: Path, path: str, language: str, title: str, description:
     require(page.one("description") == description, f"Wrong description: {path}")
     require(page.one("robots") == ("index,follow,max-image-preview:large" if published else "noindex,follow"),
             f"Wrong indexing state: {path}")
-    require(page.feeds == [ORIGIN + ROUTES[language] + "feed.xml"], f"Missing RSS discovery: {path}")
+    require(page.feeds == [ORIGIN + ROUTES[language] + "feed.xml", ORIGIN + "/newsletter/feed.xml"],
+            f"Missing RSS discovery: {path}")
     for key, expected in (("og:title", page.title), ("og:description", description), ("og:url", canonical),
                           ("og:type", "article" if article else "website"), ("twitter:title", page.title),
                           ("twitter:description", description), ("twitter:card", "summary_large_image")):
@@ -207,8 +208,8 @@ def validate_homepage(root: Path, route: str, language: str, articles: list[dict
     if not path.is_file():
         return
     homepage = Page(path.read_text(encoding="utf-8"))
-    feed = ROUTES[language] + "feed.xml"
-    require(homepage.feeds == [feed], f"Authorial homepage RSS drift: {route}")
+    feed = ORIGIN + ROUTES[language] + "feed.xml"
+    require(homepage.feeds == [feed, ORIGIN + "/newsletter/feed.xml"], f"Authorial homepage RSS drift: {route}")
     selected = homepage_highlights(articles, language)
     urls = [ORIGIN + item["url"] for item in selected]
     graph = [node for payload in homepage.jsonld for node in payload.get("@graph", [])]

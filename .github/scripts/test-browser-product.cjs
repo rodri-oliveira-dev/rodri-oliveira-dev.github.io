@@ -831,21 +831,26 @@ function headerFixture({ pathname = "/test/", lang = "pt-BR", resume = false, wi
     node.replaceChildren = (...items) => { node.children.length = 0; node.append(...items); };
     node.contains = (target) => node === target || node.children.some((child) => child.contains?.(target));
     node.focus = () => { document.activeElement = node; };
-    node.querySelectorAll = (selector) => node.children.filter((child) => {
+    node.querySelectorAll = (selector) => node.children.flatMap((child) => {
+      const matches = (() => {
       if (selector === "a") return child.tag === "a";
       if (selector.includes("lang")) return child.lang;
       if (selector === ".download-link, .back-link") return /download-link|back-link/.test(child.className);
       return false;
+      })();
+      return [...(matches ? [child] : []), ...(child.querySelectorAll?.(selector) || [])];
     });
     node.querySelector = (selector) => {
       if (selector === "svg") return node.children.find((child) => child.tag === "svg");
-      if (selector.includes("notificacoes")) {
-        return node.children.find((child) => child.href === "/notificacoes/") ||
-          node.children.find((child) => child.tag === "nav")?.querySelector(selector);
-      }
+      if (selector === ".nav-notifications") return node.children.find((child) => child.classList?.contains("nav-notifications"));
       return node.querySelectorAll(selector)[0] ?? null;
     };
-    node.cloneNode = () => Object.assign(make(tag), { href: node.href, className: node.className });
+    node.cloneNode = (deep = false) => {
+      const copy = Object.assign(make(tag), { href: node.href, className: node.className });
+      copy.attrs = { ...node.attrs };
+      if (deep) copy.append(...node.children.map((child) => child.cloneNode?.(true) || child));
+      return copy;
+    };
     nodes.push(node);
     return node;
   };
@@ -854,9 +859,9 @@ function headerFixture({ pathname = "/test/", lang = "pt-BR", resume = false, wi
   header.append(controls);
   body.append(header, footer, offline);
   const contact = Object.assign(make("a"), { href: "/#contact", textContent: "Contato" });
-  const bell = Object.assign(make("a"), { href: "/notificacoes/" });
-  nav.append(contact, bell);
-  controls.append(nav);
+  const bell = Object.assign(make("a"), { href: "/notificacoes/", className: "nav-notifications" });
+  nav.append(contact);
+  controls.append(nav, bell);
   if (withLanguage) {
     language.setAttribute("aria-label", "Idioma");
     for (const [code, href] of [["pt-BR", "/"], ["en", "/en/"], ["es-419", "/es/"]]) {
@@ -871,6 +876,7 @@ function headerFixture({ pathname = "/test/", lang = "pt-BR", resume = false, wi
   const root = { lang, dataset: {}, classList: { add() {}, toggle() {} } };
   const document = {
     readyState: "loading", activeElement: null, body, documentElement: root, getElementById: () => null,
+    querySelectorAll: () => [],
     createElement: make, createElementNS(namespaceURI, tag) { return Object.assign(make(tag), { namespaceURI }); },
     querySelector(selector) {
       return ({
@@ -910,12 +916,11 @@ test("mobile navigation keeps notifications outside the menu and has a language 
     const panel = app.nodes.find((node) => node.id === "mobile-navigation");
     const language = app.nodes.find((node) => node.id === "header-language-options");
     assert.equal(app.controls.children[0], toggle);
-    assert.equal(panel.children.length, 8);
+    assert.equal(panel.children[0].querySelectorAll("a").length, 7);
     assert.equal(panel.children.at(-1).className, "installed-more-offline");
-    assert.ok(!panel.children.some((node) => node.href === "/notificacoes/"));
+    assert.ok(!panel.querySelectorAll("a").some((node) => node.href === "/notificacoes/"));
     assert.equal(language.children.length, 3);
-    assert.equal(app.footer.children[0].href, "/notificacoes/");
-    assert.equal(app.footer.children[1].href, "/#install-help");
+    assert.deepEqual(app.footer.children.map((link) => link.href), ["/#install-help"]);
     const notification = app.controls.children.at(-1);
     assert.equal(notification.href, "/notificacoes/");
     assert.equal(notification.children[0].namespaceURI, "http://www.w3.org/2000/svg");
@@ -1048,12 +1053,12 @@ test("resume shell keeps its installed destinations and returns menu focus to th
     assert.equal(nav.children[3].href, pathname);
     assert.equal(nav.children[3].attrs["aria-current"], "page");
     assert.ok(panel.children.some((link) => link.href === offline));
-    assert.ok(panel.children.some((link) => link.href === pathname && "installedDuplicate" in link.dataset));
+    assert.ok(panel.querySelectorAll("a").some((link) => link.getAttribute("href") === pathname));
     const more = nav.children[4];
     more.events.click();
     assert.equal(more.attrs["aria-expanded"], "true");
     assert.equal(panel.hidden, false);
-    assert.equal(app.document.activeElement, panel.children[0]);
+    assert.equal(app.document.activeElement, panel.children[0].querySelector("a"));
     app.fireDocument("keydown", { key: "Escape", preventDefault() {} });
     assert.equal(panel.hidden, true);
     assert.equal(more.attrs["aria-expanded"], "false");
@@ -1152,7 +1157,7 @@ test("assisted update announces a waiting worker and reloads only after visitor 
     let reloads = 0, badgeClears = 0, policy, probeOutcome = true;
     const probes = [];
     const makeNode = (tag) => ({
-      tag, children: [], events: {}, attrs: {},
+      tag, children: [], events: {}, attrs: {}, dataset: {},
       setAttribute(key, value) { this.attrs[key] = value; },
       addEventListener(name, handler) { this.events[name] = handler; },
       append(...items) { this.children.push(...items); },

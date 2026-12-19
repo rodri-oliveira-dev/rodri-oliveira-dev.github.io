@@ -72,7 +72,8 @@ const restartServer = async () => {
         "empty reading list must be hidden on the home");
       const routes = ["/", "/en/", "/es/", "/curriculo/", "/en/resume/", "/es/curriculo/",
         "/servicos/", "/en/services/", "/es/servicios/", "/biblioteca-offline/",
-        "/en/offline-library/", "/es/biblioteca-offline/", "/notificacoes/", "/privacidade-web-push/"];
+        "/en/offline-library/", "/es/biblioteca-offline/", "/publicacoes/", "/artigos/", "/en/articles/", "/es/articulos/",
+        "/notificacoes/", "/privacidade-web-push/"];
       const shellRoutes = await first.evaluate(async () => {
         const name = (await caches.keys()).find((value) => value.startsWith("rodrigo-portfolio-pwa-shell-"));
         return name ? {
@@ -111,10 +112,28 @@ const restartServer = async () => {
           assert.equal(await first.locator("html").getAttribute("lang"),
             route.startsWith("/en/") ? "en" : route.startsWith("/es/") ? "es-419" : "pt-BR");
         }
+        for (const route of ["/notificacoes/", "/privacidade-web-push/"]) {
+          for (const [locale, language] of [["en", "en"], ["es", "es-419"]]) {
+            const response = await first.goto(origin + route + "?lang=" + locale);
+            assert.equal(response?.fromServiceWorker(), true);
+            assert.equal(await first.locator("html").getAttribute("lang"), language);
+            assert.equal(await first.locator("[data-pwa-offline]").count(), 0);
+          }
+        }
+        await first.goto(origin + "/en/resume/");
+        await first.locator(".resume-download").click();
+        await first.getByText("Connect to the internet to download the resume PDF.").waitFor();
+        const feedPage = await institutional.newPage();
+        try {
+          await assert.rejects(feedPage.goto(origin + "/newsletter/feed.xml"), "An offline RSS URL must not render HTML");
+        } finally {
+          await feedPage.close();
+        }
         assert.ok(offlineAssets.some((item) => item.path === "/assets/css/servicos.css" && item.worker),
           "never-visited services stylesheet must be served by the worker");
         assert.ok(offlineAssets.some((item) => item.path === "/curriculo/curriculo.css" && item.worker),
           "never-visited resume stylesheet must be served by the worker");
+        await first.goto(origin + "/notificacoes/");
         await first.waitForFunction(() =>
           document.querySelector(".pwa-connection")?.textContent.includes("Conexão indisponível"));
         await first.setViewportSize({ width: 390, height: 844 });
