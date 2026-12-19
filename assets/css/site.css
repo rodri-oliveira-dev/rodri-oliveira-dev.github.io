@@ -24,112 +24,6 @@ button, a { -webkit-tap-highlight-color: transparent; }
   margin: 0 auto;
 }
 
-.skip-link {
-  position: fixed;
-  left: 16px;
-  top: -80px;
-  z-index: 1000;
-  padding: 10px 14px;
-  border-radius: 10px;
-  background: white;
-  color: #111;
-  transition: top var(--motion-normal) var(--motion-ease);
-}
-
-.skip-link:focus { top: 16px; }
-
-.site-header {
-  position: sticky;
-  top: 0;
-  z-index: 100;
-  border-bottom: 1px solid var(--line);
-  background: var(--site-chrome);
-}
-
-.header-inner {
-  min-height: 72px;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 28px;
-  padding-block: 8px;
-}
-
-.brand {
-  display: inline-flex;
-  align-items: center;
-  gap: 12px;
-  text-decoration: none;
-  font-weight: 700;
-  min-width: 0;
-  max-width: 100%;
-  overflow-wrap: anywhere;
-}
-
-.brand-symbol {
-  width: 42px;
-  height: 42px;
-  display: block;
-  flex: 0 0 auto;
-}
-
-.brand-symbol-image {
-  border-radius: 11px;
-  background-image: url("/assets/brand/ro-architect-brand.webp");
-  background-size: 250%;
-  background-position: 50% 34%;
-  background-repeat: no-repeat;
-  box-shadow:
-    inset 0 0 0 1px rgba(255, 255, 255, .10),
-    0 0 18px rgba(109, 140, 255, .16);
-}
-
-.nav {
-  display: flex;
-  flex: 1 1 0;
-  min-width: 0;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 8px 24px;
-  margin-left: auto;
-}
-
-.nav a {
-  color: var(--muted);
-  text-decoration: none;
-  font-size: 14px;
-  transition: color var(--motion-normal) var(--motion-ease);
-}
-
-.nav a:hover, .nav a:focus-visible { color: var(--text); }
-
-.language-switcher {
-  display: inline-flex;
-  flex: 0 0 auto;
-  max-width: 100%;
-  padding: 3px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: rgba(255,255,255,.025);
-}
-
-.lang-button {
-  border: 0;
-  border-radius: 7px;
-  padding: 6px 9px;
-  color: var(--muted);
-  background: transparent;
-  font: inherit;
-  font-size: 12px;
-  font-weight: 700;
-  cursor: pointer;
-}
-
-.lang-button.active {
-  background: var(--text);
-  color: var(--bg, #0a0e18);
-}
-
 .hero {
   padding: 112px 0 84px;
   min-height: 680px;
@@ -199,7 +93,7 @@ h1 {
 }
 
 .button.secondary {
-  border: 1px solid var(--line-strong);
+  border: 1px solid var(--a11y-control-border);
   background: rgba(255,255,255,.025);
 }
 
@@ -581,11 +475,6 @@ h1 {
 }
 
 @media (max-width: 900px) {
-  /* The enhanced header captures focus before .compact-header hides the navigation. */
-  :where(html:not(.mobile-nav-ready)) .nav { display: none; }
-  .language-switcher { margin-left: auto; }
-  .brand-name { display: none; }
-
   .hero {
     min-height: auto;
     padding: 84px 0 72px;
@@ -671,23 +560,6 @@ h1 {
 
 
 /* Professional positioning refresh */
-
-.lang-link {
-  display: grid;
-  min-width: 34px;
-  min-height: 30px;
-  place-items: center;
-  border-radius: 7px;
-  color: var(--muted);
-  text-decoration: none;
-  font-size: 12px;
-  font-weight: 800;
-}
-
-.lang-link.active {
-  background: var(--text);
-  color: var(--bg, #0a0e18);
-}
 
 .signal-kicker {
   margin: 10px 0 4px;
@@ -832,11 +704,6 @@ h1 {
 }
 
 @media (max-width: 640px) {
-  .brand-symbol {
-    width: 38px;
-    height: 38px;
-  }
-
   .signal-brand-artwork {
     width: min(100%, 280px);
   }
@@ -2212,21 +2079,6 @@ h1 {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   column-gap: 24px;
-}
-
-@media (max-width: 1150px) and (min-width: 901px) {
-  .header-inner {
-    gap: 12px;
-  }
-
-  /* Keep primary navigation and its icon action readable without overflow. */
-  .nav {
-    gap: 10px;
-  }
-
-  .nav a {
-    font-size: 11.5px;
-  }
 }
 
 @media (max-width: 1050px) {

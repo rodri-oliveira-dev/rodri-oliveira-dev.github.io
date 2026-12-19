@@ -139,7 +139,7 @@ const portfolioIcon = (drawing) => {
     };
     apply();
     picker.append(trigger, panel);
-    const header = document.querySelector(".header-inner, .topbar-actions");
+    const header = document.querySelector(".header-inner");
     const bell = header?.querySelector(".nav-notifications");
     if (bell) bell.before(picker);
     else (header || document.querySelector("main[data-pwa-offline], .footer-inner, .resume-footer") || document.body).append(picker);

@@ -43,7 +43,7 @@ try {
         getComputedStyle(document.body).backgroundColor === 'rgb(255, 255, 255)' &&
         getComputedStyle(document.body).color === 'rgb(21, 37, 55)' &&
         getComputedStyle(document.querySelector('.sheet')).backgroundColor === 'rgb(255, 255, 255)' &&
-        getComputedStyle(document.querySelector('.topbar')).display === 'none');
+        getComputedStyle(document.querySelector('.site-header')).display === 'none');
       if (!stylesheetLoaded) throw new Error(`CSS do currículo ${resume.language} não carregou.`);
       await page.evaluate(() => document.fonts.ready);
       await page.pdf({

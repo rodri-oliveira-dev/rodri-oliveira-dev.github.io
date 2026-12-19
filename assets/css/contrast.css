@@ -1,4 +1,5 @@
 @import url("./design-tokens.css");
+@import url("./navigation.css") screen;
 
 .header-control svg, .action-icon {
   width: 21px;
@@ -22,106 +23,11 @@
     text-underline-offset: .18em;
   }
 
-  .header-inner:has(.appearance-picker) { column-gap: 8px; }
-  .header-language, .appearance-picker { position: relative; flex: none; }
-  .header-control {
-    box-sizing: border-box;
-    display: inline-flex;
-    flex: 0 0 44px;
-    align-items: center;
-    justify-content: center;
-    width: 44px;
-    height: 44px;
-    padding: 0;
-    border: 1px solid var(--a11y-control-border, #91a5bf);
-    border-radius: 10px;
-    background: var(--surface-soft, #0b1220);
-    color: var(--text, #edf2ff);
-    font: 700 .8rem/1 system-ui, sans-serif;
-    text-decoration: none;
-    cursor: pointer;
-    vertical-align: middle;
-  }
-  .header-control:hover, .header-control[aria-expanded="true"], .header-control[aria-current] {
-    color: var(--accent, #7dd3fc);
-    border-color: currentColor;
-  }
-  :is(.header-control, .header-options, .header-language *)[hidden] { display: none !important; }
-  :is(.header-control, .header-options *, .header-language *):focus-visible {
-    outline: 3px solid var(--accent, #a8e5ff);
-    outline-offset: 2px;
-  }
-  /* A static notification link remains available where the page includes it. */
-  .nav-notifications > span {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
-
-  .header-options, .compact-header #header-language-options {
-    position: absolute;
-    z-index: 110;
-    inset: calc(100% + .4rem) 0 auto auto;
-    box-sizing: border-box;
-    display: grid;
-    min-inline-size: max-content;
-    max-block-size: min(75dvh, 20rem);
-    overflow: auto;
-    padding: .4rem;
-    border: 1px solid var(--a11y-control-border, #91a5bf);
-    border-radius: 10px;
-    background: var(--surface, #111a2d);
-    color: var(--text, #edf2ff);
-    box-shadow: 0 12px 28px rgb(0 0 0 / .25);
-  }
-  .header-options fieldset { margin: 0; padding: 0; border: 0; min-inline-size: 0; }
-  .header-options legend { padding: .2rem .45rem 0; font-weight: 700; }
-  .header-options label {
-    display: flex;
-    align-items: center;
-    gap: .6rem;
-    min-height: 44px;
-    padding-inline: .45rem;
-    border-radius: 6px;
-    cursor: pointer;
-  }
-  .header-options label:hover, .header-options label:focus-within { background: var(--bg, #070b14); }
-  .header-options input { margin: 0; inline-size: 1rem; block-size: 1rem; accent-color: var(--accent, #7dd3fc); }
-  .header-options > label { border-block-start: 1px solid var(--line-strong, #91a5bf); }
-  .compact-header #header-language-options a { min-height: 44px; min-width: 56px; padding-inline: .6rem; }
-  .compact-header :is(.header-inner, .topbar-actions) {
-    flex-wrap: nowrap;
-    column-gap: 6px;
-    justify-content: flex-end;
-  }
-  :is(.header-inner, .topbar-actions) > .mobile-nav-toggle { display: none; }
-  .compact-header :is(.header-inner, .topbar-actions) > .mobile-nav-toggle {
-    display: inline-flex;
-    margin-inline-end: auto;
-  }
-  .compact-header.pwa-bottom-nav :is(.header-inner, .topbar-actions) > .mobile-nav-toggle {
-    display: none;
-  }
-  .compact-header .header-inner > :is(.brand, .nav) { display: none; }
-  .compact-header .header-inner {
-    width: min(100%, var(--max));
-    min-height: 64px;
-    padding-inline: max(20px, env(safe-area-inset-left)) max(20px, env(safe-area-inset-right));
-  }
-  .compact-header .header-language { margin: 0; }
-  .compact-header .appearance-picker .header-options { min-inline-size: 10rem; }
-  main[data-pwa-offline] .appearance-picker { margin-block-start: 1rem; }
-  main[data-pwa-offline] .header-options { inset-inline: 0 auto; inset-block: auto calc(100% + .4rem); }
-  .site-footer { background: var(--bg); }
-  @media (forced-colors: active) {
-    .header-control { border-color: ButtonText; }
-    .header-control[aria-expanded="true"], .header-control:focus-visible { outline-color: Highlight; }
-  }
 }
-@media print { .appearance-picker, .header-control { display: none !important; } }
+
+@media print {
+  .appearance-picker, .header-control, .mobile-nav-panel, .installed-nav { display: none !important; }
+}
 
 .pwa-update-notice {
   position: fixed;

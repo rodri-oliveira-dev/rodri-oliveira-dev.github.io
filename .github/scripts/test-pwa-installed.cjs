@@ -132,10 +132,10 @@ async function verifyMenuFocusOnResize(page, url) {
           paper: getComputedStyle(document.querySelector(".sheet")).backgroundColor,
           ink: getComputedStyle(document.body).color,
           columns: getComputedStyle(document.querySelector(".columns")).display,
-          navigation: getComputedStyle(document.querySelector(".topbar")).display,
+          navigation: getComputedStyle(document.querySelector(".site-header")).display,
         }));
-        assert.equal((await resumeColors()).canvas, "rgb(7, 11, 20)", `${resume} screen canvas`);
-        assert.equal((await resumeColors()).paper, "rgb(17, 26, 45)");
+        assert.equal((await resumeColors()).canvas, "rgb(17, 26, 45)", `${resume} screen canvas`);
+        assert.equal((await resumeColors()).paper, "rgb(26, 38, 59)");
         assert.equal((await resumeColors()).ink, "rgb(237, 242, 255)");
         const assertSkipLinkHover = async (expectedText, expectedBackground) => {
           const skip = page.locator(".skip-link");
@@ -148,7 +148,7 @@ async function verifyMenuFocusOnResize(page, url) {
           await page.mouse.move(0, 0);
           await skip.evaluate(link => link.blur());
         };
-        await assertSkipLinkHover("rgb(7, 11, 20)", "rgb(237, 242, 255)");
+        await assertSkipLinkHover("rgb(17, 26, 45)", "rgb(237, 242, 255)");
         const contrastToggle = page.locator("#contrast-preference");
         await page.locator("#appearance-toggle").click();
         await contrastToggle.check();
@@ -244,8 +244,8 @@ async function verifyMenuFocusOnResize(page, url) {
       }
       await page.setViewportSize({ width: 800, height: 900 });
       await page.locator(".mobile-nav-toggle").click();
-      await page.locator(".installed-more-resume").waitFor({ state: "visible" });
-      assert.equal(await page.locator(".installed-more-resume").isVisible(), true,
+      await page.locator('#mobile-navigation a[href="/curriculo/"]').waitFor({ state: "visible" });
+      assert.equal(await page.locator('#mobile-navigation a[href="/curriculo/"]').isVisible(), true,
         "resume remains in More when the installed bottom bar is hidden");
       assert.equal(await page.locator(".installed-more-offline").isVisible(), true,
         "offline remains in More at tablet width");

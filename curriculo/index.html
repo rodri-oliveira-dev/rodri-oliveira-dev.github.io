@@ -85,19 +85,35 @@
 <body>
   <a class="skip-link" href="#conteudo">Ir para o currículo</a>
 
-  <div class="topbar">
-    <div class="topbar-inner">
-      <span class="topbar-label">Rodrigo de Oliveira <span aria-hidden="true">/</span> Currículo</span>
-      <div class="topbar-actions">
-        <nav class="language-nav" aria-label="Idiomas do currículo">
-          <a href="/curriculo/" lang="pt-BR" aria-current="page">Português</a>
-          <a href="/en/resume/" lang="en">English</a>
-          <a href="/es/curriculo/" lang="es-419">Español</a>
-        </nav>
-        <a class="download-link" href="./rodrigo-de-oliveira.pdf" download="rodrigo-de-oliveira.pdf"><svg class="contact-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 3v12m-4-4 4 4 4-4M4 17v3h16v-3"/></svg>Baixar currículo em PDF</a>
-        <a class="back-link" href="../">Voltar ao portfólio <span aria-hidden="true">↗</span></a>
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="/" aria-label="Rodrigo de Oliveira — início">
+        <span class="brand-symbol brand-symbol-image" aria-hidden="true"></span>
+        <span class="brand-name">Rodrigo de Oliveira</span>
+      </a>
+      <nav class="nav" aria-label="Navegação principal">
+        <a href="/">Início</a>
+        <a href="/curriculo/" aria-current="page">Currículo</a>
+        <a href="/#projects">Projetos</a>
+        <a href="/artigos/">Artigos</a>
+        <a >Publicações</a>
+        <a href="/servicos/">Serviços</a>
+        <a href="/#contact">Contato</a>
+      </nav>
+      <a class="nav-notifications header-control" href="/notificacoes/" aria-label="Gerenciar avisos de novos artigos">
+          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg>
+          <span>Notificações</span>
+        </a>
+      <div class="language-switcher" role="group" aria-label="Idioma">
+        <a class="lang-link active" href="/curriculo/" lang="pt-BR" aria-label="Português" aria-current="page">PT</a>
+        <a class="lang-link" href="/en/resume/" lang="en" aria-label="English">EN</a>
+        <a class="lang-link" href="/es/curriculo/" lang="es-419" aria-label="Español">ES</a>
       </div>
     </div>
+  </header>
+
+  <div class="resume-actions">
+    <a class="download-link" href="./rodrigo-de-oliveira.pdf" download="rodrigo-de-oliveira.pdf"><svg class="contact-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 3v12m-4-4 4 4 4-4M4 17v3h16v-3"/></svg>Baixar currículo em PDF</a>
   </div>
 
   <main class="sheet" id="conteudo">

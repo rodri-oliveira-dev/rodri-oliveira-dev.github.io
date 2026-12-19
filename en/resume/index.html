@@ -79,20 +79,37 @@
 </head>
 <body>
   <a class="skip-link" href="#content">Skip to resume</a>
-  <div class="topbar">
-    <div class="topbar-inner">
-      <span class="topbar-label">Rodrigo de Oliveira <span aria-hidden="true">/</span> Resume</span>
-      <div class="topbar-actions">
-        <nav class="language-nav" aria-label="Resume languages">
-          <a href="/curriculo/" lang="pt-BR">Português</a>
-          <a href="/en/resume/" lang="en" aria-current="page">English</a>
-          <a href="/es/curriculo/" lang="es-419">Español</a>
-        </nav>
-        <a class="download-link" href="./rodrigo-de-oliveira.pdf" download="rodrigo-de-oliveira.pdf"><svg class="contact-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 3v12m-4-4 4 4 4-4M4 17v3h16v-3"/></svg>Download PDF resume</a>
-        <a class="back-link" href="../">Back to portfolio <span aria-hidden="true">↗</span></a>
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="/en/" aria-label="Rodrigo de Oliveira — home">
+        <span class="brand-symbol brand-symbol-image" aria-hidden="true"></span>
+        <span class="brand-name">Rodrigo de Oliveira</span>
+      </a>
+      <nav class="nav" aria-label="Primary navigation">
+        <a href="/en/">Home</a>
+        <a href="/en/resume/" aria-current="page">Resume</a>
+        <a href="/en/#projects">Projects</a>
+        <a href="/en/articles/">Articles</a>
+        <a href="/en/#writing">Publications</a>
+        <a href="/en/services/">Services</a>
+        <a href="/en/#contact">Contact</a>
+      </nav>
+      <a class="nav-notifications header-control" href="/notificacoes/" hreflang="pt-BR" aria-label="Manage notifications for new articles in Brazilian Portuguese">
+          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg>
+          <span>Notifications (Brazilian Portuguese)</span>
+        </a>
+      <div class="language-switcher" role="group" aria-label="Language">
+        <a class="lang-link" href="/curriculo/" lang="pt-BR" aria-label="Português">PT</a>
+        <a class="lang-link active" href="/en/resume/" lang="en" aria-label="English" aria-current="page">EN</a>
+        <a class="lang-link" href="/es/curriculo/" lang="es-419" aria-label="Español">ES</a>
       </div>
     </div>
+  </header>
+
+  <div class="resume-actions">
+    <a class="download-link" href="./rodrigo-de-oliveira.pdf" download="rodrigo-de-oliveira.pdf"><svg class="contact-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 3v12m-4-4 4 4 4-4M4 17v3h16v-3"/></svg>Download PDF resume</a>
   </div>
+
   <main class="sheet" id="content">
     <header class="identity">
       <p class="eyebrow">Professional resume</p>

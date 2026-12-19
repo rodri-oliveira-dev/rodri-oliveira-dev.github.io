@@ -182,6 +182,7 @@ assert.deepEqual(SITE_LANGUAGE_LABELS["es-419"], {
   home: "Inicio",
   projects: "Proyectos",
   articles: "Artículos",
+  publications: "Publicaciones",
   resume: "Currículum",
   offline: "Sin conexión",
   more: "Más",
