@@ -185,6 +185,7 @@ html[data-contrast="high"] main a:not(.button.primary):is(.authorial-card h2 a, 
   .authorial-reading { --article-measure: 52rem; }
 }
 .authorial-reading > .container { max-inline-size: 64rem; }
+.authorial-notifications { display: none; }
 .authorial-reading .authorial-breadcrumbs,
 .authorial-reading article > header,
 .authorial-reading .authorial-body > :is(p, ul, ol, blockquote, h2, h3, h4, hr, .authorial-code),

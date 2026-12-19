@@ -854,6 +854,7 @@
   }
 
   const reading = document.querySelector(".authorial-reading");
+  reading?.querySelector(".authorial-notifications")?.remove();
   const narrationBody = reading?.querySelector(".authorial-body");
   const narrationLayout = reading?.querySelector(".authorial-text-layout");
   if (narrationBody && narrationLayout) initNarration(narrationLayout, narrationBody);

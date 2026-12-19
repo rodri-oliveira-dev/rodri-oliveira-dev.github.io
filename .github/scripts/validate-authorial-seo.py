@@ -13,7 +13,7 @@ from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import unquote, urljoin, urlsplit
 
-from editorial_content import ROOT, ROUTES, homepage_highlights, load_articles
+from editorial_content import ROOT, ROUTES, homepage_highlights, load_articles, matches_legacy_article_html
 from site_domain import load_domain_config
 
 ORIGIN = load_domain_config()["canonicalOrigin"]
@@ -128,7 +128,8 @@ def validate_page(root: Path, path: str, language: str, title: str, description:
                   alternates: dict[str, str], published: bool, article: dict | None = None) -> None:
     file = local_file(root, path)
     require(file.is_file(), f"Missing generated HTML: {path}")
-    page = Page(file.read_text(encoding="utf-8"))
+    source = file.read_text(encoding="utf-8")
+    page = Page(source)
     canonical = ORIGIN + path
     require(page.language == language, f"Wrong document language: {path}")
     require(page.canonical == [canonical], f"Wrong canonical: {path}")
@@ -138,8 +139,10 @@ def validate_page(root: Path, path: str, language: str, title: str, description:
     require(page.one("description") == description, f"Wrong description: {path}")
     require(page.one("robots") == ("index,follow,max-image-preview:large" if published else "noindex,follow"),
             f"Wrong indexing state: {path}")
-    require(page.feeds == [ORIGIN + ROUTES[language] + "feed.xml", ORIGIN + "/newsletter/feed.xml"],
-            f"Missing RSS discovery: {path}")
+    feeds = [ORIGIN + ROUTES[language] + "feed.xml"]
+    if not article or not matches_legacy_article_html(article["id"], source):
+        feeds.append(ORIGIN + "/newsletter/feed.xml")
+    require(page.feeds == feeds, f"Missing RSS discovery: {path}")
     for key, expected in (("og:title", page.title), ("og:description", description), ("og:url", canonical),
                           ("og:type", "article" if article else "website"), ("twitter:title", page.title),
                           ("twitter:description", description), ("twitter:card", "summary_large_image")):

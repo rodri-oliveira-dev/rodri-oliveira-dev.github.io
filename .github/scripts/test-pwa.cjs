@@ -754,34 +754,39 @@ test("installed pages accept directory aliases and only the known notification l
   }
 });
 
-test("a saved article survives the RSS and navigation update only if the migrated bytes match", async () => {
+test("a byte-stable edition survives an online visit and activation without recreating a removed copy", async () => {
   const path = "/en/articles/saved-before-upgrade/";
-  const previousFeed = '<link rel="alternate" type="application/rss+xml" title="Articles RSS" href="https://rodrioliveira.com/en/articles/feed.xml">';
-  const invitation = '<p class="authorial-notifications">Get notified. <a class="text-link" href="/notificacoes/" hreflang="pt-BR" data-notification-invitation>Manage notifications</a></p>';
-  const previous = '<html>' + previousFeed + '<main>Same article.</main>' + invitation + '</html>';
-  const next = '<html><link rel="alternate" type="application/rss+xml" hreflang="en" title="Articles RSS" href="https://rodrioliveira.com/en/articles/feed.xml">\n' +
-    '  <link rel="alternate" type="application/rss+xml" hreflang="pt-BR" title="Café com código — RSS" href="https://rodrioliveira.com/newsletter/feed.xml"><main>Same article.</main></html>';
-  const digest = (body) => createHash("sha256").update(body).digest("hex");
-  for (const edition of [next, next.replace("Same article.", "New edition.")]) {
-    const article = { url: path, language: "en", sha256: digest(edition), revision: "b".repeat(64), status: "published", assets: {} };
-    const worker = createWorker(ORIGIN, [article]);
-    worker.setSavedResponse("/assets/data/authorial-articles.json", new Response(JSON.stringify([article]), {
-      headers: { "content-type": "application/json" },
-    }));
-    await worker.dispatch("install");
-    const saved = await worker.caches.open("rodrigo-portfolio-pwa-saved-v1");
-    await saved.put(path, new Response(previous, { headers: {
-      "content-type": "text/html", "x-pwa-saved-digest": digest(previous), "x-pwa-saved-revision": "a".repeat(64),
-    } }));
-    await worker.dispatch("activate");
-    const migrated = await saved.match(path);
-    if (edition === next) {
-      assert.equal(await migrated?.text(), next);
-      assert.equal(migrated.headers.get("x-pwa-saved-revision"), article.revision);
-    } else {
-      assert.equal(migrated, undefined, "a real editorial change still invalidates the saved edition");
-    }
-  }
+  const body = "<html><main>Same published edition.</main></html>";
+  const digest = createHash("sha256").update(body).digest("hex");
+  const article = { url: path, sha256: digest, revision: "a".repeat(64), status: "published", assets: {} };
+  const worker = createWorker(ORIGIN, [article]);
+  await worker.dispatch("install");
+  const saved = await worker.caches.open("rodrigo-portfolio-pwa-saved-v1");
+  const type = { "content-type": "text/html" };
+  await saved.put(path, new Response(body, { headers: {
+    ...type, "x-pwa-saved-digest": article.sha256, "x-pwa-saved-revision": article.revision,
+  } }));
+
+  worker.setNetworkAsset(path, new Response(body, { headers: type }));
+  const online = await worker.dispatch("fetch", worker.request(path));
+  assert.equal(await online.text(), body, "the published bytes remain compatible with the previous worker");
+  assert.ok(await saved.match(path), "the online visit must keep the saved edition");
+
+  await worker.dispatch("activate");
+  worker.setOffline(true);
+  const offline = await worker.dispatch("fetch", worker.request(path));
+  assert.equal(await offline.text(), body, "the installed worker opens the same saved edition");
+  assert.equal((await saved.match(path)).headers.get("x-pwa-saved-revision"), article.revision,
+    "rollback can still verify the previous revision");
+
+  const catalog = JSON.stringify([article]);
+  const blocked = worker.blockNextDigest(catalog);
+  const activation = worker.dispatch("activate");
+  await blocked.ready;
+  await saved.delete(path);
+  blocked.release();
+  await activation;
+  assert.equal(await saved.match(path), undefined, "activation must never recreate a removed reading");
 });
 
 test("WebMCP uses one verified shell revision during publication, rollback and offline fallback", async () => {

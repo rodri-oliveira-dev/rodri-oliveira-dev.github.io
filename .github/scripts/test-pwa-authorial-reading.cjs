@@ -124,10 +124,11 @@ async function checkContinuity(page, edition) {
   const second = await page.context().newPage();
   try {
     await second.goto(origin + edition.url + "#" + section);
-    await second.waitForFunction((id) => document.querySelector("[data-authorial-toc] [aria-current=location]")?.hash === "#" + id, section);
-    assert.ok(await second.evaluate((id) => document.getElementById(id).getBoundingClientRect().top >=
-      document.querySelector(".site-header").getBoundingClientRect().bottom - 1, section),
-    "the sticky header must leave the directly linked title visible");
+    await second.waitForFunction((id) =>
+      document.querySelector("[data-authorial-toc] [aria-current=location]")?.hash === "#" + id &&
+      document.getElementById(id).getBoundingClientRect().top >=
+        document.querySelector(".site-header").getBoundingClientRect().bottom - 1,
+    section, { timeout: 5000 });
     assert.equal(await second.locator("[data-resume]").isVisible(), false);
     await second.goto(origin + edition.url + "index.html");
     assert.equal(await second.locator("[data-resume]").isVisible(), true);
@@ -745,7 +746,7 @@ async function checkWithoutJavaScript(browser) {
     await page.waitForURL(url + fragment);
     assert.ok(await page.locator("[data-authorial-figure]").first().getAttribute("href"));
     assert.equal(await page.locator("[data-authorial-next]").count(), 1);
-    assert.equal(await page.locator(".authorial-notifications").count(), 0);
+    assert.equal(await page.locator(".authorial-notifications").isVisible(), false);
     assert.equal(await page.locator(".authorial-back a").count(), 1);
   } finally {
     await context.close();

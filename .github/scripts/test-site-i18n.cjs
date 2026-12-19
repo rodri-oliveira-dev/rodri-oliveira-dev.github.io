@@ -242,6 +242,12 @@ for (const [index, variant] of variants.entries()) {
   const articleLabel = ["Artigos", "Articles", "Artículos"][index];
   const home = read(homePath(variant));
   const serviceHtml = read(file);
+  const rssLabel = [
+    "Acompanhar Café com código via RSS",
+    "Follow Café com código via RSS (in Portuguese)",
+    "Seguir Café com código por RSS (en portugués)",
+  ][index];
+  assert.ok(home.includes(`</svg>${rssLabel}</a>`), `${variant.key} identifies the newsletter RSS link`);
   const nav = home.match(/<nav class="nav"[^>]*>([\s\S]*?)<\/nav>/)?.[1] ?? "";
   const freelancer = home.match(/<section class="freelance-projects"[\s\S]*?<\/section>/)?.[0] ?? "";
   assert.ok(nav.includes(`href="${route}">${label}</a>`),
@@ -445,9 +451,17 @@ for (const [file, urls] of Object.entries(discoveryUrls)) {
 }
 for (const entry of sitemapEntries) {
   assert.match(entry.lastmod ?? "", /^\d{4}-\d{2}-\d{2}$/, `${entry.loc} sitemap lastmod`);
+  const authorialArticleIndex = authorialArticleUrls.indexOf(entry.loc);
   const head = read(new URL(entry.loc).pathname.slice(1) + "index.html").split("</head>")[0];
   const feeds = [...head.matchAll(/type="application\/rss\+xml"[^>]* href="([^"]+)"/g)].map((match) => match[1]);
-  assert.equal(feeds.filter((feed) => feed === SITE_URL + "/newsletter/feed.xml").length, 1, entry.loc);
+  const newsletter = SITE_URL + "/newsletter/feed.xml";
+  if (authorialArticleIndex === -1) {
+    assert.ok(feeds.includes(newsletter), entry.loc);
+  } else {
+    const catalogUrl = authorialUrls.find((url) => entry.loc.startsWith(url));
+    assert.ok(catalogUrl && feeds.includes(catalogUrl + "feed.xml"), entry.loc);
+    assert.ok(feeds.every((feed) => feed === catalogUrl + "feed.xml" || feed === newsletter), entry.loc);
+  }
   assert.equal(new Set(feeds).size, feeds.length, `${entry.loc} RSS feeds must be unique`);
   assert.ok(feeds.every((feed) => feed.startsWith(SITE_URL + "/")), `${entry.loc} RSS URLs must be canonical`);
   if ([privacyUrl, notificationsUrl].includes(entry.loc)) {
@@ -461,7 +475,6 @@ for (const entry of sitemapEntries) {
   const isServices = serviceUrls.includes(entry.loc);
   const isEditorial = editorialUrls.includes(entry.loc);
   const isAuthorial = authorialUrls.includes(entry.loc);
-  const authorialArticleIndex = authorialArticleUrls.indexOf(entry.loc);
   if (authorialArticleIndex !== -1) {
     const markup = read(authorialArticlePages[authorialArticleIndex]);
     assert.ok(markup.includes(`rel="canonical" href="${entry.loc}"`), `${entry.loc} canonical`);

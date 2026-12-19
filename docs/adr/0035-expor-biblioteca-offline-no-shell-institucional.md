@@ -16,6 +16,8 @@ O cache salvo, os limites e o protocolo de salvamento da ADR 0029 permanecem. N�
 
 A biblioteca apresenta as escolhas de leitura, progresso e cópias salvas pelo visitante. A consulta de disponibilidade institucional fica na página de fallback. A navegação normal abre o shell preparado quando a rede falha. O cache de execução fica reservado a respostas fora desse conjunto, de modo que uma versão obtida durante a publicação não sobreponha a cópia instalada.
 
+A ativação não reescreve as cópias de artigos salvas. Alterações de interface que atingem edições já publicadas podem preservar os bytes dessas páginas, com verificação pelo digest publicado, e usar os recursos compartilhados para atualizar a interface. Isso mantém as cópias compatíveis entre a versão anterior, a atualização e um rollback. Alterações editoriais continuam publicando uma nova revisão pelo fluxo de verificação existente.
+
 Alternativas consideradas: usar apenas o índice local (pode mentir após evicção); copiar toda a biblioteca editorial (excede limites); nova persistência IndexedDB (duplica estado); biblioteca somente online (não atende a jornada offline); links fixos no fallback (podem levar a outro fallback).
 
 ## Consequences
