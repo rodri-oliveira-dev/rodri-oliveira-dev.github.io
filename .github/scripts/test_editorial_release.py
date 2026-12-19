@@ -6,6 +6,8 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from contextlib import redirect_stderr, redirect_stdout
+from io import StringIO
 from pathlib import Path
 from unittest.mock import Mock, patch
 from urllib.parse import urlsplit
@@ -166,6 +168,20 @@ class ClassificationTests(unittest.TestCase):
             self.site.publication.api.return_value = branch
             with self.assertRaisesRegex(RuntimeError, "exact protected main"):
                 release.require_query_main(REPO, HEAD, self.site)
+
+    def test_query_cli_keeps_diagnostics_out_of_its_json(self):
+        def classify(*args, **kwargs):
+            print("Replay diagnostic")
+            return {"classification": "editorial", "head": HEAD}
+
+        stdout, stderr = StringIO(), StringIO()
+        args = ["editorial-release.py", "query", "--repo", REPO, "--sha", HEAD]
+        with (patch.object(sys, "argv", args), patch.dict(os.environ, {"GH_TOKEN": "fixture"}),
+              patch.object(release, "classify", side_effect=classify),
+              redirect_stdout(stdout), redirect_stderr(stderr)):
+            self.assertEqual(release.main(), 0)
+        self.assertEqual(json.loads(stdout.getvalue())["required_profile"], "Editorial Only")
+        self.assertEqual(stderr.getvalue(), "Replay diagnostic\n")
 
     def test_rebase_replay_seam_preserves_normal_generation_order(self):
         rebase = load("editorial-rebase")

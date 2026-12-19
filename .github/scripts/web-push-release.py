@@ -135,12 +135,19 @@ def canonical_origin(root: Path) -> str:
     return load_domain_config(root / ".github" / CONFIG_PATH.name, root / ".github" / SCHEMA_PATH.name)["canonicalOrigin"]
 
 
+def verify_worker(root: Path, sha: str, origin: str) -> None:
+    require_public_bytes(origin + "/sw.js", tracked_bytes(root, sha, "sw.js"),
+                         {"application/javascript", "text/javascript"})
+
+
 def verify_catalogs_and_worker(root: Path, sha: str) -> None:
     origin = canonical_origin(root)
     for path, _ in CATALOGS.values():
         require_public_bytes(f"{origin}/{path}", tracked_bytes(root, sha, path), {"application/json"})
-    require_public_bytes(origin + "/sw.js", tracked_bytes(root, sha, "sw.js"),
-                         {"application/javascript", "text/javascript"})
+    if (root / AUTHORIAL_CATALOG).is_file():
+        require_public_bytes(f"{origin}/{AUTHORIAL_CATALOG}", tracked_bytes(root, sha, AUTHORIAL_CATALOG),
+                             {"application/json"})
+    verify_worker(root, sha, origin)
 
 
 def require_authorial_gateway(origin: str, *, enabled: bool = True) -> None:
@@ -189,7 +196,6 @@ def authorial_catalog(root: Path, sha: str, published_at: datetime, verify_publi
         if language == "pt-BR":
             public_pages.append((origin + path, page))
     if verify_public:
-        require_public_bytes(f"{origin}/{AUTHORIAL_CATALOG}", catalog, {"application/json"})
         for url, page in public_pages:
             require_public_bytes(url, page, {"text/html"})
     return result
@@ -202,11 +208,14 @@ def build_evidence(repo: str, root: Path, expected_sha: str | None,
     sha = deployment["sha"]
     published_at = datetime.fromisoformat(status["created_at"].replace("Z", "+00:00"))
     catalogs, counts = read_catalogs(root)
-    if verify_assets or verify_authorial:
+    if verify_assets:
         verify_catalogs_and_worker(root, sha)
     authorial = authorial_catalog(root, sha, published_at, verify_authorial)
     if verify_authorial and any(row["locale"] == "pt-BR" for row in authorial):
-        require_authorial_gateway(canonical_origin(root))
+        origin = canonical_origin(root)
+        if not verify_assets:
+            verify_worker(root, sha, origin)
+        require_authorial_gateway(origin)
     catalogs["authorialJson"] = json.dumps(authorial, ensure_ascii=False, separators=(",", ":"))
     for row in authorial:
         counts[row["locale"]] += 1
@@ -280,6 +289,8 @@ def main() -> None:
     evidence_parser.add_argument("--output", type=Path, required=True)
     evidence_parser.add_argument("--summary", type=Path, required=True)
     evidence_parser.add_argument("--mode", choices=("dry-run", "enqueue"), default="dry-run")
+    evidence_parser.add_argument("--completion", action="store_true",
+                                 help="Revalidate existing gates while persisting already accepted enqueue outcomes")
     gate_parser = subparsers.add_parser("gate")
     gate_parser.add_argument("--repo", required=True)
     resolve_parser = subparsers.add_parser("resolve")
@@ -321,10 +332,12 @@ def main() -> None:
 
     if args.expected_sha and not SHA.fullmatch(args.expected_sha):
         raise RuntimeError("SHA esperado inválido")
+    if args.completion and (args.mode != "enqueue" or not args.expected_sha):
+        parser.error("--completion requires enqueue mode and an exact expected SHA")
     evidence, counts, release = build_evidence(
         args.repo, args.root, args.expected_sha, args.expected_tag,
         verify_authorial=args.mode == "enqueue" and os.environ.get("WEB_PUSH_AUTHORIAL_DESTINATIONS_ENABLED") == "true",
-        verify_assets=args.mode == "enqueue",
+        verify_assets=args.mode == "enqueue" and not args.completion,
     )
     args.output.write_text(json.dumps(evidence, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     write_summary(args.summary, evidence, counts, release, args.mode)

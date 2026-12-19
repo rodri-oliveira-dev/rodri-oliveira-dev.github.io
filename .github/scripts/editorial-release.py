@@ -11,6 +11,7 @@ import subprocess
 import sys
 import tempfile
 import xml.etree.ElementTree as ET
+from contextlib import redirect_stdout
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -250,7 +251,7 @@ def reconstruct(parent, commit, changes, evidence, scope):
         environment.update(HOME=tmp, TZ="UTC", PYTHONNOUSERSITE="1", PYTHONDONTWRITEBYTECODE="1",
                            GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull)
         subprocess.run([sys.executable, "-B", "-c", REPLAY, evidence["render_day"], *evidence["sources"]],
-                       cwd=checkout, env=environment, check=True, timeout=120)
+                       cwd=checkout, env=environment, check=True, timeout=120, stdout=2)
         actual = set(git("diff", "--name-only", "--no-renames", "HEAD", "--", cwd=checkout).splitlines())
         if actual != changes or git("ls-files", "--others", "--exclude-standard", cwd=checkout):
             raise ValueError("Reconstruction produced a different path set")
@@ -394,7 +395,8 @@ def main():
         if "GH_TOKEN" not in os.environ:
             os.environ["GH_TOKEN"] = subprocess.check_output(["gh", "auth", "token"], text=True).strip()
         head = args.sha if args.sha is not None else git("rev-parse", "HEAD")
-        result = classify(args.repo, head, load("site-only-release.py"), load("editorial-validation.py"), query=True)
+        with redirect_stdout(sys.stderr):
+            result = classify(args.repo, head, load("site-only-release.py"), load("editorial-validation.py"), query=True)
         print(json.dumps(query_report(args.repo, result), ensure_ascii=False, sort_keys=True, indent=2))
         return int(result["classification"] == "blocked" and not result.get("no_change"))
 

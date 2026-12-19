@@ -3,6 +3,7 @@ import errno
 import hashlib
 import importlib.util
 import json
+import os
 import socket
 import ssl
 import tempfile
@@ -119,7 +120,7 @@ class WebPushReleaseTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "main"):
                 release.build_evidence("owner/repo", root, SHA)
 
-    def test_authorial_proof_checks_the_exact_public_html_and_worker_only_when_enabled(self):
+    def test_authorial_checks_still_run_when_new_catalog_checks_are_skipped_at_completion(self):
         temporary, root = self.catalog_root()
         self.addCleanup(temporary.cleanup)
         page = b"expected public HTML"
@@ -135,6 +136,7 @@ class WebPushReleaseTests(unittest.TestCase):
             release.AUTHORIAL_CATALOG: json.dumps(manifest).encode(),
         }
         blobs.update({path: b"[]" for path, _ in release.CATALOGS.values()})
+        (root / release.AUTHORIAL_CATALOG).write_bytes(blobs[release.AUTHORIAL_CATALOG])
         with (
             patch.object(release, "api", side_effect=fixture_api()),
             patch.object(release, "load_articles", return_value=[article]),
@@ -149,7 +151,7 @@ class WebPushReleaseTests(unittest.TestCase):
             self.assertEqual("events", json.loads(evidence["catalogs"]["authorialJson"])[0]["translationId"])
             probe.assert_not_called()
             gateway.assert_not_called()
-            evidence, _, _ = release.build_evidence("owner/repo", root, SHA, verify_authorial=True)
+            evidence, _, _ = release.build_evidence("owner/repo", root, SHA, verify_authorial=True, verify_assets=True)
             self.assertTrue(evidence["authorialDestinationsVerified"])
             gateway.assert_called_once_with("https://rodrioliveira.com")
             probe.assert_any_call("https://rodrioliveira.com/sw.js", blobs["sw.js"],
@@ -158,6 +160,25 @@ class WebPushReleaseTests(unittest.TestCase):
             for path in (release.AUTHORIAL_CATALOG, *(path for path, _ in release.CATALOGS.values())):
                 probe.assert_any_call(f"https://rodrioliveira.com/{path}", blobs[path], {"application/json"})
             self.assertTrue(all(call.args[1] == SHA for call in read.call_args_list))
+
+            def catalog_unavailable(public_url, expected, media_types):
+                if "/assets/data/" in public_url:
+                    raise release_http.ProbeError("Simulated unavailable catalog")
+
+            probe.reset_mock(side_effect=True)
+            probe.side_effect = catalog_unavailable
+            output, summary = root / "evidence.json", root / "summary.md"
+            cli = ["web-push-release.py", "evidence", "--repo", "owner/repo", "--root", str(root),
+                   "--expected-sha", SHA, "--mode", "enqueue", "--output", str(output), "--summary", str(summary)]
+            with patch.dict(os.environ, {"WEB_PUSH_AUTHORIAL_DESTINATIONS_ENABLED": "true"}, clear=True):
+                with patch("sys.argv", cli), self.assertRaisesRegex(RuntimeError, "unavailable catalog"):
+                    release.main()
+                probe.reset_mock()
+                with patch("sys.argv", cli + ["--completion"]):
+                    release.main()
+            self.assertEqual(json.loads(output.read_text(encoding="utf-8")), evidence)
+            self.assertEqual([call.args[0] for call in probe.call_args_list],
+                             ["https://rodrioliveira.com" + url, "https://rodrioliveira.com/sw.js"])
             gateway.side_effect = RuntimeError("configuração autoral")
             with self.assertRaisesRegex(RuntimeError, "configuração autoral"):
                 release.build_evidence("owner/repo", root, SHA, verify_authorial=True)
@@ -248,6 +269,13 @@ class WebPushReleaseTests(unittest.TestCase):
                 self.assertIn("needs.preflight.outputs.sha", smoke)
                 self.assertNotIn("GH_TOKEN", smoke)
                 self.assertIn("needs.pages_smoke.result == 'success'", after_tag.split("\n  release:\n", 1)[0])
+
+    def test_only_persistence_uses_completion_evidence(self):
+        workflow = Path(__file__).resolve().parents[1] / "workflows" / "web-push-post-release.yml"
+        before_completion, completion = workflow.read_text(encoding="utf-8").split("\n  complete:\n", 1)
+        self.assertNotIn("--completion", before_completion)
+        self.assertIn("--mode enqueue --completion", completion)
+        self.assertIn('cmp "$RUNNER_TEMP/evidence/publication-evidence.json"', completion)
 
     def test_authorial_gateway_requires_single_capability_header_on_direct_json_response(self):
         origin = "https://rodrioliveira.com"

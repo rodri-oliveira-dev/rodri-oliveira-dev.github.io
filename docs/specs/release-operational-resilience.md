@@ -24,6 +24,8 @@ O lock de produção permanece compartilhado. GitHub pode substituir um despacho
 
 Após Pages, os três smokes usam o mesmo verificador de bytes, tipos e CSP que o Web Push usa ao preparar a evidência pública. O smoke compara a revisão selecionada ao Service Worker, aos três catálogos de origem, ao catálogo autoral e às páginas autorais PT-BR elegíveis. Ele verifica o conteúdo canônico servido diretamente. A prova anterior à tag independe de uma GitHub Release e do gateway de Web Push. Enqueue volta a provar as evidências necessárias para seus efeitos, com deployment e GitHub Release, e verifica a capacidade pública do gateway quando há destinos autorais habilitados.
 
+A persistência de resultados de um lote já aceito pela fila preserva as provas e gates anteriores e compara a evidência com o artefato da própria tentativa. As sondas públicas adicionais governam a preparação e o envio de novos lotes.
+
 Cada leitura exata permite até quatro tentativas em 35 segundos, com backoff de 1, 2 e 4 segundos se ainda houver orçamento. Divergência dos bytes com headers válidos é elegível, assim como as falhas de transporte e HTTP transitórias já reconhecidas. Tipos, CSP, TLS inválido e redirecionamentos seguem falhando imediatamente. Registre o caminho público e o diagnóstico sanitizado. Um erro persistente bloqueia o fluxo. [Runbook #483](../release-workflows.md#recuperar-o-web-push-da-1200-483)
 
 ## Matriz operacional e de teste
