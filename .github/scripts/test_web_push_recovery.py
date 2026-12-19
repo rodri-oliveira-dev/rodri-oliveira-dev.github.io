@@ -5,7 +5,7 @@ from copy import deepcopy
 from pathlib import Path
 from unittest.mock import patch
 
-from web_push_recovery import load, plan
+from web_push_recovery import load, main, plan
 
 routing = load("editorial-routing")
 site = load("site-only-release")
@@ -299,6 +299,20 @@ class RecoveryTests(unittest.TestCase):
         self.assertFalse(routing.web_push_recovered(api, REPO, f.workflow, f.original))
         f.recovery_jobs[marker] = f.recovery_jobs.pop(f.marker) | {"name": marker}
         self.assertTrue(routing.web_push_recovered(api, REPO, f.workflow, f.original))
+        with (patch("web_push_recovery.sys.argv", ["web_push_recovery.py", "plan"]),
+              patch.dict(os.environ, f.env, clear=True),
+              patch("web_push_recovery.load", side_effect=[routing, type("Publication", (), {"api": staticmethod(api)})]),
+              patch("web_push_recovery.subprocess.check_output", return_value=MAIN),
+              patch("web_push_recovery.subprocess.run")):
+            with self.assertRaisesRegex(RuntimeError, "already has a successful Web Push recovery"):
+                main()
+
+    def test_historical_receipt_digests_keep_the_same_identity(self):
+        f = Fixture(routing.PROFILES[2])
+        self.assertTrue(f.marker.endswith("282bb79a285e142ca1f4a6ace4da372b66c4415bb7d4ead4dde214cfb8f18ae8"))
+        f, attempts, api, _, _ = self.incident_history()
+        marker = routing.web_push_recovery_marker(api, REPO, f.workflow, f.original, f.recovery, TAG, attempts[1])
+        self.assertTrue(marker.endswith("53c385c80e1212430a341fa06a0d90a0c55033b839ee196f8231507533bfe272"))
 
     def test_incident_history_rejects_invalid_progression_and_unrelated_changes(self):
         for mutation in (

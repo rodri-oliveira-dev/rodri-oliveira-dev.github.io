@@ -255,7 +255,12 @@ def reconstruct(parent, commit, changes, evidence, scope):
         if actual != changes or git("ls-files", "--others", "--exclude-standard", cwd=checkout):
             raise ValueError("Reconstruction produced a different path set")
         for path in scope.EDITORIAL:
-            if (checkout / path).read_bytes() != subprocess.check_output(["git", "show", f"{commit}:{path}"]):
+            replayed = (checkout / path).read_bytes()
+            if os.name == "nt":
+                # The allowlist contains only text generated for an LF Git tree.
+                # Windows writers can produce CRLF in the disposable checkout.
+                replayed = replayed.replace(b"\r\n", b"\n")
+            if replayed != subprocess.check_output(["git", "show", f"{commit}:{path}"]):
                 raise ValueError("Deterministic reconstruction mismatch")
 
 

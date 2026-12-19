@@ -170,9 +170,9 @@ class EditorialWorkflowTests(unittest.TestCase):
                          "sitemap.xml"}
                         .issubset(set(rebase.SHARED)))
         self.assertLess(text.index('render-editorial-library.py'), text.index('sync-seo.py'))
-        self.assertIn('subprocess.run(["python3", ".github/scripts/sync-seo.py"', text)
+        self.assertIn('subprocess.run([sys.executable, ".github/scripts/sync-seo.py"', text)
         self.assertIn('"newsletter/feed.xml", "sw.js"', text)
-        self.assertIn('subprocess.run(["python3", ".github/scripts/pwa_revision.py", "--write"', text)
+        self.assertIn('subprocess.run([sys.executable, ".github/scripts/pwa_revision.py", "--write"', text)
         with patch.object(rebase.subprocess, "check_output", side_effect=["a" * 40, "b" * 40]):
             with self.assertRaisesRegex(RuntimeError, "main advanced"):
                 rebase.verify_main()
