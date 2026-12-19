@@ -11,6 +11,48 @@ const { chromium, firefox, webkit } = require("playwright");
 const root = path.resolve(__dirname, "../..");
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
+async function verifyMenuFocusOnResize(page, url) {
+  const toggle = page.locator(".mobile-nav-toggle");
+  const more = page.locator(".installed-nav button");
+  const menu = page.locator("#mobile-navigation");
+  const focusIs = (selector) => page.waitForFunction((target) => document.activeElement.matches(target), selector);
+
+  await page.setViewportSize({ width: 800, height: 900 });
+  await page.goto(url);
+  for (const closeFirst of [true, false]) {
+    await toggle.press("Enter");
+    await menu.waitFor();
+    await page.waitForFunction(() => document.activeElement.closest("#mobile-navigation"));
+    if (closeFirst) {
+      await page.keyboard.press("Escape");
+      await focusIs(".mobile-nav-toggle");
+    }
+    await page.setViewportSize({ width: 600, height: 900 });
+    await focusIs(".installed-nav button");
+    assert.equal(await more.getAttribute("aria-expanded"), "false");
+    assert.equal(await toggle.isVisible(), false);
+    await more.press("Enter");
+    await menu.waitFor();
+    await page.keyboard.press("Escape");
+    await focusIs(".installed-nav button");
+    await page.setViewportSize({ width: 800, height: 900 });
+    await focusIs(".mobile-nav-toggle");
+    assert.equal(await toggle.getAttribute("aria-expanded"), "false");
+  }
+
+  const desktopLink = page.locator(".site-header .nav a").first();
+  if (await desktopLink.count()) {
+    for (const [width, trigger] of [[800, ".mobile-nav-toggle"], [600, ".installed-nav button"]]) {
+      await page.setViewportSize({ width: 1024, height: 900 });
+      await desktopLink.waitFor({ state: "visible" });
+      await desktopLink.focus();
+      await page.setViewportSize({ width, height: 900 });
+      await focusIs(trigger);
+      assert.equal(await desktopLink.isVisible(), false);
+    }
+  }
+}
+
 (async () => {
   const port = await new Promise((resolve, reject) => {
     const socket = net.createServer();
@@ -63,6 +105,7 @@ const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
         await page.goto(origin + home);
         assert.equal(await page.locator(".installed-nav").isVisible(), true,
           `${home} standalone navigation; class=${await page.locator("html").getAttribute("class")}; errors=${errors.join(" | ")}`);
+        assert.equal(await page.locator(".mobile-nav-toggle").isVisible(), false);
         assert.equal(await page.locator('.installed-nav a[aria-current="page"]').count(), 1);
         assert.equal(await page.locator('.installed-nav a[data-destination="articles"]').getAttribute("href"), articles);
         assert.equal(await page.locator('.installed-nav a').count(), 4);
@@ -162,6 +205,9 @@ const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
           await page.goto(origin + "/servicos/#atuacao");
           assert.equal(await page.locator('#mobile-navigation a[href="#atuacao"][aria-current="page"]').count(), 1);
         }
+        await verifyMenuFocusOnResize(page, origin + articles);
+        await verifyMenuFocusOnResize(page, origin + resume);
+        await page.setViewportSize({ width: 390, height: 844 });
       }
       await page.goto(origin + "/");
       await page.locator("#language-toggle").click();
@@ -193,7 +239,7 @@ const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
       for (const [width, height] of [[320, 700], [360, 760], [375, 812], [390, 844], [393, 852], [430, 932], [640, 400], [768, 900], [1024, 768], [1440, 900], [1920, 1080]]) {
         await page.setViewportSize({ width, height });
         const visible = width <= 700 && height >= 480;
-        assert.equal(await page.locator(".installed-nav").isVisible(), visible, `${width}x${height} contextual visibility`);
+        await page.locator(".installed-nav").waitFor({ state: visible ? "visible" : "hidden" });
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true, `${width} no horizontal overflow`);
       }
       await page.setViewportSize({ width: 800, height: 900 });
@@ -203,7 +249,10 @@ const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
         "resume remains in More when the installed bottom bar is hidden");
       assert.equal(await page.locator(".installed-more-offline").isVisible(), true,
         "offline remains in More at tablet width");
-      await page.keyboard.press("Escape");
+      await page.setViewportSize({ width: 1024, height: 900 });
+      await page.locator(".site-header .nav").waitFor({ state: "visible" });
+      assert.equal(await page.locator(".mobile-nav-toggle").isVisible(), false);
+      assert.equal(await page.locator(".mobile-nav-toggle").getAttribute("aria-expanded"), "false");
       await page.setViewportSize({ width: 390, height: 844 });
       await page.goto(origin + "/en/");
       await page.evaluate(() => {
@@ -370,7 +419,7 @@ const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
         await offlinePage.locator(".installed-nav button").click();
         await offlinePage.locator('#mobile-navigation a[href="/en/offline-library/"]').click();
         await offlinePage.waitForURL(origin + "/en/offline-library/");
-        assert.equal(await offlinePage.locator("h1").textContent(), "Offline library",
+        assert.equal(await offlinePage.locator("h1").textContent(), "My library",
           "offline library remains reachable through More without network");
         await offlineContext.close();
       }

@@ -204,7 +204,7 @@ const makeNavigationToggle = (labels) => {
   return button;
 };
 
-const createResumeInstalledMenu = (labels, paths, header, toggle) => {
+const createResumeInstalledMenu = (labels, paths, header, toggle, watchBottomNavigation) => {
   const menu = document.createElement("nav");
   menu.id = "mobile-navigation";
   menu.className = "resume-more-panel";
@@ -219,6 +219,7 @@ const createResumeInstalledMenu = (labels, paths, header, toggle) => {
     const link = document.createElement("a");
     link.href = href;
     link.textContent = label;
+    if (href === paths.home || href === paths.articles) link.dataset.installedDuplicate = "";
     menu.append(link);
   }
   header.querySelectorAll(".download-link, .back-link").forEach((link) => {
@@ -227,7 +228,8 @@ const createResumeInstalledMenu = (labels, paths, header, toggle) => {
     menu.append(copy);
   });
   header.append(menu);
-  const { moreButton } = createInstalledNavigation(labels, paths, menu);
+  const navigation = createInstalledNavigation(labels, paths, menu);
+  const { moreButton } = navigation;
   let opener = toggle;
   const setOpen = (open, restore = false) => {
     menu.hidden = !open;
@@ -235,7 +237,7 @@ const createResumeInstalledMenu = (labels, paths, header, toggle) => {
     menu.classList.toggle("is-open-from-bottom", open && opener === moreButton);
     toggle.setAttribute("aria-label", open ? labels.closeNavigation : labels.openNavigation);
     for (const button of [toggle, moreButton]) button.setAttribute("aria-expanded", String(open));
-    if (open) menu.querySelector("a")?.focus({ preventScroll: true });
+    if (open) [...menu.querySelectorAll("a")].find((link) => link.getClientRects().length)?.focus({ preventScroll: true });
     else if (restore) opener.focus({ preventScroll: true });
   };
   for (const button of [toggle, moreButton]) button.addEventListener("click", () => {
@@ -254,6 +256,7 @@ const createResumeInstalledMenu = (labels, paths, header, toggle) => {
       setOpen(false, true);
     }
   });
+  watchBottomNavigation(menu, navigation, () => setOpen(false));
   return setOpen;
 };
 
@@ -271,6 +274,7 @@ if (typeof document !== "undefined" && typeof window !== "undefined") (() => {
   if (year) year.textContent = new Date().getFullYear();
 
   const mobileViewport = window.matchMedia("(max-width: 900px)");
+  const bottomViewport = window.matchMedia("(max-width: 700px) and (min-height: 480px)");
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
   const siteHeader = document.querySelector(".site-header");
   const headerInner = document.querySelector(".header-inner");
@@ -284,15 +288,29 @@ if (typeof document !== "undefined" && typeof window !== "undefined") (() => {
 
   const installedMedia = window.matchMedia("(display-mode: standalone)");
   const isInstalledContext = () => installedMedia.matches || window.navigator.standalone === true;
-  const compact = () => mobileViewport.matches || isInstalledContext();
+  const compact = () => mobileViewport.matches || (!desktopNav && isInstalledContext());
   const controls = headerInner || document.querySelector(".topbar-actions");
   let syncLanguage;
   let closeNavigation;
+  let syncBottomNavigation;
+  let compactTrigger;
   const syncLayout = () => {
+    const focus = document.activeElement;
+    const isCompact = compact();
     document.documentElement.classList.toggle("pwa-standalone", isInstalledContext());
-    document.documentElement.classList.toggle("compact-header", compact());
+    document.documentElement.classList.toggle("compact-header", isCompact);
     syncLanguage?.();
-    if (!compact()) closeNavigation?.(false);
+    if (!isCompact) {
+      const inMenu = focus?.closest("#mobile-navigation, .installed-nav");
+      const href = inMenu ? focus.getAttribute("href") : null;
+      closeNavigation?.(false);
+      if (focus?.matches(".mobile-nav-toggle") || inMenu) {
+        const links = [...desktopNav?.querySelectorAll("a") || []];
+        (links.find((link) => link.getAttribute("href") === href) || links[0] || controls?.querySelector(".back-link"))?.focus();
+      }
+    }
+    syncBottomNavigation?.();
+    if (isCompact && desktopNav?.contains(focus)) compactTrigger?.().focus({ preventScroll: true });
   };
   syncLayout();
   for (const media of [installedMedia, mobileViewport]) {
@@ -326,8 +344,38 @@ if (typeof document !== "undefined" && typeof window !== "undefined") (() => {
   syncLanguage = addLanguageControl(languageSwitcher, language, compact);
   const toggle = makeNavigationToggle(labels);
   controls.prepend(toggle);
+
+  function watchBottomNavigation(menu, { installedNav, moreButton }, closeMenu) {
+    let bottomVisible = false;
+    compactTrigger = () => bottomVisible ? moreButton : toggle;
+    const visualViewport = window.visualViewport;
+    syncBottomNavigation = () => {
+      const focus = document.activeElement;
+      const editable = focus?.matches?.("input, textarea, select, [contenteditable='true']");
+      const keyboardOpen = editable && visualViewport && visualViewport.height < window.innerHeight * 0.75;
+      const showBottom = isInstalledContext() && bottomViewport.matches && !keyboardOpen;
+      if (showBottom === bottomVisible) return;
+      const previous = bottomVisible ? installedNav : toggle;
+      const restoreFocus = previous.contains(focus) || menu.contains(focus);
+      bottomVisible = showBottom;
+      document.documentElement.classList.toggle("pwa-bottom-nav", showBottom);
+      closeMenu();
+      if (restoreFocus && compact()) compactTrigger().focus({ preventScroll: true });
+    };
+    const syncBottomBreakpoint = () => {
+      if (compact()) syncBottomNavigation();
+      else syncLayout();
+    };
+    if (bottomViewport.addEventListener) bottomViewport.addEventListener("change", syncBottomBreakpoint);
+    else bottomViewport.addListener?.(syncBottomBreakpoint);
+    visualViewport?.addEventListener("resize", syncBottomNavigation);
+    document.addEventListener("focusin", syncBottomNavigation);
+    document.addEventListener("focusout", () => window.setTimeout(syncBottomNavigation, 0));
+    syncBottomNavigation();
+  }
+
   if (!siteHeader || !desktopNav) {
-    closeNavigation = createResumeInstalledMenu(labels, paths, controls, toggle);
+    closeNavigation = createResumeInstalledMenu(labels, paths, controls, toggle, watchBottomNavigation);
     return;
   }
 
@@ -351,6 +399,7 @@ if (typeof document !== "undefined" && typeof window !== "undefined") (() => {
   const mobileNav = document.createElement("nav");
   mobileNav.id = "mobile-navigation";
   mobileNav.className = "mobile-nav-panel";
+  mobileNav.inert = true;
   mobileNav.setAttribute("aria-hidden", "true");
   mobileNav.setAttribute(
     "aria-label",
@@ -359,8 +408,11 @@ if (typeof document !== "undefined" && typeof window !== "undefined") (() => {
 
   desktopNav.querySelectorAll("a").forEach((link) => {
     const copy = link.cloneNode(true);
-    if (new URL(copy.href, window.location.href).pathname === paths.resume)
+    const { pathname, hash } = new URL(copy.href, window.location.href);
+    if (pathname === paths.resume)
       copy.classList.add("installed-more-resume");
+    if (pathname === paths.resume || pathname === paths.articles ||
+        (pathname === paths.home && (!hash || hash === "#projects"))) copy.dataset.installedDuplicate = "";
     mobileNav.appendChild(copy);
   });
   const moreOffline = document.createElement("a");
@@ -372,19 +424,9 @@ if (typeof document !== "undefined" && typeof window !== "undefined") (() => {
   toggle.after(mobileNav);
   document.documentElement.classList.add("mobile-nav-ready");
 
-  const { installedNav, moreButton, syncActive } = createInstalledNavigation(labels, paths, mobileNav);
+  const navigation = createInstalledNavigation(labels, paths, mobileNav);
+  const { installedNav, moreButton, syncActive } = navigation;
 
-  const visualViewport = window.visualViewport;
-  const syncKeyboard = () => {
-    const editable = document.activeElement?.matches?.("input, textarea, select, [contenteditable='true']");
-    document.documentElement.classList.toggle("pwa-keyboard-open",
-      Boolean(editable && visualViewport && visualViewport.height < window.innerHeight * 0.75));
-  };
-  visualViewport?.addEventListener("resize", syncKeyboard);
-  document.addEventListener("focusin", syncKeyboard);
-  document.addEventListener("focusout", () => window.setTimeout(syncKeyboard, 0));
-
-  const firstMenuLink = mobileNav.querySelector("a");
   let menuFocusTimer;
   let menuBlurTimer;
   let menuOpener = toggle;
@@ -395,14 +437,15 @@ if (typeof document !== "undefined" && typeof window !== "undefined") (() => {
     if (open) menuOpener = opener;
     toggle.setAttribute("aria-expanded", String(open));
     toggle.setAttribute("aria-label", open ? labels.closeNavigation : labels.openNavigation);
+    mobileNav.inert = !open;
     mobileNav.setAttribute("aria-hidden", String(!open));
     mobileNav.classList.toggle("is-open", open);
     moreButton.setAttribute("aria-expanded", String(open));
 
-    if (open && focusFirst && firstMenuLink) {
+    if (open && focusFirst) {
       menuFocusTimer = window.setTimeout(() => {
         if (toggle.getAttribute("aria-expanded") === "true") {
-          firstMenuLink.focus({ preventScroll: true });
+          [...mobileNav.querySelectorAll("a")].find((link) => link.getClientRects().length)?.focus({ preventScroll: true });
         }
       }, 180);
     } else if (!open && restoreToggle) {
@@ -411,6 +454,8 @@ if (typeof document !== "undefined" && typeof window !== "undefined") (() => {
   };
 
   closeNavigation = setMenuOpen;
+
+  watchBottomNavigation(mobileNav, navigation, () => setMenuOpen(false));
 
   const getSectionContent = (target) => {
     const directContainer = Array.from(target.children).find((child) =>
@@ -482,7 +527,7 @@ if (typeof document !== "undefined" && typeof window !== "undefined") (() => {
     window.clearTimeout(menuBlurTimer);
     menuBlurTimer = window.setTimeout(() => {
       const focusedElement = document.activeElement;
-      const focusIsInMenu = focusedElement === toggle || mobileNav.contains(focusedElement);
+      const focusIsInMenu = focusedElement === toggle || focusedElement === moreButton || mobileNav.contains(focusedElement);
 
       if (toggle.getAttribute("aria-expanded") === "true" && !focusIsInMenu) {
         setMenuOpen(false);

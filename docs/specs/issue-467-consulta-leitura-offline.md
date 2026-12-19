@@ -2,6 +2,8 @@
 
 PR 1, na ordem #468, #469, #470 e #471. A [ADR 0050](../adr/0050-propor-consulta-e-lista-de-leitura-local.md) registra a decisão proposta. A [especificação da #472](issue-472-narracao-local-artigos.md) descreve a narração do PR 2 e sua integração à leitura local.
 
+A [especificação da #480](issue-480-artigos-minha-biblioteca.md) complementa os contratos de busca e biblioteca com destaques, cartões e filtros por URL.
+
 | Etapa | Contrato | Verificação |
 | --- | --- | --- |
 | #468 | Publicar um módulo estático por idioma, derivado do corpo sanitizado e dos metadados publicados. Carregar sob demanda pelo catálogo, sujeito à CSP atual. Versão do esquema, rotas e digest do corpus devem concordar com o catálogo. Busca por todos os termos, sem distinguir caixa ou acento, com aliases existentes e símbolos técnicos preservados. Prioridade de título/tema, seção e corpo/código, com desempate pela ordem editorial. | Fixtures multilíngues, corpo, código, fragmentos, entradas adversariais, ausência de índice e retorno contextual. |

@@ -2,6 +2,8 @@
 
 Artigos autorais publicados podem ser salvos explicitamente na biblioteca offline nos três idiomas, sob os mesmos limites dos estudos de caso. Os índices de artigos disponíveis no shell abrem nos três idiomas após a ativação. Somente a cópia explícita de um artigo leva seu HTML e suas imagens ao cache de leitura. O worker verifica o catálogo de publicações e o hash do HTML antes de salvar, remove cópias retiradas ou alteradas na revisão da PWA e usa rede primeiro nas visitas online. A política e os limites estão em [authorial-infrastructure.md](specs/authorial-infrastructure.md).
 
+Minha biblioteca mantém as rotas da biblioteca offline e mostra a lista pessoal do idioma atual. Acrescente `?status=favorites` à rota da biblioteca ou do catálogo para abrir diretamente os favoritos, inclusive sem conexão após a ativação do PWA. O endereço guarda o filtro e os favoritos, o progresso e as cópias permanecem no navegador. Os detalhes estão na [especificação da #480](specs/issue-480-artigos-minha-biblioteca.md).
+
 Este projeto permanece estático, sem backend e sem framework de aplicativo. O manifest existente habilita a instalação e o Service Worker adiciona resiliência de navegação no GitHub Pages.
 
 ## Comportamento e escopo

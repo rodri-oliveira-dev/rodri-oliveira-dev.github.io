@@ -92,9 +92,9 @@ SEARCH_COPY = {
     "es-419": ("Abrir sección", "Búsqueda por título, resumen y temas. El texto completo no está disponible.", "Se muestran los primeros {count} resultados."),
 }
 OFFLINE_COPY = {
-    "pt-BR": ("Biblioteca offline", "Disponível offline", "Precisa de conexão", "Disponibilidade offline não verificada"),
-    "en": ("Offline library", "Available offline", "Needs a connection", "Offline availability could not be verified"),
-    "es-419": ("Biblioteca sin conexión", "Disponible sin conexión", "Necesita conexión", "No se pudo verificar la disponibilidad sin conexión"),
+    "pt-BR": ("Minha biblioteca", "Disponível offline", "Precisa de conexão", "Disponibilidade offline não verificada"),
+    "en": ("My library", "Available offline", "Needs a connection", "Offline availability could not be verified"),
+    "es-419": ("Mi biblioteca", "Disponible sin conexión", "Necesita conexión", "No se pudo verificar la disponibilidad sin conexión"),
 }
 PERSONAL_COPY = {
     "pt-BR": {
@@ -505,7 +505,7 @@ def reading_filter(language: str, *, library: bool = False) -> str:
         names.append("unread")
     options = "".join(f'<option value="{name}">{c[name]}</option>' for name in names)
     default = c["personal"] if library else c["all"]
-    return (f'<span class="authorial-reading-filter" data-reading-filter hidden>'
+    return (f'<span class="authorial-reading-filter" data-reading-filter>'
             f'<label for="reading-status">{c["filter"]}</label>'
             f'<select id="reading-status"><option value="">{default}</option>{options}</select></span>')
 
@@ -513,13 +513,17 @@ def reading_filter(language: str, *, library: bool = False) -> str:
 def personal_library(language: str) -> str:
     c = PERSONAL_COPY[language]
     _, available, needs_connection, unknown = OFFLINE_COPY[language]
+    counts = "".join(f'<div><dt>{c[status]}</dt><dd data-library-count="{status}">0</dd></div>'
+                     for status in ("favorites", "partial"))
+    counts += f'<div><dt>{c["downloaded"]}</dt><dd data-library-count="downloaded" data-unverified>{unknown}</dd></div>'
     return (f'<section class="authorial-personal" data-personal-library aria-labelledby="personal-title" '
             f'data-empty="{c["empty"]}" data-favorite-label="{c["favorite"]}" data-unread-label="{c["unread_label"]}" '
+            f'data-read-label="{COPY[language]["read"]}" '
             f'data-copy-available="{available}" data-copy-online="{needs_connection}" data-copy-unknown="{unknown}" hidden>'
-            f'<h2 id="personal-title">{c["title"]}</h2>'
+            f'<h2 id="personal-title">{c["title"]}</h2><dl class="authorial-library-counts">{counts}</dl>'
             f'{reading_filter(language, library=True)}'
-            f'<button type="button" data-clear-favorites>{c["clear"]}</button>'
-            f'{favorite_feedback(language)}<p data-personal-empty role="status"></p><ul data-personal-items></ul></section>')
+            f'{favorite_feedback(language)}<p data-personal-empty role="status"></p><ul data-personal-items></ul>'
+            f'<button type="button" data-clear-favorites>{c["clear"]}</button></section>')
 
 
 def persistent_library(language: str) -> str:
@@ -688,10 +692,11 @@ def card(article: dict, language: str, reading: dict, copy_revision: str, *, fir
             f'aria-label="{SEARCH_COPY[language][0]} — {escape(article["title"])}">{SEARCH_COPY[language][0]}</a></p>'
             f'<p class="authorial-reading-state" data-reading-state hidden></p>'
             '<p class="authorial-reading-state" data-copy-state hidden></p>'
+            '<div class="authorial-card-actions">'
             f'<a class="text-link" href="{article["url"]}" data-article-open="read">{c["read"]}</a>'
             f'<a class="text-link" href="{article["url"]}#continue-reading" data-article-open="continue" '
             f'aria-label="{CONTINUITY_COPY[language][0]} — {escape(article["title"])}" hidden>'
-            f'{CONTINUITY_COPY[language][0]}</a>{favorite_button(article)}</div>{thumbnail}</article>')
+            f'{CONTINUITY_COPY[language][0]}</a>{favorite_button(article)}</div></div>{thumbnail}</article>')
 
 
 def index_page(language: str, articles: list[dict], reading: dict, revisions: dict, search_revision: str) -> str:

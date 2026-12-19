@@ -15,10 +15,15 @@ html {
 
 .installed-nav { display: none; }
 
-@media (max-width: 700px) and (min-height: 480px) {
-  .pwa-standalone:not(.pwa-keyboard-open) body { padding-bottom: calc(72px + env(safe-area-inset-bottom)); }
+@media (max-width: 900px) and (scripting: none) {
+  .site-header .nav { display: flex; flex-basis: 100%; justify-content: flex-start; }
+  .site-header .nav a { display: inline-flex; align-items: center; min-block-size: 28px; }
+}
 
-  .pwa-standalone:not(.pwa-keyboard-open) .installed-nav {
+@media screen {
+  .pwa-bottom-nav body { padding-bottom: calc(72px + env(safe-area-inset-bottom)); }
+
+  .pwa-bottom-nav .installed-nav {
     position: fixed;
     z-index: 90;
     inset: auto 0 0;
@@ -60,11 +65,13 @@ html {
   .installed-nav a:focus-visible,
   .installed-nav button:focus-visible { outline: 3px solid var(--accent); outline-offset: -3px; }
 
-  .compact-header.pwa-standalone .mobile-nav-panel {
+  .compact-header.pwa-bottom-nav .mobile-nav-panel {
     max-height: max(0px, calc(100dvh - var(--site-header-height, 65px) - 72px - env(safe-area-inset-bottom)));
   }
 
-  .pwa-standalone:not(.pwa-keyboard-open) .mobile-nav-panel .installed-more-resume { display: none; }
+  .pwa-bottom-nav .mobile-nav-panel [data-installed-duplicate] {
+    display: none;
+  }
 }
 
 @media print {

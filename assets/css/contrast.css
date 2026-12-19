@@ -1,3 +1,13 @@
+.header-control svg, .action-icon {
+  width: 21px;
+  height: 21px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.8;
+}
+
 /* Screen preferences leave the approved print palette in the resume CSS. */
 @media screen {
   html { color-scheme: dark; }
@@ -69,15 +79,6 @@
     cursor: pointer;
     vertical-align: middle;
   }
-  .header-control svg, .action-icon {
-    width: 21px;
-    height: 21px;
-    fill: none;
-    stroke: currentColor;
-    stroke-linecap: round;
-    stroke-linejoin: round;
-    stroke-width: 1.8;
-  }
   .header-control:hover, .header-control[aria-expanded="true"], .header-control[aria-current] {
     color: var(--accent, #7dd3fc);
     border-color: currentColor;
@@ -133,9 +134,13 @@
     column-gap: 6px;
     justify-content: flex-end;
   }
+  :is(.header-inner, .topbar-actions) > .mobile-nav-toggle { display: none; }
   .compact-header :is(.header-inner, .topbar-actions) > .mobile-nav-toggle {
     display: inline-flex;
     margin-inline-end: auto;
+  }
+  .compact-header.pwa-bottom-nav :is(.header-inner, .topbar-actions) > .mobile-nav-toggle {
+    display: none;
   }
   .compact-header .header-inner > :is(.brand, .nav) { display: none; }
   .compact-header .header-inner {

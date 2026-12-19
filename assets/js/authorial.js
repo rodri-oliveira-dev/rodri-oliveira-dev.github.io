@@ -27,8 +27,26 @@
   };
   const [inProgress, finished, continueReading] = progressLabels[language] || progressLabels["pt-BR"];
   const formatPercent = new Intl.NumberFormat(language, { style: "percent" });
-  const progressText = (record) => record.percent === 100 ? finished :
-    inProgress + " · " + formatPercent.format(record.percent / 100);
+  const progressText = (record) => (record.percent === 100 ? finished : inProgress) +
+    " · " + formatPercent.format(record.percent / 100);
+  const actionIcons = {
+    read: "M3 5h5a4 4 0 0 1 4 4v11a4 4 0 0 0-4-4H3zm18 0h-5a4 4 0 0 0-4 4v11a4 4 0 0 1 4-4h5z",
+    continue: "M5 20V4h14v16l-7-4zM9 9h6m-3-3 3 3-3 3",
+    favorite: "m12 3 2.7 5.5 6.1.9-4.4 4.3 1 6.1-5.4-2.9-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z",
+  };
+  function iconAction(control, action, label, title = "") {
+    const drawing = portfolioIcon(actionIcons[action]);
+    drawing.classList.add("action-icon");
+    control.classList.add("authorial-action");
+    control.setAttribute("aria-label", title ? label + " — " + title : label);
+    control.title = label;
+    control.replaceChildren(drawing);
+  }
+  const favoriteMessages = {
+    "pt-BR": ["Adicionado aos favoritos.", "Removido dos favoritos."],
+    en: ["Added to favorites.", "Removed from favorites."],
+    "es-419": ["Añadido a favoritos.", "Eliminado de favoritos."],
+  };
   const readProgress = (path, metadata) =>
     parseProgress(readRawProgress(progressKey(path, metadata.revision)), metadata.sections);
   const favoritePrefix = "authorial-favorite-v1:" + language + ":";
@@ -57,7 +75,7 @@
     const change = (update, success = "") => {
       try {
         update();
-        feedback.textContent = success;
+        feedback.textContent = typeof success === "function" ? success() : success;
       } catch {
         feedback.textContent = feedback.dataset.error;
       }
@@ -66,11 +84,14 @@
     for (const button of buttons) {
       button.hidden = false;
       button.closest(".authorial-share")?.removeAttribute("hidden");
-      button.addEventListener("click", () => change(() => {
+      button.addEventListener("click", () => {
         const key = favoritePrefix + button.dataset.favorite;
-        if (localStorage.getItem(key) === "1") localStorage.removeItem(key);
-        else localStorage.setItem(key, "1");
-      }));
+        const messages = favoriteMessages[language] || favoriteMessages["pt-BR"];
+        change(() => {
+          if (localStorage.getItem(key) === "1") localStorage.removeItem(key);
+          else localStorage.setItem(key, "1");
+        }, () => messages[isFavorite(button.dataset.favorite) ? 0 : 1]);
+      });
     }
     region.querySelector("[data-clear-favorites]")?.addEventListener("click", () => change(() => {
       const keys = Array.from({ length: localStorage.length }, (_, index) => localStorage.key(index));
@@ -128,12 +149,29 @@
   const copyLabel = (region, copies, downloaded) => downloaded ? region.dataset.copyAvailable :
     copies ? region.dataset.copyOnline : region.dataset.copyUnknown;
 
+  function restoreStatus(params, filter) {
+    const values = params.getAll("status");
+    filter.value = values.length === 1 && [...filter.options].some((item) => item.value === values[0]) ? values[0] : "";
+  }
+
+  function filterUrl(status, query = "", tag = "") {
+    const url = new URL(location.href);
+    url.search = "";
+    if (query) url.searchParams.set("q", query);
+    if (tag) url.searchParams.set("tag", tag);
+    if (status) url.searchParams.set("status", status);
+    return url;
+  }
+
   function initPersonalLibrary(savedList) {
     const region = document.querySelector("[data-personal-library]");
     if (!region) return;
     const list = region.querySelector("[data-personal-items]");
     const filter = region.querySelector("#reading-status");
     const empty = region.querySelector("[data-personal-empty]");
+    const counters = Object.fromEntries([...region.querySelectorAll("[data-library-count]")]
+      .map((counter) => [counter.dataset.libraryCount, counter]));
+    const numbers = new Intl.NumberFormat(language);
     let copies = null;
     let iteration = 0;
     const items = [];
@@ -142,36 +180,65 @@
       if (!validFavoriteId(edition.id) || typeof edition.title !== "string") continue;
       const path = new URL(edition.url).pathname;
       const row = document.createElement("li");
+      const heading = document.createElement("h3");
       const link = document.createElement("a");
       const state = document.createElement("p");
+      const progress = document.createElement("progress");
       const availability = document.createElement("p");
+      const actions = document.createElement("div");
+      const open = document.createElement("a");
+      const resume = document.createElement("a");
       const button = document.createElement("button");
       row.hidden = true;
       link.href = path;
       link.textContent = edition.title;
+      heading.append(link);
+      progress.max = 100;
+      progress.setAttribute("aria-hidden", "true"); // The adjacent text exposes the same value.
+      availability.className = "authorial-library-availability";
+      actions.className = "authorial-card-actions";
+      open.href = path;
+      resume.href = path + continueHash;
       button.type = "button";
       button.dataset.favorite = edition.id;
-      button.textContent = region.dataset.favoriteLabel;
-      button.setAttribute("aria-label", region.dataset.favoriteLabel + " — " + edition.title);
-      row.append(link, state, availability, button);
+      const readLabel = region.dataset.readLabel;
+      iconAction(open, "read", readLabel || edition.title, readLabel ? edition.title : "");
+      iconAction(resume, "continue", continueReading, edition.title);
+      iconAction(button, "favorite", region.dataset.favoriteLabel, edition.title);
+      actions.append(open, resume, button);
+      row.append(heading, state, progress, availability, actions);
       list.append(row);
-      items.push({ row, path, edition, copyRevision, state, availability });
+      items.push({ row, path, edition, copyRevision, state, progress, availability, resume, link });
     }
     const render = () => {
       let visible = 0;
-      for (const { row, path, edition, copyRevision, state, availability } of items) {
+      const totals = { favorites: 0, partial: 0, downloaded: 0 };
+      for (const { row, path, edition, copyRevision, state, progress, availability, resume, link } of items) {
         const focused = row.contains(document.activeElement);
         const favorite = isFavorite(edition.id);
         const record = readProgress(path, edition);
         const downloaded = copies?.get(path) === copyRevision;
+        if (favorite) totals.favorites += 1;
+        if (record && record.percent < 100) totals.partial += 1;
+        if (downloaded) totals.downloaded += 1;
         row.hidden = !(favorite || record || downloaded) || !readingMatches(filter.value, favorite, record, downloaded);
         if (row.hidden && focused) filter.focus();
         if (row.hidden) continue;
         state.textContent = record ? progressText(record) : region.dataset.unreadLabel;
+        progress.value = record?.percent || 0;
+        resume.hidden = !record || record.percent === 100;
+        if (resume.hidden && document.activeElement === resume) link.focus();
         availability.textContent = copyLabel(region, copies, downloaded);
+        availability.classList.toggle("is-available", downloaded);
         visible += 1;
       }
-      const message = visible ? "" : region.dataset.empty;
+      for (const [status, counter] of Object.entries(counters)) {
+        const unverified = status === "downloaded" && !copies;
+        const value = unverified ? region.dataset.copyUnknown : numbers.format(totals[status]);
+        if (counter.textContent !== value) counter.textContent = value;
+        counter.toggleAttribute("data-unverified", unverified);
+      }
+      const message = visible ? "" : filter.value === "downloaded" && !copies ? region.dataset.copyUnknown : region.dataset.empty;
       if (empty.textContent !== message) empty.textContent = message;
     };
     const refreshCopies = async () => {
@@ -183,7 +250,22 @@
     };
     filter.closest("[data-reading-filter]").hidden = false;
     region.hidden = false;
-    filter.addEventListener("change", render);
+    function readFilter() {
+      const params = new URL(location.href).searchParams;
+      restoreStatus(params, filter);
+      if (params.has("status")) {
+        const url = filterUrl(filter.value);
+        if (url.href !== location.href) history.replaceState(history.state, "", url);
+      }
+      render();
+    }
+    filter.addEventListener("change", () => {
+      const url = filterUrl(filter.value);
+      if (url.href !== location.href) history.pushState(history.state, "", url);
+      render();
+    });
+    window.addEventListener("popstate", readFilter);
+    readFilter();
     bindFavorites(region, render);
     onProgressChange(render);
     watchCopyChanges(refreshCopies);
@@ -196,7 +278,7 @@
     // Offline reading verifies the cached copy before presenting these controls.
     window.authorialReading = {
       read: readProgress,
-      progressText, continueReading, continueHash, onProgressChange, verifiedCopies,
+      progressText, continueReading, continueHash, onProgressChange, verifiedCopies, iconAction,
     };
     initPersonalLibrary(savedList);
     return;
@@ -231,10 +313,79 @@
   const navigationKey = "authorial-navigation";
   const plainClick = (event) => event.button === 0 && !event.defaultPrevented &&
     !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey;
-  const searchText = (value) => value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase()
-    .replace(/(^|[^a-z0-9#+.])(?:c#|c\s+sharp)(?=$|[^a-z0-9#+])/g, "$1csharp")
-    .replace(/(^|[^a-z0-9.])\.net\b/g, "$1dotnet")
-    .replace(/\b(?:complex\s+types|tipos\s+complexos|tipos\s+complejos)\b/g, "complex-types");
+  const foldSearch = (value) => value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  const searchAliases = [
+    [/(^|[^a-z0-9#+.])(?:c#|c\s+sharp)(?=$|[^a-z0-9#+])/g, "csharp"],
+    [/(^|[^a-z0-9.])\.net\b/g, "dotnet"],
+    [/()\b(?:complex\s+types|tipos\s+complexos|tipos\s+complejos)\b/g, "complex-types"],
+  ];
+  function searchText(value, offsets) {
+    let folded = foldSearch(value);
+    if (offsets) {
+      // Associate normalized UTF-16 offsets with whole characters in the original text.
+      for (const { 0: unit, index } of value.matchAll(/[^\u0300-\u036f][\u0300-\u036f]*|[\u0300-\u036f]+/gu)) {
+        for (let i = 0; i < foldSearch(unit).length; i++) offsets.push([index, index + unit.length]);
+      }
+    }
+    for (const [pattern, alias] of searchAliases) {
+      let shift = 0;
+      folded = folded.replace(pattern, (match, prefix, position) => {
+        if (offsets) {
+          const start = position + prefix.length + shift;
+          const length = match.length - prefix.length;
+          const range = [offsets[start][0], offsets[start + length - 1][1]];
+          offsets.splice(start, length, ...Array(alias.length).fill(range));
+          shift += alias.length - length;
+        }
+        return prefix + alias;
+      });
+    }
+    return folded;
+  }
+
+  function searchRanges(value, terms) {
+    if (!terms.length) return [];
+    const offsets = [];
+    const folded = searchText(value, offsets);
+    const matches = [];
+    for (const term of terms) {
+      for (let start = folded.indexOf(term); start !== -1; start = folded.indexOf(term, start + 1)) {
+        matches.push([offsets[start][0], offsets[start + term.length - 1][1]]);
+      }
+    }
+    matches.sort(([a], [b]) => a - b);
+    const ranges = [];
+    for (const [start, end] of matches) {
+      const previous = ranges.at(-1);
+      if (previous && previous[1] > start) previous[1] = Math.max(previous[1], end);
+      else ranges.push([start, end]);
+    }
+    return ranges;
+  }
+
+  const highlights = new WeakMap();
+  function showHighlights(node, value, terms) {
+    const query = terms.join(" ");
+    const previous = highlights.get(node);
+    if (previous?.query === query && previous.value === value) return;
+    highlights.set(node, { query, value });
+    const ranges = searchRanges(value, terms);
+    if (!ranges.length) {
+      if (node.childElementCount || node.textContent !== value) node.textContent = value;
+      return;
+    }
+    const content = document.createDocumentFragment();
+    let cursor = 0;
+    for (const [start, end] of ranges) {
+      content.append(value.slice(cursor, start));
+      const mark = document.createElement("mark");
+      mark.textContent = value.slice(start, end);
+      content.append(mark);
+      cursor = end;
+    }
+    content.append(value.slice(cursor));
+    node.replaceChildren(content);
+  }
   const cleanQuery = (value) => value && value.length <= 160 && !/[\u0000-\u001f\u007f\ufffd]/.test(value)
     ? value.trim().replace(/\s+/g, " ") : "";
   let copyCheck = 0;
@@ -307,15 +458,17 @@
     const box = entry.card.querySelector("[data-search-match]");
     if (!box) return;
     box.hidden = !passage;
-    if (!passage) return;
+    if (!passage) {
+      if (box.firstElementChild.textContent) showHighlights(box.firstElementChild, "", []);
+      return;
+    }
     const link = box.querySelector("a");
     const headingMatch = terms.some((term) => passage.name.includes(term));
     const sample = headingMatch ? passage.heading : passage.body;
-    const offsets = terms.map((term) => passage.content.indexOf(term)).filter((offset) => offset >= 0);
-    const index = headingMatch || !offsets.length ? 0 : Math.min(...offsets);
+    const index = searchRanges(sample, terms)[0]?.[0] ?? 0;
     const start = Math.max(0, index - 58);
-    box.querySelector("span").textContent =
-      (start ? "…" : "") + sample.slice(start, start + 178) + (sample.length > start + 178 ? "…" : "");
+    const excerpt = (start ? "…" : "") + sample.slice(start, start + 178) + (sample.length > start + 178 ? "…" : "");
+    showHighlights(box.querySelector("span"), excerpt, terms);
     link.hidden = !passage.fragment;
     if (passage.fragment) link.href = entry.path + "#" + passage.fragment;
   }
@@ -342,16 +495,18 @@
     onProgressChange(refreshReadingStates);
   }
 
-  function filterUrl(query, tag) {
-    const url = new URL(location.href);
-    url.searchParams.delete("q");
-    url.searchParams.delete("tag");
-    if (query) url.searchParams.set("q", query);
-    if (tag) url.searchParams.set("tag", tag);
-    return url;
-  }
-
   if (search && topic && controls && empty && cards.length) {
+    for (const card of cards) {
+      const title = card.querySelector('[data-article-open="title"]')?.textContent;
+      for (const [action, selector] of [
+        ["read", '[data-article-open="read"]'],
+        ["continue", '[data-article-open="continue"]'],
+        ["favorite", "[data-favorite]"],
+      ]) {
+        const control = card.querySelector(selector);
+        if (control) iconAction(control, action, control.textContent, title);
+      }
+    }
     const entries = cards.map((card) => ({
       card,
       path: card.querySelector('[data-article-open="title"]')?.pathname,
@@ -360,6 +515,8 @@
       favoriteId: card.querySelector("[data-favorite]")?.dataset.favorite,
       reading: { revision: card.dataset.readingRevision, sections: Number(card.dataset.readingSections) },
       tags: card.dataset.tags.split(" "),
+      highlights: [...card.querySelectorAll('[data-article-open="title"], .authorial-summary, .authorial-tag')]
+        .map((node) => [node, node.textContent]),
     }));
     const filter = () => {
       const terms = [...new Set(searchText(cleanQuery(search.value)).split(" ").filter(Boolean))];
@@ -379,6 +536,7 @@
       for (const [index, { entry, score, match }] of ranked.entries()) {
         const { card } = entry;
         card.hidden = score === 0 || index >= limit;
+        for (const [node, value] of entry.highlights) showHighlights(node, value, card.hidden ? [] : terms);
         showPassage(entry, card.hidden ? null : match, terms);
         if (card !== next) card.parentElement.insertBefore(card, next);
         next = card.nextElementSibling;
@@ -442,6 +600,7 @@
 
     function render() {
       const { count: total, limit } = filter();
+      readingIndex?.classList.toggle("has-query", Boolean(cleanQuery(search.value)));
       const label = (total === 1 ? count.dataset.one : count.dataset.many)
         .replace("{count}", numbers.format(total));
       if (count.textContent !== label) count.textContent = label;
@@ -457,7 +616,7 @@
       clear.hidden = !query && !topic.value && !readingStatus?.value;
       for (const link of topics) {
         const tag = link.dataset.topic;
-        link.href = filterUrl(query, tag);
+        link.href = filterUrl(readingStatus?.value, query, tag);
         if (tag === topic.value) link.setAttribute("aria-current", "true");
         else link.removeAttribute("aria-current");
       }
@@ -465,9 +624,9 @@
 
     function writeFilters(method, tag = topic.value) {
       clearTimeout(updateTimer);
-      const url = filterUrl(cleanQuery(search.value), tag);
+      const url = filterUrl(readingStatus?.value, cleanQuery(search.value), tag);
       if (url.href === location.href) return false;
-      history[method]({ readingStatus: readingStatus?.value || "" }, "", url);
+      history[method](method === "replaceState" ? history.state : null, "", url);
       return true;
     }
 
@@ -479,8 +638,8 @@
       const tags = params.getAll("tag");
       search.value = query.length === 1 ? cleanQuery(query[0]) : "";
       topic.value = tags.length === 1 && knownTags.has(tags[0]) ? tags[0] : "";
-      if (readingStatus) readingStatus.value = history.state?.readingStatus || "";
-      if (params.has("q") || params.has("tag")) writeFilters("replaceState");
+      if (readingStatus) restoreStatus(params, readingStatus);
+      if (params.has("q") || params.has("tag") || params.has("status")) writeFilters("replaceState");
       render();
       loadSearchIndex();
     }
@@ -518,16 +677,12 @@
     topic.addEventListener("change", () => updateTopic(topic.value));
     readingStatus?.addEventListener("change", () => {
       finishTyping();
-      history.replaceState({ ...history.state, readingStatus: readingStatus.value }, "");
-      render();
+      updateTopic(topic.value);
     });
     clear.addEventListener("click", () => {
       finishTyping();
       search.value = "";
-      if (readingStatus) {
-        readingStatus.value = "";
-        history.replaceState({ ...history.state, readingStatus: "" }, "");
-      }
+      if (readingStatus) readingStatus.value = "";
       updateTopic("");
       search.focus();
     });
@@ -1020,6 +1175,14 @@
     const starts = [body, ...sections];
     const resumePercent = resume.querySelector("[data-resume-percent]");
     const resumeLabel = resume.querySelector(".resume-label")?.textContent || resume.textContent;
+    const savedPercent = resumePercent && document.createElement("span");
+    if (resumePercent) {
+      savedPercent.className = "authorial-saved-percent";
+      savedPercent.hidden = true;
+      iconAction(resume, "continue", resumeLabel);
+      resume.append(resumePercent);
+      controls.prepend(savedPercent);
+    }
     const navigation = performance.getEntriesByType("navigation")[0]?.type;
     const requested = location.hash === continueHash && navigation === "navigate";
     let allowResume = !location.hash && navigation !== "back_forward";
@@ -1037,12 +1200,15 @@
       else if (controls.contains(document.activeElement) && !record) status.focus({ preventScroll: true });
       resume.hidden = !canResume;
       controls.hidden = !record;
-      const suffix = canResume ? " (" + formatPercent.format(record.percent / 100) + ")" : "";
+      const percent = record ? formatPercent.format(record.percent / 100) : "";
       if (resumePercent) {
-        if (resumePercent.textContent !== suffix) resumePercent.textContent = suffix;
-        resume.setAttribute("aria-label", resumeLabel + suffix);
-      } else if (resume.textContent !== resumeLabel + suffix) {
-        resume.textContent = resumeLabel + suffix;
+        if (resumePercent.textContent !== percent) resumePercent.textContent = percent;
+        resume.setAttribute("aria-label", percent ? resumeLabel + " (" + percent + ")" : resumeLabel);
+        savedPercent.hidden = !record || Boolean(canResume);
+        const summary = record ? progressText(record) : "";
+        if (savedPercent.textContent !== summary) savedPercent.textContent = summary;
+      } else {
+        resume.textContent = percent ? resumeLabel + " (" + percent + ")" : resumeLabel;
       }
     }
 

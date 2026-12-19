@@ -889,7 +889,7 @@ test("only the exact authorial catalogs accept validated offline filter URLs", a
   const runtime = await worker.caches.open(RUNTIME_CACHE);
   assert.ok((await runtime.keys()).every((key) => !/\/(?:artigos|articles|articulos)\//.test(key)));
   for (const route of ["/artigos/", "/en/articles/", "/es/articulos/"]) {
-    const filtered = worker.request(route + "?q=C%23&tag=ddd");
+    const filtered = worker.request(route + "?q=C%23&tag=ddd&status=favorites");
     worker.setServerStatus(404);
     assert.equal((await worker.dispatch("fetch", filtered)).status, 404);
     worker.setServerStatus(503);
@@ -906,6 +906,33 @@ test("only the exact authorial catalogs accept validated offline filter URLs", a
   await shell.delete("/en/articles/");
   worker.setOffline(true);
   assert.equal((await worker.dispatch("fetch", worker.request("/en/articles/?q=C%23"))).type, "error");
+});
+
+test("offline library status URLs use only the verified shell for their route", async () => {
+  const worker = createWorker();
+  await worker.dispatch("install");
+  const shell = await worker.caches.open(SHELL_CACHE);
+  for (const route of ["/biblioteca-offline/", "/en/offline-library/", "/es/biblioteca-offline/"]) {
+    const filtered = [route, route + "index.html"].map((path) => worker.request(path + "?status=favorites"));
+    worker.setServerStatus(404);
+    for (const request of filtered) assert.equal((await worker.dispatch("fetch", request)).status, 404);
+    worker.setOffline(true);
+    const expected = await (await shell.match(route)).text();
+    assert.equal(await shell.match(route + "index.html"), undefined);
+    for (const request of [...filtered, worker.request(route + "index.html")]) {
+      assert.equal(await (await worker.dispatch("fetch", request)).text(), expected);
+    }
+    const invalid = await worker.dispatch("fetch", worker.request(route + "index.html?query=favorites"));
+    assert.ok(!(await invalid.text()).includes(route));
+    await shell.put(route, new Response("Damaged shell"));
+    for (const request of filtered) {
+      const damaged = await worker.dispatch("fetch", request);
+      assert.notEqual(await damaged.text(), "Damaged shell");
+    }
+    worker.setOffline(false);
+  }
+  const runtime = await worker.caches.open(RUNTIME_CACHE);
+  assert.ok((await runtime.keys()).every((key) => !key.includes("?status=")));
 });
 
 test("published articles in three languages can be saved offline and withdrawn copies are purged", async () => {
