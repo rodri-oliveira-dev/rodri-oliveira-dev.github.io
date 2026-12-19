@@ -66,6 +66,7 @@ async function captureNavigationStyle(page, widths) {
       return {
         canvas: style("body", ["color", "background-color"]),
         header: style(".site-header", ["background-color", "border-bottom-color", "position"]),
+        brandColor: style(".brand", ["color"])[0],
         controls: style("#appearance-toggle", ["width", "height", "border-radius", "color", "background-color", "border-color"]),
         bar: style(".installed-nav", ["display", "background-color", "border-top-color"]),
         current: style(".installed-nav [aria-current]", ["color", "background-color", "text-decoration-line"]),
@@ -96,6 +97,7 @@ async function verifyThemes(page, origin, home, resume) {
     for (const [index, appearance] of actual.entries()) {
       assert.equal(appearance.canvas[1], canvas);
       assert.equal(appearance.header[0], chrome);
+      assert.equal(appearance.brandColor, appearance.canvas[0]);
       assert.equal(appearance.viewportFits, true);
       assert.equal(appearance.bar[0], widths[index] <= 700 ? "grid" : "none");
       assert.equal(appearance.current[2], "underline");

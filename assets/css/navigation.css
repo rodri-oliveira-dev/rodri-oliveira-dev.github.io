@@ -36,6 +36,7 @@
   display: inline-flex;
   align-items: center;
   gap: var(--space-3);
+  color: var(--text);
   text-decoration: none;
   font-weight: 700;
   min-width: 0;
@@ -357,6 +358,7 @@ main[data-pwa-offline] .header-options { inset-inline: 0 auto; inset-block: auto
   background: var(--interactive-current);
 }
 
+.brand:focus-visible,
 :is(.nav, .language-switcher, .mobile-nav-panel) a:focus-visible {
   outline: var(--focus-ring);
   outline-offset: var(--focus-offset);
