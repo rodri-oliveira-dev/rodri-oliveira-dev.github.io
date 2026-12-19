@@ -60,6 +60,7 @@ class SiteOnlyEligibilityPolicyTests(unittest.TestCase):
             ("docs/adr/0025-harmonizar-releases-e-autorizacao-operacional.md", "protected", "Web Push authorization"),
             (".github/scripts/pwa_revision.py", "protected", "release operation"),
             (".github/scripts/editorial-release.py", "protected", "release operation"),
+            (".github/scripts/test_editorial_release.py", "protected", "release operation"),
             (".github/scripts/editorial-deploy.py", "protected", "release operation"),
             (".github/scripts/editorial-routing.py", "protected", "release operation"),
             (".github/workflows/editorial-publication.yml", "protected", "workflow"),

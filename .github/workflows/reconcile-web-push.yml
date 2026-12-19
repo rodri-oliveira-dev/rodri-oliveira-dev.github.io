@@ -43,6 +43,13 @@ jobs:
       marker: ${{ steps.proof.outputs.marker }}
       tag: ${{ steps.proof.outputs.tag }}
     steps:
+      - name: Require a fresh dispatch for enqueue
+        if: inputs.mode == 'enqueue'
+        run: |
+          if [ "$GITHUB_RUN_ATTEMPT" != 1 ]; then
+            echo "::error::Web Push enqueue requires a fresh workflow dispatch and human approval."
+            exit 1
+          fi
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           persist-credentials: false

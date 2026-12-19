@@ -9,7 +9,7 @@ import re
 import subprocess
 from datetime import datetime, timezone
 from pathlib import Path
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 
 from editorial_content import SOURCE, load_articles
 from release_http import ProbeError, github_json, probe, response_details
@@ -18,6 +18,8 @@ from site_domain import CONFIG_PATH, SCHEMA_PATH, load_domain_config
 SHA = re.compile(r"[0-9a-f]{40}")
 AUTHORIAL_CATALOG = "assets/data/authorial-articles.json"
 PUBLIC_PROOF_LIMIT = 1_048_576
+PUBLIC_PROOF_ATTEMPTS = 4
+PUBLIC_PROOF_TIMEOUT = 35
 CATALOGS = {
     "linkedInPtBrJson": ("assets/data/newsletter-articles.json", "pt-BR"),
     "devCommunityEnglishJson": ("assets/data/devto-articles.json", "en"),
@@ -96,17 +98,19 @@ def read_catalogs(root: Path) -> tuple[dict[str, str], dict[str, int]]:
 def tracked_bytes(root: Path, sha: str, path: str) -> bytes:
     expected = subprocess.check_output(["git", "show", f"{sha}:{path}"], cwd=root, stderr=subprocess.DEVNULL)
     if (root / path).read_bytes() != expected:
-        raise RuntimeError("Artefato autoral diverge do SHA publicado")
+        raise RuntimeError(f"Checkout diverge do SHA publicado: {path}")
     return expected
 
 
 def require_public_bytes(url: str, expected: bytes, media_types: set[str]) -> None:
+    artifact = urlsplit(url).path
+    if len(expected) > PUBLIC_PROOF_LIMIT:
+        raise RuntimeError(f"Artefato excede o limite da prova pública: {artifact}")
+
     def inspect(response):
         headers = response.headers
         if len(headers.get_all("Content-Type", [])) != 1 or headers.get_content_type() not in media_types:
-            raise ProbeError("Content-Type inesperado no artefato autoral", status=200, headers=headers)
-        if response.read(PUBLIC_PROOF_LIMIT + 1) != expected:
-            raise ProbeError("A versão pública do artefato autoral não corresponde ao SHA", status=200, headers=headers)
+            raise ProbeError("Content-Type inesperado", status=200, headers=headers)
         if "text/html" in media_types:
             policies = headers.get_all("Content-Security-Policy", [])
             if len(policies) != 1:
@@ -117,8 +121,33 @@ def require_public_bytes(url: str, expected: bytes, media_types: set[str]) -> No
                      "script-src 'self'", "style-src 'self'"} <= directives or
                     "'unsafe-inline'" in policy or "'unsafe-eval'" in policy):
                 raise ProbeError("Content-Security-Policy inválido", status=200, headers=headers)
+        if response.read(len(expected) + 1) != expected:
+            raise ProbeError("Bytes servidos divergem do SHA publicado", status=200, headers=headers, transient=True)
 
-    probe(url, inspect, headers={"Accept-Encoding": "identity", "Cache-Control": "no-cache"})
+    try:
+        probe(url, inspect, headers={"Accept-Encoding": "identity", "Cache-Control": "no-cache"},
+              attempts=PUBLIC_PROOF_ATTEMPTS, total_timeout=PUBLIC_PROOF_TIMEOUT, artifact=artifact)
+    except ProbeError as error:
+        raise ProbeError(f"Artefato público {artifact}: {error}") from None
+
+
+def canonical_origin(root: Path) -> str:
+    return load_domain_config(root / ".github" / CONFIG_PATH.name, root / ".github" / SCHEMA_PATH.name)["canonicalOrigin"]
+
+
+def verify_worker(root: Path, sha: str, origin: str) -> None:
+    require_public_bytes(origin + "/sw.js", tracked_bytes(root, sha, "sw.js"),
+                         {"application/javascript", "text/javascript"})
+
+
+def verify_catalogs_and_worker(root: Path, sha: str) -> None:
+    origin = canonical_origin(root)
+    for path, _ in CATALOGS.values():
+        require_public_bytes(f"{origin}/{path}", tracked_bytes(root, sha, path), {"application/json"})
+    if (root / AUTHORIAL_CATALOG).is_file():
+        require_public_bytes(f"{origin}/{AUTHORIAL_CATALOG}", tracked_bytes(root, sha, AUTHORIAL_CATALOG),
+                             {"application/json"})
+    verify_worker(root, sha, origin)
 
 
 def require_authorial_gateway(origin: str, *, enabled: bool = True) -> None:
@@ -141,8 +170,9 @@ def authorial_catalog(root: Path, sha: str, published_at: datetime, verify_publi
     articles = load_articles(root)
     if not articles and not (root / AUTHORIAL_CATALOG).is_file():
         return []
-    origin = load_domain_config(root / ".github" / CONFIG_PATH.name, root / ".github" / SCHEMA_PATH.name)["canonicalOrigin"]
-    rows = json.loads(tracked_bytes(root, sha, AUTHORIAL_CATALOG))
+    origin = canonical_origin(root)
+    catalog = tracked_bytes(root, sha, AUTHORIAL_CATALOG)
+    rows = json.loads(catalog)
     manifest = {row["url"]: row for row in rows}
     if len(manifest) != len(rows) or set(manifest) != {item["url"] for item in articles}:
         raise RuntimeError("Catálogo público diverge das fontes autorais")
@@ -165,22 +195,27 @@ def authorial_catalog(root: Path, sha: str, published_at: datetime, verify_publi
         })
         if language == "pt-BR":
             public_pages.append((origin + path, page))
-    if verify_public and public_pages:
-        require_authorial_gateway(origin)
-        require_public_bytes(origin + "/sw.js", tracked_bytes(root, sha, "sw.js"),
-                             {"application/javascript", "text/javascript"})
+    if verify_public:
         for url, page in public_pages:
             require_public_bytes(url, page, {"text/html"})
     return result
 
 
 def build_evidence(repo: str, root: Path, expected_sha: str | None,
-                   expected_tag: str | None = None, *, verify_authorial: bool = False) -> tuple[dict, dict[str, int], dict]:
+                   expected_tag: str | None = None, *, verify_authorial: bool = False,
+                   verify_assets: bool = False) -> tuple[dict, dict[str, int], dict]:
     deployment, status, release = resolve_publication(repo, expected_sha, expected_tag)
     sha = deployment["sha"]
     published_at = datetime.fromisoformat(status["created_at"].replace("Z", "+00:00"))
     catalogs, counts = read_catalogs(root)
+    if verify_assets:
+        verify_catalogs_and_worker(root, sha)
     authorial = authorial_catalog(root, sha, published_at, verify_authorial)
+    if verify_authorial and any(row["locale"] == "pt-BR" for row in authorial):
+        origin = canonical_origin(root)
+        if not verify_assets:
+            verify_worker(root, sha, origin)
+        require_authorial_gateway(origin)
     catalogs["authorialJson"] = json.dumps(authorial, ensure_ascii=False, separators=(",", ":"))
     for row in authorial:
         counts[row["locale"]] += 1
@@ -254,13 +289,26 @@ def main() -> None:
     evidence_parser.add_argument("--output", type=Path, required=True)
     evidence_parser.add_argument("--summary", type=Path, required=True)
     evidence_parser.add_argument("--mode", choices=("dry-run", "enqueue"), default="dry-run")
+    evidence_parser.add_argument("--completion", action="store_true",
+                                 help="Revalidate existing gates while persisting already accepted enqueue outcomes")
     gate_parser = subparsers.add_parser("gate")
     gate_parser.add_argument("--repo", required=True)
     resolve_parser = subparsers.add_parser("resolve")
     resolve_parser.add_argument("--repo", required=True)
     gateway_parser = subparsers.add_parser("verify-authorial-gateway")
     gateway_parser.add_argument("--expected", choices=("true", "false"), required=True)
+    public_parser = subparsers.add_parser("verify-public-assets")
+    public_parser.add_argument("--expected-sha", required=True)
     args = parser.parse_args()
+
+    if args.command == "verify-public-assets":
+        if not SHA.fullmatch(args.expected_sha):
+            raise RuntimeError("SHA esperado inválido")
+        root = Path.cwd()
+        verify_catalogs_and_worker(root, args.expected_sha)
+        authorial_catalog(root, args.expected_sha, datetime.now(timezone.utc), verify_public=True)
+        print(f"Service Worker, catálogos e páginas autorais elegíveis verificados para {args.expected_sha}.")
+        return
 
     if args.command == "verify-authorial-gateway":
         require_authorial_gateway(load_domain_config()["canonicalOrigin"], enabled=args.expected == "true")
@@ -284,9 +332,12 @@ def main() -> None:
 
     if args.expected_sha and not SHA.fullmatch(args.expected_sha):
         raise RuntimeError("SHA esperado inválido")
+    if args.completion and (args.mode != "enqueue" or not args.expected_sha):
+        parser.error("--completion requires enqueue mode and an exact expected SHA")
     evidence, counts, release = build_evidence(
         args.repo, args.root, args.expected_sha, args.expected_tag,
         verify_authorial=args.mode == "enqueue" and os.environ.get("WEB_PUSH_AUTHORIAL_DESTINATIONS_ENABLED") == "true",
+        verify_assets=args.mode == "enqueue" and not args.completion,
     )
     args.output.write_text(json.dumps(evidence, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     write_summary(args.summary, evidence, counts, release, args.mode)

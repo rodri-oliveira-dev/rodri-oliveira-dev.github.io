@@ -3,8 +3,11 @@ import importlib.util
 import json
 import os
 import subprocess
+import sys
 import tempfile
 import unittest
+from contextlib import redirect_stderr, redirect_stdout
+from io import StringIO
 from pathlib import Path
 from unittest.mock import Mock, patch
 from urllib.parse import urlsplit
@@ -19,6 +22,7 @@ def load(name):
 
 release = load("editorial-release")
 scope = load("editorial-validation")
+site = load("site-only-release")
 ROOT = Path(__file__).resolve().parents[2]
 REPO = "owner/repo"
 BASE, HEAD, FULL = (char * 40 for char in "abc")
@@ -117,13 +121,75 @@ class ClassificationTests(unittest.TestCase):
         with patch.object(release, "require_main"), patch.object(release, "policy", return_value=(fixture_policy(), "policy")), patch.object(release, "baseline", side_effect=ValueError("missing")):
             self.assertEqual(release.classify(REPO, HEAD, self.site, scope)["classification"], "blocked")
 
+    def test_read_only_query_reports_profiles_using_preflight_policy(self):
+        catalog = "assets/data/newsletter-articles.json"
+        for paths, expected, workflow in (
+            ([catalog], "Editorial Only", "deploy-editorial.yml"),
+            (["index.html"], "Site Only", "deploy-site.yml"),
+            (["backend/a.cs"], "Full", "deploy-pages.yml"),
+            (["unknown.txt"], None, None),
+            (["backend/a.cs", "unknown.txt"], "Full, sujeito à revisão de caminhos não classificados", None),
+        ):
+            with self.subTest(paths=paths):
+                self.site.changed_paths.return_value = paths
+                self.site.classify_changes.side_effect = lambda base, changed: {
+                    path: site.classify_path(path) for path in changed}
+                baseline = {"published_sha": BASE, "full_sha": FULL, "full_run_id": 42, "tag": "1.2.3"}
+                with (patch.object(release, "require_query_main") as main,
+                      patch.object(release, "require_main") as action_context,
+                      patch.object(release, "policy", return_value=(fixture_policy(), "policy")),
+                      patch.object(release, "baseline", return_value=baseline),
+                      patch.object(scope, "tree", side_effect=[{}, {path: "fixture" for path in paths}]),
+                      patch.object(scope, "classify", return_value=paths if paths == [catalog] else None),
+                      patch.object(scope, "read_at", return_value=b"same"),
+                      patch.object(scope, "strip_home", return_value=b"same"),
+                      patch.object(release, "editorial_history", return_value=[7])):
+                    result = release.classify(REPO, HEAD, self.site, scope, query=True)
+                report = release.query_report(REPO, result)
+                self.assertEqual(report["head"], HEAD)
+                self.assertEqual(report["full_sha"], FULL)
+                self.assertEqual(report["changed_since_publication"], sorted(paths))
+                self.assertEqual(report["protected_paths"], [path for path in paths if path.startswith("backend/")])
+                self.assertEqual(report["unclassified_paths"], [path for path in paths if path == "unknown.txt"])
+                self.assertEqual(report["required_profile"], expected)
+                self.assertEqual(main.call_count, 3)
+                action_context.assert_not_called()
+                if workflow is None:
+                    self.assertNotIn("dispatch_cli", report)
+                else:
+                    self.assertIn(f"gh workflow run {workflow} --repo {REPO}", report["dispatch_cli"])
+                    if workflow != "deploy-pages.yml":
+                        self.assertIn(f"expected_sha={HEAD}", report["dispatch_cli"])
+
+    def test_query_does_not_trust_an_unprotected_or_stale_branch(self):
+        for branch in ({"protected": False, "commit": {"sha": HEAD}},
+                       {"protected": True, "commit": {"sha": BASE}}):
+            self.site.publication.api.side_effect = None
+            self.site.publication.api.return_value = branch
+            with self.assertRaisesRegex(RuntimeError, "exact protected main"):
+                release.require_query_main(REPO, HEAD, self.site)
+
+    def test_query_cli_keeps_diagnostics_out_of_its_json(self):
+        def classify(*args, **kwargs):
+            print("Replay diagnostic")
+            return {"classification": "editorial", "head": HEAD}
+
+        stdout, stderr = StringIO(), StringIO()
+        args = ["editorial-release.py", "query", "--repo", REPO, "--sha", HEAD]
+        with (patch.object(sys, "argv", args), patch.dict(os.environ, {"GH_TOKEN": "fixture"}),
+              patch.object(release, "classify", side_effect=classify),
+              redirect_stdout(stdout), redirect_stderr(stderr)):
+            self.assertEqual(release.main(), 0)
+        self.assertEqual(json.loads(stdout.getvalue())["required_profile"], "Editorial Only")
+        self.assertEqual(stderr.getvalue(), "Replay diagnostic\n")
+
     def test_rebase_replay_seam_preserves_normal_generation_order(self):
         rebase = load("editorial-rebase")
         expected = ["render-newsletter.py", "generate-newsletter-feed.py", "render-editorial-library.py", "sync-seo.py", "pwa_revision.py", "pwa_revision.py"]
         with patch.object(Path, "read_text", return_value='[{"title":"fixture"}]'), patch.object(rebase.subprocess, "run") as normal:
             rebase.main("newsletter")
         def scripts(calls):
-            return [Path(call.args[0][1]).name for call in calls if call.args[0][0] == "python3"]
+            return [Path(call.args[0][1]).name for call in calls if call.args[0][0] == sys.executable]
         self.assertEqual(scripts(normal.call_args_list), expected)
         callback = Mock()
         with patch.object(Path, "read_text", return_value='[{"title":"fixture"}]'), patch.object(rebase.subprocess, "run") as replay:
@@ -211,7 +277,7 @@ def main():
             if source in sources:
                 row = self.rows[file][0]
                 self.write(file, json.dumps([row, row | {"title": "<script>safe</script>", "url": row["url"].replace("old", "new")}]))
-        subprocess.run(["python3", "-B", "-c", release.REPLAY, "2026-12-08", *sorted(sources)], check=True)
+        subprocess.run([sys.executable, "-B", "-c", release.REPLAY, "2026-12-08", *sorted(sources)], check=True)
         return self.commit()
 
     def api(self, commit_sha, branch, **changes):

@@ -16,6 +16,10 @@ Exigir um novo despacho e uma aprovação de escopo em `release-dev` para efetua
 
 Repetir automaticamente leituras transitórias e submissões IndexNow recusadas por limite de frequência, com orçamento fixo. Uma resposta perdida ou inconclusiva após um POST bloqueia o reenvio. Usar registros existentes de Actions, Pages e release, sem introduzir uma escrita em metadados de release ou outra dependência. [Contrato e matriz de verificação](../specs/release-operational-resilience.md)
 
+Na Full 1.20.0, a leitura de evidência Web Push falhou primeiro. O rerun concluiu a leitura e parou no gate de autorização. A prova passa a identificar a falha de cada tentativa e admite avanço ordenado nessa cadeia. Jobs herdados conservam horários e steps, com a exceção dos horários de jobs ignorados. Jobs que avançam precisam pertencer à tentativa em que foram executados. Preservar o formato dos recibos e o vínculo com Pages e release da primeira tentativa. [Incidente #483](https://github.com/rodri-oliveira-dev/rodri-oliveira-dev.github.io/issues/483)
+
+Executar a prova pública após Pages e antes da tag, usando a revisão selecionada como referência. Reutilizar o mesmo verificador no Web Push. Repetir somente a leitura com evidência recuperável dentro do orçamento e interromper se os bytes seguirem divergentes. Foram consideradas a invalidação global de cache e a repetição do deploy. As duas opções alterariam produção sem demonstrar correção dos bytes efetivamente servidos.
+
 Consideraram-se um rerun da Full, a aprovação inferida de um job verde e a leitura apenas do inventário mais recente. Essas opções arriscam repetir mutações, aceitar autorização de outra tentativa ou associar a publicação a um job que nunca executou.
 
 ## Consequences

@@ -33,6 +33,8 @@ JSON inclui classification/head/reason, policy_version/policy_sha256, published_
 
 ## Validação
 
+O subcomando `query --repo <owner/repo> [--sha <SHA>]` usa o mesmo classificador e confirma a revisão do checkout limpo contra a main protegida pela API. Ele emite JSON no terminal e não usa os outputs de workflow. O relatório inclui o diff da publicação e da Full, caminhos protegidos e não classificados, perfil e, quando a prova permite, um comando para revisão pelo operador. Se a prova falhar, a consulta retorna bloqueio. Editorial Only continua condicionado ao cache dos três PDFs e ao preflight. [Comando e operação](../release-workflows.md#escolha-do-fluxo-e-interface)
+
 ```bash
 python3 -m unittest discover -s .github/scripts -p 'test_editorial_release.py'
 python3 -m unittest discover -s .github/scripts -p 'test_release_policy.py'

@@ -452,7 +452,9 @@ O componente `.github/scripts/editorial-release.py` classifica editorial/site/fu
 
 Em enqueue, o workflow reutilizável compila uma vez sem OIDC, verifica manifesto SHA-256 vinculado à revisão/run/attempt em cada consumidor e preserva os logins segregados e gates. Prepare reconcilia estado durável mesmo sem artigo novo; apenas ausência comprovada de elegíveis e pendências omite enqueue/complete. Dry-run não compila nem autentica Azure. Artefato inválido/expirado bloqueia; recuperar com execução integral autorizada. Veja a [spec #351](../docs/specs/issue-351-web-push-orchestration.md).
 
-O despacho manual de recuperação vinculado a run, SHA e tag da publicação emite evidência v1 para os validadores de roteamento e baseline Full. Exige aprovação própria, publicação efetiva e ausência comprovada de pendências ao encerrar o enqueue. A prova usa o inventário e as etapas da tentativa no Actions. Consulte a [spec #378](../docs/specs/issue-378-web-push-recovery.md).
+O despacho manual de recuperação vinculado a run, SHA e tag da publicação emite evidência v1 para tentativa única ou v2 para múltiplas tentativas. Exige aprovação própria, publicação efetiva e ausência comprovada de pendências ao encerrar o enqueue. A prova valida cada tentativa e admite progressão cronológica da falha entre jobs Web Push. Consulte a [spec #378](../docs/specs/issue-378-web-push-recovery.md).
+
+Full, Site Only e Editorial Only verificam os bytes públicos do Service Worker, catálogos e páginas autorais elegíveis antes da tag. O Web Push reutiliza o verificador e repete leituras transitórias dentro de um prazo fixo. A prova independente da GitHub Release permite que o smoke bloqueie antes dos metadados. [Runbook #483](../docs/release-workflows.md#recuperar-o-web-push-da-1200-483)
 
 ### IndexNow incremental (#352)
 

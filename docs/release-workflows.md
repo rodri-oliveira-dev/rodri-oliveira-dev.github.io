@@ -4,6 +4,14 @@
 
 `deploy-pages.yml` é a release completa: plano e Apply condicionados do workload e de Diagnostic Settings, pacote e deploy do backend, Pages, metadados e pós-release. `deploy-site.yml` é o fluxo habitual para conteúdo e alterações exclusivamente do site. Seu preflight usa a última release completa, exige sucesso de backend e infraestrutura e bloqueia alterações em caminhos protegidos. Uma release completa posterior com falha impede o Site Only; não se volta silenciosamente a um baseline anterior.
 
+Em um checkout limpo da revisão atual da `main`, com `gh` autenticado para leitura, consulte o perfil antes de despachar.
+
+```powershell
+python -B .github/scripts/editorial-release.py query --repo rodri-oliveira-dev/rodri-oliveira-dev.github.io
+```
+
+O JSON informa a publicação e a baseline Full válidas, o SHA candidato, o diff acumulado, os caminhos protegidos e os não classificados. A consulta usa as mesmas regras do preflight. Editorial Only exige proveniência editorial e cache exato dos três PDFs. Site Only cobre mudanças elegíveis do site. Full é exigida por caminhos protegidos. Caminhos desconhecidos exigem revisão. Com evidências suficientes, `dispatch_cli` mostra o comando para revisão manual. O workflow revalida os gates e a aprovação. Se a baseline estiver bloqueada por pós-processamento pendente, consulte a recuperação da publicação efetiva antes de decidir sobre outra release.
+
 ### Elegibilidade do Site Only
 
 O classificador único em `.github/scripts/site-only-release.py` é usado também pelo reconciliador editorial. Ele compara **todas** as alterações da última Full bem-sucedida até o SHA candidato, inclusive as de PRs anteriores. A classificação tem esta ordem: caminho inválido; backend, `infra/`, workflows, operações de release e contratos Web Push protegidos; exceções verificadas para a revisão gerada de `sw.js` e para o adaptador exato `validation_only` do workflow Full; categorias explícitas de site; caminho desconhecido. O último não é presumido seguro: exige revisão do novo caminho e inclusão deliberada em uma categoria, com teste de regressão. Exclusões e renomeações também aparecem no diff (`--no-renames`) e passam pelas mesmas regras.
@@ -192,6 +200,25 @@ gh workflow run reconcile-web-push.yml --ref main -f mode=enqueue -f source_run_
 O run prova enqueue concluído e ausência de pendências, ou no-work validado. Dry-run valida a publicação para diagnóstico. Um enqueue sem vínculo explícito reconcilia operacionalmente campanhas. Para o roteador e a baseline Full, a prova v1 cobre a origem de tentativa única e a v2 cobre reruns parciais comprovados. O status histórico da release continua em falha. O SHA publicado pode anteceder a revisão protegida do workflow quando Pages e release ainda correspondem à publicação original. A próxima publicação continua sujeita ao diff, baseline, gates e aprovação.
 
 Se a prova estiver ausente, o deployment tiver sido sucedido antes da recuperação, o lote ainda tiver pendências, ou os jobs indicarem falha mista, investigue a publicação efetiva e as pendências antes de autorizar outra operação. Para falha exclusiva de IndexNow use o fluxo #367. Falhas mistas seguem reconciliação operacional do perfil, com prova própria de cada componente. Preserve Pages, backend, tag e GitHub Release durante a recuperação Web Push. [Contrato SDD](specs/issue-378-web-push-recovery.md)
+
+### Recuperar o Web Push da 1.20.0 (#483)
+
+A [Full 1.20.0](https://github.com/rodri-oliveira-dev/rodri-oliveira-dev.github.io/actions/runs/50509813490) concluiu Pages, smoke, tag, GitHub Release e IndexNow. O Web Push recebeu HTTP 200 com bytes divergentes na primeira tentativa. Na segunda, a leitura passou e a autorização bloqueou por exigir despacho novo. O log antigo não nomeava o artefato. A propagação do Pages e a resposta de cache são hipóteses para investigação.
+
+Depois do merge da correção, confirme que a 1.20.0 continua sendo a publicação efetiva e que a fila de produção está disponível. Faça um novo despacho e confira a tag, o SHA, as duas tentativas de origem e a prova v2 no plano antes da aprovação em `release-dev`.
+
+```powershell
+gh workflow run reconcile-web-push.yml --repo rodri-oliveira-dev/rodri-oliveira-dev.github.io --ref main -f mode=enqueue -f source_run_id=50509813490 -f published_sha=c43cb7432734bc07326d5918ccf2617840e2ccc0 -f published_tag=1.20.0
+```
+
+| Diagnóstico | Ação |
+| --- | --- |
+| HTTP transitório ou bytes divergentes com headers válidos | Deixe as leituras automáticas terminarem. Cada artefato tem até quatro tentativas e 35 segundos no total, com pausas de 1, 2 e 4 segundos quando houver orçamento. |
+| Divergência persistente, TLS, redirect, Content-Type ou CSP inválidos | Investigue o caminho indicado, o SHA do deployment e os headers da resposta canônica. A partir do checkout do SHA publicado, rode `python -B <checkout-atualizado>/.github/scripts/web-push-release.py verify-public-assets --expected-sha <SHA>` para repetir apenas as leituras. |
+| GitHub Release criada com Web Push pendente ou gate de autorização exigindo despacho novo | Use a recuperação isolada com nova aprovação, se o histórico provar falha exclusiva e a publicação ainda for efetiva. |
+| Pages servindo conteúdo sem smoke ou sem tag/release, publicação sucedida ou histórico ambíguo | Reconcilie o estado efetivo e os efeitos já ocorridos antes de autorizar outra operação. |
+
+Reserve uma nova release para publicar outra revisão ou para um caso em que a reconciliação demonstre que a publicação esperada não pode ser concluída isoladamente. Se for preciso publicar uma revisão que inclua esta alteração de workflows, o perfil exigido é Full. A correção do workflow pode ser usada pela recuperação da 1.20.0 assim que estiver na `main` protegida.
 
 ### Validação integrada e recuperação (#355)
 

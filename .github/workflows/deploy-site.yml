@@ -194,6 +194,10 @@ jobs:
         env:
           PAGE_URL: ${{ needs.pages_deploy.outputs.page_url }}
         run: python3 .github/scripts/site-only-smoke.py --base-url "$PAGE_URL"
+      - name: Match public Web Push assets to the published revision
+        env:
+          REVISION: ${{ needs.preflight.outputs.sha }}
+        run: python3 .github/scripts/web-push-release.py verify-public-assets --expected-sha "$REVISION"
 
   tag:
     name: Create immutable release tag

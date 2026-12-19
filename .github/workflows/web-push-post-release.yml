@@ -517,7 +517,7 @@ jobs:
           tag_args=()
           if [ -n "$RELEASE_TAG" ]; then tag_args+=(--expected-tag "$RELEASE_TAG"); fi
           python3 .authorization-source/.github/scripts/web-push-release.py evidence \
-            --repo "$GITHUB_REPOSITORY" --expected-sha "$REVISION" "${tag_args[@]}" --mode enqueue \
+            --repo "$GITHUB_REPOSITORY" --expected-sha "$REVISION" "${tag_args[@]}" --mode enqueue --completion \
             --root "$GITHUB_WORKSPACE" --output "$RUNNER_TEMP/complete-evidence.json" \
             --summary "$RUNNER_TEMP/complete-evidence.md"
           cmp "$RUNNER_TEMP/evidence/publication-evidence.json" "$RUNNER_TEMP/complete-evidence.json"

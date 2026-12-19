@@ -17,15 +17,15 @@ def main(source, *, seo_runner=None):
     if not isinstance(articles, list) or not articles:
         raise RuntimeError("Invalid newsletter catalog")
     subprocess.run(["git", "restore", "--source=HEAD", "--", *SHARED], check=True)
-    subprocess.run(["python3", ".github/scripts/render-newsletter.py"], check=True)
-    subprocess.run(["python3", ".github/scripts/generate-newsletter-feed.py"], check=True)
-    subprocess.run(["python3", ".github/scripts/render-editorial-library.py"], check=True)
+    subprocess.run([sys.executable, ".github/scripts/render-newsletter.py"], check=True)
+    subprocess.run([sys.executable, ".github/scripts/generate-newsletter-feed.py"], check=True)
+    subprocess.run([sys.executable, ".github/scripts/render-editorial-library.py"], check=True)
     if seo_runner is None:
-        subprocess.run(["python3", ".github/scripts/sync-seo.py"], check=True)
+        subprocess.run([sys.executable, ".github/scripts/sync-seo.py"], check=True)
     else:
         seo_runner()
-    subprocess.run(["python3", ".github/scripts/pwa_revision.py", "--write"], check=True)
-    subprocess.run(["python3", ".github/scripts/pwa_revision.py"], check=True)
+    subprocess.run([sys.executable, ".github/scripts/pwa_revision.py", "--write"], check=True)
+    subprocess.run([sys.executable, ".github/scripts/pwa_revision.py"], check=True)
     subprocess.run(["git", "diff", "--check"], check=True)
 
 
