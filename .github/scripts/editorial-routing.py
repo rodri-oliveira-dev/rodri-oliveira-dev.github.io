@@ -346,13 +346,52 @@ def editorial_recovery_verified(original, conclusions):
                 "Restore PDFs and assemble editorial Pages artifact", *PUBLICATION_JOBS[profile])))
 
 
-def isolated_attempts(api, repo, workflow, original, classify, component):
+def attempt_start(api, repo, original, number):
+    attempt = api(repo, f"actions/runs/{original['id']}/attempts/{number}")
+    require(all(attempt.get(key) == original.get(key) for key in
+                ("id", "head_sha", "head_branch", "event", "path"))
+            and (attempt.get("repository") or {}).get("full_name") == repo
+            and attempt.get("run_attempt") == number and attempt.get("status") == "completed"
+            and attempt.get("conclusion") == "failure",
+            "Ambiguous release: attempt identity or conclusion changed")
+    return recovery_time(attempt.get("run_started_at"))
+
+
+def preserved_job(prior, job):
+    fields = ("conclusion", "steps")
+    if prior.get("conclusion") != "skipped":
+        fields += ("started_at", "completed_at")
+    return all(job.get(field) == prior.get(field) for field in fields)
+
+
+def verify_original_job_times(jobs, aggregate, started):
+    aggregate_start = recovery_time(jobs[aggregate].get("started_at"))
+    require(all(started <= recovery_time(job.get("started_at")) <=
+                recovery_time(job.get("completed_at")) <= aggregate_start
+                for name, job in jobs.items() if name != aggregate and job["conclusion"] == "success"),
+            "Ambiguous release: original job chronology is inconsistent")
+
+
+def fresh_stage_end(jobs, stages, started, seen_ids):
+    end = started
+    for name in stages:
+        job = jobs[name]
+        began = recovery_time(job.get("started_at"))
+        completed = recovery_time(job.get("completed_at"))
+        require(job["id"] not in seen_ids and began <= completed and (end is None or end <= began),
+                "Ambiguous release: stage execution or chronology is inconsistent")
+        end = completed
+    return end
+
+
+def isolated_attempts(api, repo, workflow, original, classify, stages):
     """Use the original job IDs; later attempt listings can clone carried job records."""
     latest = original.get("run_attempt")
     require(positive_id(latest) and latest <= 10
             and (original.get("repository") or {}).get("full_name") == repo,
             "Ambiguous release: invalid repository or attempt inventory")
-    first = previous_end = None
+    first = previous = previous_end = previous_failure = None
+    seen_ids = set()
     aggregate = RESULT_JOBS[workflow]
     for number in range(1, latest + 1):
         jobs = jobs_for(api, repo, original, detailed=True, attempt=number)
@@ -361,35 +400,34 @@ def isolated_attempts(api, repo, workflow, original, classify, component):
                 "Ambiguous release: missing, inconsistent or non-isolated jobs")
         require(job_step(jobs[aggregate], RELEASE_AGGREGATE_STEPS[workflow], "failure"),
                 "Ambiguous release: aggregate failure step is missing")
-        if first is None:
+        failure = next(i for i, name in enumerate(stages) if states[name] == "failure")
+        # Historical single-attempt receipts use the original job inventory.
+        started = attempt_start(api, repo, original, number) if latest > 1 else None
+        lower = 0
+        if previous is None:
             first = jobs
+            if started is not None:
+                verify_original_job_times(jobs, aggregate, started)
         else:
-            attempt = api(repo, f"actions/runs/{original['id']}/attempts/{number}")
-            require(all(attempt.get(key) == original.get(key) for key in
-                        ("id", "head_sha", "head_branch", "event", "path"))
-                    and (attempt.get("repository") or {}).get("full_name") == repo
-                    and attempt.get("run_attempt") == number and attempt.get("status") == "completed"
-                    and attempt.get("conclusion") == "failure",
-                    "Ambiguous release: attempt identity or conclusion changed")
-            started = recovery_time(attempt.get("run_started_at"))
-            require(previous_end <= started <= recovery_time(jobs[aggregate].get("started_at")),
-                    "Ambiguous release: attempt chronology is inconsistent")
-            for name, job in jobs.items():
-                if name in {aggregate, component}:
-                    continue
-                prior = first.get(name, {})
-                fields = ("conclusion", "steps") if prior.get("conclusion") == "skipped" else (
-                    "conclusion", "steps", "started_at", "completed_at")
-                require(all(job.get(field) == prior.get(field) for field in fields),
-                        "Ambiguous release: steps outside the failed stage changed")
-        previous_end = recovery_time(jobs[aggregate].get("completed_at"))
-        failed = jobs.get(component, {})
-        require(failed.get("conclusion") == "failure"
-                and recovery_time(failed.get("completed_at")) <= recovery_time(jobs[aggregate].get("started_at")),
-                "Ambiguous release: failed stage or chronology changed")
-        if component == INDEXNOW_JOB:
-            require(indexnow_not_submitted(failed),
+            require(previous_end <= started, "Ambiguous release: attempt chronology is inconsistent")
+            require(failure >= previous_failure, "Ambiguous release: failed stage regressed")
+            lower = previous_failure
+            changed = {aggregate, *stages[lower:failure + 1]}
+            require(jobs.keys() == previous.keys() and all(
+                preserved_job(previous[name], job) for name, job in jobs.items() if name not in changed
+            ), "Ambiguous release: steps outside the failed stage progression changed")
+        # Completed predecessors can be carried with a new ID. Every job that
+        # advanced (or failed again) must have actually executed in this attempt.
+        # Ignore skipped-job timestamps, which Actions regenerates independently.
+        end = fresh_stage_end(jobs, (*stages[lower:failure + 1], aggregate), started, seen_ids)
+        if stages == (INDEXNOW_JOB,):
+            require(indexnow_not_submitted(jobs[INDEXNOW_JOB]),
                     "Ambiguous IndexNow receipt: verify acceptance before attempting another submission")
+        else:
+            require(job_step(jobs[INDEXNOW_JOB], INDEXNOW_SUBMIT),
+                    "Original release IndexNow evidence is incomplete")
+        seen_ids.update(job["id"] for job in jobs.values())
+        previous, previous_end, previous_failure = jobs, end, failure
     if workflow == PROFILES[2]:
         backend = first["Deploy and verify notifications backend"]
         require(all(job_step(backend, name) for name in ("Deploy immutable package", "Smoke test")),
@@ -398,7 +436,7 @@ def isolated_attempts(api, repo, workflow, original, classify, component):
 
 
 def original_indexnow_evidence(api, repo, workflow, original):
-    return isolated_attempts(api, repo, workflow, original, indexnow_only_failure, INDEXNOW_JOB)
+    return isolated_attempts(api, repo, workflow, original, indexnow_only_failure, (INDEXNOW_JOB,))
 
 
 def web_push_only_failure(workflow, run, jobs):
@@ -428,26 +466,9 @@ def web_push_only_failure(workflow, run, jobs):
 
 
 def original_web_push_evidence(api, repo, workflow, original):
-    jobs = jobs_for(api, repo, original, detailed=True)
-    states = {name: job.get("conclusion") for name, job in jobs.items()}
-    require(web_push_only_failure(workflow, original, states), "Web Push is not the only failed release stage")
-    require((original.get("repository") or {}).get("full_name") == repo
-                    and recovery_jobs_complete(jobs),
-                    "Original release job identity is incomplete")
-    aggregate = jobs[RESULT_JOBS[workflow]]
-    failed = next(job for name, job in jobs.items()
-                  if name.startswith(WEB_PUSH_PREFIX[workflow]) and job["conclusion"] == "failure")
-    require(job_step(aggregate, RELEASE_AGGREGATE_STEPS[workflow], "failure")
-                    and job_step(jobs[INDEXNOW_JOB], "Select and notify confirmed publication")
-                    and recovery_time(failed.get("completed_at")) <= recovery_time(aggregate.get("started_at")),
-                    "Original release aggregate or IndexNow evidence is incomplete")
-    if original["run_attempt"] > 1:
-        return isolated_attempts(api, repo, workflow, original, web_push_only_failure, failed["name"])
-    if workflow == PROFILES[2]:
-        backend = jobs["Deploy and verify notifications backend"]
-        require(all(job_step(backend, name) for name in ("Deploy immutable package", "Smoke test")),
-                        "Original Full backend deploy and smoke are not proven")
-    return jobs, recovery_time(aggregate.get("completed_at"))
+    require(workflow in WEB_PUSH_PREFIX, "Unknown release workflow for Web Push recovery")
+    stages = tuple(WEB_PUSH_PREFIX[workflow] + stage for stage in WEB_PUSH_STAGES)
+    return isolated_attempts(api, repo, workflow, original, web_push_only_failure, stages)
 
 
 def recovery_release_id(api, repo, sha, tag, job):

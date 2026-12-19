@@ -105,6 +105,7 @@ PROTECTED_FILES = {
     ".github/scripts/editorial-gates.py", ".github/scripts/editorial-merge.py",
     ".github/scripts/editorial-publication.py", ".github/scripts/editorial-rebase.py",
     ".github/scripts/editorial-release.py", ".github/editorial-release-policy.json",
+    ".github/scripts/test_editorial_release.py",
     ".github/scripts/editorial-deploy.py", ".github/scripts/editorial-smoke.py",
     ".github/scripts/editorial-routing.py",
     ".github/scripts/editorial-validation.py", ".github/scripts/resume-pdf-cache.py",
@@ -447,6 +448,10 @@ def publish(repo, sha):
 def validate_result(_repo, _sha):
     incomplete = [name for name in REQUIRED_RESULT_ENV if os.environ.get(name) != "success"]
     if incomplete:
+        if os.environ.get("RELEASE_RESULT") == "success" and "WEB_PUSH_RESULT" in incomplete:
+            print("Release published. Web Push pending. Check isolated recovery eligibility before a fresh dispatch.")
+        elif os.environ.get("PAGES_DEPLOY_RESULT") == "success" and "PAGES_SMOKE_RESULT" in incomplete:
+            print("Pages deployed. Public validation failed before release metadata. Investigate the served revision.")
         raise RuntimeError("Incomplete site-only release jobs: " + ", ".join(incomplete))
     print("Complete site-only release verified")
 

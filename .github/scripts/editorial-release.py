@@ -1,6 +1,7 @@
 """Read-only release classification. Never authorizes or starts a deployment."""
 from __future__ import annotations
 
+import argparse
 import hashlib
 import importlib.util
 import json
@@ -14,6 +15,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 SHA = re.compile(r"[0-9a-f]{40}")
+REPOSITORY = re.compile(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")
 POLICY_PATH = ".github/editorial-release-policy.json"
 
 
@@ -59,11 +61,16 @@ def policy(scope):
 
 
 def require_main(repo, head, site):
-    require_sha(head)
     if (os.environ.get("GITHUB_REF") != "refs/heads/main"
             or os.environ.get("GITHUB_REF_PROTECTED") != "true"
-            or os.environ.get("GITHUB_SHA") != head
-            or git("rev-parse", "HEAD") != head
+            or os.environ.get("GITHUB_SHA") != head):
+        raise RuntimeError("Candidate is not the exact clean protected main revision")
+    require_checkout(repo, head, site)
+
+
+def require_checkout(repo, head, site):
+    require_sha(head)
+    if (git("rev-parse", "HEAD") != head
             or git("status", "--porcelain", "--untracked-files=normal")
             or site.release.api(repo, "git/ref/heads/main", "--jq", ".object.sha") != head):
         raise RuntimeError("Candidate is not the exact clean protected main revision")
@@ -71,7 +78,16 @@ def require_main(repo, head, site):
         raise RuntimeError("Pages source is not GitHub Actions")
 
 
-def baseline(repo, head, site, *, own_pending_id=None):
+def require_query_main(repo, head, site):
+    # Query mode reads branch protection directly. CI authorization still
+    # requires the Actions ref and protection context in require_main.
+    branch = site.publication.api(repo, "branches/main")
+    if branch.get("protected") is not True or branch.get("commit", {}).get("sha") != head:
+        raise RuntimeError("Query requires an exact protected main revision")
+    require_checkout(repo, head, site)
+
+
+def baseline(repo, head, site, *, own_pending_id=None, publication_evidence=None):
     publication = site.publication
     deployment, status, release = publication.resolve_publication(repo, None)
     base = require_sha(deployment["sha"])
@@ -105,12 +121,17 @@ def baseline(repo, head, site, *, own_pending_id=None):
         raise ValueError("Incomplete release inventory")
     if not tags or max(tags, key=site.release.version) != tag or len(tags) != len(set(tags)):
         raise ValueError("Latest stable release does not match Pages")
+    if not ancestor(base, head):
+        raise ValueError("Pages and candidate ancestry is inconsistent")
+    published = {"published_sha": base, "deployment_id": deployment["id"], "status_id": status["id"],
+                 "release_id": release["id"], "tag": tag}
+    if publication_evidence is not None:
+        publication_evidence.update(published)
     full = site.latest_full_release(repo)
     full_sha = require_sha(full["head_sha"])
-    if not ancestor(full_sha, base) or not ancestor(base, head):
+    if not ancestor(full_sha, base):
         raise ValueError("Full, Pages and candidate ancestry is inconsistent")
-    return {"published_sha": base, "deployment_id": deployment["id"], "status_id": status["id"],
-            "release_id": release["id"], "tag": tag, "full_sha": full_sha, "full_run_id": full["id"],
+    return {**published, "full_sha": full_sha, "full_run_id": full["id"],
             "full_run_attempt": full["run_attempt"]}
 
 
@@ -119,7 +140,7 @@ def classify_site(site, scope, full, head):
     # Same precedence and exact exemptions as Site Only. Do not weaken it.
     classes = site.classify_changes(full, paths)
     if any(value[0] == "unknown" for value in classes.values()):
-        return "blocked", paths, "Unclassified changes require review"
+        return "blocked", classes, "Unclassified changes require review"
     protected = {path for path, value in classes.items() if value[0] == "protected"}
     if protected:
         # A revision-only worker with invalid hashes is not a functional change.
@@ -128,9 +149,9 @@ def classify_site(site, scope, full, head):
             old = scope.read_at(full, "sw.js")
             new = scope.read_at(head, "sw.js")
             if site.revision.worker_template(old) == site.revision.worker_template(new):
-                return "blocked", paths, "Invalid generated worker revision"
-        return "full", paths, "Protected changes require Full"
-    return "site", paths, "Site Only eligible under Full baseline"
+                return "blocked", classes, "Invalid generated worker revision"
+        return "full", classes, "Protected changes require Full"
+    return "site", classes, "Site Only eligible under Full baseline"
 
 
 def source_names(data, branch):
@@ -268,20 +289,28 @@ def editorial_history(repo, base, head, data, scope, api):
     return evidence
 
 
-def classify(repo, head, site, scope, *, own_pending_id=None):
+def classify(repo, head, site, scope, *, own_pending_id=None, query=False):
     result = {"classification": "blocked", "head": head, "reason": "Eligibility evidence unavailable"}
     phase = "candidate"
+    check = require_query_main if query else require_main
     try:
-        require_main(repo, head, site)
+        check(repo, head, site)
         phase = "policy"
         data, digest = policy(scope)
         phase = "baseline"
-        first = baseline(repo, head, site, own_pending_id=own_pending_id)
+        first = baseline(repo, head, site, own_pending_id=own_pending_id,
+                         publication_evidence=result if query else None)
         result.update(first, policy_version=data["schema_version"], policy_sha256=digest)
         base = first["published_sha"]
         phase = "full-scope"
-        mode, full_paths, reason = classify_site(site, scope, first["full_sha"], head)
-        result.update(full_paths=sorted(full_paths))
+        mode, classes, reason = classify_site(site, scope, first["full_sha"], head)
+        result.update(full_paths=sorted(classes))
+        if query:
+            result.update(
+                changed_since_publication=sorted(site.changed_paths(base, head)),
+                protected_paths=sorted(path for path, data in classes.items() if data[0] == "protected"),
+                unclassified_paths=sorted(path for path, data in classes.items() if data[0] == "unknown"),
+            )
         if base == head:
             result.update(classification="blocked", reason="Candidate is already published", no_change=True)
         elif mode != "site":
@@ -308,10 +337,10 @@ def classify(repo, head, site, scope, *, own_pending_id=None):
                     result.update(prs=editorial_history(repo, base, head, data, scope, site.publication.api),
                                   classification="editorial", reason="All editorial merges and deterministic artifacts verified")
         phase = "recheck"
-        require_main(repo, head, site)
+        check(repo, head, site)
         if baseline(repo, head, site, own_pending_id=own_pending_id) != first:
             raise RuntimeError("Published or Full baseline changed during classification")
-        require_main(repo, head, site)
+        check(repo, head, site)
     except (RuntimeError, ValueError, OSError, KeyError, TypeError, AttributeError, ET.ParseError,
             subprocess.SubprocessError, SystemExit):
         # No external data or raw subprocess exceptions in release evidence.
@@ -321,7 +350,49 @@ def classify(repo, head, site, scope, *, own_pending_id=None):
     return result
 
 
+def query_report(repo, result):
+    report = dict(result)
+    mode = report["classification"]
+    report["required_profile"] = {
+        "editorial": "Editorial Only", "site": "Site Only", "full": "Full"
+    }.get(mode)
+    if report.get("no_change"):
+        report["required_profile"] = "Nenhuma"
+    elif mode == "blocked":
+        if report.get("failed_phase") == "baseline":
+            report["baseline_status"] = "Sem baseline Full comprovada para o candidato"
+        if report.get("protected_paths") and report.get("unclassified_paths") and not report.get("failed_phase"):
+            report["required_profile"] = "Full, sujeito à revisão de caminhos não classificados"
+        return report
+    else:
+        workflow = routing.PROFILES[("editorial", "site", "full").index(mode)]
+        command = f"gh workflow run {workflow} --repo {repo} --ref main -f bump=patch"
+        if mode in {"editorial", "site"}:
+            command += f" -f expected_sha={report['head']}"
+        if mode == "editorial":
+            report["dispatch_condition"] = "O preflight exige cache exato dos três PDFs."
+        elif mode == "full":
+            report["dispatch_condition"] = "Confira a HEAD da main e o SHA no plano antes de aprovar."
+        report["dispatch_cli"] = command
+    return report
+
+
 def main():
+    if len(sys.argv) > 1:
+        parser = argparse.ArgumentParser(description=__doc__)
+        parser.add_argument("command", choices=("query",))
+        parser.add_argument("--repo", required=True)
+        parser.add_argument("--sha", default=None, help="Defaults to the checked-out commit")
+        args = parser.parse_args()
+        if not REPOSITORY.fullmatch(args.repo):
+            parser.error("Expected --repo owner/repository")
+        if "GH_TOKEN" not in os.environ:
+            os.environ["GH_TOKEN"] = subprocess.check_output(["gh", "auth", "token"], text=True).strip()
+        head = args.sha if args.sha is not None else git("rev-parse", "HEAD")
+        result = classify(args.repo, head, load("site-only-release.py"), load("editorial-validation.py"), query=True)
+        print(json.dumps(query_report(args.repo, result), ensure_ascii=False, sort_keys=True, indent=2))
+        return int(result["classification"] == "blocked" and not result.get("no_change"))
+
     head = os.environ.get("EXPECTED_SHA", "")
     result = classify(os.environ["GITHUB_REPOSITORY"], head, load("site-only-release.py"), load("editorial-validation.py"))
     body = json.dumps(result, sort_keys=True, indent=2)

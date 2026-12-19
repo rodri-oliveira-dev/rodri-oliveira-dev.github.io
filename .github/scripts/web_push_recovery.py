@@ -19,10 +19,12 @@ def plan(routing, api, env, *, require_current_main=True):
     repo, source, sha, tag = (env[key] for key in ("GITHUB_REPOSITORY", "SOURCE_RUN_ID",
                                                  "PUBLISHED_SHA", "PUBLISHED_TAG"))
     run_id, revision = env["GITHUB_RUN_ID"], env["GITHUB_SHA"]
+    routing.require(env.get("GITHUB_RUN_ATTEMPT") == "1",
+                    "Recovery authorization requires a fresh workflow dispatch and human approval")
     routing.require(env.get("MODE") == "enqueue"
                     and re.fullmatch(routing.RECOVERY_ID, source) and re.fullmatch(routing.RECOVERY_ID, run_id)
                     and int(source) < int(run_id) and routing.SHA.fullmatch(sha) and re.fullmatch(routing.RECOVERY_TAG, tag)
-                    and routing.SHA.fullmatch(revision) and env.get("GITHUB_RUN_ATTEMPT") == "1"
+                    and routing.SHA.fullmatch(revision)
                     and env.get("GITHUB_EVENT_NAME") == "workflow_dispatch"
                     and env.get("GITHUB_REF") == "refs/heads/main" and env.get("GITHUB_REF_PROTECTED") == "true",
                     "Scoped recovery requires exact source, SHA and tag in enqueue on protected main")
@@ -63,7 +65,10 @@ def main():
             out.write(f"marker={value}\nsha={original['head_sha']}\ntag={os.environ['PUBLISHED_TAG']}\n")
         with Path(os.environ["GITHUB_STEP_SUMMARY"]).open("a", encoding="utf-8") as out:
             out.write(f"## Web Push recovery\n\n- Published SHA: {original['head_sha']}\n"
-                      f"- Original workflow: {workflow} / attempt {original['run_attempt']}\n- Evidence: {value}\n")
+                      f"- Source workflow: {workflow}\n"
+                      f"- Validated source attempts: 1–{original['run_attempt']}\n"
+                      f"- Evidence: {value}\n"
+                      "- Publication is effective. The Web Push recovery requires approval in release-dev.\n")
     else:
         routing.require(value == os.environ["EXPECTED_MARKER"], "Approved recovery proof changed")
         load("release-authorization").verify(original["head_sha"])

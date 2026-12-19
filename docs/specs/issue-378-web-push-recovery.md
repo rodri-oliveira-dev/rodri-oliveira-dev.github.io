@@ -17,6 +17,10 @@ O mesmo predicado de recuperação atende o roteador e o resolvedor Full. Exige 
 - O deployment precisa estar ligado ao job Pages original, a release ao commit da tag e ao intervalo do job que a publicou. A recuperação precisa ter começado depois da falha e terminado enquanto essa era a publicação efetiva. Uma publicação posterior ao comprovante ainda permite reutilizar a Full como baseline histórica. O roteador avalia sempre a última publicação efetiva. O avanço da main, por si só, não substitui a publicação.
 - Retenção segue o histórico de jobs e steps do Actions e os registros duráveis de deployment/release. Os artefatos operacionais intermediários preservam retenção curta e não são consultados pelos validadores históricos. Prova ausente, inconsistência de digest, inventário truncado ou API inconclusiva bloqueiam. O registro não inclui IDs de inscrição ou campanha, payloads, tokens ou respostas Azure.
 
+### Progressão entre tentativas (#483)
+
+Na 1.20.0, o histórico válido passa da falha de evidência pública para a falha de autorização. A primeira tentativa ancora Pages e a GitHub Release. Cada tentativa posterior prova sua própria falha e o avanço cronológico pelos jobs dependentes. Jobs herdados preservam a execução e podem ter outros IDs na API. Jobs efetivamente reexecutados devem ter IDs inéditos e tempos da tentativa correspondente. Os campos e o digest dos comprovantes v1 e v2 continuam compatíveis. Uma nova autorização usa o despacho de recuperação em vez de reutilizar a tentativa da publicação. [Contrato entre tentativas](release-operational-resilience.md)
+
 ## Alternativas e riscos
 
 Inferir conclusão pelo status geral do workflow perderia modo, publicação de origem e execução efetiva. Um marcador em tag, GitHub Release ou storage adicional acrescentaria escrita privilegiada ou dependência. Um artefato independente duplicaria a prova e transformaria expiração em perda programada da baseline. O job versionado aproveita a identidade da tentativa e usa as etapas protegidas e os registros do GitHub como evidência.

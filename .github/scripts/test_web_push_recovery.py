@@ -45,6 +45,9 @@ class Fixture:
             self.original_jobs["Deploy and verify notifications backend"]["steps"] = [
                 record("Deploy immutable package"), record("Smoke test")]
         self.bind(self.original_jobs, self.original, at(10), at(20))
+        for i, stage in enumerate(routing.WEB_PUSH_STAGES[:3]):
+            self.original_jobs[routing.WEB_PUSH_PREFIX[workflow] + stage].update(
+                started_at=at(16 + i), completed_at=at(17 + i))
         self.original_jobs[aggregate].update(started_at=at(21), completed_at=at(22))
         self.deployment = {"id": 91, "sha": PUBLISHED, "ref": "main", "environment": "github-pages",
                            "task": "deploy", "created_at": at(10), "performed_via_github_app": {"slug": "github-actions"}}
@@ -199,9 +202,11 @@ class RecoveryTests(unittest.TestCase):
             self.assertEqual(plan(routing, f.api, f.env)[0], f.marker)
         git.assert_called_once_with(["git", "merge-base", "--is-ancestor", PUBLISHED, MAIN], check=True)
         for override in ({"MODE": "dry-run"}, {"PUBLISHED_TAG": ""}, {"GITHUB_REF_PROTECTED": "false"},
-                         {"GITHUB_RUN_ATTEMPT": "2"}, {"SOURCE_RUN_ID": "0"}):
+                         {"SOURCE_RUN_ID": "0"}):
             with self.assertRaisesRegex(RuntimeError, "protected main"):
                 plan(routing, f.api, f.env | override)
+        with self.assertRaisesRegex(RuntimeError, "fresh workflow dispatch"):
+            plan(routing, f.api, f.env | {"GITHUB_RUN_ATTEMPT": "2"})
 
     def test_final_receipt_survives_main_advancement_only_for_the_same_publication(self):
         f = Fixture(routing.PROFILES[0])
@@ -230,6 +235,8 @@ class RecoveryTests(unittest.TestCase):
         second[routing.RESULT_JOBS[f.workflow]].update(started_at=at(26), completed_at=at(27))
 
         def api(repo, endpoint):
+            if endpoint == "actions/runs/42/attempts/1":
+                return f.original | {"run_attempt": 1, "run_started_at": at(1)}
             if endpoint == "actions/runs/42/attempts/2":
                 return f.original | {"run_started_at": at(23)}
             if endpoint == "actions/runs/42/attempts/2/jobs?per_page=100":
@@ -244,6 +251,75 @@ class RecoveryTests(unittest.TestCase):
             second[f.pages]["started_at"] = at(23)
             with self.assertRaisesRegex(RuntimeError, "outside the failed stage"):
                 plan(routing, api, f.env)
+
+    def incident_history(self):
+        # Sanitized shape of the two Full 1.20.0 attempts. Actions gives
+        # carried jobs new IDs and regenerates timestamps on skipped jobs.
+        f = Fixture(routing.PROFILES[2])
+        f.original["run_attempt"] = 2
+        evidence, privacy, build, *_ = [routing.WEB_PUSH_PREFIX[f.workflow] + stage
+                                        for stage in routing.WEB_PUSH_STAGES]
+        first = f.original_jobs
+        first[evidence].update(conclusion="failure", steps=[record("Exact publication bytes", "failure")])
+        for name in (privacy, build, *routing.FULL_MIGRATION_JOBS):
+            first[name] = first.get(name, first[privacy] | {"name": name, "id": 100 + len(first)})
+            first[name].update(conclusion="skipped", steps=[], started_at=at(20), completed_at=at(19))
+        second = deepcopy(first)
+        for job in second.values():
+            job.update(id=job["id"] + 200, run_attempt=2)
+            if job["conclusion"] == "skipped":
+                job.update(started_at=at(27), completed_at=at(26))
+        second[evidence].update(conclusion="success", steps=[record("Exact publication bytes")],
+                                started_at=at(24), completed_at=at(25))
+        second[privacy].update(conclusion="failure", steps=[record("Fresh dispatch required", "failure")],
+                               started_at=at(25), completed_at=at(26))
+        second[routing.RESULT_JOBS[f.workflow]].update(started_at=at(27), completed_at=at(28))
+        attempts = {1: first, 2: second}
+
+        def api(repo, endpoint):
+            prefix = "actions/runs/42/attempts/"
+            if endpoint.startswith(prefix):
+                attempt = int(endpoint.removeprefix(prefix).split("/")[0])
+                rows = attempts[attempt]
+                if not endpoint.endswith("jobs?per_page=100"):
+                    return f.original | {"run_attempt": attempt, "run_started_at": at(1 if attempt == 1 else 23)}
+                return {"total_count": len(rows), "jobs": list(rows.values())}
+            return f.api(repo, endpoint)
+
+        return f, attempts, api, evidence, privacy
+
+    def test_full_1200_progression_proves_original_publication_and_no_duplicate_recovery(self):
+        f, attempts, api, _, _ = self.incident_history()
+        preserved, failed_at = routing.original_web_push_evidence(api, REPO, f.workflow, f.original)
+        self.assertIs(preserved[f.pages], attempts[1][f.pages])
+        self.assertEqual(failed_at, routing.recovery_time(at(28)))
+        with patch("web_push_recovery.subprocess.check_output", return_value=MAIN), patch("web_push_recovery.subprocess.run"):
+            marker, _, _ = plan(routing, api, f.env)
+        self.assertIn("Web Push recovery v2 for run 42", marker)
+        self.assertFalse(routing.web_push_recovered(api, REPO, f.workflow, f.original))
+        f.recovery_jobs[marker] = f.recovery_jobs.pop(f.marker) | {"name": marker}
+        self.assertTrue(routing.web_push_recovered(api, REPO, f.workflow, f.original))
+
+    def test_incident_history_rejects_invalid_progression_and_unrelated_changes(self):
+        for mutation in (
+            lambda f, attempts, e, p: attempts[2][e].update(started_at=at(22)),
+            lambda f, attempts, e, p: attempts[2][p].update(started_at=at(24)),
+            lambda f, attempts, e, p: attempts[2][p].update(id=attempts[1][p]["id"]),
+            lambda f, attempts, e, p: attempts[2][f.pages].update(completed_at=at(19)),
+            lambda f, attempts, e, p: attempts[2][routing.INDEXNOW_JOB]["steps"].clear(),
+            lambda f, attempts, e, p: attempts[2].pop(p),
+            lambda f, attempts, e, p: [attempts[2].pop(name) for name in routing.FULL_MIGRATION_JOBS],
+            lambda f, attempts, e, p: attempts[1][routing.INDEXNOW_JOB]["steps"].clear(),
+            lambda f, attempts, e, p: (attempts[1][e].update(conclusion="success"),
+                                      attempts[1][p].update(conclusion="success", started_at=at(17), completed_at=at(18)),
+                                      attempts[1][routing.WEB_PUSH_PREFIX[f.workflow] + routing.WEB_PUSH_STAGES[2]]
+                                      .update(conclusion="failure", started_at=at(18), completed_at=at(19))),
+        ):
+            with self.subTest(mutation=mutation):
+                f, attempts, api, evidence, privacy = self.incident_history()
+                mutation(f, attempts, evidence, privacy)
+                with self.assertRaisesRegex(RuntimeError, "Ambiguous release|IndexNow"):
+                    routing.original_web_push_evidence(api, REPO, f.workflow, f.original)
 
     def test_routing_after_recovery_uses_normal_diff_and_gates(self):
         f = Fixture(routing.PROFILES[2])

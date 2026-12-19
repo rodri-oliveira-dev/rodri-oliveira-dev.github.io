@@ -205,6 +205,8 @@ class PartialRerunTests(unittest.TestCase):
             }
             if endpoint == "actions/runs/42/attempts/2":
                 return run | {"run_started_at": timestamp(22)}
+            if endpoint == "actions/runs/42/attempts/1":
+                return run | {"run_attempt": 1, "run_started_at": timestamp(0)}
             jobs = responses[endpoint]
             return {"total_count": len(jobs), "jobs": list(jobs.values())}
 

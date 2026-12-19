@@ -238,6 +238,10 @@ jobs:
           RELEASE_PLAN: ${{ needs.preflight.outputs.plan }}
           PDF_HASHES: ${{ needs.build.outputs.pdf_hashes }}
         run: python3 -B .github/scripts/editorial-smoke.py
+      - name: Match public Web Push assets to the published revision
+        env:
+          REVISION: ${{ needs.preflight.outputs.sha }}
+        run: python3 .github/scripts/web-push-release.py verify-public-assets --expected-sha "$REVISION"
 
   tag:
     name: Create editorial immutable tag

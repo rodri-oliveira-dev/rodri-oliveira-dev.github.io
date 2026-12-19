@@ -6,10 +6,12 @@ import json
 import re
 import socket
 import ssl
+import threading
 import time
 import urllib.error
 import urllib.request
 from contextlib import suppress
+from concurrent.futures import Future
 
 USER_AGENT = "RodriOliveira-ReleaseVerifier/1.0"
 TRANSIENT_STATUS = {408, 429, 500, 502, 503, 504, 520, 521, 522, 523, 524}
@@ -89,13 +91,38 @@ def transport_failure(error, status, headers):
     return ProbeError(category, status=status, headers=headers, transient=transient)
 
 
-def probe(url, inspect, *, headers=None, timeout=8, attempts=3, follow_redirects=False):
+def probe(url, inspect, *, headers=None, timeout=8, attempts=3, follow_redirects=False,
+          total_timeout=None, artifact=None):
+    if total_timeout is None:
+        return _probe(url, inspect, headers, timeout, attempts, follow_redirects, None, artifact)
+    deadline = time.monotonic() + total_timeout
+    result = Future()
+
+    def read():
+        try:
+            result.set_result(_probe(url, inspect, headers, timeout, attempts, follow_redirects, deadline, artifact))
+        except Exception as error:
+            result.set_exception(error)
+
+    # The socket timeout alone does not bound DNS or a slow stream of bytes.
+    # Limit the caller's wait even if a read is still in progress.
+    threading.Thread(target=read, daemon=True).start()
+    try:
+        return result.result(timeout=max(0, deadline - time.monotonic()))
+    except TimeoutError:
+        raise ProbeError("Orçamento de tempo da leitura pública esgotado") from None
+
+
+def _probe(url, inspect, headers, timeout, attempts, follow_redirects, deadline, artifact):
     request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, **(headers or {})})
     opener = urllib.request.urlopen if follow_redirects else urllib.request.build_opener(NoRedirect()).open
     for attempt in range(1, attempts + 1):
+        remaining = timeout if deadline is None else min(timeout, deadline - time.monotonic())
+        if remaining <= 0:
+            raise ProbeError("Orçamento de tempo da leitura pública esgotado")
         status = response_headers = None
         try:
-            with opener(request, timeout=timeout) as response:
+            with opener(request, timeout=remaining) as response:
                 status, response_headers = response.status, response.headers
                 if status != 200:
                     raise http_failure(response, status)
@@ -112,10 +139,13 @@ def probe(url, inspect, *, headers=None, timeout=8, attempts=3, follow_redirects
             failure = error
         except (OSError, http.client.HTTPException) as error:
             failure = transport_failure(error, status, response_headers)
-        if not failure.transient or attempt == attempts:
+        delay = 2 ** (attempt - 1)
+        if not failure.transient or attempt == attempts or (
+                deadline is not None and time.monotonic() + delay >= deadline):
             raise failure from None
-        print(f"Probe HTTP, falha transitória, tentativa {attempt}/{attempts}: {failure}", flush=True)
-        time.sleep(2 ** (attempt - 1))
+        label = f"Artefato público {artifact}" if artifact else "Probe HTTP"
+        print(f"{label}, leitura elegível a retry, tentativa {attempt}/{attempts}: {failure}", flush=True)
+        time.sleep(delay)
 
 
 def github_json(path):

@@ -906,6 +906,10 @@ jobs:
         env:
           PAGE_URL: ${{ needs.pages_deploy.outputs.page_url }}
         run: python3 .github/scripts/site-only-smoke.py --base-url "$PAGE_URL"
+      - name: Match public Web Push assets to the published revision
+        env:
+          REVISION: ${{ needs.preflight.outputs.sha }}
+        run: python3 .github/scripts/web-push-release.py verify-public-assets --expected-sha "$REVISION"
 
   tag:
     name: Create immutable release tag
@@ -1015,6 +1019,11 @@ jobs:
       - name: Reject incomplete release
         run: |
           set -euo pipefail
+          if [ "$RELEASE_RESULT" = success ] && [ "$WEB_PUSH_RESULT" = failure ]; then
+            echo 'Release published. Web Push pending. Check isolated recovery eligibility before a fresh dispatch.' >> "$GITHUB_STEP_SUMMARY"
+          elif [ "$PAGES_DEPLOY_RESULT" = success ] && [ "$PAGES_SMOKE_RESULT" = failure ]; then
+            echo 'Pages deployed. Public validation failed before release metadata. Investigate the served revision.' >> "$GITHUB_STEP_SUMMARY"
+          fi
           for name in PREFLIGHT APPROVAL TERRAFORM_PLAN TERRAFORM_PLAN_APPROVAL TERRAFORM DIAGNOSTICS BACKEND_PACKAGE BACKEND_DEPLOY BUILD PAGES_DEPLOY PAGES_SMOKE TAG RELEASE INDEXNOW WEB_PUSH; do
             key="${name}_RESULT"
             test "${!key}" = success || { echo "Incomplete release job: $name" >&2; exit 1; }
