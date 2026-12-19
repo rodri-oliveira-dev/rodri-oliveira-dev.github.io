@@ -132,6 +132,8 @@ async function verifyMotion(page) {
   }
 
   await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.waitForFunction(() => matchMedia("(prefers-reduced-motion: reduce)").matches &&
+    !matchMedia("(prefers-reduced-motion: no-preference)").matches);
   await page.evaluate(() => window.disclosureAnimations.length = 0);
   for (const [opener, id] of openers) {
     await page.locator(opener).press("Enter");
