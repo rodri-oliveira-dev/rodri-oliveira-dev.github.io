@@ -49,20 +49,13 @@ HOME = {"pt-BR": "/", "en": "/en/", "es-419": "/es/"}
 RESUME = {"pt-BR": "/curriculo/", "en": "/en/resume/", "es-419": "/es/curriculo/"}
 PUBLICATIONS = "/publicacoes/"
 SERVICES = {"pt-BR": "/servicos/", "en": "/en/services/", "es-419": "/es/servicios/"}
-NOTIFICATIONS = "/notificacoes/"
 OFFLINE_LIBRARIES = {
     "pt-BR": "/biblioteca-offline/", "en": "/en/offline-library/", "es-419": "/es/biblioteca-offline/",
 }
 CONTINUITY_COPY = {
-    "pt-BR": ("Continuar de onde parei", "Limpar progresso", "Progresso limpo.", "Não foi possível limpar o progresso.",
-              "Receba um aviso quando eu publicar novos artigos em português.",
-              "Gerenciar notificações"),
-    "en": ("Continue reading", "Clear reading progress", "Reading progress cleared.", "Could not clear reading progress.",
-           "Get notified when I publish new articles in Brazilian Portuguese.",
-           "Manage notifications (in Portuguese)"),
-    "es-419": ("Continuar la lectura", "Borrar progreso de lectura", "Se borró el progreso de lectura.", "No se pudo borrar el progreso.",
-               "Recibe un aviso cuando publique nuevos artículos en portugués de Brasil.",
-               "Gestionar notificaciones (en portugués)"),
+    "pt-BR": ("Continuar de onde parei", "Limpar progresso", "Progresso limpo.", "Não foi possível limpar o progresso."),
+    "en": ("Continue reading", "Clear reading progress", "Reading progress cleared.", "Could not clear reading progress."),
+    "es-419": ("Continuar la lectura", "Borrar progreso de lectura", "Se borró el progreso de lectura.", "No se pudo borrar el progreso."),
 }
 COPY = {
     "pt-BR": {"title": "Artigos", "description": "Artigos autorais sobre arquitetura de software e engenharia.", "lead": "Artigos sobre arquitetura de software, .NET, sistemas distribuídos e os desafios da engenharia de software na prática.", "home": "Início", "resume": "Currículo", "publications": "Publicações externas", "services": "Serviços", "search": "Buscar artigos", "tag": "Assunto", "all": "Todos os assuntos", "empty": "Ainda não há artigos publicados neste idioma.", "no_results": "Nenhum artigo corresponde à busca ou ao assunto selecionado.", "clear": "Limpar filtros", "one_result": "{count} artigo encontrado", "many_results": "{count} artigos encontrados", "read": "Ler artigo", "minute": "min de leitura", "published": "Publicado em", "updated": "Atualizado em", "related": "Artigos relacionados", "share": "Compartilhar", "copy": "Copiar URL", "copied": "URL copiada.", "copy_help": "Selecione e copie a URL exibida.", "unavailable": "Tradução indisponível; abrir índice de artigos", "skip": "Ir para o conteúdo", "back": "Voltar aos artigos", "language": "Idioma", "navigation": "Navegação principal", "breadcrumbs": "Caminho de navegação"},
@@ -614,7 +607,8 @@ def shell(language: str, title: str, description: str, path: str, body: str, var
   <meta name="description" content="{escape(description)}">
   <link rel="canonical" href="{canonical}">
 {alternate_markup}
-  <link rel="alternate" type="application/rss+xml" title="{escape(c['title'])} RSS" href="{ORIGIN}{ROUTES[language]}feed.xml">
+  <link rel="alternate" type="application/rss+xml" hreflang="{HREFLANG[language]}" title="{escape(c['title'])} RSS" href="{ORIGIN}{ROUTES[language]}feed.xml">
+  <link rel="alternate" type="application/rss+xml" hreflang="pt-BR" title="Café com código — RSS" href="https://rodrioliveira.com/newsletter/feed.xml">
   <link rel="icon" type="image/svg+xml" href="/favicon.svg">
   <link rel="manifest" href="/site.webmanifest">
   <script src="/assets/js/contrast.js"></script>
@@ -743,7 +737,7 @@ def related(article: dict, articles: list[dict]) -> list[dict]:
 def article_page(article: dict, articles: list[dict], root: Path) -> tuple[str, dict, list[list[str]]]:
     language = article["language"]
     c = COPY[language]
-    resume, clear, cleared, clear_failed, invitation, notifications = CONTINUITY_COPY[language]
+    resume, clear, cleared, clear_failed = CONTINUITY_COPY[language]
     compact_resume = {"pt-BR": "Continuar", "en": "Continue", "es-419": "Continuar"}[language]
     clear_button = action_button("data-clear-progress", clear,
                                  "M3 6h18M9 6V3h6v3M6 6l1 14h10l1-14M10 10v6m4-6v6")
@@ -771,9 +765,6 @@ def article_page(article: dict, articles: list[dict], root: Path) -> tuple[str, 
                             f'<p>{escape(item["description"])}</p>'
                             f'<p class="authorial-meta">{reading_minutes(item["body"])} {c["minute"]}</p></li>'
                             for item in related_articles) + '</ul></section>') if related_articles else ""
-    notifications_html = (f'<p class="authorial-notifications">{invitation} '
-                          f'<a class="text-link" href="{NOTIFICATIONS}" hreflang="pt-BR" data-notification-invitation>'
-                          f'{notifications}</a></p>')
     body = (f'<main id="main" class="section authorial-reading">'
             '<progress class="authorial-progress" max="100" value="0" aria-hidden="true" hidden></progress>'
             '<div class="container">'
@@ -794,7 +785,7 @@ def article_page(article: dict, articles: list[dict], root: Path) -> tuple[str, 
             f'<div class="authorial-text-layout">{toc}<div class="authorial-body" tabindex="-1" '
             f'data-reading-revision="{revision}">{body_html}</div></div>'
             f'{article_actions(article, "end", end_label)}{dialog}</article>'
-            f'{related_html}{notifications_html}<p class="authorial-back"><a class="text-link" href="{ROUTES[language]}" '
+            f'{related_html}<p class="authorial-back"><a class="text-link" href="{ROUTES[language]}" '
             f'data-authorial-back>{c["back"]}</a></p></div></main>')
     return (shell(language, article["title"], article["description"], article["url"], body, variants, article),
             {"revision": revision, "sections": sections}, passages)

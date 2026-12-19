@@ -18,7 +18,7 @@
   <link rel="alternate" hreflang="en" href="https://rodrioliveira.com/en/">
   <link rel="alternate" hreflang="es" href="https://rodrioliveira.com/es/">
   <link rel="alternate" hreflang="x-default" href="https://rodrioliveira.com/">
-  <link rel="alternate" type="application/rss+xml" title="Café com código — RSS" href="https://rodrioliveira.com/newsletter/feed.xml">
+  <link rel="alternate" type="application/rss+xml" hreflang="pt-BR" title="Café com código — RSS" href="https://rodrioliveira.com/newsletter/feed.xml">
   <link rel="icon" type="image/svg+xml" href="/favicon.svg">
   <link rel="manifest" href="/site.webmanifest">
   <link rel="apple-touch-startup-image" href="/assets/brand/iphone-14-pro-portrait.png" media="(device-width: 393px) and (device-height: 852px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
@@ -88,7 +88,7 @@
         <a href="/servicos/">Serviços</a>
         <a href="#contact">Contato</a>
       </nav>
-      <a class="nav-notifications header-control" href="/notificacoes/" aria-label="Gerenciar avisos de novos artigos">
+      <a class="nav-notifications header-control" href="/notificacoes/" aria-label="Gerenciar notificações" title="Gerenciar notificações">
           <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg>
           <span>Notificações</span>
         </a>
@@ -314,8 +314,10 @@
           <p class="eyebrow">Newsletter</p>
           <h2>Artigos</h2>
           <p>Na newsletter Café com código, publico artigos sobre arquitetura de software, desenvolvimento .NET, sistemas distribuídos, Domain-Driven Design e práticas de engenharia.</p>
-          <a class="text-link" href="https://www.linkedin.com/newsletters/caf%C3%A9-com-c%C3%B3digo-6880618748047314945" target="_blank" rel="noreferrer">Acompanhar Café com código no LinkedIn ↗</a>
-          <p class="notification-article-callout"><a href="/notificacoes/">Gerenciar avisos de novos artigos</a></p>
+          <div class="newsletter-actions">
+            <a class="text-link" href="https://www.linkedin.com/newsletters/caf%C3%A9-com-c%C3%B3digo-6880618748047314945" target="_blank" rel="noreferrer">Acompanhar Café com código no LinkedIn ↗</a>
+            <a class="text-link" hreflang="pt-BR" href="https://rodrioliveira.com/newsletter/feed.xml"><svg class="action-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 4a16 16 0 0 1 16 16M4 11a9 9 0 0 1 9 9M5 19h.01"/></svg>Acompanhar via RSS</a>
+          </div>
         </div>
         <div class="writing-cards article-list">
         <!-- NEWSLETTER_ARTICLES:START -->
@@ -413,7 +415,6 @@
   <footer class="site-footer">
     <div class="container footer-inner">
       <span>© <span id="year"></span> Rodrigo de Oliveira</span>
-      <a href="/notificacoes/">Notificações de artigos</a>
       <a href="/biblioteca-offline/">Biblioteca offline</a>
       <button id="install-help" class="install-help-trigger" type="button" hidden>Como instalar</button>
       <noscript><details class="install-help-fallback"><summary>Como instalar</summary>
@@ -429,8 +430,11 @@
     </div>
   <section class="analytics-notice" id="analytics-privacy" aria-labelledby="analytics-privacy-title">
     <h2 id="analytics-privacy-title">Privacidade das estatísticas</h2>
-    <p>As estatísticas do portfólio estão desativadas enquanto a configuração do Google Analytics 4 e este aviso passam por revisão. Se forem ativadas, dependerão da sua escolha em Preferências de estatísticas, no rodapé. Você poderá aceitar, recusar ou revogar o consentimento neste navegador sem afetar as notificações.</p>
-    <p>Com sua autorização, a medição usará o caminho público da página, o idioma, o contexto de navegador ou aplicativo instalado, visualizações, interações com links profissionais, cliques para baixar o currículo e tempo de engajamento. A escolha ficará no navegador por até 90 dias. Os cookies próprios do Google Analytics terão duração de até 90 dias e serão removidos deste navegador quando você revogar. A revogação encerra novas coletas e dados já recebidos pelo Google seguem as regras de retenção e exclusão da propriedade. Para exercer seus direitos, entre em contato com Rodrigo de Oliveira por <a href="mailto:rodrigodotnet@outlook.com">rodrigodotnet@outlook.com</a>.</p>
+    <p>As estatísticas de uso estão desativadas. Se forem ativadas, só serão coletadas com sua autorização. Você poderá mudar de ideia nas preferências do rodapé. Sua escolha não afeta as notificações.</p>
+    <details>
+      <summary>Saiba quais dados podem ser coletados</summary>
+      <p>Com sua autorização, a medição usará o caminho público da página, o idioma, o contexto de navegador ou aplicativo instalado, visualizações, interações com links profissionais, cliques para baixar o currículo e tempo de engajamento. A escolha ficará no navegador por até 90 dias. Os cookies próprios do Google Analytics terão duração de até 90 dias e serão removidos deste navegador quando você revogar. A revogação encerra novas coletas e dados já recebidos pelo Google seguem as regras de retenção e exclusão da propriedade. Para exercer seus direitos, entre em contato com Rodrigo de Oliveira por <a href="mailto:rodrigodotnet@outlook.com">rodrigodotnet@outlook.com</a>.</p>
+    </details>
   </section>
   </footer>
 

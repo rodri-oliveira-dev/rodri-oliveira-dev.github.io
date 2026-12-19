@@ -20,31 +20,12 @@ a:focus-visible {
   border-radius: 2px;
 }
 
-/* Contextual download lives with the document in every navigation mode. */
-.resume-actions {
-  max-width: 1060px;
-  margin: var(--space-4) auto 0;
-  padding-inline: var(--space-3);
-  text-align: end;
+.resume-download-feedback:not(:empty) {
+  width: min(100% - 2rem, 1060px);
+  margin-inline: auto;
+  color: var(--text);
 }
-
-.download-link {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-  min-height: var(--control-size);
-  padding: var(--space-1) var(--space-3);
-  border: 1px solid var(--a11y-control-border);
-  border-radius: var(--radius-control);
-  background: var(--surface-soft);
-  color: var(--accent);
-  font-size: var(--font-nav);
-  font-weight: var(--weight-control);
-  text-decoration: none;
-}
-
-.download-link:hover { background: var(--interactive-hover); }
-.download-link .contact-icon { width: 16px; height: 16px; margin: 0; }
+.resume-download-feedback:empty { margin: 0; }
 
 .sheet {
   max-width: 1060px;
@@ -365,7 +346,7 @@ h2 {
 }
   html { scroll-behavior: auto; }
   body { background: #fff; font-size: 9.5pt; line-height: 1.37; }
-  .site-header, .installed-nav, .resume-actions, .skip-link, .analytics-preferences { display: none !important; }
+  .site-header, .installed-nav, .resume-download-feedback, .skip-link, .analytics-preferences { display: none !important; }
 
   .sheet {
     max-width: none;

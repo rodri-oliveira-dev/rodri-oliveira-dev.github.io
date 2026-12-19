@@ -37,6 +37,7 @@
     "/assets/js/pwa-startup.js",
     "/assets/js/analytics.mjs",
     "/assets/js/web-push.mjs",
+    "/assets/js/web-push-language.js",
     "/assets/js/web-push-bootstrap.mjs",
     "/assets/js/web-push-config.mjs",
     "/assets/js/web-push-lifecycle.mjs",
