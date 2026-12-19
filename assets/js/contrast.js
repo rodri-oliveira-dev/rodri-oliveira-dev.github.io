@@ -3,8 +3,9 @@ const animateHeaderDisclosure = (() => {
   let module;
   const pending = new WeakMap();
   return (panel, open) => {
-    if (open && typeof panel.animate === "function"
-        && window.matchMedia?.("(prefers-reduced-motion: no-preference)").matches) {
+    if (open) {
+      if (typeof panel.animate !== "function"
+          || !window.matchMedia?.("(prefers-reduced-motion: no-preference)").matches) return;
       module ||= import("/assets/js/navigation-motion.mjs");
     }
     if (!module) return;

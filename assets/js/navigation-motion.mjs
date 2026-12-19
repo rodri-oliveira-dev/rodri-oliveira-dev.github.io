@@ -1,7 +1,8 @@
 import "./vendor/motion-mini-15.0.3.js";
 
 const animate = globalThis.Motion.animate;
-const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+const reducedMotionQuery = "(prefers-reduced-motion: reduce)";
+const reducedMotion = matchMedia(reducedMotionQuery);
 const running = new Map();
 
 function stop(panel) {
@@ -11,7 +12,7 @@ function stop(panel) {
 }
 
 function stopForPreferenceChange() {
-  if (reducedMotion.matches) {
+  if (matchMedia(reducedMotionQuery).matches) {
     for (const panel of running.keys()) stop(panel);
   }
 }
@@ -21,7 +22,7 @@ else reducedMotion.addListener?.(stopForPreferenceChange);
 
 export function updateNavigationMotion(panel, open) {
   stop(panel);
-  if (!open || panel.hidden || reducedMotion.matches) return;
+  if (!open || panel.hidden || matchMedia(reducedMotionQuery).matches) return;
 
   const fromBottom = panel.classList.contains("mobile-nav-panel")
     && document.documentElement.classList.contains("pwa-bottom-nav");

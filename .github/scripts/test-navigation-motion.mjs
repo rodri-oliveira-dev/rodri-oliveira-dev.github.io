@@ -7,7 +7,7 @@ function fixture(t, { legacy = false } = {}) {
   const rootClasses = new Set();
   let listener;
   const register = (event, handler) => { listener = handler ?? event; };
-  const media = { matches: false, [legacy ? "addListener" : "addEventListener"]: register };
+  let reduced = false;
   const tokens = new Map([
     ["--motion-normal", "180ms"], ["--motion-slow", "250ms"], ["--motion-offset", "4px"],
   ]);
@@ -33,7 +33,9 @@ function fixture(t, { legacy = false } = {}) {
     Motion: { animate },
     matchMedia: (query) => {
       assert.equal(query, "(prefers-reduced-motion: reduce)");
-      return media;
+      // A browser can return a fresh value before older query handles reflect
+      // the change. A disclosure must use the preference at activation time.
+      return { matches: reduced, [legacy ? "addListener" : "addEventListener"]: register };
     },
     document: { documentElement: { classList: { contains: (name) => rootClasses.has(name) } } },
     getComputedStyle: () => ({ getPropertyValue: (name) => tokens.get(name) || "" }),
@@ -54,7 +56,7 @@ function fixture(t, { legacy = false } = {}) {
       classList: { contains: (name) => menu && name === "mobile-nav-panel" },
     }),
     setReduced(value) {
-      media.matches = value;
+      reduced = value;
       listener();
     },
   };

@@ -102,6 +102,11 @@ async function verifyThemes(page, origin, home, resume) {
       assert.equal(appearance.bar[0], widths[index] <= 700 ? "grid" : "none");
       assert.equal(appearance.current[2], "underline");
     }
+    const brand = page.locator(".brand");
+    await brand.hover();
+    assert.equal(await brand.evaluate((link) => getComputedStyle(link).color), actual.at(-1).canvas[0],
+      `${resume} brand remains readable on hover in ${theme}/${contrast}`);
+    await page.mouse.move(0, 0);
     const evidence = process.env.PWA_EVIDENCE_DIR;
     if (evidence) {
       fs.mkdirSync(evidence, { recursive: true });

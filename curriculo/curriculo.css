@@ -14,7 +14,6 @@ body {
 }
 
 :where(a) { color: var(--accent-dark); text-decoration-thickness: 1px; text-underline-offset: 3px; }
-a:hover { color: #0d3759; }
 a:focus-visible {
   outline: 3px solid #3187ce;
   outline-offset: 4px;
