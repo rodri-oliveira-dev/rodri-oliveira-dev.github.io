@@ -14,6 +14,8 @@ Adotar três rotas estáticas de biblioteca, uma por idioma, no inventário inst
 
 O cache salvo, os limites e o protocolo de salvamento da ADR 0029 permanecem. Não há persistência paralela, backend, precache editorial, `skipWaiting()` automático ou mudança de origem. A interface preserva a distinção entre preparação institucional e salvamento explícito.
 
+A biblioteca apresenta as escolhas de leitura, progresso e cópias salvas pelo visitante. A consulta de disponibilidade institucional fica na página de fallback. A navegação normal abre o shell preparado quando a rede falha. O cache de execução fica reservado a respostas fora desse conjunto, de modo que uma versão obtida durante a publicação não sobreponha a cópia instalada.
+
 Alternativas consideradas: usar apenas o índice local (pode mentir após evicção); copiar toda a biblioteca editorial (excede limites); nova persistência IndexedDB (duplica estado); biblioteca somente online (não atende a jornada offline); links fixos no fallback (podem levar a outro fallback).
 
 ## Consequences
