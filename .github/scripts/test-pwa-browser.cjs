@@ -89,7 +89,7 @@ const restartServer = async () => {
       });
       const offlineAssets = [];
       first.on("response", (response) => {
-        if (new URL(response.url()).pathname.endsWith(".css")) {
+        if (/\.(?:css|m?js)$/.test(new URL(response.url()).pathname)) {
           offlineAssets.push({ path: new URL(response.url()).pathname, worker: response.fromServiceWorker() });
         }
       });
@@ -111,6 +111,21 @@ const restartServer = async () => {
           "never-visited resume stylesheet must be served by the worker");
         await first.waitForFunction(() =>
           document.querySelector(".pwa-connection")?.textContent.includes("Conexão indisponível"));
+        await first.setViewportSize({ width: 390, height: 844 });
+        await first.goto(origin + "/es/curriculo/");
+        const menu = first.locator("#mobile-navigation");
+        await first.locator(".mobile-nav-toggle").press("Enter");
+        await menu.waitFor({ state: "visible" });
+        await first.waitForFunction(() => typeof window.Motion?.animate === "function");
+        assert.equal(await first.locator(".site-header").evaluate((header) => getComputedStyle(header).backgroundColor), "rgb(7, 11, 20)");
+        for (const asset of [
+          "/assets/css/design-tokens.css", "/assets/css/navigation.css",
+          "/assets/js/navigation-motion.mjs", "/assets/js/vendor/motion-mini-15.0.3.js",
+        ]) {
+          assert.ok(offlineAssets.some(({ path, worker }) => path === asset && worker), asset + " served offline by the worker");
+        }
+        await first.keyboard.press("Escape");
+        assert.equal(await menu.isHidden(), true);
         const evicted = await first.evaluate(async (name) => {
           const cache = await caches.open(name);
           const removed = await cache.delete("/en/resume/");

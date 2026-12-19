@@ -79,8 +79,11 @@ for (const [surfaceName, background] of [
   assertContrast(`--accent on --${surfaceName}`, accent, background, 4.5);
 }
 
-assertContrast("primary button text", parseHex("#08101b"), text, 4.5);
-assertContrast("active language text", parseHex("#0a0e18"), text, 4.5);
+assertContrast("primary button text", bg, text, 4.5);
+const current = parseRgba(token("interactive-current"));
+const chrome = parseHex(token("site-chrome"));
+assertContrast("current language", accent, composite(current.rgb, surfaceSoft, current.alpha), 4.5);
+assertContrast("current installed destination", accent, composite(current.rgb, chrome, current.alpha), 4.5);
 assertContrast("tag text on surface", parseHex("#c1cbe0"), surface, 4.5);
 assertContrast("toolkit link text", parseHex("#d7deee"), surfaceSoft, 4.5);
 assertContrast("contact link text", parseHex("#dce4f4"), bgElevated, 4.5);
@@ -88,7 +91,7 @@ assertContrast("hero gradient start", parseHex("#7dd3fc"), bg, 4.5);
 assertContrast("hero gradient end", parseHex("#c4b5fd"), bg, 4.5);
 
 const controlBorder = parseRgba(token("a11y-control-border"));
-for (const [surfaceName, background] of [["bg", bg], ["navigation chrome", parseHex(token("site-chrome"))], ["surface", surface]]) {
+for (const [surfaceName, background] of [["bg", bg], ["navigation chrome", chrome], ["surface", surface]]) {
   const renderedBorder = composite(controlBorder.rgb, background, controlBorder.alpha);
   assertContrast(`control border on ${surfaceName}`, renderedBorder, background, 3);
 }

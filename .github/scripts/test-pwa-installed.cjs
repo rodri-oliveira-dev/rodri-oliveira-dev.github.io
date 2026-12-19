@@ -53,6 +53,97 @@ async function verifyMenuFocusOnResize(page, url) {
   }
 }
 
+async function captureNavigationStyle(page, widths) {
+  const snapshots = [];
+  for (const width of widths) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.waitForFunction((bottom) => document.documentElement.classList.contains("pwa-bottom-nav") === bottom, width <= 700);
+    snapshots.push(await page.evaluate(() => {
+      const style = (selector, properties) => {
+        const computed = getComputedStyle(document.querySelector(selector));
+        return properties.map((property) => computed.getPropertyValue(property));
+      };
+      return {
+        canvas: style("body", ["color", "background-color"]),
+        header: style(".site-header", ["background-color", "border-bottom-color", "position"]),
+        controls: style("#appearance-toggle", ["width", "height", "border-radius", "color", "background-color", "border-color"]),
+        bar: style(".installed-nav", ["display", "background-color", "border-top-color"]),
+        current: style(".installed-nav [aria-current]", ["color", "background-color", "text-decoration-line"]),
+        viewportFits: document.documentElement.scrollWidth <= innerWidth + 1,
+      };
+    }));
+  }
+  return snapshots;
+}
+
+async function verifyThemes(page, origin, home, resume) {
+  const widths = [320, 360, 390, 768, 1024, 1440];
+  for (const [theme, contrast, canvas, chrome] of [
+    ["dark", "normal", "rgb(17, 26, 45)", "rgb(7, 11, 20)"],
+    ["light", "normal", "rgb(248, 250, 252)", "rgb(248, 250, 252)"],
+    ["dark", "high", "rgb(0, 0, 0)", "rgb(0, 0, 0)"],
+    ["light", "high", "rgb(255, 255, 255)", "rgb(255, 255, 255)"],
+  ]) {
+    await page.evaluate(([theme, contrast]) => {
+      localStorage.setItem("portfolio-theme", theme);
+      localStorage.setItem("portfolio-contrast", contrast);
+    }, [theme, contrast]);
+    await page.goto(origin + home);
+    const expected = await captureNavigationStyle(page, widths);
+    await page.goto(origin + resume);
+    const actual = await captureNavigationStyle(page, widths);
+    assert.deepEqual(actual, expected, `${resume} shared shell in ${theme}/${contrast}`);
+    for (const [index, appearance] of actual.entries()) {
+      assert.equal(appearance.canvas[1], canvas);
+      assert.equal(appearance.header[0], chrome);
+      assert.equal(appearance.viewportFits, true);
+      assert.equal(appearance.bar[0], widths[index] <= 700 ? "grid" : "none");
+      assert.equal(appearance.current[2], "underline");
+    }
+    const evidence = process.env.PWA_EVIDENCE_DIR;
+    if (evidence) {
+      fs.mkdirSync(evidence, { recursive: true });
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.screenshot({ path: path.join(evidence, `resume-${resume.split("/").filter(Boolean).join("-")}-${theme}-${contrast}.png`) });
+    }
+  }
+  await page.evaluate(() => {
+    localStorage.removeItem("portfolio-theme");
+    localStorage.removeItem("portfolio-contrast");
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+}
+
+async function verifyMotion(page) {
+  const openers = [
+    [".installed-nav button", "mobile-navigation", 250],
+    ["#language-toggle", "header-language-options", 180],
+    ["#appearance-toggle", "appearance-options", 180],
+  ];
+  for (const [opener, id, duration] of openers) {
+    await page.evaluate(() => window.disclosureAnimations.length = 0);
+    await page.locator(opener).press("Enter");
+    await page.waitForFunction((id) => window.disclosureAnimations.some((entry) => entry.id === id), id);
+    assert.deepEqual(await page.evaluate((id) => [...new Set(window.disclosureAnimations
+      .filter((entry) => entry.id === id).map((entry) => entry.duration))], id), [duration]);
+    await page.keyboard.press("Escape");
+    assert.equal(await page.locator("#" + id).isHidden(), true);
+    assert.equal(await page.locator(opener).evaluate((element) => element === document.activeElement), true);
+  }
+
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.evaluate(() => window.disclosureAnimations.length = 0);
+  for (const [opener, id] of openers) {
+    await page.locator(opener).press("Enter");
+    assert.equal(await page.locator("#" + id).isVisible(), true);
+    assert.equal(await page.locator(opener).getAttribute("aria-expanded"), "true");
+    await page.keyboard.press("Escape");
+    assert.equal(await page.locator("#" + id).isHidden(), true);
+  }
+  assert.deepEqual(await page.evaluate(() => window.disclosureAnimations), []);
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+}
+
 (async () => {
   const port = await new Promise((resolve, reject) => {
     const socket = net.createServer();
@@ -93,7 +184,17 @@ async function verifyMenuFocusOnResize(page, url) {
           }
         });
       }
-      await context.addInitScript(() => Object.defineProperty(navigator, "standalone", { value: true, configurable: true }));
+      await context.addInitScript(() => {
+        Object.defineProperty(navigator, "standalone", { value: true, configurable: true });
+        window.disclosureAnimations = [];
+        const animate = Element.prototype.animate;
+        Element.prototype.animate = function (keyframes, timing) {
+          if (["mobile-navigation", "header-language-options", "appearance-options"].includes(this.id)) {
+            window.disclosureAnimations.push({ id: this.id, duration: timing.duration });
+          }
+          return animate.call(this, keyframes, timing);
+        };
+      });
       const page = await context.newPage();
       const errors = [];
       page.on("pageerror", (error) => errors.push(error.message));
@@ -264,6 +365,11 @@ async function verifyMenuFocusOnResize(page, url) {
       const bar = await page.locator(".installed-nav").boundingBox();
       assert.ok(footer && bar && footer.y < bar.y,
         `footer remains above the fixed bar when scrolled to end: footer=${JSON.stringify(footer)}, bar=${JSON.stringify(bar)}`);
+      await page.goto(origin + "/");
+      await verifyMotion(page);
+      for (const [home, resume] of [["/", "/curriculo/"], ["/en/", "/en/resume/"], ["/es/", "/es/curriculo/"]]) {
+        await verifyThemes(page, origin, home, resume);
+      }
       const evidence = process.env.PWA_EVIDENCE_DIR;
       if (evidence) {
         fs.mkdirSync(evidence, { recursive: true });

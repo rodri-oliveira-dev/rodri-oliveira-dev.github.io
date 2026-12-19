@@ -137,7 +137,17 @@ jobs:
       - name: Verify installed navigation and language resume
         env:
           PWA_TEST_ENGINE: ${{ matrix.browser }}
+          PWA_EVIDENCE_DIR: ${{ matrix.browser == 'chromium' && format('{0}/design-system', runner.temp) || '' }}
         run: node .github/scripts/test-pwa-installed.cjs
+
+      - name: Upload design system screenshots
+        if: matrix.browser == 'chromium'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: design-system-screenshots
+          path: ${{ runner.temp }}/design-system/*.png
+          if-no-files-found: error
+          retention-days: 14
 
       - name: Verify notification management states and responsive layout
         env:
