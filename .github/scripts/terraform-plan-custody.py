@@ -173,12 +173,33 @@ def snapshot_identity(state: dict) -> dict:
     return {"lineage": state["lineage"], "serial": state["serial"]}
 
 
+def normalize_check_results(state: dict) -> dict:
+    # Terraform 1.17.2 serializes check addresses and their instance addresses
+    # from Go maps, so repeated state pulls may list them in another order.
+    checks = state.get("check_results")
+    if checks is None:
+        return state
+    if not isinstance(checks, list):
+        raise RuntimeError("INFRA_INTEGRITY: invalid State check results")
+    ordered = []
+    for check in checks:
+        if not isinstance(check, dict):
+            raise RuntimeError("INFRA_INTEGRITY: invalid State check record")
+        objects = check.get("objects")
+        if objects is not None:
+            if not isinstance(objects, list):
+                raise RuntimeError("INFRA_INTEGRITY: invalid State check objects")
+            check = {**check, "objects": sorted(objects, key=canonical_json)}
+        ordered.append(check)
+    return {**state, "check_results": sorted(ordered, key=canonical_json)}
+
+
 def state_identity() -> dict:
     process = subprocess.run(["terraform", "state", "pull"], capture_output=True, check=False)
     if process.returncode != 0:
         raise RuntimeError("INFRA_PREFLIGHT: Terraform State read failed; raw output withheld")
     state = private_json(process.stdout, "Terraform State")
-    return {**snapshot_identity(state), "sha256": json_digest(state)}
+    return {**snapshot_identity(state), "sha256": json_digest(normalize_check_results(state))}
 
 
 def inspect_plan(plan_path: Path) -> dict:
@@ -208,7 +229,7 @@ def plan_snapshots(plan_path: Path) -> tuple[dict, dict]:
         if (snapshot.get("version") != 4 or snapshot.get("terraform_version") != TERRAFORM_VERSION
                 or not isinstance(snapshot.get("outputs"), dict) or not isinstance(snapshot.get("resources"), list)):
             raise RuntimeError("INFRA_INTEGRITY: saved plan State snapshot is incompatible")
-    return previous, observed
+    return normalize_check_results(previous), normalize_check_results(observed)
 
 
 def observation(snapshot: dict, persisted: dict) -> dict:

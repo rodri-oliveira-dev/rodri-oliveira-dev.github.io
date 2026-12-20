@@ -370,6 +370,18 @@ class TerraformPlanCustodyTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "archive is invalid"):
                 custody.approved_plan_evidence(path, PLAN_JSON, STATE)
 
+    def test_persisted_state_digest_ignores_unordered_check_addresses_only(self):
+        objects = [{"object_addr": "item[0]", "status": "pass"}, {"object_addr": "item[1]", "status": "pass"}]
+        first = {"config_addr": "item", "status": "pass", "objects": objects}
+        second = {"config_addr": "other", "status": "pass", "objects": None}
+        original = snapshot("same") | {"check_results": [first, second]}
+        reordered = snapshot("same") | {"check_results": [second, first | {"objects": list(reversed(objects))}]}
+        updated = snapshot("same") | {"check_results": [first, second | {"status": "fail"}]}
+        result = [CompletedProcess([], 0, json.dumps(state).encode()) for state in (original, reordered, updated)]
+        with patch.object(custody.subprocess, "run", side_effect=result):
+            self.assertEqual(custody.state_identity(), custody.state_identity())
+            self.assertNotEqual(custody.state_identity()["sha256"], custody.json_digest(custody.normalize_check_results(original)))
+
     def test_seal_rejects_changes_to_inputs_while_the_plan_was_created(self):
         inputs = {"state": STATE, "configuration_sha256": "a" * 64}
         env = {"GITHUB_EVENT_NAME": "workflow_dispatch", "GITHUB_REF": "refs/heads/main"}
