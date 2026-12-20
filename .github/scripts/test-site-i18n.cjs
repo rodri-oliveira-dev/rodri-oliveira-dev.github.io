@@ -177,6 +177,7 @@ assert.deepEqual(SITE_LANGUAGE_LABELS["es-419"], {
   closeNavigation: "Cerrar navegación",
   primaryNavigation: "Navegación principal",
   pageNavigation: "En esta página",
+  sectionLinksFor: "Secciones de {destination}",
   notificationsLabel: "Gestionar notificaciones",
   resumeOffline: "Conéctate a internet para descargar el currículum en PDF.",
   installedNavigation: "Navegación de la aplicación",

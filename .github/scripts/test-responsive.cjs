@@ -1,5 +1,6 @@
 const assert = require("node:assert/strict");
 const puppeteer = require("puppeteer");
+const axe = require("axe-core");
 
 const { selectedUrls, responsiveScope } = require("./accessibility-urls.cjs");
 const ORIGIN = process.env.SITE_ORIGIN || "http://127.0.0.1:8080";
@@ -36,11 +37,11 @@ async function assertHeaderFit(page, url) {
   };
   await resize(1660);
   await page.goto(ORIGIN + url, { waitUntil: "load" });
-  for (const width of [320, 360, 390, 768, 1024, 1440, 1660, 1920, 1024]) {
+  for (const width of [320, 360, 390, 768, 1024, 1280, 1440, 1660, 1920, 1024]) {
     await resize(width);
     const layout = await page.$eval(".fit-header", (header) => {
       const bounds = header.getBoundingClientRect();
-      const links = [...header.querySelectorAll(".nav a, .header-context summary")];
+      const links = [...header.querySelectorAll(".desktop-nav-list > li > a, .desktop-submenu-toggle")];
       const visible = (element) => Boolean(element.getClientRects().length);
       const centers = links.filter(visible).map((element) => {
         const box = element.getBoundingClientRect();
@@ -55,7 +56,8 @@ async function assertHeaderFit(page, url) {
           .every((element) => element.getBoundingClientRect().right <= bounds.right + 1),
       };
     });
-    assert.equal(layout.compact, width <= 1024, `${url} header mode at ${width}px`);
+    // Near the crossover, system-font metrics and the scrollbar affect which layout fits.
+    if (width !== 1280) assert.equal(layout.compact, width <= 1024, `${url} header mode at ${width}px`);
     assert.equal(layout.toggles, layout.compact ? 1 : 0);
     assert.equal(layout.count, layout.compact ? 0 : 8);
     if (!layout.compact) assert.ok(layout.oneRow, `${url} links share a row at ${width}px`);
@@ -66,15 +68,99 @@ async function assertHeaderFit(page, url) {
   const fragment = await page.$eval("#mobile-navigation .contextual-nav a", (link) => link.getAttribute("href"));
   await page.focus("#mobile-navigation .contextual-nav a");
   await resize(1660);
-  assert.equal(await page.evaluate(() => document.activeElement.closest(".header-context")?.open), true);
+  assert.equal(await page.evaluate(() => Boolean(document.activeElement.closest(".desktop-submenu:not([hidden])"))), true);
   assert.equal(await page.evaluate(() => document.activeElement.getAttribute("href")), fragment);
   await page.keyboard.press("Escape");
-  assert.ok(await page.evaluate(() => document.activeElement.matches(".header-context summary")));
+  assert.ok(await page.evaluate(() => document.activeElement.matches(".desktop-submenu-toggle")));
   await resize(1024);
   assert.ok(await page.evaluate(() => document.activeElement.matches(".mobile-nav-toggle")));
   await resize(1440);
   await page.evaluate(() => { document.documentElement.style.fontSize = "200%"; });
   await page.waitForFunction(() => document.documentElement.classList.contains("compact-header"));
+}
+
+async function assertDesktopSubmenu(page, url) {
+  await page.setViewport({ width: 1440, height: 900 });
+  await page.goto(ORIGIN + url, { waitUntil: "load" });
+  const toggle = ".desktop-submenu-toggle";
+  const panel = ".desktop-submenu";
+  assert.equal(await page.$eval(toggle, (button) => button.previousElementSibling.pathname), url);
+  const expectedLinks = await page.$$eval("#mobile-navigation .contextual-nav a", (links) => links.map((link) => [link.hash, link.textContent]));
+  assert.ok(expectedLinks.length > 0);
+  assert.deepEqual(await page.$$eval(panel + " a", (links) => links.map((link) => [link.hash, link.textContent])), expectedLinks);
+
+  for (const theme of ["light", "dark"]) {
+    await page.evaluate((value) => localStorage.setItem("portfolio-theme", value), theme);
+    await page.reload({ waitUntil: "load" });
+    await page.evaluate(axe.source);
+    assert.equal(await page.$eval("html", (html) => html.dataset.theme), theme);
+    for (const [width, height] of [[1440, 900], [1440, 350], [1920, 900]]) {
+      await page.setViewport({ width, height });
+      await page.emulateMediaFeatures([{ name: "prefers-reduced-motion", value: "reduce" }]);
+      await page.waitForFunction(() => matchMedia("(prefers-reduced-motion: reduce)").matches);
+      await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      await page.waitForSelector(toggle, { visible: true }).catch((cause) => {
+        throw new Error(`${url} ${theme} ${width}x${height} did not show the desktop toggle`, { cause });
+      });
+      await page.focus(toggle);
+      await page.evaluate(() => {
+        window.dispatchEvent(new Event("resize"));
+        return new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      });
+      assert.ok(await page.$eval(toggle, (button) => document.activeElement === button), `${url} keeps focus through header measurement`);
+      await page.keyboard.press("Space");
+      await page.waitForSelector(`${toggle}[aria-expanded="true"]`, { visible: true });
+      const geometry = await page.$eval(panel, (submenu) => {
+        const bounds = submenu.getBoundingClientRect();
+        const button = submenu.previousElementSibling;
+        const trigger = button.getBoundingClientRect();
+        const link = button.previousElementSibling.getBoundingClientRect();
+        const brand = document.querySelector(".brand").getBoundingClientRect();
+        const nav = document.querySelector(".nav").getBoundingClientRect();
+        const header = document.querySelector(".site-header").getBoundingClientRect();
+        const bell = document.querySelector(".nav-notifications").getBoundingClientRect();
+        const container = document.querySelector(".header-inner").getBoundingClientRect();
+        return {
+          belowParent: Math.abs(bounds.left - link.left) < 1 && bounds.top >= header.bottom - 1,
+          fits: bounds.right <= document.documentElement.clientWidth && bounds.bottom <= innerHeight,
+          noOverflow: document.documentElement.scrollWidth <= innerWidth && submenu.scrollWidth <= submenu.clientWidth,
+          grouped: nav.left - brand.right <= 24 && Math.abs(bell.right - container.right) <= 1,
+          targetSize: trigger.width >= 24 && trigger.height >= 24,
+          focusVisible: button.matches(":focus-visible") && getComputedStyle(button).outlineStyle !== "none",
+          controlled: button.getAttribute("aria-controls") === submenu.id,
+          reducedMotion: matchMedia("(prefers-reduced-motion: reduce)").matches && submenu.getAnimations().length === 0,
+        };
+      });
+      for (const [check, pass] of Object.entries(geometry)) assert.ok(pass, `${url} ${theme} ${width}x${height} ${check}`);
+      if (width === 1440) {
+        const violations = await page.evaluate(async () => {
+          const audit = await window.axe.run(".site-header .nav", {
+            runOnly: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"],
+          });
+          return audit.violations.map(({ id, nodes }) => ({ id, targets: nodes.map(({ target }) => target) }));
+        });
+        assert.deepEqual(violations, [], `${url} | axe expanded submenu | ${theme}`);
+      }
+      await page.keyboard.press("Tab");
+      assert.ok(await page.evaluate(() => document.activeElement.matches(".desktop-submenu a")));
+      await page.keyboard.press("Escape");
+      assert.ok(await page.evaluate(() => document.activeElement.matches(".desktop-submenu-toggle")));
+      await page.waitForSelector(panel, { hidden: true });
+    }
+    await page.click(toggle);
+    await page.mouse.click(4, 100);
+    await page.waitForSelector(panel, { hidden: true });
+    await page.focus(toggle);
+    await page.keyboard.press("Enter");
+    await page.keyboard.down("Shift");
+    await page.keyboard.press("Tab");
+    await page.keyboard.up("Shift");
+    await page.waitForSelector(panel, { hidden: true });
+    assert.equal(await page.evaluate(() => document.activeElement.getAttribute("href")), url);
+  }
+  // Enter on the parent link follows the route while the arrow controls the panel.
+  await Promise.all([page.waitForNavigation(), page.keyboard.press("Enter")]);
+  assert.equal(new URL(page.url()).pathname, url);
 }
 
 const dismissInstallInvitation = async (page) => {
@@ -504,6 +590,14 @@ const assertMobileLinkNavigation = async (page, url, profileName) => {
             await page.close();
           }
         });
+        await results.run(`${url} | desktop submenu layout, focus and accessibility`, async () => {
+          const page = await browser.newPage();
+          try {
+            await assertDesktopSubmenu(page, url);
+          } finally {
+            await page.close();
+          }
+        });
       }
     } finally {
       await browser.close();
@@ -519,9 +613,11 @@ const assertMobileLinkNavigation = async (page, url, profileName) => {
           try {
             await page.setViewport({ width, height: 844, deviceScaleFactor: 1 });
             await page.emulateMediaFeatures([{ name: "prefers-reduced-motion", value: "reduce" }]);
+            if (homes.includes(url)) {
+              // The browser can offer installation after load, during the traversal.
+              await page.evaluateOnNewDocument(() => sessionStorage.setItem("pwa-install-invitation-seen-v1", "true"));
+            }
             await page.goto(`${ORIGIN}${url}`, { waitUntil: "load" });
-            if (homes.includes(url))
-              await dismissInstallInvitation(page);
             await assertHeaderDoesNotObscureFocus(page, url, width);
           } finally {
             await page.close();

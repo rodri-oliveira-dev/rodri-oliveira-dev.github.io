@@ -4,6 +4,7 @@ const SITE_LANGUAGE_LABELS = Object.freeze({
     closeNavigation: "Fechar navegação",
     primaryNavigation: "Navegação principal",
     pageNavigation: "Nesta página",
+    sectionLinksFor: "Seções de {destination}",
     notificationsLabel: "Gerenciar notificações",
     resumeOffline: "Conecte-se à internet para baixar o currículo em PDF.",
     installedNavigation: "Navegação do aplicativo",
@@ -15,6 +16,7 @@ const SITE_LANGUAGE_LABELS = Object.freeze({
     closeNavigation: "Close navigation",
     primaryNavigation: "Main navigation",
     pageNavigation: "On this page",
+    sectionLinksFor: "Sections for {destination}",
     notificationsLabel: "Manage notifications",
     resumeOffline: "Connect to the internet to download the resume PDF.",
     installedNavigation: "App navigation",
@@ -26,6 +28,7 @@ const SITE_LANGUAGE_LABELS = Object.freeze({
     closeNavigation: "Cerrar navegación",
     primaryNavigation: "Navegación principal",
     pageNavigation: "En esta página",
+    sectionLinksFor: "Secciones de {destination}",
     notificationsLabel: "Gestionar notificaciones",
     resumeOffline: "Conéctate a internet para descargar el currículum en PDF.",
     installedNavigation: "Navegación de la aplicación",
@@ -133,7 +136,7 @@ const createInstalledNavigation = (labels, paths) => {
 
 const populateSiteNavigation = (nav, labels, paths) => {
   const pathname = canonicalPagePath(window.location.pathname);
-  const siteLinks = SITE_DESTINATIONS.map(([key, drawing]) => {
+  const siteLinks = new Map(SITE_DESTINATIONS.map(([key, drawing]) => {
     const link = document.createElement("a");
     const href = destinationHref(paths, key);
     link.setAttribute("href", href);
@@ -146,9 +149,9 @@ const populateSiteNavigation = (nav, labels, paths) => {
       link.setAttribute("aria-current", "location");
       link.dataset.authorialBack = "";
     }
-    return link;
-  });
-  const globalUrls = new Set(siteLinks.map((link) => link.href));
+    return [key, link];
+  }));
+  const globalUrls = new Set(Array.from(siteLinks.values(), (link) => link.href));
   const globalLabels = new Set(SITE_DESTINATIONS.map(([key]) => labels[key]));
   const localLinks = [...nav.querySelectorAll('a[href^="#"]')].filter((link) =>
     document.getElementById(link.hash.slice(1)) && !globalUrls.has(link.href) && !globalLabels.has(link.textContent.trim()));
@@ -161,13 +164,64 @@ const populateSiteNavigation = (nav, labels, paths) => {
     }
   }
   nav.setAttribute("aria-label", labels.primaryNavigation);
-  nav.replaceChildren(...siteLinks);
-  if (!localLinks.length) return null;
+  nav.replaceChildren(...siteLinks.values());
+  if (!localLinks.length) return { siteLinks };
   const contextual = document.createElement("nav");
   contextual.setAttribute("aria-label", labels.pageNavigation);
   contextual.className = "contextual-nav";
   contextual.append(...localLinks);
-  return contextual;
+  return { siteLinks, contextual };
+};
+
+const setupDesktopNavigation = (nav, siteLinks, contextual, labels) => {
+  const list = document.createElement("ul");
+  list.className = "desktop-nav-list";
+  list.setAttribute("role", "list");
+  for (const link of siteLinks.values()) {
+    const item = document.createElement("li");
+    item.append(link);
+    list.append(item);
+  }
+  nav.append(list);
+  if (!contextual) return;
+
+  // Route and ancestor links already carry the current state for this page.
+  const parent = [...siteLinks.values()].find((link) => link.hasAttribute("aria-current"));
+  if (!parent) return;
+  const item = parent.parentElement;
+  const trigger = document.createElement("button");
+  trigger.type = "button";
+  trigger.className = "desktop-submenu-toggle";
+  trigger.setAttribute("aria-label", labels.sectionLinksFor.replace("{destination}", parent.textContent));
+  const chevron = portfolioIcon("m6 9 6 6 6-6");
+  chevron.classList.add("action-icon");
+  trigger.append(chevron);
+
+  const panel = document.createElement("div");
+  panel.className = "desktop-submenu";
+  panel.id = "desktop-page-sections";
+  const heading = document.createElement("p");
+  heading.id = "desktop-page-sections-label";
+  heading.textContent = labels.pageNavigation;
+  const sections = document.createElement("ul");
+  sections.setAttribute("role", "list");
+  sections.setAttribute("aria-labelledby", heading.id);
+  for (const link of contextual.querySelectorAll("a")) {
+    const section = document.createElement("li");
+    section.append(link.cloneNode(true));
+    sections.append(section);
+  }
+  panel.append(heading, sections);
+  item.append(trigger, panel);
+
+  const fitPanel = () => {
+    if (panel.hidden) return;
+    const available = document.documentElement.clientWidth - item.getBoundingClientRect().left;
+    const size = Math.floor(available) + "px";
+    if (panel.style.getPropertyValue("--submenu-space") !== size) panel.style.setProperty("--submenu-space", size);
+  };
+  const setOpen = setupHeaderDisclosure(trigger, panel, { onChange: fitPanel, restoreFocusOnOutsideClick: true });
+  return { panel, setOpen, fitPanel };
 };
 
 const addInstallHelp = (labels, homePath, isInstalled) => {
@@ -274,6 +328,7 @@ if (typeof document !== "undefined" && typeof window !== "undefined") (() => {
   let syncBottomNavigation;
   let compactTrigger;
   let desktopContext;
+  let desktopDisclosure;
   const needsCompactHeader = () => {
     if (isInstalledContext() && bottomViewport.matches) return true;
     controls.classList.add("measure-header");
@@ -285,10 +340,14 @@ if (typeof document !== "undefined" && typeof window !== "undefined") (() => {
   };
   const syncLayout = () => {
     const focus = document.activeElement;
+    const installed = isInstalledContext();
+    document.documentElement.classList.toggle("pwa-standalone", installed);
+    if (installed) desktopDisclosure?.setOpen(false);
+    else if (desktopDisclosure) desktopContext.open = false;
     const isCompact = needsCompactHeader();
-    document.documentElement.classList.toggle("pwa-standalone", isInstalledContext());
     if (isCompact === compactHeader) {
       syncBottomNavigation?.();
+      desktopDisclosure?.fitPanel();
       return;
     }
     compactHeader = isCompact;
@@ -299,10 +358,13 @@ if (typeof document !== "undefined" && typeof window !== "undefined") (() => {
       const href = inMenu ? focus.getAttribute("href") : null;
       closeNavigation?.(false);
       if (focus?.matches(".mobile-nav-toggle") || inMenu) {
-        const section = href && [...(desktopContext?.querySelectorAll("a") || [])]
+        const useSubmenu = !installed && desktopDisclosure;
+        const context = useSubmenu ? desktopDisclosure.panel : desktopContext;
+        const section = href && [...(context?.querySelectorAll("a") || [])]
           .find((link) => link.getAttribute("href") === href);
-        const links = [...desktopNav.querySelectorAll("a")];
-        if (section) desktopContext.open = true;
+        const links = [...siteLinks.values()];
+        if (section && useSubmenu) desktopDisclosure.setOpen(true);
+        else if (section) desktopContext.open = true;
         (section || links.find((link) => link.getAttribute("href") === href) || links[0])?.focus({ preventScroll: true });
       }
     }
@@ -310,7 +372,10 @@ if (typeof document !== "undefined" && typeof window !== "undefined") (() => {
     if (isCompact && (desktopNav.contains(focus) || desktopContext?.contains(focus) || focus?.closest(".brand"))) {
       compactTrigger?.().focus({ preventScroll: true });
     }
-    if (isCompact && desktopContext) desktopContext.open = false;
+    if (isCompact) {
+      if (desktopContext) desktopContext.open = false;
+      desktopDisclosure?.setOpen(false);
+    }
   };
   if (!languageSwitcher) {
     languageSwitcher = document.createElement("div");
@@ -337,7 +402,7 @@ if (typeof document !== "undefined" && typeof window !== "undefined") (() => {
     catch { /* Navigation still works. */ }
   });
   addNotificationControl(controls, labels, paths);
-  const contextualNav = populateSiteNavigation(desktopNav, labels, paths);
+  const { siteLinks, contextual: contextualNav } = populateSiteNavigation(desktopNav, labels, paths);
   const download = controls.querySelector(".resume-download");
   if (download) {
     const feedback = document.createElement("p");
@@ -419,6 +484,26 @@ if (typeof document !== "undefined" && typeof window !== "undefined") (() => {
     mobileContext.prepend(heading);
     mobileNav.append(mobileContext);
   }
+  desktopDisclosure = setupDesktopNavigation(desktopNav, siteLinks, contextualNav, labels);
+  if (desktopDisclosure) desktopContext.classList.add("installed-header-context");
+
+  const onHome = canonicalPagePath(window.location.pathname) === homePath;
+  const syncDesktopLocation = () => {
+    if (!onHome) return;
+    const hash = isInstalledContext() ? "" : window.location.hash;
+    const current = [...siteLinks.values()].find((link) => hash && link.hash === hash) || siteLinks.get("home");
+    for (const link of siteLinks.values()) {
+      if (link === current) link.setAttribute("aria-current", link.hash ? "location" : "page");
+      else link.removeAttribute("aria-current");
+    }
+  };
+  if (onHome) {
+    syncDesktopLocation();
+    window.addEventListener("hashchange", syncDesktopLocation);
+    window.addEventListener("pageshow", syncDesktopLocation);
+    if (installedMedia.addEventListener) installedMedia.addEventListener("change", syncDesktopLocation);
+    else installedMedia.addListener?.(syncDesktopLocation);
+  }
   const moreOffline = document.createElement("a");
   moreOffline.href = paths.offline;
   moreOffline.textContent = labels.offline;
@@ -474,6 +559,7 @@ if (typeof document !== "undefined" && typeof window !== "undefined") (() => {
     if (!target) return false;
     setMenuOpen(false);
     if (desktopContext) desktopContext.open = false;
+    desktopDisclosure?.setOpen(false);
 
     window.requestAnimationFrame(() => {
       const content = getSectionContent(target);
@@ -489,6 +575,7 @@ if (typeof document !== "undefined" && typeof window !== "undefined") (() => {
       if (window.location.hash !== link.hash) {
         window.history.pushState(null, "", link.hash);
         syncActive();
+        syncDesktopLocation();
       }
       updateContext();
 
@@ -499,8 +586,10 @@ if (typeof document !== "undefined" && typeof window !== "undefined") (() => {
     return true;
   };
 
+  const desktopSections = desktopDisclosure?.panel.querySelectorAll("a");
+  const mobileSections = mobileContext?.querySelectorAll("a");
   const sectionLinks = contextualNav ? [...contextualNav.querySelectorAll("a")].map((link, index) => ({
-    links: [link, mobileContext.querySelectorAll("a")[index]], target: samePageAnchor(link),
+    links: [link, mobileSections[index], desktopSections?.[index]].filter(Boolean), target: samePageAnchor(link),
   })).filter(({ target }) => target) : [];
   let frame = 0;
   const updateContext = () => {
@@ -556,6 +645,7 @@ if (typeof document !== "undefined" && typeof window !== "undefined") (() => {
   };
   mobileNav.addEventListener("click", handleNavigationClick);
   desktopContext?.addEventListener("click", handleNavigationClick);
+  desktopDisclosure?.panel.addEventListener("click", handleNavigationClick);
 
   const cancelMenuBlur = () => window.clearTimeout(menuBlurTimer);
 

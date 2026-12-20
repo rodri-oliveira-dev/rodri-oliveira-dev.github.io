@@ -17,7 +17,7 @@ const animateHeaderDisclosure = (() => {
   };
 })();
 
-const setupHeaderDisclosure = (trigger, panel, { focusOnOpen, onChange } = {}) => {
+const setupHeaderDisclosure = (trigger, panel, { focusOnOpen, onChange, restoreFocusOnOutsideClick = false } = {}) => {
   const isOpen = () => trigger.getAttribute("aria-expanded") === "true";
   const setOpen = (open, restoreFocus = false) => {
     if (open === isOpen()) return;
@@ -34,7 +34,7 @@ const setupHeaderDisclosure = (trigger, panel, { focusOnOpen, onChange } = {}) =
   trigger.addEventListener("click", () => setOpen(!isOpen(), true));
   const contains = (target) => trigger.contains(target) || panel.contains(target);
   document.addEventListener("click", (event) => {
-    if (!contains(event.target)) setOpen(false);
+    if (!contains(event.target)) setOpen(false, restoreFocusOnOutsideClick && panel.contains(document.activeElement));
   });
   document.addEventListener("focusin", (event) => {
     if (!contains(event.target)) setOpen(false);

@@ -383,13 +383,91 @@
   column-gap: .75rem;
 }
 .fit-header > .nav a { font-size: var(--font-nav); }
+.desktop-nav-list,
+.desktop-submenu ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.desktop-nav-list {
+  display: flex;
+  align-items: center;
+  gap: inherit;
+}
+.desktop-nav-list > li {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.fit-header:not(.pwa-standalone *, .measure-header) > .installed-header-context { display: none; }
+.fit-header:not(.compact-header *, .pwa-standalone *, .measure-header) > .nav { margin-inline-start: 0; }
+.fit-header:not(.compact-header *, .pwa-standalone *, .measure-header) > :is(.nav, .header-context) + :not(.header-context) {
+  margin-inline-start: auto;
+}
+.desktop-submenu-toggle {
+  display: inline-grid;
+  place-items: center;
+  min-inline-size: max(24px, 1.75rem);
+  min-block-size: max(24px, 1.75rem);
+  margin-inline-start: var(--space-1);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-small);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+.desktop-submenu-toggle:hover,
+.desktop-submenu-toggle[aria-expanded="true"] { background: var(--interactive-hover); }
+.desktop-submenu-toggle[aria-expanded="true"] svg { transform: rotate(180deg); }
+.desktop-submenu-toggle:focus-visible { outline: var(--focus-ring); outline-offset: var(--focus-offset); }
+.desktop-submenu {
+  position: absolute;
+  z-index: 110;
+  inset-inline-start: 0;
+  inset-block-start: calc(50% + var(--site-header-height, 70px) / 2 + var(--space-1));
+  box-sizing: border-box;
+  inline-size: max-content;
+  max-inline-size: min(20rem, calc(var(--submenu-space, 20rem) - var(--space-4)));
+  max-block-size: min(24rem, max(0px, calc(100dvh - var(--site-header-height, 70px) - var(--space-4))));
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: var(--space-1);
+  border: 1px solid var(--a11y-control-border);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  box-shadow: var(--shadow-menu);
+  white-space: normal;
+  /* Refit immediately, including when reduced motion sets a global transition duration. */
+  transition-property: none;
+}
+.pwa-standalone :is(.desktop-submenu-toggle, .desktop-submenu) { display: none; }
+.desktop-submenu p {
+  margin: 0;
+  padding: var(--space-2) var(--space-3) var(--space-1);
+  color: var(--muted);
+  font-size: var(--font-nav-small);
+  font-weight: var(--weight-control);
+}
+.nav .desktop-submenu a {
+  display: block;
+  min-block-size: 32px;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-small);
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.nav .desktop-submenu a:hover { background: var(--interactive-hover); }
+.nav .desktop-submenu a[aria-current] { background: var(--interactive-current); color: var(--accent); }
+.nav .desktop-submenu a:focus-visible { outline-offset: -2px; }
 .fit-header.measure-header > :is(.brand, .nav) { display: flex; }
 .fit-header.measure-header > .header-context { display: block; }
 .fit-header.measure-header { justify-content: flex-start; }
 /* Reduced motion can still interpolate width during the synchronous measurement. */
 .fit-header.measure-header,
 .fit-header.measure-header * { transition-property: none; }
-.fit-header.measure-header :is(.mobile-nav-toggle, #language-toggle) { position: absolute; }
+.fit-header.measure-header :is(.mobile-nav-toggle, .desktop-submenu-toggle, #language-toggle) { position: absolute; }
 .fit-header.measure-header #header-language-options {
   display: inline-flex !important;
   position: static;

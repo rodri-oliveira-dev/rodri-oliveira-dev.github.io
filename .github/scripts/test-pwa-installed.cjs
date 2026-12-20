@@ -47,24 +47,37 @@ async function verifyIntegratedHeader(browser, origin, engineName) {
       await desktop.waitFor({ state: "visible" });
       const destinations = [home, resume, home + "#projects", articles,
         locale === "pt" ? "/publicacoes/" : home + "#writing", services, home + "#contact"];
-      assert.deepEqual(await desktop.locator("a").evaluateAll((links) => links.map((link) => link.getAttribute("href"))), destinations);
+      const desktopLinks = desktop.locator(".desktop-nav-list > li > a");
+      assert.deepEqual(await desktopLinks.evaluateAll((links) => links.map((link) => link.getAttribute("href"))), destinations);
       assert.equal(await desktop.locator('[aria-current="page"]').getAttribute("href"), resume);
-      assert.equal(await desktop.locator("a svg").count(), 7);
-      await page.locator(".header-context summary").press("Enter");
-      await page.getByRole("navigation", { name: pageNavigation, exact: true }).waitFor({ state: "visible" });
+      assert.equal(await desktopLinks.locator("svg").count(), 7);
+      const submenuToggle = desktop.locator(".desktop-submenu-toggle");
+      assert.equal(await submenuToggle.locator("..").locator(":scope > a").getAttribute("href"), resume);
+      const submenu = desktop.getByRole("list", { name: pageNavigation, exact: true });
+      await submenuToggle.press("Enter");
+      await submenu.waitFor({ state: "visible" });
+      await submenu.getByRole("link").first().focus();
       await page.keyboard.press("Escape");
-      assert.equal(await page.locator(".header-context").evaluate((details) => details.open), false);
+      assert.equal(await submenuToggle.getAttribute("aria-expanded"), "false");
+      await page.waitForFunction(() => document.activeElement.matches(".desktop-submenu-toggle"));
       if (locale === "pt") {
-        await page.locator(".header-context summary").click();
-        const experience = page.locator('.header-context a[href="#experiencia"]');
+        await submenuToggle.click();
+        const experience = submenu.locator('a[href="#experiencia"]');
         await experience.click();
         await page.waitForFunction(() =>
           window.location.hash === "#experiencia" &&
-          document.querySelector(".header-context [aria-current=location]")?.hash === "#experiencia");
+          document.querySelector(".desktop-submenu [aria-current=location]")?.hash === "#experiencia");
         await page.goto(origin + resume);
       }
       await page.setViewportSize({ width: 390, height: 844 });
       if (evidence) await page.screenshot({ path: path.join(evidence, `ux-resume-${locale}.png`) });
+      await page.setViewportSize({ width: 1440, height: 844 });
+      await page.goto(origin + home + "#projects");
+      assert.equal(await desktop.locator('.desktop-nav-list [aria-current="location"]').getAttribute("href"), home + "#projects");
+      assert.equal(await submenuToggle.count(), 0);
+      await page.goto(origin + home + "case-studies/portfolio/");
+      assert.equal(await submenuToggle.locator("..").locator(":scope > a[aria-current=location]").getAttribute("href"), home + "#projects");
+      await page.setViewportSize({ width: 390, height: 844 });
       await page.goto(origin + services);
       const menu = page.locator("#mobile-navigation");
       await page.locator(".mobile-nav-toggle").press("Enter");
@@ -79,10 +92,10 @@ async function verifyIntegratedHeader(browser, origin, engineName) {
       const fragment = await compactAnchor.getAttribute("href");
       await compactAnchor.focus();
       await page.setViewportSize({ width: 1660, height: 844 });
-      await page.waitForFunction((href) => document.activeElement.closest(".header-context[open]") &&
+      await page.waitForFunction((href) => document.activeElement.closest(".desktop-submenu:not([hidden])") &&
         document.activeElement.getAttribute("href") === href, fragment);
       await page.keyboard.press("Escape");
-      await page.waitForFunction(() => document.activeElement.matches(".header-context summary"));
+      await page.waitForFunction(() => document.activeElement.matches(".desktop-submenu-toggle"));
       await page.setViewportSize({ width: 390, height: 844 });
       await page.waitForFunction(() => document.activeElement.matches(".mobile-nav-toggle"));
       await page.keyboard.press("Enter");
@@ -401,6 +414,11 @@ async function verifyMotion(page) {
           assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1),
             true, `${resume} ${width}px no horizontal overflow`);
         }
+        await page.locator(".header-context summary").waitFor({ state: "visible" });
+        assert.equal(await page.locator(".desktop-submenu-toggle").isVisible(), false);
+        await page.locator(".header-context summary").press("Enter");
+        assert.ok(await page.locator(".header-context a").first().isVisible());
+        await page.keyboard.press("Escape");
         await page.setViewportSize({ width: 390, height: 844 });
         if (process.env.PWA_EVIDENCE_DIR && home === "/") {
           fs.mkdirSync(process.env.PWA_EVIDENCE_DIR, { recursive: true });

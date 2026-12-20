@@ -160,8 +160,9 @@ test("service pages are discoverable from all three homepages and the mobile men
     assert.ok(home.includes('href="' + variant.route + '"'), variant.code + " services link");
   }
   const siteScript = read("assets/js/site.js");
-  assert.ok(siteScript.includes('desktopNav.querySelectorAll("a")'),
-    "mobile menu clones the desktop navigation links");
+  assert.match(siteScript, /\["services", "M[^"]+"\]/, "services is one of the shared destinations");
+  assert.match(siteScript, /const mobilePrimary = desktopNav\.cloneNode\(true\)/,
+    "mobile menu clones the shared navigation links");
 });
 
 test("sitemap lists all three pages with reciprocal alternate URLs", () => {

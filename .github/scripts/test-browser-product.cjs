@@ -822,18 +822,23 @@ test("the 404 only localizes known first path segments", () => {
   }
 });
 function headerFixture({ pathname = "/test/", lang = "pt-BR", resume = false, withLanguage = true,
-  placement = "header", saved = {}, systemContrast = false, blocked = false, withMedia = true } = {}) {
+  placement = "header", saved = {}, systemContrast = false, blocked = false, withMedia = true, sections = [] } = {}) {
   const nodes = [], events = {}, documentEvents = {}, media = new Map();
   const use = (map, name, handler) => (map[name] ??= []).push(handler);
   const fire = (map, name, event) => map[name]?.forEach((handler) => handler(event));
   const make = (tag) => {
     const node = element();
+    const style = new Map();
     node.tag = tag;
     node.classList = { add() {}, remove() {}, toggle() {}, contains: (value) => node.className?.split(" ").includes(value) };
     node.getAttribute = (key) => node.attrs[key] ?? null;
+    node.hasAttribute = (key) => Object.hasOwn(node.attrs, key);
     node.getClientRects = () => node.hidden ? [] : [{}];
-    node.getBoundingClientRect = () => ({ right: 0 });
+    node.getBoundingClientRect = () => ({ left: 0, right: 0 });
     node.removeAttribute = (key) => delete node.attrs[key];
+    node.style = { getPropertyValue: (key) => style.get(key) ?? "", setProperty: (key, value) => style.set(key, value) };
+    node.matches = (selector) => selector === node.tag || selector === "." + node.className;
+    node.closest = (selector) => node.matches(selector) ? node : node.parentElement?.closest(selector) ?? null;
     node.append = (...items) => {
       for (const item of items) {
         if (item && typeof item === "object") {
@@ -857,7 +862,8 @@ function headerFixture({ pathname = "/test/", lang = "pt-BR", resume = false, wi
     node.contains = (target) => node === target || node.children.some((child) => child.contains?.(target));
     node.focus = () => { document.activeElement = node; };
     node.querySelectorAll = (selector) => node.children.flatMap((child) => {
-      const matches = (selector === "a" && child.tag === "a") || (selector.includes("lang") && child.lang);
+      const matches = (selector === "a" && child.tag === "a") || (selector.includes("lang") && child.lang) ||
+        (selector === 'a[href^="#"]' && child.tag === "a" && child.getAttribute("href")?.startsWith("#"));
       return [...(matches ? [child] : []), ...(child.querySelectorAll?.(selector) || [])];
     });
     node.querySelector = (selector) => {
@@ -884,6 +890,15 @@ function headerFixture({ pathname = "/test/", lang = "pt-BR", resume = false, wi
   const contact = Object.assign(make("a"), { href: "/#contact", textContent: "Contato" });
   const bell = Object.assign(make("a"), { href: "/notificacoes/", className: "nav-notifications" });
   nav.append(contact);
+  const targets = new Map();
+  for (const [id, label] of sections) {
+    const hash = "#" + id;
+    const link = Object.assign(make("a"), { href: "https://example.test" + pathname + hash, hash, textContent: label });
+    link.setAttribute("href", hash);
+    nav.append(link);
+    const target = Object.assign(make("section"), { id, getBoundingClientRect: () => ({ top: 100, bottom: 420 }) });
+    targets.set(id, target);
+  }
   controls.append(nav, bell);
   if (withLanguage) {
     language.setAttribute("aria-label", "Idioma");
@@ -896,9 +911,9 @@ function headerFixture({ pathname = "/test/", lang = "pt-BR", resume = false, wi
     getItem(key) { if (blocked) throw Error("storage unavailable"); return saved[key]; },
     setItem(key, value) { if (blocked) throw Error("storage unavailable"); saved[key] = value; },
   };
-  const root = { lang, dataset: {}, style: { setProperty() {} }, classList: { add() {}, toggle() {} } };
+  const root = { lang, clientWidth: 800, dataset: {}, style: { setProperty() {} }, classList: { add() {}, toggle() {} } };
   const document = {
-    readyState: "loading", activeElement: null, body, documentElement: root, getElementById: () => null,
+    readyState: "loading", activeElement: null, body, documentElement: root, getElementById: (id) => targets.get(id) ?? null,
     querySelectorAll: () => [],
     createElement: make, createElementNS(namespaceURI, tag) { return Object.assign(make(tag), { namespaceURI }); },
     querySelector(selector) {
@@ -994,6 +1009,57 @@ test("header fit recalculates once per frame on size and content changes", () =>
   pending.shift()();
   assert.equal(classes.get("compact-header"), true);
   assert.equal(app.document.activeElement, toggle);
+});
+
+test("desktop section disclosure preserves links and focus across dismissal and layout changes", () => {
+  const sections = [["atuacao", "Focus areas"], ["abordagem", "Approach"]];
+  const app = headerFixture({ pathname: "/en/services/", lang: "en", sections });
+  app.controls.getBoundingClientRect = () => ({ right: 800 });
+  app.context.window.requestAnimationFrame = (callback) => { callback(); return 0; };
+  execute("site.js", app.context);
+
+  const trigger = app.nodes.find((node) => node.className === "desktop-submenu-toggle");
+  const panel = app.nodes.find((node) => node.id === trigger.getAttribute("aria-controls"));
+  const [heading, list] = panel.children;
+  const desktopLink = list.querySelector("a");
+  const mobileToggle = app.controls.children[0];
+  const mobilePanel = app.nodes.find((node) => node.id === "mobile-navigation");
+  const mobileLink = mobilePanel.children[1].querySelector("a");
+  assert.equal(trigger.parentElement.children[0].getAttribute("href"), "/en/services/");
+  assert.equal(trigger.getAttribute("aria-label"), "Sections for Services");
+  assert.equal(heading.textContent, "On this page");
+  assert.equal(list.getAttribute("aria-labelledby"), heading.id);
+  assert.deepEqual(list.querySelectorAll("a").map((link) => [link.getAttribute("href"), link.textContent]),
+    sections.map(([id, label]) => ["#" + id, label]));
+  assert.equal(panel.hidden, true);
+
+  trigger.events.click();
+  assert.equal(panel.hidden, false);
+  assert.equal(trigger.getAttribute("aria-expanded"), "true");
+  desktopLink.focus();
+  app.fireDocument("click", { target: app.footer });
+  assert.equal(panel.hidden, true);
+  assert.equal(app.document.activeElement, trigger);
+
+  trigger.events.click();
+  desktopLink.focus();
+  app.controls.getBoundingClientRect = () => ({ right: 390 });
+  app.fireWindow("resize");
+  assert.equal(panel.hidden, true);
+  assert.equal(app.document.activeElement, mobileToggle);
+
+  mobileToggle.events.click();
+  mobileLink.closest = (selector) => selector.includes("#mobile-navigation") ? mobilePanel : null;
+  mobileLink.focus();
+  app.controls.getBoundingClientRect = () => ({ right: 800 });
+  app.fireWindow("resize");
+  assert.equal(mobilePanel.hidden, true);
+  assert.equal(panel.hidden, false);
+  assert.equal(app.document.activeElement, desktopLink);
+  app.fireDocument("keydown", { key: "Escape", preventDefault() {} });
+  assert.equal(panel.hidden, true);
+  assert.equal(trigger.getAttribute("aria-expanded"), "false");
+  assert.equal(app.document.activeElement, trigger);
 });
 
 test("notification UI translates the existing route and preserves the Portuguese fallback", () => {
