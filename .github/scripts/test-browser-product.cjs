@@ -829,9 +829,10 @@ function headerFixture({ pathname = "/test/", lang = "pt-BR", resume = false, wi
   const make = (tag) => {
     const node = element();
     node.tag = tag;
-    node.classList = { add() {}, toggle() {}, contains: (value) => node.className?.split(" ").includes(value) };
+    node.classList = { add() {}, remove() {}, toggle() {}, contains: (value) => node.className?.split(" ").includes(value) };
     node.getAttribute = (key) => node.attrs[key] ?? null;
     node.getClientRects = () => node.hidden ? [] : [{}];
+    node.getBoundingClientRect = () => ({ right: 0 });
     node.removeAttribute = (key) => delete node.attrs[key];
     node.append = (...items) => {
       for (const item of items) {
@@ -875,6 +876,8 @@ function headerFixture({ pathname = "/test/", lang = "pt-BR", resume = false, wi
   };
   const body = make("body"), header = make("header"), controls = make("div"), nav = make("nav");
   const language = make("div"), footer = make("footer"), offline = make("main");
+  controls.getBoundingClientRect = () => ({ right: 390 });
+  nav.getBoundingClientRect = () => ({ right: 640 });
   header.append(controls);
   body.append(header, footer, offline);
   const contact = Object.assign(make("a"), { href: "/#contact", textContent: "Contato" });

@@ -84,7 +84,8 @@ async function verifyIntegratedHeader(browser, origin, engineName) {
       await page.keyboard.press("Escape");
       await page.waitForFunction(() => document.activeElement.matches(".header-context summary"));
       await page.setViewportSize({ width: 390, height: 844 });
-      await page.locator(".mobile-nav-toggle").press("Enter");
+      await page.waitForFunction(() => document.activeElement.matches(".mobile-nav-toggle"));
+      await page.keyboard.press("Enter");
       await contextual.locator("a").first().press("Enter");
       await page.waitForURL(origin + services + "#atuacao");
       assert.equal(await menu.isHidden(), true);
