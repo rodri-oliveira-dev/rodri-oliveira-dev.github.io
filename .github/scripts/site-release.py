@@ -141,6 +141,10 @@ def existing_release(records, tag):
     return matches[0]
 
 
+def publication_marker(run, sha, tag):
+    return f"<!-- release-publication:v1 run={run} sha={sha} tag={tag} -->"
+
+
 def publish_release(repo, sha, *, receipt=""):
     tag = os.environ["RELEASE_TAG"]
     if version(tag) is None:

@@ -50,6 +50,16 @@ def matched_job(jobs, name):
     return matches[0]
 
 
+def within_job(job, time):
+    return routing.recovery_time(job.get("started_at")) <= time <= routing.recovery_time(job.get("completed_at"))
+
+
+def step_started_by(steps, time):
+    return (len(steps) == 1 and steps[0].get("status") in ("in_progress", "completed")
+            and steps[0].get("conclusion") in (None, "success", "failure", "cancelled")
+            and bool(steps[0].get("started_at")) and routing.recovery_time(steps[0]["started_at"]) <= time)
+
+
 def active_deployment(repo, environment, sha, source, job):
     rows = evidence.read(repo, f"deployments?environment={environment}&per_page=1")
     require(len(rows) == 1, f"RECOVERY_STATE: missing active {environment} deployment")
@@ -59,10 +69,24 @@ def active_deployment(repo, environment, sha, source, job):
             and (item.get("performed_via_github_app") or {}).get("slug") == "github-actions",
             f"RECOVERY_PROVENANCE: active {environment} deployment changed or is untrusted")
     statuses = evidence.read(repo, f"deployments/{item['id']}/statuses?per_page=1")
-    require(len(statuses) == 1 and statuses[0].get("state") == "success" and statuses[0].get("log_url") ==
+    require(len(statuses) == 1 and routing.positive_id(statuses[0].get("id"))
+            and statuses[0].get("state") == "success" and statuses[0].get("log_url") ==
             f"https://github.com/{repo}/actions/runs/{source}/job/{job['id']}",
-            f"RECOVERY_PROVENANCE: active {environment} deployment lacks original successful job binding")
-    return item["id"]
+            f"RECOVERY_PROVENANCE: active {environment} deployment lacks original job binding")
+    return item["id"], statuses[0]
+
+
+def pages_deployment(repo, sha, source, job):
+    require(job["conclusion"] in ("success", "failure", "cancelled"),
+            "RECOVERY_STATE: original Pages job never ran")
+    deployment, status = active_deployment(repo, "github-pages", sha, source, job)
+    if job["conclusion"] != "success":
+        persisted_at = routing.recovery_time(status.get("created_at"))
+        deploy_steps = [step for step in job.get("steps", [])
+                        if re.fullmatch(r"Run actions/deploy-pages@[0-9a-f]{40}", step.get("name", ""))]
+        require(within_job(job, persisted_at) and step_started_by(deploy_steps, persisted_at),
+                "RECOVERY_PROVENANCE: Pages success is outside the original deployment execution")
+    return deployment, status["id"]
 
 
 def original_plan(repo, sha, source, job, label):
@@ -144,18 +168,18 @@ def prove(repo, source, sha, tag):
     require(plan["tag"] == tag,
             "RECOVERY_VERSION: requested version differs from original release plan")
     pages_job = matched_job(jobs, pages)
-    require(pages_job["conclusion"] == "success", "RECOVERY_STATE: Pages deployment did not finish")
-    deployment = active_deployment(repo, "github-pages", sha, source, pages_job)
+    deployment, deployment_status = pages_deployment(repo, sha, source, pages_job)
     pages_artifact = evidence.artifact(repo, source, sha, "github-pages")
     require(pages_artifact.get("created_at", "9999") <= pages_job["started_at"],
             "RECOVERY_INTEGRITY: Pages artifact was uploaded after the original deployment started")
-    proofs = {"pages": deployment, "artifact": pages_artifact["id"], "artifact_sha256": pages_artifact["digest"]}
+    proofs = {"pages": deployment, "pages_status": deployment_status,
+              "artifact": pages_artifact["id"], "artifact_sha256": pages_artifact["digest"]}
     if profile == PROFILES[".github/workflows/deploy-pages.yml"]:
         for env, name in (("terraform-dev", "Apply reviewed workload plan"),
                           ("diagnostics-dev", "Reconcile diagnostic settings / Apply reviewed diagnostic settings")):
             job = matched_job(jobs, name)
             require(job["conclusion"] == "success", "RECOVERY_STATE: original infrastructure verification failed")
-            proofs[env] = active_deployment(repo, env, sha, source, job)
+            proofs[env], _ = active_deployment(repo, env, sha, source, job)
         backend_run, backend_sha, backend_digest, _ = backend.active_package(repo, sha)
         require(backend_sha == sha, "RECOVERY_STATE: the active backend differs from the published candidate")
         proofs.update(backend_run=backend_run, backend_sha256=backend_digest)
@@ -169,7 +193,7 @@ def prove(repo, source, sha, tag):
                     for row in records if release.version(row.get("tag_name", ""))
                     and not row.get("draft") and not row.get("prerelease")),
             "RECOVERY_VERSION: a newer formal release supersedes this version")
-    return dict(proofs, **plan, source=source, sha=sha, tagged=reference is not None,
+    return dict(proofs, **plan, source=source, workflow=Path(run["path"]).name, sha=sha, tagged=reference is not None,
                 published=published["id"] if published else None, manifest=manifest)
 
 
@@ -197,22 +221,48 @@ def metadata_marker(source, run, sha, tag):
     return f"<!-- release-metadata-recovery:v1 source={source} run={run} sha={sha} tag={tag} -->"
 
 
+def original_receipt(proof, markers, jobs, published_at):
+    name = routing.PUBLICATION_JOBS[proof["workflow"]][-1]
+    step_name = "Publish release for deployed revision"
+    candidates = [job for job in jobs if job.get("name") == name and job.get("run_attempt") == 1]
+    if len(candidates) != 1:
+        return None
+    job = candidates[0]
+    if (job.get("status") != "completed" or not routing.positive_id(job.get("id"))
+            or job.get("conclusion") not in ("success", "failure", "cancelled")):
+        return None
+    steps = [step for step in job.get("steps", []) if step.get("name") == step_name]
+    marker = release.publication_marker(proof["source"], proof["sha"], proof["tag"])
+    # Older publishers can prove completion through the named step, even if the job was cancelled afterward.
+    has_receipt = markers == [marker] or (not markers and routing.job_step(job, step_name))
+    if has_receipt and step_started_by(steps, published_at) and within_job(job, published_at):
+        return job
+    return None
+
+
 def post_release_proof(repo, proof, operation):
     source, tag, sha = (proof[key] for key in ("source", "tag", "sha"))
     indexnow_name = f"Resume IndexNow for run {source} / Submit published public URLs"
     require(proof["published"], "POST_RELEASE_PENDING: finalize the release metadata first")
     release_row = publication.published_release_for(repo, sha, tag)
+    require((release_row.get("author") or {}).get("login") == "github-actions[bot]"
+            and release_row.get("id") == proof["published"],
+            "RECOVERY_PROVENANCE: release ID or publisher differs from the verified publication")
     published_at = routing.recovery_time(release_row.get("published_at"))
+    markers = [line for line in (release_row.get("body") or "").splitlines()
+               if line.startswith(("<!-- release-publication:", "<!-- release-metadata-recovery:"))]
     receipts = []
+    original_jobs = backend.all_run_jobs(repo, source)
+    original = original_receipt(proof, markers, original_jobs, published_at)
+    if original and routing.recovery_release_id(evidence.read, repo, sha, tag, original) == proof["published"]:
+        receipts.append({"run": int(source), "job": original["id"], "release": proof["published"]})
     for run in recovery_runs(repo, source):
         jobs = backend.all_run_jobs(repo, str(run["id"]))
         for job in jobs:
             if (job.get("name") == f"Finalize approved release metadata for run {source}"
                     and job.get("status") == "completed" and job.get("run_attempt") == 1
-                    and (release_row.get("author") or {}).get("login") == "github-actions[bot]"
-                    and metadata_marker(source, run["id"], sha, tag) in (release_row.get("body") or "").splitlines()
-                    and routing.recovery_time(job.get("started_at")) <= published_at
-                    <= routing.recovery_time(job.get("completed_at"))):
+                    and markers == [metadata_marker(source, run["id"], sha, tag)]
+                    and within_job(job, published_at)):
                 if routing.recovery_release_id(evidence.read, repo, sha, tag, job) == proof["published"]:
                     receipts.append({"run": run["id"], "job": job["id"], "release": proof["published"]})
             if operation == "indexnow" and job.get("name") == indexnow_name:
@@ -220,10 +270,12 @@ def post_release_proof(repo, proof, operation):
                     raise RuntimeError("INDEXNOW_COMPLETE: this recovery has already submitted the sitemap")
                 require(job.get("conclusion") == "skipped" or routing.indexnow_not_submitted(job),
                         "INDEXNOW_UNCERTAIN: previous POST may have been accepted; confirm with the provider")
-    require(len(receipts) == 1, "RECOVERY_PROVENANCE: metadata publication must be linked to the approved recovery job")
+    require(len(receipts) == 1, "RECOVERY_PROVENANCE: metadata publication must match exactly one publisher job")
     if operation == "indexnow":
-        for job in backend.all_run_jobs(repo, source):
+        for job in original_jobs:
             if job.get("name") == routing.INDEXNOW_JOB:
+                require(not routing.job_step(job, routing.INDEXNOW_SUBMIT),
+                        "INDEXNOW_COMPLETE: the original publication has already submitted the sitemap")
                 require(job.get("conclusion") == "skipped" or routing.indexnow_not_submitted(job),
                         "INDEXNOW_UNCERTAIN: original POST may have been accepted")
     return receipts[0]

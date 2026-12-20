@@ -134,14 +134,63 @@ class PartialReleaseRecovery(unittest.TestCase):
     def test_pages_recovery_requires_current_job_binding_and_app(self):
         row = {"id": 10, "sha": SHA, "ref": "main", "task": "deploy", "environment": "github-pages",
                "performed_via_github_app": {"slug": "github-actions"}}
-        status = {"state": "success", "log_url": f"https://github.com/{REPO}/actions/runs/{ORIGIN}/job/20"}
+        status = {"id": 11, "state": "success", "log_url": f"https://github.com/{REPO}/actions/runs/{ORIGIN}/job/20"}
         with patch.object(recovery.evidence, "read", side_effect=[[row], [status]]):
-            self.assertEqual(10, recovery.active_deployment(REPO, "github-pages", SHA, ORIGIN, {"id": 20}))
+            self.assertEqual((10, status), recovery.active_deployment(REPO, "github-pages", SHA, ORIGIN, {"id": 20}))
         for item, history in ((row, [dict(status, state="failure")]), (row, [dict(status, log_url="other")]),
                               (dict(row, performed_via_github_app=None), [status]), (dict(row, sha="b" * 40), [status])):
             with self.subTest(item=item), patch.object(recovery.evidence, "read", side_effect=[[item], history]):
                 with self.assertRaisesRegex(RuntimeError, "RECOVERY_PROVENANCE"):
                     recovery.active_deployment(REPO, "github-pages", SHA, ORIGIN, {"id": 20})
+
+    def test_cancelled_pages_uses_durable_job_and_archive_evidence(self):
+        path = ".github/workflows/deploy-site.yml"
+        preflight, pages, label = recovery.PROFILES[path]
+        run = {"id": int(ORIGIN), "path": path, "head_sha": SHA, "head_branch": "main",
+               "event": "workflow_dispatch", "status": "completed", "conclusion": "cancelled",
+               "repository": {"full_name": REPO}, "head_repository": {"full_name": REPO}}
+        job = {"name": pages, "id": 20, "run_attempt": 1, "status": "completed", "conclusion": "cancelled",
+               "started_at": "2026-12-20T00:51:49Z", "completed_at": "2026-12-20T00:52:07Z",
+               "steps": [{"name": "Run actions/deploy-pages@" + "a" * 40, "status": "completed",
+                          "conclusion": "cancelled",
+                          "started_at": "2026-12-20T00:51:56Z"}]}
+        inventory = {"total_count": 2, "jobs": [job, dict(job, id=19, name=preflight, conclusion="success")]}
+        deployment = {"id": 10, "sha": SHA, "ref": "main", "task": "deploy", "environment": "github-pages",
+                      "performed_via_github_app": {"slug": "github-actions"}}
+        status = {"id": 11, "state": "success", "created_at": "2026-12-20T00:52:06Z",
+                  "log_url": f"https://github.com/{REPO}/actions/runs/{ORIGIN}/job/20"}
+        artifact = {"id": 12, "digest": "sha256:" + "b" * 64, "created_at": "2026-12-20T00:51:38Z"}
+        log = f"{label} candidate: 1.21.0 ({SHA})"
+        with (patch.object(recovery.evidence, "read") as github,
+              patch.object(recovery.subprocess, "run", return_value=CompletedProcess([], 0, log)),
+              patch.object(recovery.evidence, "artifact", return_value=artifact),
+              patch.object(recovery, "artifact_archive", return_value=b"bound archive") as download,
+              patch.object(recovery, "public_manifest", return_value=[]) as manifest,
+              patch.object(recovery.release, "remote_tag", return_value=None),
+              patch.object(recovery.release, "release_records", return_value=[])):
+            for conclusion in ("cancelled", "failure", "success"):
+                github.side_effect = [run, inventory, [deployment], [status]]
+                job["conclusion"] = conclusion
+                proof = recovery.prove(REPO, ORIGIN, SHA, "1.21.0")
+                self.assertEqual((proof["pages"], proof["pages_status"], proof["artifact"]), (10, 11, 12))
+                download.assert_called_with(REPO, artifact)
+                manifest.assert_called_with(b"bound archive", SHA)
+            job["conclusion"] = "cancelled"
+            for invalid in (dict(status, state="pending"), dict(status, log_url="wrong job"),
+                            dict(status, created_at="2026-12-20T00:51:53Z"),
+                            dict(status, created_at="2026-12-20T00:52:08Z")):
+                with self.subTest(status=invalid), self.assertRaisesRegex(RuntimeError, "RECOVERY_PROVENANCE"):
+                    github.side_effect = [run, inventory, [deployment], [invalid]]
+                    recovery.prove(REPO, ORIGIN, SHA, "1.21.0")
+            with self.assertRaisesRegex(RuntimeError, "RECOVERY_PROVENANCE"):
+                github.side_effect = [run, inventory, [deployment], [status]]
+                job["steps"][0]["conclusion"] = "skipped"
+                recovery.prove(REPO, ORIGIN, SHA, "1.21.0")
+            with self.assertRaisesRegex(RuntimeError, "uploaded after"):
+                github.side_effect = [run, inventory, [deployment], [status]]
+                job["steps"][0]["conclusion"] = "cancelled"
+                artifact["created_at"] = "2026-12-20T00:52:00Z"
+                recovery.prove(REPO, ORIGIN, SHA, "1.21.0")
 
     def test_worker_archive_matches_source_and_pdf_is_proven_from_generated_bytes(self):
         names = ["sw.js", "index.html", "sitemap.xml", recovery.publication.AUTHORIAL_CATALOG]
@@ -159,13 +208,13 @@ class PartialReleaseRecovery(unittest.TestCase):
 
     def test_post_release_receipt_blocks_ambiguous_indexnow_replay(self):
         run = 50574440000
-        published = {"published_at": "2026-12-20T00:55:00Z", "author": {"login": "github-actions[bot]"},
+        published = {"id": 10, "published_at": "2026-12-20T00:55:00Z", "author": {"login": "github-actions[bot]"},
                      "body": recovery.metadata_marker(ORIGIN, run, SHA, "1.21.0")}
         finalized = {"name": f"Finalize approved release metadata for run {ORIGIN}", "conclusion": "cancelled",
                      "id": 1, "status": "completed",
                      "run_attempt": 1, "started_at": "2026-12-20T00:54:00Z", "completed_at": "2026-12-20T00:56:00Z"}
         submit = {"name": f"Resume IndexNow for run {ORIGIN} / Submit published public URLs", "conclusion": "failure"}
-        proof = {"source": ORIGIN, "tag": "1.21.0", "sha": SHA, "published": 10}
+        proof = {"source": ORIGIN, "tag": "1.21.0", "sha": SHA, "published": 10, "workflow": "deploy-pages.yml"}
         with (patch.object(recovery.publication, "published_release_for", return_value=published),
               patch.object(recovery, "recovery_runs", return_value=[{"id": run}]),
               patch.object(recovery.routing, "recovery_release_id", return_value=10),
@@ -174,7 +223,53 @@ class PartialReleaseRecovery(unittest.TestCase):
                 recovery.post_release_proof(REPO, proof, "indexnow")
             self.assertEqual(recovery.post_release_proof(REPO, proof, "web-push"), {"run": run, "job": 1, "release": 10})
             published["body"] = "Missing receipt"
-            with self.assertRaisesRegex(RuntimeError, "approved recovery job"):
+            with self.assertRaisesRegex(RuntimeError, "exactly one publisher job"):
+                recovery.post_release_proof(REPO, proof, "web-push")
+
+    def test_original_release_receipt_survives_cancellation_for_all_profiles(self):
+        marker = recovery.release.publication_marker(ORIGIN, SHA, "1.21.0")
+        row = {"id": 10, "published_at": "2026-12-20T00:55:00Z", "author": {"login": "github-actions[bot]"},
+               "body": "Changelog\n" + marker}
+        step = {"name": "Publish release for deployed revision", "status": "completed",
+                "conclusion": "cancelled", "started_at": "2026-12-20T00:54:30Z"}
+        job = {"id": 21, "run_attempt": 1, "status": "completed", "conclusion": "cancelled",
+               "started_at": "2026-12-20T00:54:00Z", "completed_at": "2026-12-20T00:56:00Z", "steps": [step]}
+        submit = {"name": recovery.routing.INDEXNOW_JOB, "conclusion": "skipped"}
+        proof = {"source": ORIGIN, "tag": "1.21.0", "sha": SHA, "published": 10}
+        with (patch.object(recovery.publication, "published_release_for", return_value=row),
+              patch.object(recovery, "recovery_runs", return_value=[]),
+              patch.object(recovery.routing, "recovery_release_id", return_value=10) as release_id,
+              patch.object(recovery.backend, "all_run_jobs", return_value=[job, submit]) as jobs):
+            expected = {"run": int(ORIGIN), "job": 21, "release": 10}
+            for profile in recovery.routing.PROFILES:
+                with self.subTest(profile=profile):
+                    proof["workflow"] = profile
+                    job["name"] = recovery.routing.PUBLICATION_JOBS[profile][-1]
+                    self.assertEqual(recovery.post_release_proof(REPO, proof, "indexnow"), expected)
+                    self.assertEqual(recovery.post_release_proof(REPO, proof, "web-push"), expected)
+                    release_id.assert_called_with(recovery.evidence.read, REPO, SHA, "1.21.0", job)
+            for bad in (dict(job, run_attempt=2), dict(job, steps=[]),
+                        dict(job, steps=[dict(step, conclusion="skipped")]),
+                        dict(job, completed_at="2026-12-20T00:54:59Z")):
+                with self.subTest(job=bad), self.assertRaisesRegex(RuntimeError, "exactly one publisher job"):
+                    jobs.return_value = [bad]
+                    recovery.post_release_proof(REPO, proof, "web-push")
+            jobs.return_value = [job, submit]
+            submit["conclusion"] = "cancelled"
+            with self.assertRaisesRegex(RuntimeError, "INDEXNOW_UNCERTAIN"):
+                recovery.post_release_proof(REPO, proof, "indexnow")
+            self.assertEqual(recovery.post_release_proof(REPO, proof, "web-push"), expected)
+            row["body"] = ""
+            with self.assertRaisesRegex(RuntimeError, "exactly one publisher job"):
+                recovery.post_release_proof(REPO, proof, "web-push")
+            step["conclusion"] = "success"
+            self.assertEqual(recovery.post_release_proof(REPO, proof, "web-push"), expected)
+            row["body"] = marker.replace(ORIGIN, "123")
+            with self.assertRaisesRegex(RuntimeError, "exactly one publisher job"):
+                recovery.post_release_proof(REPO, proof, "web-push")
+            row["body"] = marker
+            row["author"] = {"login": "someone"}
+            with self.assertRaisesRegex(RuntimeError, "publisher differs"):
                 recovery.post_release_proof(REPO, proof, "web-push")
 
     def test_editorial_recovery_retains_the_original_indexnow_baseline(self):

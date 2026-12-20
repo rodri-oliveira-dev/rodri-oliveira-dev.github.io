@@ -218,6 +218,26 @@ site_only_spec.loader.exec_module(site_only)
 
 
 class SiteOnlyReleaseTests(unittest.TestCase):
+    def test_publish_records_original_run_in_the_release_creation_request(self):
+        env = {"GITHUB_RUN_ID": "100", "GITHUB_RUN_ATTEMPT": "1", "RELEASE_TAG": "1.2.3"}
+        sha = "a" * 40
+        previous = {"tag_name": "1.2.2", "draft": False, "prerelease": False}
+        with (patch.dict(release.os.environ, env, clear=True),
+              patch.object(site_only, "verify_publication") as verify,
+              patch.object(site_only.release, "remote_tag", return_value=sha),
+              patch.object(site_only.release, "release_records", return_value=[previous]),
+              patch.object(site_only.release, "command", return_value="release URL") as command):
+            site_only.publish("owner/repo", sha)
+            verify.assert_called_once_with("owner/repo", sha)
+            args = command.call_args.args
+            self.assertEqual(args[:4], ("gh", "release", "create", "1.2.3"))
+            self.assertEqual(args[args.index("--notes") + 1],
+                             f"<!-- release-publication:v1 run=100 sha={sha} tag=1.2.3 -->\n")
+            with patch.dict(release.os.environ, {"GITHUB_RUN_ATTEMPT": "2"}):
+                with self.assertRaisesRegex(RuntimeError, "RELEASE_REPLAY"):
+                    site_only.publish("owner/repo", sha)
+            self.assertEqual(command.call_count, 1)
+
     def full_evidence(self):
         run = {
             "id": 42, "status": "completed", "conclusion": "success",

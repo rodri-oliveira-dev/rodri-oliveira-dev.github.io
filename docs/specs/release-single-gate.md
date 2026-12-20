@@ -62,7 +62,9 @@ flowchart TD
 | Deploy do backend falhou ou foi cancelado | `RecoveryRequired`. Aceitar rollback automático apenas se o pacote ancestral autenticado e o smoke de volta forem comprovados. Falha ou evidência incompleta requer diagnóstico e autorização de progresso corretivo. |
 | Backend já publicado, Pages pendente | Novo Full no mesmo SHA pode reutilizar o pacote ativo provado, em conjunto com a verificação da infraestrutura e do backend. |
 | Backend e Pages publicados, bytes canônicos ainda divergentes | `PublicVerificationPending`. Aguardar os retries limitados. Despachar recuperação quando a publicação efetiva estiver íntegra. Divergência permanente requer correção da origem/distribuição e bloqueia metadados. |
+| Status de Pages persistido, job termina com falha ou cancelamento | Recuperar metadados se o último status de sucesso tiver vínculo com a etapa de deploy original, dentro da janela do job. Validar o artefato original e os bytes públicos. |
 | Tag criada, release pendente | Preservar a tag e recuperar a GitHub Release para o mesmo SHA. Tag divergente ou draft incompatível requer intervenção. |
+| GitHub Release persistida, job publicador termina com falha ou cancelamento | Recuperar o pós-release pelo recibo gravado na criação. Para release histórica sem recibo, exigir sucesso confirmado da etapa de publicação dentro da janela original. |
 | Release publicada, pós-processamento incompleto | Isolar Web Push ou IndexNow. Se a submissão IndexNow está inconclusiva, confirmar com o fornecedor. É possível repetir a reconciliação Web Push sem perder deduplicação. |
 | Aprovação de outra tentativa, reexecução parcial ou execução concorrente | Usar novo dispatch. O lock comum e a prova recalculada limitam replay e troca silenciosa de escopo. Verificar o ID do despacho que permaneceu na fila. |
 
@@ -85,7 +87,7 @@ gh workflow run recover-release.yml --ref main -f operation=web-push -f web_push
 gh workflow run recover-release.yml --ref main -f operation=indexnow -f original_run=50560382516 -f published_sha=$sha -f version=1.21.0
 ```
 
-Cada retomada pós-release tem uma aprovação própria. O recibo sanitizado é escrito no mesmo pedido que cria a GitHub Release e pode ser reconciliado mesmo se o job for cancelado após o GitHub persistir a publicação. A prova vincula a release e seu autor ao run e à janela do job. Para Editorial Only, o IndexNow reaproveita a base existente e as remoções do sitemap. Trocar `dry-run` por `enqueue` autoriza envio, exige os gates existentes e confirma drenagem ou ausência comprovada de trabalho. A recuperação de metadados reaproveita os efeitos provados e conserva o histórico. Ela não se torna automaticamente a baseline Full usada pelo roteador editorial. A próxima publicação elegível após uma mudança protegida na automação continua sendo Full.
+Cada retomada pós-release tem uma aprovação própria. O publicador normal e o finalizador de recuperação escrevem o recibo sanitizado no mesmo pedido que cria a GitHub Release. A prova vincula a release, seu autor e a tag ao run e à janela do job. Uma execução histórica sem recibo e sem confirmação de sucesso da etapa de publicação exige reconciliação humana. IndexNow já concluído ou com aceitação incerta continua bloqueando outra submissão. Para Editorial Only, o IndexNow reaproveita a base existente e as remoções do sitemap. Trocar `dry-run` por `enqueue` autoriza envio, exige os gates existentes e confirma drenagem ou ausência comprovada de trabalho. A recuperação de metadados reaproveita os efeitos provados e conserva o histórico. Ela não se torna automaticamente a baseline Full usada pelo roteador editorial. A próxima publicação elegível após uma mudança protegida na automação continua sendo Full.
 
 ## Validação e limites
 

@@ -446,7 +446,10 @@ def tag(repo, sha):
 
 def publish(repo, sha):
     verify_publication(repo, sha)
-    release.publish_release(repo, sha)
+    run, tag = os.environ["GITHUB_RUN_ID"], os.environ["RELEASE_TAG"]
+    if os.environ.get("GITHUB_RUN_ATTEMPT") != "1" or not re.fullmatch(r"[1-9][0-9]*", run):
+        raise RuntimeError("RELEASE_REPLAY: publish from a fresh authorized dispatch or use recovery")
+    release.publish_release(repo, sha, receipt=release.publication_marker(run, sha, tag))
 
 
 def validate_result(_repo, _sha):
