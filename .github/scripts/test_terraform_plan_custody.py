@@ -340,12 +340,22 @@ class TerraformPlanCustodyTests(unittest.TestCase):
         data = snapshot("one", mode="data")
         edited = snapshot("two", mode="data")
         self.assertNotEqual(custody.observation(data, STATE)["data"], custody.observation(edited, STATE)["data"])
-        self.assertIsNotNone(custody.private_json(b'{"number": 1.00000000000000000001}', "synthetic"))
         self.assertNotEqual(custody.json_digest(custody.private_json(b'{"n": 1.00000000000000000001}', "test")),
                             custody.json_digest(custody.private_json(b'{"n": 1.00000000000000000002}', "test")))
         for independent in (snapshot("same", serial=4), snapshot("same", lineage="diagnostics")):
             with self.assertRaisesRegex(RuntimeError, "INFRA_STATE_CHANGED"):
                 custody.observation(independent, STATE)
+
+    def test_output_only_probe_reports_state_diff_without_values(self):
+        stored = snapshot("same")
+        observed = stored | {"outputs": {"test": {"value": "private-output", "sensitive": True}}}
+        with patch.object(custody.subprocess, "run", return_value=CompletedProcess([], 2)), \
+                patch.object(custody, "inspect_plan", return_value=PLAN_JSON | {"applyable": True}), \
+                patch.object(custody, "plan_snapshots", return_value=(stored, observed)), \
+                patch("builtins.print") as message:
+            custody.require_unchanged_observation(custody.observation(stored, STATE), STATE)
+        self.assertIn("root outputs changed: True", message.call_args.args[0])
+        self.assertNotIn("private-output", message.call_args.args[0])
 
     def test_state_only_plan_uses_the_reviewed_binary_and_true_noop_skips(self):
         with tempfile.TemporaryDirectory() as directory:

@@ -338,8 +338,11 @@ def validate_manifest(manifest: dict, ctx: dict, expected: dict, current_state: 
 
 
 def require_fresh_window(manifest: dict, now: datetime) -> None:
-    created = datetime.fromisoformat(manifest["created_at"])
-    expires = datetime.fromisoformat(manifest["expires_at"])
+    try:
+        created = datetime.fromisoformat(manifest["created_at"])
+        expires = datetime.fromisoformat(manifest["expires_at"])
+    except (KeyError, ValueError, TypeError):
+        raise RuntimeError("INFRA_INTEGRITY: approved plan time bounds are missing or invalid") from None
     if (created.tzinfo is None or expires.tzinfo is None or now < created
             or now + MIN_APPLY_START_WINDOW >= expires or expires - created != MAX_AGE):
         raise RuntimeError("Approved plan expired or has invalid time bounds")
@@ -436,14 +439,16 @@ def require_unchanged_observation(approved: dict, persisted: dict) -> None:
         check = inspect_plan(probe)
         if check["applyable"] != (result.returncode == 2):
             raise RuntimeError("INFRA_INTEGRITY: live observation disagrees with Terraform exit status")
-        _, refreshed = plan_snapshots(probe)
+        previous, refreshed = plan_snapshots(probe)
         current = observation(refreshed, persisted)
+        result_summary = (f"refresh-only exit {result.returncode}, "
+                          f"resource drift reported: {bool(check.get('resource_drift'))}, "
+                          f"root outputs changed: {previous['outputs'] != refreshed['outputs']}")
     different = [mode for mode in ("managed", "data") if current[mode] != approved[mode]]
     if different:
         modes = ", ".join(different)
-        raise RuntimeError(f"INFRA_DRIFT: provider observation differs from the approved plan "
-                           f"({modes}, refresh-only exit {result.returncode})")
-    print(f"INFRA_OBSERVATION: matches approved plan (refresh-only exit {result.returncode}).")
+        raise RuntimeError(f"INFRA_DRIFT: provider observation differs from the approved plan ({modes}; {result_summary})")
+    print(f"INFRA_OBSERVATION: matches approved plan ({result_summary}).")
 
 
 def github_api(path: str) -> object:
