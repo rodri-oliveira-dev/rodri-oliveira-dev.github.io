@@ -54,6 +54,7 @@ const inspectContent = () => {
     }
   }
   const describe = element => [element.tagName, element.getAttribute("href"), element.textContent.trim(), element.getAttribute("aria-label")];
+  const links = (selector) => [...document.querySelectorAll(selector)].map(describe);
   return {
     stableText,
     mainControls: controls.filter(element => main?.contains(element) && !breadcrumb?.contains(element)).map(describe),
@@ -72,7 +73,14 @@ const inspectContent = () => {
     viewport: innerWidth,
     documentWidth: document.documentElement.scrollWidth,
     clipped,
-    controls: controls.map((element) => [element.tagName, element.getAttribute("href"), element.textContent.trim(), element.getAttribute("aria-label")]),
+    controls: controls.map(describe),
+    compact: document.documentElement.classList.contains("compact-header"),
+    persistentControls: controls.filter((element) => !element.closest(
+      ".site-header :is(.brand, .nav, .header-context, .header-language, .mobile-nav-toggle, .mobile-nav-panel)",
+    )).map(describe),
+    primaryLinks: links(".site-header .nav a"),
+    contextLinks: links(".site-header .header-context a"),
+    languages: links(".site-header .language-switcher a"),
     text: document.querySelector("main")?.innerText.replace(/\s+/g, " ").trim()
   };
 };
@@ -103,7 +111,26 @@ async function assertLayout(page, url, mode, baseline, reflow = false) {
     }
   } else {
     await results.run(`${url} | ${mode} | main text`, () => assert.equal(actual.text, baseline.text));
-    await results.run(`${url} | ${mode} | visible controls`, () => assert.deepEqual(actual.controls, baseline.controls));
+    await results.run(`${url} | ${mode} | visible controls`, async () => {
+      if (actual.compact === baseline.compact) {
+        assert.deepEqual(actual.controls, baseline.controls);
+        return;
+      }
+      assert.ok(actual.compact, "Enlargement can move navigation into the compact panel");
+      assert.deepEqual(actual.persistentControls, baseline.persistentControls);
+      const visibleLinks = (selector) => page.$$eval(selector, (links) => links
+        .filter((link) => link.getClientRects().length && getComputedStyle(link).visibility === "visible")
+        .map((link) => [link.tagName, link.getAttribute("href"), link.textContent.trim(), link.getAttribute("aria-label")]));
+      await page.focus(".mobile-nav-toggle");
+      await page.keyboard.press("Enter");
+      assert.deepEqual(await visibleLinks(".mobile-primary-nav a"), baseline.primaryLinks);
+      assert.deepEqual(await visibleLinks(".mobile-nav-panel .contextual-nav a"), baseline.contextLinks);
+      await page.keyboard.press("Escape");
+      await page.focus("#language-toggle");
+      await page.keyboard.press("Enter");
+      assert.deepEqual(await visibleLinks("#header-language-options a"), baseline.languages);
+      await page.keyboard.press("Escape");
+    });
   }
 }
 
@@ -117,6 +144,7 @@ async function enlargeText(page) {
       if (Number.isFinite(size)) element.style.setProperty("font-size", size * 2 + "px", "important");
     }
   });
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
 }
 
 async function assertAccessibilityTree(page, url) {

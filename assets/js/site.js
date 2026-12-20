@@ -626,7 +626,9 @@ if (typeof document !== "undefined" && typeof window !== "undefined") (() => {
     observer.observe(desktopNav);
   }
   if (typeof MutationObserver === "function") {
-    new MutationObserver(scheduleLayout).observe(controls, { childList: true, subtree: true, characterData: true });
+    new MutationObserver(scheduleLayout).observe(controls, {
+      subtree: true, childList: true, characterData: true, attributeFilter: ["style"],
+    });
   }
 
 })();
