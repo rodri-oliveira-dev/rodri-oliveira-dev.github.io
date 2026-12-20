@@ -383,19 +383,6 @@ if (typeof document !== "undefined" && typeof window !== "undefined") (() => {
     syncBottomNavigation();
   }
 
-  // Keep native anchor and focus scrolling aligned with a header that can wrap
-  // under text enlargement or user-defined spacing. CSS retains its fallback.
-  if (typeof window.ResizeObserver === "function") {
-    const syncHeaderOffset = () => {
-      const height = Math.ceil(siteHeader.getBoundingClientRect().height);
-      document.documentElement.style.scrollPaddingTop = (height + 16) + "px";
-      document.documentElement.style.setProperty("--site-header-height", height + "px");
-    };
-    const headerObserver = new window.ResizeObserver(syncHeaderOffset);
-    headerObserver.observe(siteHeader);
-    syncHeaderOffset();
-  }
-
   restoreInstalledLanguage(languageKey, isInstalledContext);
 
   addInstallHelp(labels, homePath, isInstalledContext());
@@ -605,10 +592,20 @@ if (typeof document !== "undefined" && typeof window !== "undefined") (() => {
     }
   });
 
+  // Keep native anchor and focus scrolling aligned with the rendered header.
+  const syncHeader = () => {
+    syncLayout();
+    const height = Math.ceil(siteHeader.getBoundingClientRect().height);
+    const style = document.documentElement.style;
+    const padding = (height + 16) + "px";
+    if (style.scrollPaddingTop === padding) return;
+    style.scrollPaddingTop = padding;
+    style.setProperty("--site-header-height", height + "px");
+  };
   controls.classList.add("fit-header");
-  syncLayout();
-  window.addEventListener("resize", syncLayout);
-  window.addEventListener("pageshow", syncLayout);
+  syncHeader();
+  window.addEventListener("resize", syncHeader);
+  window.addEventListener("pageshow", syncHeader);
   if (installedMedia.addEventListener) installedMedia.addEventListener("change", syncLayout);
   else installedMedia.addListener?.(syncLayout);
   document.fonts?.addEventListener("loadingdone", syncLayout);
@@ -617,11 +614,12 @@ if (typeof document !== "undefined" && typeof window !== "undefined") (() => {
     if (layoutFrame) return;
     layoutFrame = window.requestAnimationFrame(() => {
       layoutFrame = 0;
-      syncLayout();
+      syncHeader();
     });
   };
   if (typeof ResizeObserver === "function") {
     const observer = new ResizeObserver(scheduleLayout);
+    observer.observe(siteHeader);
     observer.observe(controls);
     observer.observe(desktopNav);
   }

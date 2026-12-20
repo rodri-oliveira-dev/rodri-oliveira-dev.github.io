@@ -876,6 +876,7 @@ function headerFixture({ pathname = "/test/", lang = "pt-BR", resume = false, wi
   };
   const body = make("body"), header = make("header"), controls = make("div"), nav = make("nav");
   const language = make("div"), footer = make("footer"), offline = make("main");
+  header.getBoundingClientRect = () => ({ height: 64 });
   controls.getBoundingClientRect = () => ({ right: 390 });
   nav.getBoundingClientRect = () => ({ right: 640 });
   header.append(controls);
@@ -895,7 +896,7 @@ function headerFixture({ pathname = "/test/", lang = "pt-BR", resume = false, wi
     getItem(key) { if (blocked) throw Error("storage unavailable"); return saved[key]; },
     setItem(key, value) { if (blocked) throw Error("storage unavailable"); saved[key] = value; },
   };
-  const root = { lang, dataset: {}, classList: { add() {}, toggle() {} } };
+  const root = { lang, dataset: {}, style: { setProperty() {} }, classList: { add() {}, toggle() {} } };
   const document = {
     readyState: "loading", activeElement: null, body, documentElement: root, getElementById: () => null,
     querySelectorAll: () => [],
@@ -925,7 +926,7 @@ function headerFixture({ pathname = "/test/", lang = "pt-BR", resume = false, wi
   };
   const context = vm.createContext({ window, document, URL, localStorage: storage });
   execute("contrast.js", context);
-  return { context, document, root, nodes, controls, nav, footer, offline, body, language, saved, storage, media,
+  return { context, document, root, nodes, header, controls, nav, footer, offline, body, language, saved, storage, media,
     fireWindow: (name, event) => fire(events, name, event),
     fireDocument: (name, event) => fire(documentEvents, name, event) };
 }
@@ -971,9 +972,11 @@ test("header fit recalculates once per frame on size and content changes", () =>
   };
 
   execute("site.js", app.context);
-  assert.deepEqual(observed, [app.controls, app.nav]);
+  assert.deepEqual(observed, [app.header, app.controls, app.nav]);
+  assert.equal(app.root.style.scrollPaddingTop, "80px");
   assert.equal(classes.get("compact-header"), true);
   app.controls.getBoundingClientRect = () => ({ right: 800 });
+  app.header.getBoundingClientRect = () => ({ height: 72 });
   const toggle = app.controls.children[0];
   toggle.closest = () => null;
   toggle.matches = (selector) => selector === ".mobile-nav-toggle";
@@ -983,6 +986,7 @@ test("header fit recalculates once per frame on size and content changes", () =>
   assert.equal(pending.length, 1);
   pending.shift()();
   assert.equal(classes.get("compact-header"), false);
+  assert.equal(app.root.style.scrollPaddingTop, "88px");
   assert.equal(app.document.activeElement, app.nav.querySelector("a"));
 
   app.nav.getBoundingClientRect = () => ({ right: 850 });
