@@ -81,7 +81,6 @@ async function assertHeaderFit(page, url) {
 async function assertDesktopSubmenu(page, url) {
   await page.setViewport({ width: 1440, height: 900 });
   await page.goto(ORIGIN + url, { waitUntil: "load" });
-  await page.emulateMediaFeatures([{ name: "prefers-reduced-motion", value: "reduce" }]);
   const toggle = ".desktop-submenu-toggle";
   const panel = ".desktop-submenu";
   assert.equal(await page.$eval(toggle, (button) => button.previousElementSibling.pathname), url);
@@ -96,6 +95,8 @@ async function assertDesktopSubmenu(page, url) {
     assert.equal(await page.$eval("html", (html) => html.dataset.theme), theme);
     for (const [width, height] of [[1440, 900], [1280, 350], [1920, 900]]) {
       await page.setViewport({ width, height });
+      await page.emulateMediaFeatures([{ name: "prefers-reduced-motion", value: "reduce" }]);
+      await page.waitForFunction(() => matchMedia("(prefers-reduced-motion: reduce)").matches);
       await page.waitForSelector(toggle, { visible: true });
       await page.focus(toggle);
       await page.keyboard.press("Space");
@@ -118,7 +119,7 @@ async function assertDesktopSubmenu(page, url) {
           targetSize: trigger.width >= 24 && trigger.height >= 24,
           focusVisible: button.matches(":focus-visible") && getComputedStyle(button).outlineStyle !== "none",
           controlled: button.getAttribute("aria-controls") === submenu.id,
-          reducedMotion: submenu.getAnimations().length === 0,
+          reducedMotion: matchMedia("(prefers-reduced-motion: reduce)").matches && submenu.getAnimations().length === 0,
         };
       });
       for (const [check, pass] of Object.entries(geometry)) assert.ok(pass, `${url} ${theme} ${width}x${height} ${check}`);
@@ -603,9 +604,11 @@ const assertMobileLinkNavigation = async (page, url, profileName) => {
           try {
             await page.setViewport({ width, height: 844, deviceScaleFactor: 1 });
             await page.emulateMediaFeatures([{ name: "prefers-reduced-motion", value: "reduce" }]);
+            if (homes.includes(url)) {
+              // The browser can offer installation after load, during the traversal.
+              await page.evaluateOnNewDocument(() => sessionStorage.setItem("pwa-install-invitation-seen-v1", "true"));
+            }
             await page.goto(`${ORIGIN}${url}`, { waitUntil: "load" });
-            if (homes.includes(url))
-              await dismissInstallInvitation(page);
             await assertHeaderDoesNotObscureFocus(page, url, width);
           } finally {
             await page.close();
