@@ -439,6 +439,8 @@
   background: var(--surface);
   box-shadow: var(--shadow-menu);
   white-space: normal;
+  /* Refit immediately, including when reduced motion sets a global transition duration. */
+  transition-property: none;
 }
 .pwa-standalone :is(.desktop-submenu-toggle, .desktop-submenu),
 .measure-header .desktop-submenu-toggle { display: none; }
