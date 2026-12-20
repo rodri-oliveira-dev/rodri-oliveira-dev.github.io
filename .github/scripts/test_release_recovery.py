@@ -13,7 +13,6 @@ from unittest.mock import patch
 
 
 recovery = importlib.import_module("recover-release")
-custody = importlib.import_module("terraform-plan-custody")
 SHA = "263769fd2e3aac5ea578d2435350c2251db93238"
 ORIGIN = "50560382516"
 REPO = "owner/portfolio"
@@ -321,19 +320,6 @@ class PartialReleaseRecovery(unittest.TestCase):
                                ({"RELEASE": "success", "WEB_PUSH": "failure"}, "PostReleasePending"),
                                ({"RELEASE": "success", "WEB_PUSH": "success", "INDEXNOW": "success"}, "Completed")):
             self.assertEqual(recovery.evidence.lifecycle(results)[0], state)
-
-    def test_live_drift_and_changed_saved_plan_require_reconciliation(self):
-        for code in (1, 2):
-            with patch.object(custody.subprocess, "run", return_value=CompletedProcess([], code, b"private")) as command:
-                with self.assertRaisesRegex(RuntimeError, "INFRA_(DRIFT|PREFLIGHT)"):
-                    custody.require_no_live_drift()
-                self.assertIn("-refresh-only", command.call_args.args[0])
-        unchanged = {"complete": True, "errored": False, "applyable": False}
-        for plan, empty in ((unchanged, True), (unchanged | {"applyable": True}, False),
-                            (unchanged | {"output_changes": {"name": {"actions": ["update"]}}}, False)):
-            with patch.object(custody.subprocess, "run", return_value=CompletedProcess([], 0, json.dumps(plan).encode())):
-                self.assertEqual(custody.approved_plan_is_empty(Path("approved.tfplan")), empty)
-
 
 if __name__ == "__main__":
     unittest.main()

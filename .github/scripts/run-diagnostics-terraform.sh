@@ -42,6 +42,9 @@ if [ "$mode" = apply-reviewed ]; then
   fi
   exit 0
 fi
+if [ "$mode" = plan-seal ]; then
+  python3 "$scripts/terraform-plan-custody.py" capture-inputs --scope diagnostics --destination "$scratch/plan-inputs.json"
+fi
 status=0
 terraform plan -json -detailed-exitcode -input=false -lock-timeout=5m -no-color -out="$scratch/plan.tfplan" >"$scratch/plan.log" 2>&1 || status=$?
 if [ "$status" -ne 0 ] && [ "$status" -ne 2 ]; then
@@ -56,5 +59,5 @@ if [ "$TF_VAR_include_function" = true ]; then manifest_args+=(--include-functio
 python3 "$scripts/terraform-release-plan.py" "$scratch/plan.json" "${manifest_args[@]}"
 recheck_main
 if [ "$mode" = plan-seal ]; then
-  python3 "$scripts/terraform-plan-custody.py" seal --scope diagnostics --plan "$scratch/plan.tfplan"
+  python3 "$scripts/terraform-plan-custody.py" seal --scope diagnostics --plan "$scratch/plan.tfplan" --inputs-before-plan "$scratch/plan-inputs.json"
 fi
