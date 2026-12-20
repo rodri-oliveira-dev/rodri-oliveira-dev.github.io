@@ -176,8 +176,9 @@ assert.deepEqual(SITE_LANGUAGE_LABELS["es-419"], {
   openNavigation: "Abrir navegación",
   closeNavigation: "Cerrar navegación",
   primaryNavigation: "Navegación principal",
-  notificationsLabel: "Gestionar notificaciones de nuevos artículos en portugués brasileño",
-  notificationsFooter: "Notificaciones de artículos en portugués brasileño",
+  pageNavigation: "En esta página",
+  notificationsLabel: "Gestionar notificaciones",
+  resumeOffline: "Conéctate a internet para descargar el currículum en PDF.",
   installedNavigation: "Navegación de la aplicación",
   home: "Inicio",
   projects: "Proyectos",
@@ -225,7 +226,7 @@ for (const variant of variants) {
   assert.equal((page.match(/<figure class="case-study-figure"><img src="\/assets\/case-studies\/portfolio\/(?:context|containers)-[^"]+\.svg"/g) || []).length, 2,
     `${variant.key} provides both local C4 diagrams for offline saving`);
   assert.match(page, /href="mailto:\?subject=[^\"]+&amp;body=[^\"]+"/, `${variant.key} share action`);
-  assert.ok(!page.includes(" — "), `${variant.key} editorial narrative does not use em dashes`);
+  assert.ok(!page.split("<main")[1].split("</main>")[0].includes(" — "), `${variant.key} editorial narrative does not use em dashes`);
 }
 const shell = read("sw.js");
 assert.ok(!shell.includes("/assets/case-studies/portfolio/"), "Portfolio diagrams stay outside the app shell");
@@ -241,6 +242,12 @@ for (const [index, variant] of variants.entries()) {
   const articleLabel = ["Artigos", "Articles", "Artículos"][index];
   const home = read(homePath(variant));
   const serviceHtml = read(file);
+  const rssLabel = [
+    "Acompanhar Café com código via RSS",
+    "Follow Café com código via RSS (in Portuguese)",
+    "Seguir Café com código por RSS (en portugués)",
+  ][index];
+  assert.ok(home.includes(`</svg>${rssLabel}</a>`), `${variant.key} identifies the newsletter RSS link`);
   const nav = home.match(/<nav class="nav"[^>]*>([\s\S]*?)<\/nav>/)?.[1] ?? "";
   const freelancer = home.match(/<section class="freelance-projects"[\s\S]*?<\/section>/)?.[0] ?? "";
   assert.ok(nav.includes(`href="${route}">${label}</a>`),
@@ -250,7 +257,8 @@ for (const [index, variant] of variants.entries()) {
   assert.equal((nav.match(/<a /g) ?? []).length, 7,
     `${variant.key} expected seven navigation links`);
   assert.ok(!nav.includes('/notificacoes/'), `${variant.key} notifications outside navigation`);
-  assert.match(home, /class="nav-notifications header-control" href="\/notificacoes\/"/);
+  assert.ok(home.includes(`class="nav-notifications header-control" href="/notificacoes/${["", "?lang=en", "?lang=es"][index]}"`));
+  assert.equal((home.match(/href="\/notificacoes\/[^"]*"/g) || []).length, 1);
   assert.ok(freelancer.includes(`class="freelance-services-link"><a href="${route}"`),
     `${variant.key} freelancer section must link to services`);
   assert.equal((freelancer.match(/<li>/g) ?? []).length, 3,
@@ -260,8 +268,8 @@ for (const [index, variant] of variants.entries()) {
   assert.ok(serviceHtml.includes(`href="${localHref(variant)}"`),
     `${variant.key} service page must link back to localized homepage`);
 }
-assert.match(read("assets/js/site.js"), /desktopNav\.querySelectorAll\("a"\)/,
-  "Mobile navigation must clone every desktop link");
+assert.match(read("assets/js/site.js"), /desktopNav\.cloneNode\(true\)/,
+  "Mobile navigation must use the shared desktop destinations");
 
 const localizedHomes = variants.map((variant) => read(homePath(variant)));
 const careerSections = localizedHomes.map((home) =>
@@ -335,7 +343,8 @@ for (const [folder, lang, index, profile] of [
   assert.ok(nodes.every((node) => node.inLanguage === lang));
   assert.ok(links.every((tag) => !/\starget\s*=/.test(tag)), lang + " highlights open in the same tab");
   assert.ok(writing.includes(`class="section-action"><a class="text-link" href="${index}"`), lang + " uses the authorial index");
-  assert.deepEqual([...home.matchAll(/type="application\/rss\+xml"[^>]* href="([^"]+)"/g)].map((match) => match[1]), [index + "feed.xml"]);
+  assert.deepEqual([...home.matchAll(/type="application\/rss\+xml"[^>]* href="([^"]+)"/g)].map((match) => match[1]),
+    [SITE_URL + index + "feed.xml", SITE_URL + "/newsletter/feed.xml"]);
   assert.ok(home.includes(`href="${profile}"`), lang + " retains the external profile");
 }
 
@@ -442,8 +451,21 @@ for (const [file, urls] of Object.entries(discoveryUrls)) {
 }
 for (const entry of sitemapEntries) {
   assert.match(entry.lastmod ?? "", /^\d{4}-\d{2}-\d{2}$/, `${entry.loc} sitemap lastmod`);
+  const authorialArticleIndex = authorialArticleUrls.indexOf(entry.loc);
+  const head = read(new URL(entry.loc).pathname.slice(1) + "index.html").split("</head>")[0];
+  const feeds = [...head.matchAll(/type="application\/rss\+xml"[^>]* href="([^"]+)"/g)].map((match) => match[1]);
+  const newsletter = SITE_URL + "/newsletter/feed.xml";
+  if (authorialArticleIndex === -1) {
+    assert.ok(feeds.includes(newsletter), entry.loc);
+  } else {
+    const catalogUrl = authorialUrls.find((url) => entry.loc.startsWith(url));
+    assert.ok(catalogUrl && feeds.includes(catalogUrl + "feed.xml"), entry.loc);
+    assert.ok(feeds.every((feed) => feed === catalogUrl + "feed.xml" || feed === newsletter), entry.loc);
+  }
+  assert.equal(new Set(feeds).size, feeds.length, `${entry.loc} RSS feeds must be unique`);
+  assert.ok(feeds.every((feed) => feed.startsWith(SITE_URL + "/")), `${entry.loc} RSS URLs must be canonical`);
   if ([privacyUrl, notificationsUrl].includes(entry.loc)) {
-    assert.deepEqual(entry.alternates, {}, "PT-BR-only Web Push pages have no fabricated translations");
+    assert.deepEqual(entry.alternates, {}, "Notification UI languages share the canonical route");
     const file = entry.loc === privacyUrl ? "privacidade-web-push/index.html" : "notificacoes/index.html";
     assert.ok(read(file).includes(`rel="canonical" href="${entry.loc}"`));
     continue;
@@ -453,7 +475,6 @@ for (const entry of sitemapEntries) {
   const isServices = serviceUrls.includes(entry.loc);
   const isEditorial = editorialUrls.includes(entry.loc);
   const isAuthorial = authorialUrls.includes(entry.loc);
-  const authorialArticleIndex = authorialArticleUrls.indexOf(entry.loc);
   if (authorialArticleIndex !== -1) {
     const markup = read(authorialArticlePages[authorialArticleIndex]);
     assert.ok(markup.includes(`rel="canonical" href="${entry.loc}"`), `${entry.loc} canonical`);

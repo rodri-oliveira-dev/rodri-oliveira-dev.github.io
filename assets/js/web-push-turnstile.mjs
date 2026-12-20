@@ -1,5 +1,6 @@
 const SCRIPT_URL = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
 const ACTION = "web_push_register";
+const ui = typeof webPushUi === "undefined" ? { language: "pt-BR", text: (value) => value } : webPushUi;
 
 export class WebPushTurnstile {
   constructor(root, { windowLike = globalThis.window, documentLike = globalThis.document } = {}) {
@@ -44,7 +45,7 @@ export class WebPushTurnstile {
   get ready() { return this.#consented() && Boolean(this.token); }
 
   #announce(message, retry = false) {
-    if (this.feedback) this.feedback.textContent = message;
+    if (this.feedback) this.feedback.textContent = ui.text(message);
     if (this.retryButton) this.retryButton.hidden = !retry;
     this.onChange();
   }
@@ -115,7 +116,7 @@ export class WebPushTurnstile {
         const widget = this.window.turnstile.render(this.container, {
           sitekey: this.siteKey,
           action: ACTION,
-          language: "pt-BR",
+          language: ui.language === "es-419" ? "es" : ui.language,
           size: this.window.matchMedia?.("(max-width: 600px)")?.matches ? "compact" : "flexible",
           "response-field": false,
           callback: guarded((token) => {

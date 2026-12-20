@@ -18,6 +18,8 @@ Manter a configuração pública desabilitada até a aprovação de privacidade,
 
 ## Consequences
 
+As homepages exibem um aviso breve sobre a coleta desativada, a escolha e sua independência das notificações. Os dados cobertos, a duração da preferência e dos cookies, a revogação e o contato permanecem no detalhe expansível do mesmo aviso.
+
 - A recusa e a revogação preservam acesso, idioma, Web Push e leitura offline. O Service Worker não roteia nem guarda requisições analíticas.
 - A cobertura depende de consentimento, conexão e compatibilidade da tag com as duas CSPs. Pesquisas e visitas com query string ou fragmento na entrada ficam fora da medição.
 - A publicação da implementação desabilitada e a autorização para coletar dados são decisões independentes. O mantenedor homologa configuração, retenção, tráfego e reversão pelo [runbook](../privacy/analytics/runbook.md).

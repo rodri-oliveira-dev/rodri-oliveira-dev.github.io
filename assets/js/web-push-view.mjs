@@ -18,6 +18,7 @@ const CONTENT = Object.freeze({
 });
 
 const BUSY_STATES = new Set(["checking", "activating", "canceling-remote", "canceling-local"]);
+const ui = typeof webPushUi === "undefined" ? { language: "pt-BR", text: (value) => value } : webPushUi;
 
 export class WebPushView {
   constructor(root, { documentLike = document, urlLike = URL, navigatorLike = globalThis.navigator, config = {} } = {}) {
@@ -57,8 +58,11 @@ export class WebPushView {
     this.availability = config.availability;
     this.root.dataset.availability = config.availabilityDiagnostic || config.availability || "unknown";
     if (config.enabled === true && typeof config.consentText === "string" && typeof config.privacyNoticeUrl === "string") {
-      this.consentText.textContent = config.consentText;
-      this.privacyLink.href = config.privacyNoticeUrl;
+      const consent = ui.text(config.consentText);
+      this.consentText.textContent = consent;
+      if (consent === config.consentText && ui.language !== "pt-BR") this.consentText.setAttribute("lang", "pt-BR");
+      else this.consentText.removeAttribute?.("lang");
+      this.privacyLink.href = ui.href ? ui.href(config.privacyNoticeUrl) : config.privacyNoticeUrl;
       this.privacyLink.hidden = false;
     }
   }
@@ -123,8 +127,8 @@ export class WebPushView {
           : state.name === "error" && state.detail === "storage-unavailable"
             ? "Não foi possível ler os dados locais para cancelar. Tente verificar novamente quando o armazenamento estiver disponível."
         : defaultDescription;
-    this.status.textContent = status;
-    this.description.textContent = description;
+    this.status.textContent = ui.text(status);
+    this.description.textContent = ui.text(description);
     this.root.dataset.state = state.name;
     this.root.setAttribute("aria-busy", String(BUSY_STATES.has(state.name)));
 
@@ -140,7 +144,7 @@ export class WebPushView {
     }
     this.updateActivateButton();
     this.cancelButton.hidden = !cancelable;
-    this.cancelButton.textContent = state.name === "cancel-pending-remote" ? "Tentar cancelar novamente" : "Cancelar notificações";
+    this.cancelButton.textContent = ui.text(state.name === "cancel-pending-remote" ? "Tentar cancelar novamente" : "Cancelar notificações");
     if (this.installHelp) this.installHelp.hidden = state.name !== "install-required";
     const canCopy = state.name === "active" && /^sub_[A-Za-z0-9_-]{43}$/.test(subscriptionId || "");
     if (this.copyIdButton) this.copyIdButton.hidden = !canCopy;
@@ -163,7 +167,7 @@ export class WebPushView {
     expiration.textContent = "";
     if (state.name === "active" && state.detail?.expiresAtUtc) {
       expiration.hidden = false;
-      expiration.textContent = `Validade: ${new Intl.DateTimeFormat("pt-BR", { dateStyle: "long" }).format(new Date(state.detail.expiresAtUtc))}.`;
+      expiration.textContent = `${ui.text("Validade")}: ${new Intl.DateTimeFormat(ui.language, { dateStyle: "long" }).format(new Date(state.detail.expiresAtUtc))}.`;
     }
   }
 
@@ -173,14 +177,14 @@ export class WebPushView {
       if (!this.navigator?.clipboard?.writeText) throw new Error("clipboard-unavailable");
       await this.navigator.clipboard.writeText(subscriptionId);
       this.copyFallback.hidden = true;
-      this.copyFeedback.textContent = "Identificador copiado.";
+      this.copyFeedback.textContent = ui.text("Identificador copiado.");
       return true;
     } catch {
       this.copyValue.value = subscriptionId;
       this.copyFallback.hidden = false;
       this.copyValue.focus();
       this.copyValue.select();
-      this.copyFeedback.textContent = "A cópia automática não está disponível. Copie o identificador exibido manualmente.";
+      this.copyFeedback.textContent = ui.text("A cópia automática não está disponível. Copie o identificador exibido manualmente.");
       return false;
     }
   }

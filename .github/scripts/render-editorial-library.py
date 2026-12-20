@@ -186,6 +186,7 @@ def page_html(locale: str, publications: list[dict]) -> str:
   <title>{c['title']} | Rodrigo de Oliveira</title>
   <meta name="description" content="{c['description']}">
   <link rel="canonical" href="{canonical}">
+  <link rel="alternate" type="application/rss+xml" hreflang="pt-BR" title="Café com código — RSS" href="https://rodrioliveira.com/newsletter/feed.xml">
   <link rel="icon" type="image/svg+xml" href="/favicon.svg">
   <link rel="manifest" href="/site.webmanifest">
   <script src="/assets/js/contrast.js"></script>

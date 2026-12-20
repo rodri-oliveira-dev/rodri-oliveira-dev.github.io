@@ -110,7 +110,7 @@ LANGUAGE_VARIANTS = {
 SEO_START = "  <!-- SEO_STRUCTURED_DATA:START -->"
 SEO_END = "  <!-- SEO_STRUCTURED_DATA:END -->"
 RSS_DISCOVERY_PATTERN = re.compile(
-    r'^\s*<link rel="alternate" type="application/rss\+xml"[^>]*>\s*$',
+    r'^[ \t]*<link rel="alternate" type="application/rss\+xml"[^>]*>[ \t]*\n',
     re.MULTILINE,
 )
 HREFLANG_BLOCK_PATTERN = re.compile(
@@ -124,12 +124,15 @@ JSON_LD_PATTERN = re.compile(
 
 
 def rss_discovery(language: str) -> str:
+    newsletter = ('  <link rel="alternate" type="application/rss+xml" hreflang="pt-BR" '
+                  f'title="Café com código — RSS" href="{PT_FEED_URL}">')
     if language == "pt-BR":
-        title, url = "Café com código — RSS", PT_FEED_URL
-    else:
-        title = {"en": "Articles RSS", "es-419": "Artículos RSS"}[language]
-        url = f"{AUTHORIAL_ROUTES[language]}feed.xml"
-    return f'  <link rel="alternate" type="application/rss+xml" title="{title}" href="{url}">'
+        return newsletter
+    title = {"en": "Articles RSS", "es-419": "Artículos RSS"}[language]
+    locale = LANGUAGE_VARIANTS[language]["hreflang"]
+    url = SITE_URL.rstrip("/") + AUTHORIAL_ROUTES[language] + "feed.xml"
+    return (f'  <link rel="alternate" type="application/rss+xml" hreflang="{locale}" '
+            f'title="{title}" href="{url}">\n{newsletter}')
 
 
 def existing_home_variants() -> dict[str, dict]:
@@ -437,14 +440,11 @@ def replace_structured_data(
 
 def ensure_rss_discovery(html: str, language: str) -> str:
     expected = rss_discovery(language)
-    updated, count = RSS_DISCOVERY_PATTERN.subn(expected, html, count=1)
-    if count == 1:
-        return updated
-
     anchor = f'  <link rel="alternate" hreflang="x-default" href="{SITE_URL}">'
     if anchor not in html:
         raise SystemExit("Link hreflang x-default não encontrado para inserir RSS discovery.")
-    return html.replace(anchor, f"{anchor}\n{expected}", 1)
+    without_feeds = RSS_DISCOVERY_PATTERN.sub("", html)
+    return without_feeds.replace(anchor, f"{anchor}\n{expected}", 1)
 
 
 def synchronize_hreflang(html: str, variants: dict[str, str]) -> str:

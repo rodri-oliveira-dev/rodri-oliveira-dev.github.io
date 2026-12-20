@@ -66,18 +66,19 @@ jobs:
 
           site_origin = load_domain_config()["canonicalOrigin"]
 
+          newsletter_feed = f"{site_origin}/newsletter/feed.xml"
           home_feeds = {
-              Path("index.html"): f"{site_origin}/newsletter/feed.xml",
-              Path("en/index.html"): "/en/articles/feed.xml",
-              Path("es/index.html"): "/es/articulos/feed.xml",
+              Path("index.html"): [newsletter_feed],
+              Path("en/index.html"): [f"{site_origin}/en/articles/feed.xml", newsletter_feed],
+              Path("es/index.html"): [f"{site_origin}/es/articulos/feed.xml", newsletter_feed],
           }
-          for path, feed in home_feeds.items():
+          for path, expected_feeds in home_feeds.items():
               if not path.is_file():
                   raise SystemExit(f"Required localized homepage missing: {path}")
               page = path.as_posix()
               html = Path(page).read_text(encoding="utf-8")
               feeds = re.findall(r'<link rel="alternate" type="application/rss\+xml"[^>]* href="([^"]+)"', html)
-              if feeds != [feed]:
+              if feeds != expected_feeds:
                   raise SystemExit(f"Unexpected RSS autodiscovery in {page}")
 
               match = re.search(

@@ -93,14 +93,13 @@ async function checkContinuity(page, edition) {
   await card.locator('[data-article-open="continue"]').press("Enter");
   await page.waitForFunction((id) => document.querySelector("[data-authorial-toc] [aria-current=location]")?.hash === "#" + id, section);
   const related = page.locator("[data-authorial-next]");
-  const endLink = page.locator(".authorial-notifications a");
-  assert.equal(await endLink.getAttribute("href"), "/notificacoes/");
-  assert.equal(await endLink.getAttribute("hreflang"), "pt-BR");
+  const endLink = page.locator(".authorial-back a");
+  assert.equal(await page.locator(".authorial-notifications").count(), 0);
   assert.equal(await page.locator('.site-footer a[href="/notificacoes/"]').count(), 0);
   await page.keyboard.press("End");
   await page.waitForFunction((key) => JSON.parse(localStorage.getItem(key))?.percent === 100, readingKey(edition));
   await endLink.focus();
-  await page.waitForFunction(() => document.activeElement.matches(".authorial-notifications a"));
+  await page.waitForFunction(() => document.activeElement.matches(".authorial-back a"));
   assert.equal(await page.locator(".authorial-progress").evaluate((progress) => progress.value), 100);
   assert.deepEqual(requests.map((request) => request.url()).filter((url) =>
     /\/(?:web-push|subscriptions?|subscribe|notificacoes)(?:\/|$)/i.test(new URL(url).pathname)), []);
@@ -125,7 +124,11 @@ async function checkContinuity(page, edition) {
   const second = await page.context().newPage();
   try {
     await second.goto(origin + edition.url + "#" + section);
-    await second.waitForFunction((id) => document.querySelector("[data-authorial-toc] [aria-current=location]")?.hash === "#" + id, section);
+    await second.waitForFunction((id) =>
+      document.querySelector("[data-authorial-toc] [aria-current=location]")?.hash === "#" + id &&
+      document.getElementById(id).getBoundingClientRect().top >=
+        document.querySelector(".site-header").getBoundingClientRect().bottom - 1,
+    section, { timeout: 5000 });
     assert.equal(await second.locator("[data-resume]").isVisible(), false);
     await second.goto(origin + edition.url + "index.html");
     assert.equal(await second.locator("[data-resume]").isVisible(), true);
@@ -170,7 +173,8 @@ async function checkMenu(page, language, width, current) {
   assert.match(await local.evaluate((link) => getComputedStyle(link).textDecorationLine), /underline/);
   assert.equal(await menu.locator('a[href="/publicacoes/"]').count(), language.publications ? 1 : 0);
   assert.equal(await menu.locator('a[href="/notificacoes/"]').count(), 0);
-  assert.equal(await page.locator(".nav-notifications").getAttribute("href"), "/notificacoes/");
+  assert.equal(await page.locator(".nav-notifications").getAttribute("href"),
+    "/notificacoes/" + ({ "pt-BR": "", en: "?lang=en", "es-419": "?lang=es" })[language.lang]);
   assert.equal(await page.locator(".language-switcher a[aria-current=page]").getAttribute("lang"), language.lang);
   if (compact) await page.keyboard.press("Escape");
 }
@@ -257,7 +261,7 @@ async function checkLibraryUrl(page, language) {
     await page.reload();
     assert.equal(await page.locator("h1").textContent(), language.libraryTitle);
     assert.equal(await filter.inputValue(), "favorites");
-    assert.equal(await page.locator(".authorial-library-institutional").evaluate((details) => details.open), false);
+    assert.equal(await page.locator("[data-pwa-institutional]").count(), 0);
     const row = page.locator("[data-personal-items] li:visible");
     assert.equal(await row.count(), 1);
     assert.equal(await row.locator("progress").evaluate((progress) => progress.value), 42);
@@ -742,7 +746,7 @@ async function checkWithoutJavaScript(browser) {
     await page.waitForURL(url + fragment);
     assert.ok(await page.locator("[data-authorial-figure]").first().getAttribute("href"));
     assert.equal(await page.locator("[data-authorial-next]").count(), 1);
-    assert.equal(await page.locator(".authorial-notifications a").getAttribute("href"), "/notificacoes/");
+    assert.equal(await page.locator(".authorial-notifications").isVisible(), false);
     assert.equal(await page.locator(".authorial-back a").count(), 1);
   } finally {
     await context.close();

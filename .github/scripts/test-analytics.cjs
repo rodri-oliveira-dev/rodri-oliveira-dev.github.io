@@ -184,7 +184,12 @@ test("granted consent sends one view per document and only the declared interact
   assert.deepEqual(events[1], ["professional_link_click", { destination: "github", send_to: measurement }]);
   await page.goto(origin + "/en/resume/");
   await waitForEvents(events, 3);
-  await page.locator(".download-link[download]").click();
+  await page.locator(".pwa-connection").evaluate((notice) => {
+    notice.hidden = false;
+    notice.dataset.state = "offline";
+    notice.textContent = "Connection unavailable.";
+  });
+  await page.locator(".site-header .resume-download[download]").click();
   await waitForEvents(events, 4);
   assert.deepEqual(events[3], ["file_download", { file_extension: "pdf", resume_language: "en", send_to: measurement }]);
   assert.deepEqual(violations, []);
@@ -265,7 +270,7 @@ test("offline documents and offline interactions are not replayed after reconnec
   await waitForEvents(events, 1);
   await context.setOffline(true);
   await page.waitForFunction((id) => window[`ga-disable-${id}`] === true, measurement);
-  await page.locator(".download-link[download]").click();
+  await page.locator(".site-header .resume-download[download]").click();
   await context.setOffline(false);
   await page.waitForFunction(() => navigator.onLine);
   assert.equal((await commands(page)).filter(([name]) => name === "event").length, 1);

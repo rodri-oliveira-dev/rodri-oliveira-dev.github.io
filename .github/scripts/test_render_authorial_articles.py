@@ -8,6 +8,7 @@ import re
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from editorial_content import ContentError
 
@@ -58,6 +59,31 @@ class AuthorialRendererTests(unittest.TestCase):
             self.assertIn('<meta name="robots" content="noindex,follow">', page)
             self.assertIn(f'{renderer.ORIGIN}{route}feed.xml', page)
             self.assertNotIn('class="authorial-card"', page)
+
+    def test_exact_published_html_stays_stable_until_the_edition_changes(self):
+        self.write("first-en", "en", "first", "first")
+        renderer.render(self.root)
+        path = renderer.output_path(self.root, "/en/articles/first/")
+        legacy = path.read_text(encoding="utf-8").replace(
+            renderer.rss_discovery("en"), renderer.rss_discovery("en", legacy=True)).replace(
+                '<p class="authorial-back">',
+                '<p class="authorial-notifications">Get notified when I publish new articles in Brazilian Portuguese. '
+                '<a class="text-link" href="/notificacoes/" hreflang="pt-BR" data-notification-invitation>'
+                'Manage notifications (in Portuguese)</a></p><p class="authorial-back">')
+        digest = hashlib.sha256(legacy.encode("utf-8")).hexdigest()
+        manifest = self.root / "assets/data/authorial-articles.json"
+        with patch.dict(renderer.LEGACY_ARTICLE_HTML_DIGESTS, {"first-en": digest}):
+            renderer.render(self.root)
+            self.assertEqual(path.read_bytes(), legacy.encode("utf-8"))
+            self.assertEqual(json.loads(manifest.read_text(encoding="utf-8"))[0]["sha256"], digest)
+            renderer.render(self.root, check=True)
+
+            self.write("first-en", "en", "first", "first", body="New editorial content.")
+            renderer.render(self.root)
+            updated = path.read_text(encoding="utf-8")
+            self.assertIn("/newsletter/feed.xml", updated)
+            self.assertNotIn("data-notification-invitation", updated)
+            self.assertNotEqual(json.loads(manifest.read_text(encoding="utf-8"))[0]["sha256"], digest)
 
     def test_homepage_highlights_follow_published_markdown_and_keep_portuguese_bytes(self):
         template = "<main><!-- AUTHORIAL_HIGHLIGHTS:START -->old<!-- AUTHORIAL_HIGHLIGHTS:END --></main>"
@@ -242,9 +268,8 @@ class AuthorialRendererTests(unittest.TestCase):
         self.assertEqual(page.count('<p class="authorial-back">'), 1)
         self.assertNotIn("data-authorial-back", page.split("<footer", 1)[1])
         self.assertLess(page.index("authorial-actions-end"), page.index("authorial-related"))
-        self.assertLess(page.index("authorial-related"), page.index("authorial-notifications"))
-        self.assertLess(page.index("authorial-notifications"), page.index('class="authorial-back"'))
-        self.assertIn('href="/notificacoes/" hreflang="pt-BR"', page)
+        self.assertLess(page.index("authorial-related"), page.index('class="authorial-back"'))
+        self.assertNotIn('data-notification-invitation', page)
         english = renderer.output_path(self.root, "/en/articles/first/").read_text(encoding="utf-8")
         self.assertNotIn("authorial-related", english)
         index = renderer.output_path(self.root, "/artigos/").read_text(encoding="utf-8")

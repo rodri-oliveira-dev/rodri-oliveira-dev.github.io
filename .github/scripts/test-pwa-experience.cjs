@@ -45,7 +45,8 @@ const ready = () => new Promise((resolve) => {
         await page.goto(origin + "/", { waitUntil: "load" });
         await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller), null, { timeout: 20000 });
         await page.goto(origin + "/biblioteca-offline/");
-        await page.waitForFunction(() => document.querySelectorAll("[data-pwa-institutional] li").length === 5);
+        assert.equal(await page.locator("[data-pwa-institutional]").count(), 0);
+        await page.getByText("Nenhum artigo ou estudo de caso salvo").waitFor();
         assert.equal(await page.locator("[data-pwa-saved] li").count(), 1);
         assert.match(await page.locator("[data-pwa-saved]").innerText(), /Nenhum artigo ou estudo de caso salvo/);
         for (const width of [320, 360, 390, 768, 1024, 1440]) {
@@ -77,6 +78,11 @@ const ready = () => new Promise((resolve) => {
         await page.waitForFunction(() => document.querySelector("[data-pwa-saved]")?.textContent.includes("Da decisão"));
         await page.getByRole("button", { name: "Remover" }).click();
         await page.waitForFunction(() => document.querySelector("[data-pwa-saved]")?.textContent.includes("Nenhum artigo ou estudo de caso salvo"));
+        assert.equal(await page.evaluate(async () => {
+          const names = await caches.keys();
+          const shell = await caches.open(names.find((name) => name.startsWith("rodrigo-portfolio-pwa-shell-")));
+          return Boolean(await shell.match("/en/resume/"));
+        }), true, "Removing a saved reading must leave the institutional cache intact");
         await page.goto(origin + "/case-studies/adr-guard/");
         await page.getByRole("button", { name: "Salvar este estudo de caso" }).click();
         await page.waitForFunction(() => document.querySelector(".case-study-hero p[role='status']")?.textContent.includes("Disponível"));

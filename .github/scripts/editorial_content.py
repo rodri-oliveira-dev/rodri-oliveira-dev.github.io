@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import re
 from datetime import date
@@ -12,6 +13,22 @@ from urllib.parse import unquote
 ROOT = Path(__file__).resolve().parents[2]
 SOURCE = Path("content/articles")
 ROUTES = {"pt-BR": "/artigos/", "en": "/en/articles/", "es-419": "/es/articulos/"}
+# Full HTML digests from the live catalog before the shared navigation update.
+# Keep that exact representation only while the edition still renders identically.
+LEGACY_ARTICLE_HTML_DIGESTS = {
+    "dev-containers-dotnet-en": "e1cc93b6242a0978ccd251bf9d555fbb69de94e812290b3ebc5cee734ded9c7d",
+    "dev-containers-dotnet-es": "a43567330b44985c04117666db32784b491b47dc2b962d81f501530554331152",
+    "dev-containers-dotnet-pt": "8d4d16ee6fefe1c46ceb978223c1f93b63108f91b737862a43a49b2681e2ec2a",
+    "domain-events-en": "81a72627466a92b96cdb8b9436f1ae0c46759edf5ffb8c8e0771e3f1faf59ae1",
+    "domain-events-es": "541a4adc9f3da91bdd862fc14260f49f7d704a29427000f79f78ca49a619a152",
+    "domain-events-pt": "031f74ae8dde5aa95fce9c41da81001d81b5803bebf664e46e787796554287cf",
+    "ef-core-11-complex-types-en": "f06365a6cf6fc15cf4c468e2df8409786db34648f2d600f128b9ca1c51f988a8",
+    "ef-core-11-complex-types-es": "4768fec1deb59275893a0a5f0bdfed5b111f117d7b647e9da8bc84a5449d3429",
+    "ef-core-11-complex-types-pt": "a3d793b81bc1bad169279d659e3eee92162c693acab742c5bb7d0021afbcd4e0",
+    "software-developer-age-of-ai-en": "3992711ff1af56cfedc5bc88a838160abe4003007e659cbd9f3e893b63f9c3de",
+    "software-developer-age-of-ai-es": "c8dad94c87b6afa9c953381e21d1b4e469a7c180c49cc3d38846219c3f114d7a",
+    "software-developer-age-of-ai-pt": "6a0a285b178a403745512ecfe000d81a298106cd23cbe624795c93cce1d60d44",
+}
 FIELDS = {
     "id", "translation_id", "title", "seo_title", "description", "language", "slug", "author",
     "tags", "published_at", "modified_at", "status", "cover_image", "cover_alt", "original_url",
@@ -24,6 +41,11 @@ KEY = re.compile(r"([a-z_]+):(?: (.*))?\Z")
 
 class ContentError(ValueError):
     """Invalid editorial source; safe to report with its relative path."""
+
+
+def matches_legacy_article_html(article_id: str, source: str) -> bool:
+    expected = LEGACY_ARTICLE_HTML_DIGESTS.get(article_id)
+    return expected is not None and hashlib.sha256(source.encode("utf-8")).hexdigest() == expected
 
 
 def _scalar(value: str, field: str) -> str:

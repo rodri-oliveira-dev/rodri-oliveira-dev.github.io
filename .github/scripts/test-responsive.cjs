@@ -8,7 +8,7 @@ const keyboardOnly = process.env.RESPONSIVE_KEYBOARD_ONLY === "1";
 const navigationOnly = process.env.RESPONSIVE_NAVIGATION_ONLY === "1";
 const widths = [320, 360, 390, 768, 1024, 1440];
 const portugueseMobileDestinations = [
-  "Início", "Currículo", "Projetos", "Artigos", "Publicações", "Serviços", "Contato", "Offline",
+  "Início", "Currículo", "Projetos", "Artigos", "Publicações", "Serviços", "Contato",
 ];
 const {
   layout: urls, homes, services, navigation, privacy, notifications,
@@ -157,7 +157,7 @@ const assertHeaderDoesNotObscureFocus = async (page, url, width) => {
 };
 
 const assertMobileLinkNavigation = async (page, url, profileName) => {
-  const links = await page.$$eval(".mobile-nav-panel a", (elements) =>
+  const links = await page.$$eval(".mobile-nav-panel a:not(.installed-more-offline)", (elements) =>
     elements.map((link) => link.getAttribute("href")),
   );
 
@@ -178,13 +178,15 @@ const assertMobileLinkNavigation = async (page, url, profileName) => {
       { timeout: 2000 },
     );
 
-    if (href.startsWith("/")) {
+    const target = new URL(href, page.url());
+    const samePageSection = target.pathname === url && target.hash;
+    if (!samePageSection) {
       // Page routes need a full navigation; resume pages have their own header.
       await Promise.all([
         page.waitForNavigation({ waitUntil: "load", timeout: 10000 }),
         page.$eval(`.mobile-nav-panel a[href="${href}"]`, (link) => link.click()),
       ]);
-      assert.equal(new URL(page.url()).pathname, href,
+      assert.equal(new URL(page.url()).href, target.href,
         `${url} navigates to ${href} on ${profileName}`);
       if (await page.$(".mobile-nav-toggle")) {
         assert.equal(
@@ -205,7 +207,7 @@ const assertMobileLinkNavigation = async (page, url, profileName) => {
       (expectedHash) => window.location.hash === expectedHash &&
         document.querySelector(".mobile-nav-toggle").getAttribute("aria-expanded") === "false",
       { timeout: 3000 },
-      href,
+      target.hash,
     );
     await page.waitForFunction(
       (targetId) => {
@@ -215,7 +217,7 @@ const assertMobileLinkNavigation = async (page, url, profileName) => {
         return content.getBoundingClientRect().top >= headerBottom - 1;
       },
       { timeout: 3000 },
-      href.slice(1),
+      target.hash.slice(1),
     );
 
     assert.equal(
@@ -250,8 +252,8 @@ const assertMobileLinkNavigation = async (page, url, profileName) => {
       assert.ok(result.switcherVisible, `${url} hides the language switcher at ${width}px`);
       assert.ok(result.switcherInsideViewport, `${url} clips the language switcher at ${width}px`);
       if (url === "/notificacoes/") {
-        assert.deepEqual(result.languageTargets, ["/notificacoes/", "/en/", "/es/"],
-          "The notification page switches to each language homepage where a translation is unavailable");
+        assert.deepEqual(result.languageTargets, ["/notificacoes/", "/notificacoes/?lang=en", "/notificacoes/?lang=es"],
+          "The notification page changes language within the same route");
       }
       assert.deepEqual(result.uncontainedOverflowElements, [], `${url} has uncontained overflow at ${width}px`);
       assert.deepEqual(result.brokenImages, [], `${url} has broken images at ${width}px`);
@@ -334,7 +336,7 @@ const assertMobileLinkNavigation = async (page, url, profileName) => {
         assert.equal(await page.$eval("#language-toggle", (button) => button.textContent), "PT");
         assert.equal(await page.$eval(".nav-notifications", (link) => link.pathname), "/notificacoes/");
         assert.deepEqual(
-          await page.$$eval(".mobile-nav-panel a", (links) => links.map((link) => link.textContent.trim())),
+          await page.$$eval(".mobile-primary-nav a", (links) => links.map((link) => link.textContent.trim())),
           portugueseMobileDestinations,
           "Privacy notice exposes its header links and offline library in the mobile menu",
         );
@@ -362,7 +364,7 @@ const assertMobileLinkNavigation = async (page, url, profileName) => {
         assert.equal(await page.$eval("#language-toggle", (button) => button.textContent), "PT");
         assert.equal(await page.$eval(".nav-notifications", (link) => link.pathname), "/notificacoes/");
         assert.deepEqual(
-          await page.$$eval(".mobile-nav-panel a", (links) => links.map((link) => link.textContent.trim())),
+          await page.$$eval(".mobile-primary-nav a", (links) => links.map((link) => link.textContent.trim())),
           portugueseMobileDestinations,
           "Notifications page exposes its header links and offline library in the mobile menu",
         );
@@ -419,7 +421,7 @@ const assertMobileLinkNavigation = async (page, url, profileName) => {
       await dismissInstallInvitation(page);
       await page.evaluate(() => {
         const toggle = document.querySelector(".mobile-nav-toggle");
-        const link = document.querySelector('.mobile-nav-panel a[href="#projects"]');
+        const link = document.querySelector('.mobile-primary-nav a[href="/#projects"]');
         toggle.focus();
         toggle.click();
         toggle.dispatchEvent(new FocusEvent("focusout", { bubbles: true, relatedTarget: null }));

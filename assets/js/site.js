@@ -3,8 +3,9 @@ const SITE_LANGUAGE_LABELS = Object.freeze({
     openNavigation: "Abrir navegação",
     closeNavigation: "Fechar navegação",
     primaryNavigation: "Navegação principal",
-    notificationsLabel: "Gerenciar avisos de novos artigos",
-    notificationsFooter: "Notificações de artigos",
+    pageNavigation: "Nesta página",
+    notificationsLabel: "Gerenciar notificações",
+    resumeOffline: "Conecte-se à internet para baixar o currículo em PDF.",
     installedNavigation: "Navegação do aplicativo",
     home: "Início", projects: "Projetos", articles: "Artigos", publications: "Publicações", resume: "Currículo", offline: "Offline", more: "Mais", services: "Serviços", contact: "Contato",
     installHelp: "Ajuda de instalação",
@@ -12,9 +13,10 @@ const SITE_LANGUAGE_LABELS = Object.freeze({
   en: Object.freeze({
     openNavigation: "Open navigation",
     closeNavigation: "Close navigation",
-    primaryNavigation: "Primary navigation",
-    notificationsLabel: "Manage notifications for new articles in Brazilian Portuguese",
-    notificationsFooter: "Notifications for articles in Brazilian Portuguese",
+    primaryNavigation: "Main navigation",
+    pageNavigation: "On this page",
+    notificationsLabel: "Manage notifications",
+    resumeOffline: "Connect to the internet to download the resume PDF.",
     installedNavigation: "App navigation",
     home: "Home", projects: "Projects", articles: "Articles", publications: "Publications", resume: "Resume", offline: "Offline", more: "More", services: "Services", contact: "Contact",
     installHelp: "Installation help",
@@ -23,8 +25,9 @@ const SITE_LANGUAGE_LABELS = Object.freeze({
     openNavigation: "Abrir navegación",
     closeNavigation: "Cerrar navegación",
     primaryNavigation: "Navegación principal",
-    notificationsLabel: "Gestionar notificaciones de nuevos artículos en portugués brasileño",
-    notificationsFooter: "Notificaciones de artículos en portugués brasileño",
+    pageNavigation: "En esta página",
+    notificationsLabel: "Gestionar notificaciones",
+    resumeOffline: "Conéctate a internet para descargar el currículum en PDF.",
     installedNavigation: "Navegación de la aplicación",
     home: "Inicio", projects: "Proyectos", articles: "Artículos", publications: "Publicaciones", resume: "Currículum", offline: "Sin conexión", more: "Más", services: "Servicios", contact: "Contacto",
     installHelp: "Ayuda de instalación",
@@ -40,10 +43,22 @@ const resolveSiteLanguage = (language = "") => {
 };
 
 const SITE_LANGUAGE_PATHS = Object.freeze({
-  "pt-BR": Object.freeze({ home: "/", articles: "/artigos/", publications: "/publicacoes/", resume: "/curriculo/", services: "/servicos/", offline: "/biblioteca-offline/" }),
-  en: Object.freeze({ home: "/en/", articles: "/en/articles/", resume: "/en/resume/", services: "/en/services/", offline: "/en/offline-library/" }),
-  "es-419": Object.freeze({ home: "/es/", articles: "/es/articulos/", resume: "/es/curriculo/", services: "/es/servicios/", offline: "/es/biblioteca-offline/" }),
+  "pt-BR": Object.freeze({ home: "/", articles: "/artigos/", publications: "/publicacoes/", resume: "/curriculo/", services: "/servicos/", offline: "/biblioteca-offline/", notifications: "/notificacoes/" }),
+  en: Object.freeze({ home: "/en/", articles: "/en/articles/", publications: "/en/#writing", resume: "/en/resume/", services: "/en/services/", offline: "/en/offline-library/", notifications: "/notificacoes/?lang=en" }),
+  "es-419": Object.freeze({ home: "/es/", articles: "/es/articulos/", publications: "/es/#writing", resume: "/es/curriculo/", services: "/es/servicios/", offline: "/es/biblioteca-offline/", notifications: "/notificacoes/?lang=es" }),
 });
+
+const SITE_DESTINATIONS = [
+  ["home", "m3 10 9-7 9 7M5 9v11h5v-6h4v6h5V9"],
+  ["resume", "M6 3h8l4 4v14H6zM14 3v5h4M9 12h6m-6 4h6"],
+  ["projects", "M3 7h7l2 3h9v9H3z"],
+  ["articles", "M12 6c-3-2-6-2-9-1v13c3-1 6-1 9 1 3-2 6-2 9-1V5c-3-1-6-1-9 1zm0 0v13"],
+  ["publications", "M5 4h15v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-8h2m0-6v14m3-10h9m-9 4h9m-9 4h5"],
+  ["services", "M3 8h18v12H3zm5 0V4h8v4M3 13h18m-9-1v3"],
+  ["contact", "M3 5h18v14H3zm0 1 9 7 9-7"],
+];
+
+const destinationHref = (paths, key) => paths[key] || paths.home + "#" + key;
 
 const canonicalPagePath = (path) => path.replace(/\/index\.html$/, "/");
 
@@ -74,20 +89,14 @@ const restoreInstalledLanguage = (languageKey, isInstalledContext) => {
   }).catch(() => { /* Keep the Portuguese start page if availability cannot be checked. */ });
 };
 
-const createInstalledNavigation = (labels, paths, desktopNav, mobileNav) => {
+const createInstalledNavigation = (labels, paths) => {
   const installedNav = document.createElement("nav");
   installedNav.className = "installed-nav";
   installedNav.setAttribute("aria-label", labels.installedNavigation);
-  const installedLinks = [
-    [labels.home, paths.home, "home"],
-    [labels.projects, paths.home + "#projects", "projects"],
-    [labels.articles, paths.articles, "articles"],
-    [labels.resume, paths.resume, "resume"],
-  ];
-  for (const [label, href, key] of installedLinks) {
+  for (const key of ["home", "projects", "articles", "resume"]) {
     const link = document.createElement("a");
-    link.href = href;
-    link.textContent = label;
+    link.href = destinationHref(paths, key);
+    link.textContent = labels[key];
     link.dataset.destination = key;
     if (key === "articles" && document.querySelector(".authorial-reading")) {
       link.dataset.authorialBack = "";
@@ -114,15 +123,6 @@ const createInstalledNavigation = (labels, paths, desktopNav, mobileNav) => {
     moreButton.classList.toggle("has-current-page", !current);
     if (!current) moreButton.setAttribute("aria-current", "page");
     else moreButton.removeAttribute("aria-current");
-    for (const link of [...desktopNav.querySelectorAll("a"), ...mobileNav.querySelectorAll("a")]) {
-      if (link.classList.contains("authorial-section-link")) continue;
-      const target = new URL(link.href, window.location.href);
-      const targetPath = canonicalPagePath(target.pathname);
-      const samePage = targetPath === pathname && target.hash === hash;
-      const homeTop = pathname === paths.home && !hash && targetPath === paths.home && target.hash === "#top";
-      if (samePage || homeTop) link.setAttribute("aria-current", "page");
-      else link.removeAttribute("aria-current");
-    }
   };
   syncActive();
   window.addEventListener("hashchange", syncActive);
@@ -131,48 +131,47 @@ const createInstalledNavigation = (labels, paths, desktopNav, mobileNav) => {
   return { installedNav, moreButton, syncActive };
 };
 
-const orderSiteLinks = (nav, labels, paths) => {
-  const existing = [...nav.querySelectorAll("a")];
-  const links = [];
-  const { home, resume, articles, publications, services } = paths;
-  const atHome = canonicalPagePath(window.location.pathname) === home;
-  for (const [label, href] of [
-    [labels.home, atHome ? "#top" : home],
-    [labels.resume, resume],
-    [labels.projects, atHome ? "#projects" : home + "#projects"],
-    [labels.articles, articles],
-    [labels.publications, atHome ? "#writing" : publications || home + "#writing"],
-    [labels.services, services],
-    [labels.contact, atHome ? "#contact" : home + "#contact"],
-  ]) {
-    if (!href || !label) continue;
-    const target = new URL(href, window.location.href);
-    const original = existing.find((link) => {
-      const url = new URL(link.href, window.location.href);
-      return url.origin === target.origin
-        && canonicalPagePath(url.pathname) === canonicalPagePath(target.pathname)
-        && url.hash === target.hash;
-    }) || (label === labels.contact && existing.find((link) => link.textContent.trim() === label));
-    const link = original || document.createElement("a");
-    if (!original) {
-      link.href = href;
-      link.textContent = label;
+const populateSiteNavigation = (nav, labels, paths) => {
+  const pathname = canonicalPagePath(window.location.pathname);
+  const siteLinks = SITE_DESTINATIONS.map(([key, drawing]) => {
+    const link = document.createElement("a");
+    const href = destinationHref(paths, key);
+    link.setAttribute("href", href);
+    const icon = portfolioIcon(drawing);
+    icon.classList.add("action-icon");
+    link.append(icon, labels[key]);
+    if (href === pathname) link.setAttribute("aria-current", "page");
+    if (key === "projects" && pathname.includes("/case-studies/")) link.setAttribute("aria-current", "location");
+    if (key === "articles" && document.querySelector(".authorial-reading")) {
+      link.setAttribute("aria-current", "location");
+      link.dataset.authorialBack = "";
     }
-    links.push(link);
+    return link;
+  });
+  const globalUrls = new Set(siteLinks.map((link) => link.href));
+  const globalLabels = new Set(SITE_DESTINATIONS.map(([key]) => labels[key]));
+  const localLinks = [...nav.querySelectorAll('a[href^="#"]')].filter((link) =>
+    document.getElementById(link.hash.slice(1)) && !globalUrls.has(link.href) && !globalLabels.has(link.textContent.trim()));
+  if (pathname === paths.resume) {
+    for (const heading of document.querySelectorAll("main h2[id]")) {
+      const link = document.createElement("a");
+      link.setAttribute("href", "#" + heading.id);
+      link.textContent = heading.textContent.trim();
+      localLinks.push(link);
+    }
   }
-  // Keep local section links and their original semantics after the site destinations.
-  nav.replaceChildren(...links, ...existing.filter((link) => !links.includes(link)));
+  nav.setAttribute("aria-label", labels.primaryNavigation);
+  nav.replaceChildren(...siteLinks);
+  if (!localLinks.length) return null;
+  const contextual = document.createElement("nav");
+  contextual.setAttribute("aria-label", labels.pageNavigation);
+  contextual.className = "contextual-nav";
+  contextual.append(...localLinks);
+  return contextual;
 };
 
-const addFooterLinks = (labels, language, homePath, isInstalled) => {
+const addInstallHelp = (labels, homePath, isInstalled) => {
   const footer = document.querySelector(".site-footer .footer-inner");
-  if (footer && !footer.querySelector('a[href="/notificacoes/"]') && !document.querySelector("[data-notification-invitation]")) {
-    const footerLink = document.createElement("a");
-    footerLink.href = "/notificacoes/";
-    footerLink.textContent = labels.notificationsFooter;
-    if (language !== "pt-BR") footerLink.hreflang = "pt-BR";
-    footer.appendChild(footerLink);
-  }
   if (footer && !isInstalled && !footer.querySelector('.install-help-trigger, a[href$="#install-help"]')) {
     const helpLink = document.createElement("a");
     helpLink.href = homePath + "#install-help";
@@ -181,13 +180,14 @@ const addFooterLinks = (labels, language, homePath, isInstalled) => {
   }
 };
 
-const addNotificationControl = (header, labels, language) => {
-  const link = header.querySelector('a[href="/notificacoes/"]') || document.createElement("a");
+const addNotificationControl = (header, labels, paths) => {
+  const link = header.querySelector(".nav-notifications") || document.createElement("a");
   link.classList.add("nav-notifications", "header-control");
-  link.href = "/notificacoes/";
+  link.href = paths.notifications;
+  link.removeAttribute("hreflang");
   link.setAttribute("aria-label", labels.notificationsLabel);
   link.title = labels.notificationsLabel;
-  if (language !== "pt-BR") link.hreflang = "pt-BR";
+  if (canonicalPagePath(window.location.pathname) === "/notificacoes/") link.setAttribute("aria-current", "page");
   if (!link.querySelector("svg")) {
     link.replaceChildren(portfolioIcon("M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"));
   }
@@ -273,6 +273,7 @@ if (typeof document !== "undefined" && typeof window !== "undefined") (() => {
   let closeNavigation;
   let syncBottomNavigation;
   let compactTrigger;
+  let desktopContext;
   const syncLayout = () => {
     const focus = document.activeElement;
     const isCompact = compact();
@@ -289,9 +290,10 @@ if (typeof document !== "undefined" && typeof window !== "undefined") (() => {
       }
     }
     syncBottomNavigation?.();
-    if (isCompact && (desktopNav.contains(focus) || focus?.closest(".brand"))) {
+    if (isCompact && (desktopNav.contains(focus) || desktopContext?.contains(focus) || focus?.closest(".brand"))) {
       compactTrigger?.().focus({ preventScroll: true });
     }
+    if (isCompact && desktopContext) desktopContext.open = false;
   };
   syncLayout();
   for (const media of [installedMedia, mobileViewport]) {
@@ -305,7 +307,9 @@ if (typeof document !== "undefined" && typeof window !== "undefined") (() => {
     languageSwitcher.setAttribute("aria-label", language === "en" ? "Language" : "Idioma");
     for (const [locale, entry] of Object.entries(SITE_LANGUAGE_PATHS)) {
       const link = document.createElement("a");
-      link.href = locale === language ? window.location.pathname : entry.home;
+      link.href = typeof webPushUi !== "undefined"
+        ? webPushUi.href(canonicalPagePath(window.location.pathname), locale)
+        : locale === language ? window.location.pathname : entry.home;
       link.lang = locale;
       link.className = "lang-link";
       link.textContent = locale.slice(0, 2).toUpperCase();
@@ -320,8 +324,24 @@ if (typeof document !== "undefined" && typeof window !== "undefined") (() => {
     try { window.localStorage.setItem(languageKey, resolveSiteLanguage(link.lang)); }
     catch { /* Navigation still works. */ }
   });
-  addNotificationControl(controls, labels, language);
-  orderSiteLinks(desktopNav, labels, paths);
+  addNotificationControl(controls, labels, paths);
+  const contextualNav = populateSiteNavigation(desktopNav, labels, paths);
+  const download = controls.querySelector(".resume-download");
+  if (download) {
+    const feedback = document.createElement("p");
+    feedback.className = "resume-download-feedback";
+    feedback.setAttribute("role", "status");
+    siteHeader.after(feedback);
+    download.addEventListener("click", (event) => {
+      if (navigator.onLine !== false) {
+        feedback.textContent = "";
+        return;
+      }
+      event.preventDefault();
+      feedback.textContent = labels.resumeOffline;
+    });
+    window.addEventListener("online", () => { feedback.textContent = ""; });
+  }
   syncLanguage = addLanguageControl(languageSwitcher, language, compact);
   const toggle = makeNavigationToggle(labels);
   controls.prepend(toggle);
@@ -370,35 +390,48 @@ if (typeof document !== "undefined" && typeof window !== "undefined") (() => {
 
   restoreInstalledLanguage(languageKey, isInstalledContext);
 
-  addFooterLinks(labels, language, homePath, isInstalledContext());
+  addInstallHelp(labels, homePath, isInstalledContext());
 
-  const mobileNav = document.createElement("nav");
+  const mobileNav = document.createElement("div");
   mobileNav.id = "mobile-navigation";
   mobileNav.className = "mobile-nav-panel";
   mobileNav.hidden = true;
   mobileNav.setAttribute("aria-hidden", "true");
-  mobileNav.setAttribute(
-    "aria-label",
-    desktopNav.getAttribute("aria-label") || labels.primaryNavigation,
-  );
-
-  desktopNav.querySelectorAll("a").forEach((link) => {
-    const copy = link.cloneNode(true);
-    const { pathname: originalPath, hash } = new URL(copy.href, window.location.href);
-    const pathname = canonicalPagePath(originalPath);
-    if (pathname === paths.resume || pathname === paths.articles ||
-        (pathname === paths.home && (!hash || hash === "#top" || hash === "#projects"))) copy.dataset.installedDuplicate = "";
-    mobileNav.appendChild(copy);
-  });
+  const mobilePrimary = desktopNav.cloneNode(true);
+  mobilePrimary.className = "mobile-primary-nav";
+  mobileNav.append(mobilePrimary);
+  let mobileContext;
+  if (contextualNav) {
+    desktopContext = document.createElement("details");
+    desktopContext.className = "header-context";
+    const summary = document.createElement("summary");
+    summary.textContent = labels.pageNavigation;
+    desktopContext.append(summary, contextualNav);
+    desktopNav.after(desktopContext);
+    desktopContext.addEventListener("keydown", (event) => {
+      if (event.key !== "Escape" || !desktopContext.open) return;
+      desktopContext.open = false;
+      summary.focus();
+    });
+    desktopContext.addEventListener("focusout", (event) => {
+      if (event.relatedTarget && !desktopContext.contains(event.relatedTarget)) desktopContext.open = false;
+    });
+    mobileContext = contextualNav.cloneNode(true);
+    const heading = document.createElement("p");
+    heading.textContent = labels.pageNavigation;
+    mobileContext.prepend(heading);
+    mobileNav.append(mobileContext);
+  }
   const moreOffline = document.createElement("a");
   moreOffline.href = paths.offline;
   moreOffline.textContent = labels.offline;
   moreOffline.className = "installed-more-offline";
+  if (canonicalPagePath(window.location.pathname) === paths.offline) moreOffline.setAttribute("aria-current", "page");
   mobileNav.appendChild(moreOffline);
 
   siteHeader.append(mobileNav);
 
-  const navigation = createInstalledNavigation(labels, paths, desktopNav, mobileNav);
+  const navigation = createInstalledNavigation(labels, paths);
   const { installedNav, moreButton, syncActive } = navigation;
 
   let menuBlurTimer;
@@ -433,14 +466,17 @@ if (typeof document !== "undefined" && typeof window !== "undefined") (() => {
     return directContainer || target;
   };
 
-  const navigateToMobileAnchor = (link, { focusTarget = false } = {}) => {
-    const href = link.getAttribute("href");
-    if (!href || !href.startsWith("#") || href.length === 1) return false;
+  const samePageAnchor = (link) => {
+    const url = new URL(link.href);
+    return url.origin === window.location.origin && canonicalPagePath(url.pathname) === canonicalPagePath(window.location.pathname) &&
+      url.search === window.location.search && url.hash ? document.getElementById(url.hash.slice(1)) : null;
+  };
 
-    const target = document.getElementById(href.slice(1));
+  const navigateToAnchor = (link) => {
+    const target = samePageAnchor(link);
     if (!target) return false;
-
     setMenuOpen(false);
+    if (desktopContext) desktopContext.open = false;
 
     window.requestAnimationFrame(() => {
       const content = getSectionContent(target);
@@ -453,19 +489,54 @@ if (typeof document !== "undefined" && typeof window !== "undefined") (() => {
         behavior: reducedMotion.matches ? "auto" : "smooth",
       });
 
-      if (window.location.hash !== href) {
-        window.history.pushState(null, "", href);
+      if (window.location.hash !== link.hash) {
+        window.history.pushState(null, "", link.hash);
         syncActive();
       }
+      updateContext();
 
-      if (focusTarget) {
-        target.setAttribute("tabindex", "-1");
-        target.focus({ preventScroll: true });
-      }
+      if (!target.hasAttribute("tabindex")) target.tabIndex = -1;
+      target.focus({ preventScroll: true });
     });
 
     return true;
   };
+
+  const sectionLinks = contextualNav ? [...contextualNav.querySelectorAll("a")].map((link, index) => ({
+    links: [link, mobileContext.querySelectorAll("a")[index]], target: samePageAnchor(link),
+  })).filter(({ target }) => target) : [];
+  let frame = 0;
+  const updateContext = () => {
+    frame = 0;
+    const offset = siteHeader.getBoundingClientRect().bottom + 24;
+    const atEnd = window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 2;
+    let current;
+    let currentTop = -Infinity;
+    for (const section of sectionLinks) {
+      const { top, bottom } = section.target.getBoundingClientRect();
+      const linked = "#" + section.target.id === window.location.hash;
+      if (linked && atEnd && top < window.innerHeight && bottom > offset) {
+        current = section;
+        break;
+      }
+      if (top <= offset && (top > currentTop + 1 || (linked && Math.abs(top - currentTop) <= 1))) {
+        current = section;
+        currentTop = top;
+      }
+    }
+    for (const section of sectionLinks) {
+      for (const link of section.links) {
+        if (section === current) link.setAttribute("aria-current", "location");
+        else link.removeAttribute("aria-current");
+      }
+    }
+  };
+  if (contextualNav) {
+    for (const type of ["scroll", "resize", "pageshow", "hashchange"]) {
+      window.addEventListener(type, () => { if (!frame) frame = window.requestAnimationFrame(updateContext); }, { passive: true });
+    }
+    updateContext();
+  }
 
   for (const opener of [toggle, moreButton]) {
     opener.addEventListener("click", () => {
@@ -474,18 +545,20 @@ if (typeof document !== "undefined" && typeof window !== "undefined") (() => {
     });
   }
 
-  mobileNav.addEventListener("click", (event) => {
+  const handleNavigationClick = (event) => {
     const link = event.target.closest("a");
     if (!link) return;
 
     if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-    if (compact() && navigateToMobileAnchor(link, { focusTarget: event.detail === 0 })) {
+    if (navigateToAnchor(link)) {
       event.preventDefault();
       return;
     }
 
-    setMenuOpen(false);
-  });
+    if (event.currentTarget === mobileNav) setMenuOpen(false);
+  };
+  mobileNav.addEventListener("click", handleNavigationClick);
+  desktopContext?.addEventListener("click", handleNavigationClick);
 
   const cancelMenuBlur = () => window.clearTimeout(menuBlurTimer);
 

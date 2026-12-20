@@ -15,10 +15,11 @@ Use os tokens semânticos para cor, tipo, espaços, dimensões dos controles, ra
 
 ## Navegação
 
-- O menu convencional parte de Início, Currículo, Projetos e Artigos, seguidos por Publicações quando disponíveis, Serviços e Contato. Links de seção específicos da página continuam disponíveis. O seletor de idioma, a aparência e as notificações mantêm seus próprios controles.
-- A 900 px ou menos, o mesmo cabeçalho mostra o acionador do menu. O PWA em modo instalado mostra Início, Projetos, Artigos, Currículo e Mais na barra inferior quando a janela tem até 700 px de largura e pelo menos 480 px de altura útil. Mais abre o mesmo painel, omite os destinos da barra e inclui a biblioteca offline.
-- O item atual usa `aria-current`, cor de destaque e sublinhado. Nos seletores e na barra, o fundo é sutil. Escape volta ao acionador e o redimensionamento move o foco para o controle que ficou disponível.
-- O PDF continua como ação do currículo em todas as larguras. Os links HTML mantêm a navegação disponível com JavaScript desativado. A impressão oculta o cabeçalho, a barra e a ação de download.
+- [site.js](../../assets/js/site.js) fornece a ordem, os rótulos, os ícones e os destinos da navegação principal. Início, Currículo, Projetos, Artigos, Publicações, Serviços e Contato aparecem na mesma ordem em todos os idiomas. Publicações abre o catálogo externo existente em PT-BR e os destaques editoriais locais em EN e ES.
+- As âncoras relevantes ficam em **Nesta página**, em um seletor nativo no desktop e em uma região identificada no menu compacto. Currículo usa os títulos de suas seções. Artigos mantêm seu sumário de leitura. Os links HTML conservam os caminhos de navegação quando JavaScript está indisponível.
+- A 900 px ou menos, o cabeçalho mostra o acionador do menu. O PWA instalado mostra atalhos e Mais na barra inferior quando a janela tem até 700 px de largura e pelo menos 480 px de altura útil. Mais abre a navegação principal completa e oferece acesso à biblioteca offline.
+- A rota atual usa `aria-current="page"`. As seções e as páginas subordinadas usam `location`. A cor de destaque e o sublinhado indicam a seleção. Escape volta ao acionador, o redimensionamento transfere o foco para o controle visível e a escolha de uma âncora move o foco para o conteúdo.
+- O currículo tem um ícone de download antes do seletor de idioma. Ele aponta para o PDF gerado e comunica quando a conexão é necessária. O sino é o acesso principal aos controles de notificação. Impressão oculta a navegação e as ações do cabeçalho.
 
 ## Motion
 

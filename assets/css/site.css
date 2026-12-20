@@ -384,19 +384,17 @@ h1 {
   letter-spacing: -.02em;
 }
 
-.notification-article-callout {
-  margin: 24px 0 0;
-  padding-top: 20px;
-  border-top: 1px solid var(--line);
-  color: var(--muted);
-  font-size: 14px;
+.newsletter-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .25rem 1rem;
 }
 
-.notification-article-callout a {
-  color: var(--text);
-  font-weight: 700;
-  text-decoration-thickness: 1px;
-  text-underline-offset: 4px;
+.newsletter-actions a {
+  display: inline-flex;
+  align-items: center;
+  gap: .4rem;
+  min-block-size: 44px;
 }
 
 .about-section {

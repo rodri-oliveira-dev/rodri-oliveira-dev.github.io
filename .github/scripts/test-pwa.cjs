@@ -141,7 +141,7 @@ test("fallbacks have matching languages and verified local escape routes", () =>
   }
 });
 
-test("offline libraries have reciprocal routes and do not claim availability before verification", () => {
+test("offline libraries have reciprocal routes and contain only explicitly saved content", () => {
   for (const [file, lang] of [
     ["biblioteca-offline/index.html", "pt-BR"],
     ["en/offline-library/index.html", "en"],
@@ -150,7 +150,7 @@ test("offline libraries have reciprocal routes and do not claim availability bef
     const html = read(file);
     assert.ok(html.includes('lang="' + lang + '"'));
     assert.ok(html.includes('data-pwa-library="true"'));
-    assert.ok(html.includes('data-pwa-institutional'));
+    assert.ok(!html.includes('data-pwa-institutional'));
     assert.ok(html.includes('data-pwa-saved'));
     assert.ok(html.includes('name="robots" content="noindex,follow"'));
     for (const route of ["/biblioteca-offline/", "/en/offline-library/", "/es/biblioteca-offline/"])
@@ -724,14 +724,69 @@ test("query-bearing URLs do not silently resolve from the cache for a different 
   assert.equal(await response.text(), "shell:/en/offline.html");
 });
 
-test("network-first serves fresh HTML and falls back to the latest stored response", async () => {
+test("network-first serves fresh institutional HTML and falls back to the installed revision", async () => {
   const worker = createWorker();
   await worker.dispatch("install");
   await worker.dispatch("activate");
   const req = worker.request("/en/");
   assert.match(await (await worker.dispatch("fetch", req)).text(), /^network:/);
   worker.setOffline(true);
-  assert.match(await (await worker.dispatch("fetch", req)).text(), /^network:/);
+  assert.equal(await (await worker.dispatch("fetch", req)).text(), "shell:/en/");
+});
+
+test("installed pages accept directory aliases and only the known notification language queries", async () => {
+  const worker = createWorker();
+  await worker.dispatch("install");
+  await worker.dispatch("activate");
+  worker.setOffline(true);
+  for (const [path, expected] of [
+    ["/en/services/index.html", "/en/services/"],
+    ["/notificacoes/?lang=en", "/notificacoes/"],
+    ["/privacidade-web-push/?lang=es", "/privacidade-web-push/"],
+    ["/notificacoes/?extra=1&lang=en", "/offline.html"],
+  ]) {
+    const response = await worker.dispatch("fetch", worker.request(path));
+    assert.equal(await response.text(), "shell:" + expected);
+  }
+  for (const path of ["/newsletter/feed.xml", "/artigos/feed.xml", "/en/articles/feed.xml",
+    "/es/articulos/feed.xml", "/en/resume/rodrigo-de-oliveira.pdf", "/api/web-push/configuration"]) {
+    assert.equal(await worker.dispatch("fetch", worker.request(path)), null);
+  }
+});
+
+test("a byte-stable edition survives an online visit and activation without recreating a removed copy", async () => {
+  const path = "/en/articles/saved-before-upgrade/";
+  const body = "<html><main>Same published edition.</main></html>";
+  const digest = createHash("sha256").update(body).digest("hex");
+  const article = { url: path, sha256: digest, revision: "a".repeat(64), status: "published", assets: {} };
+  const worker = createWorker(ORIGIN, [article]);
+  await worker.dispatch("install");
+  const saved = await worker.caches.open("rodrigo-portfolio-pwa-saved-v1");
+  const type = { "content-type": "text/html" };
+  await saved.put(path, new Response(body, { headers: {
+    ...type, "x-pwa-saved-digest": article.sha256, "x-pwa-saved-revision": article.revision,
+  } }));
+
+  worker.setNetworkAsset(path, new Response(body, { headers: type }));
+  const online = await worker.dispatch("fetch", worker.request(path));
+  assert.equal(await online.text(), body, "the published bytes remain compatible with the previous worker");
+  assert.ok(await saved.match(path), "the online visit must keep the saved edition");
+
+  await worker.dispatch("activate");
+  worker.setOffline(true);
+  const offline = await worker.dispatch("fetch", worker.request(path));
+  assert.equal(await offline.text(), body, "the installed worker opens the same saved edition");
+  assert.equal((await saved.match(path)).headers.get("x-pwa-saved-revision"), article.revision,
+    "rollback can still verify the previous revision");
+
+  const catalog = JSON.stringify([article]);
+  const blocked = worker.blockNextDigest(catalog);
+  const activation = worker.dispatch("activate");
+  await blocked.ready;
+  await saved.delete(path);
+  blocked.release();
+  await activation;
+  assert.equal(await saved.match(path), undefined, "activation must never recreate a removed reading");
 });
 
 test("WebMCP uses one verified shell revision during publication, rollback and offline fallback", async () => {
@@ -767,6 +822,8 @@ test("HTTP 200 with a stalled body must time out and use cached content", async 
   assert.match(await (await worker.dispatch("fetch", visitedPage)).text(), /^network:/);
 
   worker.setStalledBody(true);
+  const institutional = await worker.dispatch("fetch", worker.request("/en/"));
+  assert.equal(await institutional.text(), "shell:/en/", "timeout should serve the installed institutional page");
   const cached = await worker.dispatch("fetch", visitedPage);
   assert.match(await cached.text(), /^network:/,
     "timeout should serve the previously visited page");
@@ -786,7 +843,7 @@ test("transient 5xx failures use cached HTML or a localized fallback, not a fals
   worker.setServerStatus(503);
 
   const previouslyViewed = await worker.dispatch("fetch", worker.request("/en/"));
-  assert.match(await previouslyViewed.text(), /^network:/,
+  assert.equal(await previouslyViewed.text(), "shell:/en/",
     "a temporary server failure should not replace a known-good cached page");
 
   const neverViewed = await worker.dispatch("fetch", worker.request("/es/case-studies/unknown/"));

@@ -492,6 +492,7 @@ function readingTools({ canShare = true, clipboard = true, storage, hash = "", n
     contains: (item) => item === resume || item === clear });
   let boxTop = 140, boxHeight = 1200;
   const section = node({ id: "section-example", hasAttribute: () => true,
+    scrollIntoView(options) { this.scrollOptions = options; },
     getBoundingClientRect: () => ({ top: boxTop + 200, bottom: boxTop + 240, height: 40 }) });
   const article = node({
     dataset: storage ? { readingRevision: revision } : {},
@@ -550,7 +551,7 @@ function readingTools({ canShare = true, clipboard = true, storage, hash = "", n
     navigator.copied = value;
   } };
   assert.doesNotThrow(() => execute("authorial.js", {
-    document, window, navigator, crypto: webcrypto, getComputedStyle: () => ({ scrollPaddingTop: "76px" }),
+    document, window, navigator, AbortController, crypto: webcrypto, getComputedStyle: () => ({ scrollPaddingTop: "76px" }),
     requestAnimationFrame: (callback) => frames.push(callback),
     ResizeObserver: class { constructor(callback) { measure = callback; } observe() {} },
     location: { pathname: "/en/articles/reading/", hash, search: "" },
@@ -560,12 +561,35 @@ function readingTools({ canShare = true, clipboard = true, storage, hash = "", n
     setTimeout: () => 1, clearTimeout: () => {},
   }));
   return {
-    document, window, classes, contents, media, progress, sectionLink, copy, share, status, actions, url, navigator,
+    document, window, classes, contents, media, progress, section, sectionLink, copy, share, status, actions, url, navigator,
     close, stage, diagram, label, figure, controls, resume, clear, progressStatus, documentEvents,
     layout(top, height = boxHeight) { boxTop = top; boxHeight = height; measure(); },
-    flush() { assert.equal(frames.length, 1); frames.shift()(); },
+    flush(count = 1) {
+      assert.equal(frames.length, count);
+      for (const callback of frames.splice(0, count)) callback();
+    },
   };
 }
+
+test("a fresh article fragment aligns after setup without interrupting scrolling or history restoration", () => {
+  const selected = { hash: "#section-example" };
+  const direct = readingTools(selected);
+  direct.window.events.pageshow({ persisted: false });
+  direct.flush(2);
+  assert.equal(direct.section.scrollOptions?.block, "start");
+  assert.equal(direct.section.scrollOptions?.behavior, "instant");
+
+  const interrupted = readingTools(selected);
+  interrupted.window.events.wheel();
+  interrupted.window.events.pageshow({ persisted: false });
+  interrupted.flush(2);
+  assert.equal(interrupted.section.scrollOptions, undefined);
+
+  const restored = readingTools({ ...selected, navigation: "back_forward" });
+  restored.window.events.pageshow({ persisted: true });
+  restored.flush();
+  assert.equal(restored.section.scrollOptions, undefined);
+});
 
 test("reading progress preserves an explicit, per-section position and respects clear, revision and history", () => {
   const records = new Map();
@@ -831,21 +855,21 @@ function headerFixture({ pathname = "/test/", lang = "pt-BR", resume = false, wi
     node.replaceChildren = (...items) => { node.children.length = 0; node.append(...items); };
     node.contains = (target) => node === target || node.children.some((child) => child.contains?.(target));
     node.focus = () => { document.activeElement = node; };
-    node.querySelectorAll = (selector) => node.children.filter((child) => {
-      if (selector === "a") return child.tag === "a";
-      if (selector.includes("lang")) return child.lang;
-      if (selector === ".download-link, .back-link") return /download-link|back-link/.test(child.className);
-      return false;
+    node.querySelectorAll = (selector) => node.children.flatMap((child) => {
+      const matches = (selector === "a" && child.tag === "a") || (selector.includes("lang") && child.lang);
+      return [...(matches ? [child] : []), ...(child.querySelectorAll?.(selector) || [])];
     });
     node.querySelector = (selector) => {
       if (selector === "svg") return node.children.find((child) => child.tag === "svg");
-      if (selector.includes("notificacoes")) {
-        return node.children.find((child) => child.href === "/notificacoes/") ||
-          node.children.find((child) => child.tag === "nav")?.querySelector(selector);
-      }
+      if (selector === ".nav-notifications") return node.children.find((child) => child.classList?.contains("nav-notifications"));
       return node.querySelectorAll(selector)[0] ?? null;
     };
-    node.cloneNode = () => Object.assign(make(tag), { href: node.href, className: node.className });
+    node.cloneNode = (deep = false) => {
+      const copy = Object.assign(make(tag), { href: node.href, className: node.className });
+      copy.attrs = { ...node.attrs };
+      if (deep) copy.append(...node.children.map((child) => child.cloneNode?.(true) || child));
+      return copy;
+    };
     nodes.push(node);
     return node;
   };
@@ -854,9 +878,9 @@ function headerFixture({ pathname = "/test/", lang = "pt-BR", resume = false, wi
   header.append(controls);
   body.append(header, footer, offline);
   const contact = Object.assign(make("a"), { href: "/#contact", textContent: "Contato" });
-  const bell = Object.assign(make("a"), { href: "/notificacoes/" });
-  nav.append(contact, bell);
-  controls.append(nav);
+  const bell = Object.assign(make("a"), { href: "/notificacoes/", className: "nav-notifications" });
+  nav.append(contact);
+  controls.append(nav, bell);
   if (withLanguage) {
     language.setAttribute("aria-label", "Idioma");
     for (const [code, href] of [["pt-BR", "/"], ["en", "/en/"], ["es-419", "/es/"]]) {
@@ -871,6 +895,7 @@ function headerFixture({ pathname = "/test/", lang = "pt-BR", resume = false, wi
   const root = { lang, dataset: {}, classList: { add() {}, toggle() {} } };
   const document = {
     readyState: "loading", activeElement: null, body, documentElement: root, getElementById: () => null,
+    querySelectorAll: () => [],
     createElement: make, createElementNS(namespaceURI, tag) { return Object.assign(make(tag), { namespaceURI }); },
     querySelector(selector) {
       return ({
@@ -910,15 +935,43 @@ test("mobile navigation keeps notifications outside the menu and has a language 
     const panel = app.nodes.find((node) => node.id === "mobile-navigation");
     const language = app.nodes.find((node) => node.id === "header-language-options");
     assert.equal(app.controls.children[0], toggle);
-    assert.equal(panel.children.length, 8);
+    assert.equal(panel.children[0].querySelectorAll("a").length, 7);
     assert.equal(panel.children.at(-1).className, "installed-more-offline");
-    assert.ok(!panel.children.some((node) => node.href === "/notificacoes/"));
+    assert.ok(!panel.querySelectorAll("a").some((node) => node.href === "/notificacoes/"));
     assert.equal(language.children.length, 3);
-    assert.equal(app.footer.children[0].href, "/notificacoes/");
-    assert.equal(app.footer.children[1].href, "/#install-help");
+    assert.deepEqual(app.footer.children.map((link) => link.href), ["/#install-help"]);
     const notification = app.controls.children.at(-1);
     assert.equal(notification.href, "/notificacoes/");
     assert.equal(notification.children[0].namespaceURI, "http://www.w3.org/2000/svg");
+  }
+});
+
+test("notification UI translates the existing route and preserves the Portuguese fallback", () => {
+  for (const [query, language, title, heading] of [
+    ["?lang=en", "en", "Manage notifications", "Manage your notifications"],
+    ["?lang=es", "es-419", "Gestionar notificaciones", "Administra tus notificaciones"],
+    ["?lang=unknown", "pt-BR", "Gerenciar notificações", "Gerencie suas notificações"],
+  ]) {
+    const nodes = [{ data: " Gerencie suas notificações " }, { data: " " }];
+    const notice = Object.assign(element(), { href: CANONICAL_ORIGIN + "/privacidade-web-push/" });
+    const events = {};
+    const document = {
+      documentElement: { lang: "pt-BR" }, title: "Gerenciar notificações | Rodrigo de Oliveira", body: {},
+      addEventListener(name, listener) { events[name] = listener; },
+      createTreeWalker() {
+        let index = 0;
+        return { nextNode() { return (this.currentNode = nodes[index++]); } };
+      },
+      querySelectorAll(selector) { return selector.startsWith("a[href=") ? [notice] : []; },
+    };
+    execute("web-push-language.js", {
+      document, NodeFilter: { SHOW_TEXT: 4 }, URL, URLSearchParams, location: new URL(CANONICAL_ORIGIN + "/notificacoes/" + query),
+    });
+    events.DOMContentLoaded();
+    assert.equal(document.documentElement.lang, language);
+    assert.equal(document.title, title + " | Rodrigo de Oliveira");
+    assert.equal(nodes[0].data, " " + heading + " ");
+    assert.equal(notice.attrs.href, language === "pt-BR" ? undefined : "/privacidade-web-push/" + query);
   }
 });
 function installationCard({ navigator = { userAgent: "" }, standalone = false, session = new Map() } = {}) {
@@ -1048,12 +1101,12 @@ test("resume shell keeps its installed destinations and returns menu focus to th
     assert.equal(nav.children[3].href, pathname);
     assert.equal(nav.children[3].attrs["aria-current"], "page");
     assert.ok(panel.children.some((link) => link.href === offline));
-    assert.ok(panel.children.some((link) => link.href === pathname && "installedDuplicate" in link.dataset));
+    assert.ok(panel.querySelectorAll("a").some((link) => link.getAttribute("href") === pathname));
     const more = nav.children[4];
     more.events.click();
     assert.equal(more.attrs["aria-expanded"], "true");
     assert.equal(panel.hidden, false);
-    assert.equal(app.document.activeElement, panel.children[0]);
+    assert.equal(app.document.activeElement, panel.children[0].querySelector("a"));
     app.fireDocument("keydown", { key: "Escape", preventDefault() {} });
     assert.equal(panel.hidden, true);
     assert.equal(more.attrs["aria-expanded"], "false");
