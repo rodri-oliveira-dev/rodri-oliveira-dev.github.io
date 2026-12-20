@@ -83,16 +83,24 @@ class PartialReleaseRecovery(unittest.TestCase):
         migration = [{"name": name, "run_attempt": 1, "conclusion": "skipped"} for name in (
             "Verify named Azure Function Keys after backend deploy", "Verify Worker secrets and 100 percent deployment",
             "Confirm owner-controlled registration and cancellation")]
+        preflight = {"name": "Validate release candidate", "run_attempt": 1, "conclusion": "success",
+                     "steps": [{"name": "Require explicit Function Key migration acknowledgment", "status": "completed",
+                                "conclusion": "skipped"}]}
         for run_id in ("50562159241", "50562316970"):
             with (self.subTest(run=run_id), patch.object(backend, "deployed_backend", return_value=(ORIGIN, SHA, deployed, [])),
-                  patch.object(backend, "all_run_jobs", return_value=migration), patch.object(backend, "artifact"),
+                  patch.object(backend, "all_run_jobs", return_value=[preflight, *migration]) as jobs, patch.object(backend, "artifact"),
                   patch.object(backend, "verified_package", return_value="a" * 64) as package):
                 self.assertEqual(backend.active_package(REPO, SHA, current_run_id=run_id)[:3], (ORIGIN, SHA, "a" * 64))
                 with self.assertRaisesRegex(RuntimeError, "distinct rollback"):
                     backend.candidate(REPO, SHA, current_run_id=run_id)
-                with patch.object(package, "side_effect", RuntimeError("checksum")):
-                    with self.assertRaisesRegex(RuntimeError, "checksum"):
-                        backend.active_package(REPO, SHA, current_run_id=run_id)
+                package.side_effect = RuntimeError("checksum")
+                with self.assertRaisesRegex(RuntimeError, "checksum"):
+                    backend.active_package(REPO, SHA, current_run_id=run_id)
+                package.side_effect = None
+                required = dict(preflight, steps=[dict(preflight["steps"][0], conclusion="success")])
+                jobs.return_value = [required, *migration]
+                with self.assertRaisesRegex(RuntimeError, "migration disposition remains unproven"):
+                    backend.active_package(REPO, SHA, current_run_id=run_id)
 
     def test_read_only_rollback_diagnosis_requires_a_distinct_candidate(self):
         backend = recovery.backend

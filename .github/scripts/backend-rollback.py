@@ -479,13 +479,19 @@ def active_package(repo: str, current_sha: str, *, current_run_id: str = "",
     if current_sha == sha:
         if recovery:
             raise RuntimeError("BACKEND_RECOVERY: intervening failed deployments prevent reuse of this package")
-        jobs = all_run_jobs(repo, run_id)
+        jobs = [row for row in all_run_jobs(repo, run_id) if row.get("run_attempt") == job["run_attempt"]]
         migration_jobs = {"Verify named Azure Function Keys after backend deploy",
                           "Verify Worker secrets and 100 percent deployment",
                           "Confirm owner-controlled registration and cancellation"}
-        conclusions = [row.get("conclusion") for row in jobs if row.get("name") in migration_jobs
-                       and row.get("run_attempt") == job["run_attempt"]]
-        if conclusions not in (["success"] * 3, ["skipped"] * 3):
+        preflight = [row for row in jobs if row.get("name") == "Validate release candidate"
+                     and row.get("conclusion") == "success"]
+        acknowledgment = "Require explicit Function Key migration acknowledgment"
+        disposition = step_conclusion(preflight[0], acknowledgment) if len(preflight) == 1 else None
+        checks = [row for row in jobs if row.get("name") in migration_jobs]
+        dispositions = {"skipped": "skipped", "success": "success"}
+        if (disposition not in dispositions or len(checks) != len(migration_jobs)
+                or {row["name"] for row in checks} != migration_jobs
+                or any(row.get("conclusion") != dispositions[disposition] for row in checks)):
             raise RuntimeError("BACKEND_RECOVERY: Function Key migration disposition remains unproven")
     recovery_digest = hashlib.sha256(json.dumps(recovery, sort_keys=True).encode()).hexdigest()
     return run_id, sha, digest, recovery_digest
