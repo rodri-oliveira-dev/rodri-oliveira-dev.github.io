@@ -148,7 +148,7 @@ async function verifyMenuFocusOnResize(page, url) {
   const desktopLink = page.locator(".site-header .nav a").first();
   if (await desktopLink.count()) {
     for (const [width, trigger] of [[800, ".mobile-nav-toggle"], [600, ".installed-nav button"]]) {
-      await page.setViewportSize({ width: 1024, height: 900 });
+      await page.setViewportSize({ width: 1660, height: 900 });
       await desktopLink.waitFor({ state: "visible" });
       await desktopLink.focus();
       await page.setViewportSize({ width, height: 900 });
@@ -466,7 +466,7 @@ async function verifyMotion(page) {
         "resume remains in More when the installed bottom bar is hidden");
       assert.equal(await page.locator(".installed-more-offline").isVisible(), true,
         "offline remains in More at tablet width");
-      await page.setViewportSize({ width: 1024, height: 900 });
+      await page.setViewportSize({ width: 1660, height: 900 });
       await page.locator(".site-header .nav").waitFor({ state: "visible" });
       assert.equal(await page.locator(".mobile-nav-toggle").isVisible(), false);
       assert.equal(await page.locator(".mobile-nav-toggle").getAttribute("aria-expanded"), "false");

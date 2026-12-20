@@ -251,7 +251,6 @@ if (typeof document !== "undefined" && typeof window !== "undefined") (() => {
   const year = document.getElementById("year");
   if (year) year.textContent = new Date().getFullYear();
 
-  const mobileViewport = window.matchMedia("(max-width: 900px)");
   const bottomViewport = window.matchMedia("(max-width: 700px) and (min-height: 480px)");
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
   const siteHeader = document.querySelector(".site-header");
@@ -266,7 +265,8 @@ if (typeof document !== "undefined" && typeof window !== "undefined") (() => {
 
   const installedMedia = window.matchMedia("(display-mode: standalone)");
   const isInstalledContext = () => installedMedia.matches || window.navigator.standalone === true;
-  const compact = () => mobileViewport.matches;
+  let compactHeader = false;
+  const compact = () => compactHeader;
   const controls = headerInner;
   if (!siteHeader || !controls || !desktopNav) return;
   let syncLanguage;
@@ -274,10 +274,24 @@ if (typeof document !== "undefined" && typeof window !== "undefined") (() => {
   let syncBottomNavigation;
   let compactTrigger;
   let desktopContext;
+  const needsCompactHeader = () => {
+    if (isInstalledContext() && bottomViewport.matches) return true;
+    controls.classList.add("measure-header");
+    const boundary = controls.getBoundingClientRect().right;
+    const overflows = [...controls.children].some((item) => item !== toggle &&
+      item.getBoundingClientRect().right > boundary + 0.5);
+    controls.classList.remove("measure-header");
+    return overflows;
+  };
   const syncLayout = () => {
     const focus = document.activeElement;
-    const isCompact = compact();
+    const isCompact = needsCompactHeader();
     document.documentElement.classList.toggle("pwa-standalone", isInstalledContext());
+    if (isCompact === compactHeader) {
+      syncBottomNavigation?.();
+      return;
+    }
+    compactHeader = isCompact;
     document.documentElement.classList.toggle("compact-header", isCompact);
     syncLanguage?.();
     if (!isCompact) {
@@ -285,8 +299,11 @@ if (typeof document !== "undefined" && typeof window !== "undefined") (() => {
       const href = inMenu ? focus.getAttribute("href") : null;
       closeNavigation?.(false);
       if (focus?.matches(".mobile-nav-toggle") || inMenu) {
+        const section = href && [...(desktopContext?.querySelectorAll("a") || [])]
+          .find((link) => link.getAttribute("href") === href);
         const links = [...desktopNav.querySelectorAll("a")];
-        (links.find((link) => link.getAttribute("href") === href) || links[0])?.focus();
+        if (section) desktopContext.open = true;
+        (section || links.find((link) => link.getAttribute("href") === href) || links[0])?.focus({ preventScroll: true });
       }
     }
     syncBottomNavigation?.();
@@ -295,11 +312,6 @@ if (typeof document !== "undefined" && typeof window !== "undefined") (() => {
     }
     if (isCompact && desktopContext) desktopContext.open = false;
   };
-  syncLayout();
-  for (const media of [installedMedia, mobileViewport]) {
-    if (media.addEventListener) media.addEventListener("change", syncLayout);
-    else media.addListener?.(syncLayout);
-  }
   if (!languageSwitcher) {
     languageSwitcher = document.createElement("div");
     languageSwitcher.className = "language-switcher";
@@ -363,12 +375,8 @@ if (typeof document !== "undefined" && typeof window !== "undefined") (() => {
       closeMenu();
       if (restoreFocus && compact()) compactTrigger().focus({ preventScroll: true });
     };
-    const syncBottomBreakpoint = () => {
-      if (compact()) syncBottomNavigation();
-      else syncLayout();
-    };
-    if (bottomViewport.addEventListener) bottomViewport.addEventListener("change", syncBottomBreakpoint);
-    else bottomViewport.addListener?.(syncBottomBreakpoint);
+    if (bottomViewport.addEventListener) bottomViewport.addEventListener("change", syncLayout);
+    else bottomViewport.addListener?.(syncLayout);
     visualViewport?.addEventListener("resize", syncBottomNavigation);
     document.addEventListener("focusin", syncBottomNavigation);
     document.addEventListener("focusout", () => window.setTimeout(syncBottomNavigation, 0));
@@ -589,10 +597,26 @@ if (typeof document !== "undefined" && typeof window !== "undefined") (() => {
   });
 
   document.addEventListener("keydown", (event) => {
-    if (event.key === "Escape" && toggle.getAttribute("aria-expanded") === "true") {
+    if (!event.defaultPrevented && event.key === "Escape" && toggle.getAttribute("aria-expanded") === "true") {
       event.preventDefault();
       setMenuOpen(false, { restoreToggle: true });
     }
   });
+
+  controls.classList.add("fit-header");
+  syncLayout();
+  window.addEventListener("resize", syncLayout);
+  window.addEventListener("pageshow", syncLayout);
+  if (installedMedia.addEventListener) installedMedia.addEventListener("change", syncLayout);
+  else installedMedia.addListener?.(syncLayout);
+  document.fonts?.addEventListener("loadingdone", syncLayout);
+  if (typeof ResizeObserver === "function") {
+    const observer = new ResizeObserver(syncLayout);
+    observer.observe(controls);
+    observer.observe(desktopNav);
+  }
+  if (typeof MutationObserver === "function") {
+    new MutationObserver(syncLayout).observe(controls, { childList: true, subtree: true, characterData: true });
+  }
 
 })();

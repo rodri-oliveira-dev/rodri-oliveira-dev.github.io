@@ -331,6 +331,7 @@ html.authorial-figure-open { overflow: hidden; }
 .authorial-share { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .6rem; margin-block: 1.35rem; }
 .authorial-actions-start { margin-block: .65rem 0; }
 .authorial-resume { margin-block: .65rem 0; }
+.authorial-actions-start > .authorial-resume:not([hidden]) { display: contents; }
 .authorial-progress-status { margin-block: .5rem 0; }
 .authorial-progress-status:empty:not(:focus) { margin: 0; }
 .authorial-share [data-offline-action]:empty { display: none; }

@@ -1184,6 +1184,9 @@
   function keepReadingPosition(body, sections, header, schedule) {
     const controls = reading.querySelector("[data-reading-controls]");
     if (!controls) return null;
+    const openingActions = reading.querySelector(".authorial-actions-start");
+    const shareField = openingActions?.querySelector("[data-share-url]");
+    if (shareField) shareField.before(controls);
     const resume = controls.querySelector("[data-resume]");
     const clear = controls.querySelector("[data-clear-progress]");
     const status = reading.querySelector("[data-progress-status]");

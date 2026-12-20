@@ -12,6 +12,7 @@ import shutil
 import subprocess
 import sys
 import unicodedata
+import xml.etree.ElementTree as ET
 
 
 RESUMES = {
@@ -65,6 +66,27 @@ def verify(pdf: Path, sections: tuple[str, ...], layout: bool) -> None:
         cursor = index
 
 
+def verify_content_box(pdf: Path, pages: int) -> None:
+    result = subprocess.run(
+        ["pdftotext", "-bbox-layout", "-enc", "UTF-8", str(pdf), "-"],
+        check=True, capture_output=True, text=True, encoding="utf-8",
+    )
+    boxes = ET.fromstring(result.stdout).findall(".//{*}page")
+    if len(boxes) != pages:
+        raise AssertionError(f"Caixas de páginas incompletas em {pdf.name}.")
+    # Poppler reports glyph bounds, which can differ slightly from the CSS box.
+    horizontal, vertical = (margin * 72 / 25.4 - 2 for margin in (15, 13))
+    for number, box in enumerate(boxes, 1):
+        width, height = (float(box.get(axis)) for axis in ("width", "height"))
+        if abs(width - 210 * 72 / 25.4) > 1 or abs(height - 297 * 72 / 25.4) > 1:
+            raise AssertionError(f"Página {number} fora do padrão A4 em {pdf.name}.")
+        words = box.findall(".//{*}word")
+        if not words or any(float(word.get("xMin")) < horizontal or float(word.get("yMin")) < vertical
+                            or float(word.get("xMax")) > width - horizontal
+                            or float(word.get("yMax")) > height - vertical for word in words):
+            raise AssertionError(f"Texto fora das margens na página {number} de {pdf.name}.")
+
+
 def main() -> int:
     if shutil.which("pdftotext") is None:
         raise RuntimeError("Instale poppler-utils para executar a validação do PDF.")
@@ -85,7 +107,10 @@ def main() -> int:
         pages = int(match.group(1))
         if not 1 <= pages <= 3:
             raise AssertionError(f"O currículo {language} deve ocupar no máximo 3 páginas A4, mas possui {pages}.")
-        print(f"{language}: ordem de leitura validada; {pages} páginas A4 (limite de 3).")
+        if not re.search(r"^Tagged:\s*yes\s*$", metadata, re.MULTILINE):
+            raise AssertionError(f"O currículo {language} deve ser etiquetado.")
+        verify_content_box(pdf, pages)
+        print(f"{language}: ordem de leitura e margens verificadas em {pages} páginas A4 etiquetadas.")
     return 0
 
 
