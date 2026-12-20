@@ -612,13 +612,21 @@ if (typeof document !== "undefined" && typeof window !== "undefined") (() => {
   if (installedMedia.addEventListener) installedMedia.addEventListener("change", syncLayout);
   else installedMedia.addListener?.(syncLayout);
   document.fonts?.addEventListener("loadingdone", syncLayout);
+  let layoutFrame = 0;
+  const scheduleLayout = () => {
+    if (layoutFrame) return;
+    layoutFrame = window.requestAnimationFrame(() => {
+      layoutFrame = 0;
+      syncLayout();
+    });
+  };
   if (typeof ResizeObserver === "function") {
-    const observer = new ResizeObserver(syncLayout);
+    const observer = new ResizeObserver(scheduleLayout);
     observer.observe(controls);
     observer.observe(desktopNav);
   }
   if (typeof MutationObserver === "function") {
-    new MutationObserver(syncLayout).observe(controls, { childList: true, subtree: true, characterData: true });
+    new MutationObserver(scheduleLayout).observe(controls, { childList: true, subtree: true, characterData: true });
   }
 
 })();
