@@ -218,8 +218,10 @@ class PartialReleaseRecovery(unittest.TestCase):
         with (patch.object(recovery.publication, "published_release_for", return_value=published),
               patch.object(recovery, "recovery_runs", return_value=[{"id": run}]),
               patch.object(recovery.routing, "recovery_release_id", return_value=10),
+              patch.object(recovery.routing, "run_rows", side_effect=[[], [{"id": run, "status": "completed"}]]),
+              patch.object(recovery.routing, "jobs_for", return_value={submit["name"]: submit}),
               patch.object(recovery.backend, "all_run_jobs", return_value=[finalized, submit])):
-            with self.assertRaisesRegex(RuntimeError, "INDEXNOW_UNCERTAIN"):
+            with self.assertRaisesRegex(RuntimeError, "Ambiguous previous"):
                 recovery.post_release_proof(REPO, proof, "indexnow")
             self.assertEqual(recovery.post_release_proof(REPO, proof, "web-push"), {"run": run, "job": 1, "release": 10})
             published["body"] = "Missing receipt"
@@ -238,6 +240,7 @@ class PartialReleaseRecovery(unittest.TestCase):
         proof = {"source": ORIGIN, "tag": "1.21.0", "sha": SHA, "published": 10}
         with (patch.object(recovery.publication, "published_release_for", return_value=row),
               patch.object(recovery, "recovery_runs", return_value=[]),
+              patch.object(recovery.routing, "run_rows", return_value=[]),
               patch.object(recovery.routing, "recovery_release_id", return_value=10) as release_id,
               patch.object(recovery.backend, "all_run_jobs", return_value=[job, submit]) as jobs):
             expected = {"run": int(ORIGIN), "job": 21, "release": 10}
@@ -271,6 +274,35 @@ class PartialReleaseRecovery(unittest.TestCase):
             row["author"] = {"login": "someone"}
             with self.assertRaisesRegex(RuntimeError, "publisher differs"):
                 recovery.post_release_proof(REPO, proof, "web-push")
+
+    def test_metadata_recovery_blocks_indexnow_replay_after_isolated_recovery(self):
+        routing = recovery.routing
+        row = {"id": 10, "published_at": "2026-12-20T00:55:00Z", "author": {"login": "github-actions[bot]"}}
+        proof = {"source": ORIGIN, "tag": "1.21.0", "sha": SHA, "published": 10, "workflow": "deploy-pages.yml"}
+        original = {"id": 21}
+        earlier = {"id": int(ORIGIN) + 1, "status": "completed"}
+        isolated = f"Recover IndexNow for run {ORIGIN} SHA {SHA} attempt 2"
+        step = {"name": "Recover confirmed publication", "status": "completed", "conclusion": "success"}
+        job = {"conclusion": "failure", "steps": [step]}
+        with (patch.object(recovery.publication, "published_release_for", return_value=row),
+              patch.object(recovery, "original_receipt", return_value=original),
+              patch.object(recovery, "recovery_runs", return_value=[]),
+              patch.object(routing, "recovery_release_id", return_value=10),
+              patch.object(recovery.backend, "all_run_jobs", return_value=[]),
+              patch.object(routing, "run_rows", side_effect=lambda _api, _repo, workflow, _query:
+                           [earlier] if workflow == routing.INDEXNOW_RECOVERY else []),
+              patch.object(routing, "jobs_for", return_value={isolated: job}) as inventory):
+            with self.assertRaisesRegex(RuntimeError, "INDEXNOW_COMPLETE"):
+                recovery.post_release_proof(REPO, proof, "indexnow")
+            step["conclusion"] = "failure"
+            with self.assertRaisesRegex(RuntimeError, "INDEXNOW_UNCERTAIN"):
+                recovery.post_release_proof(REPO, proof, "indexnow")
+            job["steps"].append({"name": routing.INDEXNOW_SAFE_FAILURE, "status": "completed", "conclusion": "success"})
+            expected = {"run": int(ORIGIN), "job": 21, "release": 10}
+            self.assertEqual(recovery.post_release_proof(REPO, proof, "indexnow"), expected)
+            inventory.reset_mock()
+            self.assertEqual(recovery.post_release_proof(REPO, proof, "web-push"), expected)
+            inventory.assert_not_called()
 
     def test_editorial_recovery_retains_the_original_indexnow_baseline(self):
         plan = {"operation": "release", "target_tag": "1.21.0",

@@ -267,17 +267,35 @@ class PartialRerunTests(unittest.TestCase):
                     routing, "jobs_for", return_value={name: {"conclusion": outcome, "steps": [
                         job_step("Recover confirmed publication", outcome)]}}):
                 with self.assertRaisesRegex(RuntimeError, message):
-                    r.check_previous_recoveries(REPO, source, 43)
+                    routing.check_previous_indexnow_recoveries(r.publication.api, REPO, source, 43)
         safe = {"conclusion": "failure", "steps": [job_step("Recover confirmed publication", "failure"),
                                                   job_step(routing.INDEXNOW_SAFE_FAILURE, "success")]}
         with patch.object(routing, "run_rows", return_value=[{"id": 44, "status": "queued"},
                                                             {"id": 45, "status": "completed"}]), patch.object(
                 routing, "jobs_for", return_value={name: safe}):
-            r.check_previous_recoveries(REPO, source, 43)
+            routing.check_previous_indexnow_recoveries(r.publication.api, REPO, source, 43)
         with patch.object(routing, "run_rows", return_value=[{"id": 45, "status": "completed"}]), patch.object(
                 routing, "jobs_for", return_value={routing.RECOVERY_APPROVAL: {"conclusion": "success"}}):
             with self.assertRaisesRegex(RuntimeError, "approved submission job is missing"):
-                r.check_previous_recoveries(REPO, source, 43)
+                routing.check_previous_indexnow_recoveries(r.publication.api, REPO, source, 43)
+
+    def test_isolated_indexnow_blocks_replay_after_metadata_recovery(self):
+        source = original(routing.PROFILES[2])
+        name = f"Resume IndexNow for run {SOURCE} / Submit published public URLs"
+        run = {"id": 45, "status": "completed"}
+        job = {"conclusion": "failure"}
+        with (patch.object(routing, "run_rows", side_effect=lambda _api, _repo, workflow, _query:
+                           [run] if workflow == routing.RELEASE_RECOVERY else []),
+              patch.object(routing, "jobs_for", return_value={name: job})):
+            job["steps"] = [job_step(routing.INDEXNOW_SUBMIT, "success")]
+            with self.assertRaisesRegex(RuntimeError, "INDEXNOW_COMPLETE"):
+                routing.check_previous_indexnow_recoveries(r.publication.api, REPO, source, 43)
+            job["steps"] = [job_step(routing.INDEXNOW_SUBMIT, "cancelled")]
+            with self.assertRaisesRegex(RuntimeError, "INDEXNOW_UNCERTAIN"):
+                routing.check_previous_indexnow_recoveries(r.publication.api, REPO, source, 43)
+            job["steps"] = [job_step(routing.INDEXNOW_SUBMIT, "failure"),
+                            job_step(routing.INDEXNOW_SAFE_FAILURE, "success")]
+            routing.check_previous_indexnow_recoveries(r.publication.api, REPO, source, 43)
 
 
 class RecoveryTests(unittest.TestCase):
@@ -333,7 +351,7 @@ class RecoveryTests(unittest.TestCase):
         with patch.object(r, "context"), patch.object(r.publication, "api", side_effect=[
                 run, {"id": 43, "created_at": timestamp(30)}] * 2), patch.object(
                 routing, "original_indexnow_evidence", return_value=(detailed, routing.recovery_time(timestamp(27)))), patch.object(
-                r, "check_previous_recoveries"), patch.object(
+                routing, "check_previous_indexnow_recoveries"), patch.object(
                 r.publication, "resolve_publication", return_value=(current, status, release)), patch.object(
                 routing, "recovery_pages_ids", return_value=(100, 101)), patch.object(
                 routing, "recovery_release_id", return_value=102), patch.object(

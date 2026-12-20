@@ -242,7 +242,6 @@ def original_receipt(proof, markers, jobs, published_at):
 
 def post_release_proof(repo, proof, operation):
     source, tag, sha = (proof[key] for key in ("source", "tag", "sha"))
-    indexnow_name = f"Resume IndexNow for run {source} / Submit published public URLs"
     require(proof["published"], "POST_RELEASE_PENDING: finalize the release metadata first")
     release_row = publication.published_release_for(repo, sha, tag)
     require((release_row.get("author") or {}).get("login") == "github-actions[bot]"
@@ -265,13 +264,9 @@ def post_release_proof(repo, proof, operation):
                     and within_job(job, published_at)):
                 if routing.recovery_release_id(evidence.read, repo, sha, tag, job) == proof["published"]:
                     receipts.append({"run": run["id"], "job": job["id"], "release": proof["published"]})
-            if operation == "indexnow" and job.get("name") == indexnow_name:
-                if routing.job_step(job, routing.INDEXNOW_SUBMIT):
-                    raise RuntimeError("INDEXNOW_COMPLETE: this recovery has already submitted the sitemap")
-                require(job.get("conclusion") == "skipped" or routing.indexnow_not_submitted(job),
-                        "INDEXNOW_UNCERTAIN: previous POST may have been accepted; confirm with the provider")
     require(len(receipts) == 1, "RECOVERY_PROVENANCE: metadata publication must match exactly one publisher job")
     if operation == "indexnow":
+        routing.check_previous_indexnow_recoveries(evidence.read, repo, {"id": int(source), "head_sha": sha})
         for job in original_jobs:
             if job.get("name") == routing.INDEXNOW_JOB:
                 require(not routing.job_step(job, routing.INDEXNOW_SUBMIT),

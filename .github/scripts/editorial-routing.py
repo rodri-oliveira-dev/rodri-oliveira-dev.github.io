@@ -10,6 +10,7 @@ from release_http import tag_commit
 SHA = re.compile(r"[0-9a-f]{40}")
 PROFILES = ("deploy-editorial.yml", "deploy-site.yml", "deploy-pages.yml")
 INDEXNOW_RECOVERY = "recover-indexnow.yml"
+RELEASE_RECOVERY = "recover-release.yml"
 ACTIVE = ("queued", "requested", "waiting", "pending", "in_progress")
 PUBLICATION_JOBS = {
     "deploy-editorial.yml": ("Deploy editorial GitHub Pages", "Verify editorial publication",
@@ -350,6 +351,34 @@ def release_inventory(workflow, jobs, allowed):
 def indexnow_not_submitted(job, step=INDEXNOW_SUBMIT):
     return (job_step(job, step, "skipped")
             or (job_step(job, step, "failure") and job_step(job, INDEXNOW_SAFE_FAILURE)))
+
+
+def require_previous_indexnow_not_submitted(job, step):
+    require(not job_step(job, step), "INDEXNOW_COMPLETE: IndexNow submission already completed in a previous recovery")
+    require(job.get("conclusion") == "skipped" or indexnow_not_submitted(job, step),
+            "INDEXNOW_UNCERTAIN: Ambiguous previous IndexNow recovery; verify provider acceptance before retrying")
+
+
+def check_previous_indexnow_recoveries(api, repo, source, current_id=None):
+    isolated_name = re.compile(re.escape(recovery_job_name(source, legacy=True)) + r"(?: attempt [1-9][0-9]*)?")
+    release_name = f"Resume IndexNow for run {source['id']} / Submit published public URLs"
+    for workflow in (INDEXNOW_RECOVERY, RELEASE_RECOVERY):
+        for run in run_rows(api, repo, workflow, "event=workflow_dispatch"):
+            # Both workflows hold the production release lock. Pending runs have not submitted.
+            if run["id"] <= source["id"] or run["id"] == current_id or run.get("status") != "completed":
+                continue
+            jobs = jobs_for(api, repo, run, detailed=True, attempt=1)
+            if workflow == RELEASE_RECOVERY:
+                if release_name in jobs:
+                    require_previous_indexnow_not_submitted(jobs[release_name], INDEXNOW_SUBMIT)
+                continue
+            isolated = {name: job for name, job in jobs.items() if name.startswith("Recover IndexNow for run ")}
+            if jobs.get(RECOVERY_APPROVAL, {}).get("conclusion") == "success":
+                require(len(isolated) == 1,
+                        "Ambiguous previous IndexNow recovery: the approved submission job is missing or duplicated")
+            for name, job in isolated.items():
+                if isolated_name.fullmatch(name):
+                    require_previous_indexnow_not_submitted(job, "Recover confirmed publication")
 
 
 def editorial_indexnow_state(jobs):
