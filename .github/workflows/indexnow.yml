@@ -48,26 +48,28 @@ jobs:
       INDEXNOW_KEY: 1e7dfc65bd806e29edef5985f15cdb79
 
     steps:
-      - name: Checkout repository
+      - name: Checkout protected workflow revision
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+
+      - name: Checkout verified historical publication
+        if: inputs.revision != github.sha
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          path: published
           persist-credentials: false
           ref: ${{ inputs.revision }}
           fetch-depth: 0
 
       - name: Verify notification mode and exact revision
+        working-directory: ${{ inputs.revision != github.sha && 'published' || '.' }}
         env:
           INDEXNOW_MODE: ${{ inputs.mode }}
           RELEASE_SHA: ${{ inputs.revision }}
-        run: python3 -B .github/scripts/indexnow-mode.py
-
-      - name: Checkout protected authorization code for an older publication
-        if: inputs.revision != github.sha
-        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
-        with:
-          path: .authorization-source
-          persist-credentials: false
-          ref: ${{ github.sha }}
+        run: python3 -B "$GITHUB_WORKSPACE/.github/scripts/indexnow-mode.py"
 
       - name: Verify centralized release authorization
         env:
@@ -75,16 +77,13 @@ jobs:
           RELEASE_SHA: ${{ inputs.revision }}
         run: |
           set -euo pipefail
-          guard=.github/scripts/release-authorization.py
-          if [ "$RELEASE_SHA" != "$GITHUB_SHA" ]; then
-            test "$(git -C .authorization-source rev-parse HEAD)" = "$GITHUB_SHA"
-            guard=".authorization-source/$guard"
-          fi
-          python3 -B "$guard" verify --revision "$RELEASE_SHA"
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          python3 -B .github/scripts/release-authorization.py verify --revision "$RELEASE_SHA"
 
       - name: Select and notify confirmed publication
         if: inputs.mode == 'submit'
         id: submit
+        working-directory: ${{ inputs.revision != github.sha && 'published' || '.' }}
         env:
           GH_TOKEN: ${{ github.token }}
           INDEXNOW_MODE: ${{ inputs.mode }}
@@ -94,7 +93,7 @@ jobs:
           BASE_SHA: ${{ inputs.base_sha }}
           BASE_DEPLOYMENT_ID: ${{ inputs.base_deployment_id }}
           INDEXNOW_FALLBACK: ${{ inputs.fallback }}
-        run: python3 -B .github/scripts/indexnow-payload.py
+        run: python3 -B "$GITHUB_WORKSPACE/.github/scripts/indexnow-payload.py"
 
       - name: Record confirmed IndexNow non-submission
         if: ${{ failure() && steps.submit.outputs.safe_to_retry == 'true' }}

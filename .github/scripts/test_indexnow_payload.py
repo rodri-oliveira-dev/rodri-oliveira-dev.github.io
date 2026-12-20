@@ -140,6 +140,38 @@ class PublicationTests(unittest.TestCase):
 
 
 class MainTests(unittest.TestCase):
+    def test_historical_recovery_rechecks_protected_main_without_rewriting_sha(self):
+        with tempfile.TemporaryDirectory() as directory:
+            env = {"INDEXNOW_MODE": "submit", "INDEXNOW_SCOPE": "full", "INDEXNOW_FALLBACK": "block",
+                   "INDEXNOW_KEY": KEY, "RELEASE_SHA": BASE, "RELEASE_TAG": "1.2.3", "GITHUB_SHA": HEAD,
+                   "GITHUB_REF": "refs/heads/main", "GITHUB_REF_PROTECTED": "true", "GITHUB_RUN_ATTEMPT": "1",
+                   "GITHUB_WORKFLOW_REF": f"{REPO}/.github/workflows/recover-release.yml@refs/heads/main",
+                   "GITHUB_EVENT_NAME": "workflow_dispatch", "GITHUB_REPOSITORY": REPO,
+                   "GITHUB_STEP_SUMMARY": str(Path(directory) / "summary.md")}
+            api = Mock()
+            api.load_domain_config.return_value = {"canonicalOrigin": p.ORIGIN}
+            api.api.return_value = {"object": {"sha": HEAD}}
+            files = {KEY + ".txt": KEY, "sitemap.xml": sitemap({"/": "2026-12-01"}),
+                     "newsletter/feed.xml": "<rss><channel/></rss>"}
+            with (patch.object(p, "git", side_effect=[BASE.encode(), b"", b""]) as git,
+                  patch.object(p, "load", return_value=api),
+                  patch.object(p, "publication", return_value={"deployment": 42}) as publication,
+                  patch.object(p, "read_at", side_effect=lambda sha, path: files[path])):
+                urls, key, recheck = p.plan(env)
+                git.assert_any_call("merge-base", "--is-ancestor", BASE, HEAD)
+                self.assertEqual(key, KEY)
+                self.assertIn(p.ORIGIN + "/", urls)
+                self.assertEqual(publication.call_args.args[1:3], (BASE, "1.2.3"))
+                recheck()
+                api.api.return_value = {"object": {"sha": "c" * 40}}
+                with self.assertRaisesRegex(RuntimeError, "Main advanced"):
+                    recheck()
+            for override in ({"GITHUB_RUN_ATTEMPT": "2"}, {"GITHUB_WORKFLOW_REF": "other"},
+                             {"GITHUB_REF_PROTECTED": "false"}):
+                with patch.object(p, "git", side_effect=[BASE.encode(), b""]):
+                    with self.assertRaises(ValueError):
+                        p.plan(env | override)
+
     def test_main_no_change_and_rejects_missing_proof_key_or_protection(self):
         with tempfile.TemporaryDirectory() as directory:
             summary = Path(directory) / "summary.md"
