@@ -35,7 +35,7 @@ class GatewayReleaseContractTests(unittest.TestCase):
     def test_rollback_diagnostics_uses_only_the_read_only_release_preflight_resolver(self):
         workflows = ROOT / ".github/workflows"
         full = (workflows / "deploy-pages.yml").read_text(encoding="utf-8")
-        preflight = full.split("  preflight:\n", 1)[1].split("  release_approval:\n", 1)[0]
+        preflight = full.split("  preflight:\n", 1)[1].split("  scope:\n", 1)[0]
         diagnostic = (workflows / "backend-rollback-diagnostics.yml").read_text(encoding="utf-8")
         job_access = r"(?m)^    runs-on: .*\n    timeout-minutes: [0-9]+\n    permissions:\n(?:      \S+: read\n)+"
         preflight_access = re.search(job_access, preflight)[0]
@@ -66,7 +66,7 @@ class GatewayReleaseContractTests(unittest.TestCase):
 
     def test_full_release_passes_same_repository_variables_to_plan_and_apply(self):
         workflow = (ROOT / ".github/workflows/deploy-pages.yml").read_text(encoding="utf-8")
-        plan = workflow.split("  terraform_plan:\n", 1)[1].split("  terraform_plan_approval:\n", 1)[0]
+        plan = workflow.split("  terraform_plan:\n", 1)[1].split("  terraform_apply:\n", 1)[0]
         apply = workflow.split("  terraform_apply:\n", 1)[1].split("  diagnostics_apply:\n", 1)[0]
         for job in (plan, apply):
             self.assertIn("TF_VAR_gateway_client_id: ${{ vars.GATEWAY_CLIENT_ID }}", job)
@@ -80,7 +80,7 @@ class GatewayReleaseContractTests(unittest.TestCase):
         self.assertIn("terraform-plan-custody.py restore", apply)
         self.assertIn("terraform-plan-custody.py start-apply", apply)
         self.assertIn("environment: release-dev", workflow)
-        self.assertIn("environment: terraform-workload-review-dev", workflow)
+        self.assertNotIn("environment: terraform-workload-review-dev", workflow)
         self.assertIn("id-token: write", apply)
         self.assertIn("if: github.event_name == 'workflow_dispatch' && inputs.validation_only != true", workflow)
         self.assertIn("if: github.event_name != 'workflow_dispatch' || inputs.validation_only == true", workflow)

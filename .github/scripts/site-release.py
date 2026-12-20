@@ -45,6 +45,21 @@ def tags_at(sha):
             if version(t) is not None]
 
 
+def remote_tag(repo, tag):
+    refs = json.loads(api(repo, f"git/matching-refs/tags/{tag}"))
+    matches = [ref["object"] for ref in refs if ref.get("ref") == f"refs/tags/{tag}"]
+    if not matches:
+        return None
+    if len(matches) != 1:
+        raise RuntimeError(f"RELEASE_TAG: ambiguous ref for {tag}")
+    target = matches[0]
+    if target.get("type") == "tag":
+        target = json.loads(api(repo, f"git/tags/{target['sha']}"))["object"]
+    if target.get("type") != "commit" or not re.fullmatch(r"[0-9a-f]{40}", target.get("sha", "")):
+        raise RuntimeError(f"RELEASE_TAG: {tag} does not resolve to a commit")
+    return target["sha"]
+
+
 def require_main(repo, sha):
     if os.environ["GITHUB_REF"] != "refs/heads/main":
         raise RuntimeError("Release is restricted to main")
@@ -96,31 +111,47 @@ def create_tag(repo, sha):
     tag = os.environ["RELEASE_TAG"]
     if version(tag) is None:
         raise RuntimeError("Invalid release tag")
-    # The preflight output is immutable across a failed-job retry; never retarget a tag.
-    tags = command("git", "tag", "--list").splitlines()
-    if tag in tags:
-        if command("git", "rev-list", "-n", "1", tag) != sha:
-            raise RuntimeError(f"Tag {tag} already points to a different commit")
-    else:
-        tag_object = api(repo, "git/tags", "--method", "POST",
-                         "-f", f"tag={tag}", "-f", f"message=Release {tag}",
-                         "-f", f"object={sha}", "-f", "type=commit", "--jq", ".sha")
+    existing = remote_tag(repo, tag)
+    if existing is not None:
+        if existing != sha:
+            raise RuntimeError(f"RELEASE_TAG: immutable tag {tag} belongs to a different SHA")
+        return
+    tag_object = api(repo, "git/tags", "--method", "POST",
+                     "-f", f"tag={tag}", "-f", f"message=Release {tag}",
+                     "-f", f"object={sha}", "-f", "type=commit", "--jq", ".sha")
+    try:
         api(repo, "git/refs", "--method", "POST", "-f", f"ref=refs/tags/{tag}",
             "-f", f"sha={tag_object}")
+    except subprocess.CalledProcessError:
+        if remote_tag(repo, tag) != sha:
+            raise
+
+
+def release_records(repo):
+    pages = api(repo, "releases?per_page=100", "--paginate", "--slurp")
+    return [release for page in json.loads(pages) for release in page]
+
+
+def existing_release(records, tag):
+    matches = [record for record in records if record.get("tag_name") == tag]
+    if not matches:
+        return None
+    if len(matches) != 1 or matches[0].get("draft") or matches[0].get("prerelease"):
+        raise RuntimeError(f"RELEASE_METADATA: inspect conflicting draft or pre-release for {tag}")
+    return matches[0]
 
 
 def publish_release(repo, sha):
     tag = os.environ["RELEASE_TAG"]
     if version(tag) is None:
         raise RuntimeError("Invalid release tag")
-    if command("git", "rev-list", "-n", "1", tag) != sha:
+    if remote_tag(repo, tag) != sha:
         raise RuntimeError(f"Tag {tag} does not point to the deployed commit")
-    # List rather than swallowing arbitrary errors from a failed release lookup.
-    release_tags = api(repo, "releases?per_page=100", "--paginate",
-                       "--jq", ".[] | select(.draft == false) | .tag_name").splitlines()
-    if tag in release_tags:
+    records = release_records(repo)
+    if existing_release(records, tag):
         print(f"Release {tag} already exists")
         return
+    release_tags = [item.get("tag_name", "") for item in records if not item.get("draft") and not item.get("prerelease")]
     previous = [t for t in release_tags if version(t) is not None and version(t) < version(tag)]
     previous = max(previous, key=version) if previous else None
     args = ["gh", "release", "create", tag, "--repo", repo, "--verify-tag",
@@ -135,7 +166,11 @@ def publish_release(repo, sha):
         notes_path = Path(os.environ["RUNNER_TEMP"]) / "site-release-notes.md"
         notes_path.write_text(f"## Changes\n\n{notes}\n", encoding="utf-8")
         args += ["--notes-file", str(notes_path)]
-    print(command(*args))
+    try:
+        print(command(*args))
+    except subprocess.CalledProcessError:
+        if remote_tag(repo, tag) != sha or not existing_release(release_records(repo), tag):
+            raise
 
 
 def main():

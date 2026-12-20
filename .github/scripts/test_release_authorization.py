@@ -27,6 +27,8 @@ class ReleaseAuthorizationTests(unittest.TestCase):
             "GITHUB_RUN_ID": self.run_id,
             "GITHUB_RUN_ATTEMPT": "1",
             "GITHUB_SHA": self.revision,
+            "GITHUB_REF": "refs/heads/main",
+            "GITHUB_REF_PROTECTED": "true",
             "GITHUB_WORKFLOW": "Release and Deploy",
             "GITHUB_STEP_SUMMARY": summary,
         }

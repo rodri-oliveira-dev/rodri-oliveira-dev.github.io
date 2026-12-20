@@ -52,6 +52,9 @@ jobs:
       sender_enabled: ${{ steps.config.outputs.web_push_sender_enabled }}
       indexnow_mode: ${{ steps.indexnow.outputs.mode }}
     steps:
+      - name: Require fresh execution before planning
+        run: |
+          test "$GITHUB_RUN_ATTEMPT" = 1 || { echo 'RELEASE_REPLAY: use a new workflow_dispatch or the isolated recovery workflow.' >&2; exit 1; }
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           fetch-depth: 0
@@ -94,9 +97,38 @@ jobs:
           WEB_PUSH_PUBLIC_ENABLED: ${{ steps.config.outputs.web_push_public_enabled }}
         run: python3 .github/scripts/release-authorization.py summarize --revision "${{ steps.plan.outputs.sha }}"
 
+  scope:
+    name: Record release scope before approval
+    needs: [preflight, build]
+    if: ${{ !cancelled() && needs.preflight.result == 'success' && needs.build.result == 'success' }}
+    runs-on: ${{ vars.RUNNER_OS || 'ubuntu-26.04' }}
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      deployments: read
+    outputs:
+      digest: ${{ steps.scope.outputs.digest }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+      - name: Summarize exact plans, artifacts and recovery scope
+        id: scope
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ needs.preflight.outputs.tag }}
+          RELEASE_PROFILE: Site Only
+          PAGES_ARTIFACT: ${{ needs.build.outputs.artifact_id }}
+          PAGES_DIGEST: ${{ needs.build.outputs.artifact_digest }}
+          WEB_PUSH_MODE: ${{ inputs.web_push_mode }}
+          INDEXNOW_MODE: ${{ needs.preflight.outputs.indexnow_mode }}
+        run: python3 .github/scripts/release-evidence.py scope
+
   release_approval:
     name: Authorize site-only release
-    needs: preflight
+    needs: [preflight, scope]
+    if: ${{ !cancelled() && needs.scope.result == 'success' }}
     runs-on: ${{ vars.RUNNER_OS || 'ubuntu-26.04' }}
     timeout-minutes: 5
     environment: release-dev
@@ -104,16 +136,26 @@ jobs:
     steps:
       - name: Record approved execution context
         env:
+          SCOPE_DIGEST: ${{ needs.scope.outputs.digest }}
           RELEASE_SHA: ${{ needs.preflight.outputs.sha }}
         run: |
+          printf -- '- Escopo SHA-256: %s\n' "$SCOPE_DIGEST" >>"$GITHUB_STEP_SUMMARY"
+
           printf '## Autorização da release do site\n\n- SHA: %s\n- Run: %s\n- Attempt: %s\n' "$RELEASE_SHA" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" >>"$GITHUB_STEP_SUMMARY"
 
   build:
     name: Generate PDF and build static site
-    needs: [preflight, release_approval]
-    if: ${{ !cancelled() && needs.preflight.result == 'success' && needs.release_approval.result == 'success' }}
+    needs: preflight
+    if: ${{ !cancelled() && needs.preflight.result == 'success' }}
     runs-on: ${{ vars.RUNNER_OS || 'ubuntu-26.04' }}
     timeout-minutes: 20
+    permissions:
+      actions: read
+      contents: read
+      pages: read
+    outputs:
+      artifact_id: ${{ steps.pages_artifact.outputs.artifact_id }}
+      artifact_digest: ${{ steps.pages_evidence.outputs.digest }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -139,15 +181,29 @@ jobs:
       - name: Configure GitHub Pages
         uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
       - name: Upload Pages artifact
+        id: pages_artifact
         uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
           path: ${{ runner.temp }}/pages-site
           include-hidden-files: true
+          retention-days: 30
+      - name: Bind exact Pages artifact before approval
+        id: pages_evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT_ID: ${{ steps.pages_artifact.outputs.artifact_id }}
+        run: python3 .github/scripts/release-evidence.py describe github-pages "$ARTIFACT_ID"
+      - name: Verify archive bytes before authorization
+        if: steps.pages_evidence.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPECTED_PAGES_DIGEST: ${{ steps.pages_evidence.outputs.digest }}
+        run: python3 -B .github/scripts/recover-release.py verify-artifact
 
   pages_deploy:
     name: Deploy GitHub Pages
-    needs: [preflight, build]
-    if: ${{ !cancelled() && needs.preflight.result == 'success' && needs.build.result == 'success' }}
+    needs: [preflight, build, release_approval]
+    if: ${{ !cancelled() && needs.preflight.result == 'success' && needs.build.result == 'success' && needs.release_approval.result == 'success' }}
     runs-on: ${{ vars.RUNNER_OS || 'ubuntu-26.04' }}
     timeout-minutes: 10
     permissions:
@@ -176,15 +232,24 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 .github/scripts/release-authorization.py verify --revision "${{ needs.preflight.outputs.sha }}"
+      - name: Recheck approved Pages artifact before deployment
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT_ID: ${{ needs.build.outputs.artifact_id }}
+          ARTIFACT_DIGEST: ${{ needs.build.outputs.artifact_digest }}
+        run: python3 .github/scripts/release-evidence.py verify github-pages "$ARTIFACT_ID" --digest "$ARTIFACT_DIGEST"
       - id: deployment
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
 
   pages_smoke:
     name: Verify published Pages site
-    needs: [preflight, pages_deploy]
+    needs: [preflight, build, pages_deploy]
     if: ${{ !cancelled() && needs.preflight.result == 'success' && needs.pages_deploy.result == 'success' }}
     runs-on: ${{ vars.RUNNER_OS || 'ubuntu-26.04' }}
     timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: read
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -194,6 +259,11 @@ jobs:
         env:
           PAGE_URL: ${{ needs.pages_deploy.outputs.page_url }}
         run: python3 .github/scripts/site-only-smoke.py --base-url "$PAGE_URL"
+      - name: Match published worker, site and PDFs to the approved Pages archive
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPECTED_PAGES_DIGEST: ${{ needs.build.outputs.artifact_digest }}
+        run: python3 -B .github/scripts/recover-release.py verify-pages
       - name: Match public Web Push assets to the published revision
         env:
           REVISION: ${{ needs.preflight.outputs.sha }}

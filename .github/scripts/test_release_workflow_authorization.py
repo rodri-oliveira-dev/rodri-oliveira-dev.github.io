@@ -79,32 +79,30 @@ class ReleaseWorkflowAuthorizationTests(unittest.TestCase):
         self.assertEqual(read("terraform-diagnostics-reusable.yml").count("subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}"), 2)
         self.assertIn("subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}", read("terraform-validation.yml"))
 
-    def test_complete_release_has_release_and_exact_plan_gates_before_mutation(self):
+    def test_complete_release_approves_prepared_plans_and_artifacts_before_mutation(self):
         workflow = read("deploy-pages.yml")
         blocks = jobs(workflow)
         self.assertEqual(workflow.count("environment: release-dev"), 1)
-        self.assertIn("needs: preflight", blocks["release_approval"])
+        self.assertIn("needs: [preflight, scope]", blocks["release_approval"])
         self.assertIn("permissions: {}", blocks["release_approval"])
         self.assertNotIn("id-token: write", blocks["release_approval"])
-        self.assertIn("needs: [preflight, release_approval]", blocks["terraform_plan"])
-        self.assertIn("needs.release_approval.result == 'success'", blocks["terraform_plan"])
-        self.assertIn("terraform_plan_approval", blocks["terraform_apply"])
-        self.assertIn("needs.terraform_plan_approval.result == 'success'", blocks["terraform_apply"])
-        self.assertIn("permissions: {}", blocks["terraform_plan_approval"])
-        self.assertNotIn("id-token: write", blocks["terraform_plan_approval"])
-        self.assertIn("release-authorization.py verify", blocks["terraform_apply"])
+        self.assertNotIn("terraform_plan_approval", blocks)
+        for preparation in ("terraform_plan", "diagnostics_plan", "backend_package", "build"):
+            self.assertIn(preparation, blocks["scope"])
+            self.assertNotIn("needs.release_approval", blocks[preparation])
+        self.assertIn("needs.release_approval.result == 'success'", blocks["terraform_apply"])
+        self.assertIn("terraform-plan-custody.py verify-approval", blocks["terraform_apply"])
 
     def test_all_later_release_mutations_are_transitively_gated(self):
         blocks = jobs(read("deploy-pages.yml"))
         edges = {
-            "terraform_plan": "release_approval",
-            "terraform_plan_approval": "terraform_plan",
-            "terraform_apply": "terraform_plan_approval",
+            "scope": "terraform_plan",
+            "release_approval": "scope",
+            "terraform_apply": "release_approval",
             "diagnostics_apply": "terraform_apply",
-            "backend_package": "terraform_apply",
+            "backend_reuse": "diagnostics_apply",
             "backend_deploy": "diagnostics_apply",
-            "build": "backend_deploy",
-            "pages_deploy": "build",
+            "pages_deploy": "backend_deploy",
             "tag": "pages_smoke",
             "release": "tag",
             "indexnow": "release",
@@ -124,7 +122,7 @@ class ReleaseWorkflowAuthorizationTests(unittest.TestCase):
         smoke = blocks["backend_deploy"].split("      - name: Smoke test", 1)[1].split("      - name:", 1)[0]
         self.assertIn("needs.preflight.outputs.authorial_app_enabled", smoke)
         self.assertIn("verify-authorial-gateway --expected true", smoke)
-        self.assertIn("needs.backend_deploy.result == 'success'", blocks["build"])
+        self.assertIn("needs.backend_deploy.result == 'success'", blocks["pages_deploy"])
 
     def test_reusable_mutations_require_api_backed_authorization(self):
         diagnostics = read("terraform-diagnostics-reusable.yml")
@@ -144,8 +142,9 @@ class ReleaseWorkflowAuthorizationTests(unittest.TestCase):
 
     def test_independent_mutating_workflows_have_one_gate(self):
         cases = {
-            "deploy-site.yml": ("build", "release_approval"),
-            "deploy-editorial.yml": ("build", "release_approval"),
+            "deploy-site.yml": ("pages_deploy", "release_approval"),
+            "deploy-editorial.yml": ("pages_deploy", "release_approval"),
+            "recover-release.yml": ("finalize", "approval"),
             "terraform-diagnostics.yml": ("diagnostics", "release_approval"),
             "reconcile-web-push.yml": ("reconcile", "release_approval"),
             "web-push-manual-test.yml": ("send", "release_approval"),

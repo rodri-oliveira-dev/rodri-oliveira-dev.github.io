@@ -3,6 +3,7 @@
 import errno
 import http.client
 import json
+import random
 import re
 import socket
 import ssl
@@ -92,15 +93,15 @@ def transport_failure(error, status, headers):
 
 
 def probe(url, inspect, *, headers=None, timeout=8, attempts=3, follow_redirects=False,
-          total_timeout=None, artifact=None):
+          total_timeout=None, artifact=None, jitter=0):
     if total_timeout is None:
-        return _probe(url, inspect, headers, timeout, attempts, follow_redirects, None, artifact)
+        return _probe(url, inspect, headers, timeout, attempts, follow_redirects, None, artifact, jitter)
     deadline = time.monotonic() + total_timeout
     result = Future()
 
     def read():
         try:
-            result.set_result(_probe(url, inspect, headers, timeout, attempts, follow_redirects, deadline, artifact))
+            result.set_result(_probe(url, inspect, headers, timeout, attempts, follow_redirects, deadline, artifact, jitter))
         except Exception as error:
             result.set_exception(error)
 
@@ -113,7 +114,7 @@ def probe(url, inspect, *, headers=None, timeout=8, attempts=3, follow_redirects
         raise ProbeError("Orçamento de tempo da leitura pública esgotado") from None
 
 
-def _probe(url, inspect, headers, timeout, attempts, follow_redirects, deadline, artifact):
+def _probe(url, inspect, headers, timeout, attempts, follow_redirects, deadline, artifact, jitter):
     request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, **(headers or {})})
     opener = urllib.request.urlopen if follow_redirects else urllib.request.build_opener(NoRedirect()).open
     for attempt in range(1, attempts + 1):
@@ -139,7 +140,7 @@ def _probe(url, inspect, headers, timeout, attempts, follow_redirects, deadline,
             failure = error
         except (OSError, http.client.HTTPException) as error:
             failure = transport_failure(error, status, response_headers)
-        delay = 2 ** (attempt - 1)
+        delay = 2 ** (attempt - 1) + (random.uniform(0, jitter) if jitter else 0)
         if not failure.transient or attempt == attempts or (
                 deadline is not None and time.monotonic() + delay >= deadline):
             raise failure from None

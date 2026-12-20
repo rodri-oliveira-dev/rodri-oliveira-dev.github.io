@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import importlib.util
 import json
 import os
 import re
@@ -272,6 +273,9 @@ def start_apply(scope: str, plan_path: Path, log_path: Path) -> int:
             raise RuntimeError("Approved manifest digest changed")
         manifest = json.loads(encoded)
     verify_approval(scope, expected["plan_digest"])
+    consolidated = os.environ.get("PLAN_APPROVAL_POLICY") == "consolidated-release"
+    if consolidated:
+        require_no_live_drift()
     current_state = state_identity()
     current_config = configuration_digest()
     validate_manifest(manifest, ctx, expected, current_state, current_config, datetime.now(timezone.utc))
@@ -281,11 +285,38 @@ def start_apply(scope: str, plan_path: Path, log_path: Path) -> int:
     if (local_head.returncode != 0 or local_head.stdout.strip() != ctx["GITHUB_SHA"]
             or remote_head.get("object", {}).get("sha") != ctx["GITHUB_SHA"]):
         raise RuntimeError("Main revision changed before Terraform Apply")
+    if consolidated and approved_plan_is_empty(plan_path):
+        print(f"INFRA_VERIFIED: {scope} has no pending actions; Apply skipped.")
+        return 0
     with log_path.open("wb") as stream:
         result = subprocess.run(["terraform", "apply", "-json", "-auto-approve", "-input=false",
                                  "-lock-timeout=0s", "-no-color", str(plan_path)],
                                 stdout=stream, stderr=subprocess.STDOUT, check=False)
     return result.returncode
+
+
+def require_no_live_drift():
+    # A saved plan validates the State serial, which may be unchanged after out-of-band ARM writes.
+    result = subprocess.run(["terraform", "plan", "-refresh-only", "-detailed-exitcode", "-input=false",
+                             "-lock-timeout=0s", "-no-color"], capture_output=True, check=False)
+    if result.returncode == 2:
+        raise RuntimeError("INFRA_DRIFT: remote state changed; reconcile drift and dispatch a new plan")
+    if result.returncode != 0:
+        raise RuntimeError("INFRA_PREFLIGHT: live drift check failed; Apply was not started")
+
+
+def approved_plan_is_empty(plan_path):
+    result = subprocess.run(["terraform", "show", "-json", str(plan_path)], capture_output=True, check=False)
+    if result.returncode != 0:
+        raise RuntimeError("INFRA_INTEGRITY: could not inspect saved plan")
+    try:
+        plan = json.loads(result.stdout)
+    except (ValueError, UnicodeError):
+        raise RuntimeError("INFRA_INTEGRITY: saved plan JSON is invalid") from None
+    return (plan.get("complete") is True and plan.get("errored") is False
+            and plan.get("applyable") is False and not plan.get("resource_drift")
+            and all(resource["change"]["actions"] == ["no-op"] for resource in plan.get("resource_changes", []))
+            and all(output["actions"] == ["no-op"] for output in plan.get("output_changes", {}).values()))
 
 
 def github_api(path: str) -> object:
@@ -308,6 +339,19 @@ def verify_approval(scope: str, digest: str) -> None:
             or run.get("event") != "workflow_dispatch" or run.get("head_branch") != "main"
             or run.get("repository", {}).get("full_name") != repo):
         raise RuntimeError("Plan approval run context changed")
+    policy = os.environ.get("PLAN_APPROVAL_POLICY", "maintenance")
+    if policy == "consolidated-release":
+        if (run.get("path") != ".github/workflows/deploy-pages.yml" or ctx["GITHUB_RUN_ATTEMPT"] != "1"
+                or os.environ.get("GITHUB_REF_PROTECTED") != "true"):
+            raise RuntimeError("INFRA_AUTHORIZATION: consolidated approval requires a fresh protected Full dispatch")
+        spec = importlib.util.spec_from_file_location("release_authorization", Path(__file__).with_name("release-authorization.py"))
+        authorization = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(authorization)
+        authorization.verify(ctx["GITHUB_SHA"])
+        print(f"Consolidated human release approval verified for {scope} plan {digest}.")
+        return
+    if policy != "maintenance":
+        raise RuntimeError("INFRA_AUTHORIZATION: unrecognized plan approval policy")
     approvals = github_api(f"repos/{repo}/actions/runs/{ctx['GITHUB_RUN_ID']}/approvals")
     if not isinstance(approvals, list):
         raise RuntimeError("Invalid plan approval response")

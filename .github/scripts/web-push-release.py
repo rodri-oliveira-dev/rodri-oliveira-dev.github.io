@@ -18,8 +18,8 @@ from site_domain import CONFIG_PATH, SCHEMA_PATH, load_domain_config
 SHA = re.compile(r"[0-9a-f]{40}")
 AUTHORIAL_CATALOG = "assets/data/authorial-articles.json"
 PUBLIC_PROOF_LIMIT = 1_048_576
-PUBLIC_PROOF_ATTEMPTS = 4
-PUBLIC_PROOF_TIMEOUT = 35
+PUBLIC_PROOF_ATTEMPTS = 7
+PUBLIC_PROOF_TIMEOUT = 100
 CATALOGS = {
     "linkedInPtBrJson": ("assets/data/newsletter-articles.json", "pt-BR"),
     "devCommunityEnglishJson": ("assets/data/devto-articles.json", "en"),
@@ -103,8 +103,12 @@ def tracked_bytes(root: Path, sha: str, path: str) -> bytes:
 
 
 def require_public_bytes(url: str, expected: bytes, media_types: set[str]) -> None:
+    require_public_digest(url, len(expected), hashlib.sha256(expected).hexdigest(), media_types)
+
+
+def require_public_digest(url: str, size: int, expected: str, media_types: set[str]) -> None:
     artifact = urlsplit(url).path
-    if len(expected) > PUBLIC_PROOF_LIMIT:
+    if size > PUBLIC_PROOF_LIMIT:
         raise RuntimeError(f"Artefato excede o limite da prova pública: {artifact}")
 
     def inspect(response):
@@ -121,12 +125,24 @@ def require_public_bytes(url: str, expected: bytes, media_types: set[str]) -> No
                      "script-src 'self'", "style-src 'self'"} <= directives or
                     "'unsafe-inline'" in policy or "'unsafe-eval'" in policy):
                 raise ProbeError("Content-Security-Policy inválido", status=200, headers=headers)
-        if response.read(len(expected) + 1) != expected:
-            raise ProbeError("Bytes servidos divergem do SHA publicado", status=200, headers=headers, transient=True)
+        actual = response.read(PUBLIC_PROOF_LIMIT + 1)
+        observed = hashlib.sha256(actual).hexdigest()
+        if len(actual) > PUBLIC_PROOF_LIMIT or len(actual) != size or observed != expected:
+            age = headers.get("Age", "")
+            cache = headers.get("CF-Cache-Status", "")
+            diagnostics = [f"SHA-256 esperado={expected}", f"observado={observed}", f"bytes lidos={len(actual)}"]
+            if age.isdecimal() and len(age) <= 10:
+                diagnostics.append(f"Age={age}")
+            if cache in {"HIT", "MISS", "EXPIRED", "BYPASS", "REVALIDATED", "DYNAMIC", "STALE", "UPDATING"}:
+                diagnostics.append(f"CF-Cache-Status={cache}")
+            raise ProbeError("Bytes servidos divergem do SHA publicado (" + ", ".join(diagnostics) + ")",
+                             status=200, headers=headers, transient=True)
+        if artifact == "/sw.js":
+            print(f"Artefato público {artifact}: SHA-256 verificado {observed}", flush=True)
 
     try:
         probe(url, inspect, headers={"Accept-Encoding": "identity", "Cache-Control": "no-cache"},
-              attempts=PUBLIC_PROOF_ATTEMPTS, total_timeout=PUBLIC_PROOF_TIMEOUT, artifact=artifact)
+              attempts=PUBLIC_PROOF_ATTEMPTS, total_timeout=PUBLIC_PROOF_TIMEOUT, artifact=artifact, jitter=0.25)
     except ProbeError as error:
         raise ProbeError(f"Artefato público {artifact}: {error}") from None
 

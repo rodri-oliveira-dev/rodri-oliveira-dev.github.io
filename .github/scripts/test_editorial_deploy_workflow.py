@@ -49,9 +49,9 @@ class EditorialWorkflowTests(unittest.TestCase):
         self.assertNotIn("dotnet ", self.workflow)
 
     def test_dag_blocks_publication_without_approval_build_and_recheck(self):
-        self.assertEqual(set(self.jobs), {"preflight", "release_approval", "build", "pages_deploy",
+        self.assertEqual(set(self.jobs), {"preflight", "scope", "release_approval", "build", "pages_deploy",
             "pages_smoke", "tag", "release", "post_guard", "indexnow", "web_push", "release_result"})
-        for name, parents in {"release_approval": ["preflight"], "build": ["preflight", "release_approval"],
+        for name, parents in {"release_approval": ["preflight", "scope"], "build": ["preflight"],
                 "pages_deploy": ["preflight", "release_approval", "build"],
                 "pages_smoke": ["preflight", "build", "pages_deploy"], "tag": ["pages_smoke"],
                 "release": ["tag"], "post_guard": ["release_approval", "release"],

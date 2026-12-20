@@ -408,15 +408,12 @@ def deployed_backend(repo: str, current_sha: str, *, current_run_id: str = "",
         status = statuses[0]
         state = status.get("state")
         run_id, run, job = bound_job(repo, deployment, status)
+        trusted_app = (deployment.get("performed_via_github_app") or {}).get("slug") == "github-actions"
         if state == "success":
-            if job.get("conclusion") != "success":
+            if not trusted_app or job.get("conclusion") != "success":
                 raise RuntimeError("Backend deploy job did not succeed")
-            if (any("restored" in item for item in recovery)
-                    and (deployment.get("performed_via_github_app") or {}).get("slug") != "github-actions"):
-                raise RuntimeError("Restored backend baseline is not a GitHub Actions deployment")
             return run_id, sha, job, recovery
 
-        trusted_app = (deployment.get("performed_via_github_app") or {}).get("slug") == "github-actions"
         same_run = run_id == current_run_id
         same_attempt = same_run and job["run_attempt"] == current_attempt
         if (trusted_app and verifying and same_attempt and sha == current_sha
@@ -459,8 +456,8 @@ def deployed_backend(repo: str, current_sha: str, *, current_run_id: str = "",
     raise RuntimeError("No durable successful backend deployment evidence")
 
 
-def candidate(repo: str, current_sha: str, *, current_run_id: str = "",
-              current_attempt: int = 0, verifying: bool = False) -> tuple[str, str, str, str]:
+def active_package(repo: str, current_sha: str, *, current_run_id: str = "",
+                   current_attempt: int = 0, verifying: bool = False) -> tuple[str, str, str, str]:
     run_id, sha, job, recovery = deployed_backend(
         repo, current_sha, current_run_id=current_run_id,
         current_attempt=current_attempt, verifying=verifying,
@@ -469,25 +466,43 @@ def candidate(repo: str, current_sha: str, *, current_run_id: str = "",
         steps = [step for step in job.get("steps", []) if step.get("name") == name]
         if len(steps) != 1 or steps[0].get("conclusion") != "success":
             raise RuntimeError(f"Missing successful backend step: {name}")
-    if current_sha == sha or subprocess.run(
+    if current_sha != sha and subprocess.run(
         ["git", "merge-base", "--is-ancestor", sha, current_sha], check=False
     ).returncode != 0:
-        raise RuntimeError("Deployed backend is not a distinct ancestor of this release")
+        raise RuntimeError("BACKEND_LINEAGE: deployed backend is outside the selected release ancestry")
     with tempfile.TemporaryDirectory() as directory:
         artifact(repo, run_id, f"notifications-function-{sha}", directory)
         digest = verified_package(Path(directory), sha, run_id)
     expected = {"run_id": run_id, "sha": sha, "sha256": digest}
     if any(item["restored"] != expected for item in recovery if "restored" in item):
         raise RuntimeError("Restored package does not match the last successful backend deployment")
+    if current_sha == sha:
+        if recovery:
+            raise RuntimeError("BACKEND_RECOVERY: intervening failed deployments prevent reuse of this package")
+        jobs = all_run_jobs(repo, run_id)
+        migration_jobs = {"Verify named Azure Function Keys after backend deploy",
+                          "Verify Worker secrets and 100 percent deployment",
+                          "Confirm owner-controlled registration and cancellation"}
+        conclusions = [row.get("conclusion") for row in jobs if row.get("name") in migration_jobs
+                       and row.get("run_attempt") == job["run_attempt"]]
+        if conclusions not in (["success"] * 3, ["skipped"] * 3):
+            raise RuntimeError("BACKEND_RECOVERY: Function Key migration disposition remains unproven")
     recovery_digest = hashlib.sha256(json.dumps(recovery, sort_keys=True).encode()).hexdigest()
     return run_id, sha, digest, recovery_digest
+
+
+def candidate(repo: str, current_sha: str, **context) -> tuple[str, str, str, str]:
+    result = active_package(repo, current_sha, **context)
+    if result[1] == current_sha:
+        raise RuntimeError("BACKEND_ROLLBACK: the active candidate is not a distinct rollback package")
+    return result
 
 
 def main() -> None:
     repo, sha = os.environ["GITHUB_REPOSITORY"], os.environ["GITHUB_SHA"]
     mode = sys.argv[1]
-    if mode not in ("resolve", "verify", "record"):
-        raise ValueError("Expected resolve, verify or record")
+    if mode not in ("resolve", "verify", "record", "reuse"):
+        raise ValueError("Expected resolve, verify, record or reuse")
     run, attempt = os.environ["GITHUB_RUN_ID"], os.environ["GITHUB_RUN_ATTEMPT"]
     if not re.fullmatch(r"[1-9][0-9]*", run) or not re.fullmatch(r"[1-9][0-9]*", attempt):
         raise ValueError("Invalid current workflow run or attempt")
@@ -503,9 +518,15 @@ def main() -> None:
                    "restored": {"run_id": restored_run, "sha": restored_sha, "sha256": digest}}
         (temp / "rollback.json").write_text(json.dumps(receipt, sort_keys=True) + "\n", encoding="utf-8")
         return
-    run_id, rollback_sha, digest, recovery_digest = candidate(
+    resolve = candidate if mode == "verify" else active_package
+    run_id, rollback_sha, digest, recovery_digest = resolve(
         repo, sha, current_run_id=run, current_attempt=int(attempt), verifying=mode == "verify",
     )
+    if mode == "reuse":
+        if (rollback_sha != sha or run_id != os.environ["ACTIVE_BACKEND_RUN"]
+                or digest != os.environ["ACTIVE_BACKEND_DIGEST"]):
+            raise RuntimeError("BACKEND_RECOVERY: active deployment or package changed after approval")
+        return
     if mode == "verify":
         if (run_id != os.environ["ROLLBACK_RUN_ID"]
                 or rollback_sha != os.environ["ROLLBACK_SHA"]
@@ -513,20 +534,23 @@ def main() -> None:
                 or recovery_digest != os.environ["ROLLBACK_RECOVERY_DIGEST"]):
             raise RuntimeError("Backend deployment changed after preflight")
     else:
+        reuse = rollback_sha == sha
         with Path(os.environ["GITHUB_OUTPUT"]).open("a", encoding="utf-8") as out:
-            out.write(f"rollback_run_id={run_id}\nrollback_sha={rollback_sha}\nrollback_digest={digest}\n"
-                      f"rollback_recovery_digest={recovery_digest}\n")
+            out.write(f"active_backend_run={run_id}\nactive_backend_sha={rollback_sha}\n"
+                      f"active_backend_digest={digest}\nreuse_backend={str(reuse).lower()}\n")
+            if not reuse:
+                out.write(f"rollback_run_id={run_id}\nrollback_sha={rollback_sha}\nrollback_digest={digest}\n"
+                          f"rollback_recovery_digest={recovery_digest}\n")
         with Path(os.environ["GITHUB_STEP_SUMMARY"]).open("a", encoding="utf-8") as out:
-            out.write(f"- Backend rollback baseline: run `{run_id}`, SHA `{rollback_sha}`, SHA-256 `{digest}`.\n"
-                      "- Package manifest, ZIP checksum and distinct Git ancestry verified.\n"
-                      f"- Failed protected deployment evidence digest: `{recovery_digest}`. "
-                      "A corrective Full still requires all release and plan approvals.\n")
+            role = "candidato em produção, sem redeploy" if reuse else "baseline de rollback"
+            out.write(f"- Backend ({role}) · run `{run_id}` · SHA `{rollback_sha}` · SHA-256 `{digest}`.\n"
+                      f"- Digest das falhas reconciliadas `{recovery_digest}`.\n")
 
 
 if __name__ == "__main__":
     try:
         main()
-    except LegacyLogError as error:
+    except (RuntimeError, ValueError) as error:
         if summary := os.environ.get("GITHUB_STEP_SUMMARY"):
             with Path(summary).open("a", encoding="utf-8") as out:
                 out.write(f"- {error}.\n")

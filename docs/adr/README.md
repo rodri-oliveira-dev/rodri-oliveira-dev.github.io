@@ -59,6 +59,7 @@ Este diretório registra escolhas que alteram responsabilidades, infraestrutura 
 | [0053](0053-propor-ga4-com-consentimento-basico.md) | Propor GA4 com Consent Mode básico | Proposed |
 | [0054](0054-propor-recuperacao-isolada-entre-tentativas.md) | Propor recuperação isolada entre tentativas de release | Proposed |
 | [0055](0055-propor-design-system-e-motion-mini.md) | Propor identidade visual compartilhada e Motion Mini para a navegação | Proposed |
+| [0056](0056-propor-aprovacao-consolidada-e-recuperacao-de-release.md) | Propor aprovação consolidada e recuperação de release | Proposed |
 
 ## Como manter
 

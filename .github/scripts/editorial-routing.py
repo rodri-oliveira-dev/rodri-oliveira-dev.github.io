@@ -183,6 +183,42 @@ REQUIRED_RELEASE_JOBS = {
                  "Deploy and verify notifications backend", "Generate PDF and build static site"),
 }
 
+RELEASE_SCOPE_JOB = "Record release scope before approval"
+FULL_REUSE_JOB = "Revalidate deployed backend without redeploying"
+FULL_DEPLOY_JOB = "Deploy and verify notifications backend"
+FULL_PACKAGE_JOB = "Package notifications backend"
+CONSOLIDATED_DIAGNOSTICS = {
+    "Prepare diagnostic settings / Validate diagnostic operation and revision": "success",
+    "Prepare diagnostic settings / Plan diagnostic settings": "success",
+    "Prepare diagnostic settings / Authorize diagnostics plan": "skipped",
+    "Prepare diagnostic settings / Apply reviewed diagnostic settings": "skipped",
+    "Reconcile diagnostic settings / Validate diagnostic operation and revision": "success",
+    "Reconcile diagnostic settings / Plan diagnostic settings": "skipped",
+    "Reconcile diagnostic settings / Authorize diagnostics plan": "skipped",
+    "Reconcile diagnostic settings / Apply reviewed diagnostic settings": "success",
+}
+
+
+def release_preparation(workflow, jobs):
+    states = dict.fromkeys(REQUIRED_RELEASE_JOBS[workflow], "success")
+    if RELEASE_SCOPE_JOB not in jobs:
+        return states
+    states[RELEASE_SCOPE_JOB] = "success"
+    if workflow == PROFILES[2]:
+        del states["Authorize workload plan"]
+        states.update(CONSOLIDATED_DIAGNOSTICS)
+        if jobs.get(FULL_REUSE_JOB) == "success":
+            states.update({FULL_REUSE_JOB: "success", FULL_DEPLOY_JOB: "skipped", FULL_PACKAGE_JOB: "skipped"})
+        else:
+            states[FULL_REUSE_JOB] = "skipped"
+    return states
+
+
+def full_backend_proven(jobs):
+    if jobs.get(FULL_REUSE_JOB, {}).get("conclusion") == "success":
+        return job_step(jobs[FULL_REUSE_JOB], "Verify approved package, deployment provenance and current health")
+    return all(job_step(jobs.get(FULL_DEPLOY_JOB, {}), name) for name in ("Deploy immutable package", "Smoke test"))
+
 
 def indexnow_only_failure(workflow, run, jobs):
     """Conservatively prove IndexNow and the aggregate gate are the only failures."""
@@ -192,17 +228,18 @@ def indexnow_only_failure(workflow, run, jobs):
             or run.get("path", "").split("@", 1)[0] != ".github/workflows/" + workflow
             or not SHA.fullmatch(run.get("head_sha", ""))):
         return False
-    required = set(PUBLICATION_JOBS[workflow]) | set(REQUIRED_RELEASE_JOBS[workflow])
+    preparation = release_preparation(workflow, jobs)
+    required = set(PUBLICATION_JOBS[workflow])
     prefix = WEB_PUSH_PREFIX[workflow]
     required.add(prefix + "Validate durable publication evidence")
-    if not all(jobs.get(name) == "success" for name in required):
+    if not all(jobs.get(name) == state for name, state in dict.fromkeys(required, "success").items() | preparation.items()):
         return False
     failed = {INDEXNOW_JOB, RESULT_JOBS[workflow]}
     if not all(jobs.get(name) == "failure" for name in failed):
         return False
     if not web_push_completed(workflow, jobs):
         return False
-    allowed = required | failed | {prefix + name for name in WEB_PUSH_STAGES}
+    allowed = required | set(preparation) | failed | {prefix + name for name in WEB_PUSH_STAGES}
     return release_inventory(workflow, jobs, allowed)
 
 
@@ -429,8 +466,7 @@ def isolated_attempts(api, repo, workflow, original, classify, stages):
         seen_ids.update(job["id"] for job in jobs.values())
         previous, previous_end, previous_failure = jobs, end, failure
     if workflow == PROFILES[2]:
-        backend = first["Deploy and verify notifications backend"]
-        require(all(job_step(backend, name) for name in ("Deploy immutable package", "Smoke test")),
+        require(full_backend_proven(first),
                 "Original Full backend deploy and smoke are not proven")
     return first, previous_end
 
@@ -447,9 +483,10 @@ def web_push_only_failure(workflow, run, jobs):
             or run.get("path", "").split("@", 1)[0] != ".github/workflows/" + workflow
             or not SHA.fullmatch(run.get("head_sha", ""))):
         return False
-    required = set(PUBLICATION_JOBS[workflow]) | set(REQUIRED_RELEASE_JOBS[workflow])
+    preparation = release_preparation(workflow, jobs)
+    required = set(PUBLICATION_JOBS[workflow])
     required.add(INDEXNOW_JOB)
-    if not all(jobs.get(name) == "success" for name in required):
+    if not all(jobs.get(name) == state for name, state in dict.fromkeys(required, "success").items() | preparation.items()):
         return False
     aggregate = RESULT_JOBS[workflow]
     if jobs.get(aggregate) != "failure":
@@ -461,7 +498,7 @@ def web_push_only_failure(workflow, run, jobs):
     failed = states.index("failure")
     if states != ["success"] * failed + ["failure"] + ["skipped"] * (len(push) - failed - 1):
         return False
-    allowed = required | set(push) | {aggregate}
+    allowed = required | set(preparation) | set(push) | {aggregate}
     return release_inventory(workflow, jobs, allowed)
 
 

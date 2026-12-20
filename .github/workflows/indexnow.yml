@@ -61,11 +61,26 @@ jobs:
           RELEASE_SHA: ${{ inputs.revision }}
         run: python3 -B .github/scripts/indexnow-mode.py
 
+      - name: Checkout protected authorization code for an older publication
+        if: inputs.revision != github.sha
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          path: .authorization-source
+          persist-credentials: false
+          ref: ${{ github.sha }}
+
       - name: Verify centralized release authorization
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_SHA: ${{ inputs.revision }}
-        run: python3 -B .github/scripts/release-authorization.py verify --revision "$RELEASE_SHA"
+        run: |
+          set -euo pipefail
+          guard=.github/scripts/release-authorization.py
+          if [ "$RELEASE_SHA" != "$GITHUB_SHA" ]; then
+            test "$(git -C .authorization-source rev-parse HEAD)" = "$GITHUB_SHA"
+            guard=".authorization-source/$guard"
+          fi
+          python3 -B "$guard" verify --revision "$RELEASE_SHA"
 
       - name: Select and notify confirmed publication
         if: inputs.mode == 'submit'

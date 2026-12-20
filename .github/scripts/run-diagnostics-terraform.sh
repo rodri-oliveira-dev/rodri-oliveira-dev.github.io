@@ -35,7 +35,11 @@ if [ "$mode" = apply-reviewed ]; then
     if [ ! -f "$scratch/apply.log" ]; then echo 'Reviewed diagnostic plan validation failed before Terraform Apply started.' >&2; exit 1; fi
     report_failure "$status" "$scratch/apply.log"
   fi
-  echo 'Applied only the private diagnostic plan reviewed for this run and attempt.' >>"$GITHUB_STEP_SUMMARY"
+  if [ -f "$scratch/apply.log" ]; then
+    echo 'Applied only the private diagnostic plan approved for this run.' >>"$GITHUB_STEP_SUMMARY"
+  else
+    echo 'Verified the approved diagnostic plan has no pending actions.' >>"$GITHUB_STEP_SUMMARY"
+  fi
   exit 0
 fi
 status=0
