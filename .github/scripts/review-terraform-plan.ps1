@@ -43,6 +43,7 @@ $planName = "$prefix/plan.tfplan"
 $manifestPath = Join-Path $full 'manifest.json'
 $planPath = Join-Path $full 'plan.tfplan'
 $reviewPath = Join-Path $full 'plan-review.txt'
+$reviewJson = Join-Path $full 'plan-review.json'
 
 az storage blob download --account-name $StorageAccount --container-name $Container --name $manifestName --version-id $ExpectedManifestVersion --auth-mode login --file $manifestPath --overwrite false --no-progress -o none 2>$null
 if ($LASTEXITCODE -ne 0) { throw 'Private manifest download failed.' }
@@ -54,6 +55,9 @@ if ($manifest.GITHUB_RUN_ID -ne $RunId -or $manifest.GITHUB_RUN_ATTEMPT -ne $Att
 }
 if ([DateTimeOffset]::UtcNow -ge [DateTimeOffset]::Parse($manifest.expires_at)) { throw 'Plan expired; request a new run.' }
 if ($manifest.plan_sha256 -ne $ExpectedPlanSha256 -or -not $manifest.plan_version) { throw 'Plan identity differs from the Plan job summary.' }
+if ($manifest.schema -ne 2 -or $manifest.observation.managed -cnotmatch '^[a-f0-9]{64}$' -or $manifest.observation.data -cnotmatch '^[a-f0-9]{64}$') {
+    throw 'Plan observation is absent or incompatible. Request a new protected dispatch.'
+}
 az storage blob download --account-name $StorageAccount --container-name $Container --name $planName --version-id $manifest.plan_version --auth-mode login --file $planPath --overwrite false --no-progress -o none 2>$null
 if ($LASTEXITCODE -ne 0) { throw 'Approved plan version could not be downloaded.' }
 $planDigest = (Get-FileHash -LiteralPath $planPath -Algorithm SHA256).Hash.ToLowerInvariant()
@@ -80,8 +84,11 @@ if ($LASTEXITCODE -ne 0) { throw 'Private provider initialization failed; inspec
 $showLog = Join-Path $full 'show.log'
 terraform "-chdir=$terraformRoot" show -no-color $planPath > $reviewPath 2> $showLog
 if ($LASTEXITCODE -ne 0) { throw 'Terraform could not render the reviewed binary plan.' }
+terraform "-chdir=$terraformRoot" show -json $planPath > $reviewJson 2>> $showLog
+if ($LASTEXITCODE -ne 0) { throw 'Terraform could not render the private plan JSON.' }
 Write-Host "Verified $Scope plan for SHA $($manifest.GITHUB_SHA), run $RunId/$Attempt."
 Write-Host "Binary SHA-256: $planDigest"
 Write-Host "Private review file: $reviewPath"
-Write-Host 'Review every action and value privately. Approve only the matching GitHub Environment attempt before expiry.'
+Write-Host "Private plan JSON: $reviewJson"
+Write-Host 'Review resource_drift, prior_state, resource_changes and output_changes privately. Approve only the matching GitHub Environment attempt before expiry.'
 Write-Host 'The plan and text may contain secrets. Keep this directory private and remove it after the review retention period.'

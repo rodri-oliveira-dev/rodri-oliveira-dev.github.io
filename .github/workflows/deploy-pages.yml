@@ -386,7 +386,8 @@ jobs:
           set -euo pipefail
           umask 077
           plan_file="$RUNNER_TEMP/workload.tfplan"; plan_json="$RUNNER_TEMP/workload.json"; plan_log="$RUNNER_TEMP/workload-plan.log"; state_addresses="$RUNNER_TEMP/workload-state-addresses"; init_log="$RUNNER_TEMP/workload-init.log"; show_log="$RUNNER_TEMP/workload-show.log"
-          trap 'rm -f "$plan_file" "$plan_json" "$plan_log" "$state_addresses" "$init_log" "$show_log"' EXIT
+          inputs_before_plan="$RUNNER_TEMP/workload-plan-inputs.json"
+          trap 'rm -f "$plan_file" "$plan_json" "$plan_log" "$state_addresses" "$init_log" "$show_log" "$inputs_before_plan"' EXIT
           terraform init -backend-config=backend.hcl.example -input=false -lockfile=readonly -no-color >"$init_log" 2>&1 || { echo 'Terraform init failed; raw output withheld.' >&2; exit 1; }
           if ! terraform state list >"$state_addresses" 2>&1; then
             echo 'Terraform State address verification failed; raw output withheld.' >&2
@@ -397,6 +398,7 @@ jobs:
             exit 1
           fi
           echo 'Legacy Easy Auth State address absent; no State migration is required.' >>"$GITHUB_STEP_SUMMARY"
+          python3 ../../.github/scripts/terraform-plan-custody.py capture-inputs --scope workload --destination "$inputs_before_plan"
           if terraform plan -json -input=false -lock-timeout=5m -no-color -out="$plan_file" >"$plan_log" 2>&1; then
             :
           else
@@ -412,7 +414,7 @@ jobs:
           python3 ../../.github/scripts/terraform-release-plan.py "$plan_json" "${args[@]}"
           test "$(git rev-parse HEAD)" = "$RELEASE_SHA"
           test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$RELEASE_SHA"
-          python3 ../../.github/scripts/terraform-plan-custody.py seal --scope workload --plan "$plan_file"
+          python3 ../../.github/scripts/terraform-plan-custody.py seal --scope workload --plan "$plan_file" --inputs-before-plan "$inputs_before_plan"
 
   terraform_apply:
     name: Apply reviewed workload plan

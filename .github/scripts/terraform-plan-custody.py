@@ -15,12 +15,16 @@ import tempfile
 import urllib.parse
 import urllib.request
 from datetime import datetime, timedelta, timezone
+from decimal import Decimal
 from pathlib import Path
+from zipfile import BadZipFile, ZipFile
 
 SHA = re.compile(r"[0-9a-f]{40}")
 DIGEST = re.compile(r"[0-9a-f]{64}")
 VERSION = re.compile(r"[0-9TZ:.+-]{15,50}")
 SCOPE = {"workload", "diagnostics"}
+TERRAFORM_VERSION = "1.17.2"
+MANIFEST_SCHEMA = 2
 MAX_AGE = timedelta(hours=2)
 MIN_APPLY_START_WINDOW = timedelta(minutes=5)
 
@@ -52,6 +56,21 @@ def blob_name(ctx: dict, suffix: str) -> str:
 
 def sha256(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
+
+
+def canonical_json(value: object) -> str:
+    # Preserve Terraform's number precision and distinguish numbers from strings.
+    if isinstance(value, Decimal):
+        return str(value)
+    if isinstance(value, dict):
+        return "{" + ",".join(json.dumps(key) + ":" + canonical_json(value[key]) for key in sorted(value)) + "}"
+    if isinstance(value, list):
+        return "[" + ",".join(map(canonical_json, value)) + "]"
+    return json.dumps(value, allow_nan=False, separators=(",", ":"))
+
+
+def json_digest(value: object) -> str:
+    return sha256(canonical_json(value).encode())
 
 
 def run_private(*args: str) -> dict:
@@ -137,23 +156,95 @@ def download(account: str, container: str, name: str, version: str, path: Path) 
                 "--version-id", version, "--file", str(path), "--overwrite", "false", "--no-progress")
 
 
+def private_json(data: bytes, label: str) -> dict:
+    try:
+        value = json.loads(data, parse_float=Decimal)
+    except (ValueError, RecursionError):
+        raise RuntimeError(f"INFRA_INTEGRITY: invalid {label}; raw output withheld") from None
+    if not isinstance(value, dict):
+        raise RuntimeError(f"INFRA_INTEGRITY: invalid {label}; raw output withheld")
+    return value
+
+
+def snapshot_identity(state: dict) -> dict:
+    if (state.get("version") != 4 or not isinstance(state.get("lineage"), str)
+            or not state["lineage"] or type(state.get("serial")) is not int or state["serial"] < 0):
+        raise RuntimeError("INFRA_INTEGRITY: Terraform State identity is unavailable")
+    return {"lineage": state["lineage"], "serial": state["serial"]}
+
+
 def state_identity() -> dict:
     process = subprocess.run(["terraform", "state", "pull"], capture_output=True, check=False)
     if process.returncode != 0:
-        raise RuntimeError("Terraform State read failed; raw output withheld")
+        raise RuntimeError("INFRA_PREFLIGHT: Terraform State read failed; raw output withheld")
+    state = private_json(process.stdout, "Terraform State")
+    return {**snapshot_identity(state), "sha256": json_digest(state)}
+
+
+def inspect_plan(plan_path: Path) -> dict:
+    result = subprocess.run(["terraform", "show", "-json", str(plan_path)], capture_output=True, check=False)
+    if result.returncode != 0:
+        raise RuntimeError("INFRA_INTEGRITY: could not inspect saved plan; raw output withheld")
+    plan = private_json(result.stdout, "saved plan JSON")
+    if (plan.get("format_version") != "1.2" or plan.get("terraform_version") != TERRAFORM_VERSION
+            or plan.get("complete") is not True or plan.get("errored") is not False
+            or type(plan.get("applyable")) is not bool):
+        raise RuntimeError("INFRA_INTEGRITY: saved plan is incomplete, errored or incompatible")
+    return plan
+
+
+def plan_snapshots(plan_path: Path) -> tuple[dict, dict]:
+    # Pinned Terraform 1.17.2 local backend. Use the raw snapshots because
+    # terraform show -json omits State metadata and provider-private fields.
     try:
-        state = json.loads(process.stdout)
-    except json.JSONDecodeError:
-        raise RuntimeError("Terraform State is invalid; raw output withheld") from None
-    if not isinstance(state.get("lineage"), str) or not isinstance(state.get("serial"), int):
-        raise RuntimeError("Terraform State identity is unavailable")
-    return {"lineage": state["lineage"], "serial": state["serial"]}
+        with ZipFile(plan_path) as archive:
+            if any(archive.namelist().count(name) != 1 for name in ("tfstate-prev", "tfstate")):
+                raise RuntimeError("INFRA_INTEGRITY: saved plan State snapshots are missing or ambiguous")
+            previous = private_json(archive.read("tfstate-prev"), "previous State snapshot")
+            observed = private_json(archive.read("tfstate"), "observed State snapshot")
+    except (BadZipFile, NotImplementedError):
+        raise RuntimeError("INFRA_INTEGRITY: saved plan archive is invalid") from None
+    for snapshot in (previous, observed):
+        if (snapshot.get("version") != 4 or snapshot.get("terraform_version") != TERRAFORM_VERSION
+                or not isinstance(snapshot.get("outputs"), dict) or not isinstance(snapshot.get("resources"), list)):
+            raise RuntimeError("INFRA_INTEGRITY: saved plan State snapshot is incompatible")
+    return previous, observed
+
+
+def observation(snapshot: dict, persisted: dict) -> dict:
+    if snapshot_identity(snapshot) != {key: persisted[key] for key in ("lineage", "serial")}:
+        raise RuntimeError("INFRA_STATE_CHANGED: saved plan snapshot has a different lineage or serial")
+    resources = {"managed": [], "data": []}
+    for resource in snapshot["resources"]:
+        if (not isinstance(resource, dict) or resource.get("mode") not in ("managed", "data")
+                or not isinstance(resource.get("instances"), list)):
+            raise RuntimeError("INFRA_INTEGRITY: saved plan resource snapshot is invalid")
+        instances = []
+        for instance in resource["instances"]:
+            if not isinstance(instance, dict):
+                raise RuntimeError("INFRA_INTEGRITY: saved plan instance snapshot is invalid")
+            # Normal planning can update Terraform graph metadata even when
+            # the provider returns the same values as a refresh-only walk.
+            payload = {key: value for key, value in instance.items()
+                       if key not in ("dependencies", "create_before_destroy", "sensitive_attributes")}
+            instances.append(payload)
+        resources[resource["mode"]].append({**resource, "instances": sorted(instances, key=canonical_json)})
+    return {mode: json_digest(sorted(items, key=canonical_json)) for mode, items in resources.items()}
+
+
+def approved_plan_evidence(plan_path: Path, plan: dict, persisted: dict) -> dict:
+    previous, observed = plan_snapshots(plan_path)
+    # A saved normal plan with no resource actions can still persist a refresh.
+    # Exclude just snapshot headers when deciding whether there is State work.
+    metadata = {"version", "terraform_version", "lineage", "serial"}
+    state_changed = any(previous.get(key) != observed.get(key) for key in (previous.keys() | observed.keys()) - metadata)
+    return {**observation(observed, persisted), "skip_apply": not plan["applyable"] and not state_changed}
 
 
 def configuration_digest() -> str:
     root = Path.cwd()
     paths = sorted(path for path in root.iterdir() if path.is_file() and
-                   (path.suffix == ".tf" or path.name.endswith(".tf.json") or
+                   (path.suffix in (".tf", ".tfvars") or path.name.endswith((".tf.json", ".tfvars.json")) or
                     path.name in (".terraform.lock.hcl", "backend.hcl.example")))
     if not paths or not (root / ".terraform.lock.hcl").exists():
         raise RuntimeError("Terraform configuration or provider lockfile is missing")
@@ -161,6 +252,10 @@ def configuration_digest() -> str:
     variables = {key: value for key, value in os.environ.items() if key.startswith("TF_VAR_")}
     return sha256(json.dumps({"files": content, "variables": variables},
                              sort_keys=True, separators=(",", ":")).encode())
+
+
+def planning_inputs() -> dict:
+    return {"state": state_identity(), "configuration_sha256": configuration_digest()}
 
 
 def output(values: dict) -> None:
@@ -186,21 +281,29 @@ def summary(ctx: dict, plan_digest: str, plan_version: str,
         stream.write("- Aprovação do Environment vincula estes digests e esta tentativa; divergência bloqueia Apply.\n")
 
 
-def seal(scope: str, plan_path: Path) -> None:
+def seal(scope: str, plan_path: Path, inputs_path: Path) -> None:
     ctx = context(scope)
     if os.environ.get("GITHUB_EVENT_NAME") != "workflow_dispatch" or os.environ.get("GITHUB_REF") != "refs/heads/main":
         raise RuntimeError("Plan custody is limited to manual main releases")
-    account, container = storage()
     binary = plan_path.read_bytes()
     if not binary:
         raise RuntimeError("Empty Terraform plan")
+    before = private_json(inputs_path.read_bytes(), "pre-plan inputs")
+    inputs = planning_inputs()
+    if inputs["state"] != before.get("state"):
+        raise RuntimeError("INFRA_STATE_CHANGED: persisted State changed during planning; discard this plan")
+    if inputs["configuration_sha256"] != before.get("configuration_sha256"):
+        raise RuntimeError("INFRA_INTEGRITY: Terraform configuration changed during planning")
+    reviewed = inspect_plan(plan_path)
+    evidence = approved_plan_evidence(plan_path, reviewed, inputs["state"])
+    created = plan_timestamp(reviewed)
+    bounds = {"created_at": created.isoformat(), "expires_at": (created + MAX_AGE).isoformat()}
+    require_fresh_window(bounds, datetime.now(timezone.utc))
+    account, container = storage()
     plan_digest = sha256(binary)
     version = upload(account, container, blob_name(ctx, "plan.tfplan"), plan_path)
-    now = datetime.now(timezone.utc)
-    manifest = {**ctx, "plan_sha256": plan_digest, "plan_version": version,
-                "state": state_identity(), "configuration_sha256": configuration_digest(),
-                "terraform_version": "1.17.2", "created_at": now.isoformat(),
-                "expires_at": (now + MAX_AGE).isoformat()}
+    manifest = {**ctx, **inputs, **bounds, "schema": MANIFEST_SCHEMA, "plan_sha256": plan_digest,
+                "plan_version": version, "observation": evidence, "terraform_version": TERRAFORM_VERSION}
     encoded = (json.dumps(manifest, sort_keys=True, separators=(",", ":")) + "\n").encode()
     with tempfile.TemporaryDirectory() as temporary:
         path = Path(temporary) / "manifest.json"
@@ -221,10 +324,16 @@ def validate_manifest(manifest: dict, ctx: dict, expected: dict, current_state: 
             raise RuntimeError("Approved plan context changed")
     if manifest.get("plan_sha256") != expected["plan_digest"] or manifest.get("plan_version") != expected["plan_version"]:
         raise RuntimeError("Approved plan identity changed")
-    if manifest.get("state") != current_state or manifest.get("configuration_sha256") != current_config:
-        raise RuntimeError("State or Terraform configuration changed after plan review")
-    if manifest.get("terraform_version") != "1.17.2":
-        raise RuntimeError("Terraform version changed after plan review")
+    if manifest.get("state") != current_state:
+        raise RuntimeError("INFRA_STATE_CHANGED: persisted State changed after planning")
+    if manifest.get("configuration_sha256") != current_config:
+        raise RuntimeError("INFRA_INTEGRITY: Terraform configuration changed after planning")
+    evidence = manifest.get("observation")
+    if (manifest.get("schema") != MANIFEST_SCHEMA or manifest.get("terraform_version") != TERRAFORM_VERSION
+            or not isinstance(evidence, dict) or type(evidence.get("skip_apply")) is not bool
+            or not all(isinstance(evidence.get(mode), str) and DIGEST.fullmatch(evidence[mode])
+                       for mode in ("managed", "data"))):
+        raise RuntimeError("INFRA_INTEGRITY: approved plan observation is missing or incompatible")
     require_fresh_window(manifest, now)
 
 
@@ -234,6 +343,14 @@ def require_fresh_window(manifest: dict, now: datetime) -> None:
     if (created.tzinfo is None or expires.tzinfo is None or now < created
             or now + MIN_APPLY_START_WINDOW >= expires or expires - created != MAX_AGE):
         raise RuntimeError("Approved plan expired or has invalid time bounds")
+
+
+def plan_timestamp(plan: dict) -> datetime:
+    try:
+        created = datetime.fromisoformat(plan["timestamp"])
+    except (KeyError, ValueError, TypeError):
+        raise RuntimeError("INFRA_INTEGRITY: saved plan timestamp is missing or invalid") from None
+    return created
 
 
 def restore(scope: str, destination: Path) -> None:
@@ -249,7 +366,7 @@ def restore(scope: str, destination: Path) -> None:
         encoded = manifest_path.read_bytes()
         if sha256(encoded) != expected["manifest_digest"]:
             raise RuntimeError("Approved manifest digest changed")
-        manifest = json.loads(encoded)
+        manifest = private_json(encoded, "approved manifest")
         validate_manifest(manifest, ctx, expected, state_identity(), configuration_digest(),
                           datetime.now(timezone.utc))
         download(account, container, blob_name(ctx, "plan.tfplan"), expected["plan_version"], destination)
@@ -275,24 +392,24 @@ def start_apply(scope: str, plan_path: Path, log_path: Path) -> int:
         encoded = path.read_bytes()
         if sha256(encoded) != expected["manifest_digest"]:
             raise RuntimeError("Approved manifest digest changed")
-        manifest = json.loads(encoded)
+        manifest = private_json(encoded, "approved manifest")
     verify_approval(scope, expected["plan_digest"])
-    consolidated = os.environ.get("PLAN_APPROVAL_POLICY") == "consolidated-release"
-    if consolidated:
-        require_no_live_drift()
-    empty = consolidated and approved_plan_is_empty(plan_path)
-    current_state = state_identity()
-    current_config = configuration_digest()
-    validate_manifest(manifest, ctx, expected, current_state, current_config, datetime.now(timezone.utc))
+    validate_manifest(manifest, ctx, expected, state_identity(), configuration_digest(), datetime.now(timezone.utc))
+    require_unchanged_observation(manifest["observation"], manifest["state"])
+    if state_identity() != manifest["state"]:
+        raise RuntimeError("INFRA_STATE_CHANGED: persisted State changed during live verification")
+    if configuration_digest() != manifest["configuration_sha256"]:
+        raise RuntimeError("INFRA_INTEGRITY: Terraform configuration changed during live verification")
     local_head = subprocess.run(["git", "rev-parse", "HEAD"], stdout=subprocess.PIPE,
                                 stderr=subprocess.DEVNULL, text=True, check=False)
     remote_head = github_api(f"repos/{ctx['GITHUB_REPOSITORY']}/git/ref/heads/main")
     if (local_head.returncode != 0 or local_head.stdout.strip() != ctx["GITHUB_SHA"]
             or remote_head.get("object", {}).get("sha") != ctx["GITHUB_SHA"]):
         raise RuntimeError("Main revision changed before Terraform Apply")
-    if consolidated:
-        require_fresh_window(manifest, datetime.now(timezone.utc))
-    if empty:
+    if sha256(plan_path.read_bytes()) != expected["plan_digest"]:
+        raise RuntimeError("Approved Terraform binary plan digest changed during live verification")
+    require_fresh_window(manifest, datetime.now(timezone.utc))
+    if manifest["observation"]["skip_apply"]:
         print(f"INFRA_VERIFIED: {scope} has no pending actions; Apply skipped.")
         return 0
     with log_path.open("wb") as stream:
@@ -302,28 +419,31 @@ def start_apply(scope: str, plan_path: Path, log_path: Path) -> int:
     return result.returncode
 
 
-def require_no_live_drift():
-    # A saved plan validates the State serial, which may be unchanged after out-of-band ARM writes.
-    result = subprocess.run(["terraform", "plan", "-refresh-only", "-detailed-exitcode", "-input=false",
-                             "-lock-timeout=0s", "-no-color"], capture_output=True, check=False)
-    if result.returncode == 2:
-        raise RuntimeError("INFRA_DRIFT: remote state changed; reconcile drift and dispatch a new plan")
-    if result.returncode != 0:
-        raise RuntimeError("INFRA_PREFLIGHT: live drift check failed; Apply was not started")
-
-
-def approved_plan_is_empty(plan_path):
-    result = subprocess.run(["terraform", "show", "-json", str(plan_path)], capture_output=True, check=False)
-    if result.returncode != 0:
-        raise RuntimeError("INFRA_INTEGRITY: could not inspect saved plan")
-    try:
-        plan = json.loads(result.stdout)
-    except (ValueError, UnicodeError):
-        raise RuntimeError("INFRA_INTEGRITY: saved plan JSON is invalid") from None
-    return (plan.get("complete") is True and plan.get("errored") is False
-            and plan.get("applyable") is False and not plan.get("resource_drift")
-            and all(resource["change"]["actions"] == ["no-op"] for resource in plan.get("resource_changes", []))
-            and all(output["actions"] == ["no-op"] for output in plan.get("output_changes", {}).values()))
+def require_unchanged_observation(approved: dict, persisted: dict) -> None:
+    # A refresh-only exit code describes the diff against persisted State.
+    # The comparison below is against what the approved binary actually saw.
+    with tempfile.TemporaryDirectory(prefix="terraform-release-observation-") as temporary:
+        probe = Path(temporary) / "observation.tfplan"
+        result = subprocess.run(["terraform", "plan", "-refresh-only", "-json", "-detailed-exitcode",
+                                 "-input=false", "-lock-timeout=0s", "-no-color", f"-out={probe}"],
+                                capture_output=True, check=False)
+        if result.returncode not in (0, 2):
+            diagnostics = importlib.import_module("terraform-plan-diagnostics")
+            categories = sorted({item["category"] for item in diagnostics.analyze(
+                result.stdout.decode("utf-8", errors="replace").splitlines(), set())})
+            detail = ", ".join(categories) or "unclassified"
+            raise RuntimeError(f"INFRA_PREFLIGHT: live observation failed ({detail}); raw output withheld")
+        check = inspect_plan(probe)
+        if check["applyable"] != (result.returncode == 2):
+            raise RuntimeError("INFRA_INTEGRITY: live observation disagrees with Terraform exit status")
+        _, refreshed = plan_snapshots(probe)
+        current = observation(refreshed, persisted)
+    different = [mode for mode in ("managed", "data") if current[mode] != approved[mode]]
+    if different:
+        modes = ", ".join(different)
+        raise RuntimeError(f"INFRA_DRIFT: provider observation differs from the approved plan "
+                           f"({modes}, refresh-only exit {result.returncode})")
+    print(f"INFRA_OBSERVATION: matches approved plan (refresh-only exit {result.returncode}).")
 
 
 def github_api(path: str) -> object:
@@ -402,12 +522,13 @@ def verify_approval(scope: str, digest: str) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser()
     sub = parser.add_subparsers(dest="command", required=True)
-    for name in ("verify-storage", "seal", "restore", "verify-approval", "start-apply"):
+    for name in ("verify-storage", "capture-inputs", "seal", "restore", "verify-approval", "start-apply"):
         child = sub.add_parser(name)
         child.add_argument("--scope", choices=sorted(SCOPE), required=True)
         if name == "seal":
             child.add_argument("--plan", type=Path, required=True)
-        elif name == "restore":
+            child.add_argument("--inputs-before-plan", type=Path, required=True)
+        elif name in ("capture-inputs", "restore"):
             child.add_argument("--destination", type=Path, required=True)
         elif name == "start-apply":
             child.add_argument("--plan", type=Path, required=True)
@@ -419,8 +540,12 @@ def main() -> None:
         context(args.scope)
         storage()
         print("Private plan custody prerequisites verified.")
+    elif args.command == "capture-inputs":
+        context(args.scope)
+        with args.destination.open("xb") as stream:
+            stream.write(json.dumps(planning_inputs()).encode())
     elif args.command == "seal":
-        seal(args.scope, args.plan)
+        seal(args.scope, args.plan, args.inputs_before_plan)
     elif args.command == "restore":
         restore(args.scope, args.destination)
     elif args.command == "start-apply":

@@ -136,6 +136,7 @@ jobs:
         if: steps.scope.outputs.mode != 'reuse'
         run: |
           python3 .github/scripts/test_terraform_release_plan.py
+          python3 .github/scripts/test_terraform_plan_custody.py
           python3 .github/scripts/test_terraform_fingerprint_diagnostics.py
           python3 .github/scripts/test_terraform_foundation_diagnostics.py
 
