@@ -301,7 +301,7 @@ def plan(env):
             or (scope == "full" and (base or previous_id or fallback != "block"))):
         raise ValueError("Invalid IndexNow execution context")
     if historical:
-        if (scope != "full" or not SHA.fullmatch(workflow_sha) or env.get("GITHUB_RUN_ATTEMPT") != "1"
+        if (not SHA.fullmatch(workflow_sha) or env.get("GITHUB_RUN_ATTEMPT") != "1"
                 or env.get("GITHUB_WORKFLOW_REF") != f"{repo}/.github/workflows/recover-release.yml@refs/heads/main"):
             raise ValueError("Historical IndexNow requires an authorized metadata recovery on protected main")
         git("merge-base", "--is-ancestor", head, workflow_sha)

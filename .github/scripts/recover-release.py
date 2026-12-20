@@ -65,23 +65,27 @@ def active_deployment(repo, environment, sha, source, job):
     return item["id"]
 
 
-def planned_tag(repo, sha, source, job, label):
+def original_plan(repo, sha, source, job, label):
     require(job["conclusion"] == "success", "RECOVERY_PROVENANCE: original candidate validation failed")
     log = subprocess.run(["gh", "run", "view", source, "--repo", repo, "--job", str(job["id"]), "--log"],
                          capture_output=True, text=True, encoding="utf-8", timeout=45, check=True).stdout
     pattern = rf"(?:^|Z ){re.escape(label)} candidate: ([0-9]+\.[0-9]+\.[0-9]+) \({sha}\)$"
-    matches = re.findall(pattern, log, re.MULTILINE)
+    plans = [{"tag": tag, "indexnow_scope": "full"} for tag in re.findall(pattern, log, re.MULTILINE)]
     if label == "Editorial release":
         for line in re.findall(r"(?:^|Z )(\{[^\n]+\})$", log, re.MULTILINE):
             try:
                 plan = json.loads(line)
             except ValueError:
                 continue
-            if plan.get("operation") == "release" and (plan.get("proof") or {}).get("head") == sha:
-                if release.version(plan.get("target_tag", "")):
-                    matches.append(plan["target_tag"])
-    require(len(matches) == 1, "RECOVERY_VERSION: original version is missing or ambiguous")
-    return matches[0]
+            baseline = plan.get("proof") or {}
+            if plan.get("operation") == "release" and baseline.get("head") == sha and release.version(plan.get("target_tag", "")):
+                base, deployment = baseline.get("published_sha", ""), baseline.get("deployment_id")
+                require(publication.SHA.fullmatch(base) and routing.positive_id(deployment),
+                        "RECOVERY_PROVENANCE: original editorial IndexNow baseline is incomplete")
+                plans.append({"tag": plan["target_tag"], "indexnow_scope": "incremental",
+                              "indexnow_base": base, "indexnow_base_deployment": deployment})
+    require(len(plans) == 1, "RECOVERY_VERSION: original version is missing or ambiguous")
+    return plans[0]
 
 
 def artifact_archive(repo, artifact):
@@ -135,8 +139,9 @@ def prove(repo, source, sha, tag):
     response = evidence.read(repo, f"actions/runs/{source}/attempts/1/jobs?per_page=100")
     jobs = response.get("jobs", [])
     require(response.get("total_count") == len(jobs), "RECOVERY_PROVENANCE: incomplete job inventory")
-    plan, pages, label = profile
-    require(planned_tag(repo, sha, source, matched_job(jobs, plan), label) == tag,
+    plan_job, pages, label = profile
+    plan = original_plan(repo, sha, source, matched_job(jobs, plan_job), label)
+    require(plan["tag"] == tag,
             "RECOVERY_VERSION: requested version differs from original release plan")
     pages_job = matched_job(jobs, pages)
     require(pages_job["conclusion"] == "success", "RECOVERY_STATE: Pages deployment did not finish")
@@ -164,7 +169,7 @@ def prove(repo, source, sha, tag):
                     for row in records if release.version(row.get("tag_name", ""))
                     and not row.get("draft") and not row.get("prerelease")),
             "RECOVERY_VERSION: a newer formal release supersedes this version")
-    return dict(proofs, source=source, sha=sha, tag=tag, tagged=reference is not None,
+    return dict(proofs, **plan, source=source, sha=sha, tagged=reference is not None,
                 published=published["id"] if published else None, manifest=manifest)
 
 
@@ -188,33 +193,40 @@ def recovery_runs(repo, source):
     raise RuntimeError("RECOVERY_HISTORY: recovery inventory exceeds verification limit")
 
 
+def metadata_marker(source, run, sha, tag):
+    return f"<!-- release-metadata-recovery:v1 source={source} run={run} sha={sha} tag={tag} -->"
+
+
 def post_release_proof(repo, proof, operation):
     source, tag, sha = (proof[key] for key in ("source", "tag", "sha"))
     indexnow_name = f"Resume IndexNow for run {source} / Submit published public URLs"
     require(proof["published"], "POST_RELEASE_PENDING: finalize the release metadata first")
     release_row = publication.published_release_for(repo, sha, tag)
     published_at = routing.recovery_time(release_row.get("published_at"))
-    finalized = False
+    receipts = []
     for run in recovery_runs(repo, source):
         jobs = backend.all_run_jobs(repo, str(run["id"]))
         for job in jobs:
             if (job.get("name") == f"Finalize approved release metadata for run {source}"
-                    and job.get("conclusion") == "success" and job.get("run_attempt") == 1
+                    and job.get("status") == "completed" and job.get("run_attempt") == 1
+                    and (release_row.get("author") or {}).get("login") == "github-actions[bot]"
+                    and metadata_marker(source, run["id"], sha, tag) in (release_row.get("body") or "").splitlines()
                     and routing.recovery_time(job.get("started_at")) <= published_at
                     <= routing.recovery_time(job.get("completed_at"))):
                 if routing.recovery_release_id(evidence.read, repo, sha, tag, job) == proof["published"]:
-                    finalized = True
+                    receipts.append({"run": run["id"], "job": job["id"], "release": proof["published"]})
             if operation == "indexnow" and job.get("name") == indexnow_name:
                 if routing.job_step(job, routing.INDEXNOW_SUBMIT):
                     raise RuntimeError("INDEXNOW_COMPLETE: this recovery has already submitted the sitemap")
                 require(job.get("conclusion") == "skipped" or routing.indexnow_not_submitted(job),
                         "INDEXNOW_UNCERTAIN: previous POST may have been accepted; confirm with the provider")
-    require(finalized, "RECOVERY_PROVENANCE: metadata publication must be linked to the approved recovery job")
+    require(len(receipts) == 1, "RECOVERY_PROVENANCE: metadata publication must be linked to the approved recovery job")
     if operation == "indexnow":
         for job in backend.all_run_jobs(repo, source):
             if job.get("name") == routing.INDEXNOW_JOB:
                 require(job.get("conclusion") == "skipped" or routing.indexnow_not_submitted(job),
                         "INDEXNOW_UNCERTAIN: original POST may have been accepted")
+    return receipts[0]
 
 
 def main():
@@ -244,7 +256,7 @@ def main():
         "RECOVERY_SCOPE: published revision must belong to protected main ancestry")
     proof = prove(repo, source, sha, tag)
     if operation != "metadata":
-        post_release_proof(repo, proof, operation)
+        proof["metadata_receipt"] = post_release_proof(repo, proof, operation)
     origin = publication.canonical_origin(Path("published"))
     public_check(proof["manifest"], origin)
     smoke.validate(origin)
@@ -253,7 +265,10 @@ def main():
     digest = hashlib.sha256(json.dumps(context, sort_keys=True).encode()).hexdigest()
     if sys.argv[1:] == ["plan"]:
         required = operation != "metadata" or proof["published"] is None
-        evidence.append("GITHUB_OUTPUT", f"digest={digest}\noperation_required={str(required).lower()}\n")
+        evidence.append("GITHUB_OUTPUT", f"digest={digest}\noperation_required={str(required).lower()}\n"
+                        f"indexnow_scope={proof.get('indexnow_scope', 'full')}\n"
+                        f"indexnow_base={proof.get('indexnow_base', '')}\n"
+                        f"indexnow_base_deployment={proof.get('indexnow_base_deployment', '')}\n")
         rows = ["## AwaitingApproval", "", f"- Escopo SHA-256 `{digest}`"]
         rows.extend(f"- {key}: `{value}`" for key, value in proof.items() if key != "manifest")
         rows += [f"- Operação autorizável: `{operation}`. Modo Web Push: `{mode}`.",
@@ -268,7 +283,7 @@ def main():
         evidence.append("GITHUB_STEP_SUMMARY", f"## PostReleasePending\n\n- `{tag}` · `{sha}` · `{operation}`.\n")
         return
     release.create_tag(repo, sha)
-    release.publish_release(repo, sha)
+    release.publish_release(repo, sha, receipt=metadata_marker(source, os.environ["GITHUB_RUN_ID"], sha, tag))
     evidence.append("GITHUB_STEP_SUMMARY", f"## ReleasePublished\n\n- `{tag}` · `{sha}`.\n- PostReleasePending.\n")
 
 

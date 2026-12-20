@@ -19,6 +19,22 @@ TRANSIENT_STATUS = {408, 429, 500, 502, 503, 504, 520, 521, 522, 523, 524}
 TRANSIENT_ERRNO = {errno.ECONNRESET, errno.ECONNREFUSED, errno.ECONNABORTED,
                    errno.ENETUNREACH, errno.EHOSTUNREACH, errno.EPIPE}
 CF_RAY = r"[0-9a-fA-F]{16,32}-[A-Z]{3}"
+GIT_SHA = re.compile(r"[0-9a-f]{40}")
+
+
+def tag_commit(target, fetch_tag):
+    """Resolve an immutable Git object chain with a fixed request budget."""
+    for _ in range(8):
+        sha = target.get("sha", "")
+        if not GIT_SHA.fullmatch(sha):
+            return None
+        if target.get("type") == "commit":
+            return sha
+        if target.get("type") != "tag":
+            return None
+        target = fetch_tag(sha).get("object", {})
+    sha = target.get("sha", "")
+    return sha if target.get("type") == "commit" and GIT_SHA.fullmatch(sha) else None
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):

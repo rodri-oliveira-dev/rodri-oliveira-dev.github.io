@@ -3,6 +3,7 @@ import importlib
 import io
 import json
 import os
+import tempfile
 import tarfile
 import unittest
 import zipfile
@@ -61,13 +62,19 @@ class PartialReleaseRecovery(unittest.TestCase):
                 with self.assertRaisesRegex(RuntimeError, "RECOVERY_INTEGRITY"):
                     recovery.main()
                 tag.assert_not_called()
+            git.return_value = CompletedProcess([], 1)
+            with self.assertRaisesRegex(RuntimeError, "protected main ancestry"):
+                recovery.main()
+            tag.assert_not_called()
+            publish.assert_not_called()
+            git.return_value = CompletedProcess([], 0)
             recovery.main()
             durable.assert_called_with(REPO, ORIGIN, SHA, "1.21.0")
             self.assertEqual(public.call_count, 3)
             gate.assert_called_with(SHA)
             tag.assert_called_once_with(REPO, SHA)
-            publish.assert_called_once_with(REPO, SHA)
-            self.assertTrue(all(call.args[0][:2] == ["git", "merge-base"] for call in git.call_args_list))
+            publish.assert_called_once_with(REPO, SHA, receipt=recovery.metadata_marker(ORIGIN, context["GITHUB_RUN_ID"], SHA, "1.21.0"))
+            git.assert_called_with(["git", "merge-base", "--is-ancestor", SHA, context["GITHUB_SHA"]], check=False)
 
     def test_50562159241_and_50562316970_distinguish_live_package_from_rollback(self):
         backend = recovery.backend
@@ -86,6 +93,35 @@ class PartialReleaseRecovery(unittest.TestCase):
                 with patch.object(package, "side_effect", RuntimeError("checksum")):
                     with self.assertRaisesRegex(RuntimeError, "checksum"):
                         backend.active_package(REPO, SHA, current_run_id=run_id)
+
+    def test_read_only_rollback_diagnosis_requires_a_distinct_candidate(self):
+        backend = recovery.backend
+        with tempfile.TemporaryDirectory() as directory:
+            outputs, summary = Path(directory) / "outputs", Path(directory) / "summary"
+            env = {"GITHUB_REPOSITORY": REPO, "GITHUB_SHA": SHA, "GITHUB_RUN_ID": "100",
+                   "GITHUB_RUN_ATTEMPT": "1", "GITHUB_OUTPUT": str(outputs), "GITHUB_STEP_SUMMARY": str(summary)}
+            active = (ORIGIN, SHA, "a" * 64, "b" * 64)
+            with patch.dict(os.environ, env, clear=True), patch.object(backend, "active_package", return_value=active):
+                with patch.object(backend.sys, "argv", ["backend-rollback.py", "resolve"]):
+                    with self.assertRaisesRegex(RuntimeError, "distinct rollback"):
+                        backend.main()
+                    self.assertFalse(outputs.exists())
+                with patch.object(backend.sys, "argv", ["backend-rollback.py", "observe"]):
+                    backend.main()
+                    self.assertIn("reuse_backend=true", outputs.read_text(encoding="utf-8"))
+
+    def test_diagnostics_rejects_wrong_context_even_with_correct_confirmation(self):
+        workflow = Path(__file__).parents[1] / "workflows" / "terraform-diagnostics-reusable.yml"
+        guard = workflow.read_text(encoding="utf-8").split('case "$DIAGNOSTICS_OPERATION" in', 1)[1].split("esac", 1)[0]
+        script = 'gh() { echo .github/workflows/deploy-pages.yml; }; case "$DIAGNOSTICS_OPERATION" in' + guard + "esac"
+        for operation, context, confirmation in (("plan", "maintenance", ""), ("apply", "maintenance", "APPLY-DIAGNOSTICS"),
+                                                 ("release-plan", "release", ""), ("release-apply", "release", "")):
+            env = dict(os.environ, DIAGNOSTICS_OPERATION=operation, DIAGNOSTICS_CONFIRMATION=confirmation,
+                       AUTHORIZATION_CONTEXT=context, GITHUB_RUN_ATTEMPT="1", GITHUB_REPOSITORY=REPO, GITHUB_RUN_ID="100")
+            with self.subTest(operation=operation):
+                self.assertEqual(recovery.subprocess.run(["bash", "-ec", script], env=env).returncode, 0)
+                env["AUTHORIZATION_CONTEXT"] = "other"
+                self.assertNotEqual(recovery.subprocess.run(["bash", "-ec", script], env=env).returncode, 0)
 
     def test_pages_recovery_requires_current_job_binding_and_app(self):
         row = {"id": 10, "sha": SHA, "ref": "main", "task": "deploy", "environment": "github-pages",
@@ -114,18 +150,32 @@ class PartialReleaseRecovery(unittest.TestCase):
                 recovery.public_manifest(archive(files | {"sw.js": b"other"}), SHA)
 
     def test_post_release_receipt_blocks_ambiguous_indexnow_replay(self):
-        published = {"published_at": "2026-12-20T00:55:00Z"}
-        finalized = {"name": f"Finalize approved release metadata for run {ORIGIN}", "conclusion": "success",
+        run = 50574440000
+        published = {"published_at": "2026-12-20T00:55:00Z", "author": {"login": "github-actions[bot]"},
+                     "body": recovery.metadata_marker(ORIGIN, run, SHA, "1.21.0")}
+        finalized = {"name": f"Finalize approved release metadata for run {ORIGIN}", "conclusion": "cancelled",
+                     "id": 1, "status": "completed",
                      "run_attempt": 1, "started_at": "2026-12-20T00:54:00Z", "completed_at": "2026-12-20T00:56:00Z"}
         submit = {"name": f"Resume IndexNow for run {ORIGIN} / Submit published public URLs", "conclusion": "failure"}
         proof = {"source": ORIGIN, "tag": "1.21.0", "sha": SHA, "published": 10}
         with (patch.object(recovery.publication, "published_release_for", return_value=published),
-              patch.object(recovery, "recovery_runs", return_value=[{"id": 50574440000}]),
+              patch.object(recovery, "recovery_runs", return_value=[{"id": run}]),
               patch.object(recovery.routing, "recovery_release_id", return_value=10),
               patch.object(recovery.backend, "all_run_jobs", return_value=[finalized, submit])):
             with self.assertRaisesRegex(RuntimeError, "INDEXNOW_UNCERTAIN"):
                 recovery.post_release_proof(REPO, proof, "indexnow")
-            recovery.post_release_proof(REPO, proof, "web-push")
+            self.assertEqual(recovery.post_release_proof(REPO, proof, "web-push"), {"run": run, "job": 1, "release": 10})
+            published["body"] = "Missing receipt"
+            with self.assertRaisesRegex(RuntimeError, "approved recovery job"):
+                recovery.post_release_proof(REPO, proof, "web-push")
+
+    def test_editorial_recovery_retains_the_original_indexnow_baseline(self):
+        plan = {"operation": "release", "target_tag": "1.21.0",
+                "proof": {"head": SHA, "published_sha": "a" * 40, "deployment_id": 32}}
+        with patch.object(recovery.subprocess, "run", return_value=CompletedProcess([], 0, json.dumps(plan))):
+            self.assertEqual(recovery.original_plan(REPO, SHA, ORIGIN, {"id": 12, "conclusion": "success"}, "Editorial release"),
+                             {"tag": "1.21.0", "indexnow_scope": "incremental",
+                              "indexnow_base": "a" * 40, "indexnow_base_deployment": 32})
 
     def test_lifecycle_distinguishes_backend_pages_and_post_publication(self):
         for results, state in (({}, "RecoverableFailure"), ({"SCOPE": "success"}, "AwaitingApproval"),

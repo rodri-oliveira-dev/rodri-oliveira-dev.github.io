@@ -44,6 +44,9 @@ jobs:
     outputs:
       digest: ${{ steps.plan.outputs.digest }}
       operation_required: ${{ steps.plan.outputs.operation_required }}
+      indexnow_scope: ${{ steps.plan.outputs.indexnow_scope }}
+      indexnow_base: ${{ steps.plan.outputs.indexnow_base }}
+      indexnow_base_deployment: ${{ steps.plan.outputs.indexnow_base_deployment }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -156,7 +159,7 @@ jobs:
 
   indexnow:
     name: Resume IndexNow for run ${{ inputs.original_run }}
-    needs: post_guard
+    needs: [plan, post_guard]
     if: ${{ !cancelled() && needs.post_guard.result == 'success' && inputs.operation == 'indexnow' }}
     uses: ./.github/workflows/indexnow.yml
     permissions:
@@ -167,6 +170,9 @@ jobs:
       mode: submit
       revision: ${{ inputs.published_sha }}
       release_tag: ${{ inputs.version }}
+      scope: ${{ needs.plan.outputs.indexnow_scope }}
+      base_sha: ${{ needs.plan.outputs.indexnow_base }}
+      base_deployment_id: ${{ needs.plan.outputs.indexnow_base_deployment }}
 
   web_push:
     name: Resume Web Push for run ${{ inputs.original_run }}
@@ -180,6 +186,7 @@ jobs:
       id-token: write
     with:
       mode: ${{ inputs.web_push_mode }}
+      prove_recovery: ${{ inputs.web_push_mode == 'enqueue' }}
       revision: ${{ inputs.published_sha }}
       release_tag: ${{ inputs.version }}
       public_enabled: ${{ vars.WEB_PUSH_PUBLIC_ENABLED }}

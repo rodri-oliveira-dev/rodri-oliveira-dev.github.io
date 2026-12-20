@@ -501,8 +501,8 @@ def candidate(repo: str, current_sha: str, **context) -> tuple[str, str, str, st
 def main() -> None:
     repo, sha = os.environ["GITHUB_REPOSITORY"], os.environ["GITHUB_SHA"]
     mode = sys.argv[1]
-    if mode not in ("resolve", "verify", "record", "reuse"):
-        raise ValueError("Expected resolve, verify, record or reuse")
+    if mode not in ("resolve", "observe", "verify", "record", "reuse"):
+        raise ValueError("Expected resolve, observe, verify, record or reuse")
     run, attempt = os.environ["GITHUB_RUN_ID"], os.environ["GITHUB_RUN_ATTEMPT"]
     if not re.fullmatch(r"[1-9][0-9]*", run) or not re.fullmatch(r"[1-9][0-9]*", attempt):
         raise ValueError("Invalid current workflow run or attempt")
@@ -518,7 +518,7 @@ def main() -> None:
                    "restored": {"run_id": restored_run, "sha": restored_sha, "sha256": digest}}
         (temp / "rollback.json").write_text(json.dumps(receipt, sort_keys=True) + "\n", encoding="utf-8")
         return
-    resolve = candidate if mode == "verify" else active_package
+    resolve = active_package if mode in ("observe", "reuse") else candidate
     run_id, rollback_sha, digest, recovery_digest = resolve(
         repo, sha, current_run_id=run, current_attempt=int(attempt), verifying=mode == "verify",
     )

@@ -177,7 +177,7 @@ jobs:
         id: rollback
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python3 .github/scripts/backend-rollback.py resolve
+        run: python3 .github/scripts/backend-rollback.py observe
       - name: Detect internal Function name migration against the proven active backend
         id: key_migration
         shell: bash

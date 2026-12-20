@@ -5,6 +5,8 @@ import subprocess
 import hashlib
 from datetime import datetime, timezone
 
+from release_http import tag_commit
+
 SHA = re.compile(r"[0-9a-f]{40}")
 PROFILES = ("deploy-editorial.yml", "deploy-site.yml", "deploy-pages.yml")
 INDEXNOW_RECOVERY = "recover-indexnow.yml"
@@ -511,9 +513,7 @@ def original_web_push_evidence(api, repo, workflow, original):
 def recovery_release_id(api, repo, sha, tag, job):
     release = api(repo, f"releases/tags/{tag}")
     ref = api(repo, f"git/ref/tags/{tag}").get("object", {})
-    if ref.get("type") == "tag" and SHA.fullmatch(ref.get("sha", "")):
-        ref = api(repo, f"git/tags/{ref['sha']}").get("object", {})
-    require(ref.get("type") == "commit" and ref.get("sha") == sha
+    require(tag_commit(ref, lambda oid: api(repo, f"git/tags/{oid}")) == sha
                     and release.get("tag_name") == tag and positive_id(release.get("id"))
                     and release.get("draft") is False and release.get("prerelease") is False
                     and recovery_time(job.get("started_at")) <= recovery_time(release.get("published_at")) <= recovery_time(job.get("completed_at")),

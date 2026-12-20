@@ -12,7 +12,7 @@ from pathlib import Path
 from urllib.parse import quote, urlsplit
 
 from editorial_content import SOURCE, load_articles
-from release_http import ProbeError, github_json, probe, response_details
+from release_http import ProbeError, github_json, probe, response_details, tag_commit
 from site_domain import CONFIG_PATH, SCHEMA_PATH, load_domain_config
 
 SHA = re.compile(r"[0-9a-f]{40}")
@@ -44,11 +44,8 @@ def latest_successful_pages_deployment(repo: str) -> tuple[dict, dict]:
 
 def tag_sha(repo: str, tag: str) -> str:
     reference = api(repo, f"git/ref/tags/{quote(tag, safe='')}")
-    target = reference.get("object", {})
-    if target.get("type") == "tag":
-        target = api(repo, f"git/tags/{target.get('sha', '')}").get("object", {})
-    sha = target.get("sha", "")
-    if target.get("type") != "commit" or not SHA.fullmatch(sha):
+    sha = tag_commit(reference.get("object", {}), lambda oid: api(repo, f"git/tags/{oid}"))
+    if sha is None:
         raise RuntimeError("A tag da release não resolve para um commit válido")
     return sha
 

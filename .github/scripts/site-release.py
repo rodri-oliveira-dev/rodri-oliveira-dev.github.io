@@ -6,6 +6,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+from release_http import tag_commit
+
 SEMVER = re.compile(r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)")
 REQUIRED = ("site-validation.yml", "accessibility.yml", "actions-security.yml",
             "seo-validation.yml", "adr-guard.yml", "terraform-validation.yml",
@@ -52,12 +54,10 @@ def remote_tag(repo, tag):
         return None
     if len(matches) != 1:
         raise RuntimeError(f"RELEASE_TAG: ambiguous ref for {tag}")
-    target = matches[0]
-    if target.get("type") == "tag":
-        target = json.loads(api(repo, f"git/tags/{target['sha']}"))["object"]
-    if target.get("type") != "commit" or not re.fullmatch(r"[0-9a-f]{40}", target.get("sha", "")):
+    sha = tag_commit(matches[0], lambda oid: json.loads(api(repo, f"git/tags/{oid}")))
+    if sha is None:
         raise RuntimeError(f"RELEASE_TAG: {tag} does not resolve to a commit")
-    return target["sha"]
+    return sha
 
 
 def require_main(repo, sha):
@@ -141,14 +141,17 @@ def existing_release(records, tag):
     return matches[0]
 
 
-def publish_release(repo, sha):
+def publish_release(repo, sha, *, receipt=""):
     tag = os.environ["RELEASE_TAG"]
     if version(tag) is None:
         raise RuntimeError("Invalid release tag")
     if remote_tag(repo, tag) != sha:
         raise RuntimeError(f"Tag {tag} does not point to the deployed commit")
     records = release_records(repo)
-    if existing_release(records, tag):
+    existing = existing_release(records, tag)
+    if existing:
+        if receipt and receipt not in (existing.get("body") or "").splitlines():
+            raise RuntimeError("RELEASE_METADATA: existing release has a different publication receipt")
         print(f"Release {tag} already exists")
         return
     release_tags = [item.get("tag_name", "") for item in records if not item.get("draft") and not item.get("prerelease")]
@@ -159,17 +162,22 @@ def publish_release(repo, sha):
     if previous:
         # GitHub generates PR-based notes across the entire release interval.
         args += ["--generate-notes", "--notes-start-tag", previous]
+        if receipt:
+            args += ["--notes", receipt + "\n"]
     else:
         # Legacy tags were created per merge, not per published GitHub Release.
         # Start the first changelog with the full first-parent history.
         notes = command("git", "log", "--first-parent", "--format=- %s (%h)", sha)
         notes_path = Path(os.environ["RUNNER_TEMP"]) / "site-release-notes.md"
-        notes_path.write_text(f"## Changes\n\n{notes}\n", encoding="utf-8")
+        prefix = f"{receipt}\n\n" if receipt else ""
+        notes_path.write_text(f"{prefix}## Changes\n\n{notes}\n", encoding="utf-8")
         args += ["--notes-file", str(notes_path)]
     try:
         print(command(*args))
     except subprocess.CalledProcessError:
-        if remote_tag(repo, tag) != sha or not existing_release(release_records(repo), tag):
+        existing = existing_release(release_records(repo), tag)
+        if (remote_tag(repo, tag) != sha or not existing
+                or (receipt and receipt not in (existing.get("body") or "").splitlines())):
             raise
 
 

@@ -28,6 +28,8 @@ A API de aprovações retornou histórico vazio após o rerun durante esta inves
 
 O lock comum `production-release` serializa os fluxos operacionais participantes. O GitHub pode substituir um despacho pendente. Um escritor externo ao lock e uma falha entre a aceitação do fornecedor e a persistência do recibo continuam possíveis. Nenhum ajuste de Environment, IAM, OIDC, Cloudflare ou proteção da main integra este PR. Antes de ativar, conferir reviewers humanos, branch `main` e bypass desabilitado em `release-dev`, bem como as identidades segregadas dos demais Environments. Conservar as proteções da manutenção avulsa e das operações de Edge. [Regras de revisão do GitHub](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/review-deployments)
 
+Para Azure Functions, a evidência identifica o pacote entregue pelo Actions e o smoke comprova a saúde e a proteção da origem. Uma implantação diretamente no Azure pode mudar o binário sem atualizar os registros do GitHub. Em caso de mudança fora do lock, reconciliar a implantação no Azure antes de despachar uma retomada que reutilize o backend.
+
 ## Fluxo e estados
 
 ```mermaid
@@ -83,7 +85,7 @@ gh workflow run recover-release.yml --ref main -f operation=web-push -f web_push
 gh workflow run recover-release.yml --ref main -f operation=indexnow -f original_run=50560382516 -f published_sha=$sha -f version=1.21.0
 ```
 
-Cada retomada pós-release tem uma aprovação própria e pressupõe o recibo de publicação de metadados. Trocar `dry-run` por `enqueue` autoriza envio e exige os gates existentes. A recuperação de metadados reaproveita os efeitos provados e conserva o histórico. Ela não se torna automaticamente a baseline Full usada pelo roteador editorial. A próxima publicação elegível após uma mudança protegida na automação continua sendo Full.
+Cada retomada pós-release tem uma aprovação própria. O recibo sanitizado é escrito no mesmo pedido que cria a GitHub Release e pode ser reconciliado mesmo se o job for cancelado após o GitHub persistir a publicação. A prova vincula a release e seu autor ao run e à janela do job. Para Editorial Only, o IndexNow reaproveita a base existente e as remoções do sitemap. Trocar `dry-run` por `enqueue` autoriza envio, exige os gates existentes e confirma drenagem ou ausência comprovada de trabalho. A recuperação de metadados reaproveita os efeitos provados e conserva o histórico. Ela não se torna automaticamente a baseline Full usada pelo roteador editorial. A próxima publicação elegível após uma mudança protegida na automação continua sendo Full.
 
 ## Validação e limites
 

@@ -186,6 +186,21 @@ class ReleaseTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "different SHA"):
                 release.create_tag("owner/repo", "a" * 40)
 
+    def test_remote_tag_peels_annotated_tags_and_bounds_a_cycle(self):
+        target = "a" * 40
+        outer, inner = "b" * 40, "c" * 40
+        ref = json.dumps([{"ref": "refs/tags/1.2.3", "object": {"sha": outer, "type": "tag"}}])
+        nested = json.dumps({"object": {"sha": inner, "type": "tag"}})
+        commit = json.dumps({"object": {"sha": target, "type": "commit"}})
+        with patch.object(release, "api", side_effect=[ref, nested, commit]) as api:
+            self.assertEqual(release.remote_tag("owner/repo", "1.2.3"), target)
+            self.assertEqual([call.args[1] for call in api.call_args_list],
+                             ["git/matching-refs/tags/1.2.3", f"git/tags/{outer}", f"git/tags/{inner}"])
+        with patch.object(release, "api", side_effect=[ref] + [nested] * 8) as api:
+            with self.assertRaisesRegex(RuntimeError, "does not resolve to a commit"):
+                release.remote_tag("owner/repo", "1.2.3")
+            self.assertEqual(api.call_count, 9)
+
     def test_release_resume_does_not_duplicate_existing_release(self):
         with patch.dict(release.os.environ, {"RELEASE_TAG": "1.2.3"}), patch.object(
             release, "remote_tag", return_value="a" * 40

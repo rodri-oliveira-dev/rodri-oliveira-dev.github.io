@@ -225,6 +225,10 @@ def validate_manifest(manifest: dict, ctx: dict, expected: dict, current_state: 
         raise RuntimeError("State or Terraform configuration changed after plan review")
     if manifest.get("terraform_version") != "1.17.2":
         raise RuntimeError("Terraform version changed after plan review")
+    require_fresh_window(manifest, now)
+
+
+def require_fresh_window(manifest: dict, now: datetime) -> None:
     created = datetime.fromisoformat(manifest["created_at"])
     expires = datetime.fromisoformat(manifest["expires_at"])
     if (created.tzinfo is None or expires.tzinfo is None or now < created
@@ -276,6 +280,7 @@ def start_apply(scope: str, plan_path: Path, log_path: Path) -> int:
     consolidated = os.environ.get("PLAN_APPROVAL_POLICY") == "consolidated-release"
     if consolidated:
         require_no_live_drift()
+    empty = consolidated and approved_plan_is_empty(plan_path)
     current_state = state_identity()
     current_config = configuration_digest()
     validate_manifest(manifest, ctx, expected, current_state, current_config, datetime.now(timezone.utc))
@@ -285,7 +290,9 @@ def start_apply(scope: str, plan_path: Path, log_path: Path) -> int:
     if (local_head.returncode != 0 or local_head.stdout.strip() != ctx["GITHUB_SHA"]
             or remote_head.get("object", {}).get("sha") != ctx["GITHUB_SHA"]):
         raise RuntimeError("Main revision changed before Terraform Apply")
-    if consolidated and approved_plan_is_empty(plan_path):
+    if consolidated:
+        require_fresh_window(manifest, datetime.now(timezone.utc))
+    if empty:
         print(f"INFRA_VERIFIED: {scope} has no pending actions; Apply skipped.")
         return 0
     with log_path.open("wb") as stream:
