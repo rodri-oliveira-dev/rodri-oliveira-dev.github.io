@@ -251,7 +251,6 @@ if (typeof document !== "undefined" && typeof window !== "undefined") (() => {
   const year = document.getElementById("year");
   if (year) year.textContent = new Date().getFullYear();
 
-  const mobileViewport = window.matchMedia("(max-width: 900px)");
   const bottomViewport = window.matchMedia("(max-width: 700px) and (min-height: 480px)");
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
   const siteHeader = document.querySelector(".site-header");
@@ -266,7 +265,8 @@ if (typeof document !== "undefined" && typeof window !== "undefined") (() => {
 
   const installedMedia = window.matchMedia("(display-mode: standalone)");
   const isInstalledContext = () => installedMedia.matches || window.navigator.standalone === true;
-  const compact = () => mobileViewport.matches;
+  let compactHeader = false;
+  const compact = () => compactHeader;
   const controls = headerInner;
   if (!siteHeader || !controls || !desktopNav) return;
   let syncLanguage;
@@ -274,10 +274,24 @@ if (typeof document !== "undefined" && typeof window !== "undefined") (() => {
   let syncBottomNavigation;
   let compactTrigger;
   let desktopContext;
+  const needsCompactHeader = () => {
+    if (isInstalledContext() && bottomViewport.matches) return true;
+    controls.classList.add("measure-header");
+    const boundary = controls.getBoundingClientRect().right;
+    const overflows = [...controls.children].some((item) => item !== toggle &&
+      item.getBoundingClientRect().right > boundary + 0.5);
+    controls.classList.remove("measure-header");
+    return overflows;
+  };
   const syncLayout = () => {
     const focus = document.activeElement;
-    const isCompact = compact();
+    const isCompact = needsCompactHeader();
     document.documentElement.classList.toggle("pwa-standalone", isInstalledContext());
+    if (isCompact === compactHeader) {
+      syncBottomNavigation?.();
+      return;
+    }
+    compactHeader = isCompact;
     document.documentElement.classList.toggle("compact-header", isCompact);
     syncLanguage?.();
     if (!isCompact) {
@@ -285,8 +299,11 @@ if (typeof document !== "undefined" && typeof window !== "undefined") (() => {
       const href = inMenu ? focus.getAttribute("href") : null;
       closeNavigation?.(false);
       if (focus?.matches(".mobile-nav-toggle") || inMenu) {
+        const section = href && [...(desktopContext?.querySelectorAll("a") || [])]
+          .find((link) => link.getAttribute("href") === href);
         const links = [...desktopNav.querySelectorAll("a")];
-        (links.find((link) => link.getAttribute("href") === href) || links[0])?.focus();
+        if (section) desktopContext.open = true;
+        (section || links.find((link) => link.getAttribute("href") === href) || links[0])?.focus({ preventScroll: true });
       }
     }
     syncBottomNavigation?.();
@@ -295,11 +312,6 @@ if (typeof document !== "undefined" && typeof window !== "undefined") (() => {
     }
     if (isCompact && desktopContext) desktopContext.open = false;
   };
-  syncLayout();
-  for (const media of [installedMedia, mobileViewport]) {
-    if (media.addEventListener) media.addEventListener("change", syncLayout);
-    else media.addListener?.(syncLayout);
-  }
   if (!languageSwitcher) {
     languageSwitcher = document.createElement("div");
     languageSwitcher.className = "language-switcher";
@@ -363,29 +375,12 @@ if (typeof document !== "undefined" && typeof window !== "undefined") (() => {
       closeMenu();
       if (restoreFocus && compact()) compactTrigger().focus({ preventScroll: true });
     };
-    const syncBottomBreakpoint = () => {
-      if (compact()) syncBottomNavigation();
-      else syncLayout();
-    };
-    if (bottomViewport.addEventListener) bottomViewport.addEventListener("change", syncBottomBreakpoint);
-    else bottomViewport.addListener?.(syncBottomBreakpoint);
+    if (bottomViewport.addEventListener) bottomViewport.addEventListener("change", syncLayout);
+    else bottomViewport.addListener?.(syncLayout);
     visualViewport?.addEventListener("resize", syncBottomNavigation);
     document.addEventListener("focusin", syncBottomNavigation);
     document.addEventListener("focusout", () => window.setTimeout(syncBottomNavigation, 0));
     syncBottomNavigation();
-  }
-
-  // Keep native anchor and focus scrolling aligned with a header that can wrap
-  // under text enlargement or user-defined spacing. CSS retains its fallback.
-  if (typeof window.ResizeObserver === "function") {
-    const syncHeaderOffset = () => {
-      const height = Math.ceil(siteHeader.getBoundingClientRect().height);
-      document.documentElement.style.scrollPaddingTop = (height + 16) + "px";
-      document.documentElement.style.setProperty("--site-header-height", height + "px");
-    };
-    const headerObserver = new window.ResizeObserver(syncHeaderOffset);
-    headerObserver.observe(siteHeader);
-    syncHeaderOffset();
   }
 
   restoreInstalledLanguage(languageKey, isInstalledContext);
@@ -405,13 +400,15 @@ if (typeof document !== "undefined" && typeof window !== "undefined") (() => {
     desktopContext = document.createElement("details");
     desktopContext.className = "header-context";
     const summary = document.createElement("summary");
+    summary.tabIndex = 0;
     summary.textContent = labels.pageNavigation;
     desktopContext.append(summary, contextualNav);
     desktopNav.after(desktopContext);
     desktopContext.addEventListener("keydown", (event) => {
       if (event.key !== "Escape" || !desktopContext.open) return;
+      event.preventDefault();
+      summary.focus({ preventScroll: true });
       desktopContext.open = false;
-      summary.focus();
     });
     desktopContext.addEventListener("focusout", (event) => {
       if (event.relatedTarget && !desktopContext.contains(event.relatedTarget)) desktopContext.open = false;
@@ -589,10 +586,47 @@ if (typeof document !== "undefined" && typeof window !== "undefined") (() => {
   });
 
   document.addEventListener("keydown", (event) => {
-    if (event.key === "Escape" && toggle.getAttribute("aria-expanded") === "true") {
+    if (!event.defaultPrevented && event.key === "Escape" && toggle.getAttribute("aria-expanded") === "true") {
       event.preventDefault();
       setMenuOpen(false, { restoreToggle: true });
     }
   });
+
+  // Keep native anchor and focus scrolling aligned with the rendered header.
+  const syncHeader = () => {
+    syncLayout();
+    const height = Math.ceil(siteHeader.getBoundingClientRect().height);
+    const style = document.documentElement.style;
+    const padding = (height + 16) + "px";
+    if (style.scrollPaddingTop === padding) return;
+    style.scrollPaddingTop = padding;
+    style.setProperty("--site-header-height", height + "px");
+  };
+  controls.classList.add("fit-header");
+  syncHeader();
+  window.addEventListener("resize", syncHeader);
+  window.addEventListener("pageshow", syncHeader);
+  if (installedMedia.addEventListener) installedMedia.addEventListener("change", syncLayout);
+  else installedMedia.addListener?.(syncLayout);
+  document.fonts?.addEventListener("loadingdone", syncLayout);
+  let layoutFrame = 0;
+  const scheduleLayout = () => {
+    if (layoutFrame) return;
+    layoutFrame = window.requestAnimationFrame(() => {
+      layoutFrame = 0;
+      syncHeader();
+    });
+  };
+  if (typeof ResizeObserver === "function") {
+    const observer = new ResizeObserver(scheduleLayout);
+    observer.observe(siteHeader);
+    observer.observe(controls);
+    observer.observe(desktopNav);
+  }
+  if (typeof MutationObserver === "function") {
+    new MutationObserver(scheduleLayout).observe(controls, {
+      subtree: true, childList: true, characterData: true, attributeFilter: ["style"],
+    });
+  }
 
 })();

@@ -355,7 +355,7 @@
   display: none;
 }
 .compact-header .header-inner > :is(.brand, .nav, .header-context) { display: none; }
-.compact-header .header-inner {
+.compact-header .header-inner:not(.measure-header) {
   flex-wrap: nowrap;
   column-gap: var(--space-2);
   justify-content: flex-end;
@@ -365,6 +365,42 @@
 }
 .compact-header .header-language { margin: 0; }
 .compact-header .appearance-picker .header-options { min-inline-size: 10rem; }
+.fit-header {
+  width: min(calc(100% - 40px), 90rem);
+}
+.fit-header:is(.measure-header, :not(.compact-header *)) {
+  padding-inline: 0;
+  flex-wrap: nowrap;
+  column-gap: var(--space-2);
+}
+.fit-header:is(.measure-header, :not(.compact-header *)) > :is(.brand, .nav, .header-context) {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+.fit-header:is(.measure-header, :not(.compact-header *)) > .nav {
+  min-inline-size: max-content;
+  flex-wrap: nowrap;
+  column-gap: .75rem;
+}
+.fit-header > .nav a { font-size: var(--font-nav); }
+.fit-header.measure-header > :is(.brand, .nav) { display: flex; }
+.fit-header.measure-header > .header-context { display: block; }
+.fit-header.measure-header { justify-content: flex-start; }
+/* Reduced motion can still interpolate width during the synchronous measurement. */
+.fit-header.measure-header,
+.fit-header.measure-header * { transition-property: none; }
+.fit-header.measure-header :is(.mobile-nav-toggle, #language-toggle) { position: absolute; }
+.fit-header.measure-header #header-language-options {
+  display: inline-flex !important;
+  position: static;
+  max-inline-size: none;
+  min-inline-size: 0;
+  max-block-size: none;
+  padding: 3px;
+  box-shadow: none;
+}
+.fit-header.measure-header #header-language-options a { min-inline-size: 34px; padding-inline: 7px; }
+.compact-header .fit-header:not(.measure-header) { flex-wrap: wrap; }
 main[data-pwa-offline] .appearance-picker { margin-block-start: 1rem; }
 main[data-pwa-offline] .header-options { inset-inline: 0 auto; inset-block: auto calc(100% + .4rem); }
 @media (forced-colors: active) {

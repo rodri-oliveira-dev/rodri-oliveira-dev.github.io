@@ -2,6 +2,15 @@ name: Reusable protected diagnostics
 
 on:
   workflow_call:
+    outputs:
+      plan_digest:
+        value: ${{ jobs.plan.outputs.plan_digest }}
+      plan_version:
+        value: ${{ jobs.plan.outputs.plan_version }}
+      manifest_digest:
+        value: ${{ jobs.plan.outputs.manifest_digest }}
+      manifest_version:
+        value: ${{ jobs.plan.outputs.manifest_version }}
     inputs:
       revision:
         required: true
@@ -20,6 +29,18 @@ on:
         required: false
         type: string
         default: maintenance
+      manifest_version:
+        type: string
+        required: false
+      manifest_digest:
+        type: string
+        required: false
+      plan_version:
+        type: string
+        required: false
+      plan_digest:
+        type: string
+        required: false
 
 permissions:
   contents: read
@@ -49,26 +70,28 @@ jobs:
           test "$DIAGNOSTICS_SHA" = "$GITHUB_SHA"
           test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$DIAGNOSTICS_SHA"
           case "$DIAGNOSTICS_OPERATION" in
-            plan) test -z "$DIAGNOSTICS_CONFIRMATION" ;;
+            plan)
+              test "$AUTHORIZATION_CONTEXT" = maintenance
+              test -z "$DIAGNOSTICS_CONFIRMATION" ;;
             apply)
-              case "$AUTHORIZATION_CONTEXT" in
-                release)
-                  test -z "$DIAGNOSTICS_CONFIRMATION"
-                  test "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" --jq .path)" = .github/workflows/deploy-pages.yml ;;
-                maintenance) test "$DIAGNOSTICS_CONFIRMATION" = APPLY-DIAGNOSTICS ;;
-                *) exit 1 ;;
-              esac ;;
+              test "$AUTHORIZATION_CONTEXT" = maintenance
+              test "$DIAGNOSTICS_CONFIRMATION" = APPLY-DIAGNOSTICS ;;
+            release-plan|release-apply)
+              test "$GITHUB_RUN_ATTEMPT" = 1
+              test "$AUTHORIZATION_CONTEXT" = release
+              test -z "$DIAGNOSTICS_CONFIRMATION"
+              test "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" --jq .path)" = .github/workflows/deploy-pages.yml ;;
             *) exit 1 ;;
           esac
           result="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/terraform-validation.yml/runs?branch=main&head_sha=$DIAGNOSTICS_SHA&event=push&per_page=100" --jq '[.workflow_runs[] | select(.event == "push")] | max_by(.id) | .conclusion')"
           test "$result" = success || { echo 'Terraform CI for the exact main revision must succeed.' >&2; exit 1; }
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
-        if: inputs.operation == 'apply'
+        if: inputs.operation == 'apply' || inputs.operation == 'release-apply'
         with:
           persist-credentials: false
           ref: ${{ inputs.revision }}
       - name: Verify centralized authorization for Apply
-        if: inputs.operation == 'apply'
+        if: inputs.operation == 'apply' || inputs.operation == 'release-apply'
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 .github/scripts/release-authorization.py verify --revision "$DIAGNOSTICS_SHA"
@@ -76,7 +99,7 @@ jobs:
   plan:
     name: Plan diagnostic settings
     needs: preflight
-    if: inputs.operation == 'plan' || inputs.operation == 'apply'
+    if: inputs.operation == 'plan' || inputs.operation == 'apply' || inputs.operation == 'release-plan'
     runs-on: ${{ vars.RUNNER_OS || 'ubuntu-26.04' }}
     timeout-minutes: 20
     environment: diagnostics-plan-dev
@@ -134,7 +157,7 @@ jobs:
         env:
           OPERATION: ${{ inputs.operation }}
         run: |
-          if [ "$OPERATION" = apply ]; then
+          if [ "$OPERATION" = apply ] || [ "$OPERATION" = release-plan ]; then
             bash ../../../.github/scripts/run-diagnostics-terraform.sh plan-seal
           else
             bash ../../../.github/scripts/run-diagnostics-terraform.sh plan
@@ -165,7 +188,7 @@ jobs:
   apply:
     name: Apply reviewed diagnostic settings
     needs: [preflight, plan, plan_approval]
-    if: ${{ !cancelled() && inputs.operation == 'apply' && needs.plan_approval.result == 'success' }}
+    if: ${{ !cancelled() && needs.preflight.result == 'success' && ((inputs.operation == 'apply' && needs.plan_approval.result == 'success') || inputs.operation == 'release-apply') }}
     runs-on: ${{ vars.RUNNER_OS || 'ubuntu-26.04' }}
     timeout-minutes: 20
     environment: diagnostics-dev
@@ -194,10 +217,11 @@ jobs:
       DIAGNOSTICS_SHA: ${{ inputs.revision }}
       TF_PLAN_STORAGE_ACCOUNT: ${{ vars.TF_PLAN_STORAGE_ACCOUNT }}
       TF_PLAN_STORAGE_CONTAINER: ${{ vars.TF_PLAN_STORAGE_CONTAINER }}
-      APPROVED_PLAN_DIGEST: ${{ needs.plan.outputs.plan_digest }}
-      APPROVED_PLAN_VERSION: ${{ needs.plan.outputs.plan_version }}
-      APPROVED_MANIFEST_DIGEST: ${{ needs.plan.outputs.manifest_digest }}
-      APPROVED_MANIFEST_VERSION: ${{ needs.plan.outputs.manifest_version }}
+      PLAN_APPROVAL_POLICY: ${{ inputs.operation == 'release-apply' && 'consolidated-release' || 'maintenance' }}
+      APPROVED_PLAN_DIGEST: ${{ inputs.operation == 'release-apply' && inputs.plan_digest || needs.plan.outputs.plan_digest }}
+      APPROVED_PLAN_VERSION: ${{ inputs.operation == 'release-apply' && inputs.plan_version || needs.plan.outputs.plan_version }}
+      APPROVED_MANIFEST_DIGEST: ${{ inputs.operation == 'release-apply' && inputs.manifest_digest || needs.plan.outputs.manifest_digest }}
+      APPROVED_MANIFEST_VERSION: ${{ inputs.operation == 'release-apply' && inputs.manifest_version || needs.plan.outputs.manifest_version }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -217,7 +241,7 @@ jobs:
           client-id: ${{ vars.AZURE_DIAGNOSTICS_CLIENT_ID }}
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
           subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
-      - name: Plan, validate and apply diagnostic settings
+      - name: Validate and apply approved diagnostic settings
         run: bash ../../../.github/scripts/run-diagnostics-terraform.sh apply-reviewed
       - name: Verify diagnostic settings via ARM GET
         run: |

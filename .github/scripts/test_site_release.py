@@ -52,36 +52,35 @@ class ReleaseWorkflowTests(unittest.TestCase):
     def test_release_dependencies_and_final_result_are_fail_closed(self):
         workflow = (WORKFLOWS / "deploy-pages.yml").read_text(encoding="utf-8")
         expected = {
-            "release_approval": "${{ !cancelled() && needs.preflight.result == 'success' }}",
-            "terraform_plan": "${{ !cancelled() && needs.preflight.result == 'success' && needs.release_approval.result == 'success' }}",
-            "terraform_plan_approval": "${{ !cancelled() && needs.preflight.result == 'success' && needs.terraform_plan.result == 'success' }}",
-            "terraform_apply": "${{ !cancelled() && needs.terraform_plan_approval.result == 'success' }}",
-            "diagnostics_apply": "${{ !cancelled() && needs.preflight.result == 'success' && needs.terraform_apply.result == 'success' }}",
-            "backend_package": "${{ !cancelled() && needs.preflight.result == 'success' && needs.terraform_apply.result == 'success' }}",
-            "backend_deploy": "${{ !cancelled() && needs.preflight.result == 'success' && needs.terraform_apply.result == 'success' && needs.backend_package.result == 'success' && needs.diagnostics_apply.result == 'success' }}",
-            "pages_deploy": "${{ !cancelled() && github.event_name == 'workflow_dispatch' && needs.preflight.result == 'success' && needs.build.result == 'success' }}",
-            "pages_smoke": "${{ !cancelled() && needs.pages_deploy.result == 'success' }}",
-            "tag": "${{ !cancelled() && needs.preflight.result == 'success' && needs.pages_smoke.result == 'success' }}",
-            "release": "${{ !cancelled() && needs.preflight.result == 'success' && needs.tag.result == 'success' }}",
-            "indexnow": "${{ !cancelled() && needs.release.result == 'success' }}",
-            "web_push": "${{ !cancelled() && needs.preflight.result == 'success' && needs.release.result == 'success' }}",
+            "release_approval": "scope",
+            "scope": "build",
+            "terraform_apply": "release_approval",
+            "diagnostics_apply": "terraform_apply",
+            "backend_deploy": "backend_package",
+            "backend_reuse": "diagnostics_apply",
+            "pages_deploy": "release_approval",
+            "pages_smoke": "pages_deploy",
+            "tag": "pages_smoke",
+            "release": "tag",
+            "indexnow": "release",
+            "web_push": "release",
         }
         blocks = dict(re.findall(r"(?ms)^  ([a-z_]+):\n(.*?)(?=^  [a-z_]+:\n|\Z)", workflow))
-        for job, condition in expected.items():
-            self.assertRegex(blocks[job], rf"(?m)^    if: {re.escape(condition)}$")
+        for job, prerequisite in expected.items():
+            self.assertRegex(blocks[job], rf"(?m)^    if: .*needs\.{prerequisite}\.result == 'success'")
         release_result = blocks["release_result"]
         self.assertRegex(release_result, r"(?m)^    if: always\(\) && github\.event_name == 'workflow_dispatch' && inputs.validation_only != true$")
-        self.assertIn("backend_deploy, build, pages_deploy, pages_smoke, tag, release, indexnow, web_push", release_result)
-        self.assertIn('test "${!key}" = success', release_result)
+        self.assertIn("backend_deploy, backend_reuse, build, pages_deploy, pages_smoke, tag, release, indexnow, web_push", release_result)
+        self.assertIn('release-evidence.py result', release_result)
 
-    def test_release_applies_only_the_separately_approved_workload_plan(self):
+    def test_release_applies_only_the_consolidated_approved_workload_plan(self):
         workflow = (WORKFLOWS / "deploy-pages.yml").read_text(encoding="utf-8")
         self.assertEqual(workflow.count("environment: release-dev"), 1)
-        self.assertIn("needs: [preflight, release_approval]", workflow)
+        self.assertIn("needs: [preflight, scope]", workflow)
         self.assertIn("release-authorization.py verify", workflow)
         self.assertEqual(workflow.count("environment: terraform-dev"), 2)
         self.assertEqual(workflow.count("environment: terraform-plan-dev"), 1)
-        self.assertEqual(workflow.count("environment: terraform-workload-review-dev"), 1)
+        self.assertEqual(workflow.count("environment: terraform-workload-review-dev"), 0)
         self.assertIn("\n  terraform_plan:", workflow)
         self.assertNotIn("\n  diagnostics_gate:", workflow)
         self.assertIn("name: Apply reviewed workload plan", workflow)
@@ -105,10 +104,10 @@ class ReleaseWorkflowTests(unittest.TestCase):
         self.assertIn("function_key_migration_worker:", workflow)
         self.assertIn("web-push-migration-evidence.py final", workflow)
         self.assertIn("migration-approved-${{ github.run_id }}-${{ github.run_attempt }}", workflow)
-        self.assertIn("needs: [preflight, backend_deploy, function_key_migration_approval]", workflow)
+        self.assertIn("needs: [preflight, build, release_approval, backend_deploy, backend_reuse, function_key_migration_approval]", workflow)
         self.assertIn("needs.function_key_migration_approval.result == 'success'", workflow)
         self.assertIn("MIGRATE-FUNCTION-KEYS", workflow)
-        self.assertIn("git diff --quiet \"$ROLLBACK_SHA\" \"$RELEASE_SHA\" -- infra/terraform/function-switches.json", workflow)
+        self.assertIn("git diff --quiet \"$ACTIVE_SHA\" \"$RELEASE_SHA\" -- infra/terraform/function-switches.json", workflow)
         self.assertIn("TF_VAR_enable_manual_web_push_test: ${{ needs.preflight.outputs.manual_test_enabled }}", workflow)
         for name in (
             "MANUAL_TEST_API_AUDIENCE",
@@ -177,20 +176,35 @@ class ReleaseTests(unittest.TestCase):
     def test_tag_is_idempotent_and_never_retargeted(self):
         environment = {"RELEASE_TAG": "1.2.3"}
         with patch.dict(release.os.environ, environment), patch.object(
-            release, "command", side_effect=["1.2.3", "a" * 40]
+            release, "remote_tag", return_value="a" * 40
         ), patch.object(release, "api") as api:
             release.create_tag("owner/repo", "a" * 40)
             api.assert_not_called()
         with patch.dict(release.os.environ, environment), patch.object(
-            release, "command", side_effect=["1.2.3", "b" * 40]
+            release, "remote_tag", return_value="b" * 40
         ):
-            with self.assertRaisesRegex(RuntimeError, "different commit"):
+            with self.assertRaisesRegex(RuntimeError, "different SHA"):
                 release.create_tag("owner/repo", "a" * 40)
+
+    def test_remote_tag_peels_annotated_tags_and_bounds_a_cycle(self):
+        target = "a" * 40
+        outer, inner = "b" * 40, "c" * 40
+        ref = json.dumps([{"ref": "refs/tags/1.2.3", "object": {"sha": outer, "type": "tag"}}])
+        nested = json.dumps({"object": {"sha": inner, "type": "tag"}})
+        commit = json.dumps({"object": {"sha": target, "type": "commit"}})
+        with patch.object(release, "api", side_effect=[ref, nested, commit]) as api:
+            self.assertEqual(release.remote_tag("owner/repo", "1.2.3"), target)
+            self.assertEqual([call.args[1] for call in api.call_args_list],
+                             ["git/matching-refs/tags/1.2.3", f"git/tags/{outer}", f"git/tags/{inner}"])
+        with patch.object(release, "api", side_effect=[ref] + [nested] * 8) as api:
+            with self.assertRaisesRegex(RuntimeError, "does not resolve to a commit"):
+                release.remote_tag("owner/repo", "1.2.3")
+            self.assertEqual(api.call_count, 9)
 
     def test_release_resume_does_not_duplicate_existing_release(self):
         with patch.dict(release.os.environ, {"RELEASE_TAG": "1.2.3"}), patch.object(
-            release, "command", return_value="a" * 40
-        ), patch.object(release, "api", return_value="1.2.3"), patch("builtins.print") as output:
+            release, "remote_tag", return_value="a" * 40
+        ), patch.object(release, "release_records", return_value=[{"tag_name": "1.2.3", "draft": False, "prerelease": False}]), patch("builtins.print") as output:
             release.publish_release("owner/repo", "a" * 40)
             output.assert_called_once_with("Release 1.2.3 already exists")
 
@@ -204,6 +218,26 @@ site_only_spec.loader.exec_module(site_only)
 
 
 class SiteOnlyReleaseTests(unittest.TestCase):
+    def test_publish_records_original_run_in_the_release_creation_request(self):
+        env = {"GITHUB_RUN_ID": "100", "GITHUB_RUN_ATTEMPT": "1", "RELEASE_TAG": "1.2.3"}
+        sha = "a" * 40
+        previous = {"tag_name": "1.2.2", "draft": False, "prerelease": False}
+        with (patch.dict(release.os.environ, env, clear=True),
+              patch.object(site_only, "verify_publication") as verify,
+              patch.object(site_only.release, "remote_tag", return_value=sha),
+              patch.object(site_only.release, "release_records", return_value=[previous]),
+              patch.object(site_only.release, "command", return_value="release URL") as command):
+            site_only.publish("owner/repo", sha)
+            verify.assert_called_once_with("owner/repo", sha)
+            args = command.call_args.args
+            self.assertEqual(args[:4], ("gh", "release", "create", "1.2.3"))
+            self.assertEqual(args[args.index("--notes") + 1],
+                             f"<!-- release-publication:v1 run=100 sha={sha} tag=1.2.3 -->\n")
+            with patch.dict(release.os.environ, {"GITHUB_RUN_ATTEMPT": "2"}):
+                with self.assertRaisesRegex(RuntimeError, "RELEASE_REPLAY"):
+                    site_only.publish("owner/repo", sha)
+            self.assertEqual(command.call_count, 1)
+
     def full_evidence(self):
         run = {
             "id": 42, "status": "completed", "conclusion": "success",
@@ -212,7 +246,7 @@ class SiteOnlyReleaseTests(unittest.TestCase):
         }
         jobs = [{"name": name, "conclusion": "success"} for name in sorted(site_only.FULL_JOBS)]
         backend = next(job for job in jobs if job["name"] == "Deploy and verify notifications backend")
-        backend["steps"] = [{"name": name, "conclusion": "success"}
+        backend["steps"] = [{"name": name, "status": "completed", "conclusion": "success"}
                             for name in ("Deploy immutable package", "Smoke test")]
         return run, {"total_count": len(jobs), "jobs": jobs}
 
@@ -299,7 +333,7 @@ class SiteOnlyReleaseTests(unittest.TestCase):
         jobs["jobs"] = [job for job in jobs["jobs"] if job["name"] != "Package notifications backend"]
         jobs["total_count"] = len(jobs["jobs"])
         with patch.object(site_only, "read_json", side_effect=[{"workflow_runs": [run]}, jobs]):
-            with self.assertRaisesRegex(RuntimeError, "missing successful job"):
+            with self.assertRaisesRegex(RuntimeError, "missing required preparation"):
                 site_only.latest_full_release("owner/repo")
 
     def test_latest_failed_release_does_not_fall_back(self):
@@ -504,7 +538,7 @@ class SiteOnlyReleaseTests(unittest.TestCase):
         self.assertNotIn("terraform apply", workflow)
         self.assertEqual(workflow.count("id-token: write"), 2)
         self.assertEqual(workflow.count("environment: release-dev"), 1)
-        self.assertIn("needs: [preflight, release_approval]", workflow)
+        self.assertIn("needs: [preflight, scope]", workflow)
         self.assertIn("site-only-release.py recheck", workflow)
         self.assertIn("needs: [preflight, pages_smoke]", workflow)
         self.assertIn("uses: ./.github/workflows/web-push-post-release.yml", workflow)

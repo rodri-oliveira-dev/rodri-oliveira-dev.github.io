@@ -331,6 +331,7 @@ h2 {
 @page {
   size: A4;
   margin: 13mm 15mm;
+  background: #fff;
 }
 
 @media print {
@@ -344,7 +345,8 @@ h2 {
   --paper: #fff;
   --canvas: #eff3f8;
 }
-  html { scroll-behavior: auto; }
+  /* Set the print canvas as well as the body, including the @page margins. */
+  html { scroll-behavior: auto; color-scheme: light; background: #fff; }
   body { background: #fff; font-size: 9.5pt; line-height: 1.37; }
   .site-header, .installed-nav, .resume-download-feedback, .skip-link, .analytics-preferences { display: none !important; }
 

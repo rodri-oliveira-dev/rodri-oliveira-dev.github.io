@@ -158,7 +158,9 @@ async function checkContinuity(page, edition) {
 }
 
 async function checkMenu(page, language, width, current) {
-  const compact = width <= 900;
+  const compact = await page.locator("html").evaluate((root) => root.classList.contains("compact-header"));
+  if (width === 390) assert.ok(compact);
+  if (width === 1440) assert.equal(compact, false);
   const installedNav = page.locator(".installed-nav");
   const bottom = await installedNav.isVisible();
   const toggle = page.locator(".mobile-nav-toggle");
@@ -467,7 +469,7 @@ async function checkInstalledColumns(context, errors) {
       assert.deepEqual(await page.evaluate(() => window.violations), [], `CSP violations for installed ${edition.url}`);
     }
     for (const language of languages) {
-      for (const width of [390, 900, 901]) {
+      for (const width of [390, 1024, 1440]) {
         await page.setViewportSize({ width, height: 900 });
         await page.goto(origin + language.folder);
         await page.locator("html.pwa-standalone .authorial-index").waitFor();
@@ -1203,10 +1205,46 @@ async function checkNarration(browser) {
   }
 }
 
+async function checkOpeningActions(page, edition) {
+  const viewport = page.viewportSize();
+  await page.evaluate((key) => localStorage.setItem(key, JSON.stringify({
+    section: 1, offset: 0.25, percent: 5,
+  })), readingKey(edition));
+  await page.reload({ waitUntil: "load" });
+  const actions = page.locator(".authorial-actions-start");
+  for (const width of [1440, 320, 360, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    const selectors = [".pwa-save-action", "[data-copy]", "[data-share]", "[data-favorite]", "[data-resume]", "[data-clear-progress]"];
+    for (const selector of selectors) await actions.locator(selector).waitFor();
+    const geometry = await actions.evaluate((group, selectors) => [...group.querySelectorAll(selectors.join(", "))]
+      .map((control) => ({
+        action: selectors.find((selector) => control.matches(selector)),
+        box: control.getBoundingClientRect().toJSON(),
+      })), selectors);
+    assert.deepEqual(geometry.map(({ action }) => action), selectors);
+    for (const { action, box } of geometry) {
+      assert.ok(box.width >= 44 && box.height >= 44, `${action} target at ${width}px`);
+      assert.ok(box.left >= 0 && box.right <= width, `${action} fits at ${width}px`);
+      if (width === 1440) assert.ok(Math.abs(box.y - geometry[0].box.y) <= 1, `${action} shares the wide row`);
+    }
+    assert.match(await actions.locator("[data-resume-percent]").textContent(), /5\s*%/);
+  }
+  await actions.locator("[data-share]").press("Enter");
+  assert.equal(await page.evaluate(() => window.sharedArticle.url), "https://rodrioliveira.com" + edition.url);
+  await actions.locator("[data-clear-progress]").press("Enter");
+  await actions.locator("[data-resume]").waitFor({ state: "hidden" });
+  await actions.locator("[data-share]").waitFor();
+  await page.setViewportSize(viewport);
+}
+
 async function verifyOffline(browser) {
   const context = await browser.newContext({ serviceWorkers: "allow", permissions: ["clipboard-read", "clipboard-write"] });
   try {
     await context.addInitScript(mockNarration);
+    await context.addInitScript(() => {
+      Object.defineProperty(navigator, "share", { value: async (data) => { window.sharedArticle = data; } });
+      Object.defineProperty(navigator, "canShare", { value: () => true });
+    });
     const page = await context.newPage();
     const url = origin + editions[0].url;
     // Start the same way as the PWA fixtures. The saved article stays byte-for-byte intact.
@@ -1217,6 +1255,7 @@ async function verifyOffline(browser) {
     await page.goto(origin + "/", { waitUntil: "load" });
     await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller), null, { timeout: 20000 });
     await page.goto(url, { waitUntil: "load" });
+    await checkOpeningActions(page, editions[0]);
     const saveTop = page.locator(".authorial-actions-start .pwa-save-action");
     const saveEnd = page.locator(".authorial-actions-end .pwa-save-action");
     await saveTop.waitFor();
@@ -1447,7 +1486,7 @@ async function verifyOffline(browser) {
       for (const language of languages) {
         await page.goto(origin + language.folder, { waitUntil: "load" });
         await checkIndex(page, language, width);
-        if (width === 900 || width === 901) await checkMenu(page, language, width, "page");
+        if ([390, 1024, 1440].includes(width)) await checkMenu(page, language, width, "page");
       }
       for (const edition of editions) {
         await page.emulateMedia({ colorScheme: "dark" });

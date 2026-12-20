@@ -28,6 +28,55 @@ const launchBrowser = () => puppeteer.launch({
   args: ["--no-sandbox", "--disable-setuid-sandbox", "--disable-dev-shm-usage", "--disable-gpu"],
 });
 
+async function assertHeaderFit(page, url) {
+  await page.emulateMediaFeatures([{ name: "prefers-reduced-motion", value: "reduce" }]);
+  const resize = async (width) => {
+    await page.setViewport({ width, height: 900 });
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  };
+  await resize(1660);
+  await page.goto(ORIGIN + url, { waitUntil: "load" });
+  for (const width of [320, 360, 390, 768, 1024, 1440, 1660, 1920, 1024]) {
+    await resize(width);
+    const layout = await page.$eval(".fit-header", (header) => {
+      const bounds = header.getBoundingClientRect();
+      const links = [...header.querySelectorAll(".nav a, .header-context summary")];
+      const visible = (element) => Boolean(element.getClientRects().length);
+      const centers = links.filter(visible).map((element) => {
+        const box = element.getBoundingClientRect();
+        return box.top + box.height / 2;
+      });
+      return {
+        compact: document.documentElement.classList.contains("compact-header"),
+        toggles: [...header.querySelectorAll(".mobile-nav-toggle")].filter(visible).length,
+        oneRow: Math.max(...centers) - Math.min(...centers) <= 1,
+        count: centers.length,
+        fits: [...header.children].filter(visible)
+          .every((element) => element.getBoundingClientRect().right <= bounds.right + 1),
+      };
+    });
+    assert.equal(layout.compact, width <= 1024, `${url} header mode at ${width}px`);
+    assert.equal(layout.toggles, layout.compact ? 1 : 0);
+    assert.equal(layout.count, layout.compact ? 0 : 8);
+    if (!layout.compact) assert.ok(layout.oneRow, `${url} links share a row at ${width}px`);
+    assert.ok(layout.fits, `${url} header at ${width}px`);
+  }
+  await page.focus(".mobile-nav-toggle");
+  await page.keyboard.press("Enter");
+  const fragment = await page.$eval("#mobile-navigation .contextual-nav a", (link) => link.getAttribute("href"));
+  await page.focus("#mobile-navigation .contextual-nav a");
+  await resize(1660);
+  assert.equal(await page.evaluate(() => document.activeElement.closest(".header-context")?.open), true);
+  assert.equal(await page.evaluate(() => document.activeElement.getAttribute("href")), fragment);
+  await page.keyboard.press("Escape");
+  assert.ok(await page.evaluate(() => document.activeElement.matches(".header-context summary")));
+  await resize(1024);
+  assert.ok(await page.evaluate(() => document.activeElement.matches(".mobile-nav-toggle")));
+  await resize(1440);
+  await page.evaluate(() => { document.documentElement.style.fontSize = "200%"; });
+  await page.waitForFunction(() => document.documentElement.classList.contains("compact-header"));
+}
+
 const dismissInstallInvitation = async (page) => {
   if (await page.$eval("#home-screen-install", (card) => !card.hidden))
     await page.click(".home-screen-install-dismiss");
@@ -443,6 +492,23 @@ const assertMobileLinkNavigation = async (page, url, profileName) => {
   }
   // Cover representative narrow and wide layouts across every localized route.
   // Reuse one browser; each route starts with a fresh page and native focus order.
+  if (!keyboardOnly && services.length) {
+    const browser = await launchBrowser();
+    try {
+      for (const url of services) {
+        await results.run(`${url} | header fit and focus between layouts`, async () => {
+          const page = await browser.newPage();
+          try {
+            await assertHeaderFit(page, url);
+          } finally {
+            await page.close();
+          }
+        });
+      }
+    } finally {
+      await browser.close();
+    }
+  }
   if (!navigationOnly && (urls.length || homes.length)) {
     const browser = await launchBrowser();
     try {

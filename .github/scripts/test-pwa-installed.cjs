@@ -75,6 +75,17 @@ async function verifyIntegratedHeader(browser, origin, engineName) {
       assert.equal(await primary.locator('[aria-current="page"]').getAttribute("href"), services);
       assert.equal(await page.locator(".resume-download").count(), 0);
       if (evidence) await page.screenshot({ path: path.join(evidence, `ux-navigation-${locale}.png`) });
+      const compactAnchor = contextual.locator("a").first();
+      const fragment = await compactAnchor.getAttribute("href");
+      await compactAnchor.focus();
+      await page.setViewportSize({ width: 1660, height: 844 });
+      await page.waitForFunction((href) => document.activeElement.closest(".header-context[open]") &&
+        document.activeElement.getAttribute("href") === href, fragment);
+      await page.keyboard.press("Escape");
+      await page.waitForFunction(() => document.activeElement.matches(".header-context summary"));
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.waitForFunction(() => document.activeElement.matches(".mobile-nav-toggle"));
+      await page.keyboard.press("Enter");
       await contextual.locator("a").first().press("Enter");
       await page.waitForURL(origin + services + "#atuacao");
       assert.equal(await menu.isHidden(), true);
@@ -148,7 +159,7 @@ async function verifyMenuFocusOnResize(page, url) {
   const desktopLink = page.locator(".site-header .nav a").first();
   if (await desktopLink.count()) {
     for (const [width, trigger] of [[800, ".mobile-nav-toggle"], [600, ".installed-nav button"]]) {
-      await page.setViewportSize({ width: 1024, height: 900 });
+      await page.setViewportSize({ width: 1660, height: 900 });
       await desktopLink.waitFor({ state: "visible" });
       await desktopLink.focus();
       await page.setViewportSize({ width, height: 900 });
@@ -466,7 +477,7 @@ async function verifyMotion(page) {
         "resume remains in More when the installed bottom bar is hidden");
       assert.equal(await page.locator(".installed-more-offline").isVisible(), true,
         "offline remains in More at tablet width");
-      await page.setViewportSize({ width: 1024, height: 900 });
+      await page.setViewportSize({ width: 1660, height: 900 });
       await page.locator(".site-header .nav").waitFor({ state: "visible" });
       assert.equal(await page.locator(".mobile-nav-toggle").isVisible(), false);
       assert.equal(await page.locator(".mobile-nav-toggle").getAttribute("aria-expanded"), "false");

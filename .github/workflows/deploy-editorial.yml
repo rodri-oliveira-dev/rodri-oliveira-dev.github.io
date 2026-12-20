@@ -63,6 +63,9 @@ jobs:
       real_enabled: ${{ steps.config.outputs.web_push_real_processing_enabled }}
       sender_enabled: ${{ steps.config.outputs.web_push_sender_enabled }}
     steps:
+      - name: Require fresh execution before planning
+        run: |
+          test "$GITHUB_RUN_ATTEMPT" = 1 || { echo 'RELEASE_REPLAY: use a new workflow_dispatch or the isolated recovery workflow.' >&2; exit 1; }
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           fetch-depth: 0
@@ -115,9 +118,40 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  scope:
+    name: Record release scope before approval
+    needs: [preflight, build]
+    if: ${{ !cancelled() && needs.preflight.result == 'success' && (needs.build.result == 'success' || inputs.operation == 'recover-post-release') }}
+    runs-on: ${{ vars.RUNNER_OS || 'ubuntu-26.04' }}
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      deployments: read
+    outputs:
+      digest: ${{ steps.scope.outputs.digest }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+      - name: Summarize exact plans, artifacts and recovery scope
+        id: scope
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ needs.preflight.outputs.tag }}
+          RELEASE_PROFILE: Editorial Only / ${{ inputs.operation }}
+          PAGES_ARTIFACT: ${{ needs.build.outputs.artifact_id }}
+          PAGES_DIGEST: ${{ needs.build.outputs.artifact_digest }}
+          WEB_PUSH_MODE: ${{ needs.preflight.outputs.mode }}
+          INDEXNOW_MODE: submit / incremental / block fallback
+          EDITORIAL_PLAN: ${{ needs.preflight.outputs.plan }}
+          RECOVERY_GUARD: ${{ needs.preflight.outputs.recovery_guard }}
+        run: python3 .github/scripts/release-evidence.py scope
+
   release_approval:
     name: Authorize editorial release
-    needs: preflight
+    needs: [preflight, scope]
+    if: ${{ !cancelled() && needs.scope.result == 'success' }}
     runs-on: ${{ vars.RUNNER_OS || 'ubuntu-26.04' }}
     timeout-minutes: 5
     environment: release-dev
@@ -125,14 +159,17 @@ jobs:
     steps:
       - name: Record approved execution context
         env:
+          SCOPE_DIGEST: ${{ needs.scope.outputs.digest }}
           RELEASE_SHA: ${{ needs.preflight.outputs.sha }}
         run: |
+          printf -- '- Escopo SHA-256: %s\n' "$SCOPE_DIGEST" >>"$GITHUB_STEP_SUMMARY"
+
           printf '## Autorização da release editorial\n\n- SHA: %s\n- Run: %s\n- Attempt: %s\n' "$RELEASE_SHA" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" >>"$GITHUB_STEP_SUMMARY"
 
   build:
     name: Restore PDFs and assemble editorial Pages artifact
-    needs: [preflight, release_approval]
-    if: ${{ inputs.operation == 'release' && !cancelled() && needs.preflight.result == 'success' && needs.release_approval.result == 'success' }}
+    needs: preflight
+    if: ${{ !cancelled() && inputs.operation == 'release' && needs.preflight.result == 'success' }}
     runs-on: ${{ vars.RUNNER_OS || 'ubuntu-26.04' }}
     timeout-minutes: 20
     permissions:
@@ -141,19 +178,14 @@ jobs:
       deployments: read
       pages: read
     outputs:
+      artifact_id: ${{ steps.pages_artifact.outputs.artifact_id }}
+      artifact_digest: ${{ steps.pages_evidence.outputs.digest }}
       pdf_hashes: ${{ steps.pdf.outputs.pdf_hashes }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           persist-credentials: false
           ref: ${{ needs.preflight.outputs.sha }}
-      - name: Verify approval and exact checkout before artifact preparation
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RELEASE_SHA: ${{ needs.preflight.outputs.sha }}
-        run: |
-          test "$(git rev-parse HEAD)" = "$RELEASE_SHA"
-          python3 -B .github/scripts/release-authorization.py verify --revision "$RELEASE_SHA"
       - name: Restore exact validated PDF cache (no generation)
         uses: ./.github/actions/resume-pdfs
         with:
@@ -179,10 +211,24 @@ jobs:
       - name: Configure GitHub Pages
         uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
       - name: Upload Pages artifact
+        id: pages_artifact
         uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
           path: ${{ runner.temp }}/pages-site
           include-hidden-files: true
+          retention-days: 30
+      - name: Bind exact Pages artifact before approval
+        id: pages_evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT_ID: ${{ steps.pages_artifact.outputs.artifact_id }}
+        run: python3 .github/scripts/release-evidence.py describe github-pages "$ARTIFACT_ID"
+      - name: Verify archive bytes before authorization
+        if: steps.pages_evidence.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPECTED_PAGES_DIGEST: ${{ steps.pages_evidence.outputs.digest }}
+        run: python3 -B .github/scripts/recover-release.py verify-artifact
 
   pages_deploy:
     name: Deploy editorial GitHub Pages
@@ -219,6 +265,12 @@ jobs:
           EXPECTED_SHA: ${{ needs.preflight.outputs.sha }}
           RELEASE_PLAN: ${{ needs.preflight.outputs.plan }}
         run: python3 -B .github/scripts/editorial-deploy.py recheck
+      - name: Recheck approved Pages artifact before deployment
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT_ID: ${{ needs.build.outputs.artifact_id }}
+          ARTIFACT_DIGEST: ${{ needs.build.outputs.artifact_digest }}
+        run: python3 .github/scripts/release-evidence.py verify github-pages "$ARTIFACT_ID" --digest "$ARTIFACT_DIGEST"
       - id: deployment
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
 
@@ -228,6 +280,9 @@ jobs:
     if: ${{ inputs.operation == 'release' && !cancelled() && needs.preflight.result == 'success' && needs.pages_deploy.result == 'success' }}
     runs-on: ${{ vars.RUNNER_OS || 'ubuntu-26.04' }}
     timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: read
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -238,6 +293,11 @@ jobs:
           RELEASE_PLAN: ${{ needs.preflight.outputs.plan }}
           PDF_HASHES: ${{ needs.build.outputs.pdf_hashes }}
         run: python3 -B .github/scripts/editorial-smoke.py
+      - name: Match published worker, site and PDFs to the approved Pages archive
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPECTED_PAGES_DIGEST: ${{ needs.build.outputs.artifact_digest }}
+        run: python3 -B .github/scripts/recover-release.py verify-pages
       - name: Match public Web Push assets to the published revision
         env:
           REVISION: ${{ needs.preflight.outputs.sha }}

@@ -21,12 +21,13 @@ APPROVAL_JOBS = {
     "deploy-site.yml": "Authorize site-only release",
     "deploy-editorial.yml": "Authorize editorial release",
     "recover-indexnow.yml": "Authorize IndexNow recovery",
+    "recover-release.yml": "Authorize release metadata recovery",
     "reconcile-web-push.yml": "Authorize Web Push recovery",
     "terraform-diagnostics.yml": "Authorize diagnostic settings Apply",
     "web-push-diagnostic-window.yml": "Authorize diagnostic window operation",
     "web-push-manual-test.yml": "Authorize manual Web Push test",
 }
-RECOVERY_WORKFLOWS = {"recover-indexnow.yml", "reconcile-web-push.yml"}
+RECOVERY_WORKFLOWS = {"recover-indexnow.yml", "recover-release.yml", "reconcile-web-push.yml"}
 PUBLICATION_WORKFLOWS = {"deploy-pages.yml", "deploy-site.yml", "deploy-editorial.yml"}
 
 
@@ -113,6 +114,10 @@ def verify(revision: str) -> int:
     if editorial and (revision != workflow_revision or os.environ.get("GITHUB_REF") != "refs/heads/main"
                       or os.environ.get("GITHUB_REF_PROTECTED") != "true"):
         raise RuntimeError("Editorial release authorization requires the exact protected main revision")
+    if workflow in {"deploy-pages.yml", "deploy-site.yml"} and (
+            revision != workflow_revision or os.environ.get("GITHUB_REF") != "refs/heads/main"
+            or os.environ.get("GITHUB_REF_PROTECTED") != "true"):
+        raise RuntimeError("RELEASE_AUTHORIZATION: the exact protected main revision is required")
     jobs = api(f"repos/{repository}/actions/runs/{run_id}/jobs?filter=all&per_page=100")
     if jobs.get("total_count") != len(jobs.get("jobs", [])):
         raise RuntimeError("Incomplete authorization job evidence")

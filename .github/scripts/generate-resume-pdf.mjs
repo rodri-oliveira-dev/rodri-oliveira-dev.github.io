@@ -1,5 +1,6 @@
 // Gera as versões PDF dos currículos a partir dos HTMLs publicados.
 import { chromium } from 'playwright';
+import { execFileSync } from 'node:child_process';
 import { stat, readFile, mkdir, writeFile } from 'node:fs/promises';
 import { resolve, dirname } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -11,6 +12,35 @@ const resumes = [
   { language: 'en', html: 'en/resume/index.html', pdf: 'en/resume/rodrigo-de-oliveira.pdf' },
   { language: 'es-419', html: 'es/curriculo/index.html', pdf: 'es/curriculo/rodrigo-de-oliveira.pdf' },
 ];
+
+async function verifyPaper(raster, pdf, language) {
+  const info = execFileSync('pdfinfo', [pdf], { encoding: 'utf8' });
+  const pages = Number(info.match(/^Pages:\s*([1-3])\s*$/m)?.[1]);
+  if (!pages) throw new Error(`Paginação inválida no currículo ${language}.`);
+  for (let number = 1; number <= pages; number++) {
+    const image = execFileSync('pdftocairo', [
+      '-png', '-transp', '-r', '36', '-f', String(number), '-l', String(number), '-singlefile', pdf, '-',
+    ]).toString('base64');
+    const white = await raster.evaluate(async (image) => {
+      const preview = new Image();
+      preview.src = 'data:image/png;base64,' + image;
+      await preview.decode();
+      const canvas = document.createElement('canvas');
+      canvas.width = preview.width;
+      canvas.height = preview.height;
+      const context = canvas.getContext('2d');
+      context.drawImage(preview, 0, 0);
+      const right = canvas.width - 3;
+      const bottom = canvas.height - 3;
+      const middleX = Math.floor(canvas.width / 2);
+      const middleY = Math.floor(canvas.height / 2);
+      const margins = [[2, 2], [middleX, 2], [right, 2], [2, middleY], [right, middleY],
+        [2, bottom], [middleX, bottom], [right, bottom]];
+      return margins.every(([x, y]) => context.getImageData(x, y, 1, 1).data.every(channel => channel === 255));
+    }, image);
+    if (!white) throw new Error(`Margens do currículo ${language} sem fundo branco opaco na página ${number}.`);
+  }
+}
 
 const browser = await chromium.launch({ headless: true });
 try {
@@ -27,6 +57,7 @@ try {
     await writeFile(resolve(process.env.RUNNER_TEMP, 'resume-browser.json'),
       JSON.stringify({ playwright: version, chromium: browser.version(), revision: bundled.revision }));
   }
+  const raster = await browser.newPage();
   for (const resume of resumes) {
     const htmlPath = resolve(resume.html);
     const pdfPath = resolve(resume.pdf);
@@ -63,6 +94,7 @@ try {
     if (size < 10_000 || signature !== '%PDF-') {
       throw new Error(`PDF ${resume.language} gerado está vazio ou inválido.`);
     }
+    await verifyPaper(raster, pdfPath, resume.language);
     console.log(`Currículo PDF ${resume.language} gerado: ${pdfPath} (${size} bytes)`);
   }
 } finally {

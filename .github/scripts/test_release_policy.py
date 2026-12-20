@@ -313,7 +313,8 @@ class BackendRollbackTests(unittest.TestCase):
     def evidence(self, *, expired=False, smoke="success", latest_state="success"):
         url = f"https://github.com/owner/repo/actions/runs/{self.run_id}/job/99"
         return [
-            [{"id": 7, "environment": "functions-dev", "ref": "main", "task": "deploy", "sha": self.deployed}],
+            [{"id": 7, "environment": "functions-dev", "ref": "main", "task": "deploy", "sha": self.deployed,
+              "performed_via_github_app": {"slug": "github-actions"}}],
             [{"state": latest_state, "log_url": url}],
             {"repository": {"full_name": "owner/repo"}, "event": "workflow_dispatch", "head_branch": "main",
              "head_sha": self.deployed, "path": rollback.WORKFLOW, "run_attempt": 1, "status": "completed"},

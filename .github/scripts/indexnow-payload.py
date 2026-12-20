@@ -289,28 +289,40 @@ def notify(urls, key, recheck, http=request, sleep=time.sleep):
 def plan(env):
     head, base, previous_id = env["RELEASE_SHA"], env.get("BASE_SHA", ""), env.get("BASE_DEPLOYMENT_ID", "")
     scope, fallback = env["INDEXNOW_SCOPE"], env["INDEXNOW_FALLBACK"]
+    workflow_sha = env["GITHUB_SHA"]
+    repo = env["GITHUB_REPOSITORY"]
+    historical = workflow_sha != head
     if (env["INDEXNOW_MODE"] != "submit" or env["GITHUB_REF"] != "refs/heads/main"
             or env.get("GITHUB_REF_PROTECTED") != "true"
-            or env["GITHUB_EVENT_NAME"] != "workflow_dispatch" or env["GITHUB_SHA"] != head
+            or env["GITHUB_EVENT_NAME"] != "workflow_dispatch"
             or not SHA.fullmatch(head) or git("rev-parse", "HEAD").decode().strip() != head
             or git("status", "--porcelain") or scope not in {"full", "incremental"}
             or fallback not in {"block", "full"} or (scope == "incremental") != bool(base and previous_id)
             or (scope == "full" and (base or previous_id or fallback != "block"))):
         raise ValueError("Invalid IndexNow execution context")
-    if load("site_domain").load_domain_config()["canonicalOrigin"] != ORIGIN:
+    if historical:
+        if (not SHA.fullmatch(workflow_sha) or env.get("GITHUB_RUN_ATTEMPT") != "1"
+                or env.get("GITHUB_WORKFLOW_REF") != f"{repo}/.github/workflows/recover-release.yml@refs/heads/main"):
+            raise ValueError("Historical IndexNow requires an authorized metadata recovery on protected main")
+        git("merge-base", "--is-ancestor", head, workflow_sha)
+    domain = load("site_domain").load_domain_config(Path(".github/site-domain.json"),
+                                                    Path(".github/site-domain.schema.json"))
+    if domain["canonicalOrigin"] != ORIGIN:
         raise ValueError("Invalid canonical origin")
     key = env["INDEXNOW_KEY"]
     if (not re.fullmatch(r"[A-Za-z0-9-]{8,128}", key)
             or read_at(head, key + ".txt") not in (key, key + "\n")):
         raise ValueError("Invalid versioned ownership key")
     api_module = load("web-push-release")
-    args = (env["GITHUB_REPOSITORY"], head, env.get("RELEASE_TAG", ""), base, previous_id, api_module)
+    args = (repo, head, env.get("RELEASE_TAG", ""), base, previous_id, api_module)
     proof = publication(*args)
     with Path(env["GITHUB_STEP_SUMMARY"]).open("a", encoding="utf-8") as out:
         out.write("## Evidência durável IndexNow\n\n")
         out.write("```json\n" + json.dumps(proof, sort_keys=True, indent=2) + "\n```\n")
 
     def recheck():
+        if historical and api_module.api(repo, "git/ref/heads/main").get("object", {}).get("sha") != workflow_sha:
+            raise RuntimeError("Main advanced after IndexNow recovery approval")
         if publication(*args) != proof:
             raise RuntimeError("Publication changed before submission")
     if scope == "full":

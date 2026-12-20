@@ -1,5 +1,7 @@
 # Revisão privada do plano Terraform de release
 
+No Full convencional, abra os dois planos binários privados, confronte os digests dos resumos com o escopo consolidado e aprove uma vez em `release-dev`. O Environment de revisão de diagnostics continua aplicável ao workflow avulso. As etapas abaixo que mencionam os gates separados de workload e diagnostics registram o procedimento histórico. [Fluxo convencional e recuperação](specs/release-single-gate.md)
+
 Esta preparação da [ADR 0034](adr/0034-aprovar-plano-terraform-binario-antes-do-apply.md) está **Proposed**. O PR de código não cria contêiner, identidade, RBAC ou Environment. Até a intervenção administrativa aprovada, Plan/Apply falham fechado. Planos binários e texto integral podem conter segredos e não pertencem a PR, issue, artifact, log ou checkout.
 
 ## Custódia proposta e menor privilégio

@@ -122,6 +122,10 @@ jobs:
     outputs:
       sha: ${{ steps.plan.outputs.sha }}
       tag: ${{ steps.plan.outputs.tag }}
+      active_backend_run: ${{ steps.rollback.outputs.active_backend_run }}
+      active_backend_sha: ${{ steps.rollback.outputs.active_backend_sha }}
+      active_backend_digest: ${{ steps.rollback.outputs.active_backend_digest }}
+      reuse_backend: ${{ steps.rollback.outputs.reuse_backend }}
       rollback_run_id: ${{ steps.rollback.outputs.rollback_run_id }}
       rollback_sha: ${{ steps.rollback.outputs.rollback_sha }}
       rollback_digest: ${{ steps.rollback.outputs.rollback_digest }}
@@ -134,6 +138,9 @@ jobs:
       manual_test_enabled: ${{ steps.config.outputs.manual_web_push_test_enabled }}
       indexnow_mode: ${{ steps.indexnow.outputs.mode }}
     steps:
+      - name: Require fresh execution before planning
+        run: |
+          test "$GITHUB_RUN_ATTEMPT" = 1 || { echo 'RELEASE_REPLAY: use a new workflow_dispatch or the isolated recovery workflow.' >&2; exit 1; }
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           fetch-depth: 0
@@ -170,18 +177,18 @@ jobs:
         id: rollback
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python3 .github/scripts/backend-rollback.py resolve
-      - name: Detect internal Function name migration against last successful Full
+        run: python3 .github/scripts/backend-rollback.py observe
+      - name: Detect internal Function name migration against the proven active backend
         id: key_migration
         shell: bash
         env:
-          ROLLBACK_SHA: ${{ steps.rollback.outputs.rollback_sha }}
+          ACTIVE_SHA: ${{ steps.rollback.outputs.active_backend_sha }}
           RELEASE_SHA: ${{ steps.plan.outputs.sha }}
         run: |
           set -euo pipefail
           required=true
-          if [[ "$ROLLBACK_SHA" =~ ^[0-9a-f]{40}$ ]] && git cat-file -e "$ROLLBACK_SHA:infra/terraform/function-switches.json" 2>/dev/null; then
-            if git diff --quiet "$ROLLBACK_SHA" "$RELEASE_SHA" -- infra/terraform/function-switches.json; then required=false; fi
+          if [[ "$ACTIVE_SHA" =~ ^[0-9a-f]{40}$ ]] && git cat-file -e "$ACTIVE_SHA:infra/terraform/function-switches.json" 2>/dev/null; then
+            if git diff --quiet "$ACTIVE_SHA" "$RELEASE_SHA" -- infra/terraform/function-switches.json; then required=false; fi
           fi
           echo "required=$required" >> "$GITHUB_OUTPUT"
       - name: Require explicit Function Key migration acknowledgment
@@ -193,8 +200,8 @@ jobs:
         if: steps.plan.outcome == 'success'
         env:
           AUTHORIZATION_SCOPE: complete portfolio release
-          AUTHORIZATION_OPERATIONS: Terraform workload and diagnostics plan/review/apply;backend package and deploy;Pages deploy;tag and GitHub Release;IndexNow by approved mode;Web Push reconciliation
-          AUTHORIZATION_RISKS: Terraform deletes and replacements blocked;private binary plans require a separate human approval and digest-bound Apply;backend rollback restores only an authenticated package, otherwise corrective Full needs roll-forward;all mutations are bound to this SHA and run
+          AUTHORIZATION_OPERATIONS: Apply prepared workload and diagnostics plans;deploy or verify backend package;deploy prepared Pages artifact;tag and GitHub Release;IndexNow by approved mode;Web Push reconciliation
+          AUTHORIZATION_RISKS: Terraform deletes and replacements blocked;private binary plans require review before consolidated approval and digest-bound Apply;backend rollback restores only an authenticated package, otherwise corrective Full needs roll-forward;all mutations are bound to this SHA and run
           WEB_PUSH_MODE: ${{ inputs.web_push_mode }}
           INDEXNOW_MODE: ${{ steps.indexnow.outputs.mode }}
           WEB_PUSH_PUBLIC_ENABLED: ${{ steps.config.outputs.web_push_public_enabled }}
@@ -204,10 +211,53 @@ jobs:
           ROLLBACK_RECOVERY_DIGEST: ${{ steps.rollback.outputs.rollback_recovery_digest }}
         run: python3 .github/scripts/release-authorization.py summarize --revision "${{ steps.plan.outputs.sha }}"
 
+  scope:
+    name: Record release scope before approval
+    needs: [preflight, build, terraform_plan, diagnostics_plan, backend_package]
+    if: ${{ !cancelled() && needs.preflight.result == 'success' && needs.build.result == 'success' && needs.terraform_plan.result == 'success' && needs.diagnostics_plan.result == 'success' && (needs.backend_package.result == 'success' || needs.preflight.outputs.reuse_backend == 'true') }}
+    runs-on: ${{ vars.RUNNER_OS || 'ubuntu-26.04' }}
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      deployments: read
+    outputs:
+      digest: ${{ steps.scope.outputs.digest }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+      - name: Summarize exact plans, artifacts and recovery scope
+        id: scope
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ needs.preflight.outputs.tag }}
+          RELEASE_PROFILE: Full
+          PAGES_ARTIFACT: ${{ needs.build.outputs.artifact_id }}
+          PAGES_DIGEST: ${{ needs.build.outputs.artifact_digest }}
+          WEB_PUSH_MODE: ${{ inputs.web_push_mode }}
+          INDEXNOW_MODE: ${{ needs.preflight.outputs.indexnow_mode }}
+          WORKLOAD_DIGEST: ${{ needs.terraform_plan.outputs.plan_digest }}
+          WORKLOAD_MANIFEST: ${{ needs.terraform_plan.outputs.manifest_digest }}
+          WORKLOAD_PLAN_VERSION: ${{ needs.terraform_plan.outputs.plan_version }}
+          WORKLOAD_MANIFEST_VERSION: ${{ needs.terraform_plan.outputs.manifest_version }}
+          DIAGNOSTICS_DIGEST: ${{ needs.diagnostics_plan.outputs.plan_digest }}
+          DIAGNOSTICS_MANIFEST: ${{ needs.diagnostics_plan.outputs.manifest_digest }}
+          DIAGNOSTICS_PLAN_VERSION: ${{ needs.diagnostics_plan.outputs.plan_version }}
+          DIAGNOSTICS_MANIFEST_VERSION: ${{ needs.diagnostics_plan.outputs.manifest_version }}
+          BACKEND_DIGEST: ${{ needs.backend_package.outputs.package_digest }}
+          BACKEND_ARTIFACT: ${{ needs.backend_package.outputs.artifact_digest }}
+          ACTIVE_BACKEND: ${{ needs.preflight.outputs.active_backend_sha }}
+          ACTIVE_BACKEND_DIGEST: ${{ needs.preflight.outputs.active_backend_digest }}
+          ROLLBACK_SHA: ${{ needs.preflight.outputs.rollback_sha }}
+          ROLLBACK_DIGEST: ${{ needs.preflight.outputs.rollback_digest }}
+          MIGRATION_REQUIRED: ${{ needs.preflight.outputs.function_key_migration_required }}
+        run: python3 .github/scripts/release-evidence.py scope
+
   release_approval:
     name: Authorize release
-    if: ${{ !cancelled() && needs.preflight.result == 'success' }}
-    needs: preflight
+    if: ${{ !cancelled() && needs.scope.result == 'success' }}
+    needs: [preflight, scope]
     runs-on: ${{ vars.RUNNER_OS || 'ubuntu-26.04' }}
     timeout-minutes: 5
     environment: release-dev
@@ -215,16 +265,18 @@ jobs:
     steps:
       - name: Record approved execution context
         env:
+          SCOPE_DIGEST: ${{ needs.scope.outputs.digest }}
           RELEASE_SHA: ${{ needs.preflight.outputs.sha }}
         run: |
           set -euo pipefail
           [[ "$RELEASE_SHA" =~ ^[0-9a-f]{40}$ ]]
           printf '## Autorização da release\n\n- SHA: %s\n- Run: %s\n- Attempt: %s\n- Event: %s\n- Ref: %s\n' "$RELEASE_SHA" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$GITHUB_EVENT_NAME" "$GITHUB_REF" >>"$GITHUB_STEP_SUMMARY"
+          printf -- '- Escopo SHA-256: %s\n' "$SCOPE_DIGEST" >>"$GITHUB_STEP_SUMMARY"
 
   terraform_plan:
     name: Plan workload infrastructure
-    if: ${{ !cancelled() && needs.preflight.result == 'success' && needs.release_approval.result == 'success' }}
-    needs: [preflight, release_approval]
+    if: ${{ !cancelled() && needs.preflight.result == 'success' }}
+    needs: preflight
     runs-on: ${{ vars.RUNNER_OS || 'ubuntu-26.04' }}
     timeout-minutes: 30
     environment: terraform-plan-dev
@@ -295,11 +347,6 @@ jobs:
               exit 1
             fi
           done
-      - name: Verify centralized release authorization
-        working-directory: ${{ github.workspace }}
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: python3 .github/scripts/release-authorization.py verify --revision "${{ needs.preflight.outputs.sha }}"
       - name: Revalidate operational configuration and public authorization
         working-directory: ${{ github.workspace }}
         env:
@@ -367,32 +414,10 @@ jobs:
           test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$RELEASE_SHA"
           python3 ../../.github/scripts/terraform-plan-custody.py seal --scope workload --plan "$plan_file"
 
-  terraform_plan_approval:
-    name: Authorize workload plan
-    needs: [preflight, terraform_plan]
-    if: ${{ !cancelled() && needs.preflight.result == 'success' && needs.terraform_plan.result == 'success' }}
-    runs-on: ${{ vars.RUNNER_OS || 'ubuntu-26.04' }}
-    timeout-minutes: 5
-    environment: terraform-workload-review-dev
-    permissions: {}
-    steps:
-      - name: Record reviewed binary digest
-        env:
-          PLAN_DIGEST: ${{ needs.terraform_plan.outputs.plan_digest }}
-          PLAN_VERSION: ${{ needs.terraform_plan.outputs.plan_version }}
-          MANIFEST_DIGEST: ${{ needs.terraform_plan.outputs.manifest_digest }}
-          MANIFEST_VERSION: ${{ needs.terraform_plan.outputs.manifest_version }}
-        run: |
-          test -n "$PLAN_DIGEST"
-          test -n "$PLAN_VERSION"
-          test -n "$MANIFEST_DIGEST"
-          test -n "$MANIFEST_VERSION"
-          printf '## Aprovação do plano workload\n\n- Binário SHA-256: %s\n- Versão do binário: %s\n- Manifesto SHA-256: %s\n- Versão do manifesto: %s\n- Run/tentativa: %s / %s\n' "$PLAN_DIGEST" "$PLAN_VERSION" "$MANIFEST_DIGEST" "$MANIFEST_VERSION" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" >>"$GITHUB_STEP_SUMMARY"
-
   terraform_apply:
     name: Apply reviewed workload plan
-    needs: [preflight, release_approval, terraform_plan, terraform_plan_approval]
-    if: ${{ !cancelled() && needs.terraform_plan_approval.result == 'success' }}
+    needs: [preflight, release_approval, terraform_plan]
+    if: ${{ !cancelled() && needs.release_approval.result == 'success' && needs.terraform_plan.result == 'success' }}
     runs-on: ${{ vars.RUNNER_OS || 'ubuntu-26.04' }}
     timeout-minutes: 30
     environment: terraform-dev
@@ -440,6 +465,7 @@ jobs:
       WEB_PUSH_MODE: ${{ inputs.web_push_mode }}
       TF_PLAN_STORAGE_ACCOUNT: ${{ vars.TF_PLAN_STORAGE_ACCOUNT }}
       TF_PLAN_STORAGE_CONTAINER: ${{ vars.TF_PLAN_STORAGE_CONTAINER }}
+      PLAN_APPROVAL_POLICY: consolidated-release
       APPROVED_PLAN_DIGEST: ${{ needs.terraform_plan.outputs.plan_digest }}
       APPROVED_PLAN_VERSION: ${{ needs.terraform_plan.outputs.plan_version }}
       APPROVED_MANIFEST_DIGEST: ${{ needs.terraform_plan.outputs.manifest_digest }}
@@ -457,12 +483,11 @@ jobs:
       - name: Recheck gateway Entra identifiers against reviewed plan
         working-directory: ${{ github.workspace }}
         run: python3 .github/scripts/validate-gateway-ids.py --expected-digest "$APPROVED_GATEWAY_IDS_DIGEST"
-      - name: Verify release and current plan approvals
+      - name: Verify consolidated approval and operational configuration
         working-directory: ${{ github.workspace }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          python3 .github/scripts/release-authorization.py verify --revision "${{ needs.preflight.outputs.sha }}"
           python3 .github/scripts/terraform-plan-custody.py verify-approval --scope workload --digest "$APPROVED_PLAN_DIGEST"
           python3 .github/scripts/release-config.py verify
           test "$WEB_PUSH_PUBLIC_ENABLED" = "${{ needs.preflight.outputs.public_enabled }}"
@@ -497,7 +522,11 @@ jobs:
             python3 ../../.github/scripts/terraform-plan-diagnostics.py "$apply_log" --phase apply --exit-code "$status" --summary "$GITHUB_STEP_SUMMARY" 2>/dev/null || true
             exit 1
           fi
-          echo 'Applied only the private binary plan reviewed for this run and attempt.' >>"$GITHUB_STEP_SUMMARY"
+          if [ -f "$apply_log" ]; then
+            echo 'Applied only the private workload plan approved for this run.' >>"$GITHUB_STEP_SUMMARY"
+          else
+            echo 'Verified the approved workload plan has no pending actions.' >>"$GITHUB_STEP_SUMMARY"
+          fi
       - name: Verify deployed Easy Auth contract
         env:
           EXPECTED_EASY_AUTH_AUDIENCE: ${{ vars.MANUAL_TEST_API_AUDIENCE }}
@@ -523,10 +552,10 @@ jobs:
           SITE_PUBLIC_ORIGIN="$TF_VAR_site_public_origin" SITE_ADDITIONAL_ORIGINS="$TF_VAR_site_additional_origins" \
             python3 ../../.github/scripts/web_push_origins.py --github-output "$GITHUB_OUTPUT"
 
-  diagnostics_apply:
-    name: Reconcile diagnostic settings
-    needs: [preflight, terraform_apply]
-    if: ${{ !cancelled() && needs.preflight.result == 'success' && needs.terraform_apply.result == 'success' }}
+  diagnostics_plan:
+    name: Prepare diagnostic settings
+    needs: preflight
+    if: ${{ !cancelled() && needs.preflight.result == 'success' }}
     uses: ./.github/workflows/terraform-diagnostics-reusable.yml
     permissions:
       actions: read
@@ -536,16 +565,38 @@ jobs:
     with:
       revision: ${{ needs.preflight.outputs.sha }}
       include_function: true
-      operation: apply
-      confirmation: ''
+      operation: release-plan
       authorization_context: release
+
+  diagnostics_apply:
+    name: Reconcile diagnostic settings
+    needs: [preflight, terraform_apply, release_approval, diagnostics_plan]
+    if: ${{ !cancelled() && needs.terraform_apply.result == 'success' && needs.release_approval.result == 'success' && needs.diagnostics_plan.result == 'success' }}
+    uses: ./.github/workflows/terraform-diagnostics-reusable.yml
+    permissions:
+      actions: read
+      contents: read
+      deployments: read
+      id-token: write
+    with:
+      revision: ${{ needs.preflight.outputs.sha }}
+      include_function: true
+      operation: release-apply
+      authorization_context: release
+      plan_digest: ${{ needs.diagnostics_plan.outputs.plan_digest }}
+      plan_version: ${{ needs.diagnostics_plan.outputs.plan_version }}
+      manifest_digest: ${{ needs.diagnostics_plan.outputs.manifest_digest }}
+      manifest_version: ${{ needs.diagnostics_plan.outputs.manifest_version }}
 
   backend_package:
     name: Package notifications backend
-    needs: [preflight, terraform_apply]
-    if: ${{ !cancelled() && needs.preflight.result == 'success' && needs.terraform_apply.result == 'success' }}
+    needs: preflight
+    if: ${{ !cancelled() && needs.preflight.result == 'success' && needs.preflight.outputs.reuse_backend != 'true' }}
     runs-on: ${{ vars.RUNNER_OS || 'ubuntu-26.04' }}
     timeout-minutes: 15
+    outputs:
+      artifact_digest: ${{ steps.upload.outputs.artifact-digest }}
+      package_digest: ${{ steps.package.outputs.digest }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -557,6 +608,7 @@ jobs:
       - name: Verify effective .NET 10 SDK
         run: bash .github/scripts/dotnet-sdk.sh version
       - name: Test, audit and publish
+        id: package
         run: |
           dotnet restore backend/notifications-functions/Notifications.Functions.slnx --locked-mode
           dotnet build backend/notifications-functions/Notifications.Functions.slnx --no-restore --configuration Release
@@ -566,7 +618,9 @@ jobs:
           mkdir "$RUNNER_TEMP/function-package"
           (cd "$RUNNER_TEMP/function-publish" && zip -X -q -r "$RUNNER_TEMP/function-package/notifications-function.zip" .)
           python3 .github/scripts/function-release.py create "$RUNNER_TEMP/function-package/notifications-function.zip" "$RUNNER_TEMP/function-package/manifest.json" "${{ needs.preflight.outputs.sha }}" "$GITHUB_RUN_ID"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+          python3 -c 'import json,sys; print("digest=" + json.load(open(sys.argv[1]))["sha256"])' "$RUNNER_TEMP/function-package/manifest.json" >> "$GITHUB_OUTPUT"
+      - id: upload
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: notifications-function-${{ needs.preflight.outputs.sha }}
           path: ${{ runner.temp }}/function-package
@@ -608,6 +662,7 @@ jobs:
       - name: Verify package lineage
         env:
           RELEASE_SHA: ${{ needs.preflight.outputs.sha }}
+          PACKAGE_DIGEST: ${{ needs.backend_package.outputs.package_digest }}
           ROLLBACK_RUN_ID: ${{ needs.preflight.outputs.rollback_run_id }}
           ROLLBACK_SHA: ${{ needs.preflight.outputs.rollback_sha }}
           ROLLBACK_DIGEST: ${{ needs.preflight.outputs.rollback_digest }}
@@ -615,6 +670,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           python3 .github/scripts/function-release.py verify "$RUNNER_TEMP/current-package/notifications-function.zip" "$RUNNER_TEMP/current-package/manifest.json" --revision "$RELEASE_SHA"
+          test "$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["sha256"])' "$RUNNER_TEMP/current-package/manifest.json")" = "$PACKAGE_DIGEST"
           rollback_sha="$(python3 .github/scripts/function-release.py verify "$RUNNER_TEMP/rollback-package/notifications-function.zip" "$RUNNER_TEMP/rollback-package/manifest.json" --revision "$ROLLBACK_SHA")"
           test "$rollback_sha" = "$ROLLBACK_SHA"
           test "$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["sha256"])' "$RUNNER_TEMP/rollback-package/manifest.json")" = "$ROLLBACK_DIGEST"
@@ -705,6 +761,41 @@ jobs:
         id: deployed_at
         if: steps.deploy.outcome == 'success' && steps.smoke.outcome == 'success'
         run: echo "value=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
+
+  backend_reuse:
+    name: Revalidate deployed backend without redeploying
+    needs: [preflight, release_approval, terraform_apply, diagnostics_apply]
+    if: ${{ !cancelled() && needs.preflight.outputs.reuse_backend == 'true' && needs.release_approval.result == 'success' && needs.terraform_apply.result == 'success' && needs.diagnostics_apply.result == 'success' }}
+    runs-on: ${{ vars.RUNNER_OS || 'ubuntu-26.04' }}
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: read
+      deployments: read
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+          ref: ${{ needs.preflight.outputs.sha }}
+      - name: Verify approved package, deployment provenance and current health
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ACTIVE_BACKEND_RUN: ${{ needs.preflight.outputs.active_backend_run }}
+          ACTIVE_BACKEND_DIGEST: ${{ needs.preflight.outputs.active_backend_digest }}
+          HEALTH_URL: ${{ needs.terraform_apply.outputs.health_url }}
+          PUBLIC_WEB_PUSH_ENABLED: ${{ needs.preflight.outputs.public_enabled }}
+          AUTHORIAL_APP_ENABLED: ${{ needs.preflight.outputs.authorial_app_enabled }}
+          SITE_PUBLIC_ORIGIN: ${{ needs.terraform_apply.outputs.site_public_origin }}
+          SITE_ADDITIONAL_ORIGINS: ${{ needs.terraform_apply.outputs.site_additional_origins }}
+        run: |
+          set -euo pipefail
+          python3 .github/scripts/release-authorization.py verify --revision "$GITHUB_SHA"
+          python3 .github/scripts/backend-rollback.py reuse
+          python3 .github/scripts/verify-web-push-smoke.py --base-url "${HEALTH_URL%/api/health}" --public-enabled "$PUBLIC_WEB_PUSH_ENABLED" --gateway-protected
+          if [ "$AUTHORIAL_APP_ENABLED" = true ]; then
+            python3 .github/scripts/web-push-release.py verify-authorial-gateway --expected true
+          fi
 
   function_key_migration_azure:
     name: Verify named Azure Function Keys after backend deploy
@@ -811,10 +902,17 @@ jobs:
 
   build:
     name: Generate PDF and build static site
-    needs: [preflight, backend_deploy, function_key_migration_approval]
-    if: always() && !cancelled() && (github.event_name != 'workflow_dispatch' || inputs.validation_only == true || (needs.preflight.result == 'success' && needs.backend_deploy.result == 'success' && (needs.preflight.outputs.function_key_migration_required != 'true' || needs.function_key_migration_approval.result == 'success')))
+    needs: preflight
+    if: ${{ !cancelled() && (github.event_name != 'workflow_dispatch' || inputs.validation_only == true || needs.preflight.result == 'success') }}
     runs-on: ${{ vars.RUNNER_OS || 'ubuntu-26.04' }}
     timeout-minutes: 20
+    permissions:
+      actions: read
+      contents: read
+      pages: read
+    outputs:
+      artifact_id: ${{ steps.pages_artifact.outputs.artifact_id }}
+      artifact_digest: ${{ steps.pages_evidence.outputs.digest }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -848,19 +946,34 @@ jobs:
             es/curriculo/rodrigo-de-oliveira.pdf
           if-no-files-found: error
       - name: Configure GitHub Pages
-        if: github.event_name == 'workflow_dispatch'
+        if: github.event_name == 'workflow_dispatch' && inputs.validation_only != true
         uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
       - name: Upload Pages artifact
-        if: github.event_name == 'workflow_dispatch'
+        id: pages_artifact
+        if: github.event_name == 'workflow_dispatch' && inputs.validation_only != true
         uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
           path: ${{ runner.temp }}/pages-site
           include-hidden-files: true
+          retention-days: 30
+      - name: Bind exact Pages artifact before approval
+        id: pages_evidence
+        if: github.event_name == 'workflow_dispatch' && inputs.validation_only != true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT_ID: ${{ steps.pages_artifact.outputs.artifact_id }}
+        run: python3 .github/scripts/release-evidence.py describe github-pages "$ARTIFACT_ID"
+      - name: Verify archive bytes before authorization
+        if: steps.pages_evidence.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPECTED_PAGES_DIGEST: ${{ steps.pages_evidence.outputs.digest }}
+        run: python3 -B .github/scripts/recover-release.py verify-artifact
 
   pages_deploy:
     name: Deploy GitHub Pages
-    needs: [preflight, build]
-    if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' && needs.preflight.result == 'success' && needs.build.result == 'success' }}
+    needs: [preflight, build, release_approval, backend_deploy, backend_reuse, function_key_migration_approval]
+    if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' && needs.preflight.result == 'success' && needs.build.result == 'success' && needs.release_approval.result == 'success' && (needs.backend_deploy.result == 'success' || needs.backend_reuse.result == 'success') && (needs.preflight.outputs.function_key_migration_required != 'true' || needs.function_key_migration_approval.result == 'success') }}
     runs-on: ${{ vars.RUNNER_OS || 'ubuntu-26.04' }}
     timeout-minutes: 10
     permissions:
@@ -888,15 +1001,24 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RELEASE_SHA: ${{ needs.preflight.outputs.sha }}
         run: test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$RELEASE_SHA"
+      - name: Recheck approved Pages artifact before deployment
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT_ID: ${{ needs.build.outputs.artifact_id }}
+          ARTIFACT_DIGEST: ${{ needs.build.outputs.artifact_digest }}
+        run: python3 .github/scripts/release-evidence.py verify github-pages "$ARTIFACT_ID" --digest "$ARTIFACT_DIGEST"
       - id: deployment
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
 
   pages_smoke:
     name: Verify published Pages site
-    needs: [preflight, pages_deploy]
+    needs: [preflight, build, pages_deploy]
     if: ${{ !cancelled() && needs.pages_deploy.result == 'success' }}
     runs-on: ${{ vars.RUNNER_OS || 'ubuntu-26.04' }}
     timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: read
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -906,6 +1028,11 @@ jobs:
         env:
           PAGE_URL: ${{ needs.pages_deploy.outputs.page_url }}
         run: python3 .github/scripts/site-only-smoke.py --base-url "$PAGE_URL"
+      - name: Match published worker, site and PDFs to the approved Pages archive
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPECTED_PAGES_DIGEST: ${{ needs.build.outputs.artifact_digest }}
+        run: python3 -B .github/scripts/recover-release.py verify-pages
       - name: Match public Web Push assets to the published revision
         env:
           REVISION: ${{ needs.preflight.outputs.sha }}
@@ -995,7 +1122,7 @@ jobs:
 
   release_result:
     name: Verify complete release
-    needs: [preflight, release_approval, terraform_plan, terraform_plan_approval, terraform_apply, diagnostics_apply, backend_package, backend_deploy, build, pages_deploy, pages_smoke, tag, release, indexnow, web_push]
+    needs: [preflight, release_approval, terraform_plan, scope, diagnostics_plan, terraform_apply, diagnostics_apply, backend_package, backend_deploy, backend_reuse, build, pages_deploy, pages_smoke, tag, release, indexnow, web_push]
     if: always() && github.event_name == 'workflow_dispatch' && inputs.validation_only != true
     runs-on: ${{ vars.RUNNER_OS || 'ubuntu-26.04' }}
     timeout-minutes: 5
@@ -1003,11 +1130,11 @@ jobs:
       PREFLIGHT_RESULT: ${{ needs.preflight.result }}
       APPROVAL_RESULT: ${{ needs.release_approval.result }}
       TERRAFORM_PLAN_RESULT: ${{ needs.terraform_plan.result }}
-      TERRAFORM_PLAN_APPROVAL_RESULT: ${{ needs.terraform_plan_approval.result }}
+      SCOPE_RESULT: ${{ needs.scope.result }}
+      DIAGNOSTICS_PLAN_RESULT: ${{ needs.diagnostics_plan.result }}
       TERRAFORM_RESULT: ${{ needs.terraform_apply.result }}
       DIAGNOSTICS_RESULT: ${{ needs.diagnostics_apply.result }}
-      BACKEND_PACKAGE_RESULT: ${{ needs.backend_package.result }}
-      BACKEND_DEPLOY_RESULT: ${{ needs.backend_deploy.result }}
+      BACKEND_RESULT: ${{ (needs.backend_deploy.result == 'success' || needs.backend_reuse.result == 'success') && 'success' || 'incomplete' }}
       BUILD_RESULT: ${{ needs.build.result }}
       PAGES_DEPLOY_RESULT: ${{ needs.pages_deploy.result }}
       PAGES_SMOKE_RESULT: ${{ needs.pages_smoke.result }}
@@ -1016,15 +1143,11 @@ jobs:
       INDEXNOW_RESULT: ${{ needs.indexnow.result }}
       WEB_PUSH_RESULT: ${{ needs.web_push.result }}
     steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
       - name: Reject incomplete release
-        run: |
-          set -euo pipefail
-          if [ "$RELEASE_RESULT" = success ] && [ "$WEB_PUSH_RESULT" = failure ]; then
-            echo 'Release published. Web Push pending. Check isolated recovery eligibility before a fresh dispatch.' >> "$GITHUB_STEP_SUMMARY"
-          elif [ "$PAGES_DEPLOY_RESULT" = success ] && [ "$PAGES_SMOKE_RESULT" = failure ]; then
-            echo 'Pages deployed. Public validation failed before release metadata. Investigate the served revision.' >> "$GITHUB_STEP_SUMMARY"
-          fi
-          for name in PREFLIGHT APPROVAL TERRAFORM_PLAN TERRAFORM_PLAN_APPROVAL TERRAFORM DIAGNOSTICS BACKEND_PACKAGE BACKEND_DEPLOY BUILD PAGES_DEPLOY PAGES_SMOKE TAG RELEASE INDEXNOW WEB_PUSH; do
-            key="${name}_RESULT"
-            test "${!key}" = success || { echo "Incomplete release job: $name" >&2; exit 1; }
-          done
+        env:
+          RELEASE_TAG: ${{ needs.preflight.outputs.tag }}
+        run: python3 -B .github/scripts/release-evidence.py result

@@ -40,7 +40,7 @@ class IndexNowModeTests(unittest.TestCase):
         self.assertIn("if: inputs.mode == 'submit'\n", indexnow)
         self.assertIn("default: full", indexnow)
         self.assertIn("default: block", indexnow)
-        self.assertIn("release-authorization.py verify", indexnow)
+        self.assertIn(".github/scripts/release-authorization.py verify", indexnow)
         self.assertIn("deployments: read", indexnow)
         self.assertIn("fetch-depth: 0", indexnow)
         self.assertNotIn("id-token: write", indexnow)

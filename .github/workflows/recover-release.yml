@@ -1,0 +1,194 @@
+name: Recover release metadata
+
+on:
+  workflow_dispatch:
+    inputs:
+      operation:
+        description: Finalize metadata or resume one post-release component
+        type: choice
+        default: metadata
+        options: [metadata, indexnow, web-push]
+      web_push_mode:
+        description: Web Push mode when resuming that component
+        type: choice
+        default: dry-run
+        options: [dry-run, enqueue]
+      original_run:
+        description: Original Full, Site Only or Editorial Only run that deployed Pages
+        required: true
+        type: string
+      published_sha:
+        description: Exact SHA already published to Pages
+        required: true
+        type: string
+      version:
+        description: Original planned version, for example 1.21.0
+        required: true
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: production-release-${{ github.repository }}
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    name: Prove existing publication and recovery scope
+    runs-on: ${{ vars.RUNNER_OS || 'ubuntu-26.04' }}
+    timeout-minutes: 15
+    permissions:
+      actions: read
+      contents: read
+      deployments: read
+    outputs:
+      digest: ${{ steps.plan.outputs.digest }}
+      operation_required: ${{ steps.plan.outputs.operation_required }}
+      indexnow_scope: ${{ steps.plan.outputs.indexnow_scope }}
+      indexnow_base: ${{ steps.plan.outputs.indexnow_base }}
+      indexnow_base_deployment: ${{ steps.plan.outputs.indexnow_base_deployment }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+          ref: ${{ github.sha }}
+      - name: Validate immutable input before checking out the publication
+        env:
+          PUBLISHED_SHA: ${{ inputs.published_sha }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/main
+          test "$GITHUB_REF_PROTECTED" = true
+          test "$GITHUB_RUN_ATTEMPT" = 1 || { echo 'RELEASE_REPLAY: use a new workflow_dispatch.' >&2; exit 1; }
+          [[ "$PUBLISHED_SHA" =~ ^[0-9a-f]{40}$ ]]
+          git merge-base --is-ancestor "$PUBLISHED_SHA" "$GITHUB_SHA"
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          path: published
+          persist-credentials: false
+          ref: ${{ inputs.published_sha }}
+      - name: Verify immutable archive and public bytes before approval
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ORIGINAL_RUN: ${{ inputs.original_run }}
+          PUBLISHED_SHA: ${{ inputs.published_sha }}
+          RELEASE_TAG: ${{ inputs.version }}
+          RECOVERY_OPERATION: ${{ inputs.operation }}
+          WEB_PUSH_MODE: ${{ inputs.web_push_mode }}
+        run: python3 -B .github/scripts/recover-release.py plan
+
+  approval:
+    name: Authorize release metadata recovery
+    needs: plan
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.operation_required == 'true' }}
+    runs-on: ${{ vars.RUNNER_OS || 'ubuntu-26.04' }}
+    timeout-minutes: 5
+    environment: release-dev
+    permissions: {}
+    steps:
+      - name: Record authorization for the planned recovery only
+        env:
+          SCOPE_DIGEST: ${{ needs.plan.outputs.digest }}
+        run: printf 'Authorized recovery scope SHA-256 %s\n' "$SCOPE_DIGEST" >>"$GITHUB_STEP_SUMMARY"
+
+  finalize:
+    name: Finalize approved release metadata for run ${{ inputs.original_run }}
+    needs: [plan, approval]
+    if: ${{ !cancelled() && needs.approval.result == 'success' && inputs.operation == 'metadata' }}
+    runs-on: ${{ vars.RUNNER_OS || 'ubuntu-26.04' }}
+    timeout-minutes: 15
+    permissions:
+      actions: read
+      contents: write
+      deployments: read
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+          ref: ${{ github.sha }}
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          path: published
+          persist-credentials: false
+          ref: ${{ inputs.published_sha }}
+      - name: Recheck approved scope and publish only immutable metadata
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ORIGINAL_RUN: ${{ inputs.original_run }}
+          PUBLISHED_SHA: ${{ inputs.published_sha }}
+          RELEASE_TAG: ${{ inputs.version }}
+          RECOVERY_OPERATION: ${{ inputs.operation }}
+          WEB_PUSH_MODE: ${{ inputs.web_push_mode }}
+          EXPECTED_SCOPE_DIGEST: ${{ needs.plan.outputs.digest }}
+        run: python3 -B .github/scripts/recover-release.py apply
+
+  post_guard:
+    name: Recheck approved post-release scope
+    needs: [plan, approval]
+    if: ${{ !cancelled() && needs.approval.result == 'success' && inputs.operation != 'metadata' }}
+    runs-on: ${{ vars.RUNNER_OS || 'ubuntu-26.04' }}
+    timeout-minutes: 15
+    permissions:
+      actions: read
+      contents: read
+      deployments: read
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+          ref: ${{ github.sha }}
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          path: published
+          persist-credentials: false
+          ref: ${{ inputs.published_sha }}
+      - name: Verify exact publication and pending component
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ORIGINAL_RUN: ${{ inputs.original_run }}
+          PUBLISHED_SHA: ${{ inputs.published_sha }}
+          RELEASE_TAG: ${{ inputs.version }}
+          RECOVERY_OPERATION: ${{ inputs.operation }}
+          WEB_PUSH_MODE: ${{ inputs.web_push_mode }}
+          EXPECTED_SCOPE_DIGEST: ${{ needs.plan.outputs.digest }}
+        run: python3 -B .github/scripts/recover-release.py apply
+
+  indexnow:
+    name: Resume IndexNow for run ${{ inputs.original_run }}
+    needs: [plan, post_guard]
+    if: ${{ !cancelled() && needs.post_guard.result == 'success' && inputs.operation == 'indexnow' }}
+    uses: ./.github/workflows/indexnow.yml
+    permissions:
+      actions: read
+      contents: read
+      deployments: read
+    with:
+      mode: submit
+      revision: ${{ inputs.published_sha }}
+      release_tag: ${{ inputs.version }}
+      scope: ${{ needs.plan.outputs.indexnow_scope }}
+      base_sha: ${{ needs.plan.outputs.indexnow_base }}
+      base_deployment_id: ${{ needs.plan.outputs.indexnow_base_deployment }}
+
+  web_push:
+    name: Resume Web Push for run ${{ inputs.original_run }}
+    needs: post_guard
+    if: ${{ !cancelled() && needs.post_guard.result == 'success' && inputs.operation == 'web-push' }}
+    uses: ./.github/workflows/web-push-post-release.yml
+    permissions:
+      actions: read
+      contents: read
+      deployments: read
+      id-token: write
+    with:
+      mode: ${{ inputs.web_push_mode }}
+      prove_recovery: ${{ inputs.web_push_mode == 'enqueue' }}
+      revision: ${{ inputs.published_sha }}
+      release_tag: ${{ inputs.version }}
+      public_enabled: ${{ vars.WEB_PUSH_PUBLIC_ENABLED }}
+      real_enabled: ${{ vars.WEB_PUSH_REAL_PROCESSING_ENABLED }}
+      sender_enabled: ${{ vars.WEB_PUSH_SENDER_ENABLED }}

@@ -1,5 +1,7 @@
 # Operação das releases
 
+O caminho convencional prepara os planos e artefatos antes da aprovação consolidada em `release-dev`. Para Pages já publicado com tag ou GitHub Release pendente, use `recover-release.yml` com o SHA publicado, o run original e a versão que ele planejou. A análise, os estados, a governança e os comandos da 1.21.0 estão no [runbook de aprovação consolidada e recuperação](specs/release-single-gate.md).
+
 ## Escolha do fluxo e interface
 
 `deploy-pages.yml` é a release completa: plano e Apply condicionados do workload e de Diagnostic Settings, pacote e deploy do backend, Pages, metadados e pós-release. `deploy-site.yml` é o fluxo habitual para conteúdo e alterações exclusivamente do site. Seu preflight usa a última release completa, exige sucesso de backend e infraestrutura e bloqueia alterações em caminhos protegidos. Uma release completa posterior com falha impede o Site Only; não se volta silenciosamente a um baseline anterior.

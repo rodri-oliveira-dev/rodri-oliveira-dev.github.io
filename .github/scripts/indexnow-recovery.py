@@ -59,7 +59,7 @@ def plan(repo, source, head, key, env):
     recovery_run = publication.api(repo, f"actions/runs/{env['GITHUB_RUN_ID']}")
     require(routing.recovery_time(recovery_run.get("created_at")) >= failed_at,
             "Recovery must be dispatched after the original failure")
-    check_previous_recoveries(repo, run, int(env["GITHUB_RUN_ID"]))
+    routing.check_previous_indexnow_recoveries(publication.api, repo, run, int(env["GITHUB_RUN_ID"]))
     current, status, release = publication.resolve_publication(repo, head)
     pages = jobs[routing.PUBLICATION_JOBS[workflow][0]]
     require(type(pages.get("id")) is int and pages["id"] > 0
@@ -97,30 +97,6 @@ def plan(repo, source, head, key, env):
             "publication_attempt": 1, "workflow": workflow, "scope": "full-sitemap",
             "recovery_run": recovery_run["id"], "recovery_attempt": 1, "recovery_sha": env["GITHUB_SHA"],
             "proof": proof, "urls": sorted(urls)}
-
-
-def check_previous_recoveries(repo, source, current_id):
-    for run in routing.run_rows(publication.api, repo, routing.INDEXNOW_RECOVERY, "event=workflow_dispatch"):
-        if run["id"] <= source["id"] or run["id"] == current_id:
-            continue
-        # The lock prevents another recovery from executing while this one is active.
-        # Queued dispatches may remain pending or be replaced by GitHub.
-        if run.get("status") != "completed":
-            continue
-        jobs = routing.jobs_for(publication.api, repo, run, detailed=True, attempt=1)
-        recovery_jobs = {name: job for name, job in jobs.items() if name.startswith("Recover IndexNow for run ")}
-        if jobs.get(routing.RECOVERY_APPROVAL, {}).get("conclusion") == "success":
-            require(len(recovery_jobs) == 1,
-                    "Ambiguous previous IndexNow recovery: the approved submission job is missing or duplicated")
-        prefix = routing.recovery_job_name(source, legacy=True)
-        for name, job in recovery_jobs.items():
-            if name != prefix and not re.fullmatch(re.escape(prefix) + r" attempt [1-9][0-9]*", name):
-                continue
-            if routing.job_step(job, "Recover confirmed publication"):
-                raise RuntimeError("IndexNow submission already completed in a previous recovery")
-            require(job.get("conclusion") == "skipped"
-                    or routing.indexnow_not_submitted(job, "Recover confirmed publication"),
-                    "Ambiguous previous IndexNow recovery: verify provider acceptance before retrying")
 
 
 def recover(repo, source, head, key, env, selected):

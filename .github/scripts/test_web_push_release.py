@@ -221,9 +221,10 @@ class WebPushReleaseTests(unittest.TestCase):
             release.require_public_bytes(url, b"expected", {"text/html"})
 
         for payloads, backoff in (([b"stale", b"expected"], [1]),
-                                  ([b"stale"] * release.PUBLIC_PROOF_ATTEMPTS, [1, 2, 4])):
+                                  ([b"stale"] * release.PUBLIC_PROOF_ATTEMPTS, [1, 2, 4, 8, 16, 32])):
             with (self.subTest(payloads=payloads), patch.object(urllib.request, "build_opener") as opener,
-                  patch.object(release_http.time, "sleep") as sleep):
+                  patch.object(release_http.time, "sleep") as sleep,
+                  patch.object(release_http.random, "uniform", return_value=0.125)):
                 request = opener.return_value.open
                 request.side_effect = [Response(payload) for payload in payloads]
                 if payloads[-1] == b"expected":
@@ -231,7 +232,7 @@ class WebPushReleaseTests(unittest.TestCase):
                 else:
                     with self.assertRaisesRegex(release_http.ProbeError, r"/artigos/eventos/: Bytes"):
                         release.require_public_bytes(url, b"expected", {"text/html"})
-                self.assertEqual([call.args[0] for call in sleep.call_args_list], backoff)
+                self.assertEqual([call.args[0] for call in sleep.call_args_list], [delay + 0.125 for delay in backoff])
                 self.assertEqual(request.call_count, len(payloads))
                 self.assertTrue(all(call.args[0].get_method() == "GET" and call.args[0].full_url == url
                                     for call in request.call_args_list))
@@ -267,7 +268,9 @@ class WebPushReleaseTests(unittest.TestCase):
                 smoke = before_tag.split("\n  pages_smoke:\n", 1)[1]
                 self.assertIn("verify-public-assets --expected-sha", smoke)
                 self.assertIn("needs.preflight.outputs.sha", smoke)
-                self.assertNotIn("GH_TOKEN", smoke)
+                self.assertIn("actions: read", smoke)
+                self.assertNotIn(": write", smoke)
+                self.assertNotIn("GH_TOKEN", smoke.split("Match public Web Push assets", 1)[1])
                 self.assertIn("needs.pages_smoke.result == 'success'", after_tag.split("\n  release:\n", 1)[0])
 
     def test_only_persistence_uses_completion_evidence(self):

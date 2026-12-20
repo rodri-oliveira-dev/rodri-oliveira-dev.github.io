@@ -246,15 +246,18 @@ def latest_full_release(repo):
             raise RuntimeError("Full release jobs changed during attempt verification")
         if not routing.post_release_recovered(read_json, repo, routing.PROFILES[2], latest, exact):
             raise RuntimeError("Latest full release is not successful; use Release and Deploy or authorized recovery")
-    for name in FULL_JOBS:
-        matches = [job for job in jobs["jobs"] if job["name"] == name]
-        if len(matches) != 1 or matches[0].get("conclusion") != "success":
-            raise RuntimeError(f"Full release evidence missing successful job: {name}")
-    backend = next(job for job in jobs["jobs"] if job["name"] == "Deploy and verify notifications backend")
-    for name in ("Deploy immutable package", "Smoke test"):
-        steps = [step for step in backend.get("steps", []) if step["name"] == name]
-        if len(steps) != 1 or steps[0].get("conclusion") != "success":
-            raise RuntimeError(f"Full release evidence missing successful backend step: {name}")
+    by_name = {job["name"]: job for job in jobs["jobs"]}
+    modern = routing.RELEASE_SCOPE_JOB in by_name
+    if modern:
+        expected = routing.release_preparation(routing.PROFILES[2],
+                                               {name: job.get("conclusion") for name, job in by_name.items()})
+    else:
+        expected = dict.fromkeys(FULL_JOBS, "success")
+    if len(by_name) != len(jobs["jobs"]) or any(by_name.get(name, {}).get("conclusion") != state
+                                               for name, state in expected.items()):
+        raise RuntimeError("Full release evidence missing required preparation or deployment jobs")
+    if not routing.full_backend_proven(by_name):
+        raise RuntimeError("Full release evidence missing successful backend step")
     return latest
 
 
@@ -429,6 +432,7 @@ def verify_publication(repo, sha):
     if (os.environ.get("GITHUB_REF") != "refs/heads/main" or not SHA.fullmatch(sha)
             or release.command("git", "rev-parse", "HEAD") != sha):
         raise RuntimeError("Release metadata requires a trusted main checkout")
+    release.require_main(repo, sha)
     deployment, _ = publication.latest_successful_pages_deployment(repo)
     if (deployment.get("sha") != sha or deployment.get("ref") != "main"
             or deployment.get("task") != "deploy" or deployment.get("environment") != "github-pages"):
@@ -442,7 +446,10 @@ def tag(repo, sha):
 
 def publish(repo, sha):
     verify_publication(repo, sha)
-    release.publish_release(repo, sha)
+    run, tag = os.environ["GITHUB_RUN_ID"], os.environ["RELEASE_TAG"]
+    if os.environ.get("GITHUB_RUN_ATTEMPT") != "1" or not re.fullmatch(r"[1-9][0-9]*", run):
+        raise RuntimeError("RELEASE_REPLAY: publish from a fresh authorized dispatch or use recovery")
+    release.publish_release(repo, sha, receipt=release.publication_marker(run, sha, tag))
 
 
 def validate_result(_repo, _sha):
