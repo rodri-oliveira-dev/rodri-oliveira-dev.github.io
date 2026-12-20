@@ -78,8 +78,8 @@ const inspectContent = () => {
     persistentControls: controls.filter((element) => !element.closest(
       ".site-header :is(.brand, .nav, .header-context, .header-language, .mobile-nav-toggle, .mobile-nav-panel)",
     )).map(describe),
-    primaryLinks: links(".site-header .nav a"),
-    contextLinks: links(".site-header .header-context a"),
+    primaryLinks: links(".site-header .desktop-nav-list > li > a"),
+    contextLinks: links(".site-header .desktop-submenu a"),
     languages: links(".site-header .language-switcher a"),
     text: document.querySelector("main")?.innerText.replace(/\s+/g, " ").trim()
   };
