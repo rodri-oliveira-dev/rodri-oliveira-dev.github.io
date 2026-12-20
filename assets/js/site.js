@@ -413,13 +413,15 @@ if (typeof document !== "undefined" && typeof window !== "undefined") (() => {
     desktopContext = document.createElement("details");
     desktopContext.className = "header-context";
     const summary = document.createElement("summary");
+    summary.tabIndex = 0;
     summary.textContent = labels.pageNavigation;
     desktopContext.append(summary, contextualNav);
     desktopNav.after(desktopContext);
     desktopContext.addEventListener("keydown", (event) => {
       if (event.key !== "Escape" || !desktopContext.open) return;
+      event.preventDefault();
+      summary.focus({ preventScroll: true });
       desktopContext.open = false;
-      summary.focus();
     });
     desktopContext.addEventListener("focusout", (event) => {
       if (event.relatedTarget && !desktopContext.contains(event.relatedTarget)) desktopContext.open = false;

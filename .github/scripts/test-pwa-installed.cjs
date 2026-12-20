@@ -75,6 +75,16 @@ async function verifyIntegratedHeader(browser, origin, engineName) {
       assert.equal(await primary.locator('[aria-current="page"]').getAttribute("href"), services);
       assert.equal(await page.locator(".resume-download").count(), 0);
       if (evidence) await page.screenshot({ path: path.join(evidence, `ux-navigation-${locale}.png`) });
+      const compactAnchor = contextual.locator("a").first();
+      const fragment = await compactAnchor.getAttribute("href");
+      await compactAnchor.focus();
+      await page.setViewportSize({ width: 1660, height: 844 });
+      await page.waitForFunction((href) => document.activeElement.closest(".header-context[open]") &&
+        document.activeElement.getAttribute("href") === href, fragment);
+      await page.keyboard.press("Escape");
+      await page.waitForFunction(() => document.activeElement.matches(".header-context summary"));
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.locator(".mobile-nav-toggle").press("Enter");
       await contextual.locator("a").first().press("Enter");
       await page.waitForURL(origin + services + "#atuacao");
       assert.equal(await menu.isHidden(), true);
