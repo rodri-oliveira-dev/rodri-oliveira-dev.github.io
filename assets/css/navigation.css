@@ -442,8 +442,7 @@
   /* Refit immediately, including when reduced motion sets a global transition duration. */
   transition-property: none;
 }
-.pwa-standalone :is(.desktop-submenu-toggle, .desktop-submenu),
-.measure-header .desktop-submenu-toggle { display: none; }
+.pwa-standalone :is(.desktop-submenu-toggle, .desktop-submenu) { display: none; }
 .desktop-submenu p {
   margin: 0;
   padding: var(--space-2) var(--space-3) var(--space-1);
@@ -468,7 +467,7 @@
 /* Reduced motion can still interpolate width during the synchronous measurement. */
 .fit-header.measure-header,
 .fit-header.measure-header * { transition-property: none; }
-.fit-header.measure-header :is(.mobile-nav-toggle, #language-toggle) { position: absolute; }
+.fit-header.measure-header :is(.mobile-nav-toggle, .desktop-submenu-toggle, #language-toggle) { position: absolute; }
 .fit-header.measure-header #header-language-options {
   display: inline-flex !important;
   position: static;

@@ -99,8 +99,13 @@ async function assertDesktopSubmenu(page, url) {
       await page.waitForFunction(() => matchMedia("(prefers-reduced-motion: reduce)").matches);
       await page.waitForSelector(toggle, { visible: true });
       await page.focus(toggle);
+      await page.evaluate(() => {
+        window.dispatchEvent(new Event("resize"));
+        return new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      });
+      assert.ok(await page.$eval(toggle, (button) => document.activeElement === button), `${url} keeps focus through header measurement`);
       await page.keyboard.press("Space");
-      assert.equal(await page.$eval(toggle, (button) => button.getAttribute("aria-expanded")), "true");
+      await page.waitForSelector(`${toggle}[aria-expanded="true"]`, { visible: true });
       const geometry = await page.$eval(panel, (submenu) => {
         const bounds = submenu.getBoundingClientRect();
         const button = submenu.previousElementSibling;
