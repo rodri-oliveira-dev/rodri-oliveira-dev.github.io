@@ -949,6 +949,49 @@ test("mobile navigation keeps notifications outside the menu and has a language 
   }
 });
 
+test("header fit recalculates once per frame on size and content changes", () => {
+  const app = headerFixture();
+  const classes = new Map();
+  const pending = [];
+  const observed = [];
+  let resize;
+  let mutate;
+  app.root.classList.toggle = (name, value) => classes.set(name, value);
+  app.context.window.requestAnimationFrame = (callback) => pending.push(callback);
+  app.context.ResizeObserver = class {
+    constructor(callback) { resize = callback; }
+    observe(target) { observed.push(target); }
+  };
+  app.context.MutationObserver = class {
+    constructor(callback) { mutate = callback; }
+    observe(target, options) {
+      assert.equal(target, app.controls);
+      assert.equal(options.childList && options.subtree && options.characterData, true);
+    }
+  };
+
+  execute("site.js", app.context);
+  assert.deepEqual(observed, [app.controls, app.nav]);
+  assert.equal(classes.get("compact-header"), true);
+  app.controls.getBoundingClientRect = () => ({ right: 800 });
+  const toggle = app.controls.children[0];
+  toggle.closest = () => null;
+  toggle.matches = (selector) => selector === ".mobile-nav-toggle";
+  toggle.focus();
+  resize();
+  mutate();
+  assert.equal(pending.length, 1);
+  pending.shift()();
+  assert.equal(classes.get("compact-header"), false);
+  assert.equal(app.document.activeElement, app.nav.querySelector("a"));
+
+  app.nav.getBoundingClientRect = () => ({ right: 850 });
+  mutate();
+  pending.shift()();
+  assert.equal(classes.get("compact-header"), true);
+  assert.equal(app.document.activeElement, toggle);
+});
+
 test("notification UI translates the existing route and preserves the Portuguese fallback", () => {
   for (const [query, language, title, heading] of [
     ["?lang=en", "en", "Manage notifications", "Manage your notifications"],
