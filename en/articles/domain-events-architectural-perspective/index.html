@@ -1,0 +1,238 @@
+<!doctype html>
+<!-- AUTHORIAL_GENERATED -->
+<html lang="en" class="authorial-page">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="origin-trial" content="AvGFwYWN1sym8b4Ni+LFI1yU4q2YuSL/BbCUsyoynmLFh6ggUoYkSXhswAkuPUTAVoICQkEZlIjlf741iOtdJQwAAABReyJvcmlnaW4iOiJodHRwczovL3JvZHJpb2xpdmVpcmEuY29tOjQ0MyIsImZlYXR1cmUiOiJXZWJNQ1AiLCJleHBpcnkiOjE4MDYzNjQ4MDB9">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; object-src 'none'; script-src 'self'; script-src-elem 'self' https://www.googletagmanager.com; style-src 'self'; img-src 'self' https://www.googletagmanager.com https://www.google-analytics.com https://region1.google-analytics.com; font-src 'none'; connect-src https://www.googletagmanager.com https://www.google-analytics.com https://region1.google-analytics.com; frame-src 'none'; media-src 'none'; worker-src 'self'; form-action 'none'; trusted-types pwa-worker portfolio-analytics; require-trusted-types-for 'script'; upgrade-insecure-requests">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <meta name="robots" content="index,follow,max-image-preview:large">
+  <meta name="color-scheme" content="dark"><meta name="theme-color" content="#070b14">
+  <title>Domain Events from an Architectural Perspective | Rodrigo de Oliveira</title>
+  <meta name="description" content="Explore how domain and integration events shape software architecture, from bounded contexts to distributed consistency and reliable publishing.">
+  <link rel="canonical" href="https://rodrioliveira.com/en/articles/domain-events-architectural-perspective/">
+<link rel="alternate" hreflang="pt-BR" href="https://rodrioliveira.com/artigos/eventos-de-dominio-perspectiva-arquitetural/">
+<link rel="alternate" hreflang="en" href="https://rodrioliveira.com/en/articles/domain-events-architectural-perspective/">
+<link rel="alternate" hreflang="es" href="https://rodrioliveira.com/es/articulos/eventos-de-dominio-perspectiva-de-la-arquitectura/">
+<link rel="alternate" hreflang="x-default" href="https://rodrioliveira.com/artigos/eventos-de-dominio-perspectiva-arquitetural/">
+  <link rel="alternate" type="application/rss+xml" hreflang="en" title="Articles RSS" href="https://rodrioliveira.com/en/articles/feed.xml">
+  <link rel="alternate" type="application/rss+xml" hreflang="pt-BR" title="Café com código — RSS" href="https://rodrioliveira.com/newsletter/feed.xml">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="manifest" href="/site.webmanifest">
+  <script src="/assets/js/contrast.js"></script>
+  <link rel="stylesheet" href="/assets/css/site.css">
+  <link rel="stylesheet" href="/assets/css/mobile-enhancements.css">
+  <link rel="stylesheet" href="/assets/css/contrast.css">
+  <link rel="stylesheet" href="/assets/css/authorial.css">
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="Rodrigo de Oliveira">
+  <meta property="og:title" content="Domain Events from an Architectural Perspective | Rodrigo de Oliveira">
+  <meta property="og:description" content="Explore how domain and integration events shape software architecture, from bounded contexts to distributed consistency and reliable publishing.">
+  <meta property="og:url" content="https://rodrioliveira.com/en/articles/domain-events-architectural-perspective/">
+  <meta property="og:image" content="https://rodrioliveira.com/assets/images/articles/domain-events-architectural-perspective/cover-en.webp">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Domain Events from an Architectural Perspective | Rodrigo de Oliveira">
+  <meta name="twitter:description" content="Explore how domain and integration events shape software architecture, from bounded contexts to distributed consistency and reliable publishing.">
+  <meta name="twitter:image" content="https://rodrioliveira.com/assets/images/articles/domain-events-architectural-perspective/cover-en.webp">
+  <meta name="author" content="Rodrigo de Oliveira">
+  <meta property="article:author" content="https://rodrioliveira.com/">
+  <meta property="article:published_time" content="2026-12-21">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","@id":"https://rodrioliveira.com/en/articles/domain-events-architectural-perspective/#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://rodrioliveira.com/en/"},{"@type":"ListItem","position":2,"name":"Articles","item":"https://rodrioliveira.com/en/articles/"},{"@type":"ListItem","position":3,"name":"Domain Events from an Architectural Perspective","item":"https://rodrioliveira.com/en/articles/domain-events-architectural-perspective/"}]}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"BlogPosting","@id":"https://rodrioliveira.com/en/articles/domain-events-architectural-perspective/#article","url":"https://rodrioliveira.com/en/articles/domain-events-architectural-perspective/","name":"Domain Events from an Architectural Perspective","description":"Explore how domain and integration events shape software architecture, from bounded contexts to distributed consistency and reliable publishing.","inLanguage":"en","isPartOf":{"@id":"https://rodrioliveira.com/#website"},"headline":"Domain Events from an Architectural Perspective","author":{"@type":"Person","@id":"https://rodrioliveira.com/#person","name":"Rodrigo de Oliveira","url":"https://rodrioliveira.com/"},"publisher":{"@id":"https://rodrioliveira.com/#person"},"mainEntityOfPage":{"@id":"https://rodrioliveira.com/en/articles/domain-events-architectural-perspective/"},"image":"https://rodrioliveira.com/assets/images/articles/domain-events-architectural-perspective/cover-en.webp","datePublished":"2026-12-21"}</script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header"><div class="container header-inner">
+    <a class="brand" href="/en/" aria-label="Rodrigo de Oliveira"><span class="brand-symbol brand-symbol-image" aria-hidden="true"></span><span class="brand-name">Rodrigo de Oliveira</span></a>
+    <nav class="nav" aria-label="Primary navigation"><a href="/en/">Home</a><a href="/en/resume/">Resume</a><a href="/en/articles/" class="authorial-section-link" aria-current="location" data-authorial-back>Articles</a><a href="/en/services/">Services</a></nav>
+    <div class="language-switcher" role="group" aria-label="Language"><a class="lang-link" href="/artigos/eventos-de-dominio-perspectiva-arquitetural/" lang="pt-BR">PT</a><a class="lang-link active" aria-current="page" href="/en/articles/domain-events-architectural-perspective/" lang="en">EN</a><a class="lang-link" href="/es/articulos/eventos-de-dominio-perspectiva-de-la-arquitectura/" lang="es-419">ES</a></div>
+  </div></header>
+  <main id="main" class="section authorial-reading"><progress class="authorial-progress" max="100" value="0" aria-hidden="true" hidden></progress><div class="container"><nav class="authorial-breadcrumbs" aria-label="Breadcrumb"><ol><li><a href="/en/" aria-label="Home" title="Home"><svg class="action-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m3 10 9-7 9 7M5 9v11h5v-6h4v6h5V9"/></svg></a></li><li><a href="/en/articles/" data-authorial-back>Articles</a></li><li aria-current="page"><span>Domain Events from an Architectural Perspective</span></li></ol></nav><article><header><h1 id="continue-reading">Domain Events from an Architectural Perspective</h1><p class="authorial-lead">Explore how domain and integration events shape software architecture, from bounded contexts to distributed consistency and reliable publishing.</p><p class="authorial-meta">Rodrigo de Oliveira · Published <time datetime="2026-12-21">Dec 21, 2026</time> · 15 min read</p><p class="authorial-tags"><a class="authorial-tag" href="/en/articles/?tag=ddd" data-topic="ddd">DDD</a> <a class="authorial-tag" href="/en/articles/?tag=domain-events" data-topic="domain-events">Domain events</a> <a class="authorial-tag" href="/en/articles/?tag=software-architecture" data-topic="software-architecture">Software architecture</a> <a class="authorial-tag" href="/en/articles/?tag=transactional-outbox" data-topic="transactional-outbox">Transactional Outbox</a></p><fieldset class="authorial-share authorial-actions-start" hidden><legend class="visually-hidden">Actions at the start of the article</legend><span data-offline-action></span><button type="button" data-copy hidden aria-label="Copy link" title="Copy link"><svg class="action-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M10 13a4 4 0 0 0 6 .5l4-4a4 4 0 1 0-5.7-5.7l-2.3 2.3M14 11a4 4 0 0 0-6-.5l-4 4a4 4 0 1 0 5.7 5.7l2.3-2.3"/></svg><span class="action-label">Copy link</span></button><button type="button" data-share hidden aria-label="Share" title="Share"><svg class="action-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 15V3m-4 4 4-4 4 4M7 11H5v10h14V11h-2"/></svg><span class="action-label">Share</span></button><button type="button" data-favorite="domain-events-architectural-perspective-en" aria-pressed="false" hidden aria-label="Favorite" title="Favorite"><svg class="action-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m12 3 2.7 5.5 6.1.9-4.4 4.3 1 6.1-5.4-2.9-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/></svg><span class="action-label">Favorite</span></button><input type="url" data-share-url aria-label="Article link" value="https://rodrioliveira.com/en/articles/domain-events-architectural-perspective/" readonly hidden><output class="authorial-favorite-status" aria-live="polite" aria-atomic="true" data-favorite-feedback data-error="Could not update favorites in this browser." data-cleared="Favorites in this language cleared."></output><output aria-live="polite" aria-atomic="true" data-share-status data-copied="Link copied." data-copy-help="Copy the selected link."></output></fieldset><div class="authorial-share authorial-resume" data-reading-controls hidden><button type="button" data-resume hidden><span class="resume-label">Continue reading</span><span class="resume-label-compact">Continue</span><span data-resume-percent></span></button><button type="button" data-clear-progress aria-label="Clear reading progress" title="Clear reading progress"><svg class="action-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 6h18M9 6V3h6v3M6 6l1 14h10l1-14M10 10v6m4-6v6"/></svg><span class="action-label">Clear reading progress</span></button></div><output class="authorial-progress-status" aria-live="polite" aria-atomic="true" tabindex="-1" data-progress-status data-cleared="Reading progress cleared." data-failed="Could not clear reading progress."></output></header><img class="authorial-cover" src="/assets/images/articles/domain-events-architectural-perspective/cover-en.webp" alt="Events from the lending context reach Contracts and Finance through a transactional outbox and an event broker. The diagram highlights eventual consistency, idempotency, and governance."><div class="authorial-text-layout"><details class="authorial-toc"><summary>On this page</summary><nav aria-label="On this page" data-authorial-toc><ol><li><a href="#section-business-events-as-elements-of-architecture">Business events as elements of architecture</a></li><li><a href="#section-using-strategic-ddd-to-identify-boundaries">Using strategic DDD to identify boundaries</a></li><li><a href="#section-how-domain-events-and-integration-events-preserve-boundaries">How domain events and integration events preserve boundaries</a></li><li><a href="#section-why-messaging-alone-does-not-make-an-architecture-event-driven">Why messaging alone does not make an architecture event-driven</a></li><li><a href="#section-distributed-consistency-and-its-consequences">Distributed consistency and its consequences</a></li><li><a href="#section-reliable-publishing-with-the-transactional-outbox">Reliable publishing with the Transactional Outbox</a></li><li><a href="#section-idempotency-and-delivery-guarantees">Idempotency and delivery guarantees</a></li><li><a href="#section-choreography-or-orchestration">Choreography or orchestration?</a></li><li><a href="#section-governing-and-evolving-event-contracts">Governing and evolving event contracts</a></li><li><a href="#section-observability-in-event-driven-architectures">Observability in event-driven architectures</a></li><li><a href="#section-when-to-avoid-event-driven-architecture">When to avoid event-driven architecture</a></li><li><a href="#section-conclusion">Conclusion</a></li></ol></nav></details><div class="authorial-body" tabindex="-1" data-reading-revision="945fb67466d08aa7ba8a7c088a1c5f20d472ad2cb5d28acfffe00f467753f9ff"><p>When we discuss domain events in software development, we usually talk about aggregates, entities, handlers, and how to decouple responsibilities.</p>
+<p>Looking at domain events from the perspective of software architecture brings a different set of challenges into focus.</p>
+<p>The discussion moves beyond how components within an application interact. We also need to consider how systems, teams, and business capabilities work together across a technology ecosystem.</p>
+<p>That raises questions about autonomy, distributed consistency, reliability, contract governance, observability, and how the architecture evolves.</p>
+<p>This is where Domain-Driven Design (DDD), domain events, integration events, and event-driven architecture (EDA) start to come together.</p>
+<p>These concepts complement one another, but they serve different purposes. Understanding those differences helps us avoid architectural decisions that add more complexity than value.</p>
+<p>Using a message broker alone does not make an architecture event-driven.</p>
+<h2 id="section-business-events-as-elements-of-architecture" tabindex="-1">Business events as elements of architecture</h2>
+<p>Imagine a financial institution with business capabilities that cover credit assessment, lending, contracts, disbursements, accounting, and customer communications.</p>
+<p>A loan approval can trigger or prepare several processes.</p>
+<p>A traditional approach might connect these systems through synchronous integrations. The lending service would call the contracts service, which might consult other components and trigger additional operations.</p>
+<p>That can be a reasonable choice. Depending on the process, though, it can create a chain of temporal, operational, and technological dependencies.</p>
+<p>If one component becomes unavailable, it can disrupt an operation that another context is primarily responsible for.</p>
+<p>Modeling loan approval as a business event lets us rearrange some of those relationships.</p>
+<p>The lending context announces that a particular loan was approved. Other contexts decide how to respond according to their own responsibilities and rules.</p>
+<figure class="authorial-figure"><a href="/assets/images/articles/domain-events-architectural-perspective/01-evento-de-negocio-en.webp" data-authorial-figure><img alt="The lending context publishes LoanApproved through messaging infrastructure to the contracts, communications, and audit contexts." src="/assets/images/articles/domain-events-architectural-perspective/01-evento-de-negocio-en.webp"><span data-figure-label hidden>Enlarge diagram</span></a></figure>
+<p>This changes more than the technology. It changes how we assign responsibilities, define dependencies, and understand collaboration between business capabilities.</p>
+<p>Receiving an event does not automatically require a consumer to act. Loan approval, for example, does not necessarily authorize an immediate disbursement.</p>
+<p>Each context needs to interpret events according to its own rules.</p>
+<h2 id="section-using-strategic-ddd-to-identify-boundaries" tabindex="-1">Using strategic DDD to identify boundaries</h2>
+<p>Before discussing Kafka, Pub/Sub, Azure Service Bus, or any other infrastructure, we need to understand the business boundaries.</p>
+<p>Strategic DDD gives us tools for that analysis, especially bounded contexts, subdomains, and context mapping.</p>
+<p>A bounded context defines the boundary within which a particular model has a consistent meaning.</p>
+<p>A loan can have different representations in the contracts, finance, and accounting contexts.</p>
+<p>The contracts context cares about commercial terms and the steps for formalizing an agreement. Accounting may be concerned with ledger entries, classifications, and regulatory obligations.</p>
+<p>Each context can have its own model.</p>
+<p>Integration events can give these contexts explicit ways to collaborate without requiring every system to share a domain model.</p>
+<p>Techniques such as Event Storming can help identify significant events, the policies that respond to them, and the boundaries of responsibility.</p>
+<p>The value of this work is in understanding how the business process works before we turn it into software components.</p>
+<p>An event-driven architecture should follow from that understanding. The mere availability of a messaging service on the company platform is a poor starting point.</p>
+<h2 id="section-how-domain-events-and-integration-events-preserve-boundaries" tabindex="-1">How domain events and integration events preserve boundaries</h2>
+<p>The distinction between domain events and integration events is especially important for architects.</p>
+<p>Both can represent the same business event, but their responsibilities and scope differ, and they evolve on different timelines.</p>
+<p><strong>Domain events within the domain</strong></p>
+<p>Domain events belong to the internal model of a bounded context. They express significant events and coordinate related domain behavior.</p>
+<p>Their contracts reflect the language and needs of that context. They are often processed within the application itself, without network communication or messaging infrastructure.</p>
+<p>Depending on the design, their handlers can participate in the same transaction that changes the aggregate.</p>
+<p>Because these events are part of the internal model, they can evolve more freely as long as we account for their internal consumers.</p>
+<p><strong>Integration events across contexts</strong></p>
+<p>Integration events are contracts that other contexts or systems can use.</p>
+<p>Their purpose is to communicate events that matter to others in the ecosystem while keeping the domain's internal workings private.</p>
+<p>These events are often sent through distributed communication mechanisms, with asynchronous processing and strategies for eventual consistency.</p>
+<p>Because their consumers may be independent, these contracts need stricter compatibility, versioning, security, and governance guarantees.</p>
+<p>A domain event can give rise to an integration event, but there is no requirement for a one-to-one relationship.</p>
+<p>A context can combine several internal events into a single external event. It can also decide that certain events should never cross its boundary.</p>
+<figure class="authorial-figure"><a href="/assets/images/articles/domain-events-architectural-perspective/02-domain-integration-events-en.webp" data-authorial-figure><img alt="An aggregate records a domain event. It goes to internal handlers or is mapped to an integration event in the transactional outbox. The relay publishes the event through the broker to external contexts." src="/assets/images/articles/domain-events-architectural-perspective/02-domain-integration-events-en.webp"><span data-figure-label hidden>Enlarge diagram</span></a></figure>
+<p>This separation protects the autonomy of the internal model.</p>
+<p>Publishing our domain structures directly to a messaging platform turns implementation decisions into distributed contracts.</p>
+<p>A seemingly simple change to an aggregate could then affect consumers maintained by other teams.</p>
+<p>We would have reduced temporal coupling while potentially increasing semantic coupling and making it harder for systems to evolve independently.</p>
+<p>Defining that integration boundary is therefore an explicit architectural responsibility.</p>
+<h2 id="section-why-messaging-alone-does-not-make-an-architecture-event-driven" tabindex="-1">Why messaging alone does not make an architecture event-driven</h2>
+<p>Event-driven architecture is a style in which producing and consuming events are central to how components communicate and coordinate behavior.</p>
+<p>Messaging infrastructure provides mechanisms that make this communication possible. The infrastructure alone does not determine the architectural style.</p>
+<p>We can use a broker to send commands.</p>
+<p>A message named GenerateLoanContract, for example, asks a particular consumer to perform an action. Sending it asynchronously still leaves it a command.</p>
+<p>A message named LoanApproved, by comparison, reports something that happened.</p>
+<p>What distinguishes the two is the intent of the message. The transport can be the same.</p>
+<p>We can also build applications that use domain events without a distributed architecture or a message broker.</p>
+<p>A modular monolith can use internal events to connect modules while respecting their boundaries and responsibilities.</p>
+<p>DDD, domain events, EDA, messaging, and microservices are distinct concepts that can be used together.</p>
+<p>Treating them as interchangeable often leads to overly complex solutions for relatively simple problems.</p>
+<h2 id="section-distributed-consistency-and-its-consequences" tabindex="-1">Distributed consistency and its consequences</h2>
+<p>One of the most significant consequences of asynchronous communication between systems is that they update state at different times.</p>
+<p>When the lending context records an approval, the other contexts may learn about it later.</p>
+<p>For a time, the information they show may appear inconsistent, even though each system is consistent with its local state.</p>
+<p>This is where eventual consistency comes in.</p>
+<p>Eventual consistency does not mean tolerating discrepancies indefinitely, and using messaging does not guarantee it.</p>
+<p>Convergence depends on our ability to deliver and process events, recover from failures, handle duplicates, and reconcile state when necessary.</p>
+<p>We also need to identify which operations can actually tolerate this model.</p>
+<p>An analytics dashboard update might be a few minutes late without causing problems. A customer notification might allow for some processing delay.</p>
+<p>Operations that move money, on the other hand, require explicit guarantees about authorization, uniqueness, and integrity.</p>
+<p>Those invariants still apply in a distributed architecture. We have to decide where and how to enforce them.</p>
+<p>The consistency model should follow from business needs and the required quality attributes. Technology preferences should not drive that decision.</p>
+<h2 id="section-reliable-publishing-with-the-transactional-outbox" tabindex="-1">Reliable publishing with the Transactional Outbox</h2>
+<p>Consider a service that needs to persist a loan approval and publish an integration event.</p>
+<p>A straightforward implementation would save the data and then publish the message.</p>
+<p>That leaves a window for failure between the two operations.</p>
+<p>If the application fails after persisting the approval but before publishing the message, the other systems may never learn that the loan was approved.</p>
+<p>Reversing the order leaves a different failure window. The message could be published before the data is successfully persisted.</p>
+<p>This is known as the dual-write problem.</p>
+<p>The Transactional Outbox pattern addresses it by writing both the business change and the outgoing message record within the same transaction boundary.</p>
+<figure class="authorial-figure"><a href="/assets/images/articles/domain-events-architectural-perspective/03-transactional-outbox-en.webp" data-authorial-figure><img alt="The unit of work saves aggregate state and the outbox record in the same transaction. The relay publishes the message through a broker to consumers." src="/assets/images/articles/domain-events-architectural-perspective/03-transactional-outbox-en.webp"><span data-figure-label hidden>Enlarge diagram</span></a></figure>
+<p>After the commit, a separate process finds the pending records and publishes them.</p>
+<p>That process can use polling or change data capture (CDC), depending on the platform.</p>
+<p>The outbox makes publishing considerably more reliable, though other distributed communication problems remain.</p>
+<p>Imagine the message is published successfully, but the publishing process fails before it can record that success in the outbox.</p>
+<p>It may publish the message again.</p>
+<p>Consumers therefore need to be idempotent.</p>
+<h2 id="section-idempotency-and-delivery-guarantees" tabindex="-1">Idempotency and delivery guarantees</h2>
+<p>In distributed systems, we have to account for duplicate, delayed, out-of-order, or temporarily unavailable messages.</p>
+<p>The architecture should treat these as expected operating conditions.</p>
+<p>With <em>at-least-once</em> delivery, a consumer must be ready to receive the same message more than once.</p>
+<p>An idempotent operation ensures that processing the same intent again does not produce unintended additional effects.</p>
+<p>In the loan example, receiving a disbursement authorization message twice must never result in two transfers.</p>
+<p>The Inbox pattern is one way to record which messages have already been processed. Recording message processing and applying the business effect in the same transaction can prevent certain local changes from being repeated.</p>
+<p>External operations may need additional guarantees, such as idempotency keys, uniqueness constraints, confirmation protocols, and reconciliation.</p>
+<p>Ordering matters, too. Events for the same aggregate can arrive in a different order from the one in which they were produced. Partitioning, aggregate versioning, and handling late events can help keep processing consistent.</p>
+<p>We also need to be careful about promises of <em>exactly-once</em> processing.</p>
+<p>A platform may offer that guarantee within specific technical boundaries. It does not automatically protect the entire business operation from duplicates when databases and external systems are involved.</p>
+<p>Architects need to assess end-to-end guarantees and look beyond what the broker advertises.</p>
+<h2 id="section-choreography-or-orchestration" tabindex="-1">Choreography or orchestration?</h2>
+<p>Two approaches often come up when several contexts take part in a distributed process: choreography and orchestration.</p>
+<p>In choreography, participants respond to events and produce new ones. There may be no central coordinator for the whole process.</p>
+<p>In orchestration, one component is explicitly responsible for coordinating the steps of the process.</p>
+<figure class="authorial-figure"><a href="/assets/images/articles/domain-events-architectural-perspective/04-coreografia-orquestracao-en.webp" data-authorial-figure><img alt="In orchestration, the Process Manager sends commands to contracts, finance, and accounting. Contracts and finance return ContractSigned and LoanDisbursed. In choreography, lending publishes LoanApproved to contracts, which publishes ContractSigned to finance. Finance publishes LoanDisbursed to accounting." src="/assets/images/articles/domain-events-architectural-perspective/04-coreografia-orquestracao-en.webp"><span data-figure-label hidden>Enlarge diagram</span></a></figure>
+<p>Choreography can work well when behaviors are relatively independent and participant autonomy matters.</p>
+<p>Long processes with multiple dependencies, compensating actions, and timing rules can become hard to understand and operate when the whole flow is spread across consumers.</p>
+<p>Orchestration gives us more visibility into the state of the process and makes some steps easier to control, while adding a responsibility for coordination.</p>
+<p>Patterns such as Saga and Process Manager can help organize this work.</p>
+<p>A compensating action is not necessarily a rollback. For example, reversing a completed transfer may require a new transaction governed by specific business rules.</p>
+<p>Neither approach is universally better. The choice depends on how critical the process is, what traceability it needs, where organizational boundaries fall, and how complex it is to operate.</p>
+<p>In many ecosystems, it makes sense to combine the two approaches.</p>
+<h2 id="section-governing-and-evolving-event-contracts" tabindex="-1">Governing and evolving event contracts</h2>
+<p>In a distributed architecture, integration events should be treated as communication contracts.</p>
+<p>That means thinking through schema evolution, compatibility, ownership of publishing, consumption policies, and data security.</p>
+<p>A simplified envelope might look like this:</p>
+<div class="authorial-code"><div class="authorial-code-header"><span>JSON</span><button type="button" data-copy-code hidden>Copy code</button></div><p class="authorial-code-status" role="status" data-copied="Code copied." data-copy-help="Code selected. Use your device’s copy command."></p><pre tabindex="0" role="group" aria-label="Horizontally scrollable code block"><code class="language-json">{
+  <span class="syntax-keyword">&quot;eventId&quot;</span>: <span class="syntax-string">&quot;9e3885a1-cf0b-44b1-8096-14db4d99c9d5&quot;</span>,
+  <span class="syntax-keyword">&quot;eventType&quot;</span>: <span class="syntax-string">&quot;loan.approved&quot;</span>,
+  <span class="syntax-keyword">&quot;schemaVersion&quot;</span>: <span class="syntax-number">1</span>,
+  <span class="syntax-keyword">&quot;source&quot;</span>: <span class="syntax-string">&quot;loan-management&quot;</span>,
+  <span class="syntax-keyword">&quot;occurredAt&quot;</span>: <span class="syntax-string">&quot;2026-01-01T12:00:00Z&quot;</span>,
+  <span class="syntax-keyword">&quot;correlationId&quot;</span>: <span class="syntax-string">&quot;loan-process-123&quot;</span>,
+  <span class="syntax-keyword">&quot;data&quot;</span>: {
+    <span class="syntax-keyword">&quot;loanId&quot;</span>: <span class="syntax-string">&quot;loan-456&quot;</span>,
+    <span class="syntax-keyword">&quot;amount&quot;</span>: <span class="syntax-number">15000.00</span>,
+    <span class="syntax-keyword">&quot;currency&quot;</span>: <span class="syntax-string">&quot;BRL&quot;</span>
+  }
+}
+</code></pre></div>
+<p>The example separates communication metadata from the data associated with the event.</p>
+<p>Standards such as CloudEvents can help standardize event envelopes. Specifications such as AsyncAPI help document asynchronous contracts, and schema registries can support governance and compatibility checks.</p>
+<p>These tools complement one another. Producers and consumers still need to define who is responsible for what.</p>
+<p>A breaking change needs to account for existing consumers, how they will migrate, and whether versions must coexist.</p>
+<p>We should also avoid publishing unnecessary personal or financial information.</p>
+<p>Events can be replicated, stored, reprocessed, and forwarded to different environments. Exposing information through them can have wider consequences than in a conventional integration.</p>
+<p>Data minimization, consumer authorization, retention, and regulatory compliance need to be part of the architectural design.</p>
+<p>Access to a topic alone is insufficient. Consumers must also be authorized to receive the information in the contract, given their business purpose.</p>
+<h2 id="section-observability-in-event-driven-architectures" tabindex="-1">Observability in event-driven architectures</h2>
+<p>In a traditional application, we can often follow an operation through a relatively predictable sequence of calls.</p>
+<p>In an event-driven architecture, one event can trigger multiple independent flows that run at different times across several components.</p>
+<p>That makes observability essential.</p>
+<p>Correlation IDs, causality, and distributed tracing help us reconstruct how events relate to one another.</p>
+<p>Monitoring technical errors alone is insufficient.</p>
+<p>CPU, memory, and availability metrics can all look healthy while thousands of messages are still waiting to be processed.</p>
+<p>We also need to track the age of pending messages, consumer lag, processing attempts, messages sent to dead-letter queues, and the growth of the outbox.</p>
+<p>A dead-letter queue, for example, isolates messages that could not be processed successfully. The processing failure still needs to be addressed.</p>
+<p>We still need to assign operational responsibilities and define investigation procedures, criteria for reprocessing, and reconciliation strategies.</p>
+<p>More importantly, we should track what is happening in the business itself.</p>
+<p>How many approved loans are still waiting to be formalized? How many authorized disbursements are still pending? How long should each step take?</p>
+<p>These questions can shape metrics and service-level objectives for the business processes themselves, beyond the availability of individual components.</p>
+<p>A technically available architecture may still fall short of its business objectives.</p>
+<h2 id="section-when-to-avoid-event-driven-architecture" tabindex="-1">When to avoid event-driven architecture</h2>
+<p>A recurring risk in software architecture is turning useful patterns into universal answers.</p>
+<p>Using microservices or having a particular broker available on the platform is not enough reason to adopt EDA.</p>
+<p>Direct calls or local transactions may be a better fit for queries that need immediate answers, synchronous validation, simple operations, and processes with closely related invariants.</p>
+<p>Distributed events also bring costs.</p>
+<p>We need to account for infrastructure, storage, retention, observability, operational support, reprocessing, schema evolution, security, and team training.</p>
+<p>Those are part of evaluating the trade-offs.</p>
+<p>From a FinOps perspective, for example, we need to account for the cost of publishing messages as well as distributing and storing them, processing them on the consumer side, and generating telemetry.</p>
+<p>One business event can trigger several distributed operations, each with its own computing and operational costs.</p>
+<p>In some cases, a modular monolith with internal events can provide the benefits we need without the complexity of a distributed architecture.</p>
+<p>In others, selectively adopting integration events may be enough.</p>
+<p>We can also combine synchronous and asynchronous communication, using each where its characteristics suit the work.</p>
+<p>Architectural maturity comes from recognizing those differences.</p>
+<h2 id="section-conclusion" tabindex="-1">Conclusion</h2>
+<p>Domain events link our understanding of the business to the design of technical solutions.</p>
+<p>At the tactical level, they help us express significant events and keep models cohesive.</p>
+<p>At the strategic level, identifying these events helps us understand context boundaries and relationships between business capabilities.</p>
+<p>When certain facts need to cross those boundaries, integration events provide explicit communication contracts.</p>
+<p>Event-driven architecture offers a way to organize that collaboration, and messaging infrastructure provides the mechanisms to implement it.</p>
+<p>Distributing events also distributes responsibilities, state, and opportunities for failure.</p>
+<p>We should judge an event-driven architecture by how well it preserves business rules, gives participants appropriate autonomy, lets contracts evolve safely, and recovers from foreseeable failures. Counts of topics, queues, and consumers tell us little about those qualities.</p>
+<p>An architect's role is to decide where communicating through events makes sense.</p>
+<p>That means understanding which events deserve to be represented, which need to be shared, what guarantees must be offered, and what costs the organization is prepared to take on.</p>
+<p>Decoupling comes at a cost. We are often replacing explicit dependencies with contracts, coordination mechanisms, and distributed operational responsibilities.</p>
+<p>The aim is to find a form of coupling that supports the business's needs for change, autonomy, and reliability. Simply reducing coupling is insufficient.</p>
+<p>Technology is only part of the solution. A genuinely event-driven architecture begins with an understanding of the events that drive the business.</p>
+<p>Perhaps one of an architect's most important responsibilities is making sure business needs continue to drive technological decisions.</p></div></div><fieldset class="authorial-share authorial-actions-end"><legend class="visually-hidden">Actions at the end of the article</legend><span data-offline-action></span><button type="button" data-copy hidden aria-label="Copy link" title="Copy link"><svg class="action-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M10 13a4 4 0 0 0 6 .5l4-4a4 4 0 1 0-5.7-5.7l-2.3 2.3M14 11a4 4 0 0 0-6-.5l-4 4a4 4 0 1 0 5.7 5.7l2.3-2.3"/></svg><span class="action-label">Copy link</span></button><button type="button" data-share hidden aria-label="Share" title="Share"><svg class="action-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 15V3m-4 4 4-4 4 4M7 11H5v10h14V11h-2"/></svg><span class="action-label">Share</span></button><input type="url" data-share-url aria-label="Article link" value="https://rodrioliveira.com/en/articles/domain-events-architectural-perspective/" readonly><output aria-live="polite" aria-atomic="true" data-share-status data-copied="Link copied." data-copy-help="Copy the selected link."></output></fieldset><dialog class="authorial-figure-dialog" aria-label="Enlarged diagram"><button type="button" data-close-figure autofocus>Close</button><figure class="authorial-figure-stage" aria-label="Enlarged diagram"></figure></dialog></article><section class="authorial-related" aria-labelledby="related-title"><h2 id="related-title">Related articles</h2><ul><li><a class="text-link" href="/en/articles/domain-events/" data-authorial-next>Domain events: writing code that expresses the business</a><p>Model domain events in C#, define transaction boundaries, publish integration events with an outbox, and test aggregate behavior.</p><p class="authorial-meta">12 min read</p></li><li><a class="text-link" href="/en/articles/good-software-developer-in-the-age-of-ai/" data-authorial-next>What makes a good software developer in the age of AI?</a><p>A personal reflection on the evolution of software engineering, technical judgment, and how we develop experienced professionals in the age of AI.</p><p class="authorial-meta">6 min read</p></li><li><a class="text-link" href="/en/articles/ef-core-11-complex-types/" data-authorial-next>Entity Framework Core 11 and complex types</a><p>See how EF Core 11 maps value objects as complex types and uses their properties in keys, indexes, and JSON documents.</p><p class="authorial-meta">13 min read</p></li></ul></section><p class="authorial-back"><a class="text-link" href="/en/articles/" data-authorial-back>Back to articles</a></p></div></main>
+  <footer class="site-footer"><div class="container footer-inner"><span>© Rodrigo de Oliveira</span></div></footer>
+  <script src="/assets/js/site.js" defer></script>
+  <script src="/assets/js/pwa-register.js" defer></script>
+  <script src="/assets/js/authorial.js" defer></script>
+  <script src="/assets/js/offline-reading.js" defer></script>
+  <script type="module" src="/assets/js/webmcp.js"></script>
+</body>
+</html>

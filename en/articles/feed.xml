@@ -15,6 +15,19 @@
       <height>76</height>
     </image>
     <item>
+      <title>Domain Events from an Architectural Perspective</title>
+      <link>https://rodrioliveira.com/en/articles/domain-events-architectural-perspective/</link>
+      <guid isPermaLink="false">urn:rodrioliveira:article:domain-events-architectural-perspective-en</guid>
+      <description>Explore how domain and integration events shape software architecture, from bounded contexts to distributed consistency and reliable publishing.</description>
+      <pubDate>Mon, 21 Dec 2026 00:00:00 GMT</pubDate>
+      <dc:creator>Rodrigo de Oliveira</dc:creator>
+      <category>DDD</category>
+      <category>Domain events</category>
+      <category>Software architecture</category>
+      <category>Transactional Outbox</category>
+      <media:thumbnail url="https://rodrioliveira.com/assets/images/articles/domain-events-architectural-perspective/cover-en.webp" width="1671" height="941" />
+    </item>
+    <item>
       <title>What makes a good software developer in the age of AI?</title>
       <link>https://rodrioliveira.com/en/articles/good-software-developer-in-the-age-of-ai/</link>
       <guid isPermaLink="false">urn:rodrioliveira:article:software-developer-age-of-ai-en</guid>
