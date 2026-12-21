@@ -45,6 +45,7 @@ As permissões HTTP e meta CSP se aplicam em conjunto. O módulo cria uma polít
 | Service Worker local e navegação instalada simulada | PASS. `test-pwa-experience.cjs` no Chromium e no WebKit, e `test-pwa-installed.cjs` nos três motores, com a preparação de fixture HTTP da CI. O primeiro teste direto em WebKit sem esse preparo falhou no controle do Worker. Na fixture equivalente à CI, offline e fallback passaram. O redirecionamento de idioma offline no WebKit instalado ainda requer dispositivo físico. |
 | Qualidade do candidato | Verificar PWA cross-browser, Site validation, SEO validation, Accessibility, Lighthouse CI, GitHub Actions security e CodeRabbit no commit do PR. A comparação de desempenho com a tag ativa permanece PENDENTE. |
 | Auditoria independente das APIs e dos painéis | PENDENTE. Nenhuma autenticação de leitura foi previamente autorizada para esta execução. |
+| Comandos administrativos | PASS sintético. Os blocos PowerShell foram executados com 24 chamadas interceptadas. Foram verificados os parâmetros de autenticação, rotas, relatório vazio, contagem de evento e filtro do fluxo. |
 | Tag real e configuração efetiva | PENDENTE. CSP efetiva por classe, sinks Trusted Types internos ao fornecedor, cookies e validade, formulário de consentimento, payloads incluindo eventos nativos, revogação, reenvio e perda de rede sem mudança em `navigator.onLine`, armazenamento do PWA, Safari/iOS e relatórios GA4 ainda requerem a sessão autorizada. |
 
 ## Antes de habilitar
@@ -97,7 +98,7 @@ try {
 
     [pscustomobject]@{
         canonicalStream = $web.type -eq 'WEB_DATA_STREAM' -and
-            $web.webStreamData.defaultUri.TrimEnd('/') -eq 'https://rodrioliveira.com' -and
+            ([string]$web.webStreamData.defaultUri).TrimEnd('/') -eq 'https://rodrioliveira.com' -and
             $web.webStreamData.measurementId -ceq 'G-2FV9XXP4RE'
         eventRetention = $retention.eventDataRetention
         userRetention = $retention.userDataRetention
@@ -137,7 +138,8 @@ try {
         } | ConvertTo-Json -Depth 12
         $realtime = Invoke-RestMethod @gaAuth -Method Post -ContentType 'application/json' `
             -Body $realtimeBody "${gaData}:runRealtimeReport"
-        $realtime.rows | ForEach-Object {
+        if (!$realtime.rows) { Write-Output 'Nenhum evento da lista na janela consultada.' }
+        $realtime.rows | Where-Object { $_ } | ForEach-Object {
             [pscustomobject]@{ event = $_.dimensionValues[0].value; count = $_.metricValues[0].value }
         }
     }
