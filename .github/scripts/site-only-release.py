@@ -191,7 +191,7 @@ def classify_path(path):
         return "eligible", "site tooling", "reviewed site content, evidence, validation or DAST script"
     if path.startswith(".github/skills/portfolio-") and path.endswith(".md"):
         return "eligible", "documentation", "portfolio maintenance skill"
-    if path.startswith("docs/"):
+    if path == "CHANGELOG.md" or path.startswith("docs/"):
         return "eligible", "documentation", "public documentation or evidence"
     if path.startswith(PUBLIC_PREFIXES):
         return "eligible", "site content", "static frontend, editorial content or site asset"
