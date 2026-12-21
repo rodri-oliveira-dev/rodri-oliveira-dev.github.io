@@ -48,7 +48,7 @@ function assertMetaCsp(route, expected, className) {
   if (className === "institutional" || className === "resume") {
     assert.equal(metaDirectives.get("script-src-elem"), "'self' https://www.googletagmanager.com");
     assert.equal(metaDirectives.get("connect-src"),
-      "https://www.googletagmanager.com https://www.google-analytics.com https://region1.google-analytics.com");
+      "https://www.googletagmanager.com https://www.google-analytics.com https://region1.google-analytics.com https://rodrioliveira.com/api/analytics/probe");
     assert.equal(metaDirectives.get("trusted-types"), "pwa-worker portfolio-analytics");
     assert.equal(metaDirectives.get("frame-src"), "'none'");
     assert.doesNotMatch(html, /<link[^>]+rel="(?:preconnect|dns-prefetch)"[^>]+google/i);
@@ -147,7 +147,8 @@ function validate(policy) {
       assert.equal(evidence.source, "maintainer-reported");
       assert.equal(evidence.pass, evidence.paths.length);
       assert.equal(evidence.fail, 0);
-      assert.equal(group.observedCsp, group.enforcementCsp);
+      assert.equal(group.observedCsp,
+        group.enforcementCsp.replace(" https://rodrioliveira.com/api/analytics/probe;", ";"));
     } else {
       assert.doesNotMatch(group.enforcementCsp, /portfolio-analytics|google/);
     }

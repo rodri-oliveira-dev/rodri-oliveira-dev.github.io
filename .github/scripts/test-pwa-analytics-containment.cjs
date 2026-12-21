@@ -1,7 +1,10 @@
 "use strict";
 
 const assert = require("node:assert/strict");
+const { createHash } = require("node:crypto");
+const { readFileSync } = require("node:fs");
 const { createServer } = require("node:http");
+const path = require("node:path");
 const { test } = require("node:test");
 const playwright = require("playwright");
 
@@ -320,4 +323,135 @@ test("an ambient first-party cookie can never authorize collector traffic", asyn
     assert.equal(requests.length, 1);
     assert.deepEqual(hits, ["/tag.js"]);
   }
+});
+
+test("the production Worker and module contain an already loaded cached client", async (t) => {
+  const root = path.resolve(__dirname, "../..");
+  const requests = [];
+  const hits = [];
+  const violations = [];
+  let state = "allow";
+  const collector = await listen(t, (request, response) => {
+    hits.push({ url: request.url, cookie: Boolean(request.headers.cookie) });
+    response.setHeader("Cache-Control", "no-store");
+    response.setHeader("Access-Control-Allow-Origin", "*");
+    if (request.url.startsWith("/gtag/js?")) {
+      return send(response, "text/javascript", "window.fixtureTagLoaded = true;");
+    }
+    request.resume();
+    response.writeHead(204).end();
+  });
+  const worker = readFileSync(path.join(root, "sw.js"), "utf8");
+  const moduleSource = readFileSync(path.join(root, "assets/js/analytics.mjs"), "utf8");
+  const edge = require("../security-edge-policy.json").htmlClasses.institutional.enforcementCsp;
+  const files = new Map();
+  let csp;
+  const site = await listen(t, (request, response) => {
+    if (request.url === "/api/analytics/state") {
+      requests.push({ state, cookie: Boolean(request.headers.cookie), referrer: Boolean(request.headers.referer) });
+      if (state === "redirect") return response.writeHead(302, { Location: "/api/forced-allow" }).end();
+      if (state === "timeout") return;
+      if (state === "malformed") return response.writeHead(204, { "Cache-Control": "no-store" }).end();
+      const headers = { "Cache-Control": state === "cacheable" ? "public, max-age=600" : "no-store" };
+      if (request.headers.cookie || state === "deny") return response.writeHead(404, headers).end();
+      return response.writeHead(204, { ...headers, "X-Portfolio-Analytics": "portfolio-analytics-v1" }).end();
+    }
+    if (request.url === "/api/forced-allow") assert.fail("the Worker followed an authorization redirect");
+    const body = files.get(request.url);
+    if (!body) return response.writeHead(404, { "Cache-Control": "no-store" }).end();
+    if (request.url === "/") {
+      response.setHeader("Cache-Control", "no-store");
+      response.setHeader("Content-Security-Policy", csp);
+      return send(response, "text/html", body);
+    }
+    return send(response, "text/javascript", body);
+  });
+  csp = edge.replaceAll("https://rodrioliveira.com", site)
+    .replaceAll(/https:\/\/(?:www\.googletagmanager|(?:www|region1)\.google-analytics)\.com/g, collector)
+    .replace("; upgrade-insecure-requests", "");
+  files.set("/", `<!doctype html><html lang="en" data-analytics-canonical-entry>
+    <meta http-equiv="Content-Security-Policy" content="${csp.replace("; frame-ancestors 'none'", "")}">
+    <link rel="canonical" href="${site}/"><title>Fixture</title>
+    <main></main><footer class="site-footer"></footer><script type="module" src="/fixture.mjs"></script>`);
+  const version = "131";
+  files.set("/fixture.mjs", moduleSource.replace(/measurementId: "",\s*enabled: false,\s*approvedBrowser: ""/,
+    `measurementId: "G-LOCALFIXTURE", enabled: true, approvedBrowser: "${version}"`)
+    .replaceAll("https://rodrioliveira.com", site).replaceAll("https://www.googletagmanager.com", collector) + `
+    const rule = window.trustedTypes?.createPolicy("pwa-worker", { createScriptURL: (url) => url });
+    navigator.serviceWorker.register(rule ? rule.createScriptURL("/sw.js") : "/sw.js");`);
+  const manifest = Object.fromEntries([...files].map(([url, body]) => [url, createHash("sha256").update(body).digest("hex")]));
+  files.set("/sw.js", worker
+    .replace(/const APP_SHELL = \[[\s\S]*?\n\];/, `const APP_SHELL = ${JSON.stringify([...files.keys()])};`)
+    .replace(/const APP_SHELL_HASHES = \{[\s\S]*?\n\};/, `const APP_SHELL_HASHES = ${JSON.stringify(manifest)};`)
+    .replaceAll(/https:\/\/(?:www\.googletagmanager|(?:www|region1)\.google-analytics)\.com/g, collector)
+    .replace("G-2FV9XXP4RE", "G-LOCALFIXTURE"));
+
+  const browser = await playwright[engine].launch();
+  t.after(() => browser.close());
+  const userAgent = `Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${version}.0.0.0 Safari/537.36`;
+  const context = await browser.newContext({ userAgent });
+  const page = await context.newPage();
+  await page.exposeFunction("fixtureViolation", (directive) => violations.push(directive));
+  await page.addInitScript(() => {
+    document.addEventListener("securitypolicyviolation", (event) => window.fixtureViolation(event.effectiveDirective));
+  });
+  await page.goto(site + "/");
+  await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
+  await page.locator("[data-analytics] summary").click();
+  const accept = page.locator("[data-analytics-accept]");
+  await accept.waitFor();
+  assert.deepEqual(requests, []);
+  assert.deepEqual(hits, []);
+  await accept.click();
+  await page.waitForFunction(() => window.fixtureTagLoaded ||
+    document.querySelector("[data-analytics-status]").textContent === "Analytics is currently off.");
+  if (engine === "firefox") {
+    assert.deepEqual(hits, [], "a keepalive probe outside the Worker must fail closed");
+    return;
+  }
+  assert.deepEqual(hits, [{ url: "/gtag/js?id=G-LOCALFIXTURE", cookie: false }], JSON.stringify({ requests, violations }));
+  const transmit = (client, kind) => client.evaluate(async ({ collectorUrl, transport }) => {
+    const url = collectorUrl + "/g/collect?tid=G-LOCALFIXTURE&" + transport;
+    if (transport === "beacon") {
+      navigator.sendBeacon(url, "fixture");
+    } else if (transport === "pixel") {
+      const pixel = document.createElement("img");
+      const done = new Promise((resolve) => { pixel.onload = pixel.onerror = resolve; });
+      pixel.src = url;
+      document.body.append(pixel);
+      await done;
+    } else {
+      await fetch(url, { method: "POST", mode: "no-cors", body: "fixture",
+        keepalive: transport === "keepalive" }).catch(() => {});
+    }
+  }, { collectorUrl: collector, transport: kind });
+  for (const transport of transports) await transmit(page, transport);
+  await hitsReach(hits, 1 + transports.length);
+  assert.equal(await page.evaluate(async (collectorUrl) => {
+    try {
+      await fetch(collectorUrl + "/g/collect?tid=G-OTHER", { mode: "no-cors" });
+      return true;
+    } catch { return false; }
+  }, collector), false, "the Worker must reject an extra measurement destination");
+
+  state = "deny";
+  for (const transport of transports) await transmit(page, transport);
+  await page.waitForFunction(() => document.querySelector("[data-analytics-status]").textContent === "Analytics is currently off.");
+  assert.equal(hits.length, 1 + transports.length);
+  assert.equal(await page.evaluate(() => window["ga-disable-G-LOCALFIXTURE"]), true);
+  await context.setOffline(true);
+  const cached = await context.newPage();
+  // Offline launch must get this HTML and module from the installed shell.
+  assert.equal((await cached.goto(site + "/")).status(), 200);
+  await cached.locator("[data-analytics]").waitFor();
+  await context.setOffline(false);
+  for (const condition of ["redirect", "cacheable", "malformed", "timeout"]) {
+    state = condition;
+    await transmit(page, "fetch");
+    assert.ok(requests.some((request) => request.state === condition), condition);
+    assert.equal(hits.length, 1 + transports.length);
+  }
+  assert.equal(await cached.evaluate(() => Boolean(window.fixtureTagLoaded)), false);
+  assert.ok(requests.length > 0 && requests.every(({ cookie, referrer }) => !cookie && !referrer));
+  assert.ok(hits.every(({ cookie }) => !cookie));
 });

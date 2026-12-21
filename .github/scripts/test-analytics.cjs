@@ -16,9 +16,13 @@ const resumeRoutes = [
   ["/curriculo/", "pt-BR"], ["/en/resume/", "en"], ["/es/curriculo/", "es-419"],
 ];
 const browserName = process.env.PWA_BROWSER || "chromium";
+const fixtureVersion = "131";
+const approvedAgent = `Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${fixtureVersion}.0.0.0 Safari/537.36`;
 let browser;
 
-before(async () => { browser = await playwright[browserName].launch(); });
+before(async () => {
+  browser = await playwright[browserName].launch({ channel: process.env.GA4_BROWSER_CHANNEL || undefined });
+});
 after(async () => { await browser?.close(); });
 
 const googleFixture = `
@@ -60,9 +64,19 @@ const googleFixture = `
 async function fixture(t, {
   active = true, observed = false, missingAnalyticsPolicy = false,
   tagBody = () => googleFixture, beforeModule = async () => {},
+  userAgent = approvedAgent,
+  measurementId = measurement, vendorPayloads, approvedInstalled = false,
 } = {}) {
-  const context = await browser.newContext({ serviceWorkers: "block" });
+  const context = await browser.newContext({ serviceWorkers: "block", userAgent });
   t.after(() => context.close());
+  // This suite isolates tag lifecycle. The PWA suite exercises the real probe.
+  await context.addInitScript(() => {
+    Object.defineProperty(navigator.serviceWorker, "controller", { value: { scriptURL: location.origin + "/sw.js" } });
+    const network = window.fetch.bind(window);
+    window.fetch = (input, options) => input === "/api/analytics/probe"
+      ? Promise.resolve(new Response(null, { status: 204, headers: { "X-Portfolio-Analytics": "portfolio-analytics-v1" } }))
+      : network(input, options);
+  });
   const google = [];
   const events = [];
   await context.route("**/*", async (route) => {
@@ -71,8 +85,13 @@ async function fixture(t, {
       if (/(^|\.)(?:google(?:-analytics)?\.com|googletagmanager\.com|doubleclick\.net|googlesyndication\.com)$/.test(url.hostname)) {
         google.push(url.href);
       }
-      if (url.origin + url.pathname === tag && url.search === `?id=${measurement}`) {
+      if (url.origin + url.pathname === tag && url.search === `?id=${measurementId}`) {
         return route.fulfill({ contentType: "text/javascript", body: await tagBody() });
+      }
+      if (vendorPayloads && url.pathname === "/g/collect" &&
+          ["https://www.google-analytics.com", "https://region1.google-analytics.com"].includes(url.origin)) {
+        vendorPayloads.push({ query: url.searchParams, body: route.request().postData() ?? "" });
+        return route.fulfill({ status: 204, headers: { "access-control-allow-origin": origin } });
       }
       if (url.href === collect) {
         events.push(JSON.parse(route.request().postData()));
@@ -91,7 +110,8 @@ async function fixture(t, {
       assert.match(disabled, /measurementId: "",\s*enabled: false/);
       return route.fulfill({
         contentType: "text/javascript",
-        body: disabled.replace(/measurementId: "",\s*enabled: false/, `measurementId: "${measurement}", enabled: true`),
+        body: disabled.replace(/measurementId: "",\s*enabled: false,\s*approvedBrowser: "",\s*approvedInstalled: false/,
+          `measurementId: "${measurementId}", enabled: true, approvedBrowser: "${fixtureVersion}", approvedInstalled: ${approvedInstalled}`),
       });
     }
     const group = Object.values(edge).find((entry) => entry.paths.includes(url.pathname) ||
@@ -121,6 +141,52 @@ const commands = (page) => page.evaluate(() => window.dataLayer?.map((entry) => 
 const metadataFor = (route, language, contentType = "page", visitContext = "browser") => ({
   page_location: origin + route, page_referrer: "", ignore_referrer: true, page_title: contentType,
   page_language: language, visit_context: visitContext, content_type: contentType,
+});
+
+test("the current public Google tag respects the browser privacy contract with collection intercepted", {
+  skip: process.env.GA4_TEST_PUBLIC_TAG !== "1",
+}, async (t) => {
+  const vendorId = "G-2FV9XXP4RE";
+  const asset = await fetch(`${tag}?id=${vendorId}`, {
+    redirect: "error", signal: AbortSignal.timeout(15000),
+  });
+  assert.ok(asset.ok, "Google tag asset unavailable");
+  const tagSource = await asset.text();
+  const payloads = [];
+  const { page, context, google, violations } = await fixture(t, {
+    observed: true, measurementId: vendorId, vendorPayloads: payloads, tagBody: () => tagSource,
+  });
+  await page.goto(origin + "/en/", { referer: "https://fixture.invalid/?email=fixture%40example.invalid" });
+  await open(page);
+  assert.equal(google.length, 0, "the tag tried to contact Google before opt-in");
+  assert.equal((await cookies(context)).length, 0, "analytics cookies exist before opt-in");
+  await button(page, "accept").click();
+  await page.waitForFunction(() => window.dataLayer?.some((entry) => entry[1] === "page_view"));
+  const deadline = Date.now() + 5000;
+  while (!payloads.length && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 25));
+  assert.ok(payloads.length, `No page view payload. CSP directives reported: ${[...new Set(violations)].join(", ")}`);
+  const parameters = payloads.flatMap(({ query, body }) => body
+    ? body.split("\n").filter(Boolean).map((line) => new URLSearchParams([...query, ...new URLSearchParams(line)]))
+    : [query]);
+  const views = parameters.filter((params) => params.get("en") === "page_view");
+  assert.equal(views.length, 1, "expected one page view");
+  assert.ok(payloads.every(({ query }) => query.getAll("tid").join(",") === vendorId),
+    "the Worker requires the single consented destination in every collection URL");
+  assert.ok(views.every((params) => params.get("tid") === vendorId &&
+    params.get("dl") === origin + "/en/" && !params.get("dr")), "unexpected destination, location or referrer");
+  const firstCookies = await cookies(context);
+  const durations = firstCookies.map(({ expires }) => Math.round(expires - Date.now() / 1000));
+  assert.ok(firstCookies.length, "no analytics cookie was set after consent");
+  await new Promise((resolve) => setTimeout(resolve, 1100));
+  await page.reload();
+  await page.waitForFunction(() => window.dataLayer?.some((entry) => entry[1] === "page_view"));
+  const expiredLater = (await cookies(context)).filter((cookie) => firstCookies.some((previous) =>
+    previous.name === cookie.name && previous.expires < cookie.expires)).length;
+  await open(page);
+  await button(page, "revoke").click();
+  assert.equal((await cookies(context)).length, 0, "GA cookies remained after revocation");
+  assert.ok(!expiredLater && durations.every((seconds) => Math.abs(seconds - cookieSeconds) < 10),
+    `GA cookie durations (seconds): ${durations}. Cookies with renewed expiry: ${expiredLater}.`);
 });
 const expectedEvent = (name, metadata, params = {}) => [name, { ...metadata, ...params, send_to: measurement }];
 
@@ -260,7 +326,7 @@ test("granted consent sends one view per document and only the declared interact
 });
 
 test("installed article context, search input and sensitive URL exclusions", async (t) => {
-  const { context, page, google, events } = await fixture(t);
+  const { context, page, google, events } = await fixture(t, { approvedInstalled: true });
   await context.addInitScript((preference) => {
     Object.defineProperty(navigator, "standalone", { value: true });
     localStorage.setItem(preference, JSON.stringify({ decision: "granted", expires: Date.now() + 3600000 }));

@@ -1,10 +1,14 @@
 const CONFIG = Object.freeze({
   measurementId: "",
   enabled: false,
+  approvedBrowser: "",
+  approvedInstalled: false,
 });
 
 const ORIGIN = "https://rodrioliveira.com";
 const TAG = "https://www.googletagmanager.com/gtag/js";
+const PROBE = "/api/analytics/probe";
+const CONTAINMENT = "portfolio-analytics-v1";
 const PREFERENCE = "portfolio-analytics-v1";
 const LIFETIME_SECONDS = 90 * 24 * 60 * 60;
 const WINDOW_MS = LIFETIME_SECONDS * 1000;
@@ -145,26 +149,51 @@ function pageKind(footer) {
   return footer.classList.contains("resume-footer") ? "resume" : "page";
 }
 
+function approvedBrowser(userAgent, version) {
+  return /^\d+$/.test(version) && /\(Windows NT 10\.0; Win64; x64\)/.test(userAgent) &&
+    userAgent.endsWith(` Chrome/${version}.0.0.0 Safari/537.36`);
+}
+
+async function verifiedController(worker) {
+  const controller = worker?.controller;
+  if (controller?.scriptURL !== ORIGIN + "/sw.js") return null;
+  const timeout = new AbortController();
+  const timer = setTimeout(() => timeout.abort(), 2500);
+  try {
+    const response = await fetch(PROBE, {
+      method: "POST", mode: "no-cors", keepalive: true, credentials: "omit",
+      cache: "no-store", redirect: "error", referrerPolicy: "no-referrer", signal: timeout.signal,
+    });
+    return response.status === 204 && response.headers.get("X-Portfolio-Analytics") === CONTAINMENT &&
+      worker.controller === controller ? controller : null;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 function initialize(footer, copy, language, config) {
   const { state, controls, buttons } = mountPreferences(footer, copy);
   if (location.origin !== ORIGIN) return;
   const { enabled, measurementId } = config;
-  if (!enabled || !/^G-[A-Z0-9]+$/.test(measurementId)) {
-    clearAnalyticsCookies();
-    return;
-  }
+  const installed = navigator.standalone === true || matchMedia("(display-mode: standalone)").matches;
+  const supported = enabled && /^G-[A-Z0-9]+$/.test(measurementId) &&
+    approvedBrowser(navigator.userAgent, config.approvedBrowser) && (!installed || config.approvedInstalled === true);
   const [accept, decline, revoke] = buttons;
   const canonical = document.querySelector('link[rel="canonical"]')?.href;
   const collectPage = pageKind(footer);
   const flag = `ga-disable-${measurementId}`;
-  const installed = navigator.standalone === true || matchMedia("(display-mode: standalone)").matches;
+  const worker = navigator.serviceWorker;
   const safePage = collectPage && document.documentElement.hasAttribute("data-analytics-canonical-entry") &&
     canonical === ORIGIN + location.pathname && /^\/(?:[a-z0-9-]+\/)*$/.test(location.pathname);
 
   let script;
   let commands;
+  let controller;
+  let starting = false;
   let ready = false;
-  let stopped = !navigator.onLine;
+  let stopped = !supported || !navigator.onLine;
   let expiryTimer;
 
   function canCollect() {
@@ -186,7 +215,15 @@ function initialize(footer, copy, language, config) {
     window.dataLayer.push(arguments);
   }
 
-  function startCollection() {
+  async function startCollection() {
+    if (starting || script || window.dataLayer !== undefined || !canCollect() || location.href !== canonical) return;
+    starting = true;
+    controller = await verifiedController(worker);
+    starting = false;
+    if (!controller || controller !== worker?.controller) {
+      if (canCollect()) state.textContent = copy.disabled;
+      return;
+    }
     if (script || window.dataLayer !== undefined || !canCollect() || location.href !== canonical) return;
     const url = `${TAG}?id=${measurementId}`;
     const tag = document.createElement("script");
@@ -205,7 +242,7 @@ function initialize(footer, copy, language, config) {
     tag.async = true;
     tag.referrerPolicy = "no-referrer";
     tag.addEventListener("load", () => {
-      if (!canCollect() || location.href !== canonical) {
+      if (!canCollect() || location.href !== canonical || controller !== worker.controller) {
         stopCollection();
         return;
       }
@@ -246,9 +283,15 @@ function initialize(footer, copy, language, config) {
   function syncPreference(start = false) {
     clearTimeout(expiryTimer);
     const preference = readPreference();
+    if (!supported) {
+      controls.hidden = preference?.decision !== "granted";
+      clearAnalyticsCookies();
+      state.textContent = copy.disabled;
+      return;
+    }
     if (preference?.decision === "granted") {
       expiryTimer = setTimeout(syncPreference, Math.min(preference.expires - Date.now() + 1, 2147483647));
-      state.textContent = copy.granted;
+      state.textContent = stopped ? copy.disabled : copy.granted;
       if (start) startCollection();
       return;
     }
@@ -258,7 +301,7 @@ function initialize(footer, copy, language, config) {
   }
 
   function choose(decision) {
-    if (decision === "denied" && script) stopCollection();
+    if (decision === "denied" && (script || starting)) stopCollection();
     try {
       localStorage.setItem(PREFERENCE, JSON.stringify({ decision, expires: Date.now() + WINDOW_MS }));
     } catch {
@@ -272,13 +315,35 @@ function initialize(footer, copy, language, config) {
   }
 
   controls.hidden = false;
-  accept.addEventListener("click", () => choose("granted"));
+  accept.hidden = decline.hidden = !supported;
+  accept.addEventListener("click", (event) => {
+    if (event.isTrusted) choose("granted");
+  });
   decline.addEventListener("click", () => choose("denied"));
   revoke.addEventListener("click", () => choose("denied"));
   window.addEventListener("storage", (event) => {
     if (event.key !== PREFERENCE && event.key !== null) return;
-    if (script && parsePreference(event.newValue)?.decision !== "granted") stopCollection();
+    if ((script || starting) && parsePreference(event.newValue)?.decision !== "granted") stopCollection();
     syncPreference();
+  });
+  if (!supported) {
+    syncPreference();
+    return;
+  }
+  worker?.addEventListener("message", (event) => {
+    if (!controller || event.source !== controller || controller !== worker.controller) return;
+    if (event.data === CONTAINMENT && event.ports.length === 1) {
+      event.ports[0].postMessage(Boolean(script && canCollect()));
+    } else if (event.data === CONTAINMENT + "-stop") {
+      stopCollection();
+      clearAnalyticsCookies();
+      state.textContent = copy.disabled;
+    }
+  });
+  worker?.addEventListener("controllerchange", () => {
+    if (script || starting) stopCollection();
+    if (script) state.textContent = copy.disabled;
+    else startCollection();
   });
   window.addEventListener("offline", stopCollection);
   window.addEventListener("pageshow", (event) => { if (event.persisted) syncPreference(); });

@@ -111,6 +111,30 @@ function assertSafe(response) {
   assert.equal(response.headers.get("location"), null);
 }
 
+test("analytics state denies by default and never sends requests upstream", async () => {
+  const path = "/api/analytics/state";
+  for (const mode of [undefined, "deny-v1", "allow-v1"]) {
+    const env = { PORTFOLIO_ANALYTICS: mode };
+    const response = await handler.fetch(new Request(site + path), env);
+    const allowed = mode === "allow-v1";
+    assert.equal(response.status, allowed ? 204 : 404);
+    assert.equal(response.headers.get("cache-control"), "no-store");
+    assert.equal(response.headers.get("x-portfolio-analytics"), allowed ? "portfolio-analytics-v1" : null);
+    assert.equal(await response.text(), "");
+  }
+  for (const [url, init] of [
+    [site + path + "?fixture=1"], [site + path, { method: "POST" }],
+    [site + path, { headers: { Cookie: "fixture=1" } }],
+    [site + path, { headers: { Authorization: "Bearer fixture" } }],
+    ["https://example.invalid" + path],
+  ]) {
+    const response = await handler.fetch(new Request(url, init), { PORTFOLIO_ANALYTICS: "allow-v1" });
+    assert.equal(response.status, 404);
+    assert.equal(response.headers.get("cache-control"), "no-store");
+    assert.equal(response.headers.get("x-portfolio-analytics"), null);
+  }
+});
+
 test("configuration is validated, sanitized and never cached", async () => {
   await worker(async dispatch => {
     const response = await dispatch("/api/web-push/config", { headers: { Authorization: "Bearer client-secret", Cookie: "session=client" } });
