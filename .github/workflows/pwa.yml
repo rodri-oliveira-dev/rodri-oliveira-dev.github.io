@@ -178,6 +178,9 @@ jobs:
       - name: Verify analytics consent and network isolation
         run: node --test .github/scripts/test-analytics.cjs
 
+      - name: Exercise the analytics containment prototype with a cached PWA
+        run: node --test .github/scripts/test-pwa-analytics-containment.cjs
+
       - name: Stop server
         if: always()
         run: |
