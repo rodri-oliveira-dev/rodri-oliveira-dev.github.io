@@ -120,6 +120,9 @@ jobs:
           python3 -m unittest discover -s .github/scripts -p 'test_release_policy.py'
           python3 -m unittest discover -s .github/scripts -p 'test_site_only_smoke.py'
 
+      - name: Test Google Analytics audit without credentials
+        run: python3 -m unittest discover -s .github/scripts -p 'test_ga4_audit.py'
+
       - name: Test Pages artifact allowlist
         run: |
           python3 -m unittest discover -s .github/scripts -p 'test_pwa_revision.py'

@@ -1,6 +1,6 @@
 # Homologação de Analytics
 
-**Estado em 21/12/2026. NO-GO para ativação pública.** A versão 3 das configurações da tag foi publicada pelo mantenedor. A homologação real, a revisão de privacidade e a confirmação dos valores administrativos salvos permanecem pendentes. A `main` e o candidato do PR #499 usam `measurementId: ""` e `enabled: false`. O candidato atualiza a lógica usada após a ativação, com os mesmos avisos públicos e a mesma política de segurança. Nenhuma publicação faz parte deste procedimento de auditoria.
+**Estado em 21/12/2026. NO-GO para ativação pública.** A versão 3 publicada foi confirmada por consulta autenticada. A autoridade do prazo dos cookies no navegador, a homologação real e os controles administrativos e de privacidade fora do alcance das APIs permanecem pendentes. A `main` e o candidato do PR #499 usam `measurementId: ""` e `enabled: false`. O candidato atualiza a lógica usada após a ativação, com os mesmos avisos públicos e a mesma política de segurança. Nenhuma publicação faz parte deste procedimento de auditoria.
 
 ## Evidências administrativas e teste sem coleta em 18/12/2026
 
@@ -44,8 +44,8 @@ As permissões HTTP e meta CSP se aplicam em conjunto. O módulo cria uma polít
 | Contratos locais | PASS. 166 testes Node de Analytics, PWA, Web Push, políticas de borda, idiomas, serviços e WebMCP. 32 testes SEO e 10 da revisão do PWA em Python. `sync-seo.py`, revisão do shell e `git diff --check` executados. |
 | Service Worker local e navegação instalada simulada | PASS. `test-pwa-experience.cjs` no Chromium e no WebKit, e `test-pwa-installed.cjs` nos três motores, com a preparação de fixture HTTP da CI. O primeiro teste direto em WebKit sem esse preparo falhou no controle do Worker. Na fixture equivalente à CI, offline e fallback passaram. O redirecionamento de idioma offline no WebKit instalado ainda requer dispositivo físico. |
 | Qualidade do candidato | Verificar PWA cross-browser, Site validation, SEO validation, Accessibility, Lighthouse CI, GitHub Actions security e CodeRabbit no commit do PR. A comparação de desempenho com a tag ativa permanece PENDENTE. |
-| Auditoria independente das APIs e dos painéis | PENDENTE. Nenhuma autenticação de leitura foi previamente autorizada para esta execução. |
-| Comandos administrativos | PASS sintético. Os blocos PowerShell foram executados com 29 chamadas interceptadas. Foram verificados os parâmetros de autenticação, rotas, paginação, relatório vazio, contagem de evento e filtro do fluxo. |
+| Auditoria independente das APIs | PASS para a execução autenticada. Os resultados e as lacunas de cobertura estão no registro desta auditoria. |
+| Comandos administrativos | PASS sintético. Os testes offline cobrem escopos, paginação, sanitização, campos padrão de ProtoJSON e projeção de relatórios. |
 | Tag real e configuração efetiva | PENDENTE. CSP efetiva por classe, sinks Trusted Types internos ao fornecedor, cookies e validade, formulário de consentimento, payloads incluindo eventos nativos, revogação, reenvio e perda de rede sem mudança em `navigator.onLine`, armazenamento do PWA, Safari/iOS e relatórios GA4 ainda requerem a sessão autorizada. |
 
 ## Antes de habilitar
@@ -53,151 +53,56 @@ As permissões HTTP e meta CSP se aplicam em conjunto. O módulo cria uma polít
 - [x] Confirmar a associação da Google tag ao destino GA4 do fluxo Web canônico, conforme evidência fornecida pelo mantenedor.
 - [x] Registrar a publicação administrativa da versão 3 e a revisão do destino único, conforme evidência fornecida pelo mantenedor.
 - [x] Registrar a retenção de dois meses sem renovação por atividade, a medição otimizada desativada, as cinco dimensões e o preview de encobrimento (9/9).
-- [ ] Conferir os valores finais salvos dos quatro controles da versão 3, a persistência do encobrimento, o desligamento de compartilhamentos opcionais e da coleta granular de dispositivo/local, a ausência de outros vínculos relevantes e os controles de titularidade e acesso mínimo.
-- [ ] Auditar versão publicada, destinos conectados, configuração remota da tag direta e ausência de disparo paralelo. [Identificadores do Google](https://developers.google.com/tag-platform/devguides/existing)
-- [ ] Confirmar propriedade de uso exclusivo do portfólio, acesso por papéis mínimos, retenção e expiração de cookies. Desabilitar Enhanced Measurement, Google Signals, personalização de anúncios, identificação fornecida pelo usuário, vinculações publicitárias e compartilhamentos fora da finalidade. Configurar redação de e-mail e parâmetros de URL como defesa adicional. Registrar `page_language`, `visit_context`, `content_type`, `destination` e `resume_language` como dimensões no escopo do evento, conforme necessário para os relatórios. [Controles do Google](https://developers.google.com/tag-platform/security/guides/privacy) · [Visualizações](https://developers.google.com/analytics/devguides/collection/ga4/views)
+- [x] Consultar a versão publicada e o destino único. Verificar a configuração remota acessível, os vínculos consultáveis, o encobrimento persistido, as cinco dimensões e os controles de compartilhamento expostos. [Identificadores do Google](https://developers.google.com/tag-platform/devguides/existing)
+- [ ] Resolver a diferença de duração nominal do cookie e comprovar o prazo de 90 dias sem renovação no navegador. Confirmar os controles fora da cobertura da API, incluindo granularidade regional, titularidade, acesso mínimo e demais vínculos aplicáveis. Aferir o disparo único da tag direta na sessão autorizada.
+- [ ] Confirmar propriedade de uso exclusivo do portfólio, acesso por papéis mínimos, retenção e expiração de cookies. Preservar Enhanced Measurement, Google Signals, identificação fornecida pelo usuário e os compartilhamentos consultados em estado desativado. Preservar o encobrimento de e-mail e query e as cinco dimensões de evento já confirmadas. Validar os controles de personalização fora do escopo consultado e os valores efetivamente recebidos nos relatórios. [Controles do Google](https://developers.google.com/tag-platform/security/guides/privacy) · [Visualizações](https://developers.google.com/analytics/devguides/collection/ga4/views)
 - [ ] Validar com revisão jurídica a finalidade, a base legal, a apresentação da escolha, o fornecedor, transferências internacionais, compartilhamentos, prazos de retenção e o atendimento a direitos. Aprovar os três avisos, documentar a vigência e a necessidade de renovar o consentimento em mudanças materiais. O prazo de 90 dias implementado vale para a escolha local e os cookies. Registrar separadamente o prazo de retenção da propriedade. [Guia de cookies da ANPD](https://www.gov.br/anpd/pt-br/assuntos/noticias-periodo-eleitoral/anpd-lanca-guia-orientativo-201ccookies-e-protecao-de-dados-pessoais201d)
 - [x] Registrar homologação amostral dos headers HTTP das classes institucional e currículo: HEAD HTTP 200, um único cabeçalho CSP de enforcement e igualdade integral à configuração candidata em seis rotas institucionais (homepages e índices de artigos nos três idiomas) e três currículos. Resultado informado pelo mantenedor: 9 PASS, 0 FAIL, em 18/12/2026. O contrato registra a amostra em `observedCspHttpHead`. Não equivale à leitura autenticada do painel nem à validação de todas as rotas.
 - [ ] Após publicação do frontend, conferir novamente headers e metas CSP, e homologar a compatibilidade real da tag e de Trusted Types. A coleta permanece desativada até esta etapa e os demais aceites. [Runbook de borda](../../security/cloudflare-final-runbook.md) · [CSP do Google](https://developers.google.com/tag-platform/security/guides/csp)
 
-## Consultas administrativas somente leitura
+## Auditoria autenticada de 21/12/2026
 
-Executar localmente em PowerShell 7 com um token OAuth de usuário de curta duração obtido por cliente já autorizado e APIs já disponíveis. Para Admin e Data, usar apenas `https://www.googleapis.com/auth/analytics.readonly`, com leitura no escopo da conta ou propriedade consultada. Para Tag Manager, usar um token separado com `https://www.googleapis.com/auth/tagmanager.readonly` e acesso de leitura ao contêiner. Quando esse acesso ou o cliente autorizado estiver indisponível, conferir os mesmos controles no painel com o mantenedor. Colar apenas o access token quando solicitado pelo prompt mascarado. Executar sem transcript de shell, sem exportar as respostas e sem compartilhar tokens, IDs administrativos ou parâmetros brutos. [Escopos Google](https://developers.google.com/identity/protocols/oauth2/scopes) · [Autorização no Tag Manager](https://developers.google.com/tag-platform/tag-manager/api/v2/authorization)
+A auditoria reutilizou o OAuth local existente, com os escopos `analytics.readonly` e `tagmanager.readonly`. As APIs Admin, Data e Tag Manager responderam às consultas do fluxo e do contêiner autorizados. O modo `audit` registrou 41 PASS, 0 FAIL e 1 PENDENTE. As cinco consultas de dimensões para o dia da auditoria retornaram sem linhas. Esse resultado deixa a chegada de eventos PENDENTE. A credencial local foi preservada byte a byte.
 
-Se o OAuth Playground já for uma opção autorizada para a conta e a API, abrir `Start-Process 'https://developers.google.com/oauthplayground/'`. Inserir somente o escopo do bloco que será executado, autorizar com a identidade de leitura e trocar o código por um access token. Desativar a renovação automática e encerrar a concessão temporária após a auditoria. Para clientes OAuth próprios, usar somente um cliente existente e já aprovado para a ferramenta. [OAuth 2.0 Playground](https://developers.google.com/oauthplayground/)
+| Criticidade | Resultado | Evidência e ação |
+| --- | --- | --- |
+| Crítica | PASS | Propriedade ordinária e fluxo Web único. O domínio canônico e o Measurement ID correspondem à ADR 0053. O candidato mantém o ID vazio e a coleta desativada. |
+| Crítica | PASS | Enhanced Measurement desativada no fluxo. Sete opções subordinadas continuam marcadas e só passam a importar se o controle principal for ligado. A versão publicada no GTM mantém os seis detectores automáticos auditados desligados. Nenhuma regra remota de criação ou edição de evento no fluxo. |
+| Crítica | PASS | A versão 3 publicada confirma a sobrescrita dos padrões de consentimento desativada, o default negado, as restrições de transmissão para análise sem consentimento e o nível sem publicidade. A coleta de dados fornecidos pelo usuário está desativada na propriedade e na configuração publicada da tag. Esses valores são compatíveis com o Consent Mode básico do módulo. |
+| Alta | PASS | Um contêiner Web localizado pelo ID público e pelo destino, uma tag publicada e um destino correspondente ao fluxo. A versão publicada tem cinco registros de configuração e nenhum template personalizado, cliente, transformação ou zona no inventário retornado. |
+| Alta | PASS | Retenção de dois meses para eventos e usuários, sem reinício por atividade. Google Signals desligado. Quatro controles atuais de compartilhamento da conta verificáveis pela API estão desativados. Nenhum vínculo retornado em Google Ads, AdSense, Display & Video 360, Search Ads 360, Firebase ou BigQuery. |
+| Alta | PASS | Encobrimento de e-mail e de query habilitado. As nove chaves esperadas persistem. As cinco dimensões estão no escopo Evento e aparecem no metadata da Data API. |
+| Informativa | PASS | O único evento principal retornado é `purchase`. Nenhum dos eventos do contrato do site está marcado como principal. A classificação como evento principal é independente da coleta e nenhuma mudança é necessária para medir os eventos previstos. |
+| Alta | PENDENTE | O GTM confirma atualização automática desativada. O valor publicado para a duração, interpretado em segundos, corresponde a três meses nominais. O código configura 90 dias exatos e o Google documenta a precedência dessa configuração sobre os ajustes administrativos de cookies. Medir a expiração e a ausência de renovação na sessão real antes do GO. [Cookies no GA4](https://support.google.com/analytics/answer/11397207) |
+| Crítica | PENDENTE | Confirmar com o mantenedor a revisão de privacidade, os termos aplicáveis, a titularidade e os papéis de acesso. As consultas de leitura aqui adotadas não abrangem atribuições de acesso, granularidade regional, todos os produtos vinculáveis, filtros da interface ou a entrega efetiva da tag. Reaproveitar as evidências anteriores de painel quando cobrirem o mesmo controle. |
+| Crítica | PENDENTE | Homologar a tag direta com tráfego expressamente autorizado, mantendo CSP e Trusted Types. Confirmar ausência de tráfego pré-aceite, ciclo dos cookies, engajamento nativo, ausência de duplicidade, payload minimizado, revogação e contenção para clientes com cache antigo. |
 
-### Analytics Admin API e Data API
+Para os campos `bool` sem presença explícita nas definições proto3, a API omite o valor padrão `false` em ProtoJSON. A auditoria interpreta essa omissão somente nas propriedades previstas de um recurso nomeado e validado, após resposta HTTP 200. Recurso ausente, permissão insuficiente, formato desconhecido ou paginação incompleta fica PENDENTE. [ProtoJSON](https://protobuf.dev/programming-guides/json/) · [Recursos Admin v1beta](https://github.com/googleapis/googleapis/blob/c4c9ff49b1a5a2bb730828075e0eff6bc56af833/google/analytics/admin/v1beta/resources.proto) · [Recursos Admin v1alpha](https://github.com/googleapis/googleapis/blob/70b1e9ff15e0fb99a856a858208aef56bd464081/google/analytics/admin/v1alpha/resources.proto)
 
-Obter os IDs numéricos na interface local. Os seletores deixam os controles disponíveis para comparação sem imprimir IDs. As consultas percorrem todas as páginas de dimensões e vínculos antes de contar. A Data API consulta contagens agregadas em tempo real, para o fluxo canônico e os nomes previstos, após a sessão expressamente autorizada. O metadata verifica se o relatório suporta as dimensões após o processamento pelo Google. [Admin REST](https://developers.google.com/analytics/devguides/config/admin/v1/rest) · [Tempo real](https://developers.google.com/analytics/devguides/reporting/data/v1/rest/v1beta/properties/runRealtimeReport) · [Dimensões da Data API](https://developers.google.com/analytics/devguides/reporting/data/v1/api-schema)
+## Comandos locais somente leitura
 
-```powershell
-$gaReadToken = Read-Host 'Access token OAuth para analytics.readonly' -AsSecureString
-try {
-    $gaAccount = Read-Host 'ID numerico da conta GA4'
-    $gaProperty = Read-Host 'ID numerico da propriedade GA4'
-    $gaStream = Read-Host 'ID numerico do fluxo Web GA4'
-    foreach ($gaId in @($gaAccount, $gaProperty, $gaStream)) {
-        if ($gaId -notmatch '^\d+$') { throw 'Use IDs numericos obtidos no painel.' }
-    }
-    $gaAuth = @{ Authentication = 'Bearer'; Token = $gaReadToken; ErrorAction = 'Stop' }
-    $gaAdmin = 'https://analyticsadmin.googleapis.com'
-    $gaBeta = "$gaAdmin/v1beta/properties/$gaProperty"
-    $gaAlpha = "$gaAdmin/v1alpha/properties/$gaProperty"
-
-    $web = Invoke-RestMethod @gaAuth "$gaBeta/dataStreams/$gaStream"
-    $retention = Invoke-RestMethod @gaAuth "$gaBeta/dataRetentionSettings"
-    $enhanced = Invoke-RestMethod @gaAuth "$gaAlpha/dataStreams/$gaStream/enhancedMeasurementSettings"
-    $redaction = Invoke-RestMethod @gaAuth "$gaAlpha/dataStreams/$gaStream/dataRedactionSettings"
-    $signals = Invoke-RestMethod @gaAuth "$gaAlpha/googleSignalsSettings"
-    $provided = Invoke-RestMethod @gaAuth "$gaAlpha/userProvidedDataSettings"
-    $sharing = Invoke-RestMethod @gaAuth "$gaAdmin/v1beta/accounts/$gaAccount/dataSharingSettings"
-    function Get-GaAuditList([string]$collection) {
-        $firstPage = "$gaBeta/${collection}?pageSize=50"
-        $uri = $firstPage
-        do {
-            $page = Invoke-RestMethod @gaAuth $uri
-            $page.$collection | Where-Object { $_ }
-            $next = $page.nextPageToken
-            if ($next) { $uri = $firstPage + '&pageToken=' + [uri]::EscapeDataString($next) }
-        } while ($next)
-    }
-    $ads = @(Get-GaAuditList 'googleAdsLinks')
-    $dimensions = @(Get-GaAuditList 'customDimensions')
-    $expectedDimensions = 'page_language', 'visit_context', 'content_type', 'destination', 'resume_language'
-    $queryKeys = 'q', 'search', 'email', 'name', 'phone', 'token', 'access_token', 'subscriptionId', 'code'
-
-    [pscustomobject]@{
-        canonicalStream = $web.type -eq 'WEB_DATA_STREAM' -and
-            ([string]$web.webStreamData.defaultUri).TrimEnd('/') -eq 'https://rodrioliveira.com' -and
-            $web.webStreamData.measurementId -ceq 'G-2FV9XXP4RE'
-        eventRetention = $retention.eventDataRetention
-        userRetention = $retention.userDataRetention
-        resetRetention = $retention.resetUserDataOnNewActivity
-        enhancedMeasurement = $enhanced.streamEnabled
-        googleSignals = $signals.state
-        userProvidedData = $provided.userProvidedDataCollectionEnabled
-        autoUserProvidedData = $provided.automaticallyDetectedDataCollectionEnabled
-        emailRedaction = $redaction.emailRedactionEnabled
-        queryRedaction = $redaction.queryParameterRedactionEnabled
-        expectedQueryKeys = @($queryKeys | Where-Object { $_ -in $redaction.queryParameterKeys }).Count
-        adsLinks = $ads.Count
-        expectedEventDimensions = @($dimensions | Where-Object {
-            $_.scope -eq 'EVENT' -and $_.parameterName -cin $expectedDimensions
-        }).Count
-    }
-    $sharing | Select-Object sharingWithGoogleSupportEnabled, sharingWithGoogleAssignedSalesEnabled,
-        sharingWithGoogleAnySalesEnabled, sharingWithGoogleProductsEnabled, sharingWithOthersEnabled
-
-    $gaData = "https://analyticsdata.googleapis.com/v1beta/properties/$gaProperty"
-    $metadata = Invoke-RestMethod @gaAuth "$gaData/metadata"
-    $metadata.dimensions | Where-Object { $_.apiName -cin ($expectedDimensions | ForEach-Object { "customEvent:$_" }) } |
-        Select-Object apiName
-
-    if ((Read-Host 'Se a sessao controlada terminou, digite RELATORIO') -ceq 'RELATORIO') {
-        $realtimeBody = @{
-            dimensions = @(@{ name = 'eventName' })
-            metrics = @(@{ name = 'eventCount' })
-            dimensionFilter = @{ andGroup = @{ expressions = @(
-                @{ filter = @{ fieldName = 'streamId'; stringFilter = @{ value = $gaStream; matchType = 'EXACT' } } }
-                @{ filter = @{ fieldName = 'eventName'; inListFilter = @{ values = @(
-                    'page_view', 'file_download', 'professional_link_click', 'user_engagement', 'session_start', 'first_visit'
-                ) } } }
-            ) } }
-        } | ConvertTo-Json -Depth 12
-        $realtime = Invoke-RestMethod @gaAuth -Method Post -ContentType 'application/json' `
-            -Body $realtimeBody "${gaData}:runRealtimeReport"
-        if (!$realtime.rows) { Write-Output 'Nenhum evento da lista na janela consultada.' }
-        $realtime.rows | Where-Object { $_ } | ForEach-Object {
-            [pscustomobject]@{ event = $_.dimensionValues[0].value; count = $_.metricValues[0].value }
-        }
-    }
-} finally {
-    $gaReadToken.Dispose()
-    Remove-Variable gaReadToken, gaAuth -ErrorAction SilentlyContinue
-}
-```
-
-Um `401`, `403`, `404`, campo ausente ou página incompleta fica PENDENTE até confirmar permissões, versão e valores salvos no painel. Comparar as contagens com a janela e as ações da sessão. O relatório agregado pode misturar outros emissores da mesma propriedade. Para validar os cinco parâmetros, cruzar DebugView durante a sessão com `runReport` após processamento, usando `eventName` e as dimensões `customEvent:<parâmetro>` pertinentes a cada evento. Usar a inspeção privada de rede para conferir eventos inesperados, pois o filtro acima mostra somente nomes conhecidos. [Esquema em tempo real](https://developers.google.com/analytics/devguides/reporting/data/v1/realtime-api-schema) · [Relatório com dimensões customizadas](https://developers.google.com/analytics/devguides/reporting/data/v1/advanced)
-
-### Tag Manager API
-
-Usar os IDs internos do contêiner **existente**. `versions:live` retorna a versão publicada do contêiner. A versão 3 de configurações da Google tag pode ser de uma superfície administrativa distinta. Conferir rótulo, data e associação no painel antes de relacionar as versões. `gtag_config` é uma visão do workspace indicado. Confrontar os valores publicados para detecção automática, dados fornecidos pelo usuário, cookies e transmissão no painel da Google tag e no fluxo GA4. [Versão publicada](https://developers.google.com/tag-platform/tag-manager/api/reference/rest/v2/accounts.containers.versions/live) · [Configurações do workspace](https://developers.google.com/tag-platform/tag-manager/api/reference/rest/v2/accounts.containers.workspaces.gtag_config/list) · [Destinos da Google tag](https://support.google.com/analytics/answer/12329709)
+Executar na raiz do checkout, com o ambiente virtual e a autorização OAuth de usuário já existentes. O utilitário lê a credencial fora do checkout e renova o access token em memória para os dois escopos de leitura. A saída não inclui IDs administrativos, tokens, nomes livres, URLs de relatório ou respostas brutas. As consultas usam GET e os POST de relatórios da Data API, sem publicar versões ou enviar eventos de medição. Os testes da CI usam fixtures e não acessam as APIs. [Analytics Admin](https://developers.google.com/analytics/devguides/config/admin/v1/rest) · [Analytics Data](https://developers.google.com/analytics/devguides/reporting/data/v1/rest) · [Versão publicada do GTM](https://developers.google.com/tag-platform/tag-manager/api/reference/rest/v2/accounts.containers.versions/live)
 
 ```powershell
-$tagReadToken = Read-Host 'Access token OAuth para tagmanager.readonly' -AsSecureString
-try {
-    $tagAccount = Read-Host 'ID numerico da conta GTM'
-    $tagContainer = Read-Host 'ID numerico do conteiner GTM'
-    $tagWorkspace = Read-Host 'ID numerico do workspace GTM'
-    foreach ($tagId in @($tagAccount, $tagContainer, $tagWorkspace)) {
-        if ($tagId -notmatch '^\d+$') { throw 'Use IDs numericos obtidos no painel.' }
-    }
-    $tagAuth = @{ Authentication = 'Bearer'; Token = $tagReadToken; ErrorAction = 'Stop' }
-    $tagBase = "https://tagmanager.googleapis.com/tagmanager/v2/accounts/$tagAccount/containers/$tagContainer"
-    $tagLive = Invoke-RestMethod @tagAuth "$tagBase/versions:live"
-    $tagConfigList = "$tagBase/workspaces/$tagWorkspace/gtag_config"
-    $tagConfigUri = $tagConfigList
-    $tagConfigCount = 0
-    do {
-        $tagConfigs = Invoke-RestMethod @tagAuth $tagConfigUri
-        $tagConfigCount += @($tagConfigs.gtagConfig | Where-Object { $_ }).Count
-        $tagNext = $tagConfigs.nextPageToken
-        if ($tagNext) { $tagConfigUri = $tagConfigList + '?pageToken=' + [uri]::EscapeDataString($tagNext) }
-    } while ($tagNext)
-    [pscustomobject]@{
-        expectedContainer = $tagLive.container.publicId -ceq 'GTM-N7BRSN67'
-        containerVersion = $tagLive.containerVersionId
-        publishedTags = @($tagLive.tag | Where-Object { $_ }).Count
-        publishedGoogleTagConfigs = @($tagLive.gtagConfig | Where-Object { $_ }).Count
-        workspaceConfigs = $tagConfigCount
-    }
-} finally {
-    $tagReadToken.Dispose()
-    Remove-Variable tagReadToken, tagAuth -ErrorAction SilentlyContinue
-}
+$gaPython = Join-Path $env:LOCALAPPDATA 'portfolio-analytics/venv/Scripts/python.exe'
+$gaTarget = @('--property', (Read-Host 'ID numerico da propriedade GA4'),
+              '--stream', (Read-Host 'ID numerico do fluxo Web GA4'))
+
+& $gaPython .github/scripts/ga4_audit.py @gaTarget audit
+& $gaPython .github/scripts/ga4_audit.py @gaTarget realtime --minutes 30
+
+# Exemplo para uma janela controlada com uma visualizacao prevista.
+& $gaPython .github/scripts/ga4_audit.py @gaTarget realtime --minutes 10 --expect page_view=1 --expect other=0
+
+# Depois de uma sessao autorizada e do processamento pelo GA4.
+$gaSessionDate = Read-Host 'Data da sessao no fuso da propriedade (AAAA-MM-DD)'
+& $gaPython .github/scripts/ga4_audit.py @gaTarget dimensions --date $gaSessionDate
 ```
 
-Concluir no painel os controles de titularidade, acesso, termos, destinos e integrações, personalização, granularidade regional, consentimento e transmissão, validade dos cookies e ausência de regras remotas de criação ou edição de eventos que causem disparo paralelo. As APIs de leitura preenchem parte da evidência. Manter configurações com efeitos de escrita fora da sessão de auditoria.
+- `audit` pagina as coleções aplicáveis e compara o candidato desativado com os contratos administrativos. Códigos de saída: `0` para os controles verificados, `1` para erro de execução, `2` para divergência confirmada e `3` para evidência incompleta. O código `0` cobre apenas o escopo consultado por API.
+- `realtime` filtra o fluxo e a janela de 1 a 30 minutos. Mostra os eventos previstos e a contagem agregada dos demais. Com `--expect`, compara as contagens explicitamente informadas e sinaliza divergência. Na auditoria com a coleta desativada, o fluxo mostrou zero eventos na janela de 30 minutos. Uma janela vazia informa ausência de eventos reportados naquela janela.
+- `dimensions` consulta a data no fuso da propriedade. Depois de processados os eventos, mostra contagens de valores previstos, ausentes e fora do contrato para `page_language`, `visit_context`, `content_type`, `destination` e `resume_language`. Ausência de linhas ou limitações do relatório deixam a evidência pendente. Os agregados podem incluir outros emissores do mesmo fluxo. Comparar com o registro da sessão, validar os payloads em contexto privado e usar DebugView e Network para as etapas negativas de consentimento e revogação. [Dimensões da Data API](https://developers.google.com/analytics/devguides/reporting/data/v1/api-schema) · [Esquema em tempo real](https://developers.google.com/analytics/devguides/reporting/data/v1/realtime-api-schema)
+- A versão publicada e o destino são consultados diretamente. A auditoria evita enumerar recursos de outras propriedades, solicitações de permissões, segredos do Measurement Protocol e configurações de campanhas fora do escopo.
 
 ## Homologação controlada sem alterar a produção
 
