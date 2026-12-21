@@ -1,0 +1,238 @@
+<!doctype html>
+<!-- AUTHORIAL_GENERATED -->
+<html lang="es-419" class="authorial-page">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="origin-trial" content="AvGFwYWN1sym8b4Ni+LFI1yU4q2YuSL/BbCUsyoynmLFh6ggUoYkSXhswAkuPUTAVoICQkEZlIjlf741iOtdJQwAAABReyJvcmlnaW4iOiJodHRwczovL3JvZHJpb2xpdmVpcmEuY29tOjQ0MyIsImZlYXR1cmUiOiJXZWJNQ1AiLCJleHBpcnkiOjE4MDYzNjQ4MDB9">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; object-src 'none'; script-src 'self'; script-src-elem 'self' https://www.googletagmanager.com; style-src 'self'; img-src 'self' https://www.googletagmanager.com https://www.google-analytics.com https://region1.google-analytics.com; font-src 'none'; connect-src https://www.googletagmanager.com https://www.google-analytics.com https://region1.google-analytics.com; frame-src 'none'; media-src 'none'; worker-src 'self'; form-action 'none'; trusted-types pwa-worker portfolio-analytics; require-trusted-types-for 'script'; upgrade-insecure-requests">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <meta name="robots" content="index,follow,max-image-preview:large">
+  <meta name="color-scheme" content="dark"><meta name="theme-color" content="#070b14">
+  <title>Eventos de dominio desde la perspectiva de la arquitectura | Rodrigo de Oliveira</title>
+  <meta name="description" content="Explora el papel de los eventos de dominio y de integración en la arquitectura de software, desde los límites de contexto hasta la consistencia distribuida y la publicación confiable.">
+  <link rel="canonical" href="https://rodrioliveira.com/es/articulos/eventos-de-dominio-perspectiva-de-la-arquitectura/">
+<link rel="alternate" hreflang="pt-BR" href="https://rodrioliveira.com/artigos/eventos-de-dominio-perspectiva-arquitetural/">
+<link rel="alternate" hreflang="en" href="https://rodrioliveira.com/en/articles/domain-events-architectural-perspective/">
+<link rel="alternate" hreflang="es" href="https://rodrioliveira.com/es/articulos/eventos-de-dominio-perspectiva-de-la-arquitectura/">
+<link rel="alternate" hreflang="x-default" href="https://rodrioliveira.com/artigos/eventos-de-dominio-perspectiva-arquitetural/">
+  <link rel="alternate" type="application/rss+xml" hreflang="es-419" title="Artículos RSS" href="https://rodrioliveira.com/es/articulos/feed.xml">
+  <link rel="alternate" type="application/rss+xml" hreflang="pt-BR" title="Café com código — RSS" href="https://rodrioliveira.com/newsletter/feed.xml">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="manifest" href="/site.webmanifest">
+  <script src="/assets/js/contrast.js"></script>
+  <link rel="stylesheet" href="/assets/css/site.css">
+  <link rel="stylesheet" href="/assets/css/mobile-enhancements.css">
+  <link rel="stylesheet" href="/assets/css/contrast.css">
+  <link rel="stylesheet" href="/assets/css/authorial.css">
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="Rodrigo de Oliveira">
+  <meta property="og:title" content="Eventos de dominio desde la perspectiva de la arquitectura | Rodrigo de Oliveira">
+  <meta property="og:description" content="Explora el papel de los eventos de dominio y de integración en la arquitectura de software, desde los límites de contexto hasta la consistencia distribuida y la publicación confiable.">
+  <meta property="og:url" content="https://rodrioliveira.com/es/articulos/eventos-de-dominio-perspectiva-de-la-arquitectura/">
+  <meta property="og:image" content="https://rodrioliveira.com/assets/images/articles/domain-events-architectural-perspective/cover-es.webp">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Eventos de dominio desde la perspectiva de la arquitectura | Rodrigo de Oliveira">
+  <meta name="twitter:description" content="Explora el papel de los eventos de dominio y de integración en la arquitectura de software, desde los límites de contexto hasta la consistencia distribuida y la publicación confiable.">
+  <meta name="twitter:image" content="https://rodrioliveira.com/assets/images/articles/domain-events-architectural-perspective/cover-es.webp">
+  <meta name="author" content="Rodrigo de Oliveira">
+  <meta property="article:author" content="https://rodrioliveira.com/">
+  <meta property="article:published_time" content="2026-12-21">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","@id":"https://rodrioliveira.com/es/articulos/eventos-de-dominio-perspectiva-de-la-arquitectura/#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"Inicio","item":"https://rodrioliveira.com/es/"},{"@type":"ListItem","position":2,"name":"Artículos","item":"https://rodrioliveira.com/es/articulos/"},{"@type":"ListItem","position":3,"name":"Eventos de dominio desde la perspectiva de la arquitectura","item":"https://rodrioliveira.com/es/articulos/eventos-de-dominio-perspectiva-de-la-arquitectura/"}]}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"BlogPosting","@id":"https://rodrioliveira.com/es/articulos/eventos-de-dominio-perspectiva-de-la-arquitectura/#article","url":"https://rodrioliveira.com/es/articulos/eventos-de-dominio-perspectiva-de-la-arquitectura/","name":"Eventos de dominio desde la perspectiva de la arquitectura","description":"Explora el papel de los eventos de dominio y de integración en la arquitectura de software, desde los límites de contexto hasta la consistencia distribuida y la publicación confiable.","inLanguage":"es-419","isPartOf":{"@id":"https://rodrioliveira.com/#website"},"headline":"Eventos de dominio desde la perspectiva de la arquitectura","author":{"@type":"Person","@id":"https://rodrioliveira.com/#person","name":"Rodrigo de Oliveira","url":"https://rodrioliveira.com/"},"publisher":{"@id":"https://rodrioliveira.com/#person"},"mainEntityOfPage":{"@id":"https://rodrioliveira.com/es/articulos/eventos-de-dominio-perspectiva-de-la-arquitectura/"},"image":"https://rodrioliveira.com/assets/images/articles/domain-events-architectural-perspective/cover-es.webp","datePublished":"2026-12-21"}</script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Ir al contenido</a>
+  <header class="site-header"><div class="container header-inner">
+    <a class="brand" href="/es/" aria-label="Rodrigo de Oliveira"><span class="brand-symbol brand-symbol-image" aria-hidden="true"></span><span class="brand-name">Rodrigo de Oliveira</span></a>
+    <nav class="nav" aria-label="Navegación principal"><a href="/es/">Inicio</a><a href="/es/curriculo/">Currículum</a><a href="/es/articulos/" class="authorial-section-link" aria-current="location" data-authorial-back>Artículos</a><a href="/es/servicios/">Servicios</a></nav>
+    <div class="language-switcher" role="group" aria-label="Idioma"><a class="lang-link" href="/artigos/eventos-de-dominio-perspectiva-arquitetural/" lang="pt-BR">PT</a><a class="lang-link" href="/en/articles/domain-events-architectural-perspective/" lang="en">EN</a><a class="lang-link active" aria-current="page" href="/es/articulos/eventos-de-dominio-perspectiva-de-la-arquitectura/" lang="es-419">ES</a></div>
+  </div></header>
+  <main id="main" class="section authorial-reading"><progress class="authorial-progress" max="100" value="0" aria-hidden="true" hidden></progress><div class="container"><nav class="authorial-breadcrumbs" aria-label="Ruta de navegación"><ol><li><a href="/es/" aria-label="Inicio" title="Inicio"><svg class="action-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m3 10 9-7 9 7M5 9v11h5v-6h4v6h5V9"/></svg></a></li><li><a href="/es/articulos/" data-authorial-back>Artículos</a></li><li aria-current="page"><span>Eventos de dominio desde la perspectiva de la arquitectura</span></li></ol></nav><article><header><h1 id="continue-reading">Eventos de dominio desde la perspectiva de la arquitectura</h1><p class="authorial-lead">Explora el papel de los eventos de dominio y de integración en la arquitectura de software, desde los límites de contexto hasta la consistencia distribuida y la publicación confiable.</p><p class="authorial-meta">Rodrigo de Oliveira · Publicado el <time datetime="2026-12-21">21 dic. 2026</time> · 16 min de lectura</p><p class="authorial-tags"><a class="authorial-tag" href="/es/articulos/?tag=ddd" data-topic="ddd">DDD</a> <a class="authorial-tag" href="/es/articulos/?tag=domain-events" data-topic="domain-events">Eventos de dominio</a> <a class="authorial-tag" href="/es/articulos/?tag=software-architecture" data-topic="software-architecture">Arquitectura de software</a> <a class="authorial-tag" href="/es/articulos/?tag=transactional-outbox" data-topic="transactional-outbox">Outbox transaccional</a></p><fieldset class="authorial-share authorial-actions-start" hidden><legend class="visually-hidden">Acciones al inicio del artículo</legend><span data-offline-action></span><button type="button" data-copy hidden aria-label="Copiar enlace" title="Copiar enlace"><svg class="action-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M10 13a4 4 0 0 0 6 .5l4-4a4 4 0 1 0-5.7-5.7l-2.3 2.3M14 11a4 4 0 0 0-6-.5l-4 4a4 4 0 1 0 5.7 5.7l2.3-2.3"/></svg><span class="action-label">Copiar enlace</span></button><button type="button" data-share hidden aria-label="Compartir" title="Compartir"><svg class="action-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 15V3m-4 4 4-4 4 4M7 11H5v10h14V11h-2"/></svg><span class="action-label">Compartir</span></button><button type="button" data-favorite="domain-events-architectural-perspective-es" aria-pressed="false" hidden aria-label="Favorito" title="Favorito"><svg class="action-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m12 3 2.7 5.5 6.1.9-4.4 4.3 1 6.1-5.4-2.9-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/></svg><span class="action-label">Favorito</span></button><input type="url" data-share-url aria-label="Enlace del artículo" value="https://rodrioliveira.com/es/articulos/eventos-de-dominio-perspectiva-de-la-arquitectura/" readonly hidden><output class="authorial-favorite-status" aria-live="polite" aria-atomic="true" data-favorite-feedback data-error="No se pudieron actualizar los favoritos en este navegador." data-cleared="Se borraron los favoritos de este idioma."></output><output aria-live="polite" aria-atomic="true" data-share-status data-copied="Enlace copiado." data-copy-help="Copia el enlace seleccionado."></output></fieldset><div class="authorial-share authorial-resume" data-reading-controls hidden><button type="button" data-resume hidden><span class="resume-label">Continuar la lectura</span><span class="resume-label-compact">Continuar</span><span data-resume-percent></span></button><button type="button" data-clear-progress aria-label="Borrar progreso de lectura" title="Borrar progreso de lectura"><svg class="action-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 6h18M9 6V3h6v3M6 6l1 14h10l1-14M10 10v6m4-6v6"/></svg><span class="action-label">Borrar progreso de lectura</span></button></div><output class="authorial-progress-status" aria-live="polite" aria-atomic="true" tabindex="-1" data-progress-status data-cleared="Se borró el progreso de lectura." data-failed="No se pudo borrar el progreso."></output></header><img class="authorial-cover" src="/assets/images/articles/domain-events-architectural-perspective/cover-es.webp" alt="Préstamos se comunica con Contratos y Finanzas mediante una Outbox transaccional y un broker de eventos. El diagrama destaca la consistencia eventual, la idempotencia y la gobernanza."><div class="authorial-text-layout"><details class="authorial-toc"><summary>En este artículo</summary><nav aria-label="En este artículo" data-authorial-toc><ol><li><a href="#section-un-hecho-de-negocio-como-elemento-de-la-arquitectura">Un hecho de negocio como elemento de la arquitectura</a></li><li><a href="#section-ddd-estrategico-para-identificar-limites">DDD estratégico para identificar límites</a></li><li><a href="#section-como-los-eventos-de-dominio-y-de-integracion-preservan-los-limites">Cómo los eventos de dominio y de integración preservan los límites</a></li><li><a href="#section-una-arquitectura-orientada-a-eventos-requiere-mas-que-mensajeria">Una arquitectura orientada a eventos requiere más que mensajería</a></li><li><a href="#section-consistencia-distribuida-y-sus-consecuencias">Consistencia distribuida y sus consecuencias</a></li><li><a href="#section-publicacion-confiable-con-transactional-outbox">Publicación confiable con Transactional Outbox</a></li><li><a href="#section-idempotencia-y-garantias-de-entrega">Idempotencia y garantías de entrega</a></li><li><a href="#section-coreografia-u-orquestacion">¿Coreografía u orquestación?</a></li><li><a href="#section-gobernanza-y-evolucion-de-los-contratos">Gobernanza y evolución de los contratos</a></li><li><a href="#section-observabilidad-en-arquitecturas-orientadas-a-eventos">Observabilidad en arquitecturas orientadas a eventos</a></li><li><a href="#section-cuando-evitar-una-arquitectura-orientada-a-eventos">Cuándo evitar una arquitectura orientada a eventos</a></li><li><a href="#section-conclusion">Conclusión</a></li></ol></nav></details><div class="authorial-body" tabindex="-1" data-reading-revision="c8a897c6944259eed254d44e4b714c15f640bb3f8b5b65dc579f181313aa229e"><p>Cuando hablamos de eventos de dominio en el desarrollo de software, solemos hablar de agregados, entidades, manejadores y desacoplamiento de responsabilidades.</p>
+<p>Al considerar los eventos de dominio desde la arquitectura de software, aparecen desafíos muy distintos.</p>
+<p>Dejamos de mirar solo cómo se relacionan los componentes de una aplicación y pasamos a considerar cómo colaboran los sistemas, los equipos y las capacidades de negocio dentro de un ecosistema tecnológico.</p>
+<p>En ese escenario surgen preguntas sobre autonomía, consistencia distribuida, confiabilidad, gobernanza de contratos, observabilidad y evolución de la arquitectura.</p>
+<p>Ahí convergen el diseño guiado por el dominio (DDD), los eventos de dominio, los eventos de integración y la arquitectura orientada a eventos (EDA).</p>
+<p>Estos conceptos se complementan, pero cumplen funciones distintas. Entender esas diferencias nos ayuda a evitar decisiones arquitectónicas que agreguen más complejidad que valor.</p>
+<p>Usar un broker de mensajes no basta para que una arquitectura esté orientada a eventos.</p>
+<h2 id="section-un-hecho-de-negocio-como-elemento-de-la-arquitectura" tabindex="-1">Un hecho de negocio como elemento de la arquitectura</h2>
+<p>Imaginemos una institución financiera con capacidades de negocio para el análisis crediticio, los préstamos, los contratos, los desembolsos, la contabilidad y la comunicación con clientes.</p>
+<p>Cuando se aprueba un préstamo, pueden iniciarse o prepararse varios procesos.</p>
+<p>Un enfoque tradicional podría integrar esos sistemas mediante llamadas síncronas. El servicio de préstamos llamaría al de contratos, que a su vez podría consultar otros componentes y activar nuevas operaciones.</p>
+<p>Ese enfoque puede ser adecuado. Sin embargo, según el proceso, puede crear una cadena de dependencias temporales, operativas y tecnológicas.</p>
+<p>La indisponibilidad de un componente puede afectar una operación que es responsabilidad principal de otro contexto.</p>
+<p>Modelar la aprobación de un préstamo como un hecho de negocio nos permite reorganizar parte de esas relaciones.</p>
+<p>El contexto de préstamos comunica que se aprobó un préstamo. Los demás contextos deciden cómo reaccionar según sus propias responsabilidades y reglas.</p>
+<figure class="authorial-figure"><a href="/assets/images/articles/domain-events-architectural-perspective/01-evento-de-negocio-es.webp" data-authorial-figure><img alt="El contexto de préstamos publica LoanApproved mediante la infraestructura de mensajería para los contextos de contratos, comunicación y auditoría." src="/assets/images/articles/domain-events-architectural-perspective/01-evento-de-negocio-es.webp"><span data-figure-label hidden>Ampliar diagrama</span></a></figure>
+<p>El cambio va más allá de la tecnología. Cambia la forma en que distribuimos responsabilidades, definimos dependencias y entendemos la colaboración entre capacidades de negocio.</p>
+<p>Recibir un evento no obliga a un consumidor a actuar. Por ejemplo, que un préstamo se apruebe no implica que el desembolso quede autorizado de inmediato.</p>
+<p>Cada contexto debe interpretar los eventos según sus propias reglas.</p>
+<h2 id="section-ddd-estrategico-para-identificar-limites" tabindex="-1">DDD estratégico para identificar límites</h2>
+<p>Antes de hablar de Kafka, Pub/Sub, Azure Service Bus o cualquier otra infraestructura, necesitamos entender los límites del negocio.</p>
+<p>El DDD estratégico nos ofrece herramientas para hacer ese análisis, en particular los contextos delimitados (Bounded Contexts), los subdominios y el mapeo de contextos.</p>
+<p>Un contexto delimitado establece los límites dentro de los cuales un modelo tiene un significado consistente.</p>
+<p>Un préstamo puede tener representaciones distintas en los contextos de contratación, finanzas y contabilidad.</p>
+<p>Al área de contratación le interesan las condiciones comerciales y los pasos para formalizar el acuerdo. Contabilidad puede centrarse en los asientos, las clasificaciones y las obligaciones normativas.</p>
+<p>Cada contexto puede tener su propio modelo.</p>
+<p>Los eventos de integración pueden ofrecer puntos explícitos de colaboración entre contextos sin exigir que todos compartan el mismo modelo de dominio.</p>
+<p>Técnicas como Event Storming pueden ayudar a identificar los hechos relevantes, las políticas que reaccionan a ellos y los límites de responsabilidad.</p>
+<p>El valor de ese trabajo está en entender cómo fluye el proceso de negocio antes de llevarlo a componentes de software.</p>
+<p>Una arquitectura orientada a eventos debería partir de ese entendimiento. La disponibilidad de un servicio de mensajería en la plataforma de la empresa no basta como punto de partida.</p>
+<h2 id="section-como-los-eventos-de-dominio-y-de-integracion-preservan-los-limites" tabindex="-1">Cómo los eventos de dominio y de integración preservan los límites</h2>
+<p>Para quienes diseñan la arquitectura, es especialmente importante distinguir los eventos de dominio de los de integración.</p>
+<p>Ambos pueden representar el mismo hecho de negocio, pero tienen responsabilidades y alcances distintos, y evolucionan a ritmos diferentes.</p>
+<p><strong>Eventos de dominio dentro del dominio</strong></p>
+<p>Los eventos de dominio forman parte del modelo interno de un contexto delimitado. Sirven para expresar hechos relevantes y coordinar los comportamientos del dominio asociados a ellos.</p>
+<p>Sus contratos responden al lenguaje y a las necesidades de ese contexto. A menudo se procesan en la misma aplicación, sin necesidad de comunicación por red ni de infraestructura de mensajería.</p>
+<p>Según la estrategia elegida, sus manejadores pueden participar en la misma transacción que modifica el agregado.</p>
+<p>Como forman parte del modelo interno, estos eventos pueden evolucionar con mayor libertad, siempre que se tenga en cuenta a sus consumidores internos.</p>
+<p><strong>Eventos de integración entre contextos</strong></p>
+<p>Los eventos de integración son contratos que pueden usar otros contextos o sistemas.</p>
+<p>Su propósito es comunicar hechos que les interesan a otros participantes del ecosistema, manteniendo privado el funcionamiento interno del dominio.</p>
+<p>Estos eventos suelen enviarse mediante mecanismos de comunicación distribuida, con procesamiento asíncrono y estrategias de consistencia eventual.</p>
+<p>Como sus consumidores pueden ser independientes, los requisitos de compatibilidad, versionado, seguridad y gobernanza son más estrictos.</p>
+<p>Un evento de dominio puede dar lugar a un evento de integración, pero no tiene que haber una correspondencia uno a uno.</p>
+<p>Un contexto puede combinar varios hechos internos en un solo evento externo. También puede decidir que ciertos hechos nunca crucen sus límites.</p>
+<figure class="authorial-figure"><a href="/assets/images/articles/domain-events-architectural-perspective/02-domain-integration-events-es.webp" data-authorial-figure><img alt="El agregado registra un evento de dominio. El evento llega a manejadores internos o se transforma en un evento de integración en la Outbox transaccional. El publicador lo envía a los contextos externos a través del broker." src="/assets/images/articles/domain-events-architectural-perspective/02-domain-integration-events-es.webp"><span data-figure-label hidden>Ampliar diagrama</span></a></figure>
+<p>Esta separación protege la autonomía del modelo interno.</p>
+<p>Si publicamos nuestras estructuras de dominio directamente en una plataforma de mensajería, convertimos decisiones de implementación en contratos distribuidos.</p>
+<p>Un cambio aparentemente sencillo en un agregado podría afectar a consumidores que mantienen otros equipos.</p>
+<p>Habríamos reducido el acoplamiento temporal, pero quizá a costa de aumentar el acoplamiento semántico y dificultar que los sistemas evolucionen de forma independiente.</p>
+<p>Definir el límite de integración es, por lo tanto, una responsabilidad explícita de la arquitectura.</p>
+<h2 id="section-una-arquitectura-orientada-a-eventos-requiere-mas-que-mensajeria" tabindex="-1">Una arquitectura orientada a eventos requiere más que mensajería</h2>
+<p>La arquitectura orientada a eventos es un estilo en el que producir y consumir eventos cumple un papel central en la comunicación y la coordinación de comportamientos.</p>
+<p>La infraestructura de mensajería proporciona mecanismos para esa comunicación. Por sí sola, no determina el estilo arquitectónico.</p>
+<p>Podemos usar un broker para enviar comandos.</p>
+<p>Por ejemplo, un mensaje llamado GenerateLoanContract pide a un consumidor que ejecute una acción. Aunque se envíe de forma asíncrona, sigue siendo un comando.</p>
+<p>En cambio, un mensaje llamado LoanApproved comunica un hecho que ya ocurrió.</p>
+<p>Lo que distingue a ambos mensajes es la intención. El transporte puede ser el mismo.</p>
+<p>También podemos construir aplicaciones con eventos de dominio sin adoptar una arquitectura distribuida ni usar un broker de mensajes.</p>
+<p>Un monolito modular puede emplear eventos internos para conectar sus módulos y respetar sus límites y responsabilidades.</p>
+<p>El DDD, los eventos de dominio, la EDA, la mensajería y los microservicios son conceptos distintos que pueden combinarse.</p>
+<p>Confundirlos suele llevar a soluciones demasiado complejas para problemas relativamente sencillos.</p>
+<h2 id="section-consistencia-distribuida-y-sus-consecuencias" tabindex="-1">Consistencia distribuida y sus consecuencias</h2>
+<p>Una de las consecuencias más importantes de la comunicación asíncrona entre sistemas es que el estado se actualiza en momentos distintos.</p>
+<p>Cuando el contexto de préstamos registra una aprobación, los demás contextos pueden enterarse más tarde.</p>
+<p>Durante un tiempo, la información que muestran puede parecer contradictoria, aunque cada sistema sea consistente con su propio estado local.</p>
+<p>Esto se relaciona con la consistencia eventual.</p>
+<p>La consistencia eventual no significa tolerar discrepancias indefinidamente, y usar mensajería no la garantiza.</p>
+<p>La convergencia depende de nuestra capacidad para entregar y procesar eventos, recuperarnos de fallas, manejar duplicados y reconciliar el estado cuando haga falta.</p>
+<p>También debemos identificar qué operaciones pueden tolerar ese modelo.</p>
+<p>Un tablero de análisis puede admitir unos minutos de atraso. Una notificación al cliente puede tolerar cierto tiempo de procesamiento.</p>
+<p>En cambio, las operaciones que mueven dinero requieren garantías explícitas de autorización, unicidad e integridad.</p>
+<p>Esas invariantes siguen vigentes en una arquitectura distribuida. Tenemos que decidir dónde y cómo garantizarlas.</p>
+<p>El modelo de consistencia debe responder a las necesidades del negocio y a los atributos de calidad esperados. Una preferencia tecnológica no debería dictar esa decisión.</p>
+<h2 id="section-publicacion-confiable-con-transactional-outbox" tabindex="-1">Publicación confiable con Transactional Outbox</h2>
+<p>Consideremos un servicio que necesita persistir la aprobación de un préstamo y publicar un evento de integración.</p>
+<p>Una implementación que parece natural sería guardar los datos y después publicar el mensaje.</p>
+<p>Eso deja una ventana de falla entre ambas operaciones.</p>
+<p>Si la aplicación falla después de persistir la aprobación pero antes de publicar el mensaje, es posible que los demás sistemas nunca se enteren de que el préstamo fue aprobado.</p>
+<p>Invertir el orden deja otra ventana de falla. El mensaje podría publicarse antes de que los datos se guarden correctamente.</p>
+<p>Es el problema de la doble escritura, conocido como <em>dual write</em>.</p>
+<p>El patrón Transactional Outbox busca resolverlo guardando el cambio de negocio y el registro del mensaje saliente dentro del mismo límite transaccional.</p>
+<figure class="authorial-figure"><a href="/assets/images/articles/domain-events-architectural-perspective/03-transactional-outbox-es.webp" data-authorial-figure><img alt="La unidad de trabajo guarda el estado del agregado y el registro de la Outbox en la misma transacción. El publicador envía el mensaje a los consumidores a través de un broker." src="/assets/images/articles/domain-events-architectural-perspective/03-transactional-outbox-es.webp"><span data-figure-label hidden>Ampliar diagrama</span></a></figure>
+<p>Tras confirmar la transacción, un proceso independiente identifica los registros pendientes y los publica.</p>
+<p>Según la plataforma, ese proceso puede recurrir a consultas periódicas (<em>polling</em>) o a la captura de cambios en los datos (CDC).</p>
+<p>La Outbox mejora considerablemente la confiabilidad de la publicación, aunque quedan otros problemas propios de la comunicación distribuida.</p>
+<p>Imaginemos que el mensaje se publica correctamente, pero el proceso que lo publica falla antes de registrar el resultado en la Outbox.</p>
+<p>El mensaje podría publicarse otra vez.</p>
+<p>Por eso necesitamos consumidores idempotentes.</p>
+<h2 id="section-idempotencia-y-garantias-de-entrega" tabindex="-1">Idempotencia y garantías de entrega</h2>
+<p>En los sistemas distribuidos, tenemos que prever mensajes duplicados, atrasados, entregados fuera de orden o temporalmente no disponibles.</p>
+<p>La arquitectura debe contemplar estos escenarios como condiciones normales de operación.</p>
+<p>Con la entrega de al menos una vez (<em>at-least-once</em>), el consumidor debe estar preparado para recibir el mismo mensaje más de una vez.</p>
+<p>Una operación idempotente garantiza que procesar de nuevo una misma intención no produzca efectos adicionales indebidos.</p>
+<p>En el ejemplo del préstamo, recibir dos veces un mensaje de autorización de desembolso no puede terminar en dos transferencias.</p>
+<p>El patrón Inbox es una forma de registrar los mensajes ya procesados. Cuando ese registro y el efecto de negocio forman parte de la misma transacción, podemos evitar que se repitan ciertos cambios locales.</p>
+<p>Las operaciones externas pueden requerir garantías adicionales, como claves de idempotencia, restricciones de unicidad, protocolos de confirmación y reconciliación.</p>
+<p>El orden también importa. Los eventos de un agregado pueden llegar en un orden distinto del que tenían al producirse. Particionar los eventos, versionar el agregado y tratar los eventos atrasados puede ayudar a mantener un procesamiento coherente.</p>
+<p>También debemos tener cuidado con las promesas de procesamiento exactamente una vez (<em>exactly-once</em>).</p>
+<p>Una plataforma puede ofrecer esa garantía dentro de ciertos límites técnicos. Eso no protege automáticamente de duplicados a toda la operación de negocio si intervienen bases de datos y sistemas externos.</p>
+<p>Quien diseña la arquitectura debe evaluar las garantías de extremo a extremo y considerar más que lo que anuncia el broker.</p>
+<h2 id="section-coreografia-u-orquestacion" tabindex="-1">¿Coreografía u orquestación?</h2>
+<p>Cuando varios contextos participan en un proceso distribuido, suelen aparecer dos estrategias: coreografía y orquestación.</p>
+<p>En la coreografía, los participantes reaccionan a los eventos y producen otros nuevos. Puede que no exista un coordinador central para todo el proceso.</p>
+<p>En la orquestación, un componente es explícitamente responsable de coordinar las etapas del proceso.</p>
+<figure class="authorial-figure"><a href="/assets/images/articles/domain-events-architectural-perspective/04-coreografia-orquestracao-es.webp" data-authorial-figure><img alt="La orquestación usa un gestor del proceso. En la coreografía, préstamos, contratos, finanzas y contabilidad reaccionan a los eventos publicados." src="/assets/images/articles/domain-events-architectural-perspective/04-coreografia-orquestracao-es.webp"><span data-figure-label hidden>Ampliar diagrama</span></a></figure>
+<p>La coreografía puede funcionar bien cuando los comportamientos son relativamente independientes y la autonomía de los participantes tiene mucho peso.</p>
+<p>Los procesos largos, con múltiples dependencias, compensaciones y reglas de tiempo, pueden volverse difíciles de entender y operar cuando todo el flujo se reparte entre los consumidores.</p>
+<p>La orquestación permite ver mejor el estado del proceso y facilita el control de ciertas etapas, a cambio de asumir una responsabilidad adicional de coordinación.</p>
+<p>Patrones como Saga y Process Manager pueden ayudar a organizar ese trabajo.</p>
+<p>Una compensación no equivale necesariamente a un <em>rollback</em>. Por ejemplo, revertir una transferencia que ya se realizó puede requerir una nueva operación sujeta a reglas específicas del negocio.</p>
+<p>Ninguna estrategia es superior en todos los casos. La elección depende de qué tan crítico es el proceso, de sus necesidades de trazabilidad, de los límites de la organización y de la complejidad operativa.</p>
+<p>En muchos ecosistemas tiene sentido combinar ambas estrategias.</p>
+<h2 id="section-gobernanza-y-evolucion-de-los-contratos" tabindex="-1">Gobernanza y evolución de los contratos</h2>
+<p>En una arquitectura distribuida, los eventos de integración deben tratarse como contratos de comunicación.</p>
+<p>Eso implica considerar la evolución de los esquemas, la compatibilidad, las responsabilidades de publicación, las políticas de consumo y la seguridad de los datos.</p>
+<p>Un sobre de evento simplificado podría verse así:</p>
+<div class="authorial-code"><div class="authorial-code-header"><span>JSON</span><button type="button" data-copy-code hidden>Copiar código</button></div><p class="authorial-code-status" role="status" data-copied="Código copiado." data-copy-help="Código seleccionado. Usa el comando de copiar del dispositivo."></p><pre tabindex="0" role="group" aria-label="Bloque de código con desplazamiento horizontal"><code class="language-json">{
+  <span class="syntax-keyword">&quot;eventId&quot;</span>: <span class="syntax-string">&quot;9e3885a1-cf0b-44b1-8096-14db4d99c9d5&quot;</span>,
+  <span class="syntax-keyword">&quot;eventType&quot;</span>: <span class="syntax-string">&quot;loan.approved&quot;</span>,
+  <span class="syntax-keyword">&quot;schemaVersion&quot;</span>: <span class="syntax-number">1</span>,
+  <span class="syntax-keyword">&quot;source&quot;</span>: <span class="syntax-string">&quot;loan-management&quot;</span>,
+  <span class="syntax-keyword">&quot;occurredAt&quot;</span>: <span class="syntax-string">&quot;2026-01-01T12:00:00Z&quot;</span>,
+  <span class="syntax-keyword">&quot;correlationId&quot;</span>: <span class="syntax-string">&quot;loan-process-123&quot;</span>,
+  <span class="syntax-keyword">&quot;data&quot;</span>: {
+    <span class="syntax-keyword">&quot;loanId&quot;</span>: <span class="syntax-string">&quot;loan-456&quot;</span>,
+    <span class="syntax-keyword">&quot;amount&quot;</span>: <span class="syntax-number">15000.00</span>,
+    <span class="syntax-keyword">&quot;currency&quot;</span>: <span class="syntax-string">&quot;BRL&quot;</span>
+  }
+}
+</code></pre></div>
+<p>El ejemplo separa los metadatos de comunicación de los datos del evento.</p>
+<p>Estándares como CloudEvents ayudan a estandarizar los sobres de eventos. Especificaciones como AsyncAPI facilitan la documentación de contratos asíncronos, y los registros de esquemas pueden apoyar la gobernanza y la validación de compatibilidad.</p>
+<p>Estas herramientas se complementan. Aun así, los productores y los consumidores tienen que definir quién se hace cargo de cada responsabilidad.</p>
+<p>Un cambio incompatible debe tomar en cuenta a los consumidores actuales, cómo van a migrar y si las versiones deben coexistir.</p>
+<p>También debemos evitar publicar datos personales o financieros innecesarios.</p>
+<p>Los eventos pueden replicarse, almacenarse, volver a procesarse y enviarse a distintos entornos. Exponer información por esa vía puede tener consecuencias más amplias que en una integración convencional.</p>
+<p>La minimización de datos, la autorización de los consumidores, la retención y el cumplimiento normativo deben formar parte del diseño de la arquitectura.</p>
+<p>Tener acceso a un tema de mensajería no basta. El consumidor también debe estar autorizado para recibir la información que contiene el contrato, de acuerdo con su finalidad de negocio.</p>
+<h2 id="section-observabilidad-en-arquitecturas-orientadas-a-eventos" tabindex="-1">Observabilidad en arquitecturas orientadas a eventos</h2>
+<p>En una aplicación tradicional, a menudo podemos seguir una operación mediante una secuencia de llamadas relativamente predecible.</p>
+<p>En una arquitectura orientada a eventos, un mismo evento puede activar varios flujos independientes que se ejecutan en momentos distintos y en diferentes componentes.</p>
+<p>Por eso, la observabilidad es fundamental.</p>
+<p>Los identificadores de correlación, la causalidad y el rastreo distribuido ayudan a reconstruir las relaciones entre los eventos.</p>
+<p>Observar solo los errores técnicos es insuficiente.</p>
+<p>Los indicadores de CPU, memoria y disponibilidad pueden verse bien mientras miles de mensajes siguen esperando a que se procesen.</p>
+<p>También necesitamos observar cuánto llevan pendientes los mensajes, el atraso de los consumidores, los intentos de procesamiento, los mensajes enviados a colas de mensajes no procesados (<em>dead-letter queues</em>) y el crecimiento de la Outbox.</p>
+<p>Una <em>dead-letter queue</em>, por ejemplo, aísla los mensajes que no se pudieron procesar correctamente. La falla de procesamiento sigue por resolverse.</p>
+<p>Todavía debemos asignar responsabilidades operativas y definir cómo investigar fallas, cuándo volver a procesar mensajes y qué estrategias usar para reconciliar el estado.</p>
+<p>Más importante aún, debemos seguir indicadores del propio negocio.</p>
+<p>¿Cuántos préstamos aprobados siguen pendientes de formalización? ¿Cuántos desembolsos autorizados siguen pendientes? ¿Cuánto debería tardar cada etapa?</p>
+<p>Estas preguntas pueden orientar la definición de indicadores y objetivos de nivel de servicio para los procesos de negocio, más allá de la disponibilidad de cada componente.</p>
+<p>Una arquitectura técnicamente disponible todavía puede quedar por debajo de sus objetivos de negocio.</p>
+<h2 id="section-cuando-evitar-una-arquitectura-orientada-a-eventos" tabindex="-1">Cuándo evitar una arquitectura orientada a eventos</h2>
+<p>Un riesgo recurrente en la arquitectura de software es convertir patrones útiles en respuestas universales.</p>
+<p>Usar microservicios o disponer de cierto broker en la plataforma no es razón suficiente para adoptar la EDA.</p>
+<p>Las llamadas directas o las transacciones locales pueden ser más adecuadas para consultas que requieren respuestas inmediatas, validaciones síncronas, operaciones sencillas y procesos con invariantes estrechamente relacionadas.</p>
+<p>Introducir eventos distribuidos también tiene un costo.</p>
+<p>Hay que considerar la infraestructura, el almacenamiento, la retención, la observabilidad, el soporte operativo, el costo de volver a procesar mensajes, la evolución de esquemas, la seguridad y la capacitación de los equipos.</p>
+<p>Todos esos aspectos forman parte de la evaluación de costos y beneficios.</p>
+<p>Desde la perspectiva de FinOps, por ejemplo, debemos considerar cuánto cuesta publicar los mensajes, distribuirlos, almacenarlos, procesarlos del lado del consumidor y generar telemetría.</p>
+<p>Un solo hecho de negocio puede activar varias operaciones distribuidas, cada una con su propio costo de cómputo y de operación.</p>
+<p>En algunos casos, un monolito modular con eventos internos puede ofrecer los beneficios que necesitamos sin asumir la complejidad de una arquitectura distribuida.</p>
+<p>En otros, puede bastar con adoptar eventos de integración de forma selectiva.</p>
+<p>También podemos combinar la comunicación síncrona y la asíncrona, usando cada una donde mejor se ajuste al trabajo.</p>
+<p>La madurez arquitectónica está en reconocer esas diferencias.</p>
+<h2 id="section-conclusion" tabindex="-1">Conclusión</h2>
+<p>Los eventos de dominio conectan nuestra comprensión del negocio con el diseño de las soluciones tecnológicas.</p>
+<p>En el nivel táctico, ayudan a expresar hechos relevantes y a mantener la cohesión de los modelos.</p>
+<p>En el nivel estratégico, identificar esos hechos ayuda a entender los límites de los contextos y las relaciones entre capacidades de negocio.</p>
+<p>Cuando ciertos hechos tienen que cruzar esos límites, los eventos de integración ofrecen contratos de comunicación explícitos.</p>
+<p>La arquitectura orientada a eventos ofrece una forma de organizar esa colaboración, y la infraestructura de mensajería proporciona los mecanismos para llevarla a la práctica.</p>
+<p>Distribuir eventos también significa distribuir responsabilidades, estados y posibilidades de falla.</p>
+<p>Debemos evaluar una arquitectura orientada a eventos por su capacidad para preservar las reglas de negocio, dar a los participantes la autonomía adecuada, evolucionar los contratos con seguridad y recuperarse de fallas previsibles. La cantidad de temas, colas o consumidores aporta poco para evaluar esas cualidades.</p>
+<p>Quien diseña la arquitectura debe decidir dónde tiene sentido comunicarse mediante eventos.</p>
+<p>Eso implica entender qué hechos merecen representación, cuáles se deben compartir, qué garantías hay que ofrecer y qué costos está dispuesta a asumir la organización.</p>
+<p>Desacoplar tiene un costo. A menudo sustituimos dependencias explícitas por contratos, mecanismos de coordinación y responsabilidades operativas distribuidas.</p>
+<p>El objetivo es encontrar un acoplamiento que permita satisfacer las necesidades de evolución, autonomía y confiabilidad del negocio. Reducirlo por sí solo es insuficiente.</p>
+<p>La tecnología es solo una parte de la solución. Una arquitectura realmente orientada a eventos empieza por entender los hechos que mueven el negocio.</p>
+<p>Quizá una de las responsabilidades más importantes de quien diseña la arquitectura sea lograr que las necesidades del negocio sigan guiando las decisiones tecnológicas.</p></div></div><fieldset class="authorial-share authorial-actions-end"><legend class="visually-hidden">Acciones al final del artículo</legend><span data-offline-action></span><button type="button" data-copy hidden aria-label="Copiar enlace" title="Copiar enlace"><svg class="action-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M10 13a4 4 0 0 0 6 .5l4-4a4 4 0 1 0-5.7-5.7l-2.3 2.3M14 11a4 4 0 0 0-6-.5l-4 4a4 4 0 1 0 5.7 5.7l2.3-2.3"/></svg><span class="action-label">Copiar enlace</span></button><button type="button" data-share hidden aria-label="Compartir" title="Compartir"><svg class="action-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 15V3m-4 4 4-4 4 4M7 11H5v10h14V11h-2"/></svg><span class="action-label">Compartir</span></button><input type="url" data-share-url aria-label="Enlace del artículo" value="https://rodrioliveira.com/es/articulos/eventos-de-dominio-perspectiva-de-la-arquitectura/" readonly><output aria-live="polite" aria-atomic="true" data-share-status data-copied="Enlace copiado." data-copy-help="Copia el enlace seleccionado."></output></fieldset><dialog class="authorial-figure-dialog" aria-label="Diagrama ampliado"><button type="button" data-close-figure autofocus>Cerrar</button><figure class="authorial-figure-stage" aria-label="Diagrama ampliado"></figure></dialog></article><section class="authorial-related" aria-labelledby="related-title"><h2 id="related-title">Artículos relacionados</h2><ul><li><a class="text-link" href="/es/articulos/eventos-de-dominio/" data-authorial-next>Eventos de dominio: escribir código que expresa el negocio</a><p>Aprende a modelar eventos de dominio en C#, definir límites transaccionales, publicar eventos de integración con Outbox y probar el comportamiento del agregado.</p><p class="authorial-meta">12 min de lectura</p></li><li><a class="text-link" href="/es/articulos/buen-desarrollador-en-la-era-de-la-ia/" data-authorial-next>¿Qué define a un buen desarrollador en la era de la inteligencia artificial?</a><p>Una reflexión sobre la evolución de la ingeniería de software, el criterio técnico y los desafíos de formar desarrolladores en la era de la IA.</p><p class="authorial-meta">6 min de lectura</p></li><li><a class="text-link" href="/es/articulos/ef-core-11-tipos-complejos/" data-authorial-next>Entity Framework Core 11 y los tipos complejos</a><p>Conoce cómo EF Core 11 mapea objetos de valor como tipos complejos y usa sus propiedades en claves, índices y documentos JSON.</p><p class="authorial-meta">14 min de lectura</p></li></ul></section><p class="authorial-back"><a class="text-link" href="/es/articulos/" data-authorial-back>Volver a los artículos</a></p></div></main>
+  <footer class="site-footer"><div class="container footer-inner"><span>© Rodrigo de Oliveira</span></div></footer>
+  <script src="/assets/js/site.js" defer></script>
+  <script src="/assets/js/pwa-register.js" defer></script>
+  <script src="/assets/js/authorial.js" defer></script>
+  <script src="/assets/js/offline-reading.js" defer></script>
+  <script type="module" src="/assets/js/webmcp.js"></script>
+</body>
+</html>
