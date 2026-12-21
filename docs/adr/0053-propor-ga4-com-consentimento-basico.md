@@ -2,7 +2,9 @@
 
 ## Status
 
-Proposed
+Accepted
+
+O mantenedor aprovou em 21/12/2026 a expiração fixa de até 90 dias, os avisos trilíngues e a ADR para o piloto restrito ao Chrome 159 desktop Windows x64. A autorização operacional cobre a validação do Worker candidato a 0% de tráfego e a restauração do Worker original. Merge, publicação do site e coleta pública exigem aceite explícito.
 
 ## Context
 
@@ -14,7 +16,7 @@ Foram avaliados o carregamento do contêiner GTM, a tag direta do fluxo Web e o 
 
 Usar a tag direta `gtag.js` no fluxo GA4 associado ao contêiner depois de confirmar o ID `G-…`. Manter Consent Mode v2 básico com consentimento local e independente de Web Push. Bloquear a carga até haver opt-in, manter as três permissões publicitárias negadas e usar apenas os parâmetros definidos na [especificação](../specs/ga4-consent.md).
 
-Manter a configuração pública desabilitada até a aprovação de privacidade, a identificação administrativa do fluxo e a homologação técnica. A sessão controlada descrita no runbook utiliza somente substituição local do módulo em perfil autorizado, sem alteração de produção ou criação de mecanismo público de ativação. A decisão permanece Proposed. Propor a política Trusted Types `portfolio-analytics`, que aceita somente a URL exata da tag desse fluxo, e delimitar a meta CSP e os candidatos de borda às classes institucional e currículo.
+Manter a configuração pública desabilitada até a aprovação de privacidade, a identificação administrativa do fluxo e a homologação técnica. A sessão de coleta controlada usa substituição local do módulo em perfil autorizado. A política Trusted Types `portfolio-analytics` aceita somente a URL exata da tag desse fluxo. A meta CSP e as políticas de borda se limitam às classes institucional e currículo.
 
 ## Consequences
 
@@ -30,7 +32,9 @@ Uma reversão dos scripts ou dos headers HTTP só chega a clientes que recebem a
 
 A implementação exige a intercepção de uma sonda `keepalive` pelo Service Worker controlador antes de carregar a tag. A sonda de rede responde com negação. O Worker consulta a cada envio o estado público de uma rota exata no gateway Cloudflare existente, com `Cache-Control: no-store`, `credentials: omit`, sem referenciador e com timeout. O gateway recusa cookies e autorização, sem encaminhar à Azure nem registrar a requisição. Após ler a permissão, o Worker pede ao documento a confirmação vigente de consentimento e limita o transporte aos caminhos previstos. CORS com redirecionamento proibido protege o encaminhamento contra destinos alternativos. O Worker descarta envios quando o documento encerra ou a consulta falha. A negativa na borda chega a abas já abertas sem exigir uma versão nova do shell. [Evento fetch do Service Worker](https://developer.mozilla.org/en-US/docs/Web/API/ServiceWorkerGlobalScope/fetch_event) · [Fetch Standard](https://fetch.spec.whatwg.org/)
 
-O protótipo do #499 e a integração em loopback cobrem a contenção de um shell antigo. A homologação da tag real em conjunto com o Worker, a latência da consulta e a propagação da negativa na borda permanecem condições de ativação. As permissões de CSP adicionam somente a sonda exata às duas classes existentes. A primeira versão habilitada deve incluir o controle. Manter o Worker protetor durante o rollback. O endpoint usa a rota atual `/api/*` e a publicação protegida do mesmo Worker. O interruptor da borda fica negado por padrão. O escopo inicial em avaliação é a versão de Chrome desktop Windows x64 confirmada no checkpoint, com a modalidade instalada desligada. A lista elegível está vazia no candidato. O portal segue em ambiente produtivo único.
+O protótipo do #499 e a integração em loopback cobrem a contenção de um shell antigo. A homologação da tag real em conjunto com o Worker, a latência da consulta e a propagação da negativa na borda são condições de ativação. As permissões de CSP adicionam somente a sonda exata às duas classes existentes. A primeira versão habilitada deve incluir o controle. Manter o Worker protetor durante o rollback. O endpoint usa a rota atual `/api/*` e a publicação protegida do mesmo Worker. O interruptor da borda fica negado por padrão. O piloto aprovado abrange Chrome 159 desktop Windows x64 em navegação comum. A configuração do candidato ainda mantém a lista elegível vazia. O portal segue em ambiente produtivo único.
+
+A prova autorizada confirmou a permissão e a negativa por versões candidatas a 0% em uma amostra da borda, a retirada do override permissivo e a restauração do Worker original a 100%. Os relatórios processados e o smoke da release no domínio público continuam sujeitos aos critérios do runbook.
 
 ### Expiração de cookies no piloto
 
