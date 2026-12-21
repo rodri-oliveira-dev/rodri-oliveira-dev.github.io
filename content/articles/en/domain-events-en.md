@@ -12,7 +12,6 @@ tags:
   - csharp
   - transactional-outbox
 published_at: 2026-12-14
-modified_at: 2026-12-21
 status: published
 cover_image: "/assets/images/articles/domain-events/cover.webp"
 cover_alt: "A hand places an orange sticky note in a visual sequence of business events."

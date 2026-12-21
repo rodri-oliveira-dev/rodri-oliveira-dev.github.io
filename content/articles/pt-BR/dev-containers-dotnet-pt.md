@@ -12,7 +12,6 @@ tags:
   - docker-compose
   - testcontainers
 published_at: 2026-12-16
-modified_at: 2026-12-21
 status: published
 original_url: "https://www.linkedin.com/pulse/dev-containers-em-projetos-net-rodrigo-de-oliveira-b9q2f/"
 cover_image: "/assets/images/articles/dev-containers-dotnet/cover.webp"

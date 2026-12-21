@@ -12,7 +12,7 @@ tags:
   - csharp
   - complex-types
 published_at: 2026-11-30
-modified_at: 2026-12-21
+modified_at: 2026-12-15
 status: published
 original_url: "https://www.linkedin.com/pulse/entity-framework-core-11-e-complex-types-rodrigo-de-oliveira-bs7bf/"
 cover_image: "/assets/images/articles/ef-core-11-complex-types/cover.webp"

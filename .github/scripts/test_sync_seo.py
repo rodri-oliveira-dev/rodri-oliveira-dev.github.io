@@ -147,7 +147,9 @@ status: {state}
 
 Fixture body.
 ''', encoding="utf-8")
-            blocks = sync.authorial_sitemap_blocks("2026-12-13", {}, root)
+            blocks = sync.authorial_sitemap_blocks(
+                "2026-12-13", {"https://rodrioliveira.com/artigos/primeiro/": "2026-12-04"}, root,
+            )
             self.assertEqual(blocks.count("<loc>"), 4)
             self.assertIn("https://rodrioliveira.com/en/articles/first/", blocks)
             self.assertNotIn("<loc>https://rodrioliveira.com/es/articulos/</loc>", blocks)
@@ -155,6 +157,9 @@ Fixture body.
             portuguese_article = blocks.split("<loc>https://rodrioliveira.com/artigos/primeiro/</loc>")[1].split("</url>")[0]
             self.assertIn('hreflang="en" href="https://rodrioliveira.com/en/articles/first/"', portuguese_article)
             self.assertNotIn('hreflang="es"', portuguese_article)
+            self.assertIn("<lastmod>2026-12-04</lastmod>", portuguese_article)
+            self.assertEqual(blocks.count("<lastmod>2026-12-13</lastmod>"), 2)
+            self.assertEqual(blocks.count("<lastmod>2026-12-01</lastmod>"), 1)
 
 
 class SitemapLastModifiedTests(unittest.TestCase):

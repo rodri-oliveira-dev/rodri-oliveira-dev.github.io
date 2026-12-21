@@ -12,7 +12,6 @@ tags:
   - csharp
   - transactional-outbox
 published_at: 2026-12-14
-modified_at: 2026-12-21
 status: published
 original_url: "https://www.linkedin.com/pulse/eventos-de-dom%C3%ADnio-escrevendo-c%C3%B3digo-que-expressa-o-de-oliveira-trahf/"
 cover_image: "/assets/images/articles/domain-events/cover.webp"

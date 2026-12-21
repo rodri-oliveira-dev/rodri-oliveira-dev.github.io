@@ -12,7 +12,7 @@ tags:
   - csharp
   - complex-types
 published_at: 2026-11-30
-modified_at: 2026-12-21
+modified_at: 2026-12-15
 status: published
 cover_image: "/assets/images/articles/ef-core-11-complex-types/cover.webp"
 cover_alt: "EF Core 11 y tipos complejos: las propiedades Street, City y PostalCode del objeto Address representadas por las columnas Address_Street, Address_City y Address_PostalCode."

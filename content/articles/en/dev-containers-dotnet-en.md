@@ -12,7 +12,6 @@ tags:
   - docker-compose
   - testcontainers
 published_at: 2026-12-16
-modified_at: 2026-12-21
 status: published
 cover_image: "/assets/images/articles/dev-containers-dotnet/cover.webp"
 cover_alt: "Dev Containers in .NET: Docker Compose, PostgreSQL and Testcontainers, with devcontainer.json and docker-compose.yml on screen."

@@ -12,7 +12,6 @@ tags:
   - csharp
   - transactional-outbox
 published_at: 2026-12-14
-modified_at: 2026-12-21
 status: published
 cover_image: "/assets/images/articles/domain-events/cover.webp"
 cover_alt: "Una mano coloca una nota adhesiva naranja en una secuencia visual de eventos de negocio."

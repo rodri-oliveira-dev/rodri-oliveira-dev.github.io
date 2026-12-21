@@ -129,9 +129,8 @@ def rss_discovery(language: str) -> str:
     if language == "pt-BR":
         return newsletter
     title = {"en": "Articles RSS", "es-419": "Artículos RSS"}[language]
-    locale = LANGUAGE_VARIANTS[language]["hreflang"]
     url = SITE_URL.rstrip("/") + AUTHORIAL_ROUTES[language] + "feed.xml"
-    return (f'  <link rel="alternate" type="application/rss+xml" hreflang="{locale}" '
+    return (f'  <link rel="alternate" type="application/rss+xml" hreflang="{language}" '
             f'title="{title}" href="{url}">\n{newsletter}')
 
 
@@ -792,8 +791,9 @@ def authorial_sitemap_blocks(today: str, existing_lastmods: dict[str, str], root
         )
         if "pt-BR" in variants:
             alternates += f'\n    <xhtml:link rel="alternate" hreflang="x-default" href="{escape(SITE_URL.rstrip("/") + variants["pt-BR"]["url"])}"/>'
-        editorial_lastmod = (article.get("modified_at") or article["published_at"] if url not in existing_lastmods
-                             else page_lastmod(url, path, today, existing_lastmods))
+        # Authors date editorial changes in Markdown. Rendering changes alone do
+        # not advance the article's date, and historical sitemap dates survive.
+        editorial_lastmod = max_date(existing_lastmods.get(url, ""), article.get("modified_at") or article["published_at"])
         blocks.append(f'''  <url>
     <loc>{escape(url)}</loc>
 {alternates}

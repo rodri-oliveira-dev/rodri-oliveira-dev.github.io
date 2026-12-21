@@ -25,24 +25,12 @@ from pygments.token import Comment, Generic, Keyword, Name, Number, Operator, St
 from analytics_html import meta_csp
 from editorial_content import (
     ContentError, LEGACY_ARTICLE_HTML_DIGESTS, ROOT, ROUTES, homepage_highlights, load_articles,
-    matches_legacy_article_html, published_in_language,
+    matches_legacy_article_html, published_in_language, topic_label,
 )
 from webmcp_origin_trial import meta_line
 
 ORIGIN = "https://rodrioliveira.com"
 LANG_ORDER = ("pt-BR", "en", "es-419")
-TOPIC_LABELS = {
-    "artificial-intelligence": ("Inteligência artificial", "Artificial intelligence", "Inteligencia artificial"),
-    "csharp": ("C#", "C#", "C#"),
-    "ddd": ("DDD", "DDD", "DDD"),
-    "ef-core": ("EF Core", "EF Core", "EF Core"),
-    "domain-events": ("Eventos de domínio", "Domain events", "Eventos de dominio"),
-    "complex-types": ("Tipos complexos", "Complex Types", "Tipos complejos"),
-    "professional-development": ("Desenvolvimento profissional", "Professional development", "Desarrollo profesional"),
-    "software-architecture": ("Arquitetura de software", "Software architecture", "Arquitectura de software"),
-    "software-engineering": ("Engenharia de software", "Software engineering", "Ingeniería de software"),
-    "transactional-outbox": ("Outbox transacional", "Transactional Outbox", "Outbox transaccional"),
-}
 # These editions cover .NET. A C# tag by itself does not imply that scope.
 DOTNET_ARTICLES = {"domain-events", "ef-core-11-complex-types"}
 HREFLANG = {"pt-BR": "pt-BR", "en": "en", "es-419": "es"}
@@ -441,7 +429,7 @@ def render_figures(body: str, enlarge: str, dialog_title: str, close: str) -> tu
     body, count = STANDALONE_IMAGE.subn(figure, body)
     dialog = (f'<dialog class="authorial-figure-dialog" aria-label="{dialog_title}">'
               f'<button type="button" data-close-figure autofocus>{close}</button>'
-              f'<div class="authorial-figure-stage" role="group" aria-label="{dialog_title}"></div></dialog>'
+              f'<figure class="authorial-figure-stage" aria-label="{dialog_title}"></figure></dialog>'
               if count else "")
     return body, dialog
 
@@ -479,9 +467,11 @@ def article_actions(article: dict, placement: str, label: str) -> str:
                                  "M12 15V3m-4 4 4-4 4 4M7 11H5v10h14V11h-2")
     favorite = favorite_button(article, compact=True) if placement == "start" else ""
     feedback = favorite_feedback(language) if favorite else ""
-    return (f'<div class="authorial-share authorial-actions-{placement}" role="group" aria-label="{label}"{hidden}>'
+    return (f'<fieldset class="authorial-share authorial-actions-{placement}"{hidden}>'
+            f'<legend class="visually-hidden">{label}</legend>'
             f'<span data-offline-action></span>{copy_button}{share_button}{favorite}{field}{feedback}'
-            f'<p role="status" data-share-status data-copied="{copied}" data-copy-help="{copy_help}"></p></div>')
+            f'<output aria-live="polite" aria-atomic="true" data-share-status data-copied="{copied}" '
+            f'data-copy-help="{copy_help}"></output></fieldset>')
 
 
 def favorite_button(article: dict, compact: bool = False) -> str:
@@ -495,8 +485,8 @@ def favorite_button(article: dict, compact: bool = False) -> str:
 
 def favorite_feedback(language: str) -> str:
     c = PERSONAL_COPY[language]
-    return (f'<p class="authorial-favorite-status" role="status" data-favorite-feedback '
-            f'data-error="{c["error"]}" data-cleared="{c["cleared"]}"></p>')
+    return (f'<output class="authorial-favorite-status" aria-live="polite" aria-atomic="true" '
+            f'data-favorite-feedback data-error="{c["error"]}" data-cleared="{c["cleared"]}"></output>')
 
 
 def reading_filter(language: str, *, library: bool = False) -> str:
@@ -560,7 +550,7 @@ def rss_discovery(language: str, legacy: bool = False) -> str:
                  f'title="{escape(COPY[language]["title"])} RSS" href="{ORIGIN}{ROUTES[language]}feed.xml">')
     if legacy:
         return authorial
-    return (authorial.replace(' title=', f' hreflang="{HREFLANG[language]}" title=', 1) + "\n"
+    return (authorial.replace(' title=', f' hreflang="{language}" title=', 1) + "\n"
             '  <link rel="alternate" type="application/rss+xml" hreflang="pt-BR" '
             f'title="Café com código — RSS" href="{ORIGIN}/newsletter/feed.xml">')
 
@@ -675,11 +665,6 @@ def shell(language: str, title: str, description: str, path: str, body: str, var
 </body>
 </html>
 '''
-
-
-def topic_label(tag: str, language: str) -> str:
-    labels = TOPIC_LABELS.get(tag)
-    return labels[LANG_ORDER.index(language)] if labels else tag.replace("-", " ")
 
 
 def topic_links(tags: list[str], language: str) -> str:
@@ -808,8 +793,8 @@ def article_page(article: dict, articles: list[dict], root: Path) -> tuple[str, 
             f'<button type="button" data-resume hidden><span class="resume-label">{resume}</span>'
             f'<span class="resume-label-compact">{compact_resume}</span><span data-resume-percent></span></button>'
             f'{clear_button}</div>'
-            f'<p class="authorial-progress-status" role="status" tabindex="-1" data-progress-status '
-            f'data-cleared="{cleared}" data-failed="{clear_failed}"></p>'
+            f'<output class="authorial-progress-status" aria-live="polite" aria-atomic="true" '
+            f'tabindex="-1" data-progress-status data-cleared="{cleared}" data-failed="{clear_failed}"></output>'
             f'</header>{cover}'
             f'<div class="authorial-text-layout">{toc}<div class="authorial-body" tabindex="-1" '
             f'data-reading-revision="{revision}">{body_html}</div></div>'

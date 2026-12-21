@@ -13,7 +13,6 @@ tags:
   - professional-development
   - software-architecture
 published_at: 2026-12-18
-modified_at: 2026-12-21
 status: published
 cover_image: "/assets/images/articles/software-developer-age-of-ai/cover.webp"
 cover_alt: "Software professional reviewing architecture sketches at a desk, with an open laptop nearby."

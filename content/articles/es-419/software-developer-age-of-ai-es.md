@@ -13,7 +13,6 @@ tags:
   - professional-development
   - software-architecture
 published_at: 2026-12-18
-modified_at: 2026-12-21
 status: published
 cover_image: "/assets/images/articles/software-developer-age-of-ai/cover.webp"
 cover_alt: "Profesional de software revisa bocetos de arquitectura en su escritorio, con una computadora portátil abierta a su lado."
