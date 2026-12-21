@@ -227,7 +227,7 @@ In choreography, participants respond to events and produce new ones. There may 
 
 In orchestration, one component is explicitly responsible for coordinating the steps of the process.
 
-![An orchestrated flow uses a Process Manager. In the choreographed flow, lending, contracts, finance, and accounting react to published events.](/assets/images/articles/domain-events-architectural-perspective/04-coreografia-orquestracao-en.webp)
+![In orchestration, the Process Manager sends commands to contracts, finance, and accounting. Contracts and finance return ContractSigned and LoanDisbursed. In choreography, lending publishes LoanApproved to contracts, which publishes ContractSigned to finance. Finance publishes LoanDisbursed to accounting.](/assets/images/articles/domain-events-architectural-perspective/04-coreografia-orquestracao-en.webp)
 
 Choreography can work well when behaviors are relatively independent and participant autonomy matters.
 

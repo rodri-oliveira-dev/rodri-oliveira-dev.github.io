@@ -228,7 +228,7 @@ Na coreografia, os participantes reagem aos acontecimentos e produzem novos even
 
 Na orquestração, um componente possui a responsabilidade explícita de coordenar as etapas do processo.
 
-![Comparação entre orquestração por um Process Manager e coreografia em que empréstimos, contratos, financeiro e contabilidade reagem aos eventos publicados.](/assets/images/articles/domain-events-architectural-perspective/04-coreografia-orquestracao-pt.webp)
+![Na orquestração, o Process Manager envia comandos para contratos, financeiro e contabilidade. Contratos e financeiro retornam ContractSigned e LoanDisbursed. Na coreografia, empréstimos publica LoanApproved para contratos, que publica ContractSigned para financeiro. Financeiro publica LoanDisbursed para contabilidade.](/assets/images/articles/domain-events-architectural-perspective/04-coreografia-orquestracao-pt.webp)
 
 A coreografia pode ser interessante quando os comportamentos são relativamente independentes e a autonomia dos participantes possui grande relevância.
 

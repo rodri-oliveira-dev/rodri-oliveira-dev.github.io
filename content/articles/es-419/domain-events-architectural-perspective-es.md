@@ -63,9 +63,9 @@ El DDD estratégico nos ofrece herramientas para hacer ese análisis, en particu
 
 Un contexto delimitado establece los límites dentro de los cuales un modelo tiene un significado consistente.
 
-Un préstamo puede tener representaciones distintas en los contextos de contratación, finanzas y contabilidad.
+Un préstamo puede tener representaciones distintas en los contextos de contratos, finanzas y contabilidad.
 
-Al área de contratación le interesan las condiciones comerciales y los pasos para formalizar el acuerdo. Contabilidad puede centrarse en los asientos, las clasificaciones y las obligaciones normativas.
+Al contexto de contratos le interesan las condiciones comerciales y los pasos para formalizar el acuerdo. El de contabilidad puede centrarse en los asientos, las clasificaciones y las obligaciones normativas.
 
 Cada contexto puede tener su propio modelo.
 
@@ -227,7 +227,7 @@ En la coreografía, los participantes reaccionan a los eventos y producen otros 
 
 En la orquestación, un componente es explícitamente responsable de coordinar las etapas del proceso.
 
-![La orquestación usa un gestor del proceso. En la coreografía, préstamos, contratos, finanzas y contabilidad reaccionan a los eventos publicados.](/assets/images/articles/domain-events-architectural-perspective/04-coreografia-orquestracao-es.webp)
+![En la orquestación, el gestor del proceso envía comandos a contratos, finanzas y contabilidad. Contratos y finanzas devuelven ContractSigned y LoanDisbursed. En la coreografía, préstamos publica LoanApproved para contratos, que publica ContractSigned para finanzas. Finanzas publica LoanDisbursed para contabilidad.](/assets/images/articles/domain-events-architectural-perspective/04-coreografia-orquestracao-es.webp)
 
 La coreografía puede funcionar bien cuando los comportamientos son relativamente independientes y la autonomía de los participantes tiene mucho peso.
 
