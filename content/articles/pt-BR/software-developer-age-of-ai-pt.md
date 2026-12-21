@@ -13,9 +13,10 @@ tags:
   - professional-development
   - software-architecture
 published_at: 2026-12-18
+modified_at: 2026-12-21
 status: published
 cover_image: "/assets/images/articles/software-developer-age-of-ai/cover.webp"
-cover_alt: "Um terminal ligado a um prisma central que se ramifica em três camadas com símbolos de arquitetura de software."
+cover_alt: "Profissional de software analisa esboços de arquitetura à mesa, com um notebook aberto ao lado."
 ---
 
 Comecei a programar com Clipper e dBase III. Passei pelo VBA, pelo desenvolvimento de aplicações desktop com Windows Forms e acompanhei o início do C#, quando a linguagem ainda estava em sua versão 1.0.

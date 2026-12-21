@@ -12,10 +12,11 @@ tags:
   - csharp
   - transactional-outbox
 published_at: 2026-12-14
+modified_at: 2026-12-21
 status: published
 original_url: "https://www.linkedin.com/pulse/eventos-de-dom%C3%ADnio-escrevendo-c%C3%B3digo-que-expressa-o-de-oliveira-trahf/"
 cover_image: "/assets/images/articles/domain-events/cover.webp"
-cover_alt: "Ilustração abstrata de um agregado que muda de estado e emite um evento encaminhado a dois componentes."
+cover_alt: "Uma mão posiciona uma nota adesiva laranja em uma sequência de modelagem visual de eventos de negócio."
 ---
 
 Imagine que você está desenvolvendo uma aplicação de empréstimos. Quando um empréstimo é aprovado, o sistema precisa gerar um contrato, registrar informações de auditoria, notificar o cliente e preparar as próximas etapas do processo.

@@ -12,9 +12,10 @@ tags:
   - csharp
   - transactional-outbox
 published_at: 2026-12-14
+modified_at: 2026-12-21
 status: published
 cover_image: "/assets/images/articles/domain-events/cover.webp"
-cover_alt: "Abstract illustration of an aggregate changing state and raising an event that is routed to two components."
+cover_alt: "A hand places an orange sticky note in a visual sequence of business events."
 ---
 
 Imagine you're building a lending application. When a loan is approved, the system needs to generate a contract, record audit information, notify the customer, and prepare the next steps in the process.

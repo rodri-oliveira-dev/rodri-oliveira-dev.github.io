@@ -12,8 +12,11 @@ tags:
   - docker-compose
   - testcontainers
 published_at: 2026-12-16
+modified_at: 2026-12-21
 status: published
 original_url: "https://www.linkedin.com/pulse/dev-containers-em-projetos-net-rodrigo-de-oliveira-b9q2f/"
+cover_image: "/assets/images/articles/dev-containers-dotnet/cover.webp"
+cover_alt: "Dev Containers em .NET: Docker Compose, PostgreSQL e Testcontainers, com os arquivos devcontainer.json e docker-compose.yml na tela."
 ---
 
 Na primeira semana de um projeto .NET, instalar o SDK e rodar `dotnet build` costuma bastar. Volte ao mesmo repositório depois de algumas APIs, um banco local e uma suíte de integração. Para chegar ao primeiro build, quem entra no time já precisa acertar a versão do SDK, descobrir quais serviços iniciar e configurar o editor.

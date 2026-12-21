@@ -12,10 +12,10 @@ tags:
   - csharp
   - complex-types
 published_at: 2026-11-30
-modified_at: 2026-12-15
+modified_at: 2026-12-21
 status: published
 cover_image: "/assets/images/articles/ef-core-11-complex-types/cover.webp"
-cover_alt: "A value object within an entity maps to three columns in the same row of a relational table."
+cover_alt: "EF Core 11 and Complex Types: the Address object properties Street, City and PostalCode represented by the columns Address_Street, Address_City and Address_PostalCode."
 ---
 
 One of the most interesting challenges in software development is balancing an expressive domain model with the limitations of the technology that stores its data.

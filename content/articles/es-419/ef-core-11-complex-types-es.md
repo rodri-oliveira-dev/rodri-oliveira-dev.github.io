@@ -12,10 +12,10 @@ tags:
   - csharp
   - complex-types
 published_at: 2026-11-30
-modified_at: 2026-12-15
+modified_at: 2026-12-21
 status: published
 cover_image: "/assets/images/articles/ef-core-11-complex-types/cover.webp"
-cover_alt: "Un objeto de valor dentro de una entidad se mapea a tres columnas de la misma fila de una tabla relacional."
+cover_alt: "EF Core 11 y tipos complejos: las propiedades Street, City y PostalCode del objeto Address representadas por las columnas Address_Street, Address_City y Address_PostalCode."
 ---
 
 Uno de los retos más interesantes del desarrollo de software es encontrar un equilibrio entre un modelo de dominio expresivo y las limitaciones de la tecnología con la que persistimos los datos.
