@@ -1,11 +1,13 @@
 """Offline contracts for local OAuth audit and reporting."""
 
+from contextlib import redirect_stderr, redirect_stdout
 from datetime import date
+import io
 import json
 from pathlib import Path
 import tempfile
 import unittest
-from unittest.mock import MagicMock, Mock
+from unittest.mock import MagicMock, Mock, patch
 
 import ga4_audit as ga
 
@@ -87,7 +89,8 @@ class AuditTests(unittest.TestCase):
         def read(url, **_):
             name = url.split("/", 4)[4]
             if name == resource:
-                return {"name": resource, "account": account, "displayName": PRIVATE}
+                return {"name": resource, "account": account, "displayName": PRIVATE,
+                        "propertyType": "PROPERTY_TYPE_ORDINARY", "serviceLevel": "GOOGLE_ANALYTICS_STANDARD"}
             if name == stream_resource:
                 return {"name": stream_resource, "type": "WEB_DATA_STREAM", "webStreamData": {
                     "defaultUri": ga.CANONICAL + "/", "measurementId": ga.MEASUREMENT}}
@@ -115,6 +118,20 @@ class AuditTests(unittest.TestCase):
         self.assertEqual(rows["eventEditRules"]["http"], 403)
         self.assertEqual(rows["keyEvents"]["other_count"], 2)
         self.assertNotIn(PRIVATE, json.dumps(rows))
+
+    def test_property_status_requires_ordinary_type_and_standard_service(self):
+        name = f"properties/{PROPERTY}"
+        valid = {"name": name, "propertyType": "PROPERTY_TYPE_ORDINARY", "serviceLevel": "GOOGLE_ANALYTICS_STANDARD"}
+        for change, status in (({"serviceLevel": "GOOGLE_ANALYTICS_360"}, "FAIL"),
+                               ({"propertyType": "PROPERTY_TYPE_ROLLUP"}, "FAIL"),
+                               ({"serviceLevel": "SERVICE_LEVEL_UNSPECIFIED"}, "PENDENTE"),
+                               ({"serviceLevel": None}, "PENDENTE"),
+                               ({"deleteTime": "2026-12-21T00:00:00Z"}, "FAIL")):
+            with self.subTest(change=change):
+                api = Mock(read=Mock(side_effect=lambda url, **_: valid | change if url.endswith(name) else {}))
+                evidence = ga.Evidence()
+                ga.audit_analytics(api, PROPERTY, STREAM, evidence)
+                self.assertEqual(evidence.results["property"]["status"], status)
 
     def test_tag_manager_checks_the_published_version_and_a_single_destination(self):
         container = {"path": CONTAINER_PATH, "publicId": ga.CONTAINER, "usageContext": ["web"], "name": PRIVATE}
@@ -175,7 +192,10 @@ class AuditTests(unittest.TestCase):
         self.assertEqual(ga.dimensions_report(api, PROPERTY, STREAM, day)["page_language"]["status"], "PENDENTE")
         api.read.return_value = {"metadata": {"subjectToThresholding": True}}
         evidence = ga.dimensions_report(api, PROPERTY, STREAM, day)
-        self.assertEqual(evidence["page_language"]["reason"], "report_limited_by_threshold_sampling_or_cardinality")
+        self.assertEqual(evidence["page_language"]["reason"], "report_metadata_indicates_partial_results")
+        api.read.return_value = {"rows": [row("pt-BR", 1)], "metadata": {"dataTruncationReasons": [{}]}}
+        evidence = ga.dimensions_report(api, PROPERTY, STREAM, day)
+        self.assertEqual(evidence["page_language"]["status"], "PENDENTE")
 
     def test_realtime_comparison_requires_an_explicit_allowlisted_event_and_count(self):
         expected = [ga.event_expectation("page_view=1"), ga.event_expectation("other=0")]
@@ -188,6 +208,18 @@ class AuditTests(unittest.TestCase):
             with self.subTest():
                 with self.assertRaises(ga.argparse.ArgumentTypeError):
                     ga.event_expectation(invalid)
+
+    def test_cli_separates_invalid_arguments_from_confirmed_divergence(self):
+        args = ["ga4_audit.py", "--token-file", "fixture.json", "--property", PROPERTY, "--stream", STREAM]
+        fake = Mock()
+        with patch.object(ga.sys, "argv", [*args, "realtime", "--expect", "unknown=0"]), redirect_stderr(io.StringIO()):
+            with self.assertRaises(SystemExit) as invalid:
+                ga.main()
+        self.assertEqual(invalid.exception.code, 2)
+        with (patch.object(ga.sys, "argv", [*args, "audit"]), patch.object(ga, "GoogleReadOnly", return_value=fake),
+              patch.object(ga, "audit", return_value={"property": {"status": "FAIL"}}), redirect_stdout(io.StringIO())):
+            self.assertEqual(ga.main(), 4)
+        fake.close.assert_called_once()
 
 
 if __name__ == "__main__":

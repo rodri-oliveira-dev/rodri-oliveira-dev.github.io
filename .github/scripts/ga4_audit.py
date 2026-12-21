@@ -136,7 +136,7 @@ def pages(api, url, field):
 
 
 def expected(value, target):
-    return None if value is None else value == target and type(value) is type(target)
+    return value == target if type(value) is type(target) else None
 
 
 def all_known(values):
@@ -246,10 +246,14 @@ def audit_analytics(api, property_id, stream_id, evidence):
     prop = {}
 
     def property_identity(doc):
-        prop.update(doc)
-        return doc.get("name") == resource and not doc.get("deleteTime"), {
-            "ordinary": expected(doc.get("propertyType"), "PROPERTY_TYPE_ORDINARY"),
-            "standard": expected(doc.get("serviceLevel"), "GOOGLE_ANALYTICS_STANDARD")}
+        valid = all_known((expected(doc.get("name"), resource), not doc.get("deleteTime")))
+        if valid:
+            prop.update(doc)
+        kind = enum(doc, "propertyType", ("PROPERTY_TYPE_ORDINARY", "PROPERTY_TYPE_SUBPROPERTY", "PROPERTY_TYPE_ROLLUP"))
+        service = enum(doc, "serviceLevel", ("GOOGLE_ANALYTICS_STANDARD", "GOOGLE_ANALYTICS_360"))
+        checks = {"ordinary": expected(kind, "PROPERTY_TYPE_ORDINARY"),
+                  "standard": expected(service, "GOOGLE_ANALYTICS_STANDARD")}
+        return all_known((valid, *checks.values())), checks
 
     def stream_identity(doc):
         web = doc.get("webStreamData", {})
@@ -430,8 +434,9 @@ def report_rows(api, url, body, page_size):
         doc = api.read(url, report=request)
         batch = doc.get("rows", [])
         metadata = doc.get("metadata", {})
-        if metadata.get("subjectToThresholding") or metadata.get("dataLossFromOtherRow") or metadata.get("samplingMetadatas"):
-            raise AuditError("report_limited_by_threshold_sampling_or_cardinality")
+        if any(metadata.get(field) for field in ("subjectToThresholding", "dataLossFromOtherRow", "samplingMetadatas",
+                                                  "dataTruncationReasons")):
+            raise AuditError("report_metadata_indicates_partial_results")
         try:
             rows.extend((row["dimensionValues"][0]["value"], int(row["metricValues"][0]["value"])) for row in batch)
         except (IndexError, KeyError, TypeError, ValueError):
@@ -536,7 +541,7 @@ def main():
             api.close()
     checked = output.get("comparison", {}) if args.command == "realtime" else output
     statuses = {row["status"] for row in checked.values()}
-    return 2 if "FAIL" in statuses else 3 if "PENDENTE" in statuses else 0
+    return 4 if "FAIL" in statuses else 3 if "PENDENTE" in statuses else 0
 
 
 if __name__ == "__main__":

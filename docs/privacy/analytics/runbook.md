@@ -1,6 +1,6 @@
 # Homologação de Analytics
 
-**Estado em 21/12/2026. NO-GO para ativação pública.** A versão 3 publicada foi confirmada por consulta autenticada. A autoridade do prazo dos cookies no navegador, a homologação real e os controles administrativos e de privacidade fora do alcance das APIs permanecem pendentes. A `main` e o candidato do PR #499 usam `measurementId: ""` e `enabled: false`. O candidato atualiza a lógica usada após a ativação, com os mesmos avisos públicos e a mesma política de segurança. Nenhuma publicação faz parte deste procedimento de auditoria.
+**Estado em 21/12/2026. NO-GO para ativação pública.** A versão 3 publicada foi confirmada por consulta autenticada. A validade efetiva dos cookies no navegador, a homologação real e os controles administrativos e de privacidade fora do alcance das APIs permanecem pendentes. A `main` e o candidato do PR #499 usam `measurementId: ""` e `enabled: false`. O candidato atualiza a lógica usada após a ativação, com os mesmos avisos públicos e a mesma política de segurança. Nenhuma publicação faz parte deste procedimento de auditoria.
 
 ## Evidências administrativas e teste sem coleta em 18/12/2026
 
@@ -99,7 +99,7 @@ $gaSessionDate = Read-Host 'Data da sessao no fuso da propriedade (AAAA-MM-DD)'
 & $gaPython .github/scripts/ga4_audit.py @gaTarget dimensions --date $gaSessionDate
 ```
 
-- `audit` pagina as coleções aplicáveis e compara o candidato desativado com os contratos administrativos. Códigos de saída: `0` para os controles verificados, `1` para erro de execução, `2` para divergência confirmada e `3` para evidência incompleta. O código `0` cobre apenas o escopo consultado por API.
+- `audit` pagina as coleções aplicáveis e compara o candidato desativado com os contratos administrativos. O código `0` cobre apenas o escopo consultado por API. Os códigos `1`, `2`, `3` e `4` indicam, respectivamente, erro de execução, erro de argumentos, evidência incompleta e divergência confirmada.
 - `realtime` filtra o fluxo e a janela de 1 a 30 minutos. Mostra os eventos previstos e a contagem agregada dos demais. Com `--expect`, compara as contagens explicitamente informadas e sinaliza divergência. Na auditoria com a coleta desativada, o fluxo mostrou zero eventos na janela de 30 minutos. Uma janela vazia informa ausência de eventos reportados naquela janela.
 - `dimensions` consulta a data no fuso da propriedade. Depois de processados os eventos, mostra contagens de valores previstos, ausentes e fora do contrato para `page_language`, `visit_context`, `content_type`, `destination` e `resume_language`. Ausência de linhas ou limitações do relatório deixam a evidência pendente. Os agregados podem incluir outros emissores do mesmo fluxo. Comparar com o registro da sessão, validar os payloads em contexto privado e usar DebugView e Network para as etapas negativas de consentimento e revogação. [Dimensões da Data API](https://developers.google.com/analytics/devguides/reporting/data/v1/api-schema) · [Esquema em tempo real](https://developers.google.com/analytics/devguides/reporting/data/v1/realtime-api-schema)
 - A versão publicada e o destino são consultados diretamente. A auditoria evita enumerar recursos de outras propriedades, solicitações de permissões, segredos do Measurement Protocol e configurações de campanhas fora do escopo.
