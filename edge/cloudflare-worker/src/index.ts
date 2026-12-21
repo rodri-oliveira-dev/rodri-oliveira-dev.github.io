@@ -440,6 +440,7 @@ export default {
         env.PORTFOLIO_ANALYTICS === "allow-v1";
       return new Response(null, { status: allowed ? 204 : 404, headers: {
         "Cache-Control": "no-store",
+        "X-Portfolio-Analytics-Policy": "v1",
         ...(allowed && { "X-Portfolio-Analytics": "portfolio-analytics-v1" }),
       } });
     }

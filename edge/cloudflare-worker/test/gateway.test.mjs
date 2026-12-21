@@ -119,6 +119,7 @@ test("analytics state denies by default and never sends requests upstream", asyn
     const allowed = mode === "allow-v1";
     assert.equal(response.status, allowed ? 204 : 404);
     assert.equal(response.headers.get("cache-control"), "no-store");
+    assert.equal(response.headers.get("x-portfolio-analytics-policy"), "v1");
     assert.equal(response.headers.get("x-portfolio-analytics"), allowed ? "portfolio-analytics-v1" : null);
     assert.equal(await response.text(), "");
   }
@@ -131,6 +132,7 @@ test("analytics state denies by default and never sends requests upstream", asyn
     const response = await handler.fetch(new Request(url, init), { PORTFOLIO_ANALYTICS: "allow-v1" });
     assert.equal(response.status, 404);
     assert.equal(response.headers.get("cache-control"), "no-store");
+    assert.equal(response.headers.get("x-portfolio-analytics-policy"), "v1");
     assert.equal(response.headers.get("x-portfolio-analytics"), null);
   }
 });

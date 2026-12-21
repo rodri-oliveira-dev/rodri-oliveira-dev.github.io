@@ -16,7 +16,8 @@ const TAG_SETTINGS = Object.freeze({
   send_page_view: false,
   cookie_domain: "rodrioliveira.com",
   cookie_path: "/",
-  cookie_expires: LIFETIME_SECONDS,
+  // Suppress the tag's relative expiry. Expires below is tied to the opt-in.
+  cookie_expires: 0,
   cookie_update: false,
 });
 const BLOCKED = Object.freeze({
@@ -208,9 +209,9 @@ function initialize(footer, copy, language, config) {
   let stopped = !supported || !navigator.onLine;
   let expiryTimer;
 
-  function canCollect() {
+  function canCollect(preference = readPreference()) {
     return safePage && !stopped && navigator.onLine && canonical === ORIGIN + location.pathname && !location.search &&
-      readPreference()?.decision === "granted";
+      preference?.decision === "granted";
   }
 
   function stopCollection() {
@@ -254,15 +255,17 @@ function initialize(footer, copy, language, config) {
     tag.async = true;
     tag.referrerPolicy = "no-referrer";
     tag.addEventListener("load", () => {
-      if (!canCollect() || location.href !== canonical || controller !== worker.controller) {
+      const preference = readPreference();
+      if (!canCollect(preference) || location.href !== canonical || controller !== worker.controller) {
         stopCollection();
         return;
       }
       commands = null;
+      const settings = { ...TAG_SETTINGS, cookie_flags: "Expires=" + new Date(preference.expires).toUTCString() };
       // Set the tag-wide defaults while the destination is still disabled.
       // Config-only settings did not suppress automatic views in the real tag.
       gtag("set", {
-        ...TAG_SETTINGS,
+        ...settings,
         page_location: canonical,
         page_referrer: "",
         ignore_referrer: true,
@@ -273,7 +276,7 @@ function initialize(footer, copy, language, config) {
       gtag("consent", "update", { ...BLOCKED, analytics_storage: "granted" });
       gtag("js", new Date());
       gtag("config", measurementId, {
-        ...TAG_SETTINGS,
+        ...settings,
         allow_google_signals: false,
         allow_ad_personalization_signals: false,
       });
@@ -309,6 +312,10 @@ function initialize(footer, copy, language, config) {
   }
 
   function choose(decision) {
+    if (decision === "granted" && readPreference()?.decision === "granted") {
+      syncPreference(true);
+      return;
+    }
     if (decision === "denied" && (script || starting)) stopCollection();
     try {
       localStorage.setItem(PREFERENCE, JSON.stringify({ decision, expires: Date.now() + WINDOW_MS }));
