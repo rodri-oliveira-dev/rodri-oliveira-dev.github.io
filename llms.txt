@@ -36,6 +36,9 @@ Use the localized public pages as the source of truth. Project and case-study cl
 
 ## Authorial articles
 
+- [Eventos de dominio desde la perspectiva de la arquitectura (es-419)](https://rodrioliveira.com/es/articulos/eventos-de-dominio-perspectiva-de-la-arquitectura/)
+- [Domain Events from an Architectural Perspective (en)](https://rodrioliveira.com/en/articles/domain-events-architectural-perspective/)
+- [Eventos de domínio sob a perspectiva arquitetural (pt-BR)](https://rodrioliveira.com/artigos/eventos-de-dominio-perspectiva-arquitetural/)
 - [¿Qué define a un buen desarrollador en la era de la inteligencia artificial? (es-419)](https://rodrioliveira.com/es/articulos/buen-desarrollador-en-la-era-de-la-ia/)
 - [What makes a good software developer in the age of AI? (en)](https://rodrioliveira.com/en/articles/good-software-developer-in-the-age-of-ai/)
 - [O que define um bom desenvolvedor na era da inteligência artificial? (pt-BR)](https://rodrioliveira.com/artigos/bom-desenvolvedor-na-era-da-ia/)

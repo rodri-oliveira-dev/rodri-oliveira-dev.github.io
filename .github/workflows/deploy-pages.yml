@@ -93,6 +93,8 @@ jobs:
           dotnet-version: ${{ env.DOTNET_VERSION }}
       - name: Verify effective .NET 10 SDK
         run: bash .github/scripts/dotnet-sdk.sh version
+      - name: Verify DAST host locked restore
+        run: dotnet restore backend/notifications-functions/tests/Notifications.DastHost/Notifications.DastHost.csproj --locked-mode
       - name: Restore, build, test and audit
         if: steps.scope.outputs.mode != 'reuse'
         run: |

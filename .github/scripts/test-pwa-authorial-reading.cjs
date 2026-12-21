@@ -47,6 +47,18 @@ async function readPartially(page, edition) {
   return id;
 }
 
+async function relatedArticleUrls(page, edition) {
+  const urls = await page.locator("[data-authorial-next]").evaluateAll((links) =>
+    links.map((link) => link.getAttribute("href")));
+  assert.ok(urls.length > 0, `Expected related articles for ${edition.url}`);
+  assert.equal(new Set(urls).size, urls.length, `Duplicate related articles for ${edition.url}`);
+  for (const url of urls) {
+    assert.ok(url !== edition.url && catalog.some((article) => article.url === url && article.language === edition.lang),
+      `Expected a different published article in ${edition.lang}: ${url}`);
+  }
+  return urls;
+}
+
 async function checkContinuity(page, edition) {
   const index = origin + edition.folder + "?q=C%23&tag=ddd";
   await page.setViewportSize({ width: 390, height: 844 });
@@ -92,7 +104,7 @@ async function checkContinuity(page, edition) {
   }
   await card.locator('[data-article-open="continue"]').press("Enter");
   await page.waitForFunction((id) => document.querySelector("[data-authorial-toc] [aria-current=location]")?.hash === "#" + id, section);
-  const related = page.locator("[data-authorial-next]");
+  const related = await relatedArticleUrls(page, edition);
   const endLink = page.locator(".authorial-back a");
   assert.equal(await page.locator(".authorial-notifications").count(), 0);
   assert.equal(await page.locator('.site-footer a[href="/notificacoes/"]').count(), 0);
@@ -108,14 +120,19 @@ async function checkContinuity(page, edition) {
   if (evidence && edition.lang === "pt-BR") {
     await page.screenshot({ path: path.join(evidence, "grupo-3-encerramento-390.png") });
   }
-  const nextArticle = new URL(await related.getAttribute("href"), origin).href;
-  await related.press("Enter");
-  await page.waitForURL(nextArticle);
-  assert.equal(await page.locator(".authorial-back a").getAttribute("href"), index);
-  await page.locator(".authorial-back a").press("Enter");
-  await page.waitForURL(index);
-  assert.equal(await card.locator("[data-reading-state]").isVisible(), true);
-  assert.equal(await card.locator('[data-article-open="continue"]').isVisible(), false);
+  for (const [position, url] of related.entries()) {
+    if (position > 0) {
+      await card.locator('[data-article-open="title"]').press("Enter");
+      await page.waitForURL(origin + edition.url);
+    }
+    await page.locator(`[data-authorial-next][href="${url}"]`).press("Enter");
+    await page.waitForURL(origin + url);
+    assert.equal(await endLink.getAttribute("href"), index);
+    await endLink.press("Enter");
+    await page.waitForURL(index);
+    assert.equal(await card.locator("[data-reading-state]").isVisible(), true);
+    assert.equal(await card.locator('[data-article-open="continue"]').isVisible(), false);
+  }
   await card.locator("[data-reading-state]").evaluate((state, text) => { state.textContent = text; }, localOnly);
   await page.locator("#article-search").fill(localOnly);
   await page.locator(".authorial-no-results:not([hidden])").waitFor();
@@ -749,7 +766,7 @@ async function checkWithoutJavaScript(browser) {
     await link.press("Enter");
     await page.waitForURL(url + fragment);
     assert.ok(await page.locator("[data-authorial-figure]").first().getAttribute("href"));
-    assert.equal(await page.locator("[data-authorial-next]").count(), 1);
+    await relatedArticleUrls(page, editions[0]);
     assert.equal(await page.locator(".authorial-notifications").isVisible(), false);
     assert.equal(await page.locator(".authorial-back a").count(), 1);
   } finally {

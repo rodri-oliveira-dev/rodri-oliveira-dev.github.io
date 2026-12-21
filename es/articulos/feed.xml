@@ -15,6 +15,19 @@
       <height>76</height>
     </image>
     <item>
+      <title>Eventos de dominio desde la perspectiva de la arquitectura</title>
+      <link>https://rodrioliveira.com/es/articulos/eventos-de-dominio-perspectiva-de-la-arquitectura/</link>
+      <guid isPermaLink="false">urn:rodrioliveira:article:domain-events-architectural-perspective-es</guid>
+      <description>Explora el papel de los eventos de dominio y de integración en la arquitectura de software, desde los límites de contexto hasta la consistencia distribuida y la publicación confiable.</description>
+      <pubDate>Mon, 21 Dec 2026 00:00:00 GMT</pubDate>
+      <dc:creator>Rodrigo de Oliveira</dc:creator>
+      <category>DDD</category>
+      <category>Eventos de dominio</category>
+      <category>Arquitectura de software</category>
+      <category>Outbox transaccional</category>
+      <media:thumbnail url="https://rodrioliveira.com/assets/images/articles/domain-events-architectural-perspective/cover-es.webp" width="1672" height="941" />
+    </item>
+    <item>
       <title>¿Qué define a un buen desarrollador en la era de la inteligencia artificial?</title>
       <link>https://rodrioliveira.com/es/articulos/buen-desarrollador-en-la-era-de-la-ia/</link>
       <guid isPermaLink="false">urn:rodrioliveira:article:software-developer-age-of-ai-es</guid>
