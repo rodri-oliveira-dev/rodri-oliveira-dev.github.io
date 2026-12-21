@@ -11,6 +11,10 @@ const tag = "https://www.googletagmanager.com/gtag/js";
 const collect = "https://www.google-analytics.com/g/collect";
 const measurement = "G-TESTFIXTURE";
 const key = "portfolio-analytics-v1";
+const cookieSeconds = 90 * 24 * 60 * 60;
+const resumeRoutes = [
+  ["/curriculo/", "pt-BR"], ["/en/resume/", "en"], ["/es/curriculo/", "es-419"],
+];
 const browserName = process.env.PWA_BROWSER || "chromium";
 let browser;
 
@@ -20,20 +24,43 @@ after(async () => { await browser?.close(); });
 const googleFixture = `
   const layer = window.dataLayer;
   const flag = "ga-disable-${measurement}";
-  if (!window[flag]) {
-    document.cookie = "_ga=fixture; Secure; Path=/; Domain=rodrioliveira.com";
-    document.cookie = "_ga_TESTFIXTURE=fixture; Secure; Path=/";
-  }
+  let consent, metadata, configured, engaged;
+  const send = (name, params) => {
+    if (window[flag] || consent !== "granted" || !configured) return;
+    fetch("${collect}", { method: "POST", body: JSON.stringify([name, { ...metadata, ...params }]) }).catch(() => {});
+  };
+  const apply = ([command, action, params]) => {
+    if (command === "consent") consent = params.analytics_storage;
+    if (command === "set") metadata = action;
+    if (command === "config" && !window[flag] && consent === "granted") {
+      configured = true;
+      const attributes = "; Secure; Path=" + params.cookie_path + "; Max-Age=" + params.cookie_expires;
+      if (params.cookie_update !== false || !document.cookie.includes("_ga=")) {
+        document.cookie = "_ga=fixture" + attributes + "; Domain=" + params.cookie_domain;
+        document.cookie = "_ga_TESTFIXTURE=fixture" + attributes;
+      }
+      if (params.send_page_view !== false) send("page_view");
+    }
+    if (command === "event") send(action, params);
+  };
+  window.fixtureAtEvaluation = layer.map(([command, action]) => [command, action]);
+  layer.forEach(apply);
   const push = layer.push.bind(layer);
   layer.push = function (entry) {
-    if (entry[0] === "event" && !window[flag]) {
-      fetch("${collect}", { method: "POST", body: JSON.stringify([entry[1], entry[2]]) }).catch(() => {});
-    }
+    apply(entry);
     return push(entry);
   };
+  document.addEventListener("visibilitychange", (event) => {
+    if (event.isTrusted || document.visibilityState !== "hidden" || engaged || window[flag] || !configured) return;
+    engaged = true;
+    send("user_engagement", { send_to: "${measurement}" });
+  });
 `;
 
-async function fixture(t, { active = true, observed = false, missingAnalyticsPolicy = false, tagBody = async () => googleFixture } = {}) {
+async function fixture(t, {
+  active = true, observed = false, missingAnalyticsPolicy = false,
+  tagBody = () => googleFixture, beforeModule = async () => {},
+} = {}) {
   const context = await browser.newContext({ serviceWorkers: "block" });
   t.after(() => context.close());
   const google = [];
@@ -41,7 +68,9 @@ async function fixture(t, { active = true, observed = false, missingAnalyticsPol
   await context.route("**/*", async (route) => {
     const url = new URL(route.request().url());
     if (url.origin !== origin) {
-      google.push(url.href);
+      if (/(^|\.)(?:google(?:-analytics)?\.com|googletagmanager\.com|doubleclick\.net|googlesyndication\.com)$/.test(url.hostname)) {
+        google.push(url.href);
+      }
       if (url.origin + url.pathname === tag && url.search === `?id=${measurement}`) {
         return route.fulfill({ contentType: "text/javascript", body: await tagBody() });
       }
@@ -57,6 +86,7 @@ async function fixture(t, { active = true, observed = false, missingAnalyticsPol
       return route.fulfill({ contentType: "application/pdf", body: "%PDF-1.4" });
     }
     if (relative === "assets/js/analytics.mjs" && active) {
+      await beforeModule();
       const disabled = await readFile(file, "utf8");
       assert.match(disabled, /measurementId: "",\s*enabled: false/);
       return route.fulfill({
@@ -88,11 +118,22 @@ const button = (page, action) => page.locator(`[data-analytics-${action}]`);
 const open = (page) => page.locator("[data-analytics] summary").click();
 const cookies = async (context) => (await context.cookies()).filter(({ name }) => /^_ga(?:_|$)/.test(name));
 const commands = (page) => page.evaluate(() => window.dataLayer?.map((entry) => Array.from(entry)) || []);
+const metadataFor = (route, language, contentType = "page", visitContext = "browser") => ({
+  page_location: origin + route, page_referrer: "", ignore_referrer: true, page_title: contentType,
+  page_language: language, visit_context: visitContext, content_type: contentType,
+});
+const expectedEvent = (name, metadata, params = {}) => [name, { ...metadata, ...params, send_to: measurement }];
 
-async function waitForEvents(events, count) {
+const sensitive = "fixture@example.invalid";
+const activePreference = async (context) => context.addInitScript((preference) => {
+  if (!localStorage.getItem(preference)) localStorage.setItem(preference,
+    JSON.stringify({ decision: "granted", expires: Date.now() + 3600000 }));
+}, key);
+
+async function waitForEvents(events, count, route) {
   const until = Date.now() + 5000;
   while (events.length < count && Date.now() < until) await new Promise((resolve) => setTimeout(resolve, 25));
-  assert.equal(events.length, count);
+  assert.equal(events.length, count, route);
 }
 
 test("the shipped configuration remains off even when a choice has already been stored", async (t) => {
@@ -159,39 +200,62 @@ test("granted consent sends one view per document and only the declared interact
   assert.equal(await page.evaluate(() => document.activeElement.hasAttribute("data-analytics-accept")), true);
   await page.keyboard.press("Enter");
   await waitForEvents(events, 1);
+  const before = await cookies(context);
+  const storedChoice = await page.evaluate((preference) => JSON.parse(localStorage.getItem(preference)), key);
+  assert.equal(storedChoice.decision, "granted");
+  assert.ok(storedChoice.expires > Date.now() + cookieSeconds * 1000 - 30000);
+  assert.ok(storedChoice.expires <= Date.now() + cookieSeconds * 1000);
   await button(page, "accept").click();
-  assert.deepEqual(events[0], ["page_view", { send_to: measurement }]);
+  const homeMetadata = metadataFor("/en/", "en");
+  assert.deepEqual(events[0], expectedEvent("page_view", homeMetadata));
   const layer = await commands(page);
   assert.deepEqual(layer[0], ["consent", "default", {
     analytics_storage: "denied", ad_storage: "denied", ad_user_data: "denied", ad_personalization: "denied",
   }]);
   assert.deepEqual(layer[1], ["consent", "update", { ...layer[0][2], analytics_storage: "granted" }]);
-  assert.equal(layer[2][1].page_location, origin + "/en/");
-  assert.equal(layer[2][1].page_referrer, "");
-  assert.equal(layer[2][1].page_language, "en");
-  assert.equal(layer[2][1].visit_context, "browser");
-  assert.equal(layer.find(([name]) => name === "config")[2].send_page_view, false);
+  assert.deepEqual(layer[2], ["set", homeMetadata]);
+  assert.deepEqual(layer.find(([name]) => name === "config"), ["config", measurement, {
+    send_page_view: false, allow_google_signals: false, allow_ad_personalization_signals: false,
+    cookie_domain: "rodrioliveira.com", cookie_path: "/", cookie_expires: cookieSeconds, cookie_update: false,
+  }]);
+  assert.deepEqual(await page.evaluate(() => window.fixtureAtEvaluation), [["consent", "default"]]);
   assert.equal(google.filter((url) => url.startsWith(tag)).length, 1);
-  assert.equal((await cookies(context)).length, 2);
+  assert.equal(before.length, 2);
+  for (const cookie of before) {
+    assert.ok(cookie.expires > Date.now() / 1000 && cookie.expires <= Date.now() / 1000 + cookieSeconds);
+    assert.equal(cookie.path, "/");
+    assert.equal(cookie.secure, true);
+  }
 
   const professional = await page.locator('a[href="https://github.com/rodri-oliveira-dev"]').first().elementHandle();
-  await professional.evaluate((link) => {
+  await professional.evaluate((link, payload) => {
     link.target = "_blank";
-    link.href += "?credential=synthetic-sensitive";
-  });
+    link.href += `?email=${payload}&token=fixture-token&subscriptionId=fixture-subscription&q=fixture-search`;
+  }, sensitive);
   await professional.click();
   await waitForEvents(events, 2);
-  assert.deepEqual(events[1], ["professional_link_click", { destination: "github", send_to: measurement }]);
-  await page.goto(origin + "/en/resume/");
-  await waitForEvents(events, 3);
-  await page.locator(".pwa-connection").evaluate((notice) => {
-    notice.hidden = false;
-    notice.dataset.state = "offline";
-    notice.textContent = "Connection unavailable.";
+  assert.deepEqual(events[1], expectedEvent("professional_link_click", homeMetadata, { destination: "github" }));
+  await page.evaluate(() => {
+    history.pushState(null, "", "#analytics-privacy");
+    Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "hidden" });
+    document.dispatchEvent(new Event("visibilitychange"));
+    document.dispatchEvent(new Event("visibilitychange"));
   });
-  await page.locator(".site-header .resume-download[download]").click();
-  await waitForEvents(events, 4);
-  assert.deepEqual(events[3], ["file_download", { file_extension: "pdf", resume_language: "en", send_to: measurement }]);
+  await waitForEvents(events, 3);
+  assert.deepEqual(events[2], expectedEvent("user_engagement", homeMetadata));
+  assert.deepEqual((await commands(page)).filter(([name]) => name === "event").map(([, name]) => name),
+    ["page_view", "professional_link_click"]);
+  for (const [index, [route, language]] of resumeRoutes.entries()) {
+    await page.goto(origin + route);
+    const resumeMetadata = metadataFor(route, language, "resume");
+    await waitForEvents(events, index * 2 + 4);
+    await page.locator(".site-header .resume-download[download]").click();
+    await waitForEvents(events, index * 2 + 5);
+    assert.deepEqual(events.slice(-2), [expectedEvent("page_view", resumeMetadata),
+      expectedEvent("file_download", resumeMetadata, { file_extension: "pdf", resume_language: language })]);
+  }
+  assert.deepEqual(await cookies(context), before);
+  assert.doesNotMatch(JSON.stringify(events), /fixture@example\.invalid|fixture-token|fixture-subscription|fixture-search|github\.com|user_id/);
   assert.deepEqual(violations, []);
 });
 
@@ -201,20 +265,115 @@ test("installed article context, search input and sensitive URL exclusions", asy
     Object.defineProperty(navigator, "standalone", { value: true });
     localStorage.setItem(preference, JSON.stringify({ decision: "granted", expires: Date.now() + 3600000 }));
   }, key);
-  await page.goto(origin + "/artigos/?q=synthetic-sensitive");
-  assert.deepEqual(google, []);
-  await page.goto(origin + "/es/?token=synthetic-sensitive#private");
-  assert.deepEqual(google, []);
-  await page.goto(origin + "/artigos/");
-  const article = await page.locator('main a[href^="/artigos/"]:not([href*="?"]):not([href="/artigos/"])').first().getAttribute("href");
-  assert.deepEqual(google, []);
-  await page.goto(origin + article);
+  for (const route of [
+    "/artigos/?q=fixture-search", "/en/articles/", "/es/articulos/", "/en/#fixture-private", "/es/?token=fixture-token",
+    "/biblioteca-offline/", "/en/offline-library/", "/es/biblioteca-offline/", "/privacidade-web-push/",
+    "/publicacoes/", "/en/publications/", "/es/publicaciones/",
+  ]) {
+    await page.goto(origin + route);
+    await page.locator("[data-analytics]").waitFor();
+    assert.deepEqual(await commands(page), [], route);
+    assert.deepEqual(google, [], route);
+  }
+  for (const route of ["/notificacoes/?subscriptionId=fixture-subscription", "/offline.html", "/es/offline.html", "/404.html"]) {
+    await page.goto(origin + route);
+    assert.equal(await page.locator("[data-analytics]").count(), 0, route);
+    assert.deepEqual(await commands(page), [], route);
+    assert.deepEqual(google, [], route);
+  }
+  const articles = [
+    ["/artigos/eventos-de-dominio-perspectiva-arquitetural/", "pt-BR"],
+    ["/en/articles/domain-events-architectural-perspective/", "en"],
+    ["/es/articulos/eventos-de-dominio-perspectiva-de-la-arquitectura/", "es-419"],
+  ];
+  for (const [index, [route, language]] of articles.entries()) {
+    await page.goto(origin + route);
+    await waitForEvents(events, index + 1);
+    assert.deepEqual(events[index], expectedEvent("page_view", metadataFor(route, language, "article", "pwa")));
+  }
+});
+
+test("every eligible sitemap route sends one view in its published language", async (t) => {
+  const { context, page, google, events, violations } = await fixture(t, { observed: true });
+  await activePreference(context);
+  const sitemap = await readFile(path.join(root, "sitemap.xml"), "utf8");
+  const excluded = new Set([
+    "/artigos/", "/en/articles/", "/es/articulos/", "/publicacoes/", "/en/publications/", "/es/publicaciones/",
+    "/privacidade-web-push/", "/notificacoes/",
+  ]);
+  const routes = Array.from(sitemap.matchAll(/<loc>([^<]+)<\/loc>/g), ([, url]) => new URL(url).pathname)
+    .filter((route) => !excluded.has(route));
+  assert.ok(routes.length > 0);
+  for (const [index, route] of routes.entries()) {
+    const language = route.startsWith("/en/") ? "en" : route.startsWith("/es/") ? "es-419" : "pt-BR";
+    const kind = edge.resume.paths.includes(route) ? "resume" :
+      edge.institutional.pathPrefixes.some((prefix) => route.startsWith(prefix)) ? "article" : "page";
+    await page.goto(origin + route, { waitUntil: "domcontentloaded" });
+    assert.equal(await page.locator("html").getAttribute("lang"), language, route);
+    await waitForEvents(events, index + 1, route);
+    assert.deepEqual(events[index], expectedEvent("page_view", metadataFor(route, language, kind)), route);
+  }
+  assert.equal(google.filter((url) => url === `${tag}?id=${measurement}`).length, routes.length);
+  assert.deepEqual(violations, []);
+});
+
+test("a restored document keeps its view count and stops tracking after a BFCache lifecycle", async (t) => {
+  const { page, google, events } = await fixture(t);
+  await page.goto(origin + "/en/resume/");
+  await open(page);
+  await button(page, "accept").click();
   await waitForEvents(events, 1);
-  const metadata = (await commands(page)).find(([name]) => name === "set")[1];
-  assert.equal(metadata.content_type, "article");
-  assert.equal(metadata.page_language, "pt-BR");
-  assert.equal(metadata.visit_context, "pwa");
-  assert.equal(metadata.page_location, origin + article);
+  await page.evaluate(() => {
+    window.dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true }));
+    window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
+  });
+  await page.locator(".site-header .resume-download[download]").click();
+  assert.equal(await page.evaluate((id) => window[`ga-disable-${id}`], measurement), true);
+  assert.equal(await page.locator(`script[src^="${tag}"]`).count(), 0);
+  assert.deepEqual((await commands(page)).filter(([name]) => name === "event").map(([, name]) => name), ["page_view"]);
+  assert.equal(events.length, 1);
+  assert.equal(google.length, 2);
+});
+
+test("entry fragment stays excluded after the article removes it", async (t) => {
+  let releaseModule;
+  const moduleGate = new Promise((resolve) => { releaseModule = resolve; });
+  const { context, page, google } = await fixture(t, { beforeModule: () => moduleGate });
+  await activePreference(context);
+  const article = origin + "/en/articles/domain-events-architectural-perspective/";
+  try {
+    await page.goto(article + "#continue-reading", { waitUntil: "domcontentloaded" });
+    await page.waitForURL(article, { waitUntil: "domcontentloaded" });
+  } finally {
+    releaseModule();
+  }
+  await page.locator("[data-analytics]").waitFor();
+  assert.deepEqual(await commands(page), []);
+  assert.deepEqual(google, []);
+  assert.deepEqual(await cookies(context), []);
+});
+
+test("expiry before tag evaluation leaves granted/config commands and cookies absent", async (t) => {
+  let releaseTag;
+  const tagGate = new Promise((resolve) => { releaseTag = () => resolve(googleFixture); });
+  const { context, page, google, events } = await fixture(t, { tagBody: () => tagGate });
+  await page.goto(origin + "/");
+  await open(page);
+  try {
+    const request = page.waitForRequest(`${tag}?id=${measurement}`);
+    await button(page, "accept").click();
+    await request;
+    await page.evaluate((preference) => localStorage.setItem(preference,
+      JSON.stringify({ decision: "granted", expires: Date.now() - 1 })), key);
+  } finally {
+    releaseTag();
+  }
+  await page.waitForFunction(() => Boolean(window.fixtureAtEvaluation));
+  assert.deepEqual(await page.evaluate(() => window.fixtureAtEvaluation), [["consent", "default"]]);
+  assert.deepEqual(await commands(page), []);
+  assert.deepEqual(await cookies(context), []);
+  assert.deepEqual(events, []);
+  assert.deepEqual(google, [`${tag}?id=${measurement}`]);
 });
 
 test("withdrawal removes GA cookies, stops existing tabs and survives reload", async (t) => {

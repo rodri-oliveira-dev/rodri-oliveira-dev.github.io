@@ -299,6 +299,9 @@ if (typeof module !== "undefined" && module.exports) {
 if (typeof document !== "undefined" && typeof window !== "undefined") (() => {
   const metaCsp = document.querySelector('meta[http-equiv="Content-Security-Policy"]');
   if (metaCsp?.content?.includes("pwa-worker portfolio-analytics;")) {
+    const canonical = document.querySelector('link[rel="canonical"]');
+    // Record eligibility before article reading controls can change the URL.
+    document.documentElement.toggleAttribute("data-analytics-canonical-entry", location.href === canonical?.href);
     import("/assets/js/analytics.mjs").catch(() => { /* Site content remains available offline. */ });
   }
 

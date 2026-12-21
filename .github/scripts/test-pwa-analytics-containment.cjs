@@ -1,0 +1,323 @@
+"use strict";
+
+const assert = require("node:assert/strict");
+const { createServer } = require("node:http");
+const { test } = require("node:test");
+const playwright = require("playwright");
+
+const engine = process.env.PWA_BROWSER || "chromium";
+const shellCache = "fixture-old-pwa-shell";
+const handshake = "analytics-containment-v1";
+const permitPath = "/containment-state";
+const probePath = "/transport-probe";
+const transports = ["fetch", "keepalive", "beacon", "pixel"];
+
+async function listen(t, respond) {
+  const server = createServer(respond);
+  await new Promise((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", resolve);
+  });
+  t.after(() => new Promise((resolve) => {
+    server.close(resolve);
+    server.closeAllConnections();
+  }));
+  return `http://127.0.0.1:${server.address().port}`;
+}
+
+function send(response, type, body) {
+  response.setHeader("Content-Type", type);
+  response.end(body);
+}
+
+function workerSource(collector, guarded) {
+  return `
+    const collector = ${JSON.stringify(collector)};
+    const shell = ${JSON.stringify(shellCache)};
+    const permit = ${JSON.stringify(permitPath)};
+    const probe = ${JSON.stringify(probePath)};
+    const handshake = ${JSON.stringify(guarded ? handshake : "legacy")};
+    self.addEventListener("install", (event) => {
+      event.waitUntil(caches.open(shell).then((cache) => cache.addAll(["/fixture-shell", "/page.js"])));
+    });
+    self.addEventListener("activate", (event) => event.waitUntil(self.clients.claim()));
+    self.addEventListener("message", (event) => {
+      if (event.data === "analytics-policy" && event.ports.length === 1) event.ports[0].postMessage(handshake);
+    });
+
+    async function allowed() {
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 600);
+      try {
+        const request = new Request(permit, { mode: "same-origin", cache: "no-store", credentials: "omit",
+          redirect: "error", signal: controller.signal });
+        const response = await fetch(request);
+        return response.status === 200 && response.headers.get("cache-control") === "no-store" &&
+          await response.text() === "allow-v1";
+      } catch { return false; }
+      finally { clearTimeout(timeout); }
+    }
+
+    self.addEventListener("fetch", (event) => {
+      const url = new URL(event.request.url);
+      if (${guarded} && url.origin === self.location.origin && url.pathname === probe && event.request.keepalive) {
+        event.respondWith(Promise.resolve(new Response(handshake, { headers: { "Cache-Control": "no-store" } })));
+      } else if (${guarded} && url.origin === collector) {
+        event.respondWith((async () => {
+          const client = event.clientId && await self.clients.get(event.clientId);
+          const permit = Boolean(client) && await allowed();
+          client?.postMessage({ path: url.pathname, permit });
+          return permit ? fetch(event.request) : Response.error();
+        })());
+      } else if (event.request.mode === "navigate" && url.origin === self.location.origin && url.pathname === "/") {
+        event.respondWith(caches.open(shell).then((cache) => cache.match("/fixture-shell")));
+      } else if (url.origin === self.location.origin && url.pathname === "/page.js") {
+        event.respondWith(caches.open(shell).then((cache) => cache.match("/page.js")));
+      }
+    });
+  `;
+}
+
+function pageSource(collector, guarded, installWorker) {
+  return `
+    const worker = location.origin + "/worker.js";
+    const tag = ${JSON.stringify(collector + "/tag.js")};
+    const policy = window.trustedTypes?.createPolicy("containment-fixture", { createScriptURL(value) {
+      if (value !== worker && value !== tag) throw new TypeError("Unexpected script URL");
+      return value;
+    } });
+    const scriptURL = (value) => policy ? policy.createScriptURL(value) : value;
+    window.verdicts = [];
+    navigator.serviceWorker.addEventListener("message", (event) => window.verdicts.push(event.data));
+    if (${installWorker} && !navigator.serviceWorker.controller) {
+      navigator.serviceWorker.register(scriptURL(worker));
+    }
+    function supportedController(controller) {
+      if (!controller) return false;
+      return new Promise((resolve) => {
+        const channel = new MessageChannel();
+        const timeout = setTimeout(() => { channel.port1.close(); resolve(false); }, 600);
+        channel.port1.onmessage = (event) => {
+          clearTimeout(timeout);
+          channel.port1.close();
+          resolve(event.data === ${JSON.stringify(handshake)} && controller === navigator.serviceWorker.controller);
+        };
+        controller.postMessage("analytics-policy", [channel.port2]);
+      });
+    }
+    async function supportedTransport() {
+      try {
+        const response = await fetch(${JSON.stringify(probePath)}, { mode: "no-cors", keepalive: true,
+          credentials: "omit", cache: "no-store", method: "POST" });
+        return response.ok && await response.text() === ${JSON.stringify(handshake)};
+      } catch { return false; }
+    }
+    document.querySelector("button").addEventListener("click", async () => {
+      const controller = navigator.serviceWorker.controller;
+      if (${guarded} && (!await supportedController(controller) || !await supportedTransport() ||
+          controller !== navigator.serviceWorker.controller)) {
+        document.body.dataset.tag = "blocked";
+        return;
+      }
+      const script = document.createElement("script");
+      script.src = scriptURL(tag);
+      script.onload = () => { document.body.dataset.tag = "ready"; };
+      script.onerror = () => { document.body.dataset.tag = "blocked"; };
+      document.head.append(script);
+    });
+  `;
+}
+
+async function fixture(t, { guarded = true, installWorker = true, workerGuarded = guarded } = {}) {
+  const hits = [];
+  const requests = [];
+  const probes = [];
+  let state = "allow";
+  let collector;
+  let site;
+  collector = await listen(t, (request, response) => {
+    hits.push(request.url);
+    if (request.url === "/tag.js") {
+      response.setHeader("Cache-Control", "no-store");
+      return send(response, "text/javascript", `
+        const endpoint = ${JSON.stringify(collector)};
+        window.sendVendorTraffic = async () => {
+          const first = fetch(endpoint + "/fetch", { method: "POST", mode: "no-cors", body: "fixture" });
+          const second = fetch(endpoint + "/keepalive", { method: "POST", mode: "no-cors", body: "fixture", keepalive: true });
+          navigator.sendBeacon(endpoint + "/beacon", "fixture");
+          const pixel = document.createElement("img");
+          pixel.src = endpoint + "/pixel";
+          document.body.append(pixel);
+          await Promise.allSettled([first, second]);
+        };
+      `);
+    }
+    request.resume();
+    response.writeHead(204).end();
+  });
+  site = await listen(t, (request, response) => {
+    switch (request.url) {
+      case "/worker.js":
+        response.setHeader("Content-Security-Policy", `default-src 'none'; connect-src 'self' ${collector}`);
+        return send(response, "text/javascript", workerSource(collector, workerGuarded));
+      case "/page.js":
+        return send(response, "text/javascript", pageSource(collector, guarded, installWorker));
+      case permitPath:
+        requests.push({ state, cookie: Boolean(request.headers.cookie) });
+        if (request.headers.cookie) return response.writeHead(403, { "Cache-Control": "no-store" }).end();
+        if (state === "redirect") return response.writeHead(302, { Location: "/forced-allow" }).end();
+        if (state === "timeout") return;
+        if (state === "unavailable") return response.writeHead(503).end();
+        response.setHeader("Cache-Control", state === "cacheable" ? "public, max-age=600" : "no-store");
+        return send(response, "text/plain", state === "allow" || state === "cacheable" ? "allow-v1" : state);
+      case "/forced-allow":
+        requests.push({ state: "followed-redirect" });
+        response.setHeader("Cache-Control", "no-store");
+        return send(response, "text/plain", "allow-v1");
+      case probePath:
+        probes.push("network-denied");
+        return response.writeHead(404, { "Cache-Control": "no-store" }).end();
+      default:
+        response.setHeader("Content-Security-Policy", `default-src 'none'; script-src 'self' ${collector}; worker-src 'self'; ` +
+          `connect-src 'self' ${collector}; img-src ${collector}; frame-src 'none'; trusted-types containment-fixture; ` +
+          "require-trusted-types-for 'script'");
+        if (request.url === "/fixture-shell") response.setHeader("X-Fixture-Shell", "old");
+        return send(response, "text/html", '<!doctype html><html lang="en"><title>Fixture</title>' +
+          '<body><button>Start fixture tag</button><script src="/page.js"></script>');
+    }
+  });
+  const browser = await playwright[engine].launch();
+  t.after(() => browser.close());
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  await page.goto(site + "/bootstrap");
+  if (installWorker) {
+    await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
+    const cached = await page.goto(site + "/");
+    assert.equal(cached.headers()["x-fixture-shell"], "old");
+  }
+  return { page, context, site, hits, requests, probes, setState: (next) => { state = next; } };
+}
+
+async function openTag(page, result) {
+  await page.getByRole("button", { name: "Start fixture tag" }).click();
+  await page.waitForFunction(() => Boolean(document.body.dataset.tag), null, { timeout: 5000 });
+  const observed = await page.evaluate(() => ({ status: document.body.dataset.tag, verdicts: window.verdicts }));
+  if (result) assert.equal(observed.status, result, JSON.stringify(observed));
+  return observed.status;
+}
+
+async function hitsReach(hits, total) {
+  const deadline = Date.now() + 5000;
+  while (hits.length < total && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 30));
+  assert.equal(hits.length, total);
+}
+
+async function attemptTransports(page, permitted) {
+  await page.evaluate(() => { window.verdicts = []; });
+  await page.evaluate(() => window.sendVendorTraffic());
+  try {
+    await page.waitForFunction((count) => window.verdicts.length >= count, transports.length, { timeout: 5000 });
+  } catch {
+    const verdicts = await page.evaluate(() => window.verdicts);
+    assert.fail(`Worker did not report all expected transports: ${JSON.stringify(verdicts)}`);
+  }
+  const verdicts = await page.evaluate(() => window.verdicts);
+  assert.deepEqual(verdicts.map(({ path }) => path).sort(), transports.map((type) => `/${type}`).sort());
+  assert.ok(verdicts.every(({ permit }) => permit === permitted));
+}
+
+test("a cached client without the transport guard still reaches the collector after rollback", async (t) => {
+  const { page, hits, requests, setState } = await fixture(t, { guarded: false });
+  await openTag(page, "ready");
+  setState("deny-v1");
+  await page.evaluate(() => window.sendVendorTraffic());
+  await hitsReach(hits, 1 + transports.length);
+  assert.equal(requests.length, 0);
+});
+
+test("a cached page with a loaded tag is contained without reload, including after an offline launch", async (t) => {
+  const { page, context, site, hits, requests, probes, setState } = await fixture(t);
+  if (await openTag(page) === "blocked") {
+    assert.deepEqual(probes, ["network-denied"], "only a failed transport probe can block the initial tag");
+    setState("deny-v1");
+    await openTag(page, "blocked");
+    assert.deepEqual(hits, []);
+    assert.deepEqual(requests, []);
+    t.diagnostic("keepalive reached the network probe and the candidate stayed disabled");
+    return;
+  }
+  await attemptTransports(page, true);
+  await hitsReach(hits, 1 + transports.length);
+
+  setState("deny-v1");
+  await attemptTransports(page, false);
+  assert.equal(hits.length, 1 + transports.length);
+  assert.ok(requests.some(({ state }) => state === "deny-v1"));
+
+  await context.setOffline(true);
+  const second = await context.newPage();
+  const offline = await second.goto(site + "/");
+  assert.equal(offline.headers()["x-fixture-shell"], "old");
+  await openTag(second, "blocked");
+  await context.setOffline(false);
+  await second.waitForFunction(() => navigator.onLine, null, { timeout: 10000 });
+  await openTag(second, "blocked");
+  await attemptTransports(page, false);
+  assert.equal(hits.length, 1 + transports.length);
+  assert.deepEqual(requests.filter(({ cookie }) => cookie).map(({ state }) => state), []);
+  assert.equal(await second.evaluate(async (path) => Boolean(await caches.match(path)), permitPath), false);
+});
+
+test("a prior allow cannot authorize transport after invalid or unavailable responses", async (t) => {
+  const { page, hits, requests, probes, setState } = await fixture(t);
+  const started = await openTag(page) === "ready";
+  if (!started) assert.deepEqual(probes, ["network-denied"]);
+  for (const condition of ["unavailable", "malformed", "redirect", "cacheable", "timeout"]) {
+    setState(condition);
+    if (started) {
+      await attemptTransports(page, false);
+      assert.ok(requests.some(({ state }) => state === condition), condition);
+      assert.deepEqual(hits, ["/tag.js"], condition);
+    } else {
+      await openTag(page, "blocked");
+      assert.deepEqual(hits, [], condition);
+      assert.deepEqual(requests, [], condition);
+    }
+  }
+  assert.ok(requests.every(({ state }) => state !== "followed-redirect"));
+});
+
+test("a candidate cannot load the tag without a controlling worker", async (t) => {
+  const { page, hits, requests } = await fixture(t, { installWorker: false });
+  await openTag(page, "blocked");
+  assert.deepEqual(hits, []);
+  assert.deepEqual(requests, []);
+});
+
+test("a candidate cannot load the tag with an old worker that does not enforce the protocol", async (t) => {
+  const { page, hits, requests, probes } = await fixture(t, { workerGuarded: false });
+  await openTag(page, "blocked");
+  assert.deepEqual(hits, []);
+  assert.deepEqual(requests, []);
+  assert.deepEqual(probes, []);
+});
+
+test("an ambient first-party cookie can never authorize collector traffic", async (t) => {
+  const { page, hits, requests, probes } = await fixture(t);
+  await page.evaluate(() => { document.cookie = "fixture_essential=1; Path=/"; });
+  const status = await openTag(page);
+  if (probes.length) {
+    assert.equal(status, "blocked");
+    assert.deepEqual(requests, []);
+    assert.deepEqual(hits, []);
+  } else if (requests.some(({ cookie }) => cookie)) {
+    assert.equal(status, "blocked");
+    assert.deepEqual(hits, []);
+    t.diagnostic("the control endpoint rejected a cookie-bearing probe despite credentials omit");
+  } else {
+    assert.equal(status, "ready");
+    assert.equal(requests.length, 1);
+    assert.deepEqual(hits, ["/tag.js"]);
+  }
+});

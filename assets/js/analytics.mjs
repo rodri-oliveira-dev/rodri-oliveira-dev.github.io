@@ -139,7 +139,7 @@ function mountPreferences(footer, copy) {
 }
 
 function pageKind(footer) {
-  if (document.querySelector("main.authorial-index, main.editorial-library") ||
+  if (document.querySelector("main.authorial-index, main.editorial-library, main[data-pwa-library]") ||
       location.pathname === "/privacidade-web-push/") return "";
   if (document.querySelector("main.authorial-reading")) return "article";
   return footer.classList.contains("resume-footer") ? "resume" : "page";
@@ -158,8 +158,8 @@ function initialize(footer, copy, language, config) {
   const collectPage = pageKind(footer);
   const flag = `ga-disable-${measurementId}`;
   const installed = navigator.standalone === true || matchMedia("(display-mode: standalone)").matches;
-  const safePage = collectPage && canonical === ORIGIN + location.pathname &&
-    /^\/(?:[a-z0-9-]+\/)*$/.test(location.pathname) && !location.search && !location.hash;
+  const safePage = collectPage && document.documentElement.hasAttribute("data-analytics-canonical-entry") &&
+    canonical === ORIGIN + location.pathname && /^\/(?:[a-z0-9-]+\/)*$/.test(location.pathname);
 
   let script;
   let commands;
@@ -168,7 +168,7 @@ function initialize(footer, copy, language, config) {
   let expiryTimer;
 
   function canCollect() {
-    return safePage && !stopped && navigator.onLine && !location.search &&
+    return safePage && !stopped && navigator.onLine && canonical === ORIGIN + location.pathname && !location.search &&
       readPreference()?.decision === "granted";
   }
 
@@ -187,7 +187,7 @@ function initialize(footer, copy, language, config) {
   }
 
   function startCollection() {
-    if (script || !canCollect()) return;
+    if (script || window.dataLayer !== undefined || !canCollect() || location.href !== canonical) return;
     const url = `${TAG}?id=${measurementId}`;
     const tag = document.createElement("script");
     try {
@@ -205,39 +205,40 @@ function initialize(footer, copy, language, config) {
     tag.async = true;
     tag.referrerPolicy = "no-referrer";
     tag.addEventListener("load", () => {
-      if (!canCollect()) {
+      if (!canCollect() || location.href !== canonical) {
         stopCollection();
         return;
       }
       commands = null;
+      // The runtime can execute before load. Grant and configure only after checking again.
+      window[flag] = false;
+      gtag("consent", "update", { ...BLOCKED, analytics_storage: "granted" });
+      gtag("set", {
+        page_location: canonical,
+        page_referrer: "",
+        ignore_referrer: true,
+        page_title: collectPage,
+        page_language: language,
+        visit_context: installed ? "pwa" : "browser",
+        content_type: collectPage,
+      });
+      gtag("js", new Date());
+      gtag("config", measurementId, {
+        send_page_view: false,
+        allow_google_signals: false,
+        allow_ad_personalization_signals: false,
+        cookie_domain: "rodrioliveira.com",
+        cookie_path: "/",
+        cookie_expires: LIFETIME_SECONDS,
+        cookie_update: false,
+      });
       ready = true;
       gtag("event", "page_view", { send_to: measurementId });
     }, { once: true });
     tag.addEventListener("error", stopCollection, { once: true });
-    if (window.dataLayer !== undefined) return;
-    window[flag] = false;
+    window[flag] = true;
     window.dataLayer = commands = [];
     gtag("consent", "default", BLOCKED);
-    gtag("consent", "update", { ...BLOCKED, analytics_storage: "granted" });
-    gtag("set", {
-      page_location: canonical,
-      page_referrer: "",
-      ignore_referrer: true,
-      page_title: collectPage,
-      page_language: language,
-      visit_context: installed ? "pwa" : "browser",
-      content_type: collectPage,
-    });
-    gtag("js", new Date());
-    gtag("config", measurementId, {
-      send_page_view: false,
-      allow_google_signals: false,
-      allow_ad_personalization_signals: false,
-      cookie_domain: "rodrioliveira.com",
-      cookie_path: "/",
-      cookie_expires: LIFETIME_SECONDS,
-      cookie_update: false,
-    });
     script = tag;
     document.head.append(tag);
   }
@@ -257,6 +258,7 @@ function initialize(footer, copy, language, config) {
   }
 
   function choose(decision) {
+    if (decision === "denied" && script) stopCollection();
     try {
       localStorage.setItem(PREFERENCE, JSON.stringify({ decision, expires: Date.now() + WINDOW_MS }));
     } catch {
