@@ -42,7 +42,10 @@ const googleFixture = `
   };
   const apply = ([command, action, params]) => {
     if (command === "consent") consent = params.analytics_storage;
-    if (command === "set") metadata = action;
+    if (command === "set") {
+      const { send_page_view, cookie_domain, cookie_path, cookie_expires, cookie_update, ...page } = action;
+      metadata = page;
+    }
     if (command === "config" && !window[flag] && consent === "granted") {
       configured = true;
       const attributes = "; Secure; Path=" + params.cookie_path + "; Max-Age=" + params.cookie_expires;
@@ -124,7 +127,7 @@ async function fixture(t, {
         }
         for (const [name, expected] of Object.entries(pageDimensions)) {
           const actual = parameters.get("ep." + name);
-          if (actual === null) live.diagnostics.add("missing " + name);
+          if (actual === null) live.missingDimensions.add(name);
           else if (actual !== expected) {
             live.diagnostics.add("unexpected " + name);
             return route.abort();
@@ -252,20 +255,21 @@ test("the current public Google tag respects the browser privacy contract with c
   await new Promise((resolve) => setTimeout(resolve, 1100));
   await page.reload();
   await page.waitForFunction(() => window.dataLayer?.some((entry) => entry[1] === "page_view"));
-  const expiredLater = (await cookies(context)).filter((cookie) => firstCookies.some((previous) =>
-    previous.name === cookie.name && previous.expires < cookie.expires)).length;
+  const renewed = (await cookies(context)).filter((cookie) => firstCookies.some((previous) =>
+    previous.name === cookie.name && previous.expires < cookie.expires));
   await open(page);
   await button(page, "revoke").click();
   assert.equal((await cookies(context)).length, 0, "GA cookies remained after revocation");
   const missing = Object.keys(pageDimensions).filter((name) => views[0].get("ep." + name) !== pageDimensions[name]);
-  assert.ok(!expiredLater && !missing.length && durations.every((seconds) => Math.abs(seconds - cookieSeconds) < 10),
-    `GA cookie durations (seconds): ${durations}. Renewed expiry: ${expiredLater}. Missing or unexpected dimensions: ${missing}.`);
+  assert.ok(!renewed.length && !missing.length && durations.every((seconds) => Math.abs(seconds - cookieSeconds) < 10),
+    `GA cookie durations (seconds): ${durations}. Renewed expiry: ${renewed.map(({ name }) => name === "_ga" ? "_ga" : "_ga_*")}. ` +
+    `Missing or unexpected dimensions: ${missing}.`);
 });
 
 test("the authorized Chrome session sends one synthetic view through the candidate Worker", {
   skip: !liveAuthorized,
 }, async (t) => {
-  const live = { allow: false, views: 0, libraries: 0, lookups: 0, diagnostics: new Set() };
+  const live = { allow: false, views: 0, libraries: 0, lookups: 0, diagnostics: new Set(), missingDimensions: new Set() };
   const version = browser.version().split(".")[0];
   const userAgent = approvedAgent.replace(`Chrome/${fixtureVersion}.`, `Chrome/${version}.`);
   const { page, context, google } = await fixture(t, {
@@ -303,6 +307,7 @@ test("the authorized Chrome session sends one synthetic view through the candida
   assert.equal(live.views, 1, "rollback or revocation admitted a second view");
   t.diagnostic(`Chrome ${version}, one synthetic page_view, collector HTTP ${responses[0]}, rollback and revocation blocked.`);
   if (live.diagnostics.size) t.diagnostic([...live.diagnostics].join("; "));
+  assert.equal(live.missingDimensions.size, 0, `missing dimensions: ${[...live.missingDimensions].join(", ")}`);
 });
 const expectedEvent = (name, metadata, params = {}) => [name, { ...metadata, ...params, send_to: measurement }];
 
@@ -394,8 +399,11 @@ test("granted consent sends one view per document and only the declared interact
   assert.deepEqual(layer[0], ["consent", "default", {
     analytics_storage: "denied", ad_storage: "denied", ad_user_data: "denied", ad_personalization: "denied",
   }]);
-  assert.deepEqual(layer[1], ["consent", "update", { ...layer[0][2], analytics_storage: "granted" }]);
-  assert.deepEqual(layer[2], ["set", homeMetadata]);
+  assert.deepEqual(layer[1], ["set", {
+    ...homeMetadata, send_page_view: false, cookie_domain: "rodrioliveira.com",
+    cookie_path: "/", cookie_expires: cookieSeconds, cookie_update: false,
+  }]);
+  assert.deepEqual(layer[2], ["consent", "update", { ...layer[0][2], analytics_storage: "granted" }]);
   assert.deepEqual(layer.find(([name]) => name === "config"), ["config", measurement, {
     send_page_view: false, allow_google_signals: false, allow_ad_personalization_signals: false,
     cookie_domain: "rodrioliveira.com", cookie_path: "/", cookie_expires: cookieSeconds, cookie_update: false,

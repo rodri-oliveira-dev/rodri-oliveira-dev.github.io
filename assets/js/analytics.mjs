@@ -12,6 +12,13 @@ const CONTAINMENT = "portfolio-analytics-v1";
 const PREFERENCE = "portfolio-analytics-v1";
 const LIFETIME_SECONDS = 90 * 24 * 60 * 60;
 const WINDOW_MS = LIFETIME_SECONDS * 1000;
+const TAG_SETTINGS = Object.freeze({
+  send_page_view: false,
+  cookie_domain: "rodrioliveira.com",
+  cookie_path: "/",
+  cookie_expires: LIFETIME_SECONDS,
+  cookie_update: false,
+});
 const BLOCKED = Object.freeze({
   analytics_storage: "denied",
   ad_storage: "denied",
@@ -252,25 +259,23 @@ function initialize(footer, copy, language, config) {
         return;
       }
       commands = null;
-      // The runtime can execute before load. Grant and configure only after checking again.
-      window[flag] = false;
-      gtag("consent", "update", { ...BLOCKED, analytics_storage: "granted" });
+      // Set the tag-wide defaults while the destination is still disabled.
+      // Config-only settings did not suppress automatic views in the real tag.
       gtag("set", {
+        ...TAG_SETTINGS,
         page_location: canonical,
         page_referrer: "",
         ignore_referrer: true,
         page_title: collectPage,
         ...eventContext,
       });
+      window[flag] = false;
+      gtag("consent", "update", { ...BLOCKED, analytics_storage: "granted" });
       gtag("js", new Date());
       gtag("config", measurementId, {
-        send_page_view: false,
+        ...TAG_SETTINGS,
         allow_google_signals: false,
         allow_ad_personalization_signals: false,
-        cookie_domain: "rodrioliveira.com",
-        cookie_path: "/",
-        cookie_expires: LIFETIME_SECONDS,
-        cookie_update: false,
       });
       ready = true;
       gtag("event", "page_view", { ...eventContext, send_to: measurementId });
