@@ -26,7 +26,7 @@ function fixture({
   url = origin + "/", lang = "pt-BR", choice = null, enabled = true, measurement = id,
   offline = false, article = false, resume = false, search = false, blockedStorage = false,
   blockedCookies = false, blockedPolicy = false, trustedTypes = true, dataLayer, noFooter = false,
-  entryUrl = url, verify = true, approvedInstalled = false,
+  entryUrl = url, verify = true, approvedInstalled = false, brokenProbe = false,
   userAgent = "(Windows NT 10.0; Win64; x64) Chrome/131.0.0.0 Safari/537.36",
 } = {}) {
   const location = new URL(url);
@@ -75,8 +75,11 @@ function fixture({
     URL, location, navigator, document, window, localStorage, matchMedia: () => ({ matches: false }),
     fixtureConfig: { enabled, measurementId: measurement, approvedBrowser: "131", approvedInstalled },
     AbortController,
-    fetch: async () => new Response(null, { status: verify ? 204 : 404,
-      headers: { "X-Portfolio-Analytics": "portfolio-analytics-v1" } }),
+    async fetch() {
+      if (brokenProbe) throw new Error("synthetic network error");
+      return new Response(null, { status: verify ? 204 : 404,
+        headers: { "X-Portfolio-Analytics": "portfolio-analytics-v1" } });
+    },
     setTimeout: (callback, delay) => {
       if (delay === 2500) return setTimeout(callback, delay);
       timer = callback;
@@ -167,6 +170,11 @@ test("a grant loads once and emits only the declared events after readiness", as
   f.click(professional, { defaultPrevented: true });
   f.click(null);
   assert.deepEqual(f.commands("event").map(([, name]) => name), ["page_view", "professional_link_click", "file_download"]);
+  for (const [, , params] of f.commands("event")) {
+    assert.equal(params.page_language, "pt-BR");
+    assert.equal(params.content_type, "article");
+    assert.equal(params.visit_context, "pwa");
+  }
 });
 
 test("route, browser, probe, network and Trusted Types restrictions leave the tag unloaded", async () => {
@@ -174,7 +182,7 @@ test("route, browser, probe, network and Trusted Types restrictions leave the ta
     { search: true }, { url: origin + "/?q=fixture" }, { url: origin + "/#private" },
     { entryUrl: origin + "/#continue-reading" },
     { url: origin + "/privacidade-web-push/" }, { offline: true }, { blockedPolicy: true }, { dataLayer: [] },
-    { verify: false }, { userAgent: "Firefox" }, { article: true },
+    { verify: false }, { brokenProbe: true }, { userAgent: "Firefox" }, { article: true },
   ]) {
     const blocked = fixture({ ...options, choice: preference("granted") });
     await settled();
@@ -213,4 +221,24 @@ test("withdrawal, expiration, storage changes, BFCache and offline discard colle
     assert.deepEqual(f.commands("event").map(([, name]) => name), ["page_view"]);
     assert.equal(f.tag().removed, true);
   }
+});
+
+test("the controlling Worker can check live consent and stop an already loaded tag", async () => {
+  const f = fixture({ choice: preference("granted") });
+  await settled();
+  f.tag().listeners.load();
+  const worker = f.navigator.serviceWorker;
+  const responses = [];
+  const port = { postMessage: (value) => responses.push(value), close() {} };
+  const message = { source: worker.controller, data: "portfolio-analytics-v1", ports: [port] };
+  worker.listeners.message({ ...message, source: {} });
+  worker.listeners.message(message);
+  assert.deepEqual(responses, [true]);
+  worker.listeners.message({ ...message, data: "portfolio-analytics-v1-stop", ports: [] });
+  assert.equal(f.window[disable], true);
+  assert.equal(f.cookies.length, 4);
+  worker.listeners.message(message);
+  assert.deepEqual(responses, [true, false]);
+  worker.listeners.controllerchange();
+  assert.equal(f.tag().removed, true);
 });

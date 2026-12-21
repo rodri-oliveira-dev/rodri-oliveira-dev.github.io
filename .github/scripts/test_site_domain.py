@@ -161,6 +161,8 @@ class SiteDomainTests(unittest.TestCase):
         pages.append(ROOT / "pt-br/index.html")
         for page in pages:
             html = page.read_text(encoding="utf-8")
+            # CSP source expressions are validated by the edge policy suite.
+            html = re.sub(r'<meta\s+http-equiv="Content-Security-Policy"\s+content="[^"]*"\s*/?>', "", html)
             for raw in re.findall(re.escape(canonical) + r'[^\s"\'<>]*', html):
                 with self.subTest(page=page.relative_to(ROOT), url=raw):
                     parsed = urlsplit(raw)

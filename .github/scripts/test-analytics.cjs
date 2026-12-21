@@ -1,4 +1,5 @@
 const assert = require("node:assert/strict");
+const { createHash } = require("node:crypto");
 const { readFile } = require("node:fs/promises");
 const path = require("node:path");
 const { after, before, test } = require("node:test");
@@ -16,12 +17,18 @@ const resumeRoutes = [
   ["/curriculo/", "pt-BR"], ["/en/resume/", "en"], ["/es/curriculo/", "es-419"],
 ];
 const browserName = process.env.PWA_BROWSER || "chromium";
+const liveAuthorized = process.env.GA4_TEST_LIVE === "1";
 const fixtureVersion = "131";
 const approvedAgent = `Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${fixtureVersion}.0.0.0 Safari/537.36`;
 let browser;
 
 before(async () => {
-  browser = await playwright[browserName].launch({ channel: process.env.GA4_BROWSER_CHANNEL || undefined });
+  const channel = process.env.GA4_BROWSER_CHANNEL || undefined;
+  if (liveAuthorized) assert.ok(browserName === "chromium" && channel === "chrome", "live test requires desktop Chrome");
+  browser = await playwright[browserName].launch({
+    channel,
+    args: liveAuthorized ? ["--host-resolver-rules=MAP rodrioliveira.com ~NOTFOUND", "--disable-background-networking"] : [],
+  });
 });
 after(async () => { await browser?.close(); });
 
@@ -66,11 +73,12 @@ async function fixture(t, {
   tagBody = () => googleFixture, beforeModule = async () => {},
   userAgent = approvedAgent,
   measurementId = measurement, vendorPayloads, approvedInstalled = false,
+  live, browserVersion = fixtureVersion,
 } = {}) {
-  const context = await browser.newContext({ serviceWorkers: "block", userAgent });
+  const context = await browser.newContext({ serviceWorkers: live ? "allow" : "block", userAgent });
   t.after(() => context.close());
   // This suite isolates tag lifecycle. The PWA suite exercises the real probe.
-  await context.addInitScript(() => {
+  if (!live) await context.addInitScript(() => {
     Object.defineProperty(navigator.serviceWorker, "controller", { value: { scriptURL: location.origin + "/sw.js" } });
     const network = window.fetch.bind(window);
     window.fetch = (input, options) => input === "/api/analytics/probe"
@@ -79,11 +87,52 @@ async function fixture(t, {
   });
   const google = [];
   const events = [];
+  const disabled = await readFile(path.join(root, "assets/js/analytics.mjs"), "utf8");
+  const configured = disabled.replace(/measurementId: "",\s*enabled: false,\s*approvedBrowser: "",\s*approvedInstalled: false/,
+    `measurementId: "${measurementId}", enabled: true, approvedBrowser: "${browserVersion}", approvedInstalled: ${approvedInstalled}`);
   await context.route("**/*", async (route) => {
-    const url = new URL(route.request().url());
+    const request = route.request();
+    const url = new URL(request.url());
     if (url.origin !== origin) {
       if (/(^|\.)(?:google(?:-analytics)?\.com|googletagmanager\.com|doubleclick\.net|googlesyndication\.com)$/.test(url.hostname)) {
         google.push(url.href);
+      }
+      if (live) {
+        const library = url.origin + url.pathname === tag && url.search === `?id=${measurementId}`;
+        const collection = ["https://www.google-analytics.com", "https://region1.google-analytics.com"].includes(url.origin) &&
+          url.pathname === "/g/collect" && url.searchParams.getAll("tid").join(",") === measurementId;
+        if (!live.allow || !request.serviceWorker() || (!library && !collection)) {
+          if (live.allow && url.pathname === "/g/collect") live.diagnostics.add("collection outside the permitted Worker route");
+          return route.abort();
+        }
+        if (library && request.method() === "GET" && live.libraries === 0) {
+          live.libraries += 1;
+          return route.continue();
+        }
+        if (!collection || !["GET", "POST"].includes(request.method()) || live.views > 0) return route.abort();
+        const body = request.postData() ?? "";
+        if (/[\r\n]/.test(body)) {
+          live.diagnostics.add("batched collection");
+          return route.abort();
+        }
+        const parameters = new URLSearchParams([...url.searchParams, ...new URLSearchParams(body)]);
+        const headers = await request.allHeaders();
+        if (parameters.getAll("en").join(",") !== "page_view" || parameters.get("dl") !== origin + "/en/" ||
+            parameters.get("dr") || parameters.has("uid") || parameters.has("em") || headers.cookie || headers.referer) {
+          live.diagnostics.add("unexpected event, location or private data");
+          return route.abort();
+        }
+        for (const [name, expected] of Object.entries(pageDimensions)) {
+          const actual = parameters.get("ep." + name);
+          if (actual === null) live.diagnostics.add("missing " + name);
+          else if (actual !== expected) {
+            live.diagnostics.add("unexpected " + name);
+            return route.abort();
+          }
+        }
+        if (!live.allow || live.views > 0) return route.abort();
+        live.views += 1;
+        return route.continue();
       }
       if (url.origin + url.pathname === tag && url.search === `?id=${measurementId}`) {
         return route.fulfill({ contentType: "text/javascript", body: await tagBody() });
@@ -99,6 +148,22 @@ async function fixture(t, {
       }
       return route.abort();
     }
+    if (live && url.pathname === "/api/analytics/state") {
+      live.lookups += 1;
+      const headers = await request.allHeaders();
+      const permit = live.allow && request.serviceWorker() && request.method() === "GET" &&
+        !url.search && !headers.cookie && !headers.referer;
+      return route.fulfill({ status: permit ? 204 : 404, headers: {
+        "cache-control": "no-store",
+        ...(permit && { "x-portfolio-analytics": "portfolio-analytics-v1" }),
+      } });
+    }
+    if (live && url.pathname === "/sw.js") {
+      const code = await readFile(path.join(root, "sw.js"), "utf8");
+      const hash = createHash("sha256").update(configured).digest("hex");
+      return route.fulfill({ contentType: "text/javascript",
+        body: code.replace(/("\/assets\/js\/analytics.mjs": ")[a-f0-9]{64}/, (_, entry) => entry + hash) });
+    }
     const relative = url.pathname.slice(1) + (url.pathname.endsWith("/") ? "index.html" : "");
     const file = path.join(root, relative);
     if (url.pathname.endsWith(".pdf")) {
@@ -106,13 +171,8 @@ async function fixture(t, {
     }
     if (relative === "assets/js/analytics.mjs" && active) {
       await beforeModule();
-      const disabled = await readFile(file, "utf8");
       assert.match(disabled, /measurementId: "",\s*enabled: false/);
-      return route.fulfill({
-        contentType: "text/javascript",
-        body: disabled.replace(/measurementId: "",\s*enabled: false,\s*approvedBrowser: "",\s*approvedInstalled: false/,
-          `measurementId: "${measurementId}", enabled: true, approvedBrowser: "${fixtureVersion}", approvedInstalled: ${approvedInstalled}`),
-      });
+      return route.fulfill({ contentType: "text/javascript", body: configured });
     }
     const group = Object.values(edge).find((entry) => entry.paths.includes(url.pathname) ||
       entry.pathPrefixes?.some((prefix) => url.pathname.startsWith(prefix)));
@@ -123,14 +183,24 @@ async function fixture(t, {
           ? csp.replace("trusted-types pwa-worker portfolio-analytics;", "trusted-types pwa-worker;")
           : csp,
       } : undefined;
-      await route.fulfill({ path: file, headers });
+      const contentType = live && relative.endsWith(".webmanifest") ? "application/manifest+json" : undefined;
+      await route.fulfill({ path: file, headers, contentType });
     } catch { await route.abort(); }
   });
   const page = await context.newPage();
   const violations = [];
-  await context.exposeFunction("captureViolation", (directive) => violations.push(directive));
+  await context.exposeFunction("captureViolation", (directive, blocked) => {
+    violations.push(directive);
+    if (live) {
+      try {
+        const host = new URL(blocked).hostname;
+        const googleHost = /^(?:[a-z0-9-]+\.)*(?:google-analytics\.com|googletagmanager\.com|google\.com|doubleclick\.net)$/.test(host);
+        live.diagnostics.add(directive + " at " + (googleHost ? host : "other origin"));
+      } catch { live.diagnostics.add(directive + " for an inline resource"); }
+    }
+  });
   await context.addInitScript(() => document.addEventListener("securitypolicyviolation",
-    (event) => window.captureViolation(event.effectiveDirective)));
+    (event) => window.captureViolation(event.effectiveDirective, event.blockedURI)));
   return { context, page, google, events, violations };
 }
 
@@ -142,6 +212,8 @@ const metadataFor = (route, language, contentType = "page", visitContext = "brow
   page_location: origin + route, page_referrer: "", ignore_referrer: true, page_title: contentType,
   page_language: language, visit_context: visitContext, content_type: contentType,
 });
+
+const pageDimensions = { page_language: "en", content_type: "page", visit_context: "browser" };
 
 test("the current public Google tag respects the browser privacy contract with collection intercepted", {
   skip: process.env.GA4_TEST_PUBLIC_TAG !== "1",
@@ -185,8 +257,52 @@ test("the current public Google tag respects the browser privacy contract with c
   await open(page);
   await button(page, "revoke").click();
   assert.equal((await cookies(context)).length, 0, "GA cookies remained after revocation");
-  assert.ok(!expiredLater && durations.every((seconds) => Math.abs(seconds - cookieSeconds) < 10),
-    `GA cookie durations (seconds): ${durations}. Cookies with renewed expiry: ${expiredLater}.`);
+  const missing = Object.keys(pageDimensions).filter((name) => views[0].get("ep." + name) !== pageDimensions[name]);
+  assert.ok(!expiredLater && !missing.length && durations.every((seconds) => Math.abs(seconds - cookieSeconds) < 10),
+    `GA cookie durations (seconds): ${durations}. Renewed expiry: ${expiredLater}. Missing or unexpected dimensions: ${missing}.`);
+});
+
+test("the authorized Chrome session sends one synthetic view through the candidate Worker", {
+  skip: !liveAuthorized,
+}, async (t) => {
+  const live = { allow: false, views: 0, libraries: 0, lookups: 0, diagnostics: new Set() };
+  const version = browser.version().split(".")[0];
+  const userAgent = approvedAgent.replace(`Chrome/${fixtureVersion}.`, `Chrome/${version}.`);
+  const { page, context, google } = await fixture(t, {
+    live, browserVersion: version, userAgent, measurementId: "G-2FV9XXP4RE",
+  });
+  const responses = [];
+  context.on("response", (response) => {
+    if (response.request().serviceWorker() && new URL(response.url()).pathname === "/g/collect") {
+      responses.push(response.status());
+    }
+  });
+  await page.goto(origin + "/en/");
+  await page.waitForFunction(() => navigator.serviceWorker.controller?.state === "activated", null, { timeout: 15000 });
+  await open(page);
+  await button(page, "decline").click();
+  assert.equal(google.length, 0, "pre-consent Google requests");
+  assert.equal((await cookies(context)).length, 0, "pre-consent analytics cookies");
+  live.allow = true;
+  await button(page, "accept").click();
+  const deadline = Date.now() + 10000;
+  while (!responses.length && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 50));
+  live.allow = false;
+  assert.equal(live.libraries, 1, `expected one library load. Control lookups: ${live.lookups}`);
+  assert.equal(live.views, 1, `expected one validated synthetic page view. Diagnostics: ${[...live.diagnostics].join("; ")}`);
+  assert.ok(responses.some((status) => status >= 200 && status < 300), "collector did not confirm receipt");
+  const beforeRollback = live.lookups;
+  const blocked = await page.evaluate(() =>
+    fetch("https://www.google-analytics.com/g/collect?tid=G-2FV9XXP4RE", {
+      method: "POST", mode: "no-cors", keepalive: true,
+    }).then(() => false, () => true));
+  assert.equal(blocked, true, "rollback must block transport in the loaded tab");
+  assert.ok(live.lookups > beforeRollback, "the Worker must check rollback before forwarding");
+  await button(page, "revoke").click();
+  assert.equal((await cookies(context)).length, 0, "analytics cookies remained after revocation");
+  assert.equal(live.views, 1, "rollback or revocation admitted a second view");
+  t.diagnostic(`Chrome ${version}, one synthetic page_view, collector HTTP ${responses[0]}, rollback and revocation blocked.`);
+  if (live.diagnostics.size) t.diagnostic([...live.diagnostics].join("; "));
 });
 const expectedEvent = (name, metadata, params = {}) => [name, { ...metadata, ...params, send_to: measurement }];
 

@@ -185,6 +185,11 @@ function initialize(footer, copy, language, config) {
   const collectPage = pageKind(footer);
   const flag = `ga-disable-${measurementId}`;
   const worker = navigator.serviceWorker;
+  const eventContext = {
+    page_language: language,
+    visit_context: installed ? "pwa" : "browser",
+    content_type: collectPage,
+  };
   const safePage = collectPage && document.documentElement.hasAttribute("data-analytics-canonical-entry") &&
     canonical === ORIGIN + location.pathname && /^\/(?:[a-z0-9-]+\/)*$/.test(location.pathname);
 
@@ -255,9 +260,7 @@ function initialize(footer, copy, language, config) {
         page_referrer: "",
         ignore_referrer: true,
         page_title: collectPage,
-        page_language: language,
-        visit_context: installed ? "pwa" : "browser",
-        content_type: collectPage,
+        ...eventContext,
       });
       gtag("js", new Date());
       gtag("config", measurementId, {
@@ -270,7 +273,7 @@ function initialize(footer, copy, language, config) {
         cookie_update: false,
       });
       ready = true;
-      gtag("event", "page_view", { send_to: measurementId });
+      gtag("event", "page_view", { ...eventContext, send_to: measurementId });
     }, { once: true });
     tag.addEventListener("error", stopCollection, { once: true });
     window[flag] = true;
@@ -292,7 +295,7 @@ function initialize(footer, copy, language, config) {
     if (preference?.decision === "granted") {
       expiryTimer = setTimeout(syncPreference, Math.min(preference.expires - Date.now() + 1, 2147483647));
       state.textContent = stopped ? copy.disabled : copy.granted;
-      if (start) startCollection();
+      if (start) void startCollection();
       return;
     }
     if (script) stopCollection();
@@ -333,7 +336,9 @@ function initialize(footer, copy, language, config) {
   worker?.addEventListener("message", (event) => {
     if (!controller || event.source !== controller || controller !== worker.controller) return;
     if (event.data === CONTAINMENT && event.ports.length === 1) {
-      event.ports[0].postMessage(Boolean(script && canCollect()));
+      const [port] = event.ports;
+      port.postMessage(Boolean(script && canCollect()));
+      port.close();
     } else if (event.data === CONTAINMENT + "-stop") {
       stopCollection();
       clearAnalyticsCookies();
@@ -343,7 +348,7 @@ function initialize(footer, copy, language, config) {
   worker?.addEventListener("controllerchange", () => {
     if (script || starting) stopCollection();
     if (script) state.textContent = copy.disabled;
-    else startCollection();
+    else void startCollection();
   });
   window.addEventListener("offline", stopCollection);
   window.addEventListener("pageshow", (event) => { if (event.persisted) syncPreference(); });
@@ -355,7 +360,7 @@ function initialize(footer, copy, language, config) {
   const recordInteraction = (event) => {
     if (!ready || !canCollect()) return;
     const interaction = analyticsEvent(event);
-    if (interaction) gtag("event", interaction[0], { ...interaction[1], send_to: measurementId });
+    if (interaction) gtag("event", interaction[0], { ...eventContext, ...interaction[1], send_to: measurementId });
   };
   document.addEventListener("click", recordInteraction);
   document.addEventListener("auxclick", recordInteraction);
