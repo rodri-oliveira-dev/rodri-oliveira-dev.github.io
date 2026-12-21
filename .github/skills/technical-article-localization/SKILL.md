@@ -7,7 +7,7 @@ license: Proprietary
 
 # Localização de artigos técnicos autorais
 
-Use a edição aprovada em PT-BR como fonte autoral, salvo indicação explícita em contrário. Carregue o [AGENTS.md](../../../AGENTS.md), as [diretrizes editoriais](../../../docs/editorial-guidelines.md) e o [contrato de conteúdo autoral](../../../docs/specs/editorial-content-contract.md). Quando a tarefa incluir geração ou publicação, siga o [guia de publicação](../../../docs/authorial-publishing.md) e o [prompt autoral](../../../docs/prompts/publish-authorial-article.md). Consulte [portfolio-localization](../portfolio-localization/SKILL.md) para convenções gerais do site e [portfolio-seo-sitemap](../portfolio-seo-sitemap/SKILL.md) quando a mudança afetar páginas publicadas. Siga as regras vigentes em caso de divergência e registre seu efeito na entrega.
+Use a edição aprovada em PT-BR como fonte autoral, salvo indicação explícita em contrário. Carregue o [AGENTS.md](../../../AGENTS.md), as [diretrizes editoriais](../../../docs/editorial-guidelines.md) e o [contrato de conteúdo autoral](../../../docs/specs/editorial-content-contract.md). Quando a tarefa incluir geração ou publicação, siga o [guia de publicação](../../../docs/authorial-publishing.md), incluindo seus critérios de geração, validação e revisão editorial. Consulte [portfolio-localization](../portfolio-localization/SKILL.md) para convenções gerais do site e [portfolio-seo-sitemap](../portfolio-seo-sitemap/SKILL.md) quando a mudança afetar páginas publicadas. Siga as regras vigentes em caso de divergência e registre seu efeito na entrega.
 
 ## Processo
 
