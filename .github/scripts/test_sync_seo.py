@@ -116,8 +116,8 @@ class SeoWriterTests(unittest.TestCase):
             sync.write_utf8_lf_if_changed(path, "café\r\nnext\r\n")
             self.assertEqual(path.stat().st_mtime_ns, timestamp)
 
-    @patch.object(sync, "page_lastmod", return_value="2026-12-13")
-    def test_authorial_sitemap_excludes_drafts_and_unpublished_translations(self, _lastmod):
+    @patch.object(sync, "file_was_dirty")
+    def test_authorial_sitemap_excludes_drafts_and_tracks_published_page_changes(self, dirty):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             for route in ("artigos", "en/articles", "es/articulos", "artigos/primeiro", "en/articles/first"):
@@ -147,9 +147,10 @@ status: {state}
 
 Fixture body.
 ''', encoding="utf-8")
-            blocks = sync.authorial_sitemap_blocks(
-                "2026-12-13", {"https://rodrioliveira.com/artigos/primeiro/": "2026-12-04"}, root,
-            )
+            catalogs = {root / "artigos/index.html", root / "en/articles/index.html"}
+            dirty.side_effect = catalogs.__contains__
+            existing = {"https://rodrioliveira.com/artigos/primeiro/": "2026-12-04"}
+            blocks = sync.authorial_sitemap_blocks("2026-12-13", existing, root)
             self.assertEqual(blocks.count("<loc>"), 4)
             self.assertIn("https://rodrioliveira.com/en/articles/first/", blocks)
             self.assertNotIn("<loc>https://rodrioliveira.com/es/articulos/</loc>", blocks)
@@ -160,6 +161,11 @@ Fixture body.
             self.assertIn("<lastmod>2026-12-04</lastmod>", portuguese_article)
             self.assertEqual(blocks.count("<lastmod>2026-12-13</lastmod>"), 2)
             self.assertEqual(blocks.count("<lastmod>2026-12-01</lastmod>"), 1)
+
+            dirty.side_effect = (catalogs | {root / "artigos/primeiro/index.html"}).__contains__
+            updated = sync.authorial_sitemap_blocks("2026-12-13", existing, root)
+            self.assertEqual(updated, blocks.replace("<lastmod>2026-12-04</lastmod>",
+                                                     "<lastmod>2026-12-13</lastmod>"))
 
 
 class SitemapLastModifiedTests(unittest.TestCase):
