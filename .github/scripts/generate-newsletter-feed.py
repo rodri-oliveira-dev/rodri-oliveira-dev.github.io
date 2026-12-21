@@ -3,49 +3,38 @@
 
 from __future__ import annotations
 
+import argparse
 import json
 import xml.etree.ElementTree as ET
-from datetime import date, datetime, time, timezone
-from email.utils import format_datetime
+from datetime import date
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from editorial_catalog import article_language
-
-from site_domain import load_domain_config
+from rss_feed import DC, ORIGIN, create_feed, rss_date, serialize_feed, synchronize_feed
 
 ROOT = Path(__file__).resolve().parents[2]
-DATA_PATH = ROOT / "assets/data/newsletter-articles.json"
-FEED_PATH = ROOT / "newsletter/feed.xml"
+DATA_PATH = Path("assets/data/newsletter-articles.json")
+FEED_PATH = Path("newsletter/feed.xml")
 
-FEED_URL = load_domain_config()["canonicalOrigin"] + "/newsletter/feed.xml"
+FEED_URL = ORIGIN + "/newsletter/feed.xml"
 NEWSLETTER_URL = (
     "https://www.linkedin.com/newsletters/"
     "caf%C3%A9-com-c%C3%B3digo-6880618748047314945/"
 )
-ATOM_NS = "http://www.w3.org/2005/Atom"
-
-ET.register_namespace("atom", ATOM_NS)
-
-
-def parse_date(value: str) -> date:
-    return date.fromisoformat(value)
-
+# The LinkedIn newsletter and its imported editions are published under this byline.
+AUTHOR = "Rodrigo de Oliveira"
 
 def article_url(article: dict) -> str:
     return (article.get("finalUrl") or article.get("url") or "").strip()
 
 
-def rss_date(value: str) -> str:
-    published = parse_date(value)
-    instant = datetime.combine(published, time.min, tzinfo=timezone.utc)
-    return format_datetime(instant, usegmt=True)
+def load_articles(root: Path) -> list[dict]:
+    data_path = root / DATA_PATH
+    if not data_path.is_file():
+        raise SystemExit(f"Arquivo não encontrado: {data_path}")
 
-
-def load_articles() -> list[dict]:
-    if not DATA_PATH.exists():
-        raise SystemExit(f"Arquivo não encontrado: {DATA_PATH}")
-
-    raw = json.loads(DATA_PATH.read_text(encoding="utf-8"))
+    raw = json.loads(data_path.read_text(encoding="utf-8"))
     if not isinstance(raw, list):
         raise SystemExit("newsletter-articles.json deve conter uma lista.")
 
@@ -64,7 +53,7 @@ def load_articles() -> list[dict]:
             continue
 
         try:
-            parse_date(published_at)
+            date.fromisoformat(published_at)
         except ValueError:
             continue
 
@@ -84,28 +73,17 @@ def load_articles() -> list[dict]:
     return valid
 
 
-def build_feed(articles: list[dict]) -> ET.Element:
-    rss = ET.Element("rss", {"version": "2.0"})
-    channel = ET.SubElement(rss, "channel")
-
-    ET.SubElement(channel, "title").text = "Café com código — Rodrigo de Oliveira"
-    ET.SubElement(channel, "link").text = NEWSLETTER_URL
-    ET.SubElement(channel, "description").text = (
-        "Artigos sobre arquitetura de software, .NET, DDD, cloud e engenharia de software."
+def build_feed(root: Path, articles: list[dict]) -> bytes:
+    rss, channel = create_feed(
+        root, title=f"Café com código — {AUTHOR}", language="pt-BR", link=NEWSLETTER_URL, feed_url=FEED_URL,
+        description="Artigos sobre arquitetura de software, .NET, DDD, cloud e engenharia de software.",
     )
-    ET.SubElement(
-        channel,
-        f"{{{ATOM_NS}}}link",
-        {
-            "href": FEED_URL,
-            "rel": "self",
-            "type": "application/rss+xml",
-        },
-    )
-    ET.SubElement(channel, "language").text = "pt-BR"
 
     for article in articles:
         url = article_url(article)
+        link = urlsplit(url)
+        if link.scheme != "https" or not link.hostname or link.username or link.password or link.fragment:
+            raise ValueError("Newsletter RSS item must have a canonical public HTTPS URL")
         item = ET.SubElement(channel, "item")
         ET.SubElement(item, "title").text = str(article["title"]).strip()
         ET.SubElement(item, "link").text = url
@@ -117,29 +95,20 @@ def build_feed(articles: list[dict]) -> ET.Element:
         description = str(article.get("description") or "").strip()
         if description:
             ET.SubElement(item, "description").text = description
+        ET.SubElement(item, f"{{{DC}}}creator").text = AUTHOR
 
-    return rss
+    return serialize_feed(rss)
 
 
 def main() -> None:
-    articles = load_articles()
-    rss = build_feed(articles)
-    ET.indent(rss, space="  ")
-
-    FEED_PATH.parent.mkdir(parents=True, exist_ok=True)
-    xml = ET.tostring(rss, encoding="unicode")
-    FEED_PATH.write_text(
-        '<?xml version="1.0" encoding="utf-8"?>\n' + xml + "\n",
-        encoding="utf-8",
-    )
-
-    # Parse the generated file again so malformed output fails the workflow immediately.
-    ET.parse(FEED_PATH)
-
-    print(
-        f"Generated RSS feed with {len(articles)} article(s): "
-        f"{FEED_PATH.relative_to(ROOT)}"
-    )
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--root", type=Path, default=ROOT)
+    parser.add_argument("--check", action="store_true")
+    args = parser.parse_args()
+    root = args.root.resolve()
+    articles = load_articles(root)
+    synchronize_feed(root / FEED_PATH, build_feed(root, articles), args.check)
+    print(f"Newsletter RSS {'matches source' if args.check else 'synchronized'} with {len(articles)} items.")
 
 
 if __name__ == "__main__":

@@ -307,7 +307,7 @@ html[data-contrast="high"] main a:not(.button.primary):is(.authorial-card h2 a, 
 .authorial-figure-dialog[open] { display: grid; gap: .75rem; grid-template-rows: auto minmax(0, 1fr); }
 .authorial-figure-dialog::backdrop { background: rgb(0 0 0 / .74); }
 .authorial-figure-dialog button { justify-self: start; }
-.authorial-figure-stage { overflow: auto; overscroll-behavior: contain; }
+.authorial-figure-stage { margin: 0; overflow: auto; overscroll-behavior: contain; }
 .authorial-figure-stage:focus-visible { outline-offset: -3px; }
 .authorial-figure-stage img { display: block; max-inline-size: none; }
 html.authorial-figure-open { overflow: hidden; }
@@ -329,13 +329,14 @@ html.authorial-figure-open { overflow: hidden; }
 .syntax-comment { color: var(--syntax-comment, #a7bbad); }
 .syntax-operator { color: var(--syntax-operator, #d5baff); }
 .authorial-share { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .6rem; margin-block: 1.35rem; }
+fieldset.authorial-share { min-inline-size: 0; margin-inline: 0; padding: 0; border: 0; }
 .authorial-actions-start { margin-block: .65rem 0; }
 .authorial-resume { margin-block: .65rem 0; }
 .authorial-actions-start > .authorial-resume:not([hidden]) { display: contents; }
-.authorial-progress-status { margin-block: .5rem 0; }
+.authorial-progress-status { display: block; margin-block: .5rem 0; }
 .authorial-progress-status:empty:not(:focus) { margin: 0; }
 .authorial-share [data-offline-action]:empty { display: none; }
-.authorial-share p:empty { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
+.authorial-share :is(p, output):empty { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
 .authorial-share .pwa-save-action { margin: 0; }
 .authorial-share button, .authorial-figure-dialog button, .authorial-action,
 main[data-pwa-library] button {
@@ -354,7 +355,7 @@ main[data-pwa-library] button {
 }
 .authorial-share button[aria-disabled="true"] { cursor: wait; }
 .authorial-share textarea { flex: 1 1 15rem; overflow-wrap: anywhere; resize: vertical; }
-.authorial-share p { flex-basis: 100%; margin: 0; color: var(--muted); font-size: .9rem; }
+.authorial-share :is(p, output) { flex-basis: 100%; margin: 0; color: var(--muted); font-size: .9rem; }
 .authorial-narration { margin-block-start: .5rem; }
 .authorial-narration:not([open]) > :not(summary) { display: none; }
 .authorial-narration summary {

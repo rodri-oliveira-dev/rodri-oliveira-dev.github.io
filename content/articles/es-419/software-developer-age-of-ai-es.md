@@ -15,7 +15,7 @@ tags:
 published_at: 2026-12-18
 status: published
 cover_image: "/assets/images/articles/software-developer-age-of-ai/cover.webp"
-cover_alt: "Una terminal conectada a un prisma central que se ramifica en tres capas con símbolos de arquitectura de software."
+cover_alt: "Profesional de software revisa bocetos de arquitectura en su escritorio, con una computadora portátil abierta a su lado."
 ---
 
 Empecé a programar con Clipper y dBase III. Trabajé con VBA, desarrollé aplicaciones de escritorio con Windows Forms y viví los primeros años de C#, desde su versión 1.0.

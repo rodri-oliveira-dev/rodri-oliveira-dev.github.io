@@ -13,6 +13,8 @@ tags:
   - testcontainers
 published_at: 2026-12-16
 status: published
+cover_image: "/assets/images/articles/dev-containers-dotnet/cover.webp"
+cover_alt: "Dev Containers in .NET: Docker Compose, PostgreSQL and Testcontainers, with devcontainer.json and docker-compose.yml on screen."
 ---
 
 A new .NET repository is easy to get started with when all you need is an SDK and `dotnet build`. A few services later, getting to that first build may mean matching an SDK policy, setting up a database, and figuring out how the integration tests start their dependencies. A README can tell everyone what to install, but each developer still has to assemble the environment.

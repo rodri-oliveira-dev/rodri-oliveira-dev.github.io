@@ -13,6 +13,22 @@ from urllib.parse import unquote
 ROOT = Path(__file__).resolve().parents[2]
 SOURCE = Path("content/articles")
 ROUTES = {"pt-BR": "/artigos/", "en": "/en/articles/", "es-419": "/es/articulos/"}
+TOPIC_LABELS = {
+    "artificial-intelligence": ("Inteligência artificial", "Artificial intelligence", "Inteligencia artificial"),
+    "csharp": ("C#", "C#", "C#"),
+    "dev-containers": ("Dev Containers", "Dev Containers", "Dev Containers"),
+    "docker-compose": ("Docker Compose", "Docker Compose", "Docker Compose"),
+    "dotnet": (".NET", ".NET", ".NET"),
+    "testcontainers": ("Testcontainers", "Testcontainers", "Testcontainers"),
+    "ddd": ("DDD", "DDD", "DDD"),
+    "ef-core": ("EF Core", "EF Core", "EF Core"),
+    "domain-events": ("Eventos de domínio", "Domain events", "Eventos de dominio"),
+    "complex-types": ("Tipos complexos", "Complex Types", "Tipos complejos"),
+    "professional-development": ("Desenvolvimento profissional", "Professional development", "Desarrollo profesional"),
+    "software-architecture": ("Arquitetura de software", "Software architecture", "Arquitectura de software"),
+    "software-engineering": ("Engenharia de software", "Software engineering", "Ingeniería de software"),
+    "transactional-outbox": ("Outbox transacional", "Transactional Outbox", "Outbox transaccional"),
+}
 # Full HTML digests from the live catalog before the shared navigation update.
 # Keep that exact representation only while the edition still renders identically.
 LEGACY_ARTICLE_HTML_DIGESTS = {
@@ -41,6 +57,11 @@ KEY = re.compile(r"([a-z_]+):(?: (.*))?\Z")
 
 class ContentError(ValueError):
     """Invalid editorial source; safe to report with its relative path."""
+
+
+def topic_label(tag: str, language: str) -> str:
+    labels = TOPIC_LABELS.get(tag)
+    return labels[tuple(ROUTES).index(language)] if labels else tag.replace("-", " ")
 
 
 def matches_legacy_article_html(article_id: str, source: str) -> bool:

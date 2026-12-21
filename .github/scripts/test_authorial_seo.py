@@ -8,6 +8,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from editorial_content import ContentError, load_articles
+from rss_feed import CHANNEL_IMAGE, DC, MEDIA
 from test_render_authorial_articles import renderer, source
 
 
@@ -19,9 +20,11 @@ def load_script(name):
 
 
 feeds = load_script("generate-authorial-feeds.py")
+newsletter = load_script("generate-newsletter-feed.py")
 seo = load_script("validate-authorial-seo.py")
 sitemap = load_script("sync-seo.py")
 agents = load_script("sync-agent-readiness.py")
+COVER = renderer.ROOT / "assets/images/articles/domain-events/cover.webp"
 
 
 class AuthorialSeoTests(unittest.TestCase):
@@ -54,6 +57,9 @@ class AuthorialSeoTests(unittest.TestCase):
             file = self.root / "assets/social" / image
             file.parent.mkdir(parents=True, exist_ok=True)
             file.write_bytes(b"image fixture")
+        brand = self.root / CHANNEL_IMAGE.lstrip("/")
+        brand.parent.mkdir(parents=True, exist_ok=True)
+        brand.write_bytes((renderer.ROOT / CHANNEL_IMAGE.lstrip("/")).read_bytes())
 
     def write_article(self, identity, language, slug, translation, **kwargs):
         file = self.root / "content/articles" / language / (identity + ".md")
@@ -98,6 +104,7 @@ class AuthorialSeoTests(unittest.TestCase):
         source = path.read_text(encoding="utf-8")
         for original, invalid, expected in [
             (f'href="{seo.ORIGIN}/en/articles/feed.xml"', f'href="{seo.ORIGIN}/newsletter/feed.xml"', "RSS drift"),
+            ('hreflang="en" title="Articles RSS"', 'hreflang="es" title="Articles RSS"', "RSS drift"),
             ('"headline":"Título first-en"', '"headline":"Stale title"', "JSON-LD drift"),
         ]:
             path.write_text(source.replace(original, invalid), encoding="utf-8")
@@ -137,7 +144,7 @@ class AuthorialSeoTests(unittest.TestCase):
     def test_complete_translation_lifecycle_stays_consistent_across_public_artifacts(self):
         cover = self.root / "assets/images/editorial-cover.webp"
         cover.parent.mkdir(parents=True)
-        cover.write_bytes(b"isolated cover fixture")
+        cover.write_bytes(COVER.read_bytes())
         body = ('## Section\n\n![Diagram](/assets/images/editorial-cover.webp)\n\n'
                 '```python\nprint("safe")\n```\n\n<script>alert(1)</script>')
         variants = (
@@ -171,6 +178,10 @@ class AuthorialSeoTests(unittest.TestCase):
             self.assertIn(f'"url":"{route}"', webmcp)
             feed = ET.parse(feeds.feed_path(self.root, language))
             self.assertEqual(feed.findtext("./channel/item/guid"), f"urn:rodrioliveira:article:{identity}")
+            thumbnail = feed.find(f"./channel/item/{{{MEDIA}}}thumbnail")
+            self.assertEqual(thumbnail.attrib, {"url": seo.ORIGIN + "/assets/images/editorial-cover.webp",
+                                               "width": "1200", "height": "630"})
+            self.assertEqual(feed.findtext("./channel/image/width"), "76")
             self.assertEqual(len(feed.findall("./channel/item")), 1)
         self.assertNotIn("/private/", sitemap_xml + llms + webmcp)
         self.assertFalse((self.root / "artigos/private/index.html").exists())
@@ -269,7 +280,7 @@ class AuthorialSeoTests(unittest.TestCase):
     def test_cover_becomes_absolute_social_and_structured_image(self):
         cover = self.root / "assets/images/cover.webp"
         cover.parent.mkdir(parents=True)
-        cover.write_bytes(b"cover fixture")
+        cover.write_bytes(COVER.read_bytes())
         self.write_article("first-pt", "pt-BR", "primeiro", "first",
                            extra='cover_image: "/assets/images/cover.webp"\ncover_alt: "Diagrama"\n')
         self.generate()
@@ -278,6 +289,31 @@ class AuthorialSeoTests(unittest.TestCase):
         self.assertIn('property="og:image" content="https://rodrioliveira.com/assets/images/cover.webp"', page)
         self.assertIn('name="twitter:image" content="https://rodrioliveira.com/assets/images/cover.webp"', page)
         self.assertIn('"image":"https://rodrioliveira.com/assets/images/cover.webp"', page)
+
+    def test_newsletter_feed_preserves_publication_identity_without_article_media(self):
+        articles = newsletter.load_articles(renderer.ROOT)
+        result = newsletter.build_feed(self.root, articles)
+        self.assertEqual(result, newsletter.build_feed(self.root, articles))
+        self.assertTrue(result.startswith(b'<?xml version="1.0" encoding="utf-8"?>'))
+        rss = ET.fromstring(result)
+        self.assertEqual(rss.attrib, {"version": "2.0"})
+        channel = rss.find("channel")
+        self.assertEqual(channel.findtext("language"), "pt-BR")
+        self.assertEqual(channel.findtext("link"), newsletter.NEWSLETTER_URL)
+        self.assertEqual(channel.findtext("image/link"), channel.findtext("link"))
+        self.assertEqual(channel.findtext("image/title"), channel.findtext("title"))
+        self.assertEqual(channel.find(f"{{{seo.ATOM}}}link").get("href"), newsletter.FEED_URL)
+        self.assertIn("Todos os direitos reservados", channel.findtext("copyright"))
+        for item, article in zip(channel.findall("item"), articles, strict=True):
+            self.assertEqual(item.findtext("guid"), article.get("finalUrl") or article["url"])
+            self.assertEqual(item.findtext("link"), item.findtext("guid"))
+            self.assertEqual(item.find("guid").attrib, {"isPermaLink": "true"})
+            self.assertEqual(item.findtext("pubDate"), newsletter.rss_date(article["publishedAt"]))
+            self.assertEqual(item.findtext(f"{{{DC}}}creator"), "Rodrigo de Oliveira")
+            self.assertIsNone(item.find(f"{{{MEDIA}}}thumbnail"))
+            self.assertIsNone(item.find("category"))
+        with self.assertRaisesRegex(ValueError, "GUIDs must be present and unique"):
+            newsletter.build_feed(self.root, [articles[0], articles[0]])
 
     def test_llms_projection_never_includes_drafts(self):
         config = agents.load_config()

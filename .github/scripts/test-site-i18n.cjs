@@ -100,7 +100,11 @@ const validatePage = (variant, relative, slug = "") => {
   const expectedAlternates = Object.fromEntries(variants.map((candidate) => [candidate.hreflang, pageUrl(candidate, slug)]));
   expectedAlternates["x-default"] = pageUrl(variants[0], slug);
   assert.deepEqual(alternates, expectedAlternates, `${relative} reciprocal hreflang`);
-  assert.ok(!html.includes('hreflang="es-419"'), `${relative} must use hreflang=es`);
+  for (const link of html.matchAll(/<link\b[^>]+hreflang="es-419"[^>]*>/g)) {
+    assert.match(link[0], /type="application\/rss\+xml"/, `${relative} page SEO uses hreflang=es`);
+    assert.equal(extractAttribute(link[0], "link", "href"), `${SITE_URL}/es/articulos/feed.xml`,
+      `${relative} RSS discovery identifies the Latin American Spanish feed`);
+  }
 
   assert.match(html, /<title>[^<]+<\/title>/i, `${relative} title`);
   assert.ok(meta(html, "name", "description"), `${relative} description`);

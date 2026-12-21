@@ -13,13 +13,10 @@ from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import unquote, urljoin, urlsplit
 
-from editorial_content import ROOT, ROUTES, homepage_highlights, load_articles, matches_legacy_article_html
-from site_domain import load_domain_config
+from editorial_content import ROOT, ROUTES, homepage_highlights, load_articles, matches_legacy_article_html, topic_label
+from rss_feed import ATOM, CHANNEL_IMAGE, COPYRIGHT, DC, FEED_TYPE, MEDIA, ORIGIN, image_dimensions
 
-ORIGIN = load_domain_config()["canonicalOrigin"]
 HREFLANG = {"pt-BR": "pt-BR", "en": "en", "es-419": "es"}
-ATOM = "http://www.w3.org/2005/Atom"
-DC = "http://purl.org/dc/elements/1.1/"
 SM = "http://www.sitemaps.org/schemas/sitemap/0.9"
 XHTML = "http://www.w3.org/1999/xhtml"
 
@@ -37,7 +34,7 @@ class Page(HTMLParser):
         self.meta: dict[str, list[str]] = {}
         self.canonical: list[str] = []
         self.alternates: dict[str, str] = {}
-        self.feeds: list[str] = []
+        self.feeds: list[tuple[str, str | None]] = []
         self.jsonld: list[dict] = []
         self.links: list[str] = []
         self.ids: set[str] = set()
@@ -62,8 +59,8 @@ class Page(HTMLParser):
         if tag == "link":
             if values.get("rel") == "canonical":
                 self.canonical.append(values.get("href") or "")
-            elif values.get("rel") == "alternate" and values.get("type") == "application/rss+xml":
-                self.feeds.append(values.get("href") or "")
+            elif values.get("rel") == "alternate" and values.get("type") == FEED_TYPE:
+                self.feeds.append((values.get("href") or "", values.get("hreflang")))
             elif values.get("rel") == "alternate" and values.get("hreflang"):
                 language = values["hreflang"]
                 require(language not in self.alternates, f"Duplicate hreflang: {language}")
@@ -139,9 +136,9 @@ def validate_page(root: Path, path: str, language: str, title: str, description:
     require(page.one("description") == description, f"Wrong description: {path}")
     require(page.one("robots") == ("index,follow,max-image-preview:large" if published else "noindex,follow"),
             f"Wrong indexing state: {path}")
-    feeds = [ORIGIN + ROUTES[language] + "feed.xml"]
-    if not article or not matches_legacy_article_html(article["id"], source):
-        feeds.append(ORIGIN + "/newsletter/feed.xml")
+    feed_url = ORIGIN + ROUTES[language] + "feed.xml"
+    legacy = article and matches_legacy_article_html(article["id"], source)
+    feeds = [(feed_url, None)] if legacy else [(feed_url, language), (ORIGIN + "/newsletter/feed.xml", "pt-BR")]
     require(page.feeds == feeds, f"Missing RSS discovery: {path}")
     for key, expected in (("og:title", page.title), ("og:description", description), ("og:url", canonical),
                           ("og:type", "article" if article else "website"), ("twitter:title", page.title),
@@ -184,16 +181,30 @@ def validate_rss(root: Path, articles: list[dict]) -> None:
     for language, route in ROUTES.items():
         file = root / route.lstrip("/") / "feed.xml"
         require(file.is_file(), f"Missing RSS: {file}")
-        channel = ET.parse(file).getroot().find("channel")
+        raw = file.read_text(encoding="utf-8")
+        rss = ET.fromstring(raw)
+        require(raw.startswith('<?xml version="1.0" encoding="utf-8"?>') and
+                rss.tag == "rss" and rss.attrib == {"version": "2.0"} and
+                len(rss.findall("channel")) == 1, f"Invalid RSS 2.0 document: {language}")
+        channel = rss.find("channel")
         require(channel is not None and channel.findtext("language") == language and
-                channel.findtext("link") == ORIGIN + route, f"Invalid RSS channel: {language}")
-        atom = channel.find(f"{{{ATOM}}}link")
-        require(atom is not None and atom.get("href") == ORIGIN + route + "feed.xml" and
-                atom.get("rel") == "self", f"Invalid RSS self link: {language}")
+                channel.findtext("link") == ORIGIN + route and
+                channel.findtext("title") and channel.findtext("description") and
+                channel.findtext("copyright") == COPYRIGHT[language], f"Invalid RSS channel: {language}")
+        atoms = channel.findall(f"{{{ATOM}}}link")
+        require(len(atoms) == 1 and atoms[0].attrib == {"href": ORIGIN + route + "feed.xml",
+                                                       "rel": "self", "type": FEED_TYPE},
+                f"Invalid RSS self link: {language}")
+        width, height = image_dimensions(root, CHANNEL_IMAGE)
+        image = {element.tag: element.text for element in channel.findall("image/*")}
+        require(image == {"url": ORIGIN + CHANNEL_IMAGE, "title": channel.findtext("title"),
+                          "link": ORIGIN + route, "width": str(width), "height": str(height)},
+                f"Invalid RSS channel image: {language}")
         selected = sorted((item for item in articles if item["language"] == language),
                           key=lambda item: (item["published_at"], item["url"]), reverse=True)
         items = channel.findall("item")
-        require(len(items) == len(selected), f"Wrong RSS item count: {language}")
+        require(len(items) == len(selected) == len({item.findtext("guid") for item in items}),
+                f"Wrong RSS item count or duplicate GUID: {language}")
         for item, article in zip(items, selected):
             published = parsedate_to_datetime(item.findtext("pubDate") or "")
             require(item.findtext("title") == article["title"] and
@@ -204,6 +215,15 @@ def validate_rss(root: Path, articles: list[dict]) -> None:
                     item.findtext(f"{{{DC}}}creator") == article["author"] and
                     published.tzinfo is not None and published.astimezone(timezone.utc).date() ==
                     date.fromisoformat(article["published_at"]), f"Invalid RSS item: {article['id']}")
+            categories = list(dict.fromkeys(topic_label(tag, language) for tag in article["tags"]))
+            require([category.text for category in item.findall("category")] == categories,
+                    f"Invalid RSS categories: {article['id']}")
+            thumbnails = [element.attrib for element in item.findall(f"{{{MEDIA}}}thumbnail")]
+            expected_thumbnails = []
+            if cover := article.get("cover_image"):
+                width, height = image_dimensions(root, cover)
+                expected_thumbnails.append({"url": ORIGIN + cover, "width": str(width), "height": str(height)})
+            require(thumbnails == expected_thumbnails, f"Invalid RSS thumbnail: {article['id']}")
 
 
 def validate_homepage(root: Path, route: str, language: str, articles: list[dict]) -> None:
@@ -212,7 +232,8 @@ def validate_homepage(root: Path, route: str, language: str, articles: list[dict
         return
     homepage = Page(path.read_text(encoding="utf-8"))
     feed = ORIGIN + ROUTES[language] + "feed.xml"
-    require(homepage.feeds == [feed, ORIGIN + "/newsletter/feed.xml"], f"Authorial homepage RSS drift: {route}")
+    require(homepage.feeds == [(feed, language), (ORIGIN + "/newsletter/feed.xml", "pt-BR")],
+            f"Authorial homepage RSS drift: {route}")
     selected = homepage_highlights(articles, language)
     urls = [ORIGIN + item["url"] for item in selected]
     graph = [node for payload in homepage.jsonld for node in payload.get("@graph", [])]

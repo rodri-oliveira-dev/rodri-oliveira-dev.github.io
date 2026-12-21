@@ -13,6 +13,8 @@ tags:
   - testcontainers
 published_at: 2026-12-16
 status: published
+cover_image: "/assets/images/articles/dev-containers-dotnet/cover.webp"
+cover_alt: "Dev Containers en .NET: Docker Compose, PostgreSQL y Testcontainers, con los archivos devcontainer.json y docker-compose.yml en pantalla."
 ---
 
 Una cosa es clonar una biblioteca .NET y compilarla con el SDK. Otra es llegar a un repositorio con varias APIs, PostgreSQL y una suite de integración que necesita levantar sus propios servicios. Si cada persona tiene que resolver esas dependencias en su equipo, llegar al primer build toma más tiempo del que debería.

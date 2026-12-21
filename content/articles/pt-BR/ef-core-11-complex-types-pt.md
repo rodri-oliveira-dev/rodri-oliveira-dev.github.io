@@ -14,9 +14,9 @@ tags:
 published_at: 2026-11-30
 modified_at: 2026-12-15
 status: published
-cover_image: "/assets/images/articles/ef-core-11-complex-types/cover.webp"
-cover_alt: "Um objeto de valor dentro de uma entidade ligado a três colunas da mesma linha em uma tabela relacional."
 original_url: "https://www.linkedin.com/pulse/entity-framework-core-11-e-complex-types-rodrigo-de-oliveira-bs7bf/"
+cover_image: "/assets/images/articles/ef-core-11-complex-types/cover.webp"
+cover_alt: "EF Core 11 e Complex Types: propriedades Street, City e PostalCode do objeto Address representadas pelas colunas Address_Street, Address_City e Address_PostalCode."
 ---
 
 Um dos desafios mais interessantes no desenvolvimento de software é encontrar o equilíbrio entre uma modelagem de domínio expressiva e as limitações das tecnologias utilizadas para persistir os dados.

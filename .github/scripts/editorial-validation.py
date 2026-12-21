@@ -170,10 +170,8 @@ def validate_generated(root=Path.cwd()):
             raise ValueError("Unsafe generated JSON-LD boundary")
         json.loads(match[1])
     feed = load("generate-newsletter-feed.py")
-    rss = feed.build_feed(feed.load_articles())
-    ET.indent(rss, space="  ")
-    expected = '<?xml version="1.0" encoding="utf-8"?>\n' + ET.tostring(rss, encoding="unicode") + "\n"
-    if (root / "newsletter/feed.xml").read_text(encoding="utf-8") != expected:
+    expected = feed.build_feed(root, feed.load_articles(root))
+    if (root / feed.FEED_PATH).read_bytes() != expected:
         raise ValueError("Editorial feed drift")
     load("pwa_revision.py").verify(root)
     return all_rows

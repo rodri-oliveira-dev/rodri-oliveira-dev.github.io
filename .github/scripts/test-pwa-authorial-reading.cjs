@@ -624,6 +624,8 @@ async function checkDiagram(page, position = 0) {
   await page.keyboard.press("Tab");
   assert.ok(await dialog.evaluate((element) => element.contains(document.activeElement)));
   const stage = dialog.locator(".authorial-figure-stage");
+  assert.equal(await stage.evaluate((element) => element.localName), "figure");
+  assert.equal(await stage.getAttribute("aria-label"), await dialog.getAttribute("aria-label"));
   if (await stage.evaluate((element) => element.scrollWidth > element.clientWidth)) {
     assert.equal(await stage.evaluate((element) => element === document.activeElement), true);
     await page.keyboard.press("ArrowRight");
@@ -1212,6 +1214,11 @@ async function checkOpeningActions(page, edition) {
   })), readingKey(edition));
   await page.reload({ waitUntil: "load" });
   const actions = page.locator(".authorial-actions-start");
+  const legend = await actions.locator("legend").textContent();
+  assert.ok(legend);
+  assert.equal(await page.getByRole("group", { name: legend, exact: true }).count(), 1);
+  const status = page.locator("output[data-progress-status]");
+  assert.equal(await status.getAttribute("aria-live"), "polite");
   for (const width of [1440, 320, 360, 390]) {
     await page.setViewportSize({ width, height: 900 });
     const selectors = [".pwa-save-action", "[data-copy]", "[data-share]", "[data-favorite]", "[data-resume]", "[data-clear-progress]"];
@@ -1232,6 +1239,7 @@ async function checkOpeningActions(page, edition) {
   await actions.locator("[data-share]").press("Enter");
   assert.equal(await page.evaluate(() => window.sharedArticle.url), "https://rodrioliveira.com" + edition.url);
   await actions.locator("[data-clear-progress]").press("Enter");
+  await page.waitForFunction(() => document.activeElement.matches("output[data-progress-status]"));
   await actions.locator("[data-resume]").waitFor({ state: "hidden" });
   await actions.locator("[data-share]").waitFor();
   await page.setViewportSize(viewport);
