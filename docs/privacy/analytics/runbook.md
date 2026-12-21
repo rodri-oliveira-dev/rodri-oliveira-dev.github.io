@@ -45,7 +45,7 @@ As permissões HTTP e meta CSP se aplicam em conjunto. O módulo cria uma polít
 | Service Worker local e navegação instalada simulada | PASS. `test-pwa-experience.cjs` no Chromium e no WebKit, e `test-pwa-installed.cjs` nos três motores, com a preparação de fixture HTTP da CI. O primeiro teste direto em WebKit sem esse preparo falhou no controle do Worker. Na fixture equivalente à CI, offline e fallback passaram. O redirecionamento de idioma offline no WebKit instalado ainda requer dispositivo físico. |
 | Qualidade do candidato | Verificar PWA cross-browser, Site validation, SEO validation, Accessibility, Lighthouse CI, GitHub Actions security e CodeRabbit no commit do PR. A comparação de desempenho com a tag ativa permanece PENDENTE. |
 | Auditoria independente das APIs e dos painéis | PENDENTE. Nenhuma autenticação de leitura foi previamente autorizada para esta execução. |
-| Comandos administrativos | PASS sintético. Os blocos PowerShell foram executados com 24 chamadas interceptadas. Foram verificados os parâmetros de autenticação, rotas, relatório vazio, contagem de evento e filtro do fluxo. |
+| Comandos administrativos | PASS sintético. Os blocos PowerShell foram executados com 29 chamadas interceptadas. Foram verificados os parâmetros de autenticação, rotas, paginação, relatório vazio, contagem de evento e filtro do fluxo. |
 | Tag real e configuração efetiva | PENDENTE. CSP efetiva por classe, sinks Trusted Types internos ao fornecedor, cookies e validade, formulário de consentimento, payloads incluindo eventos nativos, revogação, reenvio e perda de rede sem mudança em `navigator.onLine`, armazenamento do PWA, Safari/iOS e relatórios GA4 ainda requerem a sessão autorizada. |
 
 ## Antes de habilitar
@@ -68,7 +68,7 @@ Se o OAuth Playground já for uma opção autorizada para a conta e a API, abrir
 
 ### Analytics Admin API e Data API
 
-Obter os IDs numéricos na interface local. Os seletores deixam os controles disponíveis para comparação sem imprimir IDs. Percorrer a paginação de dimensões e vínculos quando `moreDimensions` ou `moreAdsLinks` for verdadeiro. A Data API consulta contagens agregadas em tempo real, para o fluxo canônico e os nomes previstos, após a sessão expressamente autorizada. O metadata verifica se o relatório suporta as dimensões após o processamento pelo Google. [Admin REST](https://developers.google.com/analytics/devguides/config/admin/v1/rest) · [Tempo real](https://developers.google.com/analytics/devguides/reporting/data/v1/rest/v1beta/properties/runRealtimeReport) · [Dimensões da Data API](https://developers.google.com/analytics/devguides/reporting/data/v1/api-schema)
+Obter os IDs numéricos na interface local. Os seletores deixam os controles disponíveis para comparação sem imprimir IDs. As consultas percorrem todas as páginas de dimensões e vínculos antes de contar. A Data API consulta contagens agregadas em tempo real, para o fluxo canônico e os nomes previstos, após a sessão expressamente autorizada. O metadata verifica se o relatório suporta as dimensões após o processamento pelo Google. [Admin REST](https://developers.google.com/analytics/devguides/config/admin/v1/rest) · [Tempo real](https://developers.google.com/analytics/devguides/reporting/data/v1/rest/v1beta/properties/runRealtimeReport) · [Dimensões da Data API](https://developers.google.com/analytics/devguides/reporting/data/v1/api-schema)
 
 ```powershell
 $gaReadToken = Read-Host 'Access token OAuth para analytics.readonly' -AsSecureString
@@ -91,8 +91,18 @@ try {
     $signals = Invoke-RestMethod @gaAuth "$gaAlpha/googleSignalsSettings"
     $provided = Invoke-RestMethod @gaAuth "$gaAlpha/userProvidedDataSettings"
     $sharing = Invoke-RestMethod @gaAuth "$gaAdmin/v1beta/accounts/$gaAccount/dataSharingSettings"
-    $ads = Invoke-RestMethod @gaAuth "$gaBeta/googleAdsLinks?pageSize=50"
-    $dimensions = Invoke-RestMethod @gaAuth "$gaBeta/customDimensions?pageSize=50"
+    function Get-GaAuditList([string]$collection) {
+        $firstPage = "$gaBeta/${collection}?pageSize=50"
+        $uri = $firstPage
+        do {
+            $page = Invoke-RestMethod @gaAuth $uri
+            $page.$collection | Where-Object { $_ }
+            $next = $page.nextPageToken
+            if ($next) { $uri = $firstPage + '&pageToken=' + [uri]::EscapeDataString($next) }
+        } while ($next)
+    }
+    $ads = @(Get-GaAuditList 'googleAdsLinks')
+    $dimensions = @(Get-GaAuditList 'customDimensions')
     $expectedDimensions = 'page_language', 'visit_context', 'content_type', 'destination', 'resume_language'
     $queryKeys = 'q', 'search', 'email', 'name', 'phone', 'token', 'access_token', 'subscriptionId', 'code'
 
@@ -110,12 +120,10 @@ try {
         emailRedaction = $redaction.emailRedactionEnabled
         queryRedaction = $redaction.queryParameterRedactionEnabled
         expectedQueryKeys = @($queryKeys | Where-Object { $_ -in $redaction.queryParameterKeys }).Count
-        adsLinksOnPage = @($ads.googleAdsLinks | Where-Object { $_ }).Count
-        moreAdsLinks = [bool]$ads.nextPageToken
-        expectedEventDimensionsOnPage = @($dimensions.customDimensions | Where-Object {
+        adsLinks = $ads.Count
+        expectedEventDimensions = @($dimensions | Where-Object {
             $_.scope -eq 'EVENT' -and $_.parameterName -cin $expectedDimensions
         }).Count
-        moreDimensions = [bool]$dimensions.nextPageToken
     }
     $sharing | Select-Object sharingWithGoogleSupportEnabled, sharingWithGoogleAssignedSalesEnabled,
         sharingWithGoogleAnySalesEnabled, sharingWithGoogleProductsEnabled, sharingWithOthersEnabled
@@ -167,14 +175,21 @@ try {
     $tagAuth = @{ Authentication = 'Bearer'; Token = $tagReadToken; ErrorAction = 'Stop' }
     $tagBase = "https://tagmanager.googleapis.com/tagmanager/v2/accounts/$tagAccount/containers/$tagContainer"
     $tagLive = Invoke-RestMethod @tagAuth "$tagBase/versions:live"
-    $tagConfigs = Invoke-RestMethod @tagAuth "$tagBase/workspaces/$tagWorkspace/gtag_config"
+    $tagConfigList = "$tagBase/workspaces/$tagWorkspace/gtag_config"
+    $tagConfigUri = $tagConfigList
+    $tagConfigCount = 0
+    do {
+        $tagConfigs = Invoke-RestMethod @tagAuth $tagConfigUri
+        $tagConfigCount += @($tagConfigs.gtagConfig | Where-Object { $_ }).Count
+        $tagNext = $tagConfigs.nextPageToken
+        if ($tagNext) { $tagConfigUri = $tagConfigList + '?pageToken=' + [uri]::EscapeDataString($tagNext) }
+    } while ($tagNext)
     [pscustomobject]@{
         expectedContainer = $tagLive.container.publicId -ceq 'GTM-N7BRSN67'
         containerVersion = $tagLive.containerVersionId
         publishedTags = @($tagLive.tag | Where-Object { $_ }).Count
         publishedGoogleTagConfigs = @($tagLive.gtagConfig | Where-Object { $_ }).Count
-        workspaceConfigsOnPage = @($tagConfigs.gtagConfig | Where-Object { $_ }).Count
-        moreWorkspaceConfigs = [bool]$tagConfigs.nextPageToken
+        workspaceConfigs = $tagConfigCount
     }
 } finally {
     $tagReadToken.Dispose()
@@ -189,7 +204,7 @@ Concluir no painel os controles de titularidade, acesso, termos, destinos e inte
 Usar somente um perfil descartável e autorizado pelo mantenedor, sem dados de terceiros, extensões ou sessões pessoais. Antes de enviar tráfego real, concluir as verificações administrativas residuais acima, avaliar os termos e confirmar a autorização explícita aplicável à sessão de teste. Não alterar a tag, consentimento, CSP ou código em produção; não criar flag pública, query string, endpoint de teste, segredo ou ambiente permanente. O ID confirmado será incluído no código apenas em alteração posterior revisada, junto com os aceites exigidos.
 
 1. Abrir `https://rodrioliveira.com/` no Chrome com um perfil de teste separado e DevTools aberto. Em Application → Service Workers, selecionar **Bypass for network** somente nesse perfil. Em Network, manter Disable cache e Preserve log. Registrar a ausência de cookies analíticos e de requisições Google antes de modificar a resposta.
-2. Localizar `/assets/js/analytics.mjs` em Network, usar **Override content** e selecionar uma pasta local descartável, fora do repositório. Se a produção ainda não servir o candidato, substituir também `/assets/js/site.js` pelos bytes do mesmo commit do PR. Confirmar em Sources → Overrides que somente a cópia do módulo e, quando necessário, o script compartilhado são sobrescritos. Conferir o header HTTP efetivo, a meta CSP e a presença do marcador de entrada canônica com a URL limpa. [Chrome DevTools: Local Overrides](https://developer.chrome.com/docs/devtools/overrides)
+2. Localizar `/assets/js/analytics.mjs` em Network, usar **Override content** e selecionar uma pasta local descartável, fora do repositório. Em Sources → Overrides, substituir o conteúdo inteiro desse módulo pelos bytes do commit candidato do PR antes de editar `CONFIG`. Se a produção ainda não servir o `site.js` desse commit, repetir o override para `/assets/js/site.js` com o conteúdo do mesmo commit. Conferir que a lista de overrides contém apenas esses scripts, e verificar o header HTTP efetivo, a meta CSP e a presença do marcador de entrada canônica com a URL limpa. [Chrome DevTools: Local Overrides](https://developer.chrome.com/docs/devtools/overrides)
 3. Na cópia local do módulo **candidato**, substituir os valores de `CONFIG.measurementId` por `G-2FV9XXP4RE` e `CONFIG.enabled` por `true`. Salvar e recarregar a URL canônica, sem query ou fragmento. Conferir os marcadores de override e os controles localizados. Se os controles não aparecerem ou a versão da resposta divergir, interromper e investigar cache e overrides. Guardar a cópia apenas no perfil do mantenedor.
 4. Antes de aceitar, verificar zero requisições Google e zero cookies GA. Recusar e recarregar para repetir. Após autorização explícita e confirmação administrativa e de privacidade, aceitar e acompanhar a rede e os relatórios. Para qualquer falha de CSP, inspecionar `effectiveDirective`, classe de recurso, host e a política que bloqueou. Para Trusted Types, identificar a política ou o sink exato e a origem do stack. Se a atribuição da URL pelo portfólio falhar, conferir a interseção de políticas no documento, inclusive `portfolio-analytics`. Se o bloqueio ocorrer dentro do código de terceiros, qualquer correção depende de identificar o nome, propósito e escopo da política do fornecedor sob as duas CSPs. Registrar apenas evidência sanitizada. A ativação fica bloqueada se a correção exigir política default permissiva, `unsafe-inline`, `unsafe-eval` ou curingas. [CSP do fornecedor](https://developers.google.com/tag-platform/security/guides/csp)
 5. Para DebugView, se necessário, acrescentar `debug_mode: true` exclusivamente ao objeto de configuração `gtag('config', ...)` da cópia local. Não usar query de depuração na URL nem inserir código inline. Retirar o parâmetro antes de medir em Tempo real. Aplicar os cenários abaixo; teste com bypass não comprova PWA instalado, cache ou Service Worker.
