@@ -85,6 +85,8 @@ class SiteOnlyEligibilityPolicyTests(unittest.TestCase):
             (".github/scripts/test-new-script.py", "unknown", "unclassified"),
             (".github/scripts/test-pwa-authorial-reading-extra.cjs", "unknown", "unclassified"),
             ("scripts/new-helper.py", "unknown", "unclassified"),
+            ("CHANGELOG.md", "eligible", "documentation"),
+            ("CHANGELOG-extra.md", "unknown", "unclassified"),
             ("unknown.txt", "unknown", "unclassified"),
         )
         for path, decision, category in cases:
@@ -117,6 +119,8 @@ class SiteOnlyEligibilityPolicyTests(unittest.TestCase):
             (["backend/old.cs", "backend/new.cs"], "Full"),
             (["unknown/new-file.txt"], "blocked"),
             (["index.html", "assets/css/site.css"], "Site Only eligible"),
+            (["CHANGELOG.md"], "Site Only eligible"),
+            (["CHANGELOG.md", ".github/scripts/site-only-release.py"], "Full"),
             ([".github/webmcp-origin-trial.json", "index.html", "docs/webmcp.pt-BR.md"], "Site Only eligible"),
             ([".github/webmcp-origin-trial.json", ".github/scripts/site-only-release.py"], "Full"),
             ([reading_test, "artigos/futuro/index.html"], "Site Only eligible"),
