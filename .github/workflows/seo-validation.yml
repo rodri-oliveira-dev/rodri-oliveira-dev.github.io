@@ -46,9 +46,10 @@ jobs:
             exit 1
           fi
 
-      - name: Validate authorial feeds and cross-artifact SEO
+      - name: Validate RSS feeds and cross-artifact SEO
         run: |
           python3 .github/scripts/generate-authorial-feeds.py --check
+          python3 .github/scripts/generate-newsletter-feed.py --check
           python3 .github/scripts/validate-authorial-seo.py
 
       - name: Validate structured data and sitemap

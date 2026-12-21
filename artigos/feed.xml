@@ -1,11 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
-<rss xmlns:atom="http://www.w3.org/2005/Atom" xmlns:dc="http://purl.org/dc/elements/1.1/" version="2.0">
+<rss xmlns:atom="http://www.w3.org/2005/Atom" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:media="http://search.yahoo.com/mrss/" version="2.0">
   <channel>
     <title>Artigos — Rodrigo de Oliveira</title>
     <link>https://rodrioliveira.com/artigos/</link>
     <description>Artigos autorais sobre arquitetura de software e engenharia.</description>
     <language>pt-BR</language>
+    <copyright>Copyright © 2026 Rodrigo de Oliveira. Todos os direitos reservados.</copyright>
     <atom:link href="https://rodrioliveira.com/artigos/feed.xml" rel="self" type="application/rss+xml" />
+    <image>
+      <url>https://rodrioliveira.com/assets/brand/apple-touch-icon-ipad-76x76.png</url>
+      <title>Artigos — Rodrigo de Oliveira</title>
+      <link>https://rodrioliveira.com/artigos/</link>
+      <width>76</width>
+      <height>76</height>
+    </image>
     <item>
       <title>O que define um bom desenvolvedor na era da inteligência artificial?</title>
       <link>https://rodrioliveira.com/artigos/bom-desenvolvedor-na-era-da-ia/</link>
@@ -13,6 +21,11 @@
       <description>Uma reflexão sobre a evolução da engenharia de software, o discernimento técnico e os desafios da formação de desenvolvedores na era da IA.</description>
       <pubDate>Fri, 18 Dec 2026 00:00:00 GMT</pubDate>
       <dc:creator>Rodrigo de Oliveira</dc:creator>
+      <category>Inteligência artificial</category>
+      <category>Engenharia de software</category>
+      <category>Desenvolvimento profissional</category>
+      <category>Arquitetura de software</category>
+      <media:thumbnail url="https://rodrioliveira.com/assets/images/articles/software-developer-age-of-ai/cover.webp" width="1200" height="630" />
     </item>
     <item>
       <title>Dev Containers em projetos .NET: quando valem a pena e como começar</title>
@@ -21,6 +34,11 @@
       <description>Como alinhar o SDK .NET, adicionar PostgreSQL com Docker Compose e configurar Testcontainers conforme as necessidades do ambiente local.</description>
       <pubDate>Wed, 16 Dec 2026 00:00:00 GMT</pubDate>
       <dc:creator>Rodrigo de Oliveira</dc:creator>
+      <category>.NET</category>
+      <category>Dev Containers</category>
+      <category>Docker Compose</category>
+      <category>Testcontainers</category>
+      <media:thumbnail url="https://rodrioliveira.com/assets/images/articles/dev-containers-dotnet/cover.webp" width="1200" height="630" />
     </item>
     <item>
       <title>Eventos de domínio: escrevendo código que expressa o negócio</title>
@@ -29,6 +47,11 @@
       <description>Veja como modelar eventos de domínio em C#, definir limites transacionais, publicar eventos de integração com Outbox e testar o comportamento do agregado.</description>
       <pubDate>Mon, 14 Dec 2026 00:00:00 GMT</pubDate>
       <dc:creator>Rodrigo de Oliveira</dc:creator>
+      <category>DDD</category>
+      <category>Eventos de domínio</category>
+      <category>C#</category>
+      <category>Outbox transacional</category>
+      <media:thumbnail url="https://rodrioliveira.com/assets/images/articles/domain-events/cover.webp" width="1200" height="630" />
     </item>
     <item>
       <title>Entity Framework Core 11 e Complex Types</title>
@@ -37,6 +60,11 @@
       <description>Veja como os Complex Types do EF Core 11 mapeiam Value Objects e suas propriedades para chaves, índices e documentos JSON.</description>
       <pubDate>Mon, 30 Nov 2026 00:00:00 GMT</pubDate>
       <dc:creator>Rodrigo de Oliveira</dc:creator>
+      <category>EF Core</category>
+      <category>DDD</category>
+      <category>C#</category>
+      <category>Tipos complexos</category>
+      <media:thumbnail url="https://rodrioliveira.com/assets/images/articles/ef-core-11-complex-types/cover.webp" width="1200" height="630" />
     </item>
   </channel>
 </rss>

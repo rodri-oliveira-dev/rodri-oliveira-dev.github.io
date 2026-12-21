@@ -5,18 +5,11 @@ from __future__ import annotations
 
 import argparse
 import xml.etree.ElementTree as ET
-from datetime import date, datetime, time, timezone
-from email.utils import format_datetime
 from pathlib import Path
 
-from editorial_content import ROOT, ROUTES, load_articles
-from site_domain import load_domain_config
+from editorial_content import ROOT, ROUTES, load_articles, topic_label
+from rss_feed import DC, MEDIA, ORIGIN, create_feed, image_dimensions, rss_date, serialize_feed, synchronize_feed
 
-ORIGIN = load_domain_config()["canonicalOrigin"]
-ATOM = "http://www.w3.org/2005/Atom"
-DC = "http://purl.org/dc/elements/1.1/"
-ET.register_namespace("atom", ATOM)
-ET.register_namespace("dc", DC)
 COPY = {
     "pt-BR": ("Artigos — Rodrigo de Oliveira", "Artigos autorais sobre arquitetura de software e engenharia."),
     "en": ("Articles — Rodrigo de Oliveira", "Original articles about software architecture and engineering."),
@@ -24,26 +17,15 @@ COPY = {
 }
 
 
-def rss_date(value: str) -> str:
-    instant = datetime.combine(date.fromisoformat(value), time.min, tzinfo=timezone.utc)
-    return format_datetime(instant, usegmt=True)
-
-
 def feed_path(root: Path, language: str) -> Path:
     return root / ROUTES[language].lstrip("/") / "feed.xml"
 
 
-def build_feed(language: str, articles: list[dict]) -> bytes:
+def build_feed(root: Path, language: str, articles: list[dict]) -> bytes:
     route = ROUTES[language]
     title, description = COPY[language]
-    rss = ET.Element("rss", {"version": "2.0"})
-    channel = ET.SubElement(rss, "channel")
-    ET.SubElement(channel, "title").text = title
-    ET.SubElement(channel, "link").text = ORIGIN + route
-    ET.SubElement(channel, "description").text = description
-    ET.SubElement(channel, "language").text = language
-    ET.SubElement(channel, f"{{{ATOM}}}link", {"href": ORIGIN + route + "feed.xml",
-                                                "rel": "self", "type": "application/rss+xml"})
+    rss, channel = create_feed(root, title=title, description=description, language=language,
+                               link=ORIGIN + route, feed_url=ORIGIN + route + "feed.xml")
     selected = sorted((item for item in articles if item["language"] == language),
                       key=lambda item: (item["published_at"], item["url"]), reverse=True)
     for article in selected:
@@ -54,21 +36,21 @@ def build_feed(language: str, articles: list[dict]) -> bytes:
         ET.SubElement(item, "description").text = article["description"]
         ET.SubElement(item, "pubDate").text = rss_date(article["published_at"])
         ET.SubElement(item, f"{{{DC}}}creator").text = article["author"]
-    ET.indent(rss, space="  ")
-    return b'<?xml version="1.0" encoding="utf-8"?>\n' + ET.tostring(rss, encoding="utf-8") + b"\n"
+        categories = dict.fromkeys(topic_label(tag, language) for tag in article["tags"])
+        for category in categories:
+            ET.SubElement(item, "category").text = category
+        if cover := article.get("cover_image"):
+            width, height = image_dimensions(root, cover)
+            ET.SubElement(item, f"{{{MEDIA}}}thumbnail", {
+                "url": ORIGIN + cover, "width": str(width), "height": str(height),
+            })
+    return serialize_feed(rss)
 
 
 def generate(root: Path, check: bool = False) -> None:
     articles = load_articles(root)
     for language in ROUTES:
-        path = feed_path(root, language)
-        expected = build_feed(language, articles)
-        if path.is_file() and path.read_bytes() == expected:
-            continue
-        if check:
-            raise ValueError(f"Authorial RSS is out of sync: {path.relative_to(root)}")
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_bytes(expected)
+        synchronize_feed(feed_path(root, language), build_feed(root, language, articles), check)
 
 
 def main() -> None:
