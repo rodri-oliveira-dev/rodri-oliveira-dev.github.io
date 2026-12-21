@@ -26,6 +26,7 @@ function fixture({
   url = origin + "/", lang = "pt-BR", choice = null, enabled = true, measurement = id,
   offline = false, article = false, resume = false, search = false, blockedStorage = false,
   blockedCookies = false, blockedPolicy = false, trustedTypes = true, dataLayer, noFooter = false,
+  entryUrl = url,
 } = {}) {
   const location = new URL(url);
   const navigator = { onLine: !offline, standalone: article };
@@ -38,7 +39,8 @@ function fixture({
   const document = {
     ...element(),
     head,
-    documentElement: { lang },
+    documentElement: { lang, hasAttribute: (name) => name === "data-analytics-canonical-entry" &&
+      entryUrl === origin + new URL(entryUrl).pathname },
     createElement: element,
     visibilityState: "visible",
     querySelector(selector) {
@@ -85,6 +87,7 @@ function fixture({
     choose: (index) => controls.children[index].listeners.click(),
     policy: () => policy,
     store(value, name = key) { choice = value; window.listeners.storage({ key: name, newValue: value }); },
+    changeUrl(path) { location.href = origin + path; },
     expire() { choice = preference("granted", -10); timer(); },
     commands: (kind) => Array.from(window.dataLayer ?? [], (entry) => [...entry]).filter(([name]) => name === kind),
     click(href, { button = 0, type = "click", download = false, isTrusted = true, defaultPrevented = false } = {}) {
@@ -121,14 +124,18 @@ test("a grant loads once and emits only the declared events after readiness", ()
   assert.equal(tag.src, `https://www.googletagmanager.com/gtag/js?id=${id}`);
   assert.equal(tag.referrerPolicy, "no-referrer");
   assert.throws(() => f.policy().createScriptURL(tag.src + "&extra=1"), /Unexpected Analytics script URL/);
-  assert.equal(f.commands("consent")[1][2].ad_user_data, "denied");
-  assert.equal(f.commands("set")[0][1].content_type, "article");
-  assert.equal(f.commands("set")[0][1].visit_context, "pwa");
-  assert.equal(f.commands("config")[0][2].send_page_view, false);
+  assert.equal(f.window[disable], true);
+  assert.deepEqual(f.commands("consent").map(([, action]) => action), ["default"]);
+  assert.equal(f.commands("config").length, 0);
   const professional = "https://github.com/rodri-oliveira-dev/project";
   f.click(professional);
   assert.equal(f.commands("event").length, 0);
   tag.listeners.load();
+  assert.equal(f.window[disable], false);
+  assert.equal(f.commands("consent")[1][2].ad_user_data, "denied");
+  assert.equal(f.commands("set")[0][1].content_type, "article");
+  assert.equal(f.commands("set")[0][1].visit_context, "pwa");
+  assert.equal(f.commands("config")[0][2].send_page_view, false);
   f.choose(0);
   f.click(professional + "?ignored=1", { type: "auxclick", button: 1 });
   f.click(origin + "/es/curriculo/rodrigo-de-oliveira.pdf", { download: true });
@@ -144,14 +151,19 @@ test("a grant loads once and emits only the declared events after readiness", ()
 test("route, network and Trusted Types restrictions leave the tag unloaded", () => {
   for (const options of [
     { search: true }, { url: origin + "/?q=fixture" }, { url: origin + "/#private" },
+    { entryUrl: origin + "/#continue-reading" },
     { url: origin + "/privacidade-web-push/" }, { offline: true }, { blockedPolicy: true }, { dataLayer: [] },
   ]) assert.equal(fixture({ ...options, choice: preference("granted") }).tag(), undefined);
   const f = fixture({ resume: true, choice: preference("granted"), trustedTypes: false });
-  assert.equal(f.commands("set")[0][1].content_type, "resume");
   f.tag().listeners.error();
   assert.equal(f.window[disable], true);
   assert.equal(f.tag().removed, true);
   assert.equal(f.commands("event").length, 0);
+  const changed = fixture({ choice: preference("granted") });
+  changed.changeUrl("/#private");
+  changed.tag().listeners.load();
+  assert.equal(changed.window[disable], true);
+  assert.equal(changed.commands("config").length, 0);
 });
 
 test("withdrawal, expiration, storage changes, BFCache and offline discard collection", () => {
@@ -163,13 +175,13 @@ test("withdrawal, expiration, storage changes, BFCache and offline discard colle
   ]) {
     const f = fixture({ choice: preference("granted") });
     f.store(preference("granted"), "unrelated");
+    f.tag().listeners.load();
     assert.equal(f.window[disable], false);
     stop(f);
     assert.equal(f.window[disable], true);
-    f.tag().listeners.load();
     f.window.listeners.pageshow({ persisted: true });
     f.click("https://github.com/rodri-oliveira-dev");
-    assert.equal(f.commands("event").length, 0);
+    assert.deepEqual(f.commands("event").map(([, name]) => name), ["page_view"]);
     assert.equal(f.tag().removed, true);
   }
 });
