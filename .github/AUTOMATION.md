@@ -58,6 +58,7 @@ Para manutenção, edite as três traduções no mesmo PR e execute `python3 .gi
 | Azure OIDC Validation | [`azure-oidc-validation.yml`](workflows/azure-oidc-validation.yml) | Manual, somente `main` | Validar autenticação OIDC, acesso ao Resource Group, backend remoto e Blob Lease descartável |
 | Site validation | [`site-validation.yml`](workflows/site-validation.yml) | Pull Request, push em `main` e manual | Validar HTML, links, ortografia e workflows |
 | PWA cross-browser | [`pwa.yml`](workflows/pwa.yml) | PR/push quando o shell, worker, fixture ou política de headers mudar; manual | Validar offline, consentimento de Analytics e candidatos de headers em Chromium, Firefox e WebKit |
+| Secret Scanning - Workflow Logs | [`secret-scanning-logs.yml`](workflows/secret-scanning-logs.yml) | Conclusão dos workflows operacionais cadastrados | Inspecionar logs com `actions: read` e scanner central fixado pelo SHA do [PR #102](https://github.com/rodri-oliveira-dev/.github/pull/102) |
 | Release and Deploy | [`deploy-pages.yml`](workflows/deploy-pages.yml) | CI em PR/push; release manual em `main` | Coordenar workload, Function, Pages, tag, release e pós-release no mesmo SHA |
 | Backend rollback diagnostics | [`backend-rollback-diagnostics.yml`](workflows/backend-rollback-diagnostics.yml) | Despacho manual | Homologar o resolvedor do preflight, a integridade do pacote ancestral e a recuperação das evidências históricas com permissões somente de leitura |
 | Release and Deploy (Site Only) | [`deploy-site.yml`](workflows/deploy-site.yml) | Despacho manual ou editorial na `main` | Publicar site/PDFs, tag, release, IndexNow e Web Push conforme autorização vigente, após provar ausência de mudanças protegidas |
@@ -475,3 +476,7 @@ O reconciliador sinalizado por PR fechado/importadores ou cron horário prova SH
 ### Validação integrada (#355)
 
 Consulte [matriz, benchmark e rollback](../docs/specs/issue-355-integrated-validation.md). O marcador `Record trusted main audit coverage` exige cobertura Lighthouse comprovada na main protegida e tentativa exata; sem marca, full. O teste integrado do Site validation usa fixtures e mocks, sem deploy ou envio. Checkout, CI e benchmark equivalentes pendentes não são aprovações. A #356 reserva a abertura do PR.
+
+### Secret Scanning de logs
+
+O scanner central mantém as regras padrão do Gitleaks. O [PR central #102](https://github.com/rodri-oliveira-dev/.github/pull/102) acrescenta classificação posterior ao scan para correspondências exatas de metadados públicos previamente verificados em logs de release. Os demais achados continuam bloqueantes. Consulte o [contrato fixado](https://github.com/rodri-oliveira-dev/.github/blob/2578013b5735b794078e2afdfc2b8dcea0f44c24/docs/workflow-log-secret-scanning.md).
