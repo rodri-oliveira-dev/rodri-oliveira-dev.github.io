@@ -22,7 +22,7 @@ class RevisionPolicyTests(unittest.TestCase):
         paths = pwa.shell_paths(source) + ["/curriculo/", "/en/resume/", "/es/curriculo/",
                                            "/servicos/", "/en/services/", "/es/servicios/", "/pt-br/",
                                            "/artigos/", "/en/articles/", "/es/articulos/",
-                                           "/en/publications/", "/es/publicaciones/"]
+                                           "/en/publications/", "/es/publicaciones/", "/case-studies/adr-guard/"]
         for path in set(paths):
             target = self.root / pwa.public_file(SOURCE, path).relative_to(SOURCE)
             target.parent.mkdir(parents=True, exist_ok=True)
@@ -42,6 +42,7 @@ class RevisionPolicyTests(unittest.TestCase):
     def test_deterministic_generation_and_artifact_verification(self):
         paths = pwa.shell_paths((self.root / "sw.js").read_text(encoding="utf-8"))
         self.assertIn("/assets/css/authorial.css", paths)
+        self.assertIn("/assets/css/editorial.css", paths)
         self.assertIn("/assets/js/authorial.js", paths)
         self.assertIn("/assets/js/webmcp-articles-data.mjs", paths)
         self.assertTrue(pwa.ARTICLE_CATALOGS <= set(paths))
@@ -124,7 +125,7 @@ class RevisionPolicyTests(unittest.TestCase):
             pwa.verify(self.root)
 
     def test_rejects_missing_indirect_dependency(self):
-        for missing in ["/assets/js/webmcp-services.mjs", "/curriculo/curriculo.css",
+        for missing in ["/assets/js/webmcp-services.mjs", "/curriculo/curriculo.css", "/assets/css/editorial.css",
                         "/assets/brand/shortcut-resume-192.png"]:
             with self.subTest(missing=missing):
                 policy = self.policy()

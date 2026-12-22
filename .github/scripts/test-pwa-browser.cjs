@@ -390,6 +390,8 @@ const restartServer = async () => {
       try {
         await page.goto(origin + "/case-studies/adr-guard/", { waitUntil: "domcontentloaded" });
         assert.ok((await page.title()).includes("ADR Guard"), "saved study must be available offline");
+        assert.equal(await page.locator(".case-study-toc").evaluate((toc) => getComputedStyle(toc).borderTopStyle), "solid",
+          "saved studies keep their shared stylesheet offline");
         await page.waitForFunction(() => [...document.querySelectorAll("main img")].every((image) =>
           image.complete && image.naturalWidth > 0));
         await page.locator(".pwa-reading summary").click();

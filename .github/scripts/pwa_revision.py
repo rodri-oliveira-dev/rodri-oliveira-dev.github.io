@@ -147,6 +147,14 @@ def verify_dependencies(root: Path, paths: list[str], groups: dict, fallbacks: l
         parser = Dependencies(page)
         parser.feed(public_file(root, page).read_text(encoding="utf-8"))
         required.update(parser.paths)
+    # Saved case studies keep their own HTML and images. Their shared
+    # stylesheets come from the shell when the reader is offline.
+    for directory in ("case-studies", "en/case-studies", "es/case-studies"):
+        for page in (root / directory).glob("*/index.html"):
+            route = "/" + page.parent.relative_to(root).as_posix() + "/"
+            source = public_file(root, route).read_text(encoding="utf-8")
+            styles = re.findall(r'<link\s+rel="stylesheet"\s+href="([^"]+)"', source)
+            required.update(path for style in styles if (path := local_dependency(route, style)) is not None)
     for path in paths:
         if path.endswith(".css"):
             source = public_file(root, path).read_text(encoding="utf-8")
