@@ -281,6 +281,7 @@ function initialize(footer, copy, language, config) {
         allow_ad_personalization_signals: false,
       });
       ready = true;
+      state.textContent = copy.granted;
       gtag("event", "page_view", { ...eventContext, send_to: measurementId });
     }, { once: true });
     tag.addEventListener("error", stopCollection, { once: true });
@@ -353,7 +354,6 @@ function initialize(footer, copy, language, config) {
       port.close();
     } else if (event.data === CONTAINMENT + "-stop") {
       stopCollection();
-      clearAnalyticsCookies();
       state.textContent = copy.disabled;
     }
   });

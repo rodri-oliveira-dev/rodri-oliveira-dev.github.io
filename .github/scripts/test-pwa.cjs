@@ -797,6 +797,63 @@ test("a byte-stable edition survives an online visit and activation without recr
   assert.equal(await saved.match(path), undefined, "activation must never recreate a removed reading");
 });
 
+test("the probe-only CSP change preserves verified saved articles in all three languages", async () => {
+  const manifest = "/assets/data/authorial-articles.json";
+  const routes = [
+    "/artigos/bom-desenvolvedor-na-era-da-ia/",
+    "/en/articles/good-software-developer-in-the-age-of-ai/",
+    "/es/articulos/buen-desarrollador-en-la-era-de-la-ia/",
+  ];
+  const catalog = JSON.parse(read(manifest.slice(1))).filter((item) => routes.includes(item.url));
+  assert.equal(catalog.length, routes.length);
+  const worker = createWorker(ORIGIN, catalog);
+  await worker.dispatch("install");
+  worker.setSavedResponse(manifest, new Response(JSON.stringify(catalog), {
+    headers: { "content-type": "application/json" },
+  }));
+  const saved = await worker.caches.open("rodrigo-portfolio-pwa-saved-v1");
+  const digest = (value) => createHash("sha256").update(value).digest("hex");
+  const htmlType = { "content-type": "text/html" };
+  const copies = new Map();
+  for (const article of catalog) {
+    const current = read(article.url.slice(1) + "index.html");
+    const previous = current.replace(" https://rodrioliveira.com/api/analytics/probe;", ";");
+    assert.notEqual(previous, current);
+    const assets = Object.keys(article.assets);
+    for (const asset of assets) {
+      await saved.put(asset, new Response(fs.readFileSync(path.join(ROOT, asset.slice(1))),
+        { headers: { "content-type": "image/" + path.extname(asset).slice(1) } }));
+    }
+    copies.set(article.url, previous);
+    await saved.put(article.url, new Response(previous, { headers: {
+      ...htmlType, "x-pwa-saved-digest": digest(previous), "x-pwa-saved-revision": "a".repeat(64),
+      "x-pwa-saved-assets": JSON.stringify(assets),
+    } }));
+    worker.setNetworkAsset(article.url, new Response(current, { headers: htmlType }));
+  }
+
+  await worker.dispatch("activate");
+  for (const article of catalog) {
+    const online = await worker.dispatch("fetch", worker.request(article.url));
+    assert.equal(digest(await online.text()), article.sha256);
+    assert.equal(await (await saved.match(article.url)).text(), copies.get(article.url));
+  }
+  worker.setOffline(true);
+  for (const article of catalog) {
+    const offline = await worker.dispatch("fetch", worker.request(article.url));
+    assert.equal(await offline.text(), copies.get(article.url));
+  }
+
+  const edited = catalog[0];
+  const incompatible = copies.get(edited.url) + "<!-- Different article bytes -->";
+  const headers = new Headers((await saved.match(edited.url)).headers);
+  headers.set("x-pwa-saved-digest", digest(incompatible));
+  await saved.put(edited.url, new Response(incompatible, { headers }));
+  worker.setOffline(false);
+  await worker.dispatch("activate");
+  assert.equal(await saved.match(edited.url), undefined, "edits beyond the probe permission remain incompatible");
+});
+
 test("WebMCP uses one verified shell revision during publication, rollback and offline fallback", async () => {
   const worker = createWorker();
   const entry = "/assets/js/webmcp.js";

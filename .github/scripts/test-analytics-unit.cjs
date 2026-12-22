@@ -236,9 +236,11 @@ test("the controlling Worker can check live consent and stop an already loaded t
   assert.deepEqual(responses, [true]);
   worker.listeners.message({ ...message, data: "portfolio-analytics-v1-stop", ports: [] });
   assert.equal(f.window[disable], true);
-  assert.equal(f.cookies.length, 4);
+  assert.equal(f.cookies.length, 0);
   worker.listeners.message(message);
   assert.deepEqual(responses, [true, false]);
   worker.listeners.controllerchange();
   assert.equal(f.tag().removed, true);
+  f.choose(2);
+  assert.equal(f.cookies.length, 4);
 });

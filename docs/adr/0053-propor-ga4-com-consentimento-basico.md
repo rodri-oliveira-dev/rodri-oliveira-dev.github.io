@@ -36,6 +36,10 @@ O protótipo do #499 e a integração em loopback cobrem a contenção de um she
 
 A prova autorizada confirmou a permissão e a negativa por versões candidatas a 0% em uma amostra da borda, a retirada do override permissivo e a restauração do Worker original a 100%. Os relatórios processados e o smoke da release no domínio público continuam sujeitos aos critérios do runbook.
 
+Uma negativa de transporte ou uma falha de confirmação encerra a coleta no documento solicitante. A preferência e os cookies da origem continuam sujeitos à recusa, revogação e expiração. A aquisição inicial do controle do Worker atualiza a mensagem de consentimento quando a tag conclui a inicialização.
+
+O Worker preserva a cópia offline anterior de um artigo se a única diferença para o HTML verificado do catálogo for a permissão da sonda na meta CSP e se todas as imagens ainda corresponderem ao catálogo atual. A cópia mantém a política original e pode ser usada após a atualização do shell. A preservação depende de a cópia ainda existir quando o novo Worker assumir o controle. As verificações de revisão e a remoção de cópias retiradas continuam vigentes.
+
 ### Expiração de cookies no piloto
 
 O Chrome 159 confirmou que `cookie_update: false`, mesmo no escopo global e no destino, não impediu a renovação do vencimento do cookie `_ga_*` durante a atualização do estado da sessão. Usar `cookie_expires: 0` para suprimir o prazo relativo do fornecedor e o atributo padrão `Expires` em `cookie_flags` para fixar a expiração dos dois cookies na data do primeiro aceite vigente. Um novo clique sobre um aceite vigente conserva a data original. A revogação continua excluindo os cookies da raiz. O teste com a tag real no Chrome desktop confirmou a mesma data após recarregar e aceitar novamente. [Configuração de cookies do Google](https://developers.google.com/analytics/devguides/collection/ga4/reference/config) · [Atributos de cookies](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Set-Cookie)

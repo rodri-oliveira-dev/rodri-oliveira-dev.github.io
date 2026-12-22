@@ -30,6 +30,10 @@ before(async () => {
   const channel = process.env.GA4_BROWSER_CHANNEL || undefined;
   const isolated = liveAuthorized || lighthouseDir;
   if (isolated) assert.ok(browserName === "chromium" && channel === "chrome", "isolated test requires desktop Chrome");
+  if (liveAuthorized) {
+    assert.equal(process.platform, "win32");
+    assert.equal(process.arch, "x64");
+  }
   const args = isolated ? ["--host-resolver-rules=MAP rodrioliveira.com ~NOTFOUND", "--disable-background-networking"] : [];
   if (lighthouseDir) {
     assert.equal(liveAuthorized, false, "Lighthouse runs with all collection intercepted");
@@ -38,6 +42,7 @@ before(async () => {
   } else {
     browser = await playwright[browserName].launch({ channel, args });
   }
+  if (liveAuthorized) assert.equal(browser.version().split(".")[0], "159", "the authorized cohort requires Chrome 159");
 });
 after(async () => {
   await browser?.close();
@@ -89,18 +94,21 @@ async function fixture(t, {
   tagBody = () => googleFixture, beforeModule = async () => {},
   userAgent = approvedAgent,
   measurementId = measurement, vendorPayloads, approvedInstalled = false,
-  live, browserVersion = fixtureVersion,
+  live, browserVersion = fixtureVersion, controllerAvailable = true,
 } = {}) {
   const context = await browser.newContext({ serviceWorkers: live ? "allow" : "block", userAgent });
   t.after(() => context.close());
   // This suite isolates tag lifecycle. The PWA suite exercises the real probe.
-  if (!live) await context.addInitScript(() => {
-    Object.defineProperty(navigator.serviceWorker, "controller", { value: { scriptURL: location.origin + "/sw.js" } });
+  if (!live) await context.addInitScript((available) => {
+    Object.defineProperty(navigator.serviceWorker, "controller", {
+      configurable: true,
+      value: available ? { scriptURL: location.origin + "/sw.js" } : null,
+    });
     const network = window.fetch.bind(window);
     window.fetch = (input, options) => input === "/api/analytics/probe"
       ? Promise.resolve(new Response(null, { status: 204, headers: { "X-Portfolio-Analytics": "portfolio-analytics-v1" } }))
       : network(input, options);
-  });
+  }, controllerAvailable);
   const google = [];
   const events = [];
   const disabled = await readFile(path.join(root, "assets/js/analytics.mjs"), "utf8");
@@ -346,9 +354,6 @@ test("the authorized Chrome session verifies only the three pilot events", {
   skip: !dimensionSession,
 }, async (t) => {
   const version = browser.version().split(".")[0];
-  assert.equal(version, "159", "the authorized cohort requires Chrome 159");
-  assert.equal(process.platform, "win32");
-  assert.equal(process.arch, "x64");
   const userAgent = approvedAgent.replace(`Chrome/${fixtureVersion}.`, `Chrome/${version}.`);
   const dimensions = { page_language: "en", content_type: "resume", visit_context: "browser" };
   const live = { allow: false, views: 0, libraries: 0, lookups: 0, diagnostics: new Set(), sent: new Map(),
@@ -505,6 +510,43 @@ test("decline survives navigation and storage denial still blocks Google", async
   await button(page, "accept").click();
   assert.match(await page.locator("[data-analytics-status]").textContent(), /No se pudo/);
   assert.deepEqual(google, []);
+});
+
+test("first Worker control restores the consent status and a transport refusal preserves shared cookies", async (t) => {
+  const { context, page, events } = await fixture(t, { controllerAvailable: false });
+  const status = page.locator("[data-analytics-status]");
+  await page.goto(origin + "/en/");
+  await open(page);
+  await button(page, "accept").click();
+  await page.waitForFunction(() => document.querySelector("[data-analytics-status]").textContent === "Analytics is currently off.");
+  assert.deepEqual(events, []);
+
+  await page.evaluate(() => {
+    const worker = navigator.serviceWorker;
+    Object.defineProperty(worker, "controller", { value: { scriptURL: location.origin + "/sw.js" } });
+    worker.dispatchEvent(new Event("controllerchange"));
+  });
+  await waitForEvents(events, 1);
+  assert.equal(await status.textContent(), "You allowed analytics in this browser.");
+  const shared = await cookies(context);
+  assert.equal(shared.length, 2);
+
+  await page.evaluate(() => {
+    const worker = navigator.serviceWorker;
+    const refused = new Event("message");
+    Object.defineProperties(refused, {
+      data: { value: "portfolio-analytics-v1-stop" },
+      source: { value: worker.controller },
+    });
+    worker.dispatchEvent(refused);
+    worker.dispatchEvent(new Event("controllerchange"));
+  });
+  await button(page, "accept").click();
+  assert.equal(await status.textContent(), "Analytics is currently off.");
+  assert.deepEqual(await cookies(context), shared);
+  assert.equal((await commands(page)).filter((entry) => entry[1] === "page_view").length, 1);
+  await button(page, "revoke").click();
+  assert.deepEqual(await cookies(context), []);
 });
 
 test("granted consent sends one view per document and only the declared interactions", async (t) => {
