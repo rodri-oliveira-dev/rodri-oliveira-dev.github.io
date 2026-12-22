@@ -171,7 +171,7 @@ Para o ensaio real, baixar uma cópia efêmera do candidato em perfil descartáv
 ### Publicação manual do piloto
 
 1. **Fixar o SHA.** Após o merge manual, confirmar os gates do SHA efetivo na `main`. Usar um checkout limpo desse SHA. Registrar em contexto privado a versão ativa do Worker, as referências de rollback e o responsável pela janela. Confirmar que `PORTFOLIO_ANALYTICS` está ausente ou em `deny-v1` e preservar os demais bindings. Reutilizar as políticas e rotas atuais no ambiente produtivo.
-2. **Publicar o Worker com negativa.** Despachar o workflow protegido abaixo e aprovar `edge-worker-production` para o SHA exato. Em Cloudflare, confirmar uma única versão candidata a 100%, com os bindings exigidos preservados. Limpar o override local e exigir PASS do comando `deny`, incluindo 404 sem cache, negativas com cookie e query e sonda direta negada. O marcador `X-Portfolio-Analytics-Policy: v1` distingue esse código do Worker anterior.
+2. **Publicar o Worker com negativa.** Despachar o workflow protegido abaixo e aprovar o Environment do job `Publish reviewed production Worker` para o SHA exato. Em Cloudflare, confirmar uma única versão candidata a 100%, com os bindings exigidos preservados. Limpar o override local e exigir PASS do comando `deny`, incluindo 404 sem cache, negativas com cookie e query e sonda direta negada. O marcador `X-Portfolio-Analytics-Policy: v1` distingue esse código do Worker anterior.
 
    ```powershell
    $gaReleaseRepo = 'rodri-oliveira-dev/rodri-oliveira-dev.github.io'
