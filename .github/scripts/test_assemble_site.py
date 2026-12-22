@@ -150,7 +150,8 @@ class AssembleSiteTests(unittest.TestCase):
             (copy / ".github").mkdir()
             shutil.copy2(root / revision_module.POLICY, copy / revision_module.POLICY)
             policy = json.loads((root / revision_module.POLICY).read_text(encoding="utf-8"))
-            for route in ("/artigos/", "/en/articles/", "/es/articulos/", *policy["excluded_redirects"]):
+            for route in ("/artigos/", "/en/articles/", "/es/articulos/", "/case-studies/adr-guard/",
+                          *policy["excluded_redirects"]):
                 source = revision_module.public_file(root, route)
                 target = copy / source.relative_to(root)
                 target.parent.mkdir(parents=True, exist_ok=True)
