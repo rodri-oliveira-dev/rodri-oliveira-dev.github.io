@@ -2,7 +2,9 @@
 
 ## Status
 
-Proposed
+Accepted
+
+Em 22/12/2026, o mantenedor aprovou expressamente no contexto do PR #504 a elegibilidade por capacidades comprovadas, sem filtros de navegador, versão, sistema operacional, arquitetura ou Client Hints. O PWA instalado permanece fora da coleta até homologação específica. A aprovação arquitetural preserva a revisão do PR, os gates de publicação e a autorização operacional protegida para ativar a coleta.
 
 ## Context
 
@@ -14,7 +16,7 @@ O Worker retornava o mesmo erro de rede para negativa da borda, perda de comunic
 
 Remover User-Agent e Client Hints do caminho do Analytics. Exigir a interceptação observável da sonda `keepalive` pelo controlador atual e o novo contrato local de diagnóstico, preservando a política do PWA instalado. A borda continua sendo consultada antes de cada envio. O documento confirma o consentimento vigente, inclusive ao ser restaurado do BFCache ou receber um Worker novo.
 
-Suspender a tag em falhas transitórias e permitir novas sondas limitadas sem contato com o Google. Retomar somente eventos futuros após nova autorização. Negativa confirmada e revogação bloqueiam a retomada automática. Manter CORS, exclusão de credenciais, bloqueio de redirecionamentos, destinos restritos e `Response.error()` para entregas que o Worker não puder confirmar.
+Suspender a tag em falhas transitórias e permitir novas sondas limitadas sem contato com o Google. Associar cada transporte ao ciclo do documento capturado pelo Worker antes de qualquer espera. A pausa invalida esse ciclo. A retomada emite outro ciclo após nova autorização e libera somente eventos futuros. O Worker cancela consultas e transportes pendentes ao receber a invalidação. Requisições já recebidas pelo Google seguem seus processos de retenção e exclusão. Negativa confirmada e revogação bloqueiam a retomada automática. Manter CORS, exclusão de credenciais, bloqueio de redirecionamentos, destinos restritos e `Response.error()` para entregas que o Worker não puder confirmar.
 
 As alternativas de ampliar a lista de navegadores e aumentar os timeouts preservariam a causa do bloqueio persistente. Aceitar resposta opaca ou simular HTTP 204 impediria verificar a resposta real. Os limites originais continuam no [contrato](../specs/ga4-consent.md).
 

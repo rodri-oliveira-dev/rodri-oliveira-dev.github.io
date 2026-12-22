@@ -13,7 +13,7 @@ const DEBUG = "portfolio-analytics-debug";
 const RETRY_DELAYS = [1000, 3000, 10000];
 const WORKER_FAILURES = new Set([
   "edge-denied", "edge-response", "edge-timeout", "edge-unreachable", "document-communication",
-  "document-denied", "consent-timeout", "transport-unreachable", "transport-timeout", "transport-http",
+  "document-denied", "document-paused", "consent-timeout", "transport-unreachable", "transport-timeout", "transport-http",
 ]);
 const LIFETIME_SECONDS = 90 * 24 * 60 * 60;
 const WINDOW_MS = LIFETIME_SECONDS * 1000;
@@ -180,15 +180,23 @@ async function verifiedController(attempt) {
       method: "POST", mode: "no-cors", keepalive: true, credentials: "omit",
       cache: "no-store", redirect: "error", referrerPolicy: "no-referrer", signal: attempt.signal,
     });
-    if (response.headers.get("X-Portfolio-Analytics-Protocol") !== "2") return "worker-incompatible";
-    if (response.status === 204 && response.headers.get("X-Portfolio-Analytics") === CONTAINMENT) return null;
+    if (response.headers.get("X-Portfolio-Analytics-Protocol") !== "3") return { reason: "worker-incompatible" };
+    const cycle = response.headers.get("X-Portfolio-Analytics-Cycle");
+    if (response.status === 204 && response.headers.get("X-Portfolio-Analytics") === CONTAINMENT &&
+        /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(cycle)) return { cycle };
     const reason = response.headers.get("X-Portfolio-Analytics-Diagnostic");
-    return WORKER_FAILURES.has(reason) ? reason : "edge-response";
+    return { reason: WORKER_FAILURES.has(reason) ? reason : "edge-response" };
   } catch {
-    return attempt.signal.aborted ? "probe-timeout" : "probe-unreachable";
+    return { reason: attempt.signal.aborted ? "probe-timeout" : "probe-unreachable" };
   } finally {
     clearTimeout(timer);
   }
+}
+
+function cancelAnalyticsCycle(controller, cycle) {
+  if (!cycle) return;
+  try { controller.postMessage({ type: CONTAINMENT, action: "cancel", cycle }); }
+  catch { /* The previous Worker may already have been replaced. */ }
 }
 
 function initialize(footer, copy, language, config) {
@@ -220,6 +228,7 @@ function initialize(footer, copy, language, config) {
   let loaded = false;
   let configuredExpiry;
   let controller;
+  let cycle;
   let probe;
   let suspended = false;
   let expiryTimer;
@@ -256,6 +265,9 @@ function initialize(footer, copy, language, config) {
     phase = terminal ? "blocked" : "paused";
     diagnostic = reason;
     if (commands) window[flag] = true;
+    const retiredCycle = cycle;
+    cycle = undefined;
+    cancelAnalyticsCycle(controller, retiredCycle);
     if (terminal) {
       script?.remove();
       script = undefined;
@@ -360,21 +372,27 @@ function initialize(footer, copy, language, config) {
     diagnostic = undefined;
     renderStatus();
     const result = await verifiedController(attempt);
-    if (probe !== attempt) return;
+    if (probe !== attempt) {
+      cancelAnalyticsCycle(candidate, result.cycle);
+      return;
+    }
     probe = undefined;
     if (candidate !== worker.controller) {
+      cancelAnalyticsCycle(candidate, result.cycle);
       stopCollection("worker-changed");
       void startCollection();
       return;
     }
-    if (result === "worker-incompatible") {
-      stopCollection(result);
+    if (result.reason === "worker-incompatible") {
+      stopCollection(result.reason);
       return;
     }
-    if (result) {
-      recover(result);
+    if (result.reason) {
+      recover(result.reason);
       return;
     }
+    controller = candidate;
+    cycle = result.cycle;
     if (!eligible()) {
       syncPreference();
       if (phase === "checking") stopCollection("document-paused");
@@ -384,7 +402,6 @@ function initialize(footer, copy, language, config) {
       stopCollection("tag-conflict", true);
       return;
     }
-    controller = candidate;
     phase = "loading";
     if (loaded) enableTag();
     else if (!script) loadTag();
@@ -425,8 +442,8 @@ function initialize(footer, copy, language, config) {
       return;
     }
     if (decision !== "granted") {
-      stopCollection("consent-" + (previous === "granted" ? "revoked" : "denied"), Boolean(commands));
       decision = previous === "granted" || previous === "revoked" ? "revoked" : "denied";
+      stopCollection("consent-" + decision, decision === "revoked" || Boolean(commands));
     }
     try {
       localStorage.setItem(PREFERENCE, JSON.stringify({ decision, expires: Date.now() + WINDOW_MS }));
@@ -445,8 +462,9 @@ function initialize(footer, copy, language, config) {
   revoke.addEventListener("click", () => choose("denied"));
   window.addEventListener("storage", (event) => {
     if (event.key !== PREFERENCE && event.key !== null) return;
-    if (parsePreference(event.newValue).decision !== "granted" && (commands || probe)) {
-      stopCollection("consent-changed", Boolean(commands));
+    const { decision } = parsePreference(event.newValue);
+    if (decision !== "granted" && (commands || probe)) {
+      stopCollection("consent-changed", decision === "revoked" || Boolean(commands));
     }
     syncPreference();
   });
@@ -455,23 +473,26 @@ function initialize(footer, copy, language, config) {
     return;
   }
   worker?.addEventListener("message", (event) => {
-    if (!controller || event.source !== controller || controller !== worker.controller) return;
-    if (event.data === CONTAINMENT && event.ports.length === 1) {
+    if (!controller || event.source !== controller || controller !== worker.controller || event.data?.type !== CONTAINMENT) return;
+    if (event.data.action === "consent" && event.ports.length === 1) {
       const [port] = event.ports;
       const preference = readPreference();
-      const active = phase === "loading" || phase === "available";
+      const active = cycle && event.data.cycle === cycle && (phase === "loading" || phase === "available");
       const receipt = !navigator.onLine ? "offline" :
         ["absent", "expired", "revoked", "denied"].includes(preference.decision) ? "consent-" + preference.decision :
           (active && eligible(preference)) || "document-paused";
       port.postMessage(receipt);
       port.close();
-    } else if (event.data?.type === CONTAINMENT && WORKER_FAILURES.has(event.data.reason)) {
+      if (preference.decision !== "granted") syncPreference();
+    } else if (cycle && event.data.cycle === cycle && WORKER_FAILURES.has(event.data.reason)) {
+      recover(event.data.reason);
+    } else if (cycle && event.data.cycle === undefined && event.data.reason === "cycle-unavailable") {
       recover(event.data.reason);
     }
   });
   worker?.addEventListener("controllerchange", () => {
-    controller = undefined;
     stopCollection("worker-changed");
+    controller = undefined;
     syncPreference(true);
   });
   worker?.startMessages?.();

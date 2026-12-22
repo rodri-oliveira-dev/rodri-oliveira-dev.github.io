@@ -410,7 +410,7 @@ test("the production Worker and module contain an already loaded cached client",
   await context.addInitScript(() => {
     sessionStorage.setItem("portfolio-analytics-debug", "1");
     navigator.serviceWorker.addEventListener("message", (event) => {
-      if (window.suppressConsent && event.data === "portfolio-analytics-v1") event.stopImmediatePropagation();
+      if (window.suppressConsent && event.data?.action === "consent") event.stopImmediatePropagation();
     });
   });
   const page = await context.newPage();
@@ -493,6 +493,18 @@ test("the production Worker and module contain an already loaded cached client",
       await t.waitFor(async () => assert.equal(await diagnostic(), "available"));
     }
 
+    for (const condition of ["redirect", "cacheable", "malformed"]) {
+      const previous = hits.length;
+      state = condition;
+      assert.equal(await transmit(page, "fetch"), false);
+      await t.waitFor(async () => assert.equal(await diagnostic(), condition === "redirect" ? "edge-unreachable" : "edge-response"));
+      assert.ok(requests.some((request) => request.state === condition), condition);
+      assert.equal(hits.length, previous);
+      state = "allow";
+      await accept.click();
+      await t.waitFor(async () => assert.equal(await diagnostic(), "available"));
+    }
+
     const delivered = hits.length;
     state = "deny";
     for (const transport of transports) await transmit(page, transport);
@@ -510,12 +522,10 @@ test("the production Worker and module contain an already loaded cached client",
     assert.equal((await cached.goto(site + "/")).status(), 200);
     await cached.locator("[data-analytics]").waitFor();
     await context.setOffline(false);
-    for (const condition of ["redirect", "cacheable", "malformed", "timeout"]) {
-      state = condition;
-      await transmit(page, "fetch");
-      assert.ok(requests.some((request) => request.state === condition), condition);
-      assert.equal(hits.length, delivered);
-    }
+    const beforeBlocked = requests.length;
+    assert.equal(await transmit(page, "fetch"), false);
+    assert.equal(requests.length, beforeBlocked, "the retired cycle cannot query permission again");
+    assert.equal(hits.length, delivered);
     assert.equal(await cached.evaluate(() => Boolean(window.fixtureTagLoaded)), false);
     assert.ok(requests.length > 0 && requests.every(({ cookie, referrer }) => !cookie && !referrer));
     assert.ok(hits.every(({ cookie }) => !cookie));

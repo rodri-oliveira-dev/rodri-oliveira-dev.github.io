@@ -7,6 +7,7 @@ const vm = require("node:vm");
 const filename = path.resolve(__dirname, "../../assets/js/analytics.mjs");
 const source = readFileSync(filename, "utf8");
 const key = "portfolio-analytics-v1";
+const cycleId = (id) => `00000000-0000-4000-8000-${String(id).padStart(12, "0")}`;
 const origin = "https://rodrioliveira.com";
 const id = "G-LOCALFIXTURE";
 const disable = `ga-disable-${id}`;
@@ -30,7 +31,12 @@ function fixture({
   userAgent = "Fixture", capable = true, debug = false, probeHandler,
 } = {}) {
   const location = new URL(url);
-  const serviceWorker = { ...element(), controller: { scriptURL: origin + "/sw.js" } };
+  const cancellations = [];
+  const makeController = () => ({
+    scriptURL: origin + "/sw.js",
+    postMessage(message) { cancellations.push(message); },
+  });
+  const serviceWorker = { ...element(), controller: makeController() };
   const navigator = { onLine: !offline, standalone: article, userAgent, serviceWorker };
   Object.defineProperty(navigator, "userAgentData", {
     get() { throw new Error("Analytics must not access Client Hints"); },
@@ -83,10 +89,12 @@ function fixture({
     AbortController, Request, MessageChannel: capable ? MessageChannel : undefined,
     async fetch(_, options) {
       probes += 1;
-      if (probeHandler) return probeHandler(options);
+      if (probeHandler) return probeHandler(options, probes);
       if (brokenProbe) throw new Error("synthetic network error");
       return new Response(null, { status: verify ? 204 : 404,
-        headers: verify ? { "X-Portfolio-Analytics": key, "X-Portfolio-Analytics-Protocol": "2" } : {} });
+        headers: verify ? {
+          "X-Portfolio-Analytics": key, "X-Portfolio-Analytics-Protocol": "3", "X-Portfolio-Analytics-Cycle": cycleId(probes),
+        } : {} });
     },
     setTimeout: (callback, delay) => {
       if (delay === 2500) return setTimeout(callback, delay);
@@ -109,7 +117,7 @@ function fixture({
   const panel = footer.children[0];
   const controls = panel?.children[2];
   return {
-    window, navigator, document, cookies, controls, notice: panel?.children[3],
+    window, navigator, document, cookies, controls, cancellations, makeController, notice: panel?.children[3],
     status: () => panel.children[1].textContent,
     stored: () => choice && JSON.parse(choice),
     diagnostic: () => panel.children[1].dataset.analyticsDiagnostic,
@@ -173,7 +181,7 @@ test("consent does not inspect Client Hints and missing capabilities fail closed
   assert.equal(f.probes(), 1);
   f.choose(2);
   complete(new Response(null, { status: 204, headers: {
-    "X-Portfolio-Analytics": key, "X-Portfolio-Analytics-Protocol": "2",
+    "X-Portfolio-Analytics": key, "X-Portfolio-Analytics-Protocol": "3", "X-Portfolio-Analytics-Cycle": cycleId(1),
   } }));
   await settled();
   assert.equal(f.tag(), undefined);
@@ -280,11 +288,11 @@ test("the controlling Worker can check live consent and stop an already loaded t
   const worker = f.navigator.serviceWorker;
   const responses = [];
   const port = { postMessage: (value) => responses.push(value), close() {} };
-  const message = { source: worker.controller, data: "portfolio-analytics-v1", ports: [port] };
+  const message = { source: worker.controller, data: { type: key, action: "consent", cycle: cycleId(1) }, ports: [port] };
   worker.listeners.message({ ...message, source: {} });
   worker.listeners.message(message);
   assert.deepEqual(responses, [true]);
-  worker.listeners.message({ ...message, data: { type: key, reason: "edge-denied" }, ports: [] });
+  worker.listeners.message({ ...message, data: { type: key, reason: "edge-denied", cycle: cycleId(1) }, ports: [] });
   assert.equal(f.window[disable], true);
   assert.equal(f.cookies.length, 0);
   worker.listeners.message(message);
@@ -307,10 +315,10 @@ test("withdrawal survives reloads and a timed-out preference returns to the prom
 
 test("transient failures use bounded rechecks and never replay a view or an interaction", async () => {
   let result;
-  const f = fixture({ choice: preference("granted"), debug: true, probeHandler: async () => {
+  const f = fixture({ choice: preference("granted"), debug: true, probeHandler: async (_, count) => {
     if (result === "network") throw new TypeError("synthetic fetch failure");
     return new Response(null, { status: result ? 404 : 204, headers: {
-      "X-Portfolio-Analytics": key, "X-Portfolio-Analytics-Protocol": "2",
+      "X-Portfolio-Analytics": key, "X-Portfolio-Analytics-Protocol": "3", "X-Portfolio-Analytics-Cycle": cycleId(count),
       ...(result && { "X-Portfolio-Analytics-Diagnostic": result }),
     } });
   } });
@@ -318,7 +326,7 @@ test("transient failures use bounded rechecks and never replay a view or an inte
   const tag = f.tag();
   tag.listeners.load();
   const worker = f.navigator.serviceWorker;
-  const fail = (reason) => worker.listeners.message({ source: worker.controller, data: { type: key, reason }, ports: [] });
+  const fail = (reason) => worker.listeners.message({ source: worker.controller, data: { type: key, reason, cycle: cycleId(f.probes()) }, ports: [] });
   result = "edge-timeout";
   fail("transport-timeout");
   assert.equal(f.diagnostic(), "transport-timeout");
@@ -335,6 +343,15 @@ test("transient failures use bounded rechecks and never replay a view or an inte
   f.window.listeners.online();
   await settled();
   assert.equal(f.tag(), tag);
+  assert.equal(f.window[disable], false);
+  const receipts = [];
+  const port = { postMessage: (value) => receipts.push(value), close() {} };
+  for (const cycle of [cycleId(1), cycleId(f.probes())]) {
+    worker.listeners.message({ source: worker.controller, data: { type: key, action: "consent", cycle }, ports: [port] });
+  }
+  assert.deepEqual(receipts, ["document-paused", true]);
+  worker.listeners.message({ source: worker.controller,
+    data: { type: key, reason: "edge-denied", cycle: cycleId(1) }, ports: [] });
   assert.equal(f.window[disable], false);
   f.click("https://github.com/rodri-oliveira-dev");
   assert.deepEqual(f.commands("event").map(([, name]) => name), ["page_view", "professional_link_click"]);
@@ -355,28 +372,64 @@ test("controller replacement disregards a stale authorization and resumes once",
     new Promise((resolve) => attempts.push({ signal, resolve })) });
   const worker = f.navigator.serviceWorker;
   const oldController = worker.controller;
-  worker.controller = { scriptURL: origin + "/sw.js" };
+  worker.controller = f.makeController();
   worker.listeners.controllerchange();
   assert.equal(attempts[0].signal.aborted, true);
-  const allow = () => new Response(null, { status: 204, headers: {
-    "X-Portfolio-Analytics": key, "X-Portfolio-Analytics-Protocol": "2",
+  const allow = (number) => new Response(null, { status: 204, headers: {
+    "X-Portfolio-Analytics": key, "X-Portfolio-Analytics-Protocol": "3", "X-Portfolio-Analytics-Cycle": cycleId(number),
   } });
-  attempts[0].resolve(allow());
+  attempts[0].resolve(allow(1));
   await settled();
   assert.equal(f.tag(), undefined);
-  attempts[1].resolve(allow());
+  attempts[1].resolve(allow(2));
   await settled();
   const tag = f.tag();
   tag.listeners.load();
-  worker.listeners.message({ source: oldController, data: { type: key, reason: "edge-denied" }, ports: [] });
+  worker.listeners.message({ source: oldController, data: { type: key, reason: "edge-denied", cycle: cycleId(1) }, ports: [] });
   assert.equal(f.window[disable], false);
 
-  worker.controller = { scriptURL: origin + "/sw.js" };
+  worker.controller = f.makeController();
   worker.listeners.controllerchange();
   assert.equal(f.window[disable], true);
-  attempts[2].resolve(allow());
+  attempts[2].resolve(allow(3));
   await settled();
   assert.equal(f.tag(), tag);
   assert.equal(f.window[disable], false);
+  assert.deepEqual(f.commands("event").map(([, name]) => name), ["page_view"]);
+});
+
+test("revoking during recovery cancels the outgoing and late replacement cycles", async () => {
+  const pending = Promise.withResolvers();
+  const allow = (number) => new Response(null, { status: 204, headers: {
+    "X-Portfolio-Analytics": key, "X-Portfolio-Analytics-Protocol": "3", "X-Portfolio-Analytics-Cycle": cycleId(number),
+  } });
+  let recovery;
+  const f = fixture({ choice: preference("granted"), probeHandler: ({ signal }, count) => {
+    if (count === 1) return allow(count);
+    recovery = signal;
+    return pending.promise;
+  } });
+  await settled();
+  f.tag().listeners.load();
+  const worker = f.navigator.serviceWorker;
+  const post = (data, ports = []) => worker.listeners.message({
+    source: worker.controller, data: { type: key, ...data }, ports,
+  });
+  post({ reason: "transport-timeout", cycle: cycleId(1) });
+  f.runRetry();
+  f.choose(2);
+  assert.equal(f.cookies.length, 4);
+  assert.equal(recovery.aborted, true);
+  pending.resolve(allow(2));
+  await settled();
+  const receipts = [];
+  const port = { postMessage: (value) => receipts.push(value), close() {} };
+  post({ action: "consent", cycle: cycleId(1) }, [port]);
+  post({ action: "consent", cycle: cycleId(2) }, [port]);
+  assert.deepEqual(receipts, ["consent-revoked", "consent-revoked"]);
+  assert.deepEqual(f.cancellations.map(({ cycle }) => cycle), [cycleId(1), cycleId(2)]);
+  f.window.listeners.online();
+  assert.equal(f.probes(), 2);
+  assert.equal(f.window[disable], true);
   assert.deepEqual(f.commands("event").map(([, name]) => name), ["page_view"]);
 });

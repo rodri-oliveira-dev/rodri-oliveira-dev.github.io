@@ -15,6 +15,7 @@ const measurement = "G-TESTFIXTURE";
 const pilotMeasurement = "G-2FV9XXP4RE";
 const analyticsConfig = /measurementId: "([^"]*)",\s*enabled: (true|false),\s*approvedInstalled: (true|false)/;
 const key = "portfolio-analytics-v1";
+const fixtureCycle = "00000000-0000-4000-8000-000000000001";
 const cookieSeconds = 90 * 24 * 60 * 60;
 const resumeRoutes = [
   ["/curriculo/", "pt-BR"], ["/en/resume/", "en"], ["/es/curriculo/", "es-419"],
@@ -99,7 +100,7 @@ async function fixture(t, {
   const context = await browser.newContext({ serviceWorkers: live ? "allow" : "block", userAgent: live ? undefined : userAgent });
   t.after(() => context.close());
   // This suite isolates tag lifecycle. The PWA suite exercises the real probe.
-  if (!live) await context.addInitScript((available) => {
+  if (!live) await context.addInitScript(({ available, cycle }) => {
     Object.defineProperty(navigator.serviceWorker, "controller", {
       configurable: true,
       value: available ? { scriptURL: location.origin + "/sw.js" } : null,
@@ -107,10 +108,11 @@ async function fixture(t, {
     const network = window.fetch.bind(window);
     window.fetch = (input, options) => input === "/api/analytics/probe"
       ? Promise.resolve(new Response(null, { status: 204, headers: {
-        "X-Portfolio-Analytics": "portfolio-analytics-v1", "X-Portfolio-Analytics-Protocol": "2",
+        "X-Portfolio-Analytics": "portfolio-analytics-v1", "X-Portfolio-Analytics-Protocol": "3",
+        "X-Portfolio-Analytics-Cycle": cycle,
       } }))
       : network(input, options);
-  }, controllerAvailable);
+  }, { available: controllerAvailable, cycle: fixtureCycle });
   const google = [];
   const events = [];
   const source = await readFile(path.join(root, "assets/js/analytics.mjs"), "utf8");
@@ -567,16 +569,16 @@ test("first Worker control restores the consent status and a transport refusal p
   const shared = await cookies(context);
   assert.equal(shared.length, 2);
 
-  await page.evaluate(() => {
+  await page.evaluate((cycle) => {
     const worker = navigator.serviceWorker;
     const refused = new Event("message");
     Object.defineProperties(refused, {
-      data: { value: { type: "portfolio-analytics-v1", reason: "edge-denied" } },
+      data: { value: { type: "portfolio-analytics-v1", reason: "edge-denied", cycle } },
       source: { value: worker.controller },
     });
     worker.dispatchEvent(refused);
     worker.dispatchEvent(new Event("controllerchange"));
-  });
+  }, fixtureCycle);
   await button(page, "accept").click();
   assert.equal(await status.textContent(), "Your preference was saved. Analytics is unavailable right now.");
   assert.deepEqual(await cookies(context), shared);
