@@ -374,7 +374,9 @@ test("the production Worker and module contain an already loaded cached client",
     <link rel="canonical" href="${site}/"><title>Fixture</title>
     <main></main><footer class="site-footer"></footer><script type="module" src="/fixture.mjs"></script>`);
   const version = "131";
-  files.set("/fixture.mjs", moduleSource.replace(/measurementId: "",\s*enabled: false,\s*approvedBrowser: ""/,
+  const config = /measurementId: "[^"]*",\s*enabled: (?:true|false),\s*approvedBrowser: "[^"]*"/;
+  assert.match(moduleSource, config);
+  files.set("/fixture.mjs", moduleSource.replace(config,
     `measurementId: "G-LOCALFIXTURE", enabled: true, approvedBrowser: "${version}"`)
     .replaceAll("https://rodrioliveira.com", site).replaceAll("https://www.googletagmanager.com", collector) + `
     const rule = window.trustedTypes?.createPolicy("pwa-worker", { createScriptURL: (url) => url });
@@ -390,6 +392,11 @@ test("the production Worker and module contain an already loaded cached client",
   t.after(() => browser.close());
   const userAgent = `Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${version}.0.0.0 Safari/537.36`;
   const context = await browser.newContext({ userAgent });
+  await context.addInitScript(() => {
+    Object.defineProperty(navigator, "userAgentData", {
+      value: { getHighEntropyValues: async () => ({ architecture: "x86", bitness: "64" }) },
+    });
+  });
   const page = await context.newPage();
   await page.exposeFunction("fixtureViolation", (directive) => violations.push(directive));
   await page.addInitScript(() => {

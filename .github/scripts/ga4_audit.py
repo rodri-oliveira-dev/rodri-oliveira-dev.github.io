@@ -420,7 +420,10 @@ def audit_gtm(api, evidence, *, preflight=False):
 def audit(api, property_id, stream_id):
     evidence = Evidence()
     local = (ROOT / "assets/js/analytics.mjs").read_text(encoding="utf-8")
-    evidence.check("candidate_disabled", "critica", bool(re.search(r'measurementId: "",\s*enabled: false', local)))
+    config = re.search(r'measurementId: "([^"]*)",\s*enabled: (true|false),\s*'
+                       r'approvedBrowser: "([^"]*)",\s*approvedInstalled: false,', local)
+    evidence.check("candidate_config", "critica", bool(config and config.groups() in (
+        ("", "false", ""), (MEASUREMENT, "true", "159"))))
     audit_analytics(api, property_id, stream_id, evidence)
     audit_gtm(api, evidence)
     return evidence.results

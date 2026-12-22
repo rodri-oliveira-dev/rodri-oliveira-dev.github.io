@@ -1,7 +1,7 @@
 const CONFIG = Object.freeze({
-  measurementId: "",
-  enabled: false,
-  approvedBrowser: "",
+  measurementId: "G-2FV9XXP4RE",
+  enabled: true,
+  approvedBrowser: "159",
   approvedInstalled: false,
 });
 
@@ -162,6 +162,15 @@ function approvedBrowser(userAgent, version) {
     userAgent.endsWith(` Chrome/${version}.0.0.0 Safari/537.36`);
 }
 
+async function approvedArchitecture() {
+  try {
+    const hints = await navigator.userAgentData?.getHighEntropyValues?.(["architecture", "bitness"]);
+    return hints?.architecture === "x86" && hints.bitness === "64";
+  } catch {
+    return false;
+  }
+}
+
 async function verifiedController(worker) {
   const controller = worker?.controller;
   if (controller?.scriptURL !== ORIGIN + "/sw.js") return null;
@@ -204,6 +213,7 @@ function initialize(footer, copy, language, config) {
   let script;
   let commands;
   let controller;
+  let architectureCheck;
   let starting = false;
   let ready = false;
   let stopped = !supported || !navigator.onLine;
@@ -231,7 +241,13 @@ function initialize(footer, copy, language, config) {
   async function startCollection() {
     if (starting || script || window.dataLayer !== undefined || !canCollect() || location.href !== canonical) return;
     starting = true;
-    controller = await verifiedController(worker);
+    if (!(await (architectureCheck ??= approvedArchitecture()))) {
+      starting = false;
+      if (canCollect()) state.textContent = copy.disabled;
+      stopCollection();
+      return;
+    }
+    controller = canCollect() && location.href === canonical ? await verifiedController(worker) : null;
     starting = false;
     if (!controller || controller !== worker?.controller) {
       if (canCollect()) state.textContent = copy.disabled;
