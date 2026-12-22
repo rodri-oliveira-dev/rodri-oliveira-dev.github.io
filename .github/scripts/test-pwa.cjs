@@ -194,6 +194,7 @@ function createWorker(origin = ORIGIN, articles = []) {
   let oversizedImage = false;
   let runtimePutGate = null;
   let nextDigestGate = null;
+  let analyticsNetwork;
   const savedResponses = new Map();
   const networkAssets = new Map();
   class WorkerDate extends Date {
@@ -250,6 +251,7 @@ function createWorker(origin = ORIGIN, articles = []) {
       async skipWaiting() { skippedWaiting = true; },
       clients: {
         async claim() { claimed = true; },
+        async get(id) { return windowClients.find((client) => client.id === id); },
         async matchAll() {
           if (matchAllFails) throw new Error("synthetic client lookup failure");
           return windowClients;
@@ -263,7 +265,7 @@ function createWorker(origin = ORIGIN, articles = []) {
       addEventListener(type, callback) { listeners.set(type, callback); }
     },
     caches,
-    URL, Response, Headers, AbortController, clearTimeout, ReadableStream, TextEncoder, TextDecoder, Date: WorkerDate,
+    URL, Response, Headers, AbortController, MessageChannel, clearTimeout, ReadableStream, TextEncoder, TextDecoder, Date: WorkerDate,
     crypto: { subtle: { async digest(_algorithm, data) {
       if (!Buffer.from(data).toString().startsWith("shell:")) {
         if (nextDigestGate && (nextDigestGate.body === undefined || Buffer.from(data).toString() === nextDigestGate.body)) {
@@ -283,7 +285,11 @@ function createWorker(origin = ORIGIN, articles = []) {
       // Shorten the deadline only for the intentionally stalled-body fixture.
       return setTimeout(callback, stallResponseBody || stallCatalogBody ? Math.min(timeout, 50) : timeout, ...args);
     },
-    async fetch(request, { signal } = {}) {
+    async fetch(request, options = {}) {
+      const { signal } = options;
+      if (typeof request === "string" && request === "/api/analytics/state" && analyticsNetwork) {
+        return analyticsNetwork(request, options);
+      }
       if (typeof request === "string") {
         if (stallCatalogBody && request === "/assets/data/authorial-articles.json") {
           const response = new Response(new ReadableStream({ start() {} }), {
@@ -316,6 +322,7 @@ function createWorker(origin = ORIGIN, articles = []) {
         });
       }
       fetchCount += 1;
+      if (analyticsNetwork && new URL(request.url).origin !== origin) return analyticsNetwork(request, options);
       if (isOffline) throw new Error("offline");
       if (serverStatus !== 200) return new Response("server:" + serverStatus, { status: serverStatus });
       const asset = networkAssets.get(new URL(request.url).pathname);
@@ -392,6 +399,7 @@ function createWorker(origin = ORIGIN, articles = []) {
   };
   return {
     caches, stores, dispatch, request, notifications, openedWindows, addWindow,
+    setAnalyticsNetwork(handler) { analyticsNetwork = handler; },
     setOffline(value) { isOffline = value; },
     setServerStatus(value) { serverStatus = value; },
     setCacheControl(value) { cacheDirective = value; },
@@ -789,6 +797,63 @@ test("a byte-stable edition survives an online visit and activation without recr
   assert.equal(await saved.match(path), undefined, "activation must never recreate a removed reading");
 });
 
+test("the probe-only CSP change preserves verified saved articles in all three languages", async () => {
+  const manifest = "/assets/data/authorial-articles.json";
+  const routes = [
+    "/artigos/bom-desenvolvedor-na-era-da-ia/",
+    "/en/articles/good-software-developer-in-the-age-of-ai/",
+    "/es/articulos/buen-desarrollador-en-la-era-de-la-ia/",
+  ];
+  const catalog = JSON.parse(read(manifest.slice(1))).filter((item) => routes.includes(item.url));
+  assert.equal(catalog.length, routes.length);
+  const worker = createWorker(ORIGIN, catalog);
+  await worker.dispatch("install");
+  worker.setSavedResponse(manifest, new Response(JSON.stringify(catalog), {
+    headers: { "content-type": "application/json" },
+  }));
+  const saved = await worker.caches.open("rodrigo-portfolio-pwa-saved-v1");
+  const digest = (value) => createHash("sha256").update(value).digest("hex");
+  const htmlType = { "content-type": "text/html" };
+  const copies = new Map();
+  for (const article of catalog) {
+    const current = read(article.url.slice(1) + "index.html");
+    const previous = current.replace(" https://rodrioliveira.com/api/analytics/probe;", ";");
+    assert.notEqual(previous, current);
+    const assets = Object.keys(article.assets);
+    for (const asset of assets) {
+      await saved.put(asset, new Response(fs.readFileSync(path.join(ROOT, asset.slice(1))),
+        { headers: { "content-type": "image/" + path.extname(asset).slice(1) } }));
+    }
+    copies.set(article.url, previous);
+    await saved.put(article.url, new Response(previous, { headers: {
+      ...htmlType, "x-pwa-saved-digest": digest(previous), "x-pwa-saved-revision": "a".repeat(64),
+      "x-pwa-saved-assets": JSON.stringify(assets),
+    } }));
+    worker.setNetworkAsset(article.url, new Response(current, { headers: htmlType }));
+  }
+
+  await worker.dispatch("activate");
+  for (const article of catalog) {
+    const online = await worker.dispatch("fetch", worker.request(article.url));
+    assert.equal(digest(await online.text()), article.sha256);
+    assert.equal(await (await saved.match(article.url)).text(), copies.get(article.url));
+  }
+  worker.setOffline(true);
+  for (const article of catalog) {
+    const offline = await worker.dispatch("fetch", worker.request(article.url));
+    assert.equal(await offline.text(), copies.get(article.url));
+  }
+
+  const edited = catalog[0];
+  const incompatible = copies.get(edited.url) + "<!-- Different article bytes -->";
+  const headers = new Headers((await saved.match(edited.url)).headers);
+  headers.set("x-pwa-saved-digest", digest(incompatible));
+  await saved.put(edited.url, new Response(incompatible, { headers }));
+  worker.setOffline(false);
+  await worker.dispatch("activate");
+  assert.equal(await saved.match(edited.url), undefined, "edits beyond the probe permission remain incompatible");
+});
+
 test("WebMCP uses one verified shell revision during publication, rollback and offline fallback", async () => {
   const worker = createWorker();
   const entry = "/assets/js/webmcp.js";
@@ -925,6 +990,79 @@ test("only same-origin GET navigations and assets are intercepted", async () => 
   ]) {
     assert.equal(await worker.dispatch("fetch", req), null);
   }
+});
+
+test("analytics probe and transport require fresh edge state and current document consent", async () => {
+  const worker = createWorker();
+  const client = worker.addWindow(ORIGIN + "/");
+  let allowDocument = true;
+  let replies = 0;
+  client.postMessage = (message, ports) => {
+    client.messages.push(message);
+    if (ports) {
+      replies++;
+      ports[0].postMessage(allowDocument);
+      ports[0].close();
+    }
+  };
+  const protocol = "portfolio-analytics-v1";
+  const state = "/api/analytics/state";
+  const origin = "https://www.google-analytics.com";
+  const calls = [];
+  let edge = new Response(null, { status: 204, headers: {
+    "cache-control": "no-store", "x-portfolio-analytics": protocol,
+  } });
+  let transport = () => new Response(null, { status: 204 });
+  worker.setAnalyticsNetwork((request, options) => {
+    const url = typeof request === "string" ? request : request.url;
+    calls.push(url);
+    assert.equal(options.credentials, "omit");
+    assert.equal(options.cache, "no-store");
+    assert.equal(options.redirect, "error");
+    assert.equal(options.referrerPolicy, "no-referrer");
+    return url === state ? edge.clone() : transport();
+  });
+  const dispatch = (request, clientId = client.id) => worker.dispatch("fetch", request, { clientId });
+  const probe = { ...worker.request("/api/analytics/probe", "no-cors", ""), method: "POST", keepalive: true };
+  const collect = worker.request(origin + "/g/collect?tid=G-2FV9XXP4RE", "no-cors", "");
+  const tag = worker.request("https://www.googletagmanager.com/gtag/js?id=G-2FV9XXP4RE", "no-cors", "script");
+  assert.equal((await dispatch({ ...probe, keepalive: false })).status, 404);
+  assert.equal((await dispatch(probe, "")).status, 404);
+  assert.deepEqual(calls, []);
+  assert.equal((await dispatch(probe)).headers.get("x-portfolio-analytics"), protocol);
+  assert.equal((await dispatch(tag)).status, 204);
+  assert.equal((await dispatch(collect)).status, 204);
+  assert.deepEqual(calls, [state, state, tag.url, state, collect.url]);
+  assert.equal(replies, 2);
+
+  for (const invalid of [
+    { ...tag, url: tag.url + "&extra=1" },
+    { ...collect, url: collect.url + "&tid=G-2FV9XXP4RE" },
+    { ...collect, method: "PUT" },
+    { ...collect, destination: "script" },
+  ]) assert.equal((await dispatch(invalid)).type, "error");
+  assert.equal((await dispatch(collect, "closed-client")).type, "error");
+  assert.equal(calls.length, 5);
+  edge = new Response(null, { status: 204, headers: {
+    "cache-control": "public, max-age=600", "x-portfolio-analytics": protocol,
+  } });
+  assert.equal((await dispatch(collect)).type, "error");
+  assert.equal(replies, 2);
+  assert.equal(client.messages.at(-1), protocol + "-stop");
+
+  edge = new Response(null, { status: 204, headers: {
+    "cache-control": "no-store", "x-portfolio-analytics": protocol,
+  } });
+  allowDocument = false;
+  assert.equal((await dispatch(collect)).type, "error");
+  assert.equal(replies, 3);
+  assert.equal(calls.at(-1), state);
+  allowDocument = true;
+  transport = () => { throw new TypeError("synthetic offline transport"); };
+  assert.equal((await dispatch(collect)).type, "error");
+  assert.equal(calls.at(-1), collect.url);
+  assert.equal(client.messages.at(-1), protocol + "-stop");
+  assert.equal(await worker.caches.match(state), undefined);
 });
 
 test("gateway requests bypass the worker cache and offline fallback", async () => {

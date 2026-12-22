@@ -23,6 +23,20 @@ def row(name, count):
 
 
 class AuditTests(unittest.TestCase):
+    def test_preflight_reuses_the_reviewed_version_with_four_targeted_reads(self):
+        api = Mock()
+        api.read.side_effect = [
+            {"name": f"properties/{PROPERTY}/dataStreams/{STREAM}", "type": "WEB_DATA_STREAM",
+             "webStreamData": {"measurementId": ga.MEASUREMENT, "defaultUri": ga.CANONICAL}},
+            {"path": CONTAINER_PATH, "publicId": ga.CONTAINER, "usageContext": ["web"]},
+            {"containerVersionId": "3", "container": {"publicId": ga.CONTAINER}, "tag": [{}]},
+            {"destination": [{"destinationId": ga.MEASUREMENT}]},
+        ]
+        result = ga.preflight(api, PROPERTY, STREAM)
+        self.assertEqual(api.read.call_count, 4)
+        self.assertEqual({row["status"] for row in result.values()}, {"PASS"})
+        self.assertNotIn(CONTAINER_PATH, json.dumps(result))
+
     def test_saved_oauth_requires_the_two_scopes_and_stays_outside_checkout(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "fixture.json"

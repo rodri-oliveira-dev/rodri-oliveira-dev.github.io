@@ -26,10 +26,12 @@ function fixture({
   url = origin + "/", lang = "pt-BR", choice = null, enabled = true, measurement = id,
   offline = false, article = false, resume = false, search = false, blockedStorage = false,
   blockedCookies = false, blockedPolicy = false, trustedTypes = true, dataLayer, noFooter = false,
-  entryUrl = url,
+  entryUrl = url, verify = true, approvedInstalled = false, brokenProbe = false,
+  userAgent = "(Windows NT 10.0; Win64; x64) Chrome/131.0.0.0 Safari/537.36",
 } = {}) {
   const location = new URL(url);
-  const navigator = { onLine: !offline, standalone: article };
+  const serviceWorker = { ...element(), controller: { scriptURL: origin + "/sw.js" } };
+  const navigator = { onLine: !offline, standalone: article, userAgent, serviceWorker };
   const head = element();
   const footer = element();
   footer.classList = { contains: () => resume };
@@ -71,9 +73,22 @@ function fixture({
   };
   const context = vm.createContext({
     URL, location, navigator, document, window, localStorage, matchMedia: () => ({ matches: false }),
-    fixtureConfig: { enabled, measurementId: measurement },
-    setTimeout: (callback) => { timer = callback; },
-    clearTimeout: () => { timer = undefined; },
+    fixtureConfig: { enabled, measurementId: measurement, approvedBrowser: "131", approvedInstalled },
+    AbortController,
+    async fetch() {
+      if (brokenProbe) throw new Error("synthetic network error");
+      return new Response(null, { status: verify ? 204 : 404,
+        headers: { "X-Portfolio-Analytics": "portfolio-analytics-v1" } });
+    },
+    setTimeout: (callback, delay) => {
+      if (delay === 2500) return setTimeout(callback, delay);
+      timer = callback;
+      return "expiry";
+    },
+    clearTimeout: (handle) => {
+      if (handle === "expiry") timer = undefined;
+      else clearTimeout(handle);
+    },
   });
   vm.runInContext(source, context, { filename });
   mounted = true;
@@ -84,7 +99,7 @@ function fixture({
     window, navigator, document, cookies, controls, notice: panel?.children[3],
     status: () => panel.children[1].textContent,
     tag: () => head.children[0],
-    choose: (index) => controls.children[index].listeners.click(),
+    choose: (index, isTrusted = true) => controls.children[index].listeners.click({ isTrusted }),
     policy: () => policy,
     store(value, name = key) { choice = value; window.listeners.storage({ key: name, newValue: value }); },
     changeUrl(path) { location.href = origin + path; },
@@ -100,9 +115,12 @@ function fixture({
 
 test("disabled, refused, malformed and unwritable preferences are fail-closed", () => {
   const disabled = fixture({ enabled: false, choice: preference("granted") });
-  assert.equal(disabled.controls.hidden, true);
+  assert.equal(disabled.controls.hidden, false);
+  assert.equal(disabled.controls.children[0].hidden, true);
   assert.equal(disabled.cookies.length, 4);
   assert.ok(disabled.cookies.every((cookie) => !cookie.includes("essential")));
+  disabled.choose(2);
+  assert.equal(disabled.controls.hidden, true);
   for (const options of [
     { url: "https://example.com/" }, { measurement: "GTM-EXAMPLE" }, { lang: "fr" }, { noFooter: true },
   ]) assert.equal(fixture({ ...options, choice: preference("granted") }).tag(), undefined);
@@ -117,9 +135,15 @@ test("disabled, refused, malformed and unwritable preferences are fail-closed", 
   assert.equal(storage.tag(), undefined);
 });
 
-test("a grant loads once and emits only the declared events after readiness", () => {
-  const f = fixture({ article: true });
+const settled = () => new Promise((resolve) => setImmediate(resolve));
+
+test("a grant loads once and emits only the declared events after readiness", async () => {
+  const f = fixture({ article: true, approvedInstalled: true });
+  f.choose(0, false);
+  await settled();
+  assert.equal(f.tag(), undefined);
   f.choose(0);
+  await settled();
   const tag = f.tag();
   assert.equal(tag.src, `https://www.googletagmanager.com/gtag/js?id=${id}`);
   assert.equal(tag.referrerPolicy, "no-referrer");
@@ -146,27 +170,39 @@ test("a grant loads once and emits only the declared events after readiness", ()
   f.click(professional, { defaultPrevented: true });
   f.click(null);
   assert.deepEqual(f.commands("event").map(([, name]) => name), ["page_view", "professional_link_click", "file_download"]);
+  for (const [, , params] of f.commands("event")) {
+    assert.equal(params.page_language, "pt-BR");
+    assert.equal(params.content_type, "article");
+    assert.equal(params.visit_context, "pwa");
+  }
 });
 
-test("route, network and Trusted Types restrictions leave the tag unloaded", () => {
+test("route, browser, probe, network and Trusted Types restrictions leave the tag unloaded", async () => {
   for (const options of [
     { search: true }, { url: origin + "/?q=fixture" }, { url: origin + "/#private" },
     { entryUrl: origin + "/#continue-reading" },
     { url: origin + "/privacidade-web-push/" }, { offline: true }, { blockedPolicy: true }, { dataLayer: [] },
-  ]) assert.equal(fixture({ ...options, choice: preference("granted") }).tag(), undefined);
+    { verify: false }, { brokenProbe: true }, { userAgent: "Firefox" }, { article: true },
+  ]) {
+    const blocked = fixture({ ...options, choice: preference("granted") });
+    await settled();
+    assert.equal(blocked.tag(), undefined);
+  }
   const f = fixture({ resume: true, choice: preference("granted"), trustedTypes: false });
+  await settled();
   f.tag().listeners.error();
   assert.equal(f.window[disable], true);
   assert.equal(f.tag().removed, true);
   assert.equal(f.commands("event").length, 0);
   const changed = fixture({ choice: preference("granted") });
+  await settled();
   changed.changeUrl("/#private");
   changed.tag().listeners.load();
   assert.equal(changed.window[disable], true);
   assert.equal(changed.commands("config").length, 0);
 });
 
-test("withdrawal, expiration, storage changes, BFCache and offline discard collection", () => {
+test("withdrawal, expiration, storage changes, BFCache and offline discard collection", async () => {
   for (const stop of [
     (f) => f.choose(2), (f) => f.expire(), (f) => f.store(preference("denied")),
     (f) => f.store(null, null), (f) => f.window.listeners.pagehide({ persisted: true }),
@@ -174,6 +210,7 @@ test("withdrawal, expiration, storage changes, BFCache and offline discard colle
     (f) => { f.navigator.onLine = false; f.document.listeners.visibilitychange(); },
   ]) {
     const f = fixture({ choice: preference("granted") });
+    await settled();
     f.store(preference("granted"), "unrelated");
     f.tag().listeners.load();
     assert.equal(f.window[disable], false);
@@ -184,4 +221,26 @@ test("withdrawal, expiration, storage changes, BFCache and offline discard colle
     assert.deepEqual(f.commands("event").map(([, name]) => name), ["page_view"]);
     assert.equal(f.tag().removed, true);
   }
+});
+
+test("the controlling Worker can check live consent and stop an already loaded tag", async () => {
+  const f = fixture({ choice: preference("granted") });
+  await settled();
+  f.tag().listeners.load();
+  const worker = f.navigator.serviceWorker;
+  const responses = [];
+  const port = { postMessage: (value) => responses.push(value), close() {} };
+  const message = { source: worker.controller, data: "portfolio-analytics-v1", ports: [port] };
+  worker.listeners.message({ ...message, source: {} });
+  worker.listeners.message(message);
+  assert.deepEqual(responses, [true]);
+  worker.listeners.message({ ...message, data: "portfolio-analytics-v1-stop", ports: [] });
+  assert.equal(f.window[disable], true);
+  assert.equal(f.cookies.length, 0);
+  worker.listeners.message(message);
+  assert.deepEqual(responses, [true, false]);
+  worker.listeners.controllerchange();
+  assert.equal(f.tag().removed, true);
+  f.choose(2);
+  assert.equal(f.cookies.length, 4);
 });

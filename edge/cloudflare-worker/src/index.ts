@@ -11,6 +11,7 @@ const MAX_REPLAY_ENTRIES = 1024;
 type Route = { method: "GET" | "POST" | "DELETE"; path: string; maximumBodyBytes: number };
 type RateLimiter = { limit(options: { key: string }): Promise<{ success: boolean }> };
 interface Env {
+  PORTFOLIO_ANALYTICS?: string;
   ENTRA_TENANT_ID: string;
   ENTRA_CLIENT_ID: string;
   ENTRA_CLIENT_SECRET: string;
@@ -431,6 +432,18 @@ function recordDecision(request: Request, response: Response, id: string, starte
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
+    const url = new URL(request.url);
+    if (url.pathname === "/api/analytics/state") {
+      // No forwarding, cookie processing or application logs for this control.
+      const allowed = request.url === SITE_ORIGIN + "/api/analytics/state" && request.method === "GET" &&
+        !request.headers.has("Cookie") && !request.headers.has("Authorization") &&
+        env.PORTFOLIO_ANALYTICS === "allow-v1";
+      return new Response(null, { status: allowed ? 204 : 404, headers: {
+        "Cache-Control": "no-store",
+        "X-Portfolio-Analytics-Policy": "v1",
+        ...(allowed && { "X-Portfolio-Analytics": "portfolio-analytics-v1" }),
+      } });
+    }
     const id = crypto.randomUUID();
     const started = performance.now();
     let response: Response;

@@ -238,6 +238,14 @@ def property_links(api, beta, alpha, evidence):
         evidence.collect(key, "alta", lambda: pages(api, f"{base}/{key}", key), expected_empty)
 
 
+def stream_identity(doc, resource):
+    web = doc.get("webStreamData", {})
+    checks = {"web": doc.get("type") == "WEB_DATA_STREAM",
+              "canonical": web.get("defaultUri") in (CANONICAL, CANONICAL + "/"),
+              "measurement_matches": web.get("measurementId") == MEASUREMENT}
+    return doc.get("name") == resource and all(checks.values()), checks
+
+
 def audit_analytics(api, property_id, stream_id, evidence):
     resource = f"properties/{property_id}"
     beta, alpha = (f"{ADMIN}/{version}/{resource}" for version in ("v1beta", "v1alpha"))
@@ -255,12 +263,6 @@ def audit_analytics(api, property_id, stream_id, evidence):
                   "standard": expected(service, "GOOGLE_ANALYTICS_STANDARD")}
         return all_known((valid, *checks.values())), checks
 
-    def stream_identity(doc):
-        web = doc.get("webStreamData", {})
-        checks = {"web": doc.get("type") == "WEB_DATA_STREAM", "canonical": web.get("defaultUri") in (CANONICAL, CANONICAL + "/"),
-                  "measurement_matches": web.get("measurementId") == MEASUREMENT}
-        return doc.get("name") == stream_resource and all(checks.values()), checks
-
     def dimensions(items):
         matched = {item.get("parameterName") for item in items if item.get("scope") == "EVENT"
                    and item.get("parameterName") in PARAMETERS}
@@ -272,7 +274,8 @@ def audit_analytics(api, property_id, stream_id, evidence):
         return available == len(PARAMETERS), {"available": available}
 
     evidence.collect("property", "critica", lambda: api.read(beta), property_identity)
-    evidence.collect("stream", "critica", lambda: api.read(f"{beta}/dataStreams/{stream_id}"), stream_identity)
+    evidence.collect("stream", "critica", lambda: api.read(f"{beta}/dataStreams/{stream_id}"),
+                     lambda doc: stream_identity(doc, stream_resource))
     evidence.collect("exclusive_stream", "alta", lambda: pages(api, f"{beta}/dataStreams", "dataStreams"),
                      lambda items: (len(items) == 1 and items[0].get("name") == stream_resource, {"count": len(items)}))
     evidence.collect("retention", "alta", lambda: api.read(f"{beta}/dataRetentionSettings"),
@@ -365,7 +368,7 @@ def version_controls(live, evidence):
     evidence.collect("gtm_cookies", "alta", lambda: tag_parameters(configs, "ogt_cookie_settings"), cookie_override)
 
 
-def audit_gtm(api, evidence):
+def audit_gtm(api, evidence, *, preflight=False):
     lookup = f"{GTM}/accounts/containers:lookup"
     container, live = {}, {}
 
@@ -394,6 +397,8 @@ def audit_gtm(api, evidence):
 
     evidence.collect("gtm_container", "alta", lambda: api.read(lookup, params={"tagId": CONTAINER}), match)
     if not container:
+        if preflight:
+            return
         for key in ("gtm_live_version", "gtm_destinations", "gtm_destination_lookup", "gtm_version_headers",
                     "gtm_environments", "gtm_workspaces"):
             evidence.check(key, "alta", None)["reason"] = "container_not_verified"
@@ -401,8 +406,10 @@ def audit_gtm(api, evidence):
         return
     base = f"{GTM}/{container['path']}"
     evidence.collect("gtm_live_version", "alta", lambda: api.read(f"{base}/versions:live"), version)
-    version_controls(live, evidence)
     evidence.collect("gtm_destinations", "alta", lambda: pages(api, f"{base}/destinations", "destination"), destinations)
+    if preflight:
+        return
+    version_controls(live, evidence)
     evidence.collect("gtm_destination_lookup", "alta", lambda: api.read(lookup, params={"destinationId": MEASUREMENT}),
                      lambda doc: (doc.get("path") == container["path"], {}))
     for label, path, key in (("gtm_version_headers", "version_headers", "containerVersionHeader"),
@@ -416,6 +423,15 @@ def audit(api, property_id, stream_id):
     evidence.check("candidate_disabled", "critica", bool(re.search(r'measurementId: "",\s*enabled: false', local)))
     audit_analytics(api, property_id, stream_id, evidence)
     audit_gtm(api, evidence)
+    return evidence.results
+
+
+def preflight(api, property_id, stream_id):
+    evidence = Evidence()
+    stream = f"properties/{property_id}/dataStreams/{stream_id}"
+    evidence.collect("stream", "critica", lambda: api.read(f"{ADMIN}/v1beta/{stream}"),
+                     lambda doc: stream_identity(doc, stream))
+    audit_gtm(api, evidence, preflight=True)
     return evidence.results
 
 
@@ -507,6 +523,7 @@ def main():
     parser.add_argument("--stream", required=True, type=numeric_id)
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("audit")
+    commands.add_parser("preflight", help="Reconfirm only the authorized stream, live GTM version and destination")
     live = commands.add_parser("realtime")
     live.add_argument("--minutes", type=int, choices=range(1, 31), default=10, metavar="1..30")
     live.add_argument("--expect", action="append", type=event_expectation, default=[], metavar="EVENT=COUNT")
@@ -522,6 +539,8 @@ def main():
         api = GoogleReadOnly(args.token_file)
         if args.command == "audit":
             output = audit(api, args.property, args.stream)
+        elif args.command == "preflight":
+            output = preflight(api, args.property, args.stream)
         elif args.command == "realtime":
             output = realtime(api, args.property, args.stream, args.minutes)
             if args.expect:
