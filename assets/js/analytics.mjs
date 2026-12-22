@@ -1,7 +1,6 @@
 const CONFIG = Object.freeze({
   measurementId: "G-2FV9XXP4RE",
   enabled: true,
-  approvedBrowser: "159",
   approvedInstalled: false,
 });
 
@@ -10,6 +9,12 @@ const TAG = "https://www.googletagmanager.com/gtag/js";
 const PROBE = "/api/analytics/probe";
 const CONTAINMENT = "portfolio-analytics-v1";
 const PREFERENCE = "portfolio-analytics-v1";
+const DEBUG = "portfolio-analytics-debug";
+const RETRY_DELAYS = [1000, 3000, 10000];
+const WORKER_FAILURES = new Set([
+  "edge-denied", "edge-response", "edge-timeout", "edge-unreachable", "document-communication",
+  "document-denied", "consent-timeout", "transport-unreachable", "transport-timeout", "transport-http",
+]);
 const LIFETIME_SECONDS = 90 * 24 * 60 * 60;
 const WINDOW_MS = LIFETIME_SECONDS * 1000;
 const TAG_SETTINGS = Object.freeze({
@@ -84,17 +89,21 @@ const COPY = {
 };
 
 function parsePreference(value) {
+  if (value === null) return { decision: "absent" };
   try {
     const record = JSON.parse(value);
-    const remaining = record?.expires - Date.now();
-    if (Number.isSafeInteger(record?.expires) && ["granted", "denied", "revoked"].includes(record.decision) &&
-        remaining > 0 && remaining <= WINDOW_MS) return record;
+    if (Number.isSafeInteger(record?.expires) && ["granted", "denied", "revoked"].includes(record.decision)) {
+      const remaining = record.expires - Date.now();
+      if (remaining <= 0) return { decision: "expired" };
+      if (remaining <= WINDOW_MS) return record;
+    }
   } catch { /* Invalid preferences cannot enable analytics. */ }
-  return null;
+  return { decision: "invalid" };
 }
 
 function readPreference() {
-  try { return parsePreference(localStorage.getItem(PREFERENCE)); } catch { return null; }
+  try { return parsePreference(localStorage.getItem(PREFERENCE)); }
+  catch { return { decision: "unavailable" }; }
 }
 
 function clearAnalyticsCookies() {
@@ -164,34 +173,19 @@ function pageKind(footer) {
   return footer.classList.contains("resume-footer") ? "resume" : "page";
 }
 
-function approvedBrowser(userAgent, version) {
-  return /^\d+$/.test(version) && /\(Windows NT 10\.0; Win64; x64\)/.test(userAgent) &&
-    userAgent.endsWith(` Chrome/${version}.0.0.0 Safari/537.36`);
-}
-
-async function approvedArchitecture() {
-  try {
-    const hints = await navigator.userAgentData?.getHighEntropyValues?.(["architecture", "bitness"]);
-    return hints?.architecture === "x86" && hints.bitness === "64";
-  } catch {
-    return false;
-  }
-}
-
-async function verifiedController(worker) {
-  const controller = worker?.controller;
-  if (controller?.scriptURL !== ORIGIN + "/sw.js") return null;
-  const timeout = new AbortController();
-  const timer = setTimeout(() => timeout.abort(), 2500);
+async function verifiedController(attempt) {
+  const timer = setTimeout(() => attempt.abort(), 2500);
   try {
     const response = await fetch(PROBE, {
       method: "POST", mode: "no-cors", keepalive: true, credentials: "omit",
-      cache: "no-store", redirect: "error", referrerPolicy: "no-referrer", signal: timeout.signal,
+      cache: "no-store", redirect: "error", referrerPolicy: "no-referrer", signal: attempt.signal,
     });
-    return response.status === 204 && response.headers.get("X-Portfolio-Analytics") === CONTAINMENT &&
-      worker.controller === controller ? controller : null;
+    if (response.headers.get("X-Portfolio-Analytics-Protocol") !== "2") return "worker-incompatible";
+    if (response.status === 204 && response.headers.get("X-Portfolio-Analytics") === CONTAINMENT) return null;
+    const reason = response.headers.get("X-Portfolio-Analytics-Diagnostic");
+    return WORKER_FAILURES.has(reason) ? reason : "edge-response";
   } catch {
-    return null;
+    return attempt.signal.aborted ? "probe-timeout" : "probe-unreachable";
   } finally {
     clearTimeout(timer);
   }
@@ -201,80 +195,122 @@ function initialize(footer, copy, language, config) {
   const { state, controls, buttons } = mountPreferences(footer, copy);
   if (location.origin !== ORIGIN) return;
   const { enabled, measurementId } = config;
-  const installed = navigator.standalone === true || matchMedia("(display-mode: standalone)").matches;
-  const supported = enabled && /^G-[A-Z0-9]+$/.test(measurementId) &&
-    approvedBrowser(navigator.userAgent, config.approvedBrowser) && (!installed || config.approvedInstalled === true);
+  const installed = navigator.standalone === true || window.matchMedia?.("(display-mode: standalone)").matches;
+  const supported = enabled && /^G-[A-Z0-9]+$/.test(measurementId) && (!installed || config.approvedInstalled === true);
+  const capable = typeof window.matchMedia === "function" && typeof fetch === "function" &&
+    typeof AbortController === "function" && typeof MessageChannel === "function" &&
+    typeof Request === "function" && "keepalive" in Request.prototype;
+  const worker = navigator.serviceWorker;
   const [accept, decline, revoke] = buttons;
   const canonical = document.querySelector('link[rel="canonical"]')?.href;
   const collectPage = pageKind(footer);
   const flag = `ga-disable-${measurementId}`;
-  const worker = navigator.serviceWorker;
-  const eventContext = {
-    page_language: language,
-    visit_context: installed ? "pwa" : "browser",
-    content_type: collectPage,
-  };
+  const eventContext = { page_language: language, visit_context: installed ? "pwa" : "browser", content_type: collectPage };
   const safePage = collectPage && document.documentElement.hasAttribute("data-analytics-canonical-entry") &&
     canonical === ORIGIN + location.pathname && /^\/(?:[a-z0-9-]+\/)*$/.test(location.pathname);
+  const enteredOnline = navigator.onLine;
+  let debug = false;
+  try { debug = sessionStorage.getItem(DEBUG) === "1"; } catch { /* Optional local diagnostic. */ }
 
+  let phase = "idle";
+  let diagnostic;
   let script;
+  let policy;
   let commands;
+  let loaded = false;
+  let configuredExpiry;
   let controller;
-  let architectureCheck;
-  let starting = false;
-  let ready = false;
-  let stopped = !supported || !navigator.onLine;
+  let probe;
+  let suspended = false;
   let expiryTimer;
+  let retryTimer;
+  let retries = 0;
 
-  function canCollect(preference = readPreference()) {
-    return safePage && !stopped && navigator.onLine && canonical === ORIGIN + location.pathname && !location.search &&
-      preference?.decision === "granted";
+  function eligible(preference = readPreference()) {
+    return supported && capable && safePage && enteredOnline && !suspended && navigator.onLine &&
+      canonical === ORIGIN + location.pathname && !location.search && preference.decision === "granted" &&
+      (configuredExpiry === undefined || configuredExpiry === preference.expires);
   }
 
   function renderStatus(preference = readPreference()) {
     let message = supported ? copy.prompt : copy.disabled;
-    if (preference?.decision === "granted") {
-      message = ready && canCollect(preference) && controller === worker?.controller ? copy.granted : copy.unavailable;
-    } else if (preference) {
-      message = preference.decision === "revoked" ? copy.revoked : copy.disabled;
+    if (preference.decision === "granted") {
+      message = phase === "available" && eligible(preference) && controller === worker?.controller ? copy.granted : copy.unavailable;
+    } else if (preference.decision === "revoked") {
+      message = copy.revoked;
+    } else if (preference.decision === "denied") {
+      message = copy.disabled;
     }
     if (state.textContent !== message) state.textContent = message;
+    if (debug) state.dataset.analyticsDiagnostic = preference.decision === "granted"
+      ? diagnostic ?? phase : "consent-" + preference.decision;
   }
 
-  function stopCollection() {
-    stopped = true;
-    ready = false;
-    if (script) {
-      window[flag] = true;
-      script.remove();
-      // Discard bootstrap commands if the library had not loaded when consent ended.
-      if (commands) commands.length = 0;
+  function stopCollection(reason, terminal = false) {
+    if (phase === "blocked") return;
+    const pending = probe;
+    probe = undefined;
+    pending?.abort();
+    clearTimeout(retryTimer);
+    retryTimer = undefined;
+    phase = terminal ? "blocked" : "paused";
+    diagnostic = reason;
+    if (commands) window[flag] = true;
+    if (terminal) {
+      script?.remove();
+      script = undefined;
+      // An in-flight library may still evaluate. Leave its destination disabled.
+      if (configuredExpiry === undefined && commands) commands.length = 0;
     }
     renderStatus();
+  }
+
+  function recover(reason) {
+    stopCollection(reason, reason === "edge-denied");
+    if (phase === "blocked" || !eligible() || document.visibilityState !== "visible" ||
+        retries === RETRY_DELAYS.length) return;
+    retryTimer = setTimeout(() => {
+      retryTimer = undefined;
+      void startCollection();
+    }, RETRY_DELAYS[retries++]);
   }
 
   function gtag() {
     window.dataLayer.push(arguments);
   }
 
-  async function startCollection() {
-    if (starting || script || window.dataLayer !== undefined || !canCollect() || location.href !== canonical) return;
-    starting = true;
-    if (!(await (architectureCheck ??= approvedArchitecture()))) {
-      starting = false;
-      stopCollection();
-      return;
+  function enableTag() {
+    const preference = readPreference();
+    if (phase !== "loading" || !eligible(preference) || controller !== worker.controller) return;
+    if (configuredExpiry === undefined) {
+      configuredExpiry = preference.expires;
+      const settings = { ...TAG_SETTINGS, cookie_flags: "Expires=" + new Date(preference.expires).toUTCString() };
+      // Set the tag-wide defaults before allowing the destination to send.
+      gtag("set", {
+        ...settings, page_location: canonical, page_referrer: "", ignore_referrer: true, page_title: collectPage,
+        ...eventContext,
+      });
+      phase = "available";
+      window[flag] = false;
+      gtag("consent", "update", { ...BLOCKED, analytics_storage: "granted" });
+      gtag("js", new Date());
+      gtag("config", measurementId, {
+        ...settings, allow_google_signals: false, allow_ad_personalization_signals: false,
+      });
+      gtag("event", "page_view", { ...eventContext, send_to: measurementId });
+    } else {
+      phase = "available";
+      window[flag] = false;
     }
-    const candidate = worker?.controller;
-    controller = canCollect() && location.href === canonical ? await verifiedController(worker) : null;
-    starting = false;
-    if (candidate !== worker?.controller) return startCollection();
-    if (!controller) return;
-    if (script || window.dataLayer !== undefined || !canCollect() || location.href !== canonical) return;
+    diagnostic = undefined;
+    renderStatus(preference);
+  }
+
+  function loadTag() {
     const url = `${TAG}?id=${measurementId}`;
     const tag = document.createElement("script");
     try {
-      const policy = window.trustedTypes?.createPolicy("portfolio-analytics", {
+      policy ??= window.trustedTypes?.createPolicy("portfolio-analytics", {
         createScriptURL(value) {
           if (value !== url) throw new TypeError("Unexpected Analytics script URL");
           return value;
@@ -282,80 +318,120 @@ function initialize(footer, copy, language, config) {
       });
       tag.src = policy ? policy.createScriptURL(url) : url;
     } catch {
-      // The HTTP policy must also permit the specific Trusted Types policy.
+      stopCollection("tag-policy", true);
       return;
     }
     tag.async = true;
     tag.referrerPolicy = "no-referrer";
     tag.addEventListener("load", () => {
-      const preference = readPreference();
-      if (!canCollect(preference) || location.href !== canonical || controller !== worker.controller) {
-        stopCollection();
-        return;
-      }
-      commands = null;
-      const settings = { ...TAG_SETTINGS, cookie_flags: "Expires=" + new Date(preference.expires).toUTCString() };
-      // Set the tag-wide defaults while the destination is still disabled.
-      // Config-only settings did not suppress automatic views in the real tag.
-      gtag("set", {
-        ...settings,
-        page_location: canonical,
-        page_referrer: "",
-        ignore_referrer: true,
-        page_title: collectPage,
-        ...eventContext,
-      });
-      window[flag] = false;
-      gtag("consent", "update", { ...BLOCKED, analytics_storage: "granted" });
-      gtag("js", new Date());
-      gtag("config", measurementId, {
-        ...settings,
-        allow_google_signals: false,
-        allow_ad_personalization_signals: false,
-      });
-      ready = true;
-      renderStatus(preference);
-      gtag("event", "page_view", { ...eventContext, send_to: measurementId });
+      if (script !== tag) return;
+      loaded = true;
+      if (eligible()) enableTag();
+      else syncPreference();
     }, { once: true });
-    tag.addEventListener("error", stopCollection, { once: true });
+    tag.addEventListener("error", () => {
+      if (script !== tag) return;
+      tag.remove();
+      script = undefined;
+      if (phase === "loading") recover("tag-unreachable");
+    }, { once: true });
     window[flag] = true;
-    window.dataLayer = commands = [];
-    gtag("consent", "default", BLOCKED);
+    if (!commands) {
+      window.dataLayer = commands = [];
+      gtag("consent", "default", BLOCKED);
+    }
     script = tag;
     document.head.append(tag);
+  }
+
+  async function startCollection() {
+    if (phase === "checking" || phase === "loading" || phase === "available" || phase === "blocked" ||
+        retryTimer !== undefined || document.visibilityState !== "visible") return;
+    if (!eligible()) return;
+    const candidate = worker?.controller;
+    if (candidate?.scriptURL !== ORIGIN + "/sw.js") {
+      diagnostic = "worker-unavailable";
+      renderStatus();
+      return;
+    }
+    const attempt = new AbortController();
+    probe = attempt;
+    phase = "checking";
+    diagnostic = undefined;
+    renderStatus();
+    const result = await verifiedController(attempt);
+    if (probe !== attempt) return;
+    probe = undefined;
+    if (candidate !== worker.controller) {
+      stopCollection("worker-changed");
+      void startCollection();
+      return;
+    }
+    if (result === "worker-incompatible") {
+      stopCollection(result);
+      return;
+    }
+    if (result) {
+      recover(result);
+      return;
+    }
+    if (!eligible()) {
+      syncPreference();
+      if (phase === "checking") stopCollection("document-paused");
+      return;
+    }
+    if (window.dataLayer !== commands) {
+      stopCollection("tag-conflict", true);
+      return;
+    }
+    controller = candidate;
+    phase = "loading";
+    if (loaded) enableTag();
+    else if (!script) loadTag();
   }
 
   function syncPreference(start = false) {
     clearTimeout(expiryTimer);
     const preference = readPreference();
-    controls.hidden = !supported && preference?.decision !== "granted";
-    if (preference) {
+    controls.hidden = !supported && preference.decision !== "granted";
+    if (preference.expires) {
       expiryTimer = setTimeout(syncPreference, Math.min(preference.expires - Date.now() + 1, 2147483647));
     }
-    if (preference?.decision === "granted") {
-      if (start) void startCollection();
-    } else {
-      if (script) stopCollection();
+    if (preference.decision !== "granted") {
+      if (commands || probe) stopCollection("consent-" + preference.decision, Boolean(commands));
       clearAnalyticsCookies();
+    } else if (configuredExpiry !== undefined && configuredExpiry !== preference.expires) {
+      stopCollection("consent-changed", true);
+      clearAnalyticsCookies();
+    } else if (start) {
+      void startCollection();
+    }
+    if (preference.decision === "granted" && phase === "idle") {
+      if (!supported) diagnostic = "collection-disabled";
+      else if (!capable) diagnostic = "capability-unavailable";
+      else if (!enteredOnline || !navigator.onLine) diagnostic = "offline";
+      else if (!safePage) diagnostic = "page-ineligible";
     }
     renderStatus(preference);
   }
 
   function choose(decision) {
-    const previous = readPreference()?.decision;
+    const previous = readPreference().decision;
     if (decision === "granted" && previous === "granted") {
+      clearTimeout(retryTimer);
+      retryTimer = undefined;
+      retries = 0;
       syncPreference(true);
       return;
     }
     if (decision !== "granted") {
-      if (script || starting) stopCollection();
+      stopCollection("consent-" + (previous === "granted" ? "revoked" : "denied"), Boolean(commands));
       decision = previous === "granted" || previous === "revoked" ? "revoked" : "denied";
     }
     try {
       localStorage.setItem(PREFERENCE, JSON.stringify({ decision, expires: Date.now() + WINDOW_MS }));
     } catch {
-      // Block locally even if a prior opt-in could not be overwritten.
-      stopCollection();
+      stopCollection("consent-unavailable", true);
       clearAnalyticsCookies();
       state.textContent = copy.saveFailed;
       return;
@@ -363,19 +439,18 @@ function initialize(footer, copy, language, config) {
     syncPreference(decision === "granted");
   }
 
-  controls.hidden = false;
   accept.hidden = decline.hidden = !supported;
-  accept.addEventListener("click", (event) => {
-    if (event.isTrusted) choose("granted");
-  });
+  accept.addEventListener("click", (event) => { if (event.isTrusted) choose("granted"); });
   decline.addEventListener("click", () => choose("denied"));
   revoke.addEventListener("click", () => choose("denied"));
   window.addEventListener("storage", (event) => {
     if (event.key !== PREFERENCE && event.key !== null) return;
-    if ((script || starting) && parsePreference(event.newValue)?.decision !== "granted") stopCollection();
+    if (parsePreference(event.newValue).decision !== "granted" && (commands || probe)) {
+      stopCollection("consent-changed", Boolean(commands));
+    }
     syncPreference();
   });
-  if (!supported) {
+  if (!supported || !capable) {
     syncPreference();
     return;
   }
@@ -383,25 +458,41 @@ function initialize(footer, copy, language, config) {
     if (!controller || event.source !== controller || controller !== worker.controller) return;
     if (event.data === CONTAINMENT && event.ports.length === 1) {
       const [port] = event.ports;
-      port.postMessage(Boolean(script && canCollect()));
+      const preference = readPreference();
+      const active = phase === "loading" || phase === "available";
+      const receipt = !navigator.onLine ? "offline" :
+        ["absent", "expired", "revoked", "denied"].includes(preference.decision) ? "consent-" + preference.decision :
+          (active && eligible(preference)) || "document-paused";
+      port.postMessage(receipt);
       port.close();
-    } else if (event.data === CONTAINMENT + "-stop") {
-      stopCollection();
+    } else if (event.data?.type === CONTAINMENT && WORKER_FAILURES.has(event.data.reason)) {
+      recover(event.data.reason);
     }
   });
   worker?.addEventListener("controllerchange", () => {
-    if (script) stopCollection();
-    else void startCollection();
+    controller = undefined;
+    stopCollection("worker-changed");
+    syncPreference(true);
   });
-  window.addEventListener("offline", stopCollection);
-  window.addEventListener("pageshow", (event) => { if (event.persisted) syncPreference(); });
-  window.addEventListener("pagehide", (event) => { if (event.persisted) stopCollection(); });
+  worker?.startMessages?.();
+  window.addEventListener("offline", () => { if (readPreference().decision === "granted") stopCollection("offline"); });
+  window.addEventListener("online", () => syncPreference(true));
+  window.addEventListener("pageshow", (event) => {
+    if (!event.persisted) return;
+    suspended = false;
+    syncPreference(true);
+  });
+  window.addEventListener("pagehide", (event) => {
+    if (!event.persisted) return;
+    suspended = true;
+    stopCollection("document-paused");
+  });
   document.addEventListener("visibilitychange", () => {
-    if (!canCollect() && script) stopCollection();
-    if (document.visibilityState === "visible") syncPreference();
+    if (!navigator.onLine && commands) stopCollection("offline");
+    syncPreference(document.visibilityState === "visible");
   });
   const recordInteraction = (event) => {
-    if (!ready || !canCollect()) return;
+    if (phase !== "available" || !eligible() || controller !== worker?.controller) return;
     const interaction = analyticsEvent(event);
     if (interaction) gtag("event", interaction[0], { ...eventContext, ...interaction[1], send_to: measurementId });
   };

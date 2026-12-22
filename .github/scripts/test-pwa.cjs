@@ -996,8 +996,10 @@ test("analytics probe and transport require fresh edge state and current documen
   const worker = createWorker();
   const client = worker.addWindow(ORIGIN + "/");
   let allowDocument = true;
+  let documentUnreachable = false;
   let replies = 0;
   client.postMessage = (message, ports) => {
+    if (ports && documentUnreachable) throw new Error("synthetic document communication failure");
     client.messages.push(message);
     if (ports) {
       replies++;
@@ -1058,10 +1060,16 @@ test("analytics probe and transport require fresh edge state and current documen
   assert.equal(replies, 3);
   assert.equal(calls.at(-1), state);
   allowDocument = true;
+  documentUnreachable = true;
+  assert.equal((await dispatch(collect)).type, "error");
+  assert.equal(calls.at(-1), state);
+  assert.equal(client.messages.at(-2).reason, "document-communication");
+  documentUnreachable = false;
   transport = () => { throw new TypeError("synthetic offline transport"); };
   assert.equal((await dispatch(collect)).type, "error");
   assert.equal(calls.at(-1), collect.url);
   assert.equal(client.messages.at(-1), protocol + "-stop");
+  assert.equal(client.messages.at(-2).reason, "transport-unreachable");
   assert.equal(await worker.caches.match(state), undefined);
 });
 

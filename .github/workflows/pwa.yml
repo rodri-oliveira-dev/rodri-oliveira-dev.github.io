@@ -14,6 +14,7 @@ on:
       - '.github/scripts/test-pwa*.cjs'
       - '.github/scripts/test-pwa-web-push.mjs'
       - '.github/scripts/test-analytics.cjs'
+      - '.github/scripts/test-analytics-unit.cjs'
       - '.github/scripts/test-notification-experience.cjs'
       - '.github/security-edge-policy.json'
       - '.github/scripts/test-security-edge-policy.cjs'
@@ -36,6 +37,7 @@ on:
       - '.github/scripts/test-pwa*.cjs'
       - '.github/scripts/test-pwa-web-push.mjs'
       - '.github/scripts/test-analytics.cjs'
+      - '.github/scripts/test-analytics-unit.cjs'
       - '.github/scripts/test-notification-experience.cjs'
       - '.github/security-edge-policy.json'
       - '.github/scripts/test-security-edge-policy.cjs'
@@ -80,6 +82,7 @@ jobs:
           python3 .github/scripts/pwa_revision.py
           python3 -m unittest discover -s .github/scripts -p 'test_pwa_revision.py'
           node --test .github/scripts/test-pwa.cjs .github/scripts/test-pwa-web-push.mjs
+          node --test .github/scripts/test-analytics-unit.cjs
           node --test .github/scripts/test-security-edge-policy.cjs
 
       - name: Install pinned browser test runner

@@ -19,6 +19,10 @@ Reservado para uma próxima release. Alterações propostas nesta entrega:
 
 - Secret Scanning de logs fixado no commit do [PR central #102](https://github.com/rodri-oliveira-dev/.github/pull/102), que classifica falsos positivos verificados após o scan e preserva as regras padrão do Gitleaks.
 
+### Corrigido
+
+- Preferências de estatísticas em mais navegadores, com elegibilidade pela contenção do Service Worker e recuperação de falhas transitórias sem reenvio de eventos.
+
 ## [1.21.2] - 2026-12-20
 
 ### Alterado

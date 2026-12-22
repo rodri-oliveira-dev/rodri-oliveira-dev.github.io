@@ -4,6 +4,8 @@
 
 Accepted
 
+A [ADR 0057](0057-propor-eligibilidade-e-recuperacao-ga4.md) propõe revisar os critérios de elegibilidade e a recuperação após falhas. As condições abaixo registram a decisão original do piloto.
+
 O mantenedor aprovou em 21/12/2026 a expiração fixa de até 90 dias, os avisos trilíngues e a ADR para o piloto restrito ao Chrome 159 desktop Windows x64. A janela de validação a 0% e a restauração do Worker original foram concluídas no PR #500. Em 22/12/2026, o mantenedor aceitou explicitamente o risco residual dos relatórios processados, com confirmação pós-deploy e retorno a `deny-v1` em caso de divergência ou pendência ao fim da janela de processamento. O aceite está registrado no [runbook](../privacy/analytics/runbook.md#decisão-do-mantenedor-em-22122026).
 
 ## Context
