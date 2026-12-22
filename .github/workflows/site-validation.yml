@@ -96,7 +96,7 @@ jobs:
       - name: Install pinned authorial renderer dependencies
         run: python3 -m pip install --no-deps -r .github/requirements-editorial.txt
 
-      - name: Test editorial library and case study presentation
+      - name: Test newsletter highlights and case study presentation
         run: |
           python3 -m unittest discover -s .github/scripts -p 'test_editorial_content.py'
           python3 .github/scripts/editorial_content.py

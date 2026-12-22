@@ -71,7 +71,7 @@ def build_llms(config: dict, origin: str, articles: list[dict] | None = None) ->
         f"# {config['identity']['name']}",
         "",
         "> Public professional portfolio: software architecture, services, open-source projects, "
-        "case studies, technical publications and resume. Available in Brazilian Portuguese "
+        "case studies, technical articles and resume. Available in Brazilian Portuguese "
         "(pt-BR), English (en) and Latin American Spanish (es-419).",
         "",
         "Use the localized public pages as the source of truth. Project and case-study claims "

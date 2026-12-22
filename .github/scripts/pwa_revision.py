@@ -18,6 +18,7 @@ HASHES_PATTERN = re.compile(r"const APP_SHELL_HASHES = \{[\s\S]*?\};")
 VERSION_PATTERN = re.compile(r'const CACHE_VERSION = "[^"]+";')
 TEXT_SUFFIXES = {".css", ".html", ".js", ".mjs", ".webmanifest"}
 ARTICLE_CATALOGS = {"/artigos/", "/en/articles/", "/es/articulos/"}
+RSS_PAGES = {route + "rss/" for route in ARTICLE_CATALOGS}
 ARTICLE_MANIFEST = "/assets/data/authorial-articles.json"
 OPTIONAL_SEARCH = {f"/assets/js/authorial-search-{lang}.mjs" for lang in ("pt-br", "en", "es-419")}
 
@@ -49,7 +50,7 @@ def policy_paths(root: Path, policy_root: Path | None = None) -> list[str]:
     if set(policy) != {"schema_version", "institutional", "fallbacks", "excluded_redirects", "assets"} or policy["schema_version"] != 1:
         raise ValueError("Invalid PWA policy categories")
     groups = policy["institutional"]
-    if set(groups) != {"home", "resume", "services", "library", "article_catalog", "web_push"}:
+    if set(groups) != {"home", "resume", "services", "library", "article_catalog", "rss", "web_push"}:
         raise ValueError("Invalid institutional page groups")
     if any(not isinstance(value, list) for value in [*groups.values(), policy["fallbacks"],
                                                        policy["excluded_redirects"], policy["assets"]]):
@@ -62,6 +63,8 @@ def policy_paths(root: Path, policy_root: Path | None = None) -> list[str]:
         raise ValueError("Duplicate PWA policy path")
     if set(groups["article_catalog"]) != ARTICLE_CATALOGS:
         raise ValueError("Authorial catalog routes differ from PWA policy")
+    if set(groups["rss"]) != RSS_PAGES:
+        raise ValueError("RSS routes differ from PWA policy")
     if set(paths) & set(policy["excluded_redirects"]):
         raise ValueError("Excluded redirect is in shell")
     if any(not path.endswith("/") for path in [item for group in groups.values() for item in group]):
@@ -75,7 +78,7 @@ def policy_paths(root: Path, policy_root: Path | None = None) -> list[str]:
         raise ValueError("Nonessential or forbidden PWA shell asset")
     if any("/case-studies/" in path or "/newsletter/" in path or "/api/" in path or
            any(path.startswith(route) for route in ARTICLE_CATALOGS)
-           for path in paths if path not in ARTICLE_CATALOGS):
+           for path in paths if path not in ARTICLE_CATALOGS | RSS_PAGES):
         raise ValueError("Editorial or API resource in PWA shell")
     discovered = {"/" if file == root / "index.html" else
                   "/" + file.parent.relative_to(root).as_posix() + "/"
@@ -84,7 +87,7 @@ def policy_paths(root: Path, policy_root: Path | None = None) -> list[str]:
                              for part in file.relative_to(root).parts)
                   and file.relative_to(root).parts[0] != "artigos"
                   and file.relative_to(root).parts[:2] not in {("en", "articles"), ("es", "articulos")}}
-    if discovered != (set(institutional_routes) - ARTICLE_CATALOGS) | set(policy["excluded_redirects"]):
+    if discovered != (set(institutional_routes) - ARTICLE_CATALOGS - RSS_PAGES) | set(policy["excluded_redirects"]):
         raise ValueError("Institutional page inventory differs from PWA policy")
     for path in policy["excluded_redirects"]:
         markup = public_file(root, path).read_text(encoding="utf-8")
@@ -144,6 +147,14 @@ def verify_dependencies(root: Path, paths: list[str], groups: dict, fallbacks: l
         parser = Dependencies(page)
         parser.feed(public_file(root, page).read_text(encoding="utf-8"))
         required.update(parser.paths)
+    # Saved case studies keep their own HTML and images. Their shared
+    # stylesheets come from the shell when the reader is offline.
+    for directory in ("case-studies", "en/case-studies", "es/case-studies"):
+        for page in (root / directory).glob("*/index.html"):
+            route = "/" + page.parent.relative_to(root).as_posix() + "/"
+            source = public_file(root, route).read_text(encoding="utf-8")
+            styles = re.findall(r'<link\s+rel="stylesheet"\s+href="([^"]+)"', source)
+            required.update(path for style in styles if (path := local_dependency(route, style)) is not None)
     for path in paths:
         if path.endswith(".css"):
             source = public_file(root, path).read_text(encoding="utf-8")

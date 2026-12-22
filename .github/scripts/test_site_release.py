@@ -410,7 +410,8 @@ class SiteOnlyReleaseTests(unittest.TestCase):
         run, _ = self.full_evidence()
         revision = site_only.revision
         policy = {"schema_version": 1, "institutional": {"home": ["/en/"], "resume": [],
-                  "services": [], "library": [], "web_push": [], "article_catalog": sorted(revision.ARTICLE_CATALOGS)},
+                  "services": [], "library": [], "web_push": [], "article_catalog": sorted(revision.ARTICLE_CATALOGS),
+                  "rss": sorted(revision.RSS_PAGES)},
                   "fallbacks": [], "excluded_redirects": ["/pt-br/"], "assets": [revision.ARTICLE_MANIFEST]}
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -437,6 +438,8 @@ class SiteOnlyReleaseTests(unittest.TestCase):
             write(revision.ARTICLE_MANIFEST.lstrip("/"), "[]\n")
             for path in ("en", "artigos", "en/articles", "es/articulos"):
                 write(f"{path}/index.html", "<p>Previous content</p>\n")
+            for route in revision.RSS_PAGES:
+                write(route.lstrip("/") + "index.html", "<main>RSS</main>\n")
             write("pt-br/index.html", (ROOT / "pt-br/index.html").read_text(encoding="utf-8"))
             write("sw.js", (ROOT / "sw.js").read_text(encoding="utf-8"))
             write("sw.js", revision.expected_source(root))

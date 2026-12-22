@@ -22,7 +22,6 @@ function discoverLighthousePages(root = process.cwd()) {
     "servicos/index.html",
     "en/services/index.html",
     "es/servicios/index.html",
-    "publicacoes/index.html",
     "artigos/index.html",
     "en/articles/index.html",
     "es/articulos/index.html",
@@ -41,7 +40,10 @@ function discoverLighthousePages(root = process.cwd()) {
   }
 
   const authorialIndices = new Set(["artigos/index.html", "en/articles/index.html", "es/articulos/index.html"]);
+  const feedPages = new Set([...authorialIndices].map((file) => file.replace(/index\.html$/, "rss/index.html")));
   return [...new Set(pages)].filter((file) => {
+    // RSS utilities are noindex and covered by the dedicated accessibility inventory.
+    if (feedPages.has(file)) return false;
     if (!authorialIndices.has(file)) return true;
     // An empty index intentionally carries noindex. Lighthouse penalizes that
     // directive as uncrawlable; the editorial SEO gate checks it explicitly.

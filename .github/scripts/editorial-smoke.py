@@ -13,8 +13,7 @@ from release_http import ProbeError, probe
 ORIGIN = "https://rodrioliveira.com"
 SHA = re.compile(r"[0-9a-f]{40}")
 HEX = re.compile(r"[0-9a-f]{64}")
-PAGES = {"index.html", "en/index.html", "es/index.html", "publicacoes/index.html",
-         "en/publications/index.html", "es/publicaciones/index.html"}
+PAGES = {"index.html", "en/index.html", "es/index.html"}
 CATALOGS = {"assets/data/newsletter-articles.json", "assets/data/devto-articles.json", "assets/data/hashnode-articles.json"}
 EDITORIAL = PAGES | CATALOGS | {"newsletter/feed.xml", "sitemap.xml", "sw.js"}
 ESSENTIAL = {"sw.js", "sitemap.xml", "site.webmanifest", "robots.txt", "offline.html",
@@ -41,12 +40,10 @@ def verify(root, plan, pdfs, http=request, sleep=time.sleep):
             or set(pdfs) != PDFS or not all(isinstance(value, str) and HEX.fullmatch(value) for value in pdfs.values())):
         raise ValueError("Invalid smoke plan")
     # Check the affected public files plus essential PWA and discovery contracts.
-    # Catalog changes also check the language home/library even on a metadata-only edit.
-    for catalog, pages in zip(sorted(CATALOGS), (("en/index.html", "en/publications/index.html"),
-                                                 ("es/index.html", "es/publicaciones/index.html"),
-                                                 ("index.html", "publicacoes/index.html"))):
+    # Check the affected home even on a metadata-only catalog edit.
+    for catalog, page in zip(sorted(CATALOGS), ("en/index.html", "es/index.html", "index.html")):
         if catalog in paths:
-            paths.update(pages)
+            paths.add(page)
     for path in sorted(paths | ESSENTIAL | PDFS):
         route = "/" + (path.removesuffix("index.html") if path.endswith("index.html") else path)
         url = ORIGIN + route + "?revision=" + head

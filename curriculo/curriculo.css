@@ -26,6 +26,7 @@ a:focus-visible {
   color: var(--text);
 }
 .resume-download-feedback:empty { margin: 0; }
+.resume-screen-actions { margin: 0 0 1rem; }
 
 .sheet {
   max-width: 1060px;
@@ -348,7 +349,7 @@ h2 {
   /* Set the print canvas as well as the body, including the @page margins. */
   html { scroll-behavior: auto; color-scheme: light; background: #fff; }
   body { background: #fff; font-size: 9.5pt; line-height: 1.37; }
-  .site-header, .installed-nav, .resume-download-feedback, .skip-link, .analytics-preferences { display: none !important; }
+  .site-header, .installed-nav, .resume-download-feedback, .resume-screen-actions, .skip-link, .analytics-preferences { display: none !important; }
 
   .sheet {
     max-width: none;

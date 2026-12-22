@@ -214,7 +214,7 @@
   const render = async () => {
     const version = ++renderVersion;
     const cache = await caches.open(CACHE);
-    const confirmed = reading?.verifiedCopies ? await reading.verifiedCopies() : null;
+    const confirmed = reading?.verifiedCopies ? await reading.verifiedCopies(true) : null;
     const items = readIndex();
     const indexed = new Set(items.map((item) => item.path));
     // A tab can close after the worker commits but before localStorage updates.
@@ -294,7 +294,8 @@
       row.append(link, remove);
       const controls = verified ? { link, remove } : { remove };
       if (reading) nextLibraryRows.set(item.path, controls);
-      const metadata = authorialCopies && Object.hasOwn(authorialCopies, copyRevision) && authorialCopies[copyRevision];
+      const metadata = verified && authorialCopies &&
+        (authorialCopies[copyRevision] ?? Object.values(authorialCopies).find((entry) => new URL(entry.url).pathname === item.path));
       if (verified && metadata && item.lang === lang && new URL(metadata.url).pathname === item.path) {
         const state = document.createElement("p");
         const resume = document.createElement("a");
@@ -308,7 +309,7 @@
               event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
           event.preventDefault();
           try {
-            if ((await reading.verifiedCopies())?.get(item.path) === copyRevision) {
+            if ((await reading.verifiedCopies(true))?.get(item.path) === copyRevision) {
               location.assign(resume.href);
               return;
             }
@@ -556,7 +557,7 @@
     const version = renderVersion;
     let usable;
     try {
-      const copies = await reading.verifiedCopies();
+      const copies = await reading.verifiedCopies(true);
       usable = verifiedEditions.every(([path, revision]) => copies?.get(path) === revision);
     } catch { /* Reconcile once if the cache can no longer be read. */ }
     if (version !== renderVersion || document.hidden) return;

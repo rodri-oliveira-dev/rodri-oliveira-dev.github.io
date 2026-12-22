@@ -954,7 +954,7 @@ test("mobile navigation keeps notifications outside the menu and has a language 
     const panel = app.nodes.find((node) => node.id === "mobile-navigation");
     const language = app.nodes.find((node) => node.id === "header-language-options");
     assert.equal(app.controls.children[0], toggle);
-    assert.equal(panel.children[0].querySelectorAll("a").length, 7);
+    assert.equal(panel.children[0].querySelectorAll("a").length, 6);
     assert.equal(panel.children.at(-1).className, "installed-more-offline");
     assert.ok(!panel.querySelectorAll("a").some((node) => node.href === "/notificacoes/"));
     assert.equal(language.children.length, 3);

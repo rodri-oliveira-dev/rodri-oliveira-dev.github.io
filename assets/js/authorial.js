@@ -112,7 +112,7 @@
     window.addEventListener("pageshow", refresh);
   };
   const savedIndexKey = "pwa-saved-pages-v1";
-  function verifiedCopies() {
+  function verifiedCopies(preferStoredRevision = false) {
     const worker = navigator.serviceWorker?.controller;
     if (!worker || typeof MessageChannel !== "function") return Promise.resolve(null);
     return new Promise((resolve) => {
@@ -124,11 +124,12 @@
       };
       const timer = setTimeout(() => finish(null), 3000);
       channel.port1.onmessage = ({ data }) => {
-        if (data?.type !== "PWA_ARTICLE_COPIES_RESULT" || !Array.isArray(data.available) ||
-            data.available.length > 10 || data.available.some((item) =>
+        const entries = preferStoredRevision ? data?.stored ?? data?.available : data?.available;
+        if (data?.type !== "PWA_ARTICLE_COPIES_RESULT" || !Array.isArray(entries) ||
+            entries.length > 10 || entries.some((item) =>
               !Array.isArray(item) || item.length !== 2 || typeof item[0] !== "string" ||
               !/^[a-f0-9]{64}$/.test(item[1]))) finish(null);
-        else finish(new Map(data.available));
+        else finish(new Map(entries));
       };
       try { worker.postMessage({ type: "PWA_ARTICLE_COPIES" }, [channel.port2]); }
       catch { finish(null); }

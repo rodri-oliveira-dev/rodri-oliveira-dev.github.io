@@ -72,7 +72,8 @@ const restartServer = async () => {
         "empty reading list must be hidden on the home");
       const routes = ["/", "/en/", "/es/", "/curriculo/", "/en/resume/", "/es/curriculo/",
         "/servicos/", "/en/services/", "/es/servicios/", "/biblioteca-offline/",
-        "/en/offline-library/", "/es/biblioteca-offline/", "/publicacoes/", "/artigos/", "/en/articles/", "/es/articulos/",
+        "/en/offline-library/", "/es/biblioteca-offline/", "/artigos/", "/en/articles/", "/es/articulos/",
+        "/artigos/rss/", "/en/articles/rss/", "/es/articulos/rss/",
         "/notificacoes/", "/privacidade-web-push/"];
       const shellRoutes = await first.evaluate(async () => {
         const name = (await caches.keys()).find((value) => value.startsWith("rodrigo-portfolio-pwa-shell-"));
@@ -116,6 +117,7 @@ const restartServer = async () => {
           for (const [locale, language] of [["en", "en"], ["es", "es-419"]]) {
             const response = await first.goto(origin + route + "?lang=" + locale);
             assert.equal(response?.fromServiceWorker(), true);
+            await first.waitForFunction((expected) => document.documentElement.lang === expected, language);
             assert.equal(await first.locator("html").getAttribute("lang"), language);
             assert.equal(await first.locator("[data-pwa-offline]").count(), 0);
           }
@@ -388,6 +390,8 @@ const restartServer = async () => {
       try {
         await page.goto(origin + "/case-studies/adr-guard/", { waitUntil: "domcontentloaded" });
         assert.ok((await page.title()).includes("ADR Guard"), "saved study must be available offline");
+        assert.equal(await page.locator(".case-study-toc").evaluate((toc) => getComputedStyle(toc).borderTopStyle), "solid",
+          "saved studies keep their shared stylesheet offline");
         await page.waitForFunction(() => [...document.querySelectorAll("main img")].every((image) =>
           image.complete && image.naturalWidth > 0));
         await page.locator(".pwa-reading summary").click();

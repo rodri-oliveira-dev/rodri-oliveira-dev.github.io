@@ -228,8 +228,6 @@ class GitProofTests(unittest.TestCase):
             self.write(file, json.dumps(self.rows[file]))
         for home, marker in scope.HOME_MARKERS.items():
             self.write(home, f"<main><!-- {marker}:START -->old<!-- {marker}:END --></main>\n<!-- SEO_STRUCTURED_DATA:START -->old<!-- SEO_STRUCTURED_DATA:END -->\n")
-        for _, library in scope.PAGES.values():
-            self.write(library, "library\n")
         self.write("newsletter/feed.xml", "feed\n")
         self.write("sitemap.xml", '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://example.invalid/</loc><lastmod>2026-12-01</lastmod></url></urlset>\n')
         self.write("sw.js", "worker revision\n")
@@ -237,14 +235,12 @@ class GitProofTests(unittest.TestCase):
 import json
 import html
 def main(source, rss_sources=(), seo_runner=None):
-    names = {'linkedin': ('newsletter','publicacoes/index.html'), 'devto': ('devto','en/publications/index.html'), 'hashnode': ('hashnode','es/publicaciones/index.html')}
+    sources = {'linkedin': 'newsletter', 'devto': 'devto', 'hashnode': 'hashnode'}
     for selected in (['linkedin'] if source == 'newsletter' else rss_sources):
-        catalog, library = names[selected]
-        rows = json.loads(Path('assets/data/'+catalog+'-articles.json').read_text())
+        rows = json.loads(Path('assets/data/'+sources[selected]+'-articles.json').read_text())
         title = html.escape(rows[-1]['title'])
         if selected == 'linkedin':
             Path('index.html').write_text(f'<main><!-- NEWSLETTER_ARTICLES:START -->{title}<!-- NEWSLETTER_ARTICLES:END --></main>\\n<!-- SEO_STRUCTURED_DATA:START -->old<!-- SEO_STRUCTURED_DATA:END -->\\n')
-        Path(library).write_text(title+'\\n')
     seo_runner()
     Path('sw.js').write_text('worker revision generated\\n')
 ''')
@@ -306,8 +302,8 @@ def main():
                 self.assertEqual(proof[0]["merge_sha"], head)
                 self.assertEqual(self.git("status", "--porcelain"), "")
 
-    def test_tampered_generated_seo_worker_and_library_are_rejected(self):
-        for path, value in (("en/index.html", "arbitrary-seo"), ("sw.js", "forged-hash"), ("en/publications/index.html", "manual library")):
+    def test_tampered_generated_seo_worker_and_retired_route_are_rejected(self):
+        for path, value in (("en/index.html", "arbitrary-seo"), ("sw.js", "forged-hash"), ("en/publications/index.html", "retired route")):
             with self.subTest(path=path):
                 self.git("reset", "--hard", self.base)
                 self.edit({"devto"})
@@ -317,7 +313,8 @@ def main():
                     self.write(path, value)
                 self.git("add", "-A")
                 self.git("commit", "--amend", "--no-edit")
-                with self.assertRaisesRegex(ValueError, "Reconstruction|reconstruction|Non-generated homepage change"):
+                expected = "not pure editorial" if path == "en/publications/index.html" else "[Rr]econstruction|Non-generated homepage change"
+                with self.assertRaisesRegex(ValueError, expected):
                     self.prove(self.git("rev-parse", "HEAD"), "automation/sync-rss-articles")
 
     def test_forged_pr_branch_foreign_repo_and_direct_commit_rejected(self):

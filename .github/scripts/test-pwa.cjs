@@ -705,6 +705,7 @@ test("updated worker uses isolated caches until activation, then removes old rev
   await oldShell.put(ORIGIN + "/", new Response("old-html"));
   const oldRuntime = await worker.caches.open("rodrigo-portfolio-pwa-runtime-2026-11-20.1");
   await oldRuntime.put(ORIGIN + "/", new Response("old-runtime-html"));
+  await oldRuntime.put(ORIGIN + "/publicacoes/", new Response("retired-catalog"));
 
   await worker.dispatch("install");
   const activeNames = await worker.caches.keys();
@@ -721,6 +722,17 @@ test("updated worker uses isolated caches until activation, then removes old rev
   const offlineHome = await worker.dispatch("fetch", worker.request("/"));
   assert.equal(await offlineHome.text(), "shell:/",
     "previous runtime HTML must not override the new application's shell");
+  const retired = await worker.dispatch("fetch", worker.request("/publicacoes/index.html"));
+  assert.equal(await retired.text(), "shell:/offline.html");
+  for (const [legacy, target] of [["/en/publications/", "/en/articles/"], ["/es/publicaciones/index.html", "/es/articulos/"]]) {
+    const redirect = await worker.dispatch("fetch", worker.request(legacy));
+    assert.equal(redirect.status, 301);
+    assert.equal(redirect.headers.get("location"), ORIGIN + target);
+  }
+  for (const rss of ["/artigos/rss/", "/en/articles/rss/", "/es/articulos/rss/"]) {
+    const response = await worker.dispatch("fetch", worker.request(rss));
+    assert.equal(await response.text(), "shell:" + rss);
+  }
 });
 
 test("query-bearing URLs do not silently resolve from the cache for a different URL", async () => {
@@ -797,7 +809,7 @@ test("a byte-stable edition survives an online visit and activation without recr
   assert.equal(await saved.match(path), undefined, "activation must never recreate a removed reading");
 });
 
-test("the probe-only CSP change preserves verified saved articles in all three languages", async () => {
+test("an older shell may preserve verified downloads across navigation and CSP updates", async () => {
   const manifest = "/assets/data/authorial-articles.json";
   const routes = [
     "/artigos/bom-desenvolvedor-na-era-da-ia/",
@@ -817,7 +829,10 @@ test("the probe-only CSP change preserves verified saved articles in all three l
   const copies = new Map();
   for (const article of catalog) {
     const current = read(article.url.slice(1) + "index.html");
-    const previous = current.replace(" https://rodrioliveira.com/api/analytics/probe;", ";");
+    const stricter = current.replace(" https://rodrioliveira.com/api/analytics/probe;", ";");
+    const previous = article.language === "pt-BR"
+      ? stricter.replace('<a href="/servicos/">', '<a href="/publicacoes/">Publicações externas</a><a href="/servicos/">')
+      : stricter;
     assert.notEqual(previous, current);
     const assets = Object.keys(article.assets);
     for (const asset of assets) {
@@ -838,10 +853,18 @@ test("the probe-only CSP change preserves verified saved articles in all three l
     assert.equal(digest(await online.text()), article.sha256);
     assert.equal(await (await saved.match(article.url)).text(), copies.get(article.url));
   }
+  let copiesReport;
+  await worker.dispatch("message", undefined, {
+    source: { url: ORIGIN + "/biblioteca-offline/" }, data: { type: "PWA_ARTICLE_COPIES" },
+    ports: [{ postMessage(reply) { copiesReport = JSON.parse(JSON.stringify(reply)); } }],
+  });
+  assert.deepEqual(copiesReport.available, catalog.map(({ url, revision }) => [url, revision]));
+  assert.deepEqual(copiesReport.stored, catalog.map(({ url }) => [url, "a".repeat(64)]));
   worker.setOffline(true);
   for (const article of catalog) {
     const offline = await worker.dispatch("fetch", worker.request(article.url));
-    assert.equal(await offline.text(), copies.get(article.url));
+    assert.equal(await offline.text(),
+      copies.get(article.url).replace('<a href="/publicacoes/">Publicações externas</a>', ""));
   }
 
   const edited = catalog[0];

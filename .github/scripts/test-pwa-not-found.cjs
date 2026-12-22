@@ -177,6 +177,8 @@ async function checkLayout(page, language) {
     const pwa = await installed.newPage();
     await pwa.goto(origin + "/");
     await pwa.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
+    const retired = await check404(pwa, "/publicacoes/", "pt-BR");
+    assert.equal(retired.fromServiceWorker(), true);
     for (const route of ["/en/" + probe + "/", "/es/articulos/articulo-ausente/"]) {
       const response = await check404(pwa, route, route.startsWith("/en/") ? "en" : "es-419");
       assert.equal(response.fromServiceWorker(), true, route);

@@ -50,11 +50,6 @@ class EditorialLibraryTests(unittest.TestCase):
             self.assertTrue(rows[2]["url"].endswith("?ref=home"))
             self.assertEqual(sum(row["title"] == "Same title" for row in rows), 2)
             self.assertEqual([row["language"] for row in rows if row["source"] == "devto"], ["en", "en", "pt-BR"])
-            page = editorial.page_html("pt-BR", rows)
-            self.assertIn("Portuguese on DEV", page)
-            self.assertNotIn("English on LinkedIn", page)
-            self.assertNotIn("Unknown", page)
-            self.assertEqual(page.count('class="editorial-entry"'), 3)
 
     def test_external_metadata_is_escaped_and_missing_fields_are_omitted(self):
         item = {"title": '<script>alert("x")</script>', "url": "https://dev.to/rodri-oliveira-dev/a?b=1&c=2",
@@ -83,11 +78,8 @@ class EditorialLibraryTests(unittest.TestCase):
         self.assertIn('<span class="visually-hidden" lang="en">', card)
         self.assertIn('article class="editorial-entry" lang="pt-BR"', editorial.render_card(item, "pt-BR"))
 
-    def test_empty_language_has_a_visible_localized_message_without_javascript(self):
-        for language in editorial.PAGES:
-            page = editorial.page_html(language, [])
-            self.assertIn('<p class="editorial-no-results" role="status">', page)
-            self.assertEqual(page.count('class="editorial-entry"'), 0)
+    def test_no_highlights_are_rendered_without_newsletter_articles(self):
+        self.assertEqual(editorial.newsletter_highlights([]), "")
 
     def test_reader_rejects_wrong_hosts_and_schemes(self):
         self.assertEqual(editorial.valid_url("https://dev.to.evil.test/rodri-oliveira-dev/x", "devto"), "")

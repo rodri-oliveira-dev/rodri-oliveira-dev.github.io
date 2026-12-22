@@ -40,9 +40,9 @@ jobs:
         run: |
           git diff --check
 
-          if ! git diff --quiet -- index.html en/index.html es/index.html curriculo/index.html en/resume/index.html es/curriculo/index.html case-studies en/case-studies es/case-studies servicos en/services es/servicios publicacoes en/publications es/publicaciones artigos en/articles es/articulos sitemap.xml; then
+          if ! git diff --quiet -- index.html en/index.html es/index.html curriculo/index.html en/resume/index.html es/curriculo/index.html case-studies en/case-studies es/case-studies servicos en/services es/servicios en/publications es/publicaciones artigos en/articles es/articulos sitemap.xml; then
             echo "SEO artifacts are out of sync. Run: python3 .github/scripts/sync-seo.py"
-            git diff -- index.html en/index.html es/index.html curriculo/index.html en/resume/index.html es/curriculo/index.html case-studies en/case-studies es/case-studies servicos en/services es/servicios publicacoes en/publications es/publicaciones artigos en/articles es/articulos sitemap.xml
+            git diff -- index.html en/index.html es/index.html curriculo/index.html en/resume/index.html es/curriculo/index.html case-studies en/case-studies es/case-studies servicos en/services es/servicios en/publications es/publicaciones artigos en/articles es/articulos sitemap.xml
             exit 1
           fi
 
@@ -219,7 +219,6 @@ jobs:
               f"{site_origin}/es/servicios/",
               f"{site_origin}/notificacoes/",
               f"{site_origin}/privacidade-web-push/",
-              f"{site_origin}/publicacoes/",
           }
           authorial = load_authorial_articles()
           authorial_index_urls = {
@@ -260,7 +259,6 @@ jobs:
               if loc in {
                   f"{site_origin}/notificacoes/",
                   f"{site_origin}/privacidade-web-push/",
-                  f"{site_origin}/publicacoes/",
               }:
                   expected_sitemap_alternates = {}
               elif loc in {item[1] for item in resume_pages.values()}:

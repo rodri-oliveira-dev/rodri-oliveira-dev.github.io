@@ -37,7 +37,7 @@ O [guia de publicação](../authorial-publishing.md) descreve a operação edito
 | Inglês | `/en/articles/` | `/en/articles/<slug>/` |
 | Espanhol latino-americano | `/es/articulos/` | `/es/articulos/<slug>/` |
 
-As URLs usam a origem canônica `https://rodrioliveira.com/`, sem data nem categoria. `lang` usa `pt-BR`, `en` ou `es-419`; `hreflang` usa `pt-BR`, `en` ou `es`. Canonical, metadados sociais, JSON-LD e links de tradução apontam apenas para HTML publicado. Quando uma tradução faltar ou ainda for rascunho, o seletor informa a indisponibilidade e leva ao índice do idioma escolhido. O índice externo `/publicacoes/` e equivalentes continua separado, com os links importados existentes. A navegação principal expõe ambos os acervos.
+As URLs usam a origem canônica `https://rodrioliveira.com/`, sem data nem categoria. `lang` usa `pt-BR`, `en` ou `es-419`; `hreflang` usa `pt-BR`, `en` ou `es`. Canonical, metadados sociais, JSON-LD e links de tradução apontam apenas para HTML publicado. Quando uma tradução faltar ou ainda for rascunho, o seletor informa a indisponibilidade e leva ao índice do idioma escolhido. A navegação principal leva aos índices autorais. Os catálogos importados continuam alimentando a newsletter, o RSS e os fluxos editoriais conforme suas fontes.
 
 ## Geração e experiência de leitura
 

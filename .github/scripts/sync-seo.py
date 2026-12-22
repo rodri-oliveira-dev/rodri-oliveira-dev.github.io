@@ -32,8 +32,6 @@ PT_INDEX = ROOT / "index.html"
 EN_INDEX = ROOT / "en/index.html"
 ES_INDEX = ROOT / "es/index.html"
 SITEMAP_PATH = ROOT / "sitemap.xml"
-PUBLICATIONS_PAGE = ROOT / "publicacoes/index.html"
-PUBLICATIONS_URL = load_domain_config()["canonicalOrigin"] + "/publicacoes/"
 AUTHORIAL_INDEX_PAGES = {
     language: ROOT / route.lstrip("/") / "index.html"
     for language, route in AUTHORIAL_ROUTES.items()
@@ -999,10 +997,6 @@ def write_sitemap(
     services_block = service_sitemap_blocks(
         existing_service_variants(), today, existing_lastmods
     )
-    editorial_block = f'''  <url>
-    <loc>{escape(PUBLICATIONS_URL)}</loc>
-    <lastmod>{page_lastmod(PUBLICATIONS_URL, PUBLICATIONS_PAGE, today, existing_lastmods)}</lastmod>
-  </url>''' if PUBLICATIONS_PAGE.is_file() else ""
 
 
     resume_block = resume_sitemap_blocks(
@@ -1039,7 +1033,6 @@ def write_sitemap(
         xmlns:xhtml="http://www.w3.org/1999/xhtml">
 {home_blocks}
 {resume_block}
-{editorial_block}
 {authorial_block}{services_block}
 {case_blocks}{notifications_block}{privacy_block}
 </urlset>
@@ -1110,7 +1103,7 @@ def main() -> None:
     print("- case studies: canonical Article/Person/WebSite/SoftwareSourceCode entity relationships")
     print("- service pages: reciprocal hreflang + WebPage/Service/BreadcrumbList")
     print("- resume pages: reciprocal hreflang + localized ProfilePage/Person/BreadcrumbList")
-    print("- sitemap.xml: homepage, services, editorial library, case studies, resumes + reliable lastmod")
+    print("- sitemap.xml: homepage, services, articles, case studies, resumes + reliable lastmod")
 
 
 if __name__ == "__main__":

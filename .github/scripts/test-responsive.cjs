@@ -9,7 +9,7 @@ const keyboardOnly = process.env.RESPONSIVE_KEYBOARD_ONLY === "1";
 const navigationOnly = process.env.RESPONSIVE_NAVIGATION_ONLY === "1";
 const widths = [320, 360, 390, 768, 1024, 1440];
 const portugueseMobileDestinations = [
-  "Início", "Currículo", "Projetos", "Artigos", "Publicações", "Serviços", "Contato",
+  "Início", "Currículo", "Projetos", "Artigos", "Serviços", "Contato",
 ];
 const {
   layout: urls, homes, services, navigation, privacy, notifications,
@@ -59,7 +59,7 @@ async function assertHeaderFit(page, url) {
     // Near the crossover, system-font metrics and the scrollbar affect which layout fits.
     if (width !== 1280) assert.equal(layout.compact, width <= 1024, `${url} header mode at ${width}px`);
     assert.equal(layout.toggles, layout.compact ? 1 : 0);
-    assert.equal(layout.count, layout.compact ? 0 : 8);
+    assert.equal(layout.count, layout.compact ? 0 : 7);
     if (!layout.compact) assert.ok(layout.oneRow, `${url} links share a row at ${width}px`);
     assert.ok(layout.fits, `${url} header at ${width}px`);
   }

@@ -166,7 +166,7 @@ class EditorialWorkflowTests(unittest.TestCase):
     def test_shared_file_regeneration_restores_main_before_render(self):
         text = Path(rebase.__file__).read_text(encoding="utf-8")
         self.assertLess(text.index('subprocess.run(["git", "restore"'), text.index('render-newsletter.py'))
-        self.assertTrue({"index.html", "en/index.html", "es/index.html", "publicacoes/index.html",
+        self.assertTrue({"index.html", "en/index.html", "es/index.html",
                          "sitemap.xml"}
                         .issubset(set(rebase.SHARED)))
         self.assertLess(text.index('render-editorial-library.py'), text.index('sync-seo.py'))

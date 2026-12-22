@@ -64,7 +64,7 @@ const jsonLd = (html) => [...html.matchAll(/<script type="application\/ld\+json"
 const slugsFor = (variant) => {
   const root = path.join(ROOT, variant.root, "case-studies");
   return fs.readdirSync(root, { withFileTypes: true })
-    .filter((entry) => entry.isDirectory() && fs.existsSync(path.join(root, entry.name, "index.html")))
+    .filter((entry) => entry.isDirectory() && entry.name !== "rss" && fs.existsSync(path.join(root, entry.name, "index.html")))
     .map((entry) => entry.name)
     .sort();
 };
@@ -188,7 +188,6 @@ assert.deepEqual(SITE_LANGUAGE_LABELS["es-419"], {
   home: "Inicio",
   projects: "Proyectos",
   articles: "Artículos",
-  publications: "Publicaciones",
   resume: "Currículum",
   offline: "Sin conexión",
   more: "Más",
@@ -259,8 +258,14 @@ for (const [index, variant] of variants.entries()) {
     `${variant.key} services link missing from desktop/mobile source nav`);
   assert.ok(nav.includes(`href="${articleRoute}">${articleLabel}</a>`),
     `${variant.key} authorial link missing from desktop/mobile source nav`);
-  assert.equal((nav.match(/<a /g) ?? []).length, 7,
-    `${variant.key} expected seven navigation links`);
+  assert.equal((nav.match(/<a /g) ?? []).length, 6,
+    `${variant.key} expected six navigation links`);
+  assert.doesNotMatch(nav, /Publicações|Publications|Publicaciones/);
+  const collaboration = home.match(/<section[^>]+id="collaboration"[\s\S]*?<\/section>/)?.[0] ?? "";
+  assert.ok(collaboration.includes('href="' + route + '"'));
+  assert.doesNotMatch(collaboration, /href="#contact"/);
+  assert.ok(home.includes('href="' + articleRoute + 'rss/#newsletter"'));
+  assert.ok(home.includes('https://www.linkedin.com/newsletters/caf%C3%A9-com-c%C3%B3digo-6880618748047314945/'));
   assert.ok(!nav.includes('/notificacoes/'), `${variant.key} notifications outside navigation`);
   assert.ok(home.includes(`class="nav-notifications header-control" href="/notificacoes/${["", "?lang=en", "?lang=es"][index]}"`));
   assert.equal((home.match(/href="\/notificacoes\/[^"]*"/g) || []).length, 1);
@@ -347,7 +352,7 @@ for (const [folder, lang, index, profile] of [
   assert.deepEqual(nodes.map((node) => node.url), visible.map((url) => SITE_URL + url));
   assert.ok(nodes.every((node) => node.inLanguage === lang));
   assert.ok(links.every((tag) => !/\starget\s*=/.test(tag)), lang + " highlights open in the same tab");
-  assert.ok(writing.includes(`class="section-action"><a class="text-link" href="${index}"`), lang + " uses the authorial index");
+  assert.ok(writing.includes(`class="section-action newsletter-actions"><a class="text-link" href="${index}"`), lang + " uses the authorial index");
   assert.deepEqual([...home.matchAll(/type="application\/rss\+xml"[^>]* href="([^"]+)"/g)].map((match) => match[1]),
     [SITE_URL + index + "feed.xml", SITE_URL + "/newsletter/feed.xml"]);
   assert.ok(home.includes(`href="${profile}"`), lang + " retains the external profile");
@@ -372,12 +377,11 @@ const serviceUrls = [
   `${SITE_URL}/es/servicios/`,
 ];
 const resumeUrls = [`${SITE_URL}/curriculo/`, `${SITE_URL}/en/resume/`, `${SITE_URL}/es/curriculo/`];
-const editorialUrls = [`${SITE_URL}/publicacoes/`];
 const authorialUrls = [`${SITE_URL}/artigos/`, `${SITE_URL}/en/articles/`, `${SITE_URL}/es/articulos/`];
 const authorialArticlePages = ["artigos", "en/articles", "es/articulos"].flatMap((directory) => {
   const folder = path.join(ROOT, directory);
   return fs.readdirSync(folder, { withFileTypes: true })
-    .filter((entry) => entry.isDirectory() && fs.existsSync(path.join(folder, entry.name, "index.html")))
+    .filter((entry) => entry.isDirectory() && entry.name !== "rss" && fs.existsSync(path.join(folder, entry.name, "index.html")))
     .map((entry) => `${directory}/${entry.name}/index.html`);
 });
 const authorialArticleUrls = authorialArticlePages.map((file) =>
@@ -388,13 +392,16 @@ for (const url of authorialUrls) {
   assert.ok(read(relative).includes(`<meta name="robots" content="${indexableAuthorialUrls.includes(url) ? "index,follow,max-image-preview:large" : "noindex,follow"}">`),
     `${relative} indexing state`);
 }
-const publications = read("publicacoes/index.html");
-const expectedPublications = new Set(JSON.parse(read("assets/data/newsletter-articles.json"))
-  .filter((item) => item.language === "pt-BR").map((item) => item.finalUrl || item.url)).size;
-assert.ok(publications.includes(`rel="canonical" href="${editorialUrls[0]}"`));
-assert.equal((publications.match(/class="editorial-entry" lang="pt-BR"/g) || []).length, expectedPublications);
-assert.ok(publications.includes('src="/assets/js/editorial-search.js"'));
-assert.ok(read("index.html").includes('href="/publicacoes/"'));
+assert.equal(fs.existsSync(path.join(ROOT, "publicacoes/index.html")), false);
+assert.equal(fs.existsSync(path.join(ROOT, "assets/js/editorial-search.js")), false);
+for (const url of authorialUrls) {
+  const relative = new URL(url).pathname.slice(1);
+  const rss = read(relative + "rss/index.html");
+  assert.ok(rss.includes('content="noindex,follow"'));
+  assert.ok(rss.includes('data-site-back'));
+  assert.equal((rss.match(/data-rss-feed/g) || []).length, 2);
+  assert.ok(rss.includes(url + "feed.xml"));
+}
 for (const [oldRoute, newRoute] of [["en/publications", "/en/articles/"], ["es/publicaciones", "/es/articulos/"]]) {
   const redirect = read(oldRoute + "/index.html");
   assert.ok(redirect.includes('name="robots" content="noindex,follow"'));
@@ -402,12 +409,11 @@ for (const [oldRoute, newRoute] of [["en/publications", "/en/articles/"], ["es/p
   assert.ok(redirect.includes(`http-equiv="refresh" content="0; url=${newRoute}"`));
   assert.ok(redirect.includes(`href="${newRoute}"`));
   assert.ok(!redirect.includes('hreflang='));
-  assert.ok(!publications.includes(`/${oldRoute}/`));
   assert.ok(!read(newRoute.slice(1) + "index.html").includes(`/${oldRoute}/`));
 }
 const privacyUrl = `${SITE_URL}/privacidade-web-push/`;
 const notificationsUrl = `${SITE_URL}/notificacoes/`;
-expectedPages.push(...serviceUrls, ...resumeUrls, ...editorialUrls, ...indexableAuthorialUrls,
+expectedPages.push(...serviceUrls, ...resumeUrls, ...indexableAuthorialUrls,
   ...authorialArticleUrls, notificationsUrl, privacyUrl);
 for (const [file, language, route] of [
   ["curriculo/index.html", "pt-BR", "/curriculo/"],
@@ -419,8 +425,8 @@ for (const [file, language, route] of [
   assert.ok(read(file).includes('href="./rodrigo-de-oliveira.pdf"'), `${file} PDF link`);
   assert.ok(read(file).includes('href="/curriculo/"') && read(file).includes('href="/en/resume/"') && read(file).includes('href="/es/curriculo/"'), `${file} reciprocal resume navigation`);
   const primary = read(file).match(/<nav class="nav"[^>]*>([\s\S]*?)<\/nav>/)?.[1];
-  const publications = { "pt-BR": "/publicacoes/", en: "/en/#writing", "es-419": "/es/#writing" };
-  assert.ok(primary?.includes(`href="${publications[language]}"`), `${file} localized publications destination`);
+  assert.doesNotMatch(primary, /Publicações|Publications|Publicaciones/);
+  assert.ok(read(file).includes("data-site-back"));
   for (const [anchor] of primary.matchAll(/<a\b[^>]*>/g)) {
     assert.match(anchor, /\bhref="[^"]+"/, `${file} crawlable primary navigation link`);
   }
@@ -478,7 +484,6 @@ for (const entry of sitemapEntries) {
   const slug = entry.loc.includes("/case-studies/") ? entry.loc.split("/case-studies/")[1].replace(/\/$/, "") : "";
   const isResume = resumeUrls.includes(entry.loc);
   const isServices = serviceUrls.includes(entry.loc);
-  const isEditorial = editorialUrls.includes(entry.loc);
   const isAuthorial = authorialUrls.includes(entry.loc);
   if (authorialArticleIndex !== -1) {
     const markup = read(authorialArticlePages[authorialArticleIndex]);
@@ -492,13 +497,11 @@ for (const entry of sitemapEntries) {
     ? { "pt-BR": resumeUrls[0], en: resumeUrls[1], es: resumeUrls[2] }
     : isServices
       ? { "pt-BR": serviceUrls[0], en: serviceUrls[1], es: serviceUrls[2] }
-      : isEditorial
-        ? {}
       : isAuthorial
         ? Object.fromEntries(indexableAuthorialUrls.map((url) =>
           [url === authorialUrls[0] ? "pt-BR" : url === authorialUrls[1] ? "en" : "es", url]))
       : Object.fromEntries(variants.map((variant) => [variant.hreflang, pageUrl(variant, slug)]));
-  if (!isEditorial && (!isAuthorial || indexableAuthorialUrls.includes(authorialUrls[0])))
+  if (!isAuthorial || indexableAuthorialUrls.includes(authorialUrls[0]))
     expectedAlternates["x-default"] = isResume ? resumeUrls[0] : isServices ? serviceUrls[0] : isAuthorial ? authorialUrls[0] : pageUrl(variants[0], slug);
   assert.deepEqual(entry.alternates, expectedAlternates, `${entry.loc} sitemap alternates`);
 }

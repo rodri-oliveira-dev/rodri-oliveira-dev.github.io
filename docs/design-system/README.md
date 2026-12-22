@@ -15,7 +15,7 @@ Use os tokens semânticos para cor, tipo, espaços, dimensões dos controles, ra
 
 ## Navegação
 
-- [site.js](../../assets/js/site.js) fornece a ordem, os rótulos, os ícones e os destinos da navegação principal. Início, Currículo, Projetos, Artigos, Publicações, Serviços e Contato aparecem na mesma ordem em todos os idiomas. Publicações abre o catálogo externo existente em PT-BR e os destaques editoriais locais em EN e ES.
+- [site.js](../../assets/js/site.js) fornece a ordem, os rótulos, os ícones e os destinos da navegação principal. Início, Currículo, Projetos, Artigos, Serviços e Contato aparecem na mesma ordem nos três idiomas.
 - No desktop web, a navegação fica junto à marca e os controles utilitários ficam à direita. **Nesta página** identifica as âncoras no submenu do destino correspondente. Currículo usa os títulos de suas seções, Serviços usa as âncoras do cabeçalho e Projetos reúne as âncoras do estudo de caso aberto. O texto do item pai abre seu destino e a seta adjacente abre ou recolhe o submenu. Artigos mantêm seu sumário de leitura. Os links HTML conservam os caminhos de navegação quando JavaScript está indisponível.
 - O menu compacto inclui **Nesta página** como região identificada. Na janela ampla do PWA instalado, o rótulo identifica o seletor nativo do cabeçalho.
 - O cabeçalho mantém a navegação e os controles em uma linha enquanto todos couberem na largura útil. Se faltarem espaço ou condições de leitura, um único botão abre os destinos globais e a seção contextual localizada. O PWA instalado mostra atalhos e Mais na barra inferior quando a janela tem até 700 px de largura e pelo menos 480 px de altura útil. Mais abre a navegação principal completa e oferece acesso à biblioteca offline.

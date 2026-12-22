@@ -26,7 +26,7 @@ SHA = re.compile(r"[0-9a-f]{40}")
 NS = "{http://www.sitemaps.org/schemas/sitemap/0.9}"
 CATALOGS = {"assets/data/newsletter-articles.json": "pt-BR", "assets/data/devto-articles.json": "en",
             "assets/data/hashnode-articles.json": "es-419"}
-PAGES = {"pt-BR": ("/", "/publicacoes/"), "en": ("/en/",), "es-419": ("/es/",)}
+PAGES = {"pt-BR": ("/",), "en": ("/en/",), "es-419": ("/es/",)}
 
 
 def load(name):

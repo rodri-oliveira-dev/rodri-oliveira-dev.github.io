@@ -18,7 +18,6 @@ node --test --experimental-test-coverage \
   .github/scripts/test-navigation-motion.mjs \
   .github/scripts/test-analytics-unit.cjs \
   .github/scripts/test-authorial-client.cjs \
-  .github/scripts/test-editorial-search.cjs \
   .github/scripts/test-pwa-client-states.cjs \
   .github/scripts/test-security-edge-policy.cjs
 

@@ -276,7 +276,7 @@ class ArtifactTests(unittest.TestCase):
         smoke.verify(self.root, PLAN, self.pdfs, http=http, sleep=Mock())
         urls = {call.args[0] for call in http.call_args_list}
         self.assertIn(smoke.ORIGIN + '/en/?revision=' + HEAD, urls)
-        self.assertIn(smoke.ORIGIN + '/en/publications/?revision=' + HEAD, urls)
+        self.assertNotIn(smoke.ORIGIN + '/en/publications/?revision=' + HEAD, urls)
         self.assertNotIn(smoke.ORIGIN + '/es/?revision=' + HEAD, urls)
         self.assertTrue(all(smoke.ORIGIN + '/' + path + '?revision=' + HEAD in urls for path in smoke.PDFS))
 

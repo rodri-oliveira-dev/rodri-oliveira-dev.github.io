@@ -62,7 +62,14 @@ foreach ($route in $expectedCors) {
         }
     }
 }
-foreach ($route in @('/publicacoes/index.html', '/en/publications/index.html', '/es/publicaciones/index.html',
+foreach ($route in @('/publicacoes/', '/publicacoes/index.html')) {
+    foreach ($method in @('GET', 'HEAD')) {
+        if (@($fullChecks | Where-Object { $_.Route -ceq $route -and $_.Method -ceq $method -and $_.Status -eq '404' }).Count -ne 1) {
+            throw "Retired route must expect 404: $method $route"
+        }
+    }
+}
+foreach ($route in @('/en/publications/index.html', '/es/publicaciones/index.html',
         '/biblioteca-offline/', '/en/offline-library/', '/es/biblioteca-offline/',
         '/curriculo/', '/en/resume/', '/es/curriculo/', '/offline.html', '/en/offline.html', '/es/offline.html',
         '/site.webmanifest', '/sw.js')) {

@@ -99,7 +99,7 @@ jobs:
               if "node_modules" in path.parts:
                   continue
               # Saved articles are verified against hashes of the published HTML.
-              if path.parent.parent.as_posix() in {"artigos", "en/articles", "es/articulos"}:
+              if path.parent.name != "rss" and path.parent.parent.as_posix() in {"artigos", "en/articles", "es/articulos"}:
                   continue
               html = path.read_text(encoding="utf-8")
               if "; upgrade-insecure-requests" in html:

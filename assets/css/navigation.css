@@ -504,6 +504,9 @@ main[data-pwa-offline] .header-options { inset-inline: 0 auto; inset-block: auto
 /* Use the same current and focus treatment in each navigation context. */
 :is(.nav, .language-switcher, .mobile-nav-panel, .installed-nav, .contextual-nav) [aria-current] {
   color: var(--accent);
+}
+
+:is(.nav, .language-switcher, .mobile-nav-panel, .contextual-nav) [aria-current] {
   text-decoration: underline;
   text-underline-offset: .2em;
 }
@@ -512,6 +515,13 @@ main[data-pwa-offline] .header-options { inset-inline: 0 auto; inset-block: auto
 .installed-nav button[aria-expanded="true"] {
   color: var(--accent);
   background: var(--interactive-current);
+}
+
+@media (forced-colors: active) {
+  .installed-nav [aria-current]:not(:focus-visible) {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
 }
 
 .brand:focus-visible,

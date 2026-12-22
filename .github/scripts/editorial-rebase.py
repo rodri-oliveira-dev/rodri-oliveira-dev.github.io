@@ -6,7 +6,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-SHARED = ("index.html", "en/index.html", "es/index.html", "publicacoes/index.html",
+SHARED = ("index.html", "en/index.html", "es/index.html",
           "sitemap.xml", "newsletter/feed.xml", "sw.js")
 
 

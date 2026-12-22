@@ -36,7 +36,7 @@ FULL_JOBS = {
 }
 PUBLIC_PREFIXES = (
     ".well-known/", "artigos/", "assets/", "biblioteca-offline/", "case-studies/", "curriculo/", "en/", "es/",
-    "newsletter/", "notificacoes/", "pt-br/", "servicos/", "publicacoes/", "privacidade-web-push/", "docs/",
+    "newsletter/", "notificacoes/", "pt-br/", "servicos/", "privacidade-web-push/", "docs/",
 )
 SITE_FILES = {
     ".nojekyll", "1e7dfc65bd806e29edef5985f15cdb79.txt", "BingSiteAuth.xml",
@@ -72,14 +72,12 @@ SITE_FILES = {
     ".github/scripts/editorial_catalog.py", ".github/scripts/test_editorial_catalog.py",
     ".github/scripts/render-editorial-library.py", ".github/scripts/render-case-study-reading.py",
     ".github/scripts/test_editorial_library.py", ".github/scripts/test_case_study_reading.py",
-    ".github/scripts/test-editorial-browser.cjs",
     ".github/scripts/sync-devto-articles.py", ".github/scripts/sync-hashnode-articles.py",
     ".github/scripts/test_sync_devto_articles.py", ".github/scripts/test_sync_hashnode_articles.py",
 }
 # A reviewed script must be named here; a test-* prefix does not confer eligibility.
 SITE_TOOLING = {
     ".github/scripts/capture-issue-334-evidence.cjs",
-    ".github/scripts/capture-editorial-evidence.cjs",
     ".github/scripts/capture-pwa-screenshots.cjs",
     ".github/scripts/test-pwa-installed.cjs",
     ".github/scripts/test-pwa-authorial-reading.cjs",

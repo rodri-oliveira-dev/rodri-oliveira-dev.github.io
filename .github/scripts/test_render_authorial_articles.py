@@ -229,7 +229,8 @@ class AuthorialRendererTests(unittest.TestCase):
         self.assertIn('href="/en/articles/new-article/" lang="en"', article)
         self.assertIn('href="/es/articulos/" lang="es-419"', article)
         self.assertNotIn('hreflang="es"', article)
-        self.assertIn('href="/publicacoes/"', index)
+        self.assertNotIn('href="/publicacoes/"', index)
+        self.assertIn('href="/artigos/rss/"', index)
         self.assertIn('href="/artigos/antigo/"', article)
 
     def test_related_articles_and_reading_metadata_stay_in_the_current_language(self):

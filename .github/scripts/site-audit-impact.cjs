@@ -25,7 +25,7 @@ const GLOBAL_INPUTS = new Set([
 ]);
 
 const FEEDS = new Map([
-  ["newsletter/feed.xml", ["index.html", "publicacoes/index.html"]],
+  ["newsletter/feed.xml", ["index.html"]],
   ...Object.values(ARTICLE_ROOTS).map((root) => [root + "/feed.xml", [root + "/index.html"]]),
 ]);
 const normalize = (file) => file.replaceAll("\\", "/").replace(/^\.\//, "");
