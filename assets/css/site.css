@@ -1637,22 +1637,15 @@ h1 {
   margin-bottom: 24px;
 }
 
-.hero-contact-link {
-  margin: 0;
-  font-size: 14px;
-  font-weight: 700;
-}
-
-.hero-contact-link a {
-  color: var(--accent);
-  text-underline-offset: .24em;
+@media (max-width: 640px) {
+  .hero-content .hero-actions { grid-auto-rows: 1fr; }
 }
 
 .hero-focus {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 0;
-  margin: 0 0 18px;
+  margin: 0;
   padding: 0;
   border-block: 1px solid var(--line);
   list-style: none;
