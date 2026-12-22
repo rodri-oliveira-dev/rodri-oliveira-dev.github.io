@@ -12,6 +12,7 @@ const origin = "https://rodrioliveira.com";
 const tag = "https://www.googletagmanager.com/gtag/js";
 const collect = "https://www.google-analytics.com/g/collect";
 const measurement = "G-TESTFIXTURE";
+const pilotMeasurement = "G-2FV9XXP4RE";
 const key = "portfolio-analytics-v1";
 const cookieSeconds = 90 * 24 * 60 * 60;
 const resumeRoutes = [
@@ -94,7 +95,7 @@ async function fixture(t, {
   tagBody = () => googleFixture, beforeModule = async () => {},
   userAgent = approvedAgent,
   measurementId = measurement, vendorPayloads, approvedInstalled = false,
-  live, browserVersion = fixtureVersion, controllerAvailable = true,
+  live, browserVersion = fixtureVersion, controllerAvailable = true, usePublishedConfig = false,
 } = {}) {
   const context = await browser.newContext({ serviceWorkers: live ? "allow" : "block", userAgent });
   t.after(() => context.close());
@@ -111,9 +112,11 @@ async function fixture(t, {
   }, controllerAvailable);
   const google = [];
   const events = [];
-  const disabled = await readFile(path.join(root, "assets/js/analytics.mjs"), "utf8");
-  const configured = disabled.replace(/measurementId: "",\s*enabled: false,\s*approvedBrowser: "",\s*approvedInstalled: false/,
-    `measurementId: "${measurementId}", enabled: true, approvedBrowser: "${browserVersion}", approvedInstalled: ${approvedInstalled}`);
+  const source = await readFile(path.join(root, "assets/js/analytics.mjs"), "utf8");
+  const config = /measurementId: "[^"]*",\s*enabled: (?:true|false),\s*approvedBrowser: "[^"]*",\s*approvedInstalled: (?:true|false)/;
+  assert.match(source, config);
+  const configured = usePublishedConfig ? source : source.replace(config,
+    `measurementId: "${measurementId}", enabled: ${active}, approvedBrowser: "${browserVersion}", approvedInstalled: ${approvedInstalled}`);
   await context.route("**/*", async (route) => {
     const request = route.request();
     const url = new URL(request.url());
@@ -205,9 +208,8 @@ async function fixture(t, {
     if (url.pathname.endsWith(".pdf")) {
       return route.fulfill({ contentType: "application/pdf", body: "%PDF-1.4" });
     }
-    if (relative === "assets/js/analytics.mjs" && active) {
+    if (relative === "assets/js/analytics.mjs") {
       await beforeModule();
-      assert.match(disabled, /measurementId: "",\s*enabled: false/);
       return route.fulfill({ contentType: "text/javascript", body: configured });
     }
     const group = Object.values(edge).find((entry) => entry.paths.includes(url.pathname) ||
@@ -462,7 +464,7 @@ async function waitForEvents(events, count, route) {
   assert.equal(events.length, count, route);
 }
 
-test("the shipped configuration remains off even when a choice has already been stored", async (t) => {
+test("the disabled rollback configuration stays off with stored consent", async (t) => {
   const { context, page, google, violations } = await fixture(t, { active: false });
   await context.addInitScript((preference) => localStorage.setItem(preference,
     JSON.stringify({ decision: "granted", expires: Date.now() + 3600000 })), key);
@@ -485,6 +487,38 @@ test("the shipped configuration remains off even when a choice has already been 
   assert.deepEqual(await cookies(context), []);
   assert.deepEqual(google, []);
   assert.deepEqual(violations, []);
+});
+
+test("the published pilot prompts only in Chrome 159 desktop Windows x64 tabs", async (t) => {
+  const agent = approvedAgent.replace("Chrome/131.", "Chrome/159.");
+  for (const [userAgent, installed, eligible] of [
+    [agent, false, true],
+    [agent, true, false],
+    [approvedAgent, false, false],
+    [agent.replace("Win64; x64", "ARM64"), false, false],
+    [agent.replace("Windows NT 10.0; Win64; x64", "X11; Linux x86_64"), false, false],
+    [agent + " Edg/159.0.0.0", false, false],
+  ]) {
+    const { context, page, google } = await fixture(t, {
+      userAgent, measurementId: pilotMeasurement, usePublishedConfig: true, tagBody: () => "",
+    });
+    if (!eligible) await activePreference(context);
+    if (installed) await context.addInitScript(() => {
+      Object.defineProperty(navigator, "standalone", { value: true });
+    });
+    await page.goto(origin + "/en/");
+    await open(page);
+    assert.equal(await button(page, "accept").isVisible(), eligible);
+    assert.deepEqual(google, []);
+    assert.deepEqual(await cookies(context), []);
+    if (eligible) {
+      await button(page, "accept").click();
+      await page.waitForFunction((id) => window.dataLayer?.some((entry) =>
+        entry[0] === "config" && entry[1] === id), pilotMeasurement);
+      assert.deepEqual(google, [tag + "?id=" + pilotMeasurement]);
+    }
+    await context.close();
+  }
 });
 
 test("decline survives navigation and storage denial still blocks Google", async (t) => {

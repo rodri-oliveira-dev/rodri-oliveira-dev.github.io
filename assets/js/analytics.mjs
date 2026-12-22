@@ -1,7 +1,7 @@
 const CONFIG = Object.freeze({
-  measurementId: "",
-  enabled: false,
-  approvedBrowser: "",
+  measurementId: "G-2FV9XXP4RE",
+  enabled: true,
+  approvedBrowser: "159",
   approvedInstalled: false,
 });
 
