@@ -742,7 +742,7 @@ def rss_page(language: str) -> str:
             f'<section id="{key}" class="rss-feed" aria-labelledby="{key}-title" data-rss-feed>'
             f'<h2 id="{key}-title">{name}</h2>'
             f'<label for="{key}-address">{label}</label>'
-            f'<input id="{key}-address" type="url" value="{ORIGIN}{path}" readonly>'
+            f'<textarea id="{key}-address" rows="3" readonly>{ORIGIN}{path}</textarea>'
             f'<div class="authorial-catalog-actions">'
             f'<button type="button" class="button primary" hidden>{copy}</button>'
             f'<a class="text-link" href="{path}" hreflang="{HREFLANG[feed_language]}" '

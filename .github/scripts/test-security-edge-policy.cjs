@@ -297,9 +297,6 @@ test("invalid origins, widened CSP and stale coverage fail closed", () => {
   ]) {
     const copy = structuredClone(POLICY);
     mutation(copy);
-    assert.throws(() => {
-      const routes = validate(copy);
-      assert.equal(routes.size, 41);
-    });
+    assert.throws(() => validate(copy));
   }
 });

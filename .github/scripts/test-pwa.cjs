@@ -853,6 +853,13 @@ test("an older shell may preserve verified downloads across navigation and CSP u
     assert.equal(digest(await online.text()), article.sha256);
     assert.equal(await (await saved.match(article.url)).text(), copies.get(article.url));
   }
+  let copiesReport;
+  await worker.dispatch("message", undefined, {
+    source: { url: ORIGIN + "/biblioteca-offline/" }, data: { type: "PWA_ARTICLE_COPIES" },
+    ports: [{ postMessage(reply) { copiesReport = JSON.parse(JSON.stringify(reply)); } }],
+  });
+  assert.deepEqual(copiesReport.available, catalog.map(({ url, revision }) => [url, revision]));
+  assert.deepEqual(copiesReport.stored, catalog.map(({ url }) => [url, "a".repeat(64)]));
   worker.setOffline(true);
   for (const article of catalog) {
     const offline = await worker.dispatch("fetch", worker.request(article.url));

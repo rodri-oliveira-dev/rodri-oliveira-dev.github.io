@@ -406,19 +406,27 @@ if (typeof document !== "undefined" && typeof window !== "undefined") (() => {
   });
   addNotificationControl(controls, labels, paths);
   const { siteLinks, contextual: contextualNav } = populateSiteNavigation(desktopNav, labels, paths);
-  for (const link of document.querySelectorAll("a[data-site-back]")) {
-    link.addEventListener("click", (event) => {
+  const backLink = document.querySelector("a[data-site-back]");
+  let backDepth = 0;
+  if (backLink) {
+    backDepth = history.state?.siteBackDepth ?? 0;
+    history.replaceState({ ...history.state, siteBackDepth: backDepth }, "");
+    window.addEventListener("hashchange", () => {
+      backDepth = history.state?.siteBackDepth ?? backDepth + 1;
+      history.replaceState({ ...history.state, siteBackDepth: backDepth }, "");
+    });
+    backLink.addEventListener("click", (event) => {
       if (event.defaultPrevented || event.button || event.ctrlKey || event.metaKey ||
-          event.shiftKey || event.altKey || history.length < 2 || !document.referrer) return;
+          event.shiftKey || event.altKey || history.length <= backDepth + 1 || !document.referrer) return;
       const previous = new URL(document.referrer);
       if (previous.origin !== location.origin || previous.pathname === location.pathname) return;
       event.preventDefault();
-      history.back();
+      history.go(-1 - backDepth);
     });
   }
   for (const feed of document.querySelectorAll("[data-rss-feed]")) {
     const button = feed.querySelector("button");
-    const address = feed.querySelector("input");
+    const address = feed.querySelector("textarea");
     const status = feed.querySelector("[role=status]");
     if (!navigator.clipboard?.writeText) continue;
     button.hidden = false;
@@ -602,7 +610,7 @@ if (typeof document !== "undefined" && typeof window !== "undefined") (() => {
       });
 
       if (window.location.hash !== link.hash) {
-        window.history.pushState(null, "", link.hash);
+        window.history.pushState(backLink ? { siteBackDepth: ++backDepth } : null, "", link.hash);
         syncActive();
         syncDesktopLocation();
       }

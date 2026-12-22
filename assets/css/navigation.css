@@ -517,6 +517,13 @@ main[data-pwa-offline] .header-options { inset-inline: 0 auto; inset-block: auto
   background: var(--interactive-current);
 }
 
+@media (forced-colors: active) {
+  .installed-nav [aria-current]:not(:focus-visible) {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+}
+
 .brand:focus-visible,
 :is(.nav, .language-switcher, .mobile-nav-panel) a:focus-visible {
   outline: var(--focus-ring);

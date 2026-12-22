@@ -168,12 +168,13 @@ function Get-RouteChecks([switch]$SampleMode) {
         $routes = @($group.Value.paths)
         if ($SampleMode) { $routes = @($routes[0]) }
         foreach ($route in $routes) {
+            $status = if ($route -ceq '/publicacoes/') {'404'} else {'200'}
             foreach ($method in @('GET', 'HEAD')) {
-                [pscustomobject]@{ Route=$route; ClassName=$group.Name; Method=$method; Status='200' }
+                [pscustomobject]@{ Route=$route; ClassName=$group.Name; Method=$method; Status=$status }
             }
             if ($route.EndsWith('/') -and (@($policy.corsHtmlRule.paths) -ccontains ($route + 'index.html'))) {
                 foreach ($method in @('GET', 'HEAD')) {
-                    [pscustomobject]@{ Route=($route + 'index.html'); ClassName=''; Method=$method; Status='200' }
+                    [pscustomobject]@{ Route=($route + 'index.html'); ClassName=''; Method=$method; Status=$status }
                 }
             }
         }

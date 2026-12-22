@@ -208,6 +208,8 @@ async function verifyIntegratedHeader(browser, origin, engineName) {
       await page.locator(".hero-content .hero-actions > a").nth(1).press("Enter");
       await page.waitForURL(origin + resume);
       assert.equal(await page.locator(".resume-download").getAttribute("download"), "rodrigo-de-oliveira.pdf");
+      await page.locator(".skip-link").press("Enter");
+      await page.waitForFunction(() => location.hash.length > 1);
       await page.locator("[data-site-back]").press("Enter");
       await page.waitForURL(homeUrl);
       await page.locator(".nav-notifications").click();
@@ -448,6 +450,15 @@ async function verifyMotion(page) {
         assert.equal(await page.locator('.installed-nav a[data-destination="articles"]').getAttribute("href"), articles);
         assert.equal(await page.locator('.installed-nav a').count(), 4);
         assert.equal(await page.locator('.installed-nav a[data-destination="offline"]').count(), 0);
+        if (engineName === "chromium") {
+          await page.emulateMedia({ forcedColors: "active" });
+          const active = page.locator('.installed-nav a[aria-current="page"]');
+          assert.deepEqual(await active.evaluate((link) => {
+            const { outlineStyle, textDecorationLine } = getComputedStyle(link);
+            return [outlineStyle, textDecorationLine];
+          }), ["solid", "none"]);
+          await page.emulateMedia({ forcedColors: "none" });
+        }
         assert.equal(await page.locator('.installed-nav a[data-destination="resume"]').getAttribute("href"), resume);
         await page.locator(".installed-nav button").click();
         assert.equal(await page.locator("#mobile-navigation").getAttribute("aria-hidden"), "false");
