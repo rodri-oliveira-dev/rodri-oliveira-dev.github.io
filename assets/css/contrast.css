@@ -121,11 +121,15 @@
 
 .analytics-preferences,
 .analytics-notice {
-  width: min(100% - 2rem, 65rem);
+  width: min(100% - 2rem, 56rem);
   margin-inline: auto;
-  padding-block: 0.75rem;
   overflow-wrap: anywhere;
 }
+
+.analytics-notice,
+footer > .analytics-preferences { margin-block-start: 0.75rem; }
+
+.analytics-notice .analytics-preferences { width: 100%; }
 
 .analytics-preferences summary,
 .analytics-notice summary {
@@ -134,9 +138,9 @@
   cursor: pointer;
 }
 
-.analytics-notice h2 { margin-block: .25rem; font-size: 1rem; }
-.analytics-notice p { margin-block: .5rem; }
-.analytics-notice details p { max-inline-size: 70ch; }
+.analytics-notice h2 { margin-block: 0; font-size: 1rem; }
+.analytics-notice details > p,
+.analytics-preferences > p { margin-block: 0 0.75rem; }
 
 .analytics-preferences button {
   min-height: 2.75rem;
@@ -151,6 +155,7 @@
   cursor: pointer;
 }
 
+.analytics-notice :focus-visible,
 .analytics-preferences :focus-visible {
   outline: 2px solid currentColor;
   outline-offset: 2px;

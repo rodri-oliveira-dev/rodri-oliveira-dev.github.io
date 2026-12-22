@@ -38,6 +38,7 @@ function fixture({
   const head = element();
   const footer = element();
   footer.classList = { contains: () => resume };
+  footer.querySelector = () => null;
   const cookies = [];
   let timer;
   let mounted = false;
@@ -101,6 +102,7 @@ function fixture({
   return {
     window, navigator, document, cookies, controls, notice: panel?.children[3],
     status: () => panel.children[1].textContent,
+    stored: () => choice && JSON.parse(choice),
     tag: () => head.children[0],
     choose: (index, isTrusted = true) => controls.children[index].listeners.click({ isTrusted }),
     policy: () => policy,
@@ -120,17 +122,22 @@ test("disabled, refused, malformed and unwritable preferences are fail-closed", 
   const disabled = fixture({ enabled: false, choice: preference("granted") });
   assert.equal(disabled.controls.hidden, false);
   assert.equal(disabled.controls.children[0].hidden, true);
-  assert.equal(disabled.cookies.length, 4);
-  assert.ok(disabled.cookies.every((cookie) => !cookie.includes("essential")));
+  assert.match(disabled.status(), /preferência foi salva/);
+  assert.deepEqual(disabled.cookies, []);
   disabled.choose(2);
   assert.equal(disabled.controls.hidden, true);
+  assert.match(disabled.status(), /autorização foi retirada/);
+  assert.equal(disabled.stored().decision, "revoked");
+  assert.equal(disabled.cookies.length, 4);
+  assert.ok(disabled.cookies.every((cookie) => !cookie.includes("essential")));
   for (const options of [
     { url: "https://example.com/" }, { measurement: "GTM-EXAMPLE" }, { lang: "fr" }, { noFooter: true },
   ]) assert.equal(fixture({ ...options, choice: preference("granted") }).tag(), undefined);
   const spanish = fixture({ lang: "es-419", choice: "malformed" });
+  assert.match(spanish.status(), /Elige/);
   assert.equal(spanish.notice.href, "/es/#analytics-privacy");
   spanish.choose(1);
-  assert.match(spanish.status(), /desactivadas/);
+  assert.match(spanish.status(), /desactivada/);
   assert.equal(spanish.tag(), undefined);
   const storage = fixture({ lang: "en", blockedStorage: true, blockedCookies: true });
   storage.choose(0);
@@ -151,7 +158,7 @@ test("architecture is checked locally after consent and fails closed", async () 
     const f = fixture({ architecture, choice: preference("granted") });
     await settled();
     assert.equal(f.tag(), undefined);
-    assert.equal(f.status(), "A coleta de estatísticas está desativada.");
+    assert.equal(f.status(), "Sua preferência foi salva. A coleta não está disponível neste momento.");
   }
 
   let requests = 0;
@@ -184,6 +191,7 @@ test("a grant loads once and emits only the declared events after readiness", as
   assert.equal(tag.referrerPolicy, "no-referrer");
   assert.throws(() => f.policy().createScriptURL(tag.src + "&extra=1"), /Unexpected Analytics script URL/);
   assert.equal(f.window[disable], true);
+  assert.match(f.status(), /preferência foi salva/);
   assert.deepEqual(f.commands("consent").map(([, action]) => action), ["default"]);
   assert.equal(f.commands("config").length, 0);
   const professional = "https://github.com/rodri-oliveira-dev/project";
@@ -191,6 +199,7 @@ test("a grant loads once and emits only the declared events after readiness", as
   assert.equal(f.commands("event").length, 0);
   tag.listeners.load();
   assert.equal(f.window[disable], false);
+  assert.equal(f.status(), "Você autorizou a coleta de estatísticas.");
   assert.equal(f.commands("consent")[1][2].ad_user_data, "denied");
   assert.equal(f.commands("set")[0][1].content_type, "article");
   assert.equal(f.commands("set")[0][1].visit_context, "pwa");
@@ -222,6 +231,7 @@ test("route, browser, probe, network and Trusted Types restrictions leave the ta
     const blocked = fixture({ ...options, choice: preference("granted") });
     await settled();
     assert.equal(blocked.tag(), undefined);
+    assert.match(blocked.status(), /preferência foi salva/);
   }
   const f = fixture({ resume: true, choice: preference("granted"), trustedTypes: false });
   await settled();
@@ -229,6 +239,7 @@ test("route, browser, probe, network and Trusted Types restrictions leave the ta
   assert.equal(f.window[disable], true);
   assert.equal(f.tag().removed, true);
   assert.equal(f.commands("event").length, 0);
+  assert.match(f.status(), /preferência foi salva/);
   const changed = fixture({ choice: preference("granted") });
   await settled();
   changed.changeUrl("/#private");
@@ -278,4 +289,14 @@ test("the controlling Worker can check live consent and stop an already loaded t
   assert.equal(f.tag().removed, true);
   f.choose(2);
   assert.equal(f.cookies.length, 4);
+});
+
+test("withdrawal survives reloads and a timed-out preference returns to the prompt", () => {
+  const f = fixture({ choice: preference("granted") });
+  f.choose(2);
+  const second = fixture({ lang: "en", choice: JSON.stringify(f.stored()) });
+  assert.equal(second.status(), "You withdrew your consent. Analytics is currently off.");
+  second.expire();
+  assert.equal(second.status(), "Choose whether to allow analytics.");
+  assert.equal(second.tag(), undefined);
 });

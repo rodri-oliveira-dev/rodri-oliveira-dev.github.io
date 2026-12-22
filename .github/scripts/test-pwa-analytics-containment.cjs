@@ -410,12 +410,13 @@ test("the production Worker and module contain an already loaded cached client",
   assert.deepEqual(requests, []);
   assert.deepEqual(hits, []);
   await accept.click();
-  await page.waitForFunction(() => window.fixtureTagLoaded ||
-    document.querySelector("[data-analytics-status]").textContent === "Analytics is currently off.");
   if (engine === "firefox") {
+    await page.waitForFunction(() => document.querySelector("[data-analytics-status]").textContent ===
+      "Your preference was saved. Analytics is unavailable right now.");
     assert.deepEqual(hits, [], "a keepalive probe outside the Worker must fail closed");
     return;
   }
+  await page.waitForFunction(() => window.fixtureTagLoaded);
   assert.deepEqual(hits, [{ url: "/gtag/js?id=G-LOCALFIXTURE", cookie: false }], JSON.stringify({ requests, violations }));
   const transmit = (client, kind) => client.evaluate(async ({ collectorUrl, transport }) => {
     const url = collectorUrl + "/g/collect?tid=G-LOCALFIXTURE&" + transport;
@@ -443,7 +444,7 @@ test("the production Worker and module contain an already loaded cached client",
 
   state = "deny";
   for (const transport of transports) await transmit(page, transport);
-  await page.waitForFunction(() => document.querySelector("[data-analytics-status]").textContent === "Analytics is currently off.");
+  await page.waitForFunction(() => document.querySelector("[data-analytics-status]").textContent === "Your preference was saved. Analytics is unavailable right now.");
   assert.equal(hits.length, 1 + transports.length);
   assert.equal(await page.evaluate(() => window["ga-disable-G-LOCALFIXTURE"]), true);
   await context.setOffline(true);

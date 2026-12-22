@@ -108,16 +108,18 @@ async function verifyIntegratedHeader(browser, origin, engineName) {
       await primary.locator("a").first().click();
       await page.waitForURL(origin + home);
       const privacy = page.locator(".analytics-notice");
-      assert.ok((await privacy.locator(":scope > p").textContent()).trim().split(/\s+/).length <= 35);
-      assert.equal(await privacy.locator("details").evaluate((node) => node.open), false);
-      await privacy.locator("summary").press("Enter");
+      await privacy.locator("[data-analytics]").waitFor({ state: "attached" });
+      assert.equal(await privacy.locator(":scope > p").count(), 0);
+      assert.deepEqual(await privacy.locator("details").evaluateAll((nodes) => nodes.map((node) => node.open)), [false, false]);
+      const disclosure = privacy.locator("summary").first();
+      await disclosure.press("Enter");
       assert.ok(await privacy.locator('a[href^="mailto:"]').isVisible());
       const rss = page.locator('.newsletter-actions a[href$="/newsletter/feed.xml"]');
       assert.equal(await rss.count(), 1);
       assert.equal(await page.locator('.site-header a[href$="feed.xml"]').count(), 0);
       if (evidence && locale === "en") {
         await page.locator("#writing .section-heading").screenshot({ path: path.join(evidence, "ux-rss-en.png") });
-        await privacy.locator("summary").click();
+        await disclosure.click();
         await privacy.screenshot({ path: path.join(evidence, "ux-privacy-en.png") });
       }
       await page.locator(".nav-notifications").click();
