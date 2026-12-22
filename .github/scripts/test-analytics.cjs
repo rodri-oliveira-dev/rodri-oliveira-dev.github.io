@@ -428,7 +428,7 @@ test("Lighthouse compares consented and refused desktop navigation with the real
       assert.ok(tab, "expected the isolated audit tab");
       const result = await lighthouse(target, {
         logLevel: "silent", onlyCategories: ["performance", "accessibility", "best-practices", "seo"],
-        disableStorageReset: true, emulatedUserAgent: "", skipAudits: ["robots-txt"],
+        disableStorageReset: true, emulatedUserAgent: false, skipAudits: ["robots-txt"],
       }, desktop, tab);
       assert.ok(result?.lhr && !result.lhr.runtimeError, "the Lighthouse navigation must complete");
       assert.equal(live.libraries, Number(active), "real tag load must match the consent scenario");
