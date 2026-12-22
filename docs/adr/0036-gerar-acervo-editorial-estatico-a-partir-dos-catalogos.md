@@ -25,3 +25,7 @@ Na revisão editorial da issue #330, a apresentação passou a selecionar artigo
 ## Integração com os destaques autorais
 
 A mudança registrada na [ADR 0044](0044-adotar-fonte-markdown-para-artigos-autorais.md#destaques-autorais-nas-homepages-em-inglês-e-espanhol) transfere a geração dos destaques de `/en/` e `/es/` ao build de Markdown. Os importadores continuam alimentando o acervo externo cumulativo e a newsletter continua gerando os destaques em português.
+
+## Descontinuação da seção Publicações
+
+A navegação editorial passa pelos índices autorais. O catálogo externo PT-BR é retirado e sua URL recebe o 404 do Pages, pois o acervo completo de várias plataformas não tem equivalente. As rotas EN e ES conservam os redirecionamentos para os respectivos índices autorais. Os importadores, feeds, catálogos históricos e destaques da newsletter continuam em uso. A [especificação de descontinuação](../specs/refinamentos-ux-pwa.md) registra a migração das instalações e a verificação dos contratos.
