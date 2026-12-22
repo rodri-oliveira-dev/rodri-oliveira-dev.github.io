@@ -204,7 +204,6 @@
   }
 
   /* On this contact-oriented page, the email CTA remains visible on mobile. */
-  .services-hero .hero-actions > .button[href^="mailto:"],
   .services-cta .hero-actions > .button[href^="mailto:"] {
     display: inline-flex;
   }

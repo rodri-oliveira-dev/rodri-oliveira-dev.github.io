@@ -93,6 +93,13 @@ def build_llms(config: dict, origin: str, articles: list[dict] | None = None) ->
                 raise ValueError(f"Missing public page fragment: {path}")
             lines.append(f"- [{label} ({language})]({origin}{path})")
         lines.append("")
+        if skill["name"] == "discover-services":
+            lines.extend([
+                "On these services pages, compatible browsers expose `generateContactDraft` via WebMCP. "
+                "It prepares a local professional email draft for review and manual sending. "
+                "The page does not send messages or change external state.",
+                "",
+            ])
     published = [item for item in (load_authorial_articles() if articles is None else articles)
                  if item["status"] == "published"]
     if published:

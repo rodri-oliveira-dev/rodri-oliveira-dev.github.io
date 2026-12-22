@@ -47,10 +47,11 @@ const COPY = {
     accept: "Aceitar estatísticas",
     decline: "Recusar estatísticas",
     revoke: "Revogar consentimento",
-    prompt: "Permitir a medição de uso do portfólio com o Google Analytics?",
-    granted: "Você aceitou as estatísticas neste navegador.",
-    denied: "As estatísticas estão desativadas neste navegador.",
-    unavailable: "Não foi possível salvar sua escolha. As estatísticas estão desativadas nesta página.",
+    prompt: "Escolha se deseja permitir a coleta de estatísticas.",
+    granted: "Você autorizou a coleta de estatísticas.",
+    unavailable: "Sua preferência foi salva. A coleta não está disponível neste momento.",
+    revoked: "Sua autorização foi retirada. A coleta de estatísticas está desativada.",
+    saveFailed: "Não foi possível salvar sua escolha. As estatísticas estão desativadas nesta página.",
   },
   en: {
     home: "/en/",
@@ -60,10 +61,11 @@ const COPY = {
     accept: "Allow analytics",
     decline: "Decline analytics",
     revoke: "Withdraw consent",
-    prompt: "Allow Google Analytics to measure how this portfolio is used?",
-    granted: "You allowed analytics in this browser.",
-    denied: "Analytics is off in this browser.",
-    unavailable: "Your choice could not be saved. Analytics is off on this page.",
+    prompt: "Choose whether to allow analytics.",
+    granted: "You have allowed analytics.",
+    unavailable: "Your preference was saved. Analytics is unavailable right now.",
+    revoked: "You withdrew your consent. Analytics is currently off.",
+    saveFailed: "Your choice could not be saved. Analytics is off on this page.",
   },
   "es-419": {
     home: "/es/",
@@ -73,10 +75,11 @@ const COPY = {
     accept: "Aceptar estadísticas",
     decline: "Rechazar estadísticas",
     revoke: "Revocar el consentimiento",
-    prompt: "¿Permites que Google Analytics mida el uso de este portafolio?",
-    granted: "Aceptaste las estadísticas en este navegador.",
-    denied: "Las estadísticas están desactivadas en este navegador.",
-    unavailable: "No se pudo guardar tu elección. Las estadísticas están desactivadas en esta página.",
+    prompt: "Elige si deseas permitir la recopilación de estadísticas.",
+    granted: "Autorizaste la recopilación de estadísticas.",
+    unavailable: "Guardamos tu preferencia. La recopilación no está disponible en este momento.",
+    revoked: "Retiraste tu autorización. La recopilación de estadísticas está desactivada.",
+    saveFailed: "No se pudo guardar tu elección. Las estadísticas están desactivadas en esta página.",
   },
 };
 
@@ -84,7 +87,7 @@ function parsePreference(value) {
   try {
     const record = JSON.parse(value);
     const remaining = record?.expires - Date.now();
-    if (Number.isSafeInteger(record?.expires) && ["granted", "denied"].includes(record.decision) &&
+    if (Number.isSafeInteger(record?.expires) && ["granted", "denied", "revoked"].includes(record.decision) &&
         remaining > 0 && remaining <= WINDOW_MS) return record;
   } catch { /* Invalid preferences cannot enable analytics. */ }
   return null;
@@ -141,12 +144,16 @@ function mountPreferences(footer, copy) {
     button.textContent = copy[action];
     return button;
   });
-  const notice = document.createElement("a");
-  notice.href = copy.home + "#analytics-privacy";
-  notice.textContent = copy.privacy;
   controls.append(...buttons);
-  panel.append(summary, state, controls, notice);
-  footer.append(panel);
+  panel.append(summary, state, controls);
+  const privacy = footer.querySelector("#analytics-privacy");
+  if (!privacy) {
+    const notice = document.createElement("a");
+    notice.href = copy.home + "#analytics-privacy";
+    notice.textContent = copy.privacy;
+    panel.append(notice);
+  }
+  (privacy ?? footer).append(panel);
   return { state, controls, buttons };
 }
 
@@ -224,14 +231,26 @@ function initialize(footer, copy, language, config) {
       preference?.decision === "granted";
   }
 
+  function renderStatus(preference = readPreference()) {
+    let message = supported ? copy.prompt : copy.disabled;
+    if (preference?.decision === "granted") {
+      message = ready && canCollect(preference) && controller === worker?.controller ? copy.granted : copy.unavailable;
+    } else if (preference) {
+      message = preference.decision === "revoked" ? copy.revoked : copy.disabled;
+    }
+    if (state.textContent !== message) state.textContent = message;
+  }
+
   function stopCollection() {
     stopped = true;
-    if (!script) return;
-    window[flag] = true;
     ready = false;
-    script.remove();
-    // Discard bootstrap commands if the library had not loaded when consent ended.
-    if (commands) commands.length = 0;
+    if (script) {
+      window[flag] = true;
+      script.remove();
+      // Discard bootstrap commands if the library had not loaded when consent ended.
+      if (commands) commands.length = 0;
+    }
+    renderStatus();
   }
 
   function gtag() {
@@ -243,16 +262,14 @@ function initialize(footer, copy, language, config) {
     starting = true;
     if (!(await (architectureCheck ??= approvedArchitecture()))) {
       starting = false;
-      if (canCollect()) state.textContent = copy.disabled;
       stopCollection();
       return;
     }
+    const candidate = worker?.controller;
     controller = canCollect() && location.href === canonical ? await verifiedController(worker) : null;
     starting = false;
-    if (!controller || controller !== worker?.controller) {
-      if (canCollect()) state.textContent = copy.disabled;
-      return;
-    }
+    if (candidate !== worker?.controller) return startCollection();
+    if (!controller) return;
     if (script || window.dataLayer !== undefined || !canCollect() || location.href !== canonical) return;
     const url = `${TAG}?id=${measurementId}`;
     const tag = document.createElement("script");
@@ -297,7 +314,7 @@ function initialize(footer, copy, language, config) {
         allow_ad_personalization_signals: false,
       });
       ready = true;
-      state.textContent = copy.granted;
+      renderStatus(preference);
       gtag("event", "page_view", { ...eventContext, send_to: measurementId });
     }, { once: true });
     tag.addEventListener("error", stopCollection, { once: true });
@@ -311,36 +328,36 @@ function initialize(footer, copy, language, config) {
   function syncPreference(start = false) {
     clearTimeout(expiryTimer);
     const preference = readPreference();
-    if (!supported) {
-      controls.hidden = preference?.decision !== "granted";
-      clearAnalyticsCookies();
-      state.textContent = copy.disabled;
-      return;
+    controls.hidden = !supported && preference?.decision !== "granted";
+    if (preference) {
+      expiryTimer = setTimeout(syncPreference, Math.min(preference.expires - Date.now() + 1, 2147483647));
     }
     if (preference?.decision === "granted") {
-      expiryTimer = setTimeout(syncPreference, Math.min(preference.expires - Date.now() + 1, 2147483647));
-      state.textContent = stopped ? copy.disabled : copy.granted;
       if (start) void startCollection();
-      return;
+    } else {
+      if (script) stopCollection();
+      clearAnalyticsCookies();
     }
-    if (script) stopCollection();
-    clearAnalyticsCookies();
-    state.textContent = preference ? copy.denied : copy.prompt;
+    renderStatus(preference);
   }
 
   function choose(decision) {
-    if (decision === "granted" && readPreference()?.decision === "granted") {
+    const previous = readPreference()?.decision;
+    if (decision === "granted" && previous === "granted") {
       syncPreference(true);
       return;
     }
-    if (decision === "denied" && (script || starting)) stopCollection();
+    if (decision !== "granted") {
+      if (script || starting) stopCollection();
+      decision = previous === "granted" || previous === "revoked" ? "revoked" : "denied";
+    }
     try {
       localStorage.setItem(PREFERENCE, JSON.stringify({ decision, expires: Date.now() + WINDOW_MS }));
     } catch {
       // Block locally even if a prior opt-in could not be overwritten.
       stopCollection();
       clearAnalyticsCookies();
-      state.textContent = copy.unavailable;
+      state.textContent = copy.saveFailed;
       return;
     }
     syncPreference(decision === "granted");
@@ -370,12 +387,10 @@ function initialize(footer, copy, language, config) {
       port.close();
     } else if (event.data === CONTAINMENT + "-stop") {
       stopCollection();
-      state.textContent = copy.disabled;
     }
   });
   worker?.addEventListener("controllerchange", () => {
-    if (script || starting) stopCollection();
-    if (script) state.textContent = copy.disabled;
+    if (script) stopCollection();
     else void startCollection();
   });
   window.addEventListener("offline", stopCollection);

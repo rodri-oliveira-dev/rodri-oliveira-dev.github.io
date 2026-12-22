@@ -4,7 +4,7 @@
 
 ## Objetivo y alcance
 
-El sitio ofrece ocho herramientas generales **de solo lectura** y cuatro herramientas adicionales para servicios mediante la [API imperativa de WebMCP](https://developer.chrome.com/docs/ai/webmcp/imperative-api). Se registran dentro de una pestaña de un navegador compatible mediante `document.modelContext.registerTool`. No son endpoints REST ni un servidor MCP remoto. La apariencia del sitio no cambia.
+El sitio ofrece ocho herramientas generales **de solo lectura** y cinco herramientas adicionales para servicios mediante la [API imperativa de WebMCP](https://developer.chrome.com/docs/ai/webmcp/imperative-api). Se registran dentro de una pestaña de un navegador compatible mediante `document.modelContext.registerTool`. No son endpoints REST ni un servidor MCP remoto. La apariencia del sitio no cambia.
 
 - Idiomas: `pt-BR`, `en` y `es-419`. Las descripciones de las herramientas siguen el idioma de la página, pero cada llamada puede solicitar otro idioma.
 - Páginas: inicio, siete estudios de caso y currículum en portugués, inglés y español; servicios, índices y artículos originales en los tres idiomas.
@@ -22,16 +22,17 @@ El sitio ofrece ocho herramientas generales **de solo lectura** y cuatro herrami
 | [`assets/js/webmcp-tools.mjs`](../assets/js/webmcp-tools.mjs) | Definiciones, esquemas de entrada y salida, validación y operaciones de lectura |
 | [`assets/js/webmcp-data.mjs`](../assets/js/webmcp-data.mjs) | Información pública de proyectos, perfil y competencias |
 | [`assets/js/webmcp-i18n.mjs`](../assets/js/webmcp-i18n.mjs) | Descripciones, parámetros, mensajes de error y selección de idioma |
-| [`assets/js/webmcp-services.mjs`](../assets/js/webmcp-services.mjs) | Cuatro herramientas de consulta de servicios, contratos y errores traducidos |
+| [`assets/js/webmcp-services.mjs`](../assets/js/webmcp-services.mjs) | Consultas de servicios y generación local del borrador |
 | [`assets/js/webmcp-services-data.mjs`](../assets/js/webmcp-services-data.mjs) | Servicios y enfoque de trabajo en los tres idiomas |
 | [`docs/contracts/webmcp-services.v1.json`](contracts/webmcp-services.v1.json) | Contrato JSON Schema v1.0.0 |
+| [`docs/contracts/webmcp-contact-draft.v1.json`](contracts/webmcp-contact-draft.v1.json) | Esquemas de entrada y salida del borrador de contacto v1.0.0 |
 | [`docs/webmcp-services-contract.md`](webmcp-services-contract.md) | Especificación, versionado, seguridad y mantenimiento |
 | [`.github/scripts/test-webmcp-services.mjs`](../.github/scripts/test-webmcp-services.mjs) | Pruebas de contratos, coherencia con HTML y simulación del navegador |
 | [`.github/scripts/test-webmcp.mjs`](../.github/scripts/test-webmcp.mjs) | Pruebas de contratos, traducciones, seguridad y coherencia con el HTML |
 | [`.github/workflows/site-validation.yml`](../.github/workflows/site-validation.yml) | Ejecutar pruebas WebMCP en pull requests y cambios a `main` |
 | [`.github/workflows/deploy-pages.yml`](../.github/workflows/deploy-pages.yml) | Verificar los módulos y la documentación en el sitio estático generado |
 
-Las páginas cargan `/assets/js/webmcp.js` como módulo ECMAScript nativo. Solo las tres rutas de servicios importan bajo demanda `webmcp-services.mjs`, ofreciendo hasta doce herramientas; las demás conservan las ocho generales. No se requiere backend, empaquetador ni dependencias adicionales. Se mantiene la política de seguridad CSP: `script-src 'self'` y `connect-src 'none'`.
+Las páginas cargan `/assets/js/webmcp.js` como módulo ECMAScript nativo. Solo las tres rutas de servicios importan bajo demanda `webmcp-services.mjs`, ofreciendo hasta trece herramientas; las demás conservan las ocho generales. No se requiere backend, empaquetador ni dependencias adicionales. La política de seguridad CSP sigue vigente.
 
 ## Herramientas disponibles
 
@@ -54,10 +55,13 @@ Las páginas cargan `/assets/js/webmcp.js` como módulo ECMAScript nativo. Solo 
 | `getServiceDetails` | `serviceId`, `language?` | Descripción de un servicio y posibles resultados sujetos al alcance acordado |
 | `getEngagementProcess` | `language?` | Introducción y tres etapas del enfoque de trabajo |
 | `getConsultingContact` | `language?` | Correo, LinkedIn e indicaciones para el primer contacto |
+| `generateContactDraft` | `serviceId`, `summary`, `language?`, `name?`, `email?` | Destinatario público, asunto, cuerpo en texto plano e instrucciones de envío manual |
 
-Estas herramientas solo consultan información pública. No envían mensajes ni celebran contratos. Los identificadores de servicio son `architecture-review`, `dotnet-modernization`, `apis-distributed-systems` y `technical-decision-support`. Un ID desconocido devuelve `SERVICE_NOT_FOUND` y `availableIds`. Consulta los esquemas y ejemplos en el [contrato de servicios v1](webmcp-services-contract.md).
+Estas herramientas funcionan sin modificar el estado externo. No envían mensajes ni celebran contratos. Los identificadores de servicio son `architecture-review`, `dotnet-modernization`, `apis-distributed-systems` y `technical-decision-support`. Un ID desconocido devuelve `SERVICE_NOT_FOUND` y `availableIds`. Consulta los esquemas y ejemplos en el [contrato de servicios v1](webmcp-services-contract.md).
 
 Los nombres de herramientas y propiedades JSON se conservan en inglés por estabilidad del contrato. Las descripciones, la ayuda y los mensajes están traducidos.
+
+La herramienta prepara un borrador en el navegador con el resumen y los datos opcionales que la persona decida compartir. Los datos quedan en la llamada y en su resultado. La página no los registra, almacena ni transmite, no abre aplicaciones y no modifica el estado externo. Revisa el borrador antes de enviarlo manualmente.
 
 ### Idiomas, búsqueda y errores
 
@@ -102,7 +106,7 @@ node --test .github/scripts/test-webmcp-services.mjs
 node .github/scripts/test-site-i18n.cjs
 ```
 
-La primera prueba verifica las ocho herramientas generales. La segunda cubre las cuatro herramientas de servicios, el contrato JSON Schema v1.0.0, los tres idiomas, los errores, el registro restringido por ruta, la restauración mediante bfcache y la coherencia entre los datos y el HTML de las tres páginas de servicios.
+La primera prueba verifica las ocho herramientas generales. La segunda cubre las cinco herramientas de servicios, los contratos JSON Schema v1.0.0, los tres idiomas, los errores, el registro restringido por ruta, la restauración mediante bfcache y la coherencia entre los datos y el HTML de las tres páginas de servicios.
 
 El workflow de GitHub Actions `Site validation` ejecuta estas pruebas con Node.js 24. El build de GitHub Pages verifica la presencia de los módulos generales y de servicios, además de las guías. Las pruebas simuladas **no demuestran compatibilidad en un navegador real**.
 
@@ -122,9 +126,15 @@ const result = await context.executeTool(details, {
   language: "es-419"
 });
 console.log(result);
+const draft = registered.find((tool) => tool.name === "generateContactDraft");
+const preview = await context.executeTool(draft, {
+  serviceId: "architecture-review",
+  summary: "Revisar los límites entre dos servicios."
+});
+console.log(typeof preview === "string" ? JSON.parse(preview) : preview);
 ```
 
-Deben aparecer **doce herramientas** en cada página de servicios: ocho generales y cuatro específicas. La consulta devolverá la descripción de revisión arquitectónica en español. En `/`, `/en/` y `/es/`, deben aparecer **ocho herramientas**. Comprueba además `getServices`, `getEngagementProcess`, `getConsultingContact` y `SERVICE_NOT_FOUND` para un servicio desconocido. Al salir de la página se cancelan los registros; al volver desde bfcache se restauran sin duplicados.
+Deben aparecer **trece herramientas** en cada página de servicios, con ocho generales y cinco específicas. La consulta devolverá la descripción de revisión arquitectónica en español. En `/`, `/en/` y `/es/`, deben aparecer **ocho herramientas**. Comprueba además `getServices`, `getEngagementProcess`, `getConsultingContact`, `generateContactDraft` y `SERVICE_NOT_FOUND` para un servicio desconocido. Al salir de la página se cancelan los registros; al volver desde bfcache se restauran sin duplicados.
 
 Esta es una **prueba manual en navegador nativo**, no una verificación realizada por las pruebas automatizadas con simulaciones. Las versiones, opciones experimentales e inspectores de Chrome pueden cambiar; consulta la documentación oficial.
 

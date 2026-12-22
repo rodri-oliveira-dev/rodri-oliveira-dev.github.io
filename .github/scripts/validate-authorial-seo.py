@@ -14,7 +14,7 @@ from pathlib import Path
 from urllib.parse import unquote, urljoin, urlsplit
 
 from editorial_content import ROOT, ROUTES, homepage_highlights, load_articles, matches_legacy_article_html, topic_label
-from rss_feed import ATOM, CHANNEL_IMAGE, COPYRIGHT, DC, FEED_TYPE, MEDIA, ORIGIN, image_dimensions
+from rss_feed import ATOM, CHANNEL_IMAGE, DC, FEED_TYPE, MEDIA, ORIGIN, copyright_notice, image_dimensions
 
 HREFLANG = {"pt-BR": "pt-BR", "en": "en", "es-419": "es"}
 SM = "http://www.sitemaps.org/schemas/sitemap/0.9"
@@ -190,7 +190,7 @@ def validate_rss(root: Path, articles: list[dict]) -> None:
         require(channel is not None and channel.findtext("language") == language and
                 channel.findtext("link") == ORIGIN + route and
                 channel.findtext("title") and channel.findtext("description") and
-                channel.findtext("copyright") == COPYRIGHT[language], f"Invalid RSS channel: {language}")
+                channel.findtext("copyright") == copyright_notice(language), f"Invalid RSS channel: {language}")
         atoms = channel.findall(f"{{{ATOM}}}link")
         require(len(atoms) == 1 and atoms[0].attrib == {"href": ORIGIN + route + "feed.xml",
                                                        "rel": "self", "type": FEED_TYPE},

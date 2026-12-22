@@ -140,7 +140,7 @@ export function createWebMCPRegistry(doc = globalThis.document, view = globalThi
 
 /**
  * General tools remain available everywhere. Only the localized services
- * pages register the additional four read-only tools. An unavailable services
+ * pages register the additional service and contact draft tools. An unavailable services
  * module cannot prevent registration of the general portfolio tools.
  */
 async function registerPageTools(registry) {
@@ -154,8 +154,11 @@ async function registerPageTools(registry) {
   const services = generalDefinitions
     .catch(() => {})
     .then(() => import("./webmcp-services.mjs"))
-    .then(({ createServiceTools }) =>
-      Promise.allSettled(createServiceTools(registry.language).map(registry.registerTool)))
+    .then(({ createServiceTools, createContactDraftTool }) => {
+      const language = registry.language;
+      const definitions = [...createServiceTools(language), createContactDraftTool(language)];
+      return Promise.allSettled(definitions.map((tool) => registry.registerTool(tool)));
+    })
     .catch((reason) => [{ status: "rejected", reason }]);
   const [generalResults, serviceResults] = await Promise.all([general, services]);
   return [...generalResults, ...serviceResults];

@@ -421,7 +421,7 @@ test("Lighthouse compares consented and refused desktop navigation with the real
       await open(page);
       await button(page, active ? "accept" : "decline").click();
       if (active) {
-        await page.getByText("Analytics is currently off.", { exact: true }).waitFor();
+        await page.getByText("Your preference was saved. Analytics is unavailable right now.", { exact: true }).waitFor();
         live.allow = true;
       }
       const tab = (await lighthouseBrowser.pages()).find((candidate) => candidate.url() === target);
@@ -479,7 +479,8 @@ test("the disabled rollback configuration stays off with stored consent", async 
     assert.equal(await page.locator("[data-analytics] summary").textContent(), label);
     assert.equal(await page.locator("#analytics-privacy h2").count(), 1);
     await open(page);
-    assert.equal(await page.locator("[data-analytics] a").getAttribute("href"), route + "#analytics-privacy");
+    assert.equal(await page.locator("#analytics-privacy > [data-analytics]").count(), 1);
+    assert.equal(await page.locator("[data-analytics] a").count(), 0);
     assert.equal(await button(page, "accept").isVisible(), false);
     assert.equal(await page.locator('link[rel="preconnect"], link[rel="dns-prefetch"]')
       .evaluateAll((links) => links.some((link) => /google/.test(link.href))), false);
@@ -527,7 +528,7 @@ test("the published configuration enforces the pilot cohort or the disabled roll
           entry[0] === "config" && entry[1] === id), pilotMeasurement);
         assert.deepEqual(google, [tag + "?id=" + pilotMeasurement]);
       } else {
-        await page.getByText("Analytics is currently off.", { exact: true }).waitFor();
+        await page.getByText("Your preference was saved. Analytics is unavailable right now.", { exact: true }).waitFor();
         assert.deepEqual(google, []);
         assert.deepEqual(await cookies(context), []);
       }
@@ -550,7 +551,7 @@ test("decline survives navigation and storage denial still blocks Google", async
   await button(page, "decline").click();
   await page.goto(origin + "/es/");
   await open(page);
-  assert.match(await page.locator("[data-analytics-status]").textContent(), /desactivadas/);
+  assert.match(await page.locator("[data-analytics-status]").textContent(), /desactivada/);
   assert.deepEqual(google, []);
   assert.deepEqual(await cookies(context), []);
   await page.addInitScript(() => { Object.defineProperty(window, "localStorage", { get() { throw new Error("blocked"); } }); });
@@ -567,7 +568,7 @@ test("first Worker control restores the consent status and a transport refusal p
   await page.goto(origin + "/en/");
   await open(page);
   await button(page, "accept").click();
-  await page.waitForFunction(() => document.querySelector("[data-analytics-status]").textContent === "Analytics is currently off.");
+  await page.waitForFunction(() => document.querySelector("[data-analytics-status]").textContent === "Your preference was saved. Analytics is unavailable right now.");
   assert.deepEqual(events, []);
 
   await page.evaluate(() => {
@@ -576,7 +577,7 @@ test("first Worker control restores the consent status and a transport refusal p
     worker.dispatchEvent(new Event("controllerchange"));
   });
   await waitForEvents(events, 1);
-  assert.equal(await status.textContent(), "You allowed analytics in this browser.");
+  assert.equal(await status.textContent(), "You have allowed analytics.");
   const shared = await cookies(context);
   assert.equal(shared.length, 2);
 
@@ -591,7 +592,7 @@ test("first Worker control restores the consent status and a transport refusal p
     worker.dispatchEvent(new Event("controllerchange"));
   });
   await button(page, "accept").click();
-  assert.equal(await status.textContent(), "Analytics is currently off.");
+  assert.equal(await status.textContent(), "Your preference was saved. Analytics is unavailable right now.");
   assert.deepEqual(await cookies(context), shared);
   assert.equal((await commands(page)).filter((entry) => entry[1] === "page_view").length, 1);
   await button(page, "revoke").click();
@@ -812,9 +813,47 @@ test("withdrawal removes GA cookies, stops existing tabs and survives reload", a
   assert.equal(await second.locator(`script[src^="${tag}"]`).count(), 0);
   const requests = google.length;
   await second.reload();
+  await open(second);
+  assert.match(await second.locator("[data-analytics-status]").textContent(), /Retiraste tu autorización/);
   assert.deepEqual(await commands(second), []);
   assert.equal(google.length, requests);
   assert.equal(events.length, 2);
+});
+
+test("a WebMCP contact draft stays in memory even with analytics enabled", async (t) => {
+  const { context, page, google, events } = await fixture(t);
+  await context.addInitScript(() => {
+    Object.defineProperty(document, "modelContext", { value: {
+      registerTool(tool) {
+        if (tool.name === "generateContactDraft") window.draftTool = tool;
+      },
+    } });
+  });
+  await page.goto(origin + "/en/services/");
+  await page.waitForFunction(() => Boolean(window.draftTool));
+  await open(page);
+  await button(page, "accept").click();
+  await waitForEvents(events, 1);
+  // The offline reader reconciles its empty index asynchronously on first load.
+  await page.waitForFunction(() => localStorage.getItem("pwa-saved-pages-v1") === "[]");
+  const storage = await context.storageState({ indexedDB: true });
+  const session = await page.evaluate(() => Object.entries(sessionStorage));
+  const previousCommands = await commands(page);
+  const requests = [];
+  page.on("request", (request) => requests.push(request.url()));
+  const draft = await page.evaluate(() => window.draftTool.execute({
+    serviceId: "architecture-review", summary: "Synthetic portfolio scenario.",
+    name: "Demo Person", email: "demo-draft@example.test",
+  }));
+  assert.match(draft.body, /Synthetic portfolio scenario/);
+  assert.match(draft.body, /demo-draft@example\.test/);
+  assert.equal(page.url(), origin + "/en/services/");
+  assert.equal(context.pages().length, 1);
+  assert.deepEqual(await page.evaluate(() => Object.entries(sessionStorage)), session);
+  assert.deepEqual(await context.storageState({ indexedDB: true }), storage);
+  assert.deepEqual(await commands(page), previousCommands);
+  assert.deepEqual(requests, []);
+  assert.doesNotMatch(JSON.stringify({ google, events }), /demo-draft|Demo Person|Synthetic portfolio scenario/);
 });
 
 test("withdrawal during script loading discards bootstrap and does not send a view", async (t) => {

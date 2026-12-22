@@ -545,11 +545,20 @@ test("pending public excerpts do not postpone general tools, services or readine
     const entry = await import("./assets/js/webmcp.js");
     await ready;
     const outcomes = await entry.webMCPRegistrations;
-    assert.equal(outcomes.length, 12);
+    assert.equal(outcomes.length, 13);
     assert.ok(outcomes.every(({ status }) => status === "fulfilled"));
-    assert.equal(tools.size, 12);
+    assert.equal(tools.size, 13);
     assert.ok(tools.has("getServices"));
     assert.ok(tools.has("getArticleDetails"));
+    const draft = tools.get("generateContactDraft");
+    assert.deepEqual(draft.annotations, {
+      readOnlyHint: true, consequentialHint: false, untrustedContentHint: true, debugging: false,
+    });
+    const controller = new AbortController();
+    controller.abort();
+    const input = { serviceId: "architecture-review", summary: "Discuss boundaries." };
+    assert.throws(() => draft.execute(input, { signal: controller.signal }), { name: "AbortError" });
+    assert.match(draft.execute(input).notice, /send the email manually/);
 
     const resume = tools.get("getResume");
     const project = tools.get("getProjectDetails");
@@ -568,7 +577,7 @@ test("pending public excerpts do not postpone general tools, services or readine
     assert.ok(afterResume.experience.length);
     assert.equal(afterProject.caseStudyUrl, beforeProject.caseStudyUrl);
     assert.ok(afterProject.context);
-    assert.equal(tools.size, 12);
+    assert.equal(tools.size, 13);
   `;
   execFileSync(process.execPath, ["--input-type=module", "--eval", runner],
     { cwd: ROOT, encoding: "utf8", timeout: 5000 });

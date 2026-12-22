@@ -22,6 +22,8 @@ Use the localized public pages as the source of truth. Project and case-study cl
 - [services (en)](https://rodrioliveira.com/en/services/)
 - [servicios (es-419)](https://rodrioliveira.com/es/servicios/)
 
+On these services pages, compatible browsers expose `generateContactDraft` via WebMCP. It prepares a local professional email draft for review and manual sending. The page does not send messages or change external state.
+
 ## Discover articles
 
 - [artigos e publicações (pt-BR)](https://rodrioliveira.com/#writing)

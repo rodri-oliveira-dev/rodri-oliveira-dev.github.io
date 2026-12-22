@@ -1,6 +1,9 @@
 .section.authorial-index { padding-block: clamp(1.5rem, 3.5vw, 3rem) clamp(2rem, 6vw, 4rem); }
 .authorial-index .container { max-width: 880px; }
 .authorial-catalog-title { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 .75rem; }
+.authorial-catalog-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem 1rem; }
+.authorial-catalog-actions a { display: inline-flex; align-items: center; gap: .35rem; min-height: 2.75rem; }
+.authorial-catalog-actions .action-icon { flex-shrink: 0; }
 .authorial-index h1 {
   max-width: 28ch;
   margin-block: .55rem;
