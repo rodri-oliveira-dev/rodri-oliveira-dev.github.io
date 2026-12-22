@@ -4,7 +4,7 @@ Base de implementação: `origin/main` em `737c40d`. Decisão proposta na [ADR 0
 
 | Requisito | Critério de aceite |
 | --- | --- |
-| Contrato aditivo | As sete ferramentas gerais preservam nomes, argumentos, limites, IDs e campos de resposta. A oitava, `getArticleDetails`, aceita o ID estável da edição publicado por `searchArticles`. As quatro ferramentas de serviços preservam o contrato v1 e continuam restritas às páginas de serviços. |
+| Contrato aditivo | As sete ferramentas gerais preservam nomes, argumentos, limites, IDs e campos de resposta. A oitava, `getArticleDetails`, aceita o ID estável da edição publicado por `searchArticles`. As quatro consultas de serviços preservam o contrato v1. `generateContactDraft` tem contrato próprio e usa o mesmo escopo de páginas. |
 | Descoberta e validação | Títulos e descrições seguem a página nos três idiomas. Todo resultado geral satisfaz o `outputSchema`, incluindo erros localizados. Entradas inválidas continuam retornando erros estruturados. |
 | Registro e ciclo de vida | A integração usa `document.modelContext` em contexto seguro. O sinalizador de prontidão aguarda os registros gerais e de serviços quando disponível. Falhas individuais são isoladas. Um registro por nome e ciclo. `pagehide` cancela o registro e `pageshow.persisted` o restaura. |
 | Currículo e estudos de caso | `getResume` inclui experiência, formação e competências do HTML público, além dos links atuais. `getProjectDetails` agrega contexto, desafios, decisões e resultados selecionados no estudo correspondente. `searchProjects` preserva sua forma compacta. |

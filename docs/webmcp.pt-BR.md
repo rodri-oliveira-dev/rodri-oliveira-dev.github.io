@@ -4,7 +4,7 @@
 
 ## Objetivo e escopo
 
-O site expõe oito ferramentas gerais **somente de leitura** e quatro ferramentas adicionais nas páginas de serviços, por meio da [API imperativa WebMCP](https://developer.chrome.com/docs/ai/webmcp/imperative-api). A integração funciona no navegador quando `document.modelContext.registerTool` está disponível; não é uma API REST, não inicia servidor MCP nem altera as páginas para visitantes.
+O site expõe oito ferramentas gerais **somente de leitura** e cinco ferramentas adicionais nas páginas de serviços, por meio da [API imperativa WebMCP](https://developer.chrome.com/docs/ai/webmcp/imperative-api). A integração funciona no navegador quando `document.modelContext.registerTool` está disponível; não é uma API REST, não inicia servidor MCP nem altera as páginas para visitantes.
 
 - Idiomas suportados: `pt-BR`, `en` e `es-419`. A descrição das ferramentas acompanha o idioma da página; cada execução pode solicitar outro idioma.
 - Cobertura: homepages PT/EN/ES, sete estudos de caso em cada idioma, currículos, páginas de serviços e índices/artigos autorais nos três idiomas.
@@ -22,16 +22,17 @@ O WebMCP é **experimental**. A integração complementa SEO, JSON-LD, sitemap e
 | [`assets/js/webmcp-tools.mjs`](../assets/js/webmcp-tools.mjs) | Definições, schemas de entrada e saída, validação e consultas somente de leitura |
 | [`assets/js/webmcp-data.mjs`](../assets/js/webmcp-data.mjs) | Catálogo público de projetos, perfil e competências em português, inglês e espanhol |
 | [`assets/js/webmcp-i18n.mjs`](../assets/js/webmcp-i18n.mjs) | Descrições, parâmetros, erros e seleção de idioma |
-| [`assets/js/webmcp-services.mjs`](../assets/js/webmcp-services.mjs) | Quatro ferramentas read-only de serviços, com schemas e erros localizados |
+| [`assets/js/webmcp-services.mjs`](../assets/js/webmcp-services.mjs) | Consultas de serviço e geração local do rascunho |
 | [`assets/js/webmcp-services-data.mjs`](../assets/js/webmcp-services-data.mjs) | Catálogo de serviços e abordagem nas três línguas, fiel ao HTML |
 | [`docs/contracts/webmcp-services.v1.json`](contracts/webmcp-services.v1.json) | Contrato versionado JSON Schema v1.0.0 |
+| [`docs/contracts/webmcp-contact-draft.v1.json`](contracts/webmcp-contact-draft.v1.json) | Esquemas de entrada e saída do rascunho de contato v1.0.0 |
 | [`docs/webmcp-services-contract.md`](webmcp-services-contract.md) | Referência de semântica, versões, segurança e manutenção dos serviços |
 | [`.github/scripts/test-webmcp-services.mjs`](../.github/scripts/test-webmcp-services.mjs) | Testes de paridade de contrato, HTML, locale e ciclo de vida em navegador simulado |
 | [`.github/scripts/test-webmcp.mjs`](../.github/scripts/test-webmcp.mjs) | Testes de contrato, compatibilidade, segurança e consistência com o HTML |
 | [`.github/workflows/site-validation.yml`](../.github/workflows/site-validation.yml) | Executa os testes WebMCP em PRs e pushes na `main` |
 | [`.github/workflows/deploy-pages.yml`](../.github/workflows/deploy-pages.yml) | Confirma a inclusão dos módulos no artefato estático do Pages |
 
-As páginas importam somente o módulo `/assets/js/webmcp.js`. Nas três rotas de serviços o módulo importa sob demanda `webmcp-services.mjs`, registrando até doze ferramentas; nas demais, mantém as oito gerais. O JavaScript utiliza ES Modules nativos; não requer build ou pacote npm. A política CSP existente (`script-src 'self'` e `connect-src 'none'`) é preservada.
+As páginas importam somente o módulo `/assets/js/webmcp.js`. Nas três rotas de serviços o módulo importa sob demanda `webmcp-services.mjs`, registrando até treze ferramentas; nas demais, mantém as oito gerais. O JavaScript utiliza ES Modules nativos; não requer build ou pacote npm. A política CSP existente é preservada.
 
 ## Ferramentas publicadas
 
@@ -54,10 +55,13 @@ As páginas importam somente o módulo `/assets/js/webmcp.js`. Nas três rotas d
 | `getServiceDetails` | `serviceId`, `language?` | Detalhes de um serviço e possíveis entregáveis condicionados ao escopo |
 | `getEngagementProcess` | `language?` | Introdução e três etapas da abordagem |
 | `getConsultingContact` | `language?` | Contato por e-mail, LinkedIn e orientação para uma conversa inicial |
+| `generateContactDraft` | `serviceId`, `summary`, `language?`, `name?`, `email?` | Destinatário público, assunto, corpo em texto simples e instrução para envio manual |
 
-Essas ferramentas não enviam mensagens, não solicitam dados pessoais e não criam contratos. Os IDs são `architecture-review`, `dotnet-modernization`, `apis-distributed-systems` e `technical-decision-support`. IDs desconhecidos retornam `SERVICE_NOT_FOUND` e `availableIds`. Os schemas e exemplos estão no [contrato de serviços v1](webmcp-services-contract.md).
+Essas ferramentas operam sem alterar estado externo. Os IDs são `architecture-review`, `dotnet-modernization`, `apis-distributed-systems` e `technical-decision-support`. IDs desconhecidos retornam `SERVICE_NOT_FOUND` e `availableIds`. Os schemas e exemplos estão no [contrato de serviços v1](webmcp-services-contract.md).
 
 Todos os nomes das ferramentas e das propriedades JSON são estáveis em inglês; os textos apresentados ao agente são localizados.
+
+A ferramenta monta o rascunho no navegador com o resumo e os dados opcionais que a pessoa fornece. Os dados ficam na chamada e no resultado. A página não registra, armazena nem envia esses dados, não abre aplicativos e não altera estado externo. Revise o rascunho antes de enviá-lo manualmente.
 
 ### Contrato de idioma e erros
 
@@ -104,7 +108,7 @@ node --test .github/scripts/test-webmcp-services.mjs
 node .github/scripts/test-site-i18n.cjs
 ```
 
-O primeiro teste verifica as oito ferramentas gerais; o segundo cobre as quatro de serviços, o contrato JSON Schema v1.0.0, os idiomas, os erros, o registro condicionado à rota, o ciclo de vida/bfcache e a consistência com os cartões e textos de serviços do HTML. Nenhum exige rede ou pacotes adicionais. O gate `Site validation` executa as suítes com Node.js 24.
+O primeiro teste verifica as oito ferramentas gerais; o segundo cobre as cinco ferramentas de serviços, os contratos JSON Schema v1.0.0, os idiomas, os erros, o registro condicionado à rota, o ciclo de vida/bfcache e a consistência com os cartões e textos de serviços do HTML. Nenhum exige rede ou pacotes adicionais. O gate `Site validation` executa as suítes com Node.js 24.
 
 O build do Pages garante a presença dos módulos WebMCP gerais e de serviços no artefato `_site`. **Testes com mocks não comprovam suporte em navegadores reais.** O smoke test manual abaixo complementa o CI.
 
@@ -124,9 +128,15 @@ const result = await context.executeTool(details, {
   language: "en"
 });
 console.log(result);
+const draft = registered.find((tool) => tool.name === "generateContactDraft");
+const preview = await context.executeTool(draft, {
+  serviceId: "architecture-review",
+  summary: "Revisar os limites entre dois serviços."
+});
+console.log(typeof preview === "string" ? JSON.parse(preview) : preview);
 ```
 
-São esperadas **doze ferramentas** em cada página de serviços (oito gerais e quatro de serviços), com uma resposta sobre a revisão arquitetural em inglês. Em `/`, `/en/` e `/es/`, o conjunto esperado permanece com **oito ferramentas**. Teste também `getServices`, `getEngagementProcess`, `getConsultingContact` e o erro `SERVICE_NOT_FOUND` para um ID desconhecido. A navegação para fora da página deve cancelar os registros; o retorno via bfcache deve restaurá-los sem duplicação.
+São esperadas **treze ferramentas** em cada página de serviços (oito gerais e cinco de serviços), com uma resposta sobre a revisão arquitetural em inglês. Em `/`, `/en/` e `/es/`, o conjunto esperado permanece com **oito ferramentas**. Teste também `getServices`, `getEngagementProcess`, `getConsultingContact`, `generateContactDraft` e o erro `SERVICE_NOT_FOUND` para um ID desconhecido. A navegação para fora da página deve cancelar os registros; o retorno via bfcache deve restaurá-los sem duplicação.
 
 Este roteiro é **manual e dependente de um navegador com WebMCP nativo habilitado**. Ele não é executado nem comprovado pelo CI com mocks. A API, a flag e o inspector podem variar de acordo com a versão do Chrome; consulte a documentação oficial antes de testar.
 

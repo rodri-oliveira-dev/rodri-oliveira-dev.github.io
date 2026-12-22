@@ -75,8 +75,9 @@ function conforms(value, schema) {
   }
   if (schema.type === "string") {
     if (typeof value !== "string") return false;
-    if (schema.minLength !== undefined && value.length < schema.minLength) return false;
-    if (schema.maxLength !== undefined && value.length > schema.maxLength) return false;
+    const length = [...value].length;
+    if (schema.minLength !== undefined && length < schema.minLength) return false;
+    if (schema.maxLength !== undefined && length > schema.maxLength) return false;
     if (schema.pattern && !new RegExp(schema.pattern).test(value)) return false;
     if (schema.format === "email" && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(value)) return false;
     if (schema.format === "uri") {
@@ -444,11 +445,12 @@ test("trilingual guides document all service tools, schemas and browser smoke te
     "docs/webmcp.pt-BR.md", "docs/webmcp.en.md", "docs/webmcp.es-419.md",
   ]) {
     const guide = read(file);
-    for (const name of TOOL_NAMES) {
+    for (const name of [...TOOL_NAMES, DRAFT_NAME]) {
       assert.ok(guide.includes(name), file + " missing tool " + name);
     }
     assert.ok(guide.includes("webmcp-services-contract.md"), file + " contract link");
     assert.ok(guide.includes("webmcp-services.v1.json"), file + " schema link");
+    assert.ok(guide.includes("webmcp-contact-draft.v1.json"), file + " draft schema link");
     assert.ok(guide.includes("node --test .github/scripts/test-webmcp-services.mjs"),
       file + " test command");
     assert.ok(guide.includes("architecture-review"), file + " service ID");

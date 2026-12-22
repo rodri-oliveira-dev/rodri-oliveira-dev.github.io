@@ -156,7 +156,8 @@ async function registerPageTools(registry) {
     .then(() => import("./webmcp-services.mjs"))
     .then(({ createServiceTools, createContactDraftTool }) => {
       const language = registry.language;
-      return Promise.allSettled([...createServiceTools(language), createContactDraftTool(language)].map(registry.registerTool));
+      const definitions = [...createServiceTools(language), createContactDraftTool(language)];
+      return Promise.allSettled(definitions.map((tool) => registry.registerTool(tool)));
     })
     .catch((reason) => [{ status: "rejected", reason }]);
   const [generalResults, serviceResults] = await Promise.all([general, services]);

@@ -123,6 +123,8 @@
 .analytics-notice {
   width: min(100% - 2rem, 56rem);
   margin-inline: auto;
+  font-size: 0.875rem;
+  line-height: 1.6;
   overflow-wrap: anywhere;
 }
 

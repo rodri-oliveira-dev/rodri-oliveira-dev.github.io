@@ -4,7 +4,7 @@
 
 ## Purpose and scope
 
-The site exposes eight general **read-only** tools plus four additional service-specific tools through the experimental [WebMCP Imperative API](https://developer.chrome.com/docs/ai/webmcp/imperative-api). Tools are registered inside a compatible browser tab using `document.modelContext.registerTool`. This is not a REST endpoint or a remote MCP server; the visual site remains unchanged.
+The site exposes eight general **read-only** tools plus five additional service-specific tools through the experimental [WebMCP Imperative API](https://developer.chrome.com/docs/ai/webmcp/imperative-api). Tools are registered inside a compatible browser tab using `document.modelContext.registerTool`. This is not a REST endpoint or a remote MCP server; the visual site remains unchanged.
 
 - Supported languages: `pt-BR`, `en`, and `es-419`. Tool descriptions follow the page locale, while individual calls may request any of the three response languages.
 - Pages: Portuguese, English and Spanish homepages, seven case studies and a localized resume per language, service pages, and original article indexes and reading pages.
@@ -22,16 +22,17 @@ The site exposes eight general **read-only** tools plus four additional service-
 | [`assets/js/webmcp-tools.mjs`](../assets/js/webmcp-tools.mjs) | Tool definitions, input and output schemas, validation and read-only operations |
 | [`assets/js/webmcp-data.mjs`](../assets/js/webmcp-data.mjs) | Public projects, profile and skills in Portuguese, English and Spanish |
 | [`assets/js/webmcp-i18n.mjs`](../assets/js/webmcp-i18n.mjs) | Tool descriptions, parameter help, localized errors and language negotiation |
-| [`assets/js/webmcp-services.mjs`](../assets/js/webmcp-services.mjs) | Four read-only services tools, strict schemas and localized errors |
+| [`assets/js/webmcp-services.mjs`](../assets/js/webmcp-services.mjs) | Service queries and local contact draft generation |
 | [`assets/js/webmcp-services-data.mjs`](../assets/js/webmcp-services-data.mjs) | Public service catalog and engagement approach in three locales |
 | [`docs/contracts/webmcp-services.v1.json`](contracts/webmcp-services.v1.json) | Versioned JSON Schema contract v1.0.0 |
+| [`docs/contracts/webmcp-contact-draft.v1.json`](contracts/webmcp-contact-draft.v1.json) | Contact draft input and output schemas v1.0.0 |
 | [`docs/webmcp-services-contract.md`](webmcp-services-contract.md) | Full contract semantics, maintenance and versioning |
 | [`.github/scripts/test-webmcp-services.mjs`](../.github/scripts/test-webmcp-services.mjs) | Contract, HTML parity, locale and simulated-browser lifecycle tests |
 | [`.github/scripts/test-webmcp.mjs`](../.github/scripts/test-webmcp.mjs) | Contract, localization, lifecycle and HTML content-parity tests |
 | [`.github/workflows/site-validation.yml`](../.github/workflows/site-validation.yml) | Runs tests in PR and `main` CI |
 | [`.github/workflows/deploy-pages.yml`](../.github/workflows/deploy-pages.yml) | Checks WebMCP modules are included in the GitHub Pages artifact |
 
-Each covered HTML page loads only `/assets/js/webmcp.js`. On the three services routes, the entry point lazy-loads `webmcp-services.mjs` and registers up to twelve tools; other pages retain only the eight general tools. The integration uses native ES Modules and requires no bundler or npm package. The published CSP remains restrictive (`script-src 'self'`; `connect-src 'none'`).
+Each covered HTML page loads only `/assets/js/webmcp.js`. On the three services routes, the entry point lazy-loads `webmcp-services.mjs` and registers up to thirteen tools; other pages retain only the eight general tools. The integration uses native ES Modules and requires no bundler or npm package. The published CSP remains in effect.
 
 ## Public tools
 
@@ -54,10 +55,13 @@ Each covered HTML page loads only `/assets/js/webmcp.js`. On the three services 
 | `getServiceDetails` | `serviceId`, `language?` | One service and possible outputs subject to the agreed scope |
 | `getEngagementProcess` | `language?` | Introduction and three published work stages |
 | `getConsultingContact` | `language?` | Public email, LinkedIn and initial outreach guidance |
+| `generateContactDraft` | `serviceId`, `summary`, `language?`, `name?`, `email?` | Public recipient, subject, plain-text body, and instructions for sending it manually |
 
-These read-only tools cannot send messages, process client data or create agreements. Service IDs are `architecture-review`, `dotnet-modernization`, `apis-distributed-systems` and `technical-decision-support`. An unknown service returns `SERVICE_NOT_FOUND` and `availableIds`. For full JSON schemas and examples, see the [v1 services contract](webmcp-services-contract.md).
+These tools operate without changing external state. Service IDs are `architecture-review`, `dotnet-modernization`, `apis-distributed-systems` and `technical-decision-support`. An unknown service returns `SERVICE_NOT_FOUND` and `availableIds`. For full JSON schemas and examples, see the [v1 services contract](webmcp-services-contract.md).
 
 Tool names and JSON property names are stable in English. Descriptions and human-facing messages are localized.
+
+The tool assembles a draft in the browser from the summary and any optional details the visitor chooses to provide. The page keeps those details within the call and its result. It does not log, store, or transmit them, launch an app, or change external state. Review the draft before sending it manually.
 
 ### Locale and error contract
 
@@ -104,7 +108,7 @@ node --test .github/scripts/test-webmcp-services.mjs
 node .github/scripts/test-site-i18n.cjs
 ```
 
-The first suite verifies the eight general tools. The services suite checks four versioned tool contracts, all three locales, output schemas and errors, route-specific registration, browser lifecycle/bfcache simulation, and HTML/content parity across the three service pages. Both are dependency-free and run in the `Site validation` workflow with Node.js 24.
+The first suite verifies the eight general tools. The services suite checks five versioned tool definitions, all three locales, output schemas and errors, route-specific registration, browser lifecycle/bfcache simulation, and HTML/content parity across the three service pages. Both are dependency-free and run in the `Site validation` workflow with Node.js 24.
 
 The GitHub Pages build verifies the general and services WebMCP modules are present in the `_site` static artifact. **Mocked tests do not prove real-browser compatibility.** Use the manual smoke test below in addition to CI.
 
@@ -124,9 +128,15 @@ const result = await context.executeTool(details, {
   language: "en"
 });
 console.log(result);
+const draft = registered.find((tool) => tool.name === "generateContactDraft");
+const preview = await context.executeTool(draft, {
+  serviceId: "architecture-review",
+  summary: "Review the boundaries between two services."
+});
+console.log(typeof preview === "string" ? JSON.parse(preview) : preview);
 ```
 
-Each services page should expose **twelve tools** (eight general plus four services tools). The details call should describe the architecture review in English. On `/`, `/en/` and `/es/`, expect **eight general tools** only. Also exercise `getServices`, `getEngagementProcess`, `getConsultingContact` and a nonexistent service ID (`SERVICE_NOT_FOUND`). Verify that leaving a services page unregisters its tools and a bfcache restore re-registers them without duplicates.
+Each services page should expose **thirteen tools** (eight general plus five services tools). The details call should describe the architecture review in English. On `/`, `/en/` and `/es/`, expect **eight general tools** only. Also exercise `getServices`, `getEngagementProcess`, `getConsultingContact`, `generateContactDraft` and a nonexistent service ID (`SERVICE_NOT_FOUND`). Verify that leaving a services page unregisters its tools and a bfcache restore re-registers them without duplicates.
 
 **This is a manual native-browser acceptance test, not evidence supplied by the mock-based CI suite.** Browser flags, APIs and inspectors are experimental and version-dependent; consult the current official Chrome guidance.
 

@@ -79,6 +79,11 @@ async function verifyIntegratedHeader(browser, origin, engineName) {
       assert.equal(await submenuToggle.locator("..").locator(":scope > a[aria-current=location]").getAttribute("href"), home + "#projects");
       await page.setViewportSize({ width: 390, height: 844 });
       await page.goto(origin + services);
+      const servicesHero = page.locator(".services-hero .hero-actions");
+      assert.deepEqual(await servicesHero.locator("a").evaluateAll((links) =>
+        links.map((link) => link.getAttribute("href"))), ["#atuacao"]);
+      assert.equal(await page.locator('#contato a[href^="mailto:"]').count(), 1);
+      if (evidence) await page.locator(".services-hero").screenshot({ path: path.join(evidence, `ux-services-${locale}-mobile.png`) });
       const menu = page.locator("#mobile-navigation");
       await page.locator(".mobile-nav-toggle").press("Enter");
       const primary = menu.getByRole("navigation", { name: navigation, exact: true });
@@ -107,21 +112,65 @@ async function verifyIntegratedHeader(browser, origin, engineName) {
       await page.locator(".mobile-nav-toggle").click();
       await primary.locator("a").first().click();
       await page.waitForURL(origin + home);
+      const actions = page.locator(".hero-content .hero-actions > a");
+      assert.deepEqual(await actions.evaluateAll((links) => links.map((link) => link.getAttribute("href"))),
+        ["#projects", resume, "#contact"]);
+      for (const width of [320, 360, 390, 768, 1024, 1440]) {
+        await page.setViewportSize({ width, height: 844 });
+        const geometry = await actions.evaluateAll((links) => links.map((link) => {
+          const { x, y, width, height } = link.getBoundingClientRect();
+          const { backgroundColor, color, fontSize, fontWeight, borderRadius } = getComputedStyle(link);
+          return { x, y, width, height, backgroundColor, color, fontSize, fontWeight, borderRadius };
+        }));
+        const styles = new Set(geometry.map(({ x, y, width, ...style }) => JSON.stringify(style)));
+        assert.equal(styles.size, 1, `${locale} CTA styling at ${width}px`);
+        assert.ok(geometry.every((box) => box.x >= 0 && box.x + box.width <= width + 1 && box.height >= 44));
+        if (width === 1440) assert.equal(new Set(geometry.map(({ y }) => y)).size, 1, `${locale} desktop CTA alignment`);
+        if (evidence && [390, 1440].includes(width)) {
+          await page.locator(".hero-content").screenshot({ path: path.join(evidence, `ux-home-${locale}-${width}.png`) });
+        }
+      }
+      const contact = actions.last();
+      if (engineName === "webkit") {
+        // The WebKit fixture skips links during Tab navigation with its default preferences.
+        await contact.focus();
+      } else {
+        await actions.first().focus();
+        await page.keyboard.press("Tab");
+        await page.keyboard.press("Tab");
+      }
+      assert.ok(await contact.evaluate((link) => document.activeElement === link));
+      await page.keyboard.press("Enter");
+      await page.waitForURL(origin + home + "#contact");
+      await page.goto(origin + home);
       const privacy = page.locator(".analytics-notice");
       await privacy.locator("[data-analytics]").waitFor({ state: "attached" });
       assert.equal(await privacy.locator(":scope > p").count(), 0);
       assert.deepEqual(await privacy.locator("details").evaluateAll((nodes) => nodes.map((node) => node.open)), [false, false]);
+      assert.ok((await privacy.boundingBox()).height <= 120, `${locale} compact privacy disclosures`);
       const disclosure = privacy.locator("summary").first();
       await disclosure.press("Enter");
       assert.ok(await privacy.locator('a[href^="mailto:"]').isVisible());
+      assert.ok((await privacy.boundingBox()).width >= 880, `${locale} desktop privacy reading width`);
       const rss = page.locator('.newsletter-actions a[href$="/newsletter/feed.xml"]');
       assert.equal(await rss.count(), 1);
       assert.equal(await page.locator('.site-header a[href$="feed.xml"]').count(), 0);
       if (evidence && locale === "en") {
         await page.locator("#writing .section-heading").screenshot({ path: path.join(evidence, "ux-rss-en.png") });
-        await disclosure.click();
-        await privacy.screenshot({ path: path.join(evidence, "ux-privacy-en.png") });
+        await privacy.screenshot({ path: path.join(evidence, "ux-privacy-en-desktop.png") });
+        await page.setViewportSize({ width: 390, height: 844 });
+        await privacy.screenshot({ path: path.join(evidence, "ux-privacy-en-mobile.png") });
       }
+      await page.goto(origin + articles);
+      const articleActions = page.locator(".authorial-catalog-actions");
+      const articleFeed = articleActions.locator('a[type="application/rss+xml"]');
+      assert.equal(await articleFeed.getAttribute("href"), articles + "feed.xml");
+      assert.match(await articleFeed.textContent(), /RSS/);
+      assert.ok(await articleFeed.isVisible());
+      assert.equal(await articleActions.getByRole("link").count(), 2);
+      if (evidence) await articleActions.locator("..").screenshot({ path: path.join(evidence, `ux-article-rss-${locale}.png`) });
+      await page.goto(origin + home);
+      await page.setViewportSize({ width: 390, height: 844 });
       await page.locator(".nav-notifications").click();
       await page.waitForURL(origin + "/notificacoes/" + query);
       await page.getByRole("heading", { level: 1, name: panelTitle }).waitFor();

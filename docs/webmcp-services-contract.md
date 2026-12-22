@@ -27,6 +27,16 @@ Os nomes das ferramentas, campos JSON e identificadores são estáveis em inglê
 | `getEngagementProcess` | `language?` | `introduction`, `steps[3]` (id, title, description) | Seção `#abordagem` |
 | `getConsultingContact` | `language?` | `email`, `emailUrl`, `linkedInUrl`, `guidance` | Seção `#contato` |
 
+## Rascunho de contato
+
+`generateContactDraft` é uma extensão aditiva com [contrato próprio v1.0.0](contracts/webmcp-contact-draft.v1.json). Usa o mesmo catálogo e o mesmo registro sob demanda das quatro consultas de serviços. O contrato [`webmcp-services.v1.json`](contracts/webmcp-services.v1.json) mantém suas quatro definições.
+
+O rascunho exige `serviceId` publicado e `summary` de até 600 caracteres Unicode. `language` é opcional e assume o idioma da página. `name` e `email` são opcionais, com limites de 100 e 254 caracteres. Campos inesperados, marcação HTML e caracteres de controle nos campos de texto são rejeitados. Erros seguem o formato localizado das consultas e não reproduzem o texto fornecido.
+
+A resposta contém `to`, `subject`, `body` em texto simples e `notice` com a instrução de revisar e enviar manualmente. Inclui `contractVersion`, `language` e `sourceUrl`. O navegador monta a resposta com o título do serviço, o destinatário público e os dados voluntários. O site não armazena esses dados, não os registra no Analytics e não faz chamadas externas durante a execução. O conteúdo retornado deve ser tratado como texto não confiável pelo consumidor.
+
+O registro usa `readOnlyHint: true`, `consequentialHint: false` e `untrustedContentHint: true`. `openWorldHint` não faz parte do dicionário de anotações do WebMCP adotado. O registro mantém `AbortSignal` para o ciclo da página e o cancelamento da chamada, `outputSchema` a partir do Chrome 159 e prontidão por detecção de `waitForToolsUntil` onde disponível. [API imperativa de 26/11/2026](https://developer.chrome.com/docs/ai/webmcp/imperative-api) · [Histórico da API de 14/12/2026](https://developer.chrome.com/docs/ai/webmcp/updates)
+
 Todos os retornos bem-sucedidos incluem `contractVersion: "1.0.0"`, `language` e `sourceUrl` com a URL pública correspondente ao idioma da resposta. O campo `sourceUrl` deve apontar para a página de serviços, opcionalmente com a âncora real da seção. As ferramentas de serviços são registradas **somente nessas três rotas**, além das ferramentas gerais já existentes. Nas demais páginas continuam disponíveis apenas as ferramentas apropriadas ao portfólio geral.
 
 ### Identificadores estáveis

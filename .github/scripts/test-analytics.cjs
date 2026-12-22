@@ -820,6 +820,42 @@ test("withdrawal removes GA cookies, stops existing tabs and survives reload", a
   assert.equal(events.length, 2);
 });
 
+test("a WebMCP contact draft stays in memory even with analytics enabled", async (t) => {
+  const { context, page, google, events } = await fixture(t);
+  await context.addInitScript(() => {
+    Object.defineProperty(document, "modelContext", { value: {
+      registerTool(tool) {
+        if (tool.name === "generateContactDraft") window.draftTool = tool;
+      },
+    } });
+  });
+  await page.goto(origin + "/en/services/");
+  await page.waitForFunction(() => Boolean(window.draftTool));
+  await open(page);
+  await button(page, "accept").click();
+  await waitForEvents(events, 1);
+  // The offline reader reconciles its empty index asynchronously on first load.
+  await page.waitForFunction(() => localStorage.getItem("pwa-saved-pages-v1") === "[]");
+  const storage = await context.storageState({ indexedDB: true });
+  const session = await page.evaluate(() => Object.entries(sessionStorage));
+  const previousCommands = await commands(page);
+  const requests = [];
+  page.on("request", (request) => requests.push(request.url()));
+  const draft = await page.evaluate(() => window.draftTool.execute({
+    serviceId: "architecture-review", summary: "Synthetic portfolio scenario.",
+    name: "Demo Person", email: "demo-draft@example.test",
+  }));
+  assert.match(draft.body, /Synthetic portfolio scenario/);
+  assert.match(draft.body, /demo-draft@example\.test/);
+  assert.equal(page.url(), origin + "/en/services/");
+  assert.equal(context.pages().length, 1);
+  assert.deepEqual(await page.evaluate(() => Object.entries(sessionStorage)), session);
+  assert.deepEqual(await context.storageState({ indexedDB: true }), storage);
+  assert.deepEqual(await commands(page), previousCommands);
+  assert.deepEqual(requests, []);
+  assert.doesNotMatch(JSON.stringify({ google, events }), /demo-draft|Demo Person|Synthetic portfolio scenario/);
+});
+
 test("withdrawal during script loading discards bootstrap and does not send a view", async (t) => {
   let finish;
   const blocked = new Promise((resolve) => { finish = () => resolve(googleFixture); });

@@ -409,8 +409,11 @@ test("the production Worker and module contain an already loaded cached client",
   await accept.waitFor();
   assert.deepEqual(requests, []);
   assert.deepEqual(hits, []);
+  const probe = engine === "firefox" && page.waitForResponse((response) => response.url() === site + "/api/analytics/probe");
   await accept.click();
-  if (engine === "firefox") {
+  if (probe) {
+    const response = await probe;
+    assert.equal(response.status(), 404, "the network probe must fail closed without Worker interception");
     await page.waitForFunction(() => document.querySelector("[data-analytics-status]").textContent ===
       "Your preference was saved. Analytics is unavailable right now.");
     assert.deepEqual(hits, [], "a keepalive probe outside the Worker must fail closed");
