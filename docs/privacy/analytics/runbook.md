@@ -123,6 +123,18 @@ A Data API mostrou zero ocorrências dos três eventos na janela de dez minutos 
 
 O aceite do relatório processado exige uma ocorrência com os valores da tabela e zero ocorrências com valores ausentes ou divergentes para cada evento. Usar a métrica `eventCount` em três relatórios com filtros exatos de `streamId`, `pagePath=/en/resume/`, `dateHourMinute=202612220813` no fuso da propriedade e `eventName`, com 22/12/2026 como início e fim do intervalo. Solicitar as três dimensões `customEvent:…` de `page_view` no mesmo relatório e a dimensão correspondente para cada um dos outros dois eventos. Preservar a consulta e seu resultado detalhado em contexto privado. [Dimensões da Data API](https://developers.google.com/analytics/devguides/reporting/data/v1/api-schema)
 
+### Reconsulta autenticada de 22/12/2026 às 12h33
+
+A Data API respondeu HTTP 200 aos três relatórios `runReport` da sessão do candidato `9fa9786`, no minuto 08h13 de `America/Sao_Paulo`. Cada relatório retornou zero linhas. A verificação dos indicadores de amostragem, limiar, truncamento e perda por cardinalidade passou nas três respostas.
+
+| Evento | Dimensões esperadas | Linhas | Resultado |
+| --- | --- | ---: | --- |
+| `page_view` | `page_language=en`, `visit_context=browser`, `content_type=resume` | 0 | PENDENTE |
+| `file_download` | `resume_language=en` | 0 | PENDENTE |
+| `professional_link_click` | `destination=github` | 0 | PENDENTE |
+
+Às 12h34, duas consultas de controle agrupadas por `eventName` também retornaram zero linhas para os três eventos. A primeira manteve a rota e o minuto. A segunda filtrou pelo fluxo e pelo minuto, entre os mesmos eventos. O mantenedor relatou que os três eventos aparecem no painel. O aceite das cinco dimensões continua **PENDENTE** até que haja linhas processadas atribuíveis à sessão. As requisições e respostas detalhadas foram preservadas no registro local privado.
+
 ### Expiração fixa e desempenho
 
 O cookie de fluxo avançava o vencimento ao recarregar apesar de `cookie_update: false`. O candidato usa `cookie_expires: 0` para suprimir o prazo relativo e fornece `Expires` no `cookie_flags` com a data do aceite vigente. O ensaio com a biblioteca real e coleta interceptada verificou que os dois cookies têm exatamente essa data, que o recarregamento e um novo clique em aceitar preservam a data e que a revogação remove os cookies. O ensaio separado com `cookie_expires: 0` sozinho gerou dois cookies de sessão. Essa alternativa exigiria informar a duração da sessão e a possível restauração pelo navegador nos três avisos. A menor continuidade entre sessões pode aumentar a contagem de novos usuários e afetar atribuição. O candidato mantém o prazo já informado, com primeira validade de até 90 dias e sem renovação. [Configuração do Google](https://developers.google.com/analytics/devguides/collection/ga4/reference/config) · [Semântica de Expires e Max-Age](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Set-Cookie)
