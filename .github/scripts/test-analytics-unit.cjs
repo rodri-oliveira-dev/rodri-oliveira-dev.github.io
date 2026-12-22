@@ -11,6 +11,7 @@ const origin = "https://rodrioliveira.com";
 const id = "G-LOCALFIXTURE";
 const disable = `ga-disable-${id}`;
 const preference = (decision, duration = 3600000) => JSON.stringify({ decision, expires: Date.now() + duration });
+const x64 = { architecture: "x86", bitness: "64" };
 
 function element() {
   return {
@@ -27,11 +28,13 @@ function fixture({
   offline = false, article = false, resume = false, search = false, blockedStorage = false,
   blockedCookies = false, blockedPolicy = false, trustedTypes = true, dataLayer, noFooter = false,
   entryUrl = url, verify = true, approvedInstalled = false, brokenProbe = false,
+  architecture = async () => x64,
   userAgent = "(Windows NT 10.0; Win64; x64) Chrome/131.0.0.0 Safari/537.36",
 } = {}) {
   const location = new URL(url);
   const serviceWorker = { ...element(), controller: { scriptURL: origin + "/sw.js" } };
   const navigator = { onLine: !offline, standalone: article, userAgent, serviceWorker };
+  if (architecture) navigator.userAgentData = { getHighEntropyValues: architecture };
   const head = element();
   const footer = element();
   footer.classList = { contains: () => resume };
@@ -136,6 +139,38 @@ test("disabled, refused, malformed and unwritable preferences are fail-closed", 
 });
 
 const settled = () => new Promise((resolve) => setImmediate(resolve));
+
+test("architecture is checked locally after consent and fails closed", async () => {
+  for (const architecture of [
+    null,
+    async () => ({}),
+    async () => ({ architecture: "arm", bitness: "64" }),
+    async () => ({ architecture: "x86", bitness: "32" }),
+    async () => { throw new Error("blocked hints"); },
+  ]) {
+    const f = fixture({ architecture, choice: preference("granted") });
+    await settled();
+    assert.equal(f.tag(), undefined);
+    assert.equal(f.status(), "A coleta de estatísticas está desativada.");
+  }
+
+  let requests = 0;
+  let provideHints;
+  const f = fixture({ architecture: (hints) => {
+    requests += 1;
+    assert.deepEqual(Array.from(hints), ["architecture", "bitness"]);
+    return new Promise((resolve) => { provideHints = resolve; });
+  } });
+  await settled();
+  assert.equal(requests, 0);
+  f.choose(0);
+  assert.equal(requests, 1);
+  f.choose(2);
+  provideHints(x64);
+  await settled();
+  assert.equal(f.tag(), undefined);
+  assert.equal(f.commands("consent").length, 0);
+});
 
 test("a grant loads once and emits only the declared events after readiness", async () => {
   const f = fixture({ article: true, approvedInstalled: true });

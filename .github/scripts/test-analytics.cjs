@@ -13,6 +13,8 @@ const tag = "https://www.googletagmanager.com/gtag/js";
 const collect = "https://www.google-analytics.com/g/collect";
 const measurement = "G-TESTFIXTURE";
 const pilotMeasurement = "G-2FV9XXP4RE";
+const pilotVersion = "159";
+const analyticsConfig = /measurementId: "([^"]*)",\s*enabled: (true|false),\s*approvedBrowser: "([^"]*)",\s*approvedInstalled: (true|false)/;
 const key = "portfolio-analytics-v1";
 const cookieSeconds = 90 * 24 * 60 * 60;
 const resumeRoutes = [
@@ -38,10 +40,10 @@ before(async () => {
   const args = isolated ? ["--host-resolver-rules=MAP rodrioliveira.com ~NOTFOUND", "--disable-background-networking"] : [];
   if (lighthouseDir) {
     assert.equal(liveAuthorized, false, "Lighthouse runs with all collection intercepted");
-    lighthouseBrowser = await require("puppeteer").launch({ channel, args });
+    lighthouseBrowser = await require("puppeteer").launch({ channel, args, headless: false });
     browser = await playwright.chromium.connectOverCDP(lighthouseBrowser.wsEndpoint());
   } else {
-    browser = await playwright[browserName].launch({ channel, args });
+    browser = await playwright[browserName].launch({ channel, args, headless: !liveAuthorized });
   }
   if (liveAuthorized) assert.equal(browser.version().split(".")[0], "159", "the authorized cohort requires Chrome 159");
 });
@@ -96,27 +98,30 @@ async function fixture(t, {
   userAgent = approvedAgent,
   measurementId = measurement, vendorPayloads, approvedInstalled = false,
   live, browserVersion = fixtureVersion, controllerAvailable = true, usePublishedConfig = false,
+  architectureHints = { architecture: "x86", bitness: "64" },
 } = {}) {
-  const context = await browser.newContext({ serviceWorkers: live ? "allow" : "block", userAgent });
+  const context = await browser.newContext({ serviceWorkers: live ? "allow" : "block", userAgent: live ? undefined : userAgent });
   t.after(() => context.close());
   // This suite isolates tag lifecycle. The PWA suite exercises the real probe.
-  if (!live) await context.addInitScript((available) => {
+  if (!live) await context.addInitScript(({ available, hints }) => {
     Object.defineProperty(navigator.serviceWorker, "controller", {
       configurable: true,
       value: available ? { scriptURL: location.origin + "/sw.js" } : null,
+    });
+    Object.defineProperty(navigator, "userAgentData", {
+      value: hints ? { getHighEntropyValues: async () => hints } : undefined,
     });
     const network = window.fetch.bind(window);
     window.fetch = (input, options) => input === "/api/analytics/probe"
       ? Promise.resolve(new Response(null, { status: 204, headers: { "X-Portfolio-Analytics": "portfolio-analytics-v1" } }))
       : network(input, options);
-  }, controllerAvailable);
+  }, { available: controllerAvailable, hints: architectureHints });
   const google = [];
   const events = [];
   const source = await readFile(path.join(root, "assets/js/analytics.mjs"), "utf8");
-  const config = /measurementId: "[^"]*",\s*enabled: (?:true|false),\s*approvedBrowser: "[^"]*",\s*approvedInstalled: (?:true|false)/;
-  assert.match(source, config);
-  const configured = usePublishedConfig ? source : source.replace(config,
-    `measurementId: "${measurementId}", enabled: ${active}, approvedBrowser: "${browserVersion}", approvedInstalled: ${approvedInstalled}`);
+  assert.match(source, analyticsConfig);
+  const configured = usePublishedConfig ? source : source.replace(analyticsConfig,
+    `measurementId: "${active ? measurementId : ""}", enabled: ${active}, approvedBrowser: "${active ? browserVersion : ""}", approvedInstalled: ${approvedInstalled}`);
   await context.route("**/*", async (route) => {
     const request = route.request();
     const url = new URL(request.url());
@@ -313,9 +318,8 @@ test("the authorized Chrome session sends one synthetic view through the candida
 }, async (t) => {
   const live = { allow: false, views: 0, libraries: 0, lookups: 0, diagnostics: new Set(), missingDimensions: new Set() };
   const version = browser.version().split(".")[0];
-  const userAgent = approvedAgent.replace(`Chrome/${fixtureVersion}.`, `Chrome/${version}.`);
   const { page, context, google } = await fixture(t, {
-    live, browserVersion: version, userAgent, measurementId: "G-2FV9XXP4RE",
+    live, browserVersion: version, measurementId: pilotMeasurement,
   });
   const responses = [];
   context.on("response", (response) => {
@@ -355,8 +359,6 @@ test("the authorized Chrome session sends one synthetic view through the candida
 test("the authorized Chrome session verifies only the three pilot events", {
   skip: !dimensionSession,
 }, async (t) => {
-  const version = browser.version().split(".")[0];
-  const userAgent = approvedAgent.replace(`Chrome/${fixtureVersion}.`, `Chrome/${version}.`);
   const dimensions = { page_language: "en", content_type: "resume", visit_context: "browser" };
   const live = { allow: false, views: 0, libraries: 0, lookups: 0, diagnostics: new Set(), sent: new Map(),
     location: origin + "/en/resume/", intercept: process.env.GA4_TEST_LIVE === "dimensions-intercepted",
@@ -365,7 +367,7 @@ test("the authorized Chrome session verifies only the three pilot events", {
       ["professional_link_click", { ...dimensions, destination: "github" }],
       ["file_download", { ...dimensions, file_extension: "pdf", resume_language: "en" }],
     ]) };
-  const { page, context } = await fixture(t, { live, browserVersion: version, userAgent, measurementId: "G-2FV9XXP4RE" });
+  const { page, context } = await fixture(t, { live, measurementId: pilotMeasurement, usePublishedConfig: true });
   const responses = new Map();
   context.on("response", (response) => {
     const request = response.request();
@@ -407,13 +409,12 @@ test("Lighthouse compares consented and refused desktop navigation with the real
   const { default: lighthouse } = await import(pathToFileURL(path.resolve(lighthouseDir, "core/index.js")));
   const { default: desktop } = await import(pathToFileURL(path.resolve(lighthouseDir, "core/config/desktop-config.js")));
   const version = (await lighthouseBrowser.version()).match(/Chrome\/(\d+)\./)[1];
-  const userAgent = approvedAgent.replace(`Chrome/${fixtureVersion}.`, `Chrome/${version}.`);
   const target = origin + "/en/";
   const samples = { baseline: [], active: [] };
   for (const active of [false, true, true, false, false, true]) {
     const live = { allow: false, intercept: true, views: 0, libraries: 0, lookups: 0,
       diagnostics: new Set(), missingDimensions: new Set() };
-    const { page, context } = await fixture(t, { live, browserVersion: version, userAgent, measurementId: "G-2FV9XXP4RE" });
+    const { page, context } = await fixture(t, { live, browserVersion: version, measurementId: pilotMeasurement });
     try {
       await page.goto(target);
       await page.waitForFunction(() => navigator.serviceWorker.controller?.state === "activated", null, { timeout: 15000 });
@@ -427,7 +428,7 @@ test("Lighthouse compares consented and refused desktop navigation with the real
       assert.ok(tab, "expected the isolated audit tab");
       const result = await lighthouse(target, {
         logLevel: "silent", onlyCategories: ["performance", "accessibility", "best-practices", "seo"],
-        disableStorageReset: true, emulatedUserAgent: userAgent, skipAudits: ["robots-txt"],
+        disableStorageReset: true, emulatedUserAgent: "", skipAudits: ["robots-txt"],
       }, desktop, tab);
       assert.ok(result?.lhr && !result.lhr.runtimeError, "the Lighthouse navigation must complete");
       assert.equal(live.libraries, Number(active), "real tag load must match the consent scenario");
@@ -489,33 +490,47 @@ test("the disabled rollback configuration stays off with stored consent", async 
   assert.deepEqual(violations, []);
 });
 
-test("the published pilot prompts only in Chrome 159 desktop Windows x64 tabs", async (t) => {
-  const agent = approvedAgent.replace("Chrome/131.", "Chrome/159.");
-  for (const [userAgent, installed, eligible] of [
-    [agent, false, true],
-    [agent, true, false],
-    [approvedAgent, false, false],
-    [agent.replace("Win64; x64", "ARM64"), false, false],
-    [agent.replace("Windows NT 10.0; Win64; x64", "X11; Linux x86_64"), false, false],
-    [agent + " Edg/159.0.0.0", false, false],
+test("the published configuration enforces the pilot cohort or the disabled rollback", async (t) => {
+  const source = await readFile(path.join(root, "assets/js/analytics.mjs"), "utf8");
+  assert.match(source, analyticsConfig);
+  const [, id, enabled, version, installedAllowed] = source.match(analyticsConfig);
+  const active = enabled === "true";
+  assert.deepEqual([id, version, installedAllowed], active ? [pilotMeasurement, pilotVersion, "false"] : ["", "", "false"]);
+  const agent = approvedAgent.replace(`Chrome/${fixtureVersion}.`, `Chrome/${pilotVersion}.`);
+  const x64 = { architecture: "x86", bitness: "64" };
+  for (const [userAgent, installed, candidate, hints] of [
+    [agent, false, true, x64],
+    [agent, false, true, { architecture: "arm", bitness: "64" }],
+    [agent, false, true, null],
+    [agent, true, false, x64],
+    [approvedAgent, false, false, x64],
+    [agent.replace("Windows NT 10.0; Win64; x64", "X11; Linux x86_64"), false, false, x64],
+    [agent + " Edg/159.0.0.0", false, false, x64],
   ]) {
+    const prompt = active && candidate;
     const { context, page, google } = await fixture(t, {
-      userAgent, measurementId: pilotMeasurement, usePublishedConfig: true, tagBody: () => "",
+      userAgent, measurementId: pilotMeasurement, usePublishedConfig: true, tagBody: () => "", architectureHints: hints,
     });
-    if (!eligible) await activePreference(context);
+    if (!prompt) await activePreference(context);
     if (installed) await context.addInitScript(() => {
       Object.defineProperty(navigator, "standalone", { value: true });
     });
     await page.goto(origin + "/en/");
     await open(page);
-    assert.equal(await button(page, "accept").isVisible(), eligible);
+    assert.equal(await button(page, "accept").isVisible(), prompt);
     assert.deepEqual(google, []);
     assert.deepEqual(await cookies(context), []);
-    if (eligible) {
+    if (prompt) {
       await button(page, "accept").click();
-      await page.waitForFunction((id) => window.dataLayer?.some((entry) =>
-        entry[0] === "config" && entry[1] === id), pilotMeasurement);
-      assert.deepEqual(google, [tag + "?id=" + pilotMeasurement]);
+      if (hints === x64) {
+        await page.waitForFunction((id) => window.dataLayer?.some((entry) =>
+          entry[0] === "config" && entry[1] === id), pilotMeasurement);
+        assert.deepEqual(google, [tag + "?id=" + pilotMeasurement]);
+      } else {
+        await page.getByText("Analytics is currently off.", { exact: true }).waitFor();
+        assert.deepEqual(google, []);
+        assert.deepEqual(await cookies(context), []);
+      }
     }
     await context.close();
   }

@@ -18,6 +18,8 @@ Usar a tag direta `gtag.js` no fluxo GA4 confirmado `G-2FV9XXP4RE`. Manter Conse
 
 Publicar uma única Full com a configuração do piloto habilitada para Chrome 159 desktop Windows x64 em abas do navegador e com `approvedInstalled: false`. Publicar primeiro o código de contenção do Worker em negativa. Liberar manualmente `PORTFOLIO_ANALYTICS=allow-v1` após o smoke da Full. A política Trusted Types `portfolio-analytics` aceita somente a URL exata da tag desse fluxo. A meta CSP e as políticas de borda se limitam às classes institucional e currículo.
 
+O mantenedor aprovou em 22/12/2026 o uso local de User-Agent Client Hints após o consentimento para distinguir x64 de ARM64 com o mesmo User-Agent reduzido. Exigir `architecture=x86` e `bitness=64` antes de carregar a tag. Usar os dois valores somente para a decisão local e manter a coleta bloqueada na ausência de confirmação.
+
 ## Consequences
 
 As homepages explicam a disponibilidade da coleta opcional, a escolha e sua independência das notificações. Os dados cobertos, a duração da preferência e dos cookies, a revogação e o contato permanecem no detalhe expansível do mesmo aviso.
@@ -25,7 +27,7 @@ As homepages explicam a disponibilidade da coleta opcional, a escolha e sua inde
 - A recusa e a revogação preservam acesso, idioma, Web Push e leitura offline. O Service Worker bloqueia ou encaminha os transportes analíticos permitidos em memória, sem armazená-los.
 - A cobertura depende de consentimento, conexão e compatibilidade da tag com as duas CSPs. Pesquisas e visitas com query string ou fragmento na entrada ficam fora da medição.
 - O responsável mantém a negativa na borda durante a publicação e o smoke inicial. O mantenedor registra configuração, retenção, tráfego e reversão pelo [runbook](../privacy/analytics/runbook.md).
-- Rede e Tempo real confirmaram os três envios controlados. A nova consulta de 22/12 retornou zero linhas para cada evento, deixando a confirmação das cinco dimensões processadas **PENDENTE**. O piloto usa as métricas como evidência de uso após essa confirmação. O mantenedor reconsulta as amostras controladas até 48 horas após o smoke, conforme o procedimento de monitoramento e rollback.
+- Rede e Tempo real confirmaram os três envios controlados. A nova consulta de 22/12 retornou zero linhas para cada evento, deixando a confirmação das cinco dimensões processadas **PENDENTE**. O mantenedor reconsulta as amostras controladas até 48 horas após o smoke. A amostra pós-deploy usa o SHA publicado em uma sessão autorizada com a borda em negativa. A confirmação exige atribuição à sessão conforme o procedimento de monitoramento e rollback.
 
 ### Contenção no Service Worker
 

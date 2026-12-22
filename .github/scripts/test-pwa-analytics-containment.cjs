@@ -392,6 +392,11 @@ test("the production Worker and module contain an already loaded cached client",
   t.after(() => browser.close());
   const userAgent = `Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${version}.0.0.0 Safari/537.36`;
   const context = await browser.newContext({ userAgent });
+  await context.addInitScript(() => {
+    Object.defineProperty(navigator, "userAgentData", {
+      value: { getHighEntropyValues: async () => ({ architecture: "x86", bitness: "64" }) },
+    });
+  });
   const page = await context.newPage();
   await page.exposeFunction("fixtureViolation", (directive) => violations.push(directive));
   await page.addInitScript(() => {
