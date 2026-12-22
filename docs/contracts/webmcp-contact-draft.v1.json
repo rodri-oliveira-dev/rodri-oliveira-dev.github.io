@@ -1,0 +1,183 @@
+{
+  "contractId": "portfolio-contact-draft-webmcp",
+  "contractVersion": "1.0.0",
+  "pageUrls": {
+    "pt-BR": "https://rodrioliveira.com/servicos/",
+    "en": "https://rodrioliveira.com/en/services/",
+    "es-419": "https://rodrioliveira.com/es/servicios/"
+  },
+  "tool": {
+    "name": "generateContactDraft",
+    "titles": {
+      "pt-BR": "Preparar rascunho de contato",
+      "en": "Draft a professional inquiry",
+      "es-419": "Preparar un borrador de contacto"
+    },
+    "descriptions": {
+      "pt-BR": "Prepara um rascunho de e-mail para conversar sobre um serviço, usando apenas informações que a pessoa escolheu compartilhar.",
+      "en": "Drafts an email about a service using only the details the visitor chooses to share.",
+      "es-419": "Prepara un borrador de correo para conversar sobre un servicio con los datos que la persona decida compartir."
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "consequentialHint": false,
+      "untrustedContentHint": true
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "language": {
+          "type": "string",
+          "enum": [
+            "pt-BR",
+            "en",
+            "es-419"
+          ]
+        },
+        "serviceId": {
+          "type": "string",
+          "enum": [
+            "architecture-review",
+            "dotnet-modernization",
+            "apis-distributed-systems",
+            "technical-decision-support"
+          ]
+        },
+        "summary": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 600,
+          "pattern": "^(?!\\s*$)[^<>\\u0000-\\u001f\\u007f-\\u009f\\u061c\\u200e\\u200f\\u2028-\\u202e\\u2066-\\u2069]+(?![\\s\\S])"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "pattern": "^(?!\\s*$)[^<>\\u0000-\\u001f\\u007f-\\u009f\\u061c\\u200e\\u200f\\u2028-\\u202e\\u2066-\\u2069]+(?![\\s\\S])"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 254,
+          "pattern": "^(?=.{1,64}@)[A-Za-z0-9_+%'-]+(?:\\.[A-Za-z0-9_+%'-]+)*@[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+(?![\\s\\S])"
+        }
+      },
+      "required": [
+        "serviceId",
+        "summary"
+      ],
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "contractVersion": {
+              "type": "string",
+              "const": "1.0.0"
+            },
+            "language": {
+              "type": "string",
+              "enum": [
+                "pt-BR",
+                "en",
+                "es-419"
+              ]
+            },
+            "sourceUrl": {
+              "type": "string",
+              "format": "uri"
+            },
+            "to": {
+              "type": "string",
+              "format": "email",
+              "const": "rodrigodotnet@outlook.com"
+            },
+            "subject": {
+              "type": "string",
+              "minLength": 1
+            },
+            "body": {
+              "type": "string",
+              "minLength": 1
+            },
+            "notice": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "contractVersion",
+            "language",
+            "sourceUrl",
+            "to",
+            "subject",
+            "body",
+            "notice"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "contractVersion": {
+              "type": "string",
+              "const": "1.0.0"
+            },
+            "language": {
+              "type": "string",
+              "enum": [
+                "pt-BR",
+                "en",
+                "es-419"
+              ]
+            },
+            "error": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "string",
+                  "enum": [
+                    "INVALID_INPUT",
+                    "UNSUPPORTED_LANGUAGE",
+                    "SERVICE_NOT_FOUND"
+                  ]
+                },
+                "message": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "code",
+                "message"
+              ],
+              "additionalProperties": false
+            },
+            "availableIds": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "architecture-review",
+                  "dotnet-modernization",
+                  "apis-distributed-systems",
+                  "technical-decision-support"
+                ]
+              },
+              "minItems": 4,
+              "maxItems": 4
+            }
+          },
+          "required": [
+            "contractVersion",
+            "language",
+            "error"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    }
+  }
+}

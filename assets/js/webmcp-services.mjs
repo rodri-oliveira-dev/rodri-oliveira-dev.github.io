@@ -1,8 +1,6 @@
 /**
- * WebMCP service tool definitions, version 1.0.0.
- * Pure browser-independent handlers, not registered until integration stage 4.
- * Schemas and discovery text are derived from docs/contracts/webmcp-services.v1.json.
- * Keep the versioned contract and this module in sync (CI parity checks in stage 5).
+ * Browser-independent handlers for the versioned services and contact draft contracts.
+ * Keep the definitions in sync with docs/contracts/ and the CI parity checks.
  */
 import {
   SERVICES_CONTRACT_VERSION, SERVICES_SUPPORTED_LANGUAGES, SERVICES_PAGE_URLS,
@@ -729,4 +727,121 @@ export function createServiceTools(pageLocale="pt-BR"){
      }
    };
  });
+}
+
+const CONTACT_DRAFT_NAME = "generateContactDraft";
+const CONTACT_DRAFT_COPY = {
+  "pt-BR": {
+    title: "Preparar rascunho de contato",
+    description: "Prepara um rascunho de e-mail para conversar sobre um serviço, usando apenas informações que a pessoa escolheu compartilhar.",
+    subject: (service) => `Contato profissional — ${service}`,
+    opening: (service) => `Olá, Rodrigo! Gostaria de conversar sobre o serviço “${service}”.`,
+    email: (address) => `Para responder, você pode usar ${address}.`,
+    closing: "Agradeço pela atenção.",
+    notice: "Nenhuma mensagem foi enviada. Revise o rascunho e envie o e-mail manualmente.",
+  },
+  en: {
+    title: "Draft a professional inquiry",
+    description: "Drafts an email about a service using only the details the visitor chooses to share.",
+    subject: (service) => `Service inquiry — ${service}`,
+    opening: (service) => `Hi Rodrigo, I'd like to discuss your “${service}” service.`,
+    email: (address) => `You can reply to me at ${address}.`,
+    closing: "Thank you for your time.",
+    notice: "Nothing was sent. Review the draft and send the email manually.",
+  },
+  "es-419": {
+    title: "Preparar un borrador de contacto",
+    description: "Prepara un borrador de correo para conversar sobre un servicio con los datos que la persona decida compartir.",
+    subject: (service) => `Consulta profesional — ${service}`,
+    opening: (service) => `Hola, Rodrigo. Me gustaría conversar sobre el servicio «${service}».`,
+    email: (address) => `Puedes responderme a ${address}.`,
+    closing: "Gracias por tu tiempo.",
+    notice: "No se envió ningún mensaje. Revisa el borrador y envía el correo manualmente.",
+  },
+};
+
+// Reject markup delimiters, control characters and characters that can change
+// text direction or introduce invisible line breaks. Draft fields are plain text.
+const DRAFT_TEXT = String.raw`^(?!\s*$)[^<>\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u2028-\u202e\u2066-\u2069]+(?![\s\S])`;
+const EMAIL_ATOM = "[A-Za-z0-9_+%'-]+";
+const EMAIL_LABEL = "[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?";
+const DRAFT_EMAIL = String.raw`^(?=.{1,64}@)${EMAIL_ATOM}(?:\.${EMAIL_ATOM})*@${EMAIL_LABEL}(?:\.${EMAIL_LABEL})+(?![\s\S])`;
+const draftFields = {
+  language: { type: "string", enum: SERVICES_SUPPORTED_LANGUAGES },
+  serviceId: { type: "string", enum: SERVICES_SERVICE_IDS },
+  summary: { type: "string", minLength: 1, maxLength: 600, pattern: DRAFT_TEXT },
+  name: { type: "string", minLength: 1, maxLength: 100, pattern: DRAFT_TEXT },
+  email: { type: "string", format: "email", maxLength: 254, pattern: DRAFT_EMAIL },
+};
+const draftInputSchema = {
+  type: "object", properties: draftFields, required: ["serviceId", "summary"], additionalProperties: false,
+};
+const draftOutputFields = {
+  contractVersion: { type: "string", const: SERVICES_CONTRACT_VERSION },
+  language: draftFields.language,
+  sourceUrl: { type: "string", format: "uri" },
+  to: { type: "string", format: "email", const: SERVICES_CONTACT_EMAIL },
+  subject: { type: "string", minLength: 1 },
+  body: { type: "string", minLength: 1 },
+  notice: { type: "string", minLength: 1 },
+};
+const draftOutputSchema = {
+  oneOf: [
+    { type: "object", properties: draftOutputFields, required: Object.keys(draftOutputFields), additionalProperties: false },
+    SERVICE_TOOL_DEFINITIONS.getServiceDetails.outputSchema.oneOf[1],
+  ],
+};
+
+function validDraftText(value, schema) {
+  return typeof value === "string" && value.length <= schema.maxLength * 2 &&
+    [...value].length <= schema.maxLength && new RegExp(schema.pattern, "u").test(value) &&
+    !/\p{Cs}/u.test(value);
+}
+
+export function createContactDraftTool(pageLocale = "pt-BR") {
+  const page = SERVICES_SUPPORTED_LANGUAGES.includes(pageLocale) ? pageLocale : "pt-BR";
+  return {
+    name: CONTACT_DRAFT_NAME,
+    title: CONTACT_DRAFT_COPY[page].title,
+    description: CONTACT_DRAFT_COPY[page].description,
+    inputSchema: draftInputSchema,
+    outputSchema: draftOutputSchema,
+    annotations: { readOnlyHint: true, consequentialHint: false, untrustedContentHint: true },
+    execute(input) {
+      if (input === null || typeof input !== "object" ||
+          ![Object.prototype, null].includes(Object.getPrototypeOf(input))) {
+        return failure(page, "INVALID_INPUT", CONTACT_DRAFT_NAME);
+      }
+      const fields = Object.getOwnPropertyDescriptors(input);
+      if (Reflect.ownKeys(fields).some((key) => !Object.hasOwn(draftFields, key) || !Object.hasOwn(fields[key], "value"))) {
+        return failure(page, "INVALID_INPUT", CONTACT_DRAFT_NAME);
+      }
+      const language = fields.language ? fields.language.value : page;
+      if (!SERVICES_SUPPORTED_LANGUAGES.includes(language)) {
+        return failure(page, "UNSUPPORTED_LANGUAGE", CONTACT_DRAFT_NAME);
+      }
+      const serviceId = fields.serviceId?.value;
+      const summary = fields.summary?.value;
+      const name = fields.name?.value;
+      const email = fields.email?.value;
+      if (typeof serviceId !== "string" || serviceId.length > 80 || !/^[a-z][a-z0-9-]*$/.test(serviceId) ||
+          !validDraftText(summary, draftFields.summary) ||
+          (fields.name && !validDraftText(name, draftFields.name)) ||
+          (fields.email && !validDraftText(email, draftFields.email))) {
+        return failure(language, "INVALID_INPUT", CONTACT_DRAFT_NAME);
+      }
+      const service = SERVICES_CATALOG[language].services.find(({ id }) => id === serviceId);
+      if (!service) {
+        return { ...failure(language, "SERVICE_NOT_FOUND", CONTACT_DRAFT_NAME), availableIds: [...SERVICES_SERVICE_IDS] };
+      }
+      const copy = CONTACT_DRAFT_COPY[language];
+      const body = [copy.opening(service.title), summary.trim()];
+      if (email) body.push(copy.email(email));
+      body.push(name ? `${copy.closing}\n${name.trim()}` : copy.closing);
+      return {
+        contractVersion: SERVICES_CONTRACT_VERSION, language, sourceUrl: SERVICES_PAGE_URLS[language],
+        to: SERVICES_CONTACT_EMAIL, subject: copy.subject(service.title), body: body.join("\n\n"), notice: copy.notice,
+      };
+    },
+  };
 }

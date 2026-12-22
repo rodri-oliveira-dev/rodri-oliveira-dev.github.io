@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import path from "node:path";
 
 import { createPortfolioTools } from "../../assets/js/webmcp-tools.mjs";
-import { createServiceTools } from "../../assets/js/webmcp-services.mjs";
+import { createContactDraftTool, createServiceTools } from "../../assets/js/webmcp-services.mjs";
 import {
   SERVICES_CATALOG,
   SERVICES_CONTACT_EMAIL,
@@ -22,6 +22,8 @@ import { createWebMCPRegistry, isServicesPage } from "../../assets/js/webmcp.js"
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 const read = (relative) => readFileSync(path.join(ROOT, relative), "utf8");
 const contract = JSON.parse(read("docs/contracts/webmcp-services.v1.json"));
+const draftContract = JSON.parse(read("docs/contracts/webmcp-contact-draft.v1.json"));
+const DRAFT_NAME = "generateContactDraft";
 const TOOL_NAMES = [
   "getServices", "getServiceDetails", "getEngagementProcess", "getConsultingContact",
 ];
@@ -239,6 +241,73 @@ test("returns are detached from the immutable source catalog", () => {
   assert.ok(Object.isFrozen(SERVICES_CATALOG["pt-BR"].services[0]));
 });
 
+test("the draft has an additive contract and uses the requested language and published services", () => {
+  const spec = draftContract.tool;
+  assert.equal(draftContract.contractVersion, "1.0.0");
+  assert.deepEqual(draftContract.pageUrls, SERVICES_PAGE_URLS);
+  assert.deepEqual(spec.inputSchema.required, ["serviceId", "summary"]);
+  assert.deepEqual(spec.annotations, { readOnlyHint: true, consequentialHint: false, untrustedContentHint: true });
+  const name = "Demo Person";
+  const email = "demo+draft@example.test";
+  const summary = "Review the boundaries of the current system.";
+  for (const pageLanguage of SERVICES_SUPPORTED_LANGUAGES) {
+    const tool = createContactDraftTool(pageLanguage);
+    assert.equal(tool.name, DRAFT_NAME);
+    assert.equal(tool.title, spec.titles[pageLanguage]);
+    assert.equal(tool.description, spec.descriptions[pageLanguage]);
+    assert.deepEqual(tool.inputSchema, spec.inputSchema);
+    assert.deepEqual(tool.outputSchema, spec.outputSchema);
+    assert.deepEqual(tool.annotations, spec.annotations);
+    for (const language of SERVICES_SUPPORTED_LANGUAGES) {
+      for (const { id: serviceId, title } of SERVICES_CATALOG[language].services) {
+        const input = { language, serviceId, summary, name, email };
+        const draft = tool.execute(input);
+        assert.ok(conforms(input, spec.inputSchema));
+        assert.ok(conforms(draft, spec.outputSchema));
+        assert.deepEqual(tool.execute(input), draft);
+        assert.equal(draft.language, language);
+        assert.equal(draft.sourceUrl, SERVICES_PAGE_URLS[language]);
+        assert.equal(draft.to, SERVICES_CONTACT_EMAIL);
+        assert.ok(draft.subject.includes(title));
+        assert.ok([summary, name, email].every((text) => draft.body.includes(text)));
+        assert.match(draft.notice, /manualmente|manually/);
+        assert.doesNotMatch(draft.subject + draft.notice, /Demo Person|example\.test|boundaries/);
+      }
+    }
+    const minimal = tool.execute({ serviceId: SERVICES_SERVICE_IDS[0], summary });
+    assert.equal(minimal.language, pageLanguage);
+    assert.ok(conforms(minimal, spec.outputSchema));
+    assert.doesNotMatch(minimal.body, /undefined|null/);
+  }
+});
+
+test("draft validation rejects bad input without echoing it or invoking accessors", () => {
+  const tool = createContactDraftTool("es-419");
+  const schema = draftContract.tool.outputSchema;
+  const input = { serviceId: SERVICES_SERVICE_IDS[0], summary: "Architecture review" };
+  for (const invalid of [
+    undefined, null, [], 123, "", {}, { summary: input.summary }, { serviceId: input.serviceId },
+    { ...input, summary: " " }, { ...input, summary: "a".repeat(601) },
+    { ...input, summary: false }, { ...input, name: "a".repeat(101) }, { ...input, name: null },
+    { ...input, name: "Demo\u202ePerson" }, { ...input, summary: "line\u0000" },
+    { ...input, summary: "Review <em>architecture</em>" }, { ...input, email: "invalid" },
+    { ...input, email: "local@example.test\r\nSubject: injected" },
+    { ...input, email: `a@${"domain.".repeat(43)}test` },
+    { ...input, sourceUrl: "unexpected" },
+    { ...input, get name() { throw new Error("accessor invoked"); } },
+  ]) {
+    const error = tool.execute(invalid);
+    errorFor(error, "INVALID_INPUT", "es-419", schema);
+    assert.deepEqual(Object.keys(error), ["contractVersion", "language", "error"]);
+    assert.doesNotMatch(error.error.message, /Architecture review|example\.test|injected/);
+  }
+  errorFor(tool.execute({ ...input, language: "fr" }), "UNSUPPORTED_LANGUAGE", "es-419", schema);
+  const missing = tool.execute({ ...input, language: "en", serviceId: "unknown-service" });
+  errorFor(missing, "SERVICE_NOT_FOUND", "en", schema);
+  assert.deepEqual(missing.availableIds, [...SERVICES_SERVICE_IDS]);
+  assert.ok(tool.execute({ ...input, summary: "🧩".repeat(600) }).body);
+});
+
 test("all service descriptions, process steps and contact data match published HTML", () => {
   for (const language of SERVICES_SUPPORTED_LANGUAGES) {
     const relative = PAGES[language];
@@ -299,7 +368,7 @@ test("browser registration, absence of support, lifecycle and restoration are is
   const scenarios = [
     ...SERVICES_SUPPORTED_LANGUAGES.map((language) => ({
       language, pathname: new URL(SERVICES_PAGE_URLS[language]).pathname, secure: true,
-      supported: true, expected: [...GENERAL_NAMES, ...TOOL_NAMES],
+      supported: true, expected: [...GENERAL_NAMES, ...TOOL_NAMES, DRAFT_NAME],
     })),
     { language: "en", pathname: "/en/", secure: true, supported: true, expected: GENERAL_NAMES },
     ...[
@@ -358,7 +427,7 @@ test("browser registration, absence of support, lifecycle and restoration are is
     assert.deepEqual(output.first, scenario.expected, JSON.stringify(scenario));
     assert.deepEqual(output.statuses, scenario.expected.map(() => "fulfilled"),
       JSON.stringify(scenario) + " statuses");
-    assert.equal(output.servicesPage, scenario.expected.length === GENERAL_NAMES.length + TOOL_NAMES.length ? true :
+    assert.equal(output.servicesPage, scenario.expected.includes(DRAFT_NAME) ? true :
       scenario.secure && scenario.supported ? false : null);
     if (scenario.expected.length) {
       assert.equal(output.aborted, true);
