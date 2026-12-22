@@ -9,7 +9,7 @@ const keyboardOnly = process.env.RESPONSIVE_KEYBOARD_ONLY === "1";
 const navigationOnly = process.env.RESPONSIVE_NAVIGATION_ONLY === "1";
 const widths = [320, 360, 390, 768, 1024, 1440];
 const portugueseMobileDestinations = [
-  "Início", "Currículo", "Projetos", "Artigos", "Publicações", "Serviços", "Contato",
+  "Início", "Currículo", "Projetos", "Artigos", "Serviços", "Contato",
 ];
 const {
   layout: urls, homes, services, navigation, privacy, notifications,

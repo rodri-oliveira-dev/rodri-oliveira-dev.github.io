@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Render the static editorial library and Portuguese newsletter highlights.
+"""Render Portuguese newsletter highlights from the validated editorial catalogs.
 
 This presentation step does not change import identifiers or publication events.
 """
@@ -13,7 +13,6 @@ from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from analytics_html import meta_csp
 from editorial_catalog import article_language
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -22,21 +21,6 @@ SOURCES = (
     ("devto", "DEV Community", "assets/data/devto-articles.json"),
     ("hashnode", "Hashnode", "assets/data/hashnode-articles.json"),
 )
-PAGES = {"pt-BR": "publicacoes/index.html"}
-AUTHORIAL_INDEX = {"pt-BR": "/artigos/", "en": "/en/articles/", "es-419": "/es/articulos/"}
-LANGUAGE_ORDER = json.loads((ROOT / ".github/site-language-order.json").read_text(encoding="utf-8"))
-LANGUAGE_LABELS = {"pt-BR": "PT", "en": "EN", "es-419": "ES"}
-SOCIAL_IMAGE = {
-    "pt-BR": "rodrigo-de-oliveira-og-pt-br.png",
-    "en": "rodrigo-de-oliveira-og-en.png",
-    "es-419": "rodrigo-de-oliveira-og.png",
-}
-COPY = {
-    "pt-BR": {"title": "Artigos", "description": "Meus artigos sobre arquitetura de software, .NET, sistemas distribuídos e engenharia.",
-              "eyebrow": "Publicações", "lead": "Compartilho experiências, análises e reflexões sobre arquitetura de software, .NET, sistemas distribuídos e práticas de engenharia. Escrevo para explorar desafios técnicos, discutir alternativas e continuar aprendendo.",
-              "search": "Buscar artigos", "empty": "Nenhum artigo corresponde à busca.",
-              "home": "Início", "resume": "Currículo", "services": "Serviços", "back": "Voltar ao portfólio"},
-}
 MONTHS = {
     "pt-BR": ("jan.", "fev.", "mar.", "abr.", "mai.", "jun.", "jul.", "ago.", "set.", "out.", "nov.", "dez."),
     "en": ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"),
@@ -150,98 +134,11 @@ def newsletter_highlights(publications: list[dict]) -> str:
     return "\n".join(render_card(item, "pt-BR", "h3") for item in selected)
 
 
-def page_html(locale: str, publications: list[dict]) -> str:
-    c = COPY[locale]
-    publications = [item for item in publications if item["language"] == locale]
-    route = "/" + PAGES[locale].removesuffix("index.html")
-    canonical = "https://rodrioliveira.com" + route
-    social_image = "https://rodrioliveira.com/assets/social/" + SOCIAL_IMAGE[locale]
-    home = "/"
-    resume = "/curriculo/"
-    services = "/servicos/"
-    language_routes = dict(AUTHORIAL_INDEX, **{"pt-BR": route})
-    languages = "".join(
-        f'<a class="lang-link{" active" if code == locale else ""}" href="{language_routes[code]}" lang="{code}"'
-        + (' aria-current="page"' if code == locale else "") + f'>{LANGUAGE_LABELS[code]}</a>'
-        for code in LANGUAGE_ORDER
-    )
-    cards = "\n".join(render_card(item, locale) for item in publications)
-    empty_hidden = " hidden" if publications else ""
-    skip = {"pt-BR": "Ir para o conteúdo", "en": "Skip to content", "es-419": "Ir al contenido"}[locale]
-    language_label = {"pt-BR": "Idioma", "en": "Language", "es-419": "Idioma"}[locale]
-    structured_data = json.dumps({"@context": "https://schema.org", "@type": "CollectionPage",
-                                  "@id": canonical + "#collection", "url": canonical, "name": c["title"],
-                                  "description": c["description"], "inLanguage": locale,
-                                  "isPartOf": {"@id": "https://rodrioliveira.com/#website"}},
-                                 ensure_ascii=False, separators=(",", ":"))
-    return f'''<!doctype html>
-<html lang="{locale}">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  {meta_csp()}
-  <meta name="referrer" content="strict-origin-when-cross-origin">
-  <meta name="robots" content="index,follow,max-image-preview:large">
-  <meta name="color-scheme" content="dark"><meta name="theme-color" content="#070b14">
-  <title>{c['title']} | Rodrigo de Oliveira</title>
-  <meta name="description" content="{c['description']}">
-  <link rel="canonical" href="{canonical}">
-  <link rel="alternate" type="application/rss+xml" hreflang="pt-BR" title="Café com código — RSS" href="https://rodrioliveira.com/newsletter/feed.xml">
-  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
-  <link rel="manifest" href="/site.webmanifest">
-  <script src="/assets/js/contrast.js"></script>
-  <link rel="stylesheet" href="/assets/css/site.css">
-  <link rel="stylesheet" href="/assets/css/mobile-enhancements.css">
-  <link rel="stylesheet" href="/assets/css/contrast.css">
-  <link rel="stylesheet" href="/assets/css/editorial.css">
-  <meta property="og:type" content="website"><meta property="og:site_name" content="Rodrigo de Oliveira">
-  <meta property="og:title" content="{c['title']} | Rodrigo de Oliveira">
-  <meta property="og:description" content="{c['description']}">
-  <meta property="og:url" content="{canonical}">
-  <meta property="og:image" content="{social_image}">
-  <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="{c['title']} | Rodrigo de Oliveira">
-  <meta name="twitter:description" content="{c['description']}">
-  <meta name="twitter:image" content="{social_image}">
-  <script type="application/ld+json">{structured_data}</script>
-</head>
-<body>
-  <a class="skip-link" href="#main">{skip}</a>
-  <header class="site-header"><div class="container header-inner">
-    <a class="brand" href="{home}" aria-label="Rodrigo de Oliveira"><span class="brand-symbol brand-symbol-image" aria-hidden="true"></span><span class="brand-name">Rodrigo de Oliveira</span></a>
-    <nav class="nav" aria-label="{c['title']}"><a href="{home}">{c['home']}</a><a href="{resume}">{c['resume']}</a><a href="{AUTHORIAL_INDEX[locale]}">{c['title']}</a><a href="{canonical.removeprefix('https://rodrioliveira.com')}">{c['eyebrow']}</a><a href="{services}">{c['services']}</a></nav>
-    <div class="language-switcher" role="group" aria-label="{language_label}">{languages}</div>
-  </div></header>
-  <main id="main" class="section editorial-library"><div class="container">
-    <p class="eyebrow">{c['eyebrow']}</p><h1>{c['title']}</h1>
-    <p class="editorial-lead">{c['lead']}</p>
-    <div class="editorial-search" hidden><label for="publication-search">{c['search']}</label><input id="publication-search" type="search" autocomplete="off"></div>
-    <p class="editorial-no-results"{empty_hidden} role="status">{c['empty']}</p>
-    <div class="editorial-list" id="publications">
-<!-- EDITORIAL_PUBLICATIONS:START -->
-{cards}
-<!-- EDITORIAL_PUBLICATIONS:END -->
-    </div>
-  </div></main>
-  <footer class="site-footer"><div class="container footer-inner"><span>© Rodrigo de Oliveira</span><a class="text-link" href="{home}">{c['back']}</a></div></footer>
-  <script src="/assets/js/site.js" defer></script>
-  <script src="/assets/js/pwa-register.js" defer></script>
-  <script src="/assets/js/editorial-search.js" defer></script>
-</body>
-</html>
-'''
-
 
 def main() -> None:
     publications = load_publications()
-    for locale, page in PAGES.items():
-        path = ROOT / page
-        path.parent.mkdir(parents=True, exist_ok=True)
-        rendered = page_html(locale, publications)
-        if not path.exists() or path.read_text(encoding="utf-8") != rendered:
-            path.write_text(rendered, encoding="utf-8")
     replace_block(ROOT / "index.html", "NEWSLETTER_ARTICLES", newsletter_highlights(publications))
-    print(f"Rendered {len(publications)} distinct publication URLs for the Portuguese library and newsletter highlights.")
+    print(f"Rendered {len(publications)} distinct publication URLs for newsletter highlights.")
 
 
 if __name__ == "__main__":

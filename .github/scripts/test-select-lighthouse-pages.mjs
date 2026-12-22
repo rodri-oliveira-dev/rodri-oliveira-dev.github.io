@@ -164,12 +164,12 @@ test("workflow preserves required behavior and post-failure artifacts", () => {
 });
 
 const allEditorialPages = [
-  "index.html", "publicacoes/index.html", "en/index.html", "es/index.html",
+  "index.html", "en/index.html", "es/index.html",
 ].map((file) => ({ file, url: "http://127.0.0.1:8080/" + file }));
 
 test("catalog source and actual changed language select editorial consumers", () => {
   for (const [source, language, expected] of [
-    ["newsletter", "pt-BR", ["index.html", "publicacoes/index.html"]],
+    ["newsletter", "pt-BR", ["index.html"]],
     ["devto", "en", ["en/index.html"]],
     ["hashnode", "es-419", ["es/index.html"]],
   ]) {

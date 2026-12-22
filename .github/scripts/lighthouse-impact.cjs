@@ -9,7 +9,7 @@ const OFFLINE_LIBRARIES = new Set([
   "biblioteca-offline/index.html", "en/offline-library/index.html", "es/biblioteca-offline/index.html",
 ]);
 const LANGUAGE_PAGES = {
-  "pt-BR": ["index.html", "publicacoes/index.html"],
+  "pt-BR": ["index.html"],
   en: ["en/index.html"],
   "es-419": ["es/index.html"],
 };

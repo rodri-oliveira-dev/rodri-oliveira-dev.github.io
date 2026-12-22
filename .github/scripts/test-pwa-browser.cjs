@@ -72,7 +72,8 @@ const restartServer = async () => {
         "empty reading list must be hidden on the home");
       const routes = ["/", "/en/", "/es/", "/curriculo/", "/en/resume/", "/es/curriculo/",
         "/servicos/", "/en/services/", "/es/servicios/", "/biblioteca-offline/",
-        "/en/offline-library/", "/es/biblioteca-offline/", "/publicacoes/", "/artigos/", "/en/articles/", "/es/articulos/",
+        "/en/offline-library/", "/es/biblioteca-offline/", "/artigos/", "/en/articles/", "/es/articulos/",
+        "/artigos/rss/", "/en/articles/rss/", "/es/articulos/rss/",
         "/notificacoes/", "/privacidade-web-push/"];
       const shellRoutes = await first.evaluate(async () => {
         const name = (await caches.keys()).find((value) => value.startsWith("rodrigo-portfolio-pwa-shell-"));

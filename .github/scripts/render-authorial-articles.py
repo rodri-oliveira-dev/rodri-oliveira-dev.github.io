@@ -38,7 +38,8 @@ SOCIAL = {"pt-BR": "rodrigo-de-oliveira-og-pt-br.png", "en": "rodrigo-de-oliveir
 LABELS = {"pt-BR": "PT", "en": "EN", "es-419": "ES"}
 HOME = {"pt-BR": "/", "en": "/en/", "es-419": "/es/"}
 RESUME = {"pt-BR": "/curriculo/", "en": "/en/resume/", "es-419": "/es/curriculo/"}
-PUBLICATIONS = "/publicacoes/"
+RSS_ROUTES = {language: route + "rss/" for language, route in ROUTES.items()}
+LEGACY_PUBLICATIONS_LINK = '<a href="/publicacoes/">Publicações externas</a>'
 SERVICES = {"pt-BR": "/servicos/", "en": "/en/services/", "es-419": "/es/servicios/"}
 OFFLINE_LIBRARIES = {
     "pt-BR": "/biblioteca-offline/", "en": "/en/offline-library/", "es-419": "/es/biblioteca-offline/",
@@ -59,7 +60,7 @@ LEGACY_INVITATION = {
     "es-419": ("Recibe un aviso cuando publique nuevos artículos en portugués de Brasil.", "Gestionar notificaciones (en portugués)"),
 }
 COPY = {
-    "pt-BR": {"title": "Artigos", "description": "Artigos autorais sobre arquitetura de software e engenharia.", "lead": "Artigos sobre arquitetura de software, .NET, sistemas distribuídos e os desafios da engenharia de software na prática.", "home": "Início", "resume": "Currículo", "publications": "Publicações externas", "services": "Serviços", "search": "Buscar artigos", "tag": "Assunto", "all": "Todos os assuntos", "empty": "Ainda não há artigos publicados neste idioma.", "no_results": "Nenhum artigo corresponde à busca ou ao assunto selecionado.", "clear": "Limpar filtros", "one_result": "{count} artigo encontrado", "many_results": "{count} artigos encontrados", "read": "Ler artigo", "minute": "min de leitura", "published": "Publicado em", "updated": "Atualizado em", "related": "Artigos relacionados", "share": "Compartilhar", "copy": "Copiar URL", "copied": "URL copiada.", "copy_help": "Selecione e copie a URL exibida.", "unavailable": "Tradução indisponível; abrir índice de artigos", "skip": "Ir para o conteúdo", "back": "Voltar aos artigos", "language": "Idioma", "navigation": "Navegação principal", "breadcrumbs": "Caminho de navegação"},
+    "pt-BR": {"title": "Artigos", "description": "Artigos autorais sobre arquitetura de software e engenharia.", "lead": "Artigos sobre arquitetura de software, .NET, sistemas distribuídos e os desafios da engenharia de software na prática.", "home": "Início", "resume": "Currículo", "services": "Serviços", "search": "Buscar artigos", "tag": "Assunto", "all": "Todos os assuntos", "empty": "Ainda não há artigos publicados neste idioma.", "no_results": "Nenhum artigo corresponde à busca ou ao assunto selecionado.", "clear": "Limpar filtros", "one_result": "{count} artigo encontrado", "many_results": "{count} artigos encontrados", "read": "Ler artigo", "minute": "min de leitura", "published": "Publicado em", "updated": "Atualizado em", "related": "Artigos relacionados", "share": "Compartilhar", "copy": "Copiar URL", "copied": "URL copiada.", "copy_help": "Selecione e copie a URL exibida.", "unavailable": "Tradução indisponível; abrir índice de artigos", "skip": "Ir para o conteúdo", "back": "Voltar aos artigos", "language": "Idioma", "navigation": "Navegação principal", "breadcrumbs": "Caminho de navegação"},
     "en": {"title": "Articles", "description": "Original articles about software architecture and engineering.", "lead": "Articles on software architecture, .NET, distributed systems, and the practical challenges of software engineering.", "home": "Home", "resume": "Resume", "services": "Services", "search": "Search articles", "tag": "Topic", "all": "All topics", "empty": "No articles have been published in this language yet.", "no_results": "No articles match your search or selected topic.", "clear": "Clear filters", "one_result": "{count} article found", "many_results": "{count} articles found", "read": "Read article", "minute": "min read", "published": "Published", "updated": "Updated", "related": "Related articles", "share": "Share", "copy": "Copy URL", "copied": "URL copied.", "copy_help": "Select and copy the URL shown.", "unavailable": "Translation unavailable; open article index", "skip": "Skip to content", "back": "Back to articles", "language": "Language", "navigation": "Primary navigation", "breadcrumbs": "Breadcrumb"},
     "es-419": {"title": "Artículos", "description": "Artículos propios sobre arquitectura de software e ingeniería.", "lead": "Artículos sobre arquitectura de software, .NET, sistemas distribuidos y los desafíos de la ingeniería de software en la práctica.", "home": "Inicio", "resume": "Currículum", "services": "Servicios", "search": "Buscar artículos", "tag": "Tema", "all": "Todos los temas", "empty": "Todavía no hay artículos publicados en este idioma.", "no_results": "Ningún artículo coincide con la búsqueda o el tema seleccionado.", "clear": "Borrar filtros", "one_result": "{count} artículo encontrado", "many_results": "{count} artículos encontrados", "read": "Leer artículo", "minute": "min de lectura", "published": "Publicado el", "updated": "Actualizado el", "related": "Artículos relacionados", "share": "Compartir", "copy": "Copiar URL", "copied": "URL copiada.", "copy_help": "Selecciona y copia la URL mostrada.", "unavailable": "Traducción no disponible; abrir índice de artículos", "skip": "Ir al contenido", "back": "Volver a los artículos", "language": "Idioma", "navigation": "Navegación principal", "breadcrumbs": "Ruta de navegación"},
 }
@@ -569,11 +570,15 @@ def published_article_html(article: dict, page: str) -> str:
     previous = page.replace(rss_discovery(language), rss_discovery(language, legacy=True), 1).replace(
         back, f'<p class="authorial-notifications">{invitation} '
         f'<a class="text-link" href="/notificacoes/" hreflang="pt-BR" data-notification-invitation>{action}</a></p>{back}', 1)
-    return previous if matches_legacy_article_html(article["id"], previous) else page
+    legacy = previous
+    if language == "pt-BR":
+        services = f'<a href="{SERVICES[language]}">'
+        legacy = legacy.replace(services, LEGACY_PUBLICATIONS_LINK + services, 1)
+    return previous if matches_legacy_article_html(article["id"], legacy) else page
 
 
 def shell(language: str, title: str, description: str, path: str, body: str, variants: dict[str, dict] | None = None,
-          article: dict | None = None, indexable: bool = True) -> str:
+          article: dict | None = None, indexable: bool = True, feed_page: bool = False) -> str:
     c = COPY[language]
     canonical = ORIGIN + path
     social = ORIGIN + (article.get("cover_image") if article and article.get("cover_image") else
@@ -594,7 +599,7 @@ def shell(language: str, title: str, description: str, path: str, body: str, var
         if article.get("modified_at"):
             structured["dateModified"] = article["modified_at"]
     crumbs = [(c["home"], HOME[language]), (c["title"], ROUTES[language])]
-    if article:
+    if article or feed_page:
         crumbs.append((title, path))
     breadcrumb = {"@context": "https://schema.org", "@type": "BreadcrumbList", "@id": canonical + "#breadcrumb",
                   "itemListElement": [{"@type": "ListItem", "position": position, "name": label,
@@ -607,18 +612,16 @@ def shell(language: str, title: str, description: str, path: str, body: str, var
                        if article.get("modified_at") else "")) if article else ""
     navigation_links = []
     destinations = [(HOME[language], c["home"]), (RESUME[language], c["resume"]), (ROUTES[language], c["title"])]
-    if language == "pt-BR":
-        destinations.append((PUBLICATIONS, c["publications"]))
     destinations.append((SERVICES[language], c["services"]))
     for url, label in destinations:
         current = ""
         if url == ROUTES[language]:
             current = (' class="authorial-section-link" aria-current="location" data-authorial-back' if article
-                       else ' class="authorial-section-link" aria-current="page"')
+                       else f' class="authorial-section-link" aria-current="{"location" if feed_page else "page"}"')
         navigation_links.append(f'<a href="{url}"{current}>{escape(label)}</a>')
     navigation = "".join(navigation_links)
     alternate_markup = alternate_links(variants if variants is not None else
-                                       {lang: {} for lang in LANG_ORDER}, index=article is None)
+                                       {lang: {} for lang in LANG_ORDER}, index=article is None and not feed_page)
     return f'''<!doctype html>
 <html lang="{language}" class="authorial-page">
 <head>
@@ -658,7 +661,7 @@ def shell(language: str, title: str, description: str, path: str, body: str, var
   <header class="site-header"><div class="container header-inner">
     <a class="brand" href="{HOME[language]}" aria-label="Rodrigo de Oliveira"><span class="brand-symbol brand-symbol-image" aria-hidden="true"></span><span class="brand-name">Rodrigo de Oliveira</span></a>
     <nav class="nav" aria-label="{c['navigation']}">{navigation}</nav>
-    {switcher(language, variants if article else None)}
+    {switcher(language, variants if article or feed_page else None)}
   </div></header>
   {body}
   <footer class="site-footer"><div class="container footer-inner"><span>© Rodrigo de Oliveira</span></div></footer>
@@ -712,6 +715,44 @@ def card(article: dict, language: str, reading: dict, copy_revision: str, *, fir
             f'{CONTINUITY_COPY[language][0]}</a>{favorite_button(article)}</div></div>{thumbnail}</article>')
 
 
+RSS_PAGE_COPY = {
+    "pt-BR": ("Feeds RSS", "Adicione o endereço do feed ao seu leitor de RSS.",
+              "Endereço do feed", "Copiar endereço", "Endereço copiado.",
+              "Não foi possível copiar. Selecione e copie o endereço manualmente.", "Abrir XML", "Voltar"),
+    "en": ("RSS feeds", "Add the feed address to your RSS reader.",
+           "Feed address", "Copy address", "Address copied.",
+           "Could not copy. Select and copy the address manually.", "Open XML", "Back"),
+    "es-419": ("Canales RSS", "Agrega la dirección del canal a tu lector de RSS.",
+               "Dirección del canal", "Copiar dirección", "Dirección copiada.",
+               "No se pudo copiar. Selecciona y copia la dirección manualmente.", "Abrir XML", "Volver"),
+}
+
+
+def rss_page(language: str) -> str:
+    title, description, label, copy, copied, failed, open_xml, back = RSS_PAGE_COPY[language]
+    articles = COPY[language]["title"]
+    blocks = []
+    for key, name, path, feed_language in (
+        ("articles", articles, ROUTES[language] + "feed.xml", language),
+        ("newsletter", "Café com código (PT-BR)", "/newsletter/feed.xml", "pt-BR"),
+    ):
+        blocks.append(
+            f'<section id="{key}" class="rss-feed" data-rss-feed><h2>{name}</h2>'
+            f'<label for="{key}-address">{label}</label>'
+            f'<input id="{key}-address" type="url" value="{ORIGIN}{path}" readonly>'
+            f'<div class="authorial-catalog-actions">'
+            f'<button type="button" class="button primary" hidden>{copy}</button>'
+            f'<a class="text-link" href="{path}" hreflang="{feed_language}" '
+            f'type="application/rss+xml" target="_blank" rel="noopener">{open_xml} <span aria-hidden="true">↗</span></a>'
+            f'</div><p role="status" data-copied="{copied}" data-copy-failed="{failed}"></p></section>')
+    body = (f'<main id="main" class="section rss-page"><div class="container">'
+            f'{breadcrumbs(language, title, article=True)}'
+            f'<p><a class="text-link" href="{ROUTES[language]}" data-site-back><span aria-hidden="true">←</span> {back}</a></p>'
+            f'<h1>{title}</h1><p>{description}</p>{"".join(blocks)}</div></main>')
+    variants = {locale: {"url": route} for locale, route in RSS_ROUTES.items()}
+    return shell(language, title, description, RSS_ROUTES[language], body, variants, indexable=False, feed_page=True)
+
+
 def index_page(language: str, articles: list[dict], reading: dict, revisions: dict, search_revision: str) -> str:
     c = COPY[language]
     selected = published_in_language(articles, language)
@@ -738,8 +779,7 @@ def index_page(language: str, articles: list[dict], reading: dict, revisions: di
             f'<div class="authorial-catalog-title"><h1>{c["title"]}</h1>'
             f'<div class="authorial-catalog-actions">'
             f'<a class="text-link" href="{OFFLINE_LIBRARIES[language]}">{library}</a>'
-            f'<a class="text-link" href="{ROUTES[language]}feed.xml" type="application/rss+xml" '
-            f'hreflang="{HREFLANG[language]}">{rss}{RSS_LABEL[language]}</a></div></div>'
+            f'<a class="text-link" href="{RSS_ROUTES[language]}">{rss}{RSS_LABEL[language]}</a></div></div>'
             f'<p class="authorial-lead">{c["lead"]}</p>{controls}'
             f'<p class="authorial-no-results" hidden>{c["no_results"]}</p>'
             f'{empty}{favorite_feedback(language)}<div class="authorial-list">{entries}</div></div></main>')
@@ -854,6 +894,8 @@ def render(root: Path, check: bool = False) -> None:
         url = article["url"]
         page, reading[url], sections[url] = article_page(article, articles, root)
         expected[output_path(root, url)] = published_article_html(article, generated(page))
+    if any(article["url"] in RSS_ROUTES.values() for article in articles):
+        raise ContentError("The RSS route is reserved for the feed interface")
     records = []
     for article in articles:
         page_html = expected[output_path(root, article["url"])]
@@ -875,6 +917,7 @@ def render(root: Path, check: bool = False) -> None:
         expected[root / f"assets/js/authorial-search-{SEARCH_ASSETS[language]}.mjs"] = module
         expected[output_path(root, ROUTES[language])] = generated(
             index_page(language, articles, reading, revisions, revision))
+        expected[output_path(root, RSS_ROUTES[language])] = generated(rss_page(language))
     for language, route in OFFLINE_LIBRARIES.items():
         path = output_path(root, route)
         if not path.is_file():

@@ -504,6 +504,9 @@ main[data-pwa-offline] .header-options { inset-inline: 0 auto; inset-block: auto
 /* Use the same current and focus treatment in each navigation context. */
 :is(.nav, .language-switcher, .mobile-nav-panel, .installed-nav, .contextual-nav) [aria-current] {
   color: var(--accent);
+}
+
+:is(.nav, .language-switcher, .mobile-nav-panel, .contextual-nav) [aria-current] {
   text-decoration: underline;
   text-underline-offset: .2em;
 }

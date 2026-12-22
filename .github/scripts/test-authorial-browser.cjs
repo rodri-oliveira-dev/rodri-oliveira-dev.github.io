@@ -187,7 +187,7 @@ async function checkDiscovery(browser, origin) {
       await page.goto(origin + "/artigos/", { waitUntil: "domcontentloaded" });
       assert.equal(await count(page, ".authorial-card"), 2);
       assert.equal(await text(page, ".authorial-card:first-child h2"), "segundo-pt");
-      assert.equal(await count(page, 'a[href="/publicacoes/"]') > 0, true);
+      assert.equal(await count(page, 'a[href="/publicacoes/"]'), 0);
       assert.equal(await count(page, ".authorial-card:nth-child(2) .authorial-thumbnail"), 0);
       await page.waitForFunction(() => document.querySelector(".authorial-thumbnail img")?.naturalWidth > 0);
       const thumbnail = await page.$eval(".authorial-thumbnail", (node) => ({

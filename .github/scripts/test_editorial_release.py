@@ -237,7 +237,7 @@ class GitProofTests(unittest.TestCase):
 import json
 import html
 def main(source, rss_sources=(), seo_runner=None):
-    names = {'linkedin': ('newsletter','publicacoes/index.html'), 'devto': ('devto','en/publications/index.html'), 'hashnode': ('hashnode','es/publicaciones/index.html')}
+    names = {'linkedin': ('newsletter','index.html'), 'devto': ('devto','en/index.html'), 'hashnode': ('hashnode','es/index.html')}
     for selected in (['linkedin'] if source == 'newsletter' else rss_sources):
         catalog, library = names[selected]
         rows = json.loads(Path('assets/data/'+catalog+'-articles.json').read_text())

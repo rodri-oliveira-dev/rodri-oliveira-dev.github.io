@@ -62,7 +62,7 @@ foreach ($route in $expectedCors) {
         }
     }
 }
-foreach ($route in @('/publicacoes/index.html', '/en/publications/index.html', '/es/publicaciones/index.html',
+foreach ($route in @('/en/publications/index.html', '/es/publicaciones/index.html',
         '/biblioteca-offline/', '/en/offline-library/', '/es/biblioteca-offline/',
         '/curriculo/', '/en/resume/', '/es/curriculo/', '/offline.html', '/en/offline.html', '/es/offline.html',
         '/site.webmanifest', '/sw.js')) {

@@ -8,7 +8,7 @@ const SITE_LANGUAGE_LABELS = Object.freeze({
     notificationsLabel: "Gerenciar notificações",
     resumeOffline: "Conecte-se à internet para baixar o currículo em PDF.",
     installedNavigation: "Navegação do aplicativo",
-    home: "Início", projects: "Projetos", articles: "Artigos", publications: "Publicações", resume: "Currículo", offline: "Offline", more: "Mais", services: "Serviços", contact: "Contato",
+    home: "Início", projects: "Projetos", articles: "Artigos", resume: "Currículo", offline: "Offline", more: "Mais", services: "Serviços", contact: "Contato",
     installHelp: "Ajuda de instalação",
   }),
   en: Object.freeze({
@@ -20,7 +20,7 @@ const SITE_LANGUAGE_LABELS = Object.freeze({
     notificationsLabel: "Manage notifications",
     resumeOffline: "Connect to the internet to download the resume PDF.",
     installedNavigation: "App navigation",
-    home: "Home", projects: "Projects", articles: "Articles", publications: "Publications", resume: "Resume", offline: "Offline", more: "More", services: "Services", contact: "Contact",
+    home: "Home", projects: "Projects", articles: "Articles", resume: "Resume", offline: "Offline", more: "More", services: "Services", contact: "Contact",
     installHelp: "Installation help",
   }),
   "es-419": Object.freeze({
@@ -32,7 +32,7 @@ const SITE_LANGUAGE_LABELS = Object.freeze({
     notificationsLabel: "Gestionar notificaciones",
     resumeOffline: "Conéctate a internet para descargar el currículum en PDF.",
     installedNavigation: "Navegación de la aplicación",
-    home: "Inicio", projects: "Proyectos", articles: "Artículos", publications: "Publicaciones", resume: "Currículum", offline: "Sin conexión", more: "Más", services: "Servicios", contact: "Contacto",
+    home: "Inicio", projects: "Proyectos", articles: "Artículos", resume: "Currículum", offline: "Sin conexión", more: "Más", services: "Servicios", contact: "Contacto",
     installHelp: "Ayuda de instalación",
   }),
 });
@@ -46,9 +46,9 @@ const resolveSiteLanguage = (language = "") => {
 };
 
 const SITE_LANGUAGE_PATHS = Object.freeze({
-  "pt-BR": Object.freeze({ home: "/", articles: "/artigos/", publications: "/publicacoes/", resume: "/curriculo/", services: "/servicos/", offline: "/biblioteca-offline/", notifications: "/notificacoes/" }),
-  en: Object.freeze({ home: "/en/", articles: "/en/articles/", publications: "/en/#writing", resume: "/en/resume/", services: "/en/services/", offline: "/en/offline-library/", notifications: "/notificacoes/?lang=en" }),
-  "es-419": Object.freeze({ home: "/es/", articles: "/es/articulos/", publications: "/es/#writing", resume: "/es/curriculo/", services: "/es/servicios/", offline: "/es/biblioteca-offline/", notifications: "/notificacoes/?lang=es" }),
+  "pt-BR": Object.freeze({ home: "/", articles: "/artigos/", resume: "/curriculo/", services: "/servicos/", offline: "/biblioteca-offline/", notifications: "/notificacoes/" }),
+  en: Object.freeze({ home: "/en/", articles: "/en/articles/", resume: "/en/resume/", services: "/en/services/", offline: "/en/offline-library/", notifications: "/notificacoes/?lang=en" }),
+  "es-419": Object.freeze({ home: "/es/", articles: "/es/articulos/", resume: "/es/curriculo/", services: "/es/servicios/", offline: "/es/biblioteca-offline/", notifications: "/notificacoes/?lang=es" }),
 });
 
 const SITE_DESTINATIONS = [
@@ -56,7 +56,6 @@ const SITE_DESTINATIONS = [
   ["resume", "M6 3h8l4 4v14H6zM14 3v5h4M9 12h6m-6 4h6"],
   ["projects", "M3 7h7l2 3h9v9H3z"],
   ["articles", "M12 6c-3-2-6-2-9-1v13c3-1 6-1 9 1 3-2 6-2 9-1V5c-3-1-6-1-9 1zm0 0v13"],
-  ["publications", "M5 4h15v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-8h2m0-6v14m3-10h9m-9 4h9m-9 4h5"],
   ["services", "M3 8h18v12H3zm5 0V4h8v4M3 13h18m-9-1v3"],
   ["contact", "M3 5h18v14H3zm0 1 9 7 9-7"],
 ];
@@ -144,6 +143,7 @@ const populateSiteNavigation = (nav, labels, paths) => {
     icon.classList.add("action-icon");
     link.append(icon, labels[key]);
     if (href === pathname) link.setAttribute("aria-current", "page");
+    if (key === "articles" && document.querySelector(".rss-page")) link.setAttribute("aria-current", "location");
     if (key === "projects" && pathname.includes("/case-studies/")) link.setAttribute("aria-current", "location");
     if (key === "articles" && document.querySelector(".authorial-reading")) {
       link.setAttribute("aria-current", "location");
@@ -406,6 +406,32 @@ if (typeof document !== "undefined" && typeof window !== "undefined") (() => {
   });
   addNotificationControl(controls, labels, paths);
   const { siteLinks, contextual: contextualNav } = populateSiteNavigation(desktopNav, labels, paths);
+  for (const link of document.querySelectorAll("a[data-site-back]")) {
+    link.addEventListener("click", (event) => {
+      if (event.defaultPrevented || event.button || event.ctrlKey || event.metaKey ||
+          event.shiftKey || event.altKey || history.length < 2 || !document.referrer) return;
+      const previous = new URL(document.referrer);
+      if (previous.origin !== location.origin || previous.pathname === location.pathname) return;
+      event.preventDefault();
+      history.back();
+    });
+  }
+  for (const feed of document.querySelectorAll("[data-rss-feed]")) {
+    const button = feed.querySelector("button");
+    const address = feed.querySelector("input");
+    const status = feed.querySelector("[role=status]");
+    if (!navigator.clipboard?.writeText) continue;
+    button.hidden = false;
+    button.addEventListener("click", async () => {
+      status.textContent = "";
+      try {
+        await navigator.clipboard.writeText(address.value);
+        status.textContent = status.dataset.copied;
+      } catch {
+        status.textContent = status.dataset.copyFailed;
+      }
+    });
+  }
   const download = controls.querySelector(".resume-download");
   if (download) {
     const feedback = document.createElement("p");

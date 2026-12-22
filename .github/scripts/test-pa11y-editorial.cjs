@@ -17,7 +17,7 @@ function select(urls) {
 }
 
 test("editorial scope keeps full Pa11y defaults, runner set and exact local URLs", () => {
-  const urls = ["http://127.0.0.1:8080/en/", "http://127.0.0.1:8080/publicacoes/"];
+  const urls = ["http://127.0.0.1:8080/en/", "http://127.0.0.1:8080/es/"];
   const result = select(urls);
   assert.deepEqual(result.defaults, full.defaults);
   assert.deepEqual(result.urls, urls);

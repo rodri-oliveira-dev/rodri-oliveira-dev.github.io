@@ -499,3 +499,19 @@ main[data-pwa-library] :is([data-personal-items], [data-pwa-saved]) > li:not([hi
   .authorial-controls label[for="article-tag"], .authorial-controls #article-tag,
   .authorial-controls label[for="reading-status"], .authorial-controls #reading-status { grid-column: 1; grid-row: auto; }
 }
+
+.rss-page .container { max-width: 56rem; }
+.rss-feed { margin-block: 2rem; }
+.rss-feed label { display: block; margin-block-end: .5rem; }
+.rss-feed input {
+  display: block;
+  width: 100%;
+  padding: .75rem;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--a11y-control-border);
+  border-radius: var(--radius-control);
+  font: inherit;
+}
+.rss-feed .authorial-catalog-actions { margin-block-start: .75rem; }
+.rss-feed button[hidden] { display: none; }

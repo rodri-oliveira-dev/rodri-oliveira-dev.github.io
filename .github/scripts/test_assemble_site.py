@@ -56,6 +56,9 @@ class AssembleSiteTests(unittest.TestCase):
             feed = source / directory / "feed.xml"
             feed.parent.mkdir(parents=True, exist_ok=True)
             feed.write_text("<rss><channel/></rss>", encoding="utf-8")
+            rss_page = source / directory / "rss/index.html"
+            rss_page.parent.mkdir()
+            rss_page.write_text("<main>RSS</main>", encoding="utf-8")
         return source
 
     def test_copies_allowlist_and_excludes_repository_internals(self):
@@ -69,11 +72,13 @@ class AssembleSiteTests(unittest.TestCase):
             self.assertEqual((destination / "llms.txt").read_bytes(), (source / "llms.txt").read_bytes())
             self.assertTrue((destination / "privacidade-web-push/index.html").is_file())
             self.assertTrue((destination / "notificacoes/index.html").is_file())
-            self.assertTrue((destination / "publicacoes/index.html").is_file())
+            self.assertFalse((destination / "publicacoes/index.html").exists())
             self.assertTrue((destination / "artigos/index.html").is_file())
             self.assertTrue((destination / "artigos/feed.xml").is_file())
             self.assertTrue((destination / "en/articles/feed.xml").is_file())
             self.assertTrue((destination / "es/articulos/feed.xml").is_file())
+            for directory in ("artigos", "en/articles", "es/articulos"):
+                self.assertTrue((destination / directory / "rss/index.html").is_file())
             self.assertTrue((destination / ".well-known/ard.json").is_file())
             self.assertEqual((destination / ".well-known/ai-catalog.json").read_text(encoding="utf-8"), "catalog")
             self.assertTrue((destination / "docs/contracts/webmcp-services.v1.json").is_file())

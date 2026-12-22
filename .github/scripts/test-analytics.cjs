@@ -674,7 +674,7 @@ test("installed article context, search input and sensitive URL exclusions", asy
   for (const route of [
     "/artigos/?q=fixture-search", "/en/articles/", "/es/articulos/", "/en/#fixture-private", "/es/?token=fixture-token",
     "/biblioteca-offline/", "/en/offline-library/", "/es/biblioteca-offline/", "/privacidade-web-push/",
-    "/publicacoes/", "/en/publications/", "/es/publicaciones/",
+    "/en/publications/", "/es/publicaciones/",
   ]) {
     await page.goto(origin + route);
     await page.locator("[data-analytics]").waitFor();
@@ -704,7 +704,7 @@ test("every eligible sitemap route sends one view in its published language", as
   await activePreference(context);
   const sitemap = await readFile(path.join(root, "sitemap.xml"), "utf8");
   const excluded = new Set([
-    "/artigos/", "/en/articles/", "/es/articulos/", "/publicacoes/", "/en/publications/", "/es/publicaciones/",
+    "/artigos/", "/en/articles/", "/es/articulos/", "/en/publications/", "/es/publicaciones/",
     "/privacidade-web-push/", "/notificacoes/",
   ]);
   const routes = Array.from(sitemap.matchAll(/<loc>([^<]+)<\/loc>/g), ([, url]) => new URL(url).pathname)

@@ -15,6 +15,14 @@ async function verifyIntegratedHeader(browser, origin, engineName) {
   const evidence = process.env.PWA_EVIDENCE_DIR;
   if (evidence) fs.mkdirSync(evidence, { recursive: true });
   const context = await browser.newContext({ reducedMotion: "reduce", serviceWorkers: "block" });
+  await context.addInitScript(() => {
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: {
+      writeText: async (value) => {
+        if (window.rejectClipboard) throw Error("Clipboard unavailable");
+        window.clipboardValue = value;
+      }
+    } });
+  });
   try {
     const page = await context.newPage();
     await page.route("**/*", async (route) => {
@@ -46,11 +54,11 @@ async function verifyIntegratedHeader(browser, origin, engineName) {
       const desktop = page.getByRole("navigation", { name: navigation, exact: true });
       await desktop.waitFor({ state: "visible" });
       const destinations = [home, resume, home + "#projects", articles,
-        locale === "pt" ? "/publicacoes/" : home + "#writing", services, home + "#contact"];
+        services, home + "#contact"];
       const desktopLinks = desktop.locator(".desktop-nav-list > li > a");
       assert.deepEqual(await desktopLinks.evaluateAll((links) => links.map((link) => link.getAttribute("href"))), destinations);
       assert.equal(await desktop.locator('[aria-current="page"]').getAttribute("href"), resume);
-      assert.equal(await desktopLinks.locator("svg").count(), 7);
+      assert.equal(await desktopLinks.locator("svg").count(), 6);
       const submenuToggle = desktop.locator(".desktop-submenu-toggle");
       assert.equal(await submenuToggle.locator("..").locator(":scope > a").getAttribute("href"), resume);
       const submenu = desktop.getByRole("list", { name: pageNavigation, exact: true });
@@ -152,7 +160,7 @@ async function verifyIntegratedHeader(browser, origin, engineName) {
       await disclosure.press("Enter");
       assert.ok(await privacy.locator('a[href^="mailto:"]').isVisible());
       assert.ok((await privacy.boundingBox()).width >= 880, `${locale} desktop privacy reading width`);
-      const rss = page.locator('.newsletter-actions a[href$="/newsletter/feed.xml"]');
+      const rss = page.locator('.newsletter-actions a[href$="/rss/#newsletter"]');
       assert.equal(await rss.count(), 1);
       assert.equal(await page.locator('.site-header a[href$="feed.xml"]').count(), 0);
       if (evidence && locale === "en") {
@@ -163,14 +171,44 @@ async function verifyIntegratedHeader(browser, origin, engineName) {
       }
       await page.goto(origin + articles);
       const articleActions = page.locator(".authorial-catalog-actions");
-      const articleFeed = articleActions.locator('a[type="application/rss+xml"]');
-      assert.equal(await articleFeed.getAttribute("href"), articles + "feed.xml");
+      const articleFeed = articleActions.locator('a[href$="/rss/"]');
+      assert.equal(await articleFeed.getAttribute("href"), articles + "rss/");
       assert.match(await articleFeed.textContent(), /RSS/);
       assert.ok(await articleFeed.isVisible());
       assert.equal(await articleActions.getByRole("link").count(), 2);
       if (evidence) await articleActions.locator("..").screenshot({ path: path.join(evidence, `ux-article-rss-${locale}.png`) });
-      await page.goto(origin + home);
       await page.setViewportSize({ width: 390, height: 844 });
+      await articleFeed.press("Enter");
+      await page.waitForURL(origin + articles + "rss/");
+      const address = page.locator("#articles-address");
+      assert.equal(await address.inputValue(), "https://rodrioliveira.com" + articles + "feed.xml");
+      assert.equal(await address.getAttribute("readonly"), "");
+      const feed = page.locator("#articles");
+      await feed.getByRole("button").press("Enter");
+      assert.equal(await page.evaluate(() => window.clipboardValue), await address.inputValue());
+      assert.equal(await feed.getByRole("status").textContent(), await feed.getByRole("status").getAttribute("data-copied"));
+      await page.evaluate(() => { window.rejectClipboard = true; });
+      await feed.getByRole("button").press("Enter");
+      assert.equal(await feed.getByRole("status").textContent(), await feed.getByRole("status").getAttribute("data-copy-failed"));
+      for (const width of [320, 360, 390, 768, 1024, 1440]) {
+        await page.setViewportSize({ width, height: 844 });
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+      }
+      const openXml = page.locator('#articles a[type="application/rss+xml"]');
+      assert.equal(await openXml.getAttribute("href"), articles + "feed.xml");
+      assert.equal(await openXml.getAttribute("target"), "_blank");
+      await page.locator("[data-site-back]").press("Enter");
+      await page.waitForURL(origin + articles);
+      await page.goto(origin + articles + "rss/");
+      await page.locator("[data-site-back]").press("Enter");
+      await page.waitForURL(origin + articles);
+      const homeUrl = origin + home;
+      await page.goto(homeUrl);
+      await page.locator(".hero-content .hero-actions > a").nth(1).press("Enter");
+      await page.waitForURL(origin + resume);
+      assert.equal(await page.locator(".resume-download").getAttribute("download"), "rodrigo-de-oliveira.pdf");
+      await page.locator("[data-site-back]").press("Enter");
+      await page.waitForURL(homeUrl);
       await page.locator(".nav-notifications").click();
       await page.waitForURL(origin + "/notificacoes/" + query);
       await page.getByRole("heading", { level: 1, name: panelTitle }).waitFor();
@@ -180,10 +218,16 @@ async function verifyIntegratedHeader(browser, origin, engineName) {
       await notice.click();
       await page.waitForURL(origin + "/privacidade-web-push/" + query);
       assert.equal(await page.locator("html").getAttribute("lang"), { pt: "pt-BR", en: "en", es: "es-419" }[locale]);
-      await page.setViewportSize({ width: 680, height: 360 });
+      await page.setViewportSize({ width: 390, height: 280 });
       await page.locator(".mobile-nav-toggle").press("Enter");
-      assert.equal(await menu.evaluate((element) =>
-        element.scrollHeight > element.clientHeight && element.getBoundingClientRect().bottom <= innerHeight), true);
+      const panel = await menu.evaluate((element) => ({
+        open: !element.hidden,
+        scrollable: element.scrollHeight > element.clientHeight,
+        fits: element.getBoundingClientRect().bottom <= innerHeight,
+        overflow: getComputedStyle(element).overflowY,
+      }));
+      assert.equal(panel.open && panel.fits, true, JSON.stringify(panel));
+      if (panel.scrollable) assert.match(panel.overflow, /auto|scroll/);
       await page.keyboard.press("Escape");
     }
   } finally {
@@ -280,7 +324,7 @@ async function verifyThemes(page, origin, home, resume) {
       assert.equal(appearance.brandColor, appearance.canvas[0]);
       assert.equal(appearance.viewportFits, true);
       assert.equal(appearance.bar[0], widths[index] <= 700 ? "grid" : "none");
-      assert.equal(appearance.current[2], "underline");
+      assert.equal(appearance.current[2], "none");
     }
     const brand = page.locator(".brand");
     await brand.hover();
@@ -405,6 +449,7 @@ async function verifyMotion(page) {
         await page.locator(".installed-nav button").click();
         assert.equal(await page.locator("#mobile-navigation").getAttribute("aria-hidden"), "false");
         await page.locator(`#mobile-navigation a[href="${offline}"]`).waitFor({ state: "visible" });
+        assert.doesNotMatch(await page.locator("#mobile-navigation").textContent(), /Publicações|Publications|Publicaciones/);
         assert.equal(await page.locator(`#mobile-navigation a[href="${resume}"]`).isVisible(), true,
           "The complete main navigation is available from installed mode");
         await page.keyboard.press("Escape");
@@ -723,6 +768,13 @@ async function verifyMotion(page) {
         await offlinePage.waitForURL(origin + "/en/offline-library/");
         assert.equal(await offlinePage.locator("h1").textContent(), "My library",
           "offline library remains reachable through More without network");
+        await offlinePage.goto(origin + "/en/articles/rss/");
+        assert.equal(await offlinePage.locator("#articles-address").inputValue(), "https://rodrioliveira.com/en/articles/feed.xml");
+        assert.equal(await offlinePage.locator('.installed-nav [aria-current="page"]').getAttribute("data-destination"), "articles");
+        await offlinePage.locator("[data-site-back]").press("Enter");
+        await offlinePage.waitForURL(origin + "/en/articles/");
+        await offlinePage.goto(origin + "/es/publicaciones/");
+        await offlinePage.waitForURL(origin + "/es/articulos/");
         await offlineContext.close();
       }
       process.stdout.write(`Installed navigation and localized routes passed in ${engineName} simulation; cached language redirect ${engineName === "webkit" ? "requires physical validation" : "passed"}\n`);
