@@ -16,10 +16,10 @@ DC = "http://purl.org/dc/elements/1.1/"
 MEDIA = "http://search.yahoo.com/mrss/"
 FEED_TYPE = "application/rss+xml"
 CHANNEL_IMAGE = "/assets/brand/apple-touch-icon-ipad-76x76.png"
-COPYRIGHT = {
-    "pt-BR": "Copyright © 2026 Rodrigo de Oliveira. Todos os direitos reservados.",
-    "en": "Copyright © 2026 Rodrigo de Oliveira. All rights reserved.",
-    "es-419": "Copyright © 2026 Rodrigo de Oliveira. Todos los derechos reservados.",
+RIGHTS_RESERVED = {
+    "pt-BR": "Todos os direitos reservados.",
+    "en": "All rights reserved.",
+    "es-419": "Todos los derechos reservados.",
 }
 
 for prefix, namespace in (("atom", ATOM), ("dc", DC), ("media", MEDIA)):
@@ -29,6 +29,11 @@ for prefix, namespace in (("atom", ATOM), ("dc", DC), ("media", MEDIA)):
 def rss_date(value: str) -> str:
     instant = datetime.combine(date.fromisoformat(value), time.min, tzinfo=timezone.utc)
     return format_datetime(instant, usegmt=True)
+
+
+def copyright_notice(language: str) -> str:
+    year = datetime.now(timezone.utc).year
+    return f"Copyright © {year} Rodrigo de Oliveira. {RIGHTS_RESERVED[language]}"
 
 
 def jpeg_dimensions(data: bytes) -> tuple[int, int]:
@@ -82,7 +87,7 @@ def create_feed(root: Path, *, title: str, description: str, language: str,
     ET.SubElement(channel, "link").text = link
     ET.SubElement(channel, "description").text = description
     ET.SubElement(channel, "language").text = language
-    ET.SubElement(channel, "copyright").text = COPYRIGHT[language]
+    ET.SubElement(channel, "copyright").text = copyright_notice(language)
     ET.SubElement(channel, f"{{{ATOM}}}link", {"href": feed_url, "rel": "self", "type": FEED_TYPE})
     image = ET.SubElement(channel, "image")
     ET.SubElement(image, "url").text = ORIGIN + CHANNEL_IMAGE

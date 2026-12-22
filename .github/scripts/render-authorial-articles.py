@@ -43,6 +43,11 @@ SERVICES = {"pt-BR": "/servicos/", "en": "/en/services/", "es-419": "/es/servici
 OFFLINE_LIBRARIES = {
     "pt-BR": "/biblioteca-offline/", "en": "/en/offline-library/", "es-419": "/es/biblioteca-offline/",
 }
+RSS_LABEL = {
+    "pt-BR": "Acompanhar artigos via RSS",
+    "en": "Follow articles via RSS",
+    "es-419": "Seguir los artículos por RSS",
+}
 CONTINUITY_COPY = {
     "pt-BR": ("Continuar de onde parei", "Limpar progresso", "Progresso limpo.", "Não foi possível limpar o progresso."),
     "en": ("Continue reading", "Clear reading progress", "Reading progress cleared.", "Could not clear reading progress."),
@@ -725,12 +730,16 @@ def index_page(language: str, articles: list[dict], reading: dict, revisions: di
                 f'data-limited="{SEARCH_COPY[language][2]}" role="status" hidden></p>'
                 f'<button type="button" data-clear-filters hidden>{c["clear"]}</button></div></div>') if selected else ""
     library, available_label, needs_connection, unknown = OFFLINE_COPY[language]
+    rss = icon("M4 4a16 16 0 0 1 16 16M4 11a9 9 0 0 1 9 9M5 19h.01")
     body = (f'<main id="main" class="section authorial-index" data-search-revision="{search_revision}" '
             f'data-copy-available="{available_label}" data-copy-online="{needs_connection}" '
             f'data-copy-unknown="{unknown}"><div class="container">'
             f'{breadcrumbs(language, c["title"])}'
             f'<div class="authorial-catalog-title"><h1>{c["title"]}</h1>'
-            f'<a class="text-link" href="{OFFLINE_LIBRARIES[language]}">{library}</a></div>'
+            f'<div class="authorial-catalog-actions">'
+            f'<a class="text-link" href="{OFFLINE_LIBRARIES[language]}">{library}</a>'
+            f'<a class="text-link" href="{ROUTES[language]}feed.xml" type="application/rss+xml" '
+            f'hreflang="{HREFLANG[language]}">{rss}{RSS_LABEL[language]}</a></div></div>'
             f'<p class="authorial-lead">{c["lead"]}</p>{controls}'
             f'<p class="authorial-no-results" hidden>{c["no_results"]}</p>'
             f'{empty}{favorite_feedback(language)}<div class="authorial-list">{entries}</div></div></main>')

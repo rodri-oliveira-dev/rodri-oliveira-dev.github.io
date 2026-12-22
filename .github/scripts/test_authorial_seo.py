@@ -4,6 +4,7 @@ import importlib.util
 import tempfile
 import unittest
 import xml.etree.ElementTree as ET
+from datetime import datetime, timezone
 from pathlib import Path
 from unittest.mock import patch
 
@@ -314,6 +315,34 @@ class AuthorialSeoTests(unittest.TestCase):
             self.assertIsNone(item.find("category"))
         with self.assertRaisesRegex(ValueError, "GUIDs must be present and unique"):
             newsletter.build_feed(self.root, [articles[0], articles[0]])
+
+    def test_utc_year_rollover_changes_only_the_copyright_of_all_public_feeds(self):
+        authorial = load_articles(renderer.ROOT)
+        editions = newsletter.load_articles(renderer.ROOT)
+        builds = []
+        with patch("rss_feed.datetime", wraps=datetime) as clock:
+            for instant in (datetime(2026, 12, 31, 23, 59, 59, tzinfo=timezone.utc),
+                            datetime(2027, 1, 1, tzinfo=timezone.utc)):
+                clock.now.return_value = instant
+                builds.append([
+                    *(feeds.build_feed(renderer.ROOT, language, authorial) for language in renderer.LANG_ORDER),
+                    newsletter.build_feed(renderer.ROOT, editions),
+                ])
+            clock.now.assert_called_with(timezone.utc)
+        for before, after in zip(*builds, strict=True):
+            with self.subTest(feed=ET.fromstring(after).findtext("channel/link")):
+                self.assertIn(b" 2026 Rodrigo", before)
+                self.assertEqual(before.replace(b" 2026 Rodrigo", b" 2027 Rodrigo", 1), after)
+
+    def test_article_index_links_to_its_own_feed_and_offline_library(self):
+        self.generate()
+        for language, route in renderer.ROUTES.items():
+            with self.subTest(language=language):
+                page = renderer.output_path(self.root, route).read_text(encoding="utf-8")
+                actions = page.split('<div class="authorial-catalog-actions">', 1)[1].split('</div>', 1)[0]
+                self.assertIn(f'href="{renderer.OFFLINE_LIBRARIES[language]}"', actions)
+                self.assertIn(f'href="{route}feed.xml" type="application/rss+xml"', actions)
+                self.assertIn(renderer.RSS_LABEL[language], actions)
 
     def test_llms_projection_never_includes_drafts(self):
         config = agents.load_config()
