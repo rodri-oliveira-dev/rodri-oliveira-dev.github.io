@@ -622,11 +622,16 @@ def shell(language: str, title: str, description: str, path: str, body: str, var
     navigation = "".join(navigation_links)
     alternate_markup = alternate_links(variants if variants is not None else
                                        {lang: {} for lang in LANG_ORDER}, index=article is None and not feed_page)
+    article_scripts = "" if feed_page else ('''  <script src="/assets/js/authorial.js" defer></script>
+  <script src="/assets/js/offline-reading.js" defer></script>
+  <script type="module" src="/assets/js/webmcp.js"></script>
+''')
+    trial = "" if feed_page else meta_line()
     return f'''<!doctype html>
 <html lang="{language}" class="authorial-page">
 <head>
   <meta charset="utf-8">
-{meta_line()}  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+{trial}  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   {meta_csp()}
   <meta name="referrer" content="strict-origin-when-cross-origin">
   <meta name="robots" content="{'index,follow,max-image-preview:large' if indexable else 'noindex,follow'}">
@@ -667,10 +672,7 @@ def shell(language: str, title: str, description: str, path: str, body: str, var
   <footer class="site-footer"><div class="container footer-inner"><span>© Rodrigo de Oliveira</span></div></footer>
   <script src="/assets/js/site.js" defer></script>
   <script src="/assets/js/pwa-register.js" defer></script>
-  <script src="/assets/js/authorial.js" defer></script>
-  <script src="/assets/js/offline-reading.js" defer></script>
-  <script type="module" src="/assets/js/webmcp.js"></script>
-</body>
+{article_scripts}</body>
 </html>
 '''
 
@@ -737,17 +739,18 @@ def rss_page(language: str) -> str:
         ("newsletter", "Café com código (PT-BR)", "/newsletter/feed.xml", "pt-BR"),
     ):
         blocks.append(
-            f'<section id="{key}" class="rss-feed" data-rss-feed><h2>{name}</h2>'
+            f'<section id="{key}" class="rss-feed" aria-labelledby="{key}-title" data-rss-feed>'
+            f'<h2 id="{key}-title">{name}</h2>'
             f'<label for="{key}-address">{label}</label>'
             f'<input id="{key}-address" type="url" value="{ORIGIN}{path}" readonly>'
             f'<div class="authorial-catalog-actions">'
             f'<button type="button" class="button primary" hidden>{copy}</button>'
-            f'<a class="text-link" href="{path}" hreflang="{feed_language}" '
+            f'<a class="text-link" href="{path}" hreflang="{HREFLANG[feed_language]}" '
             f'type="application/rss+xml" target="_blank" rel="noopener">{open_xml} <span aria-hidden="true">↗</span></a>'
             f'</div><p role="status" data-copied="{copied}" data-copy-failed="{failed}"></p></section>')
     body = (f'<main id="main" class="section rss-page"><div class="container">'
             f'{breadcrumbs(language, title, article=True)}'
-            f'<p><a class="text-link" href="{ROUTES[language]}" data-site-back><span aria-hidden="true">←</span> {back}</a></p>'
+            f'<p><a class="text-link" href="{ROUTES[language]}" data-site-back>{back}</a></p>'
             f'<h1>{title}</h1><p>{description}</p>{"".join(blocks)}</div></main>')
     variants = {locale: {"url": route} for locale, route in RSS_ROUTES.items()}
     return shell(language, title, description, RSS_ROUTES[language], body, variants, indexable=False, feed_page=True)

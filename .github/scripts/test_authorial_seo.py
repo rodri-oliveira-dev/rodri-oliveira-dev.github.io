@@ -35,7 +35,7 @@ class AuthorialSeoTests(unittest.TestCase):
         self.root = Path(temporary.name)
         privacy_fragment = '<section id="analytics-privacy"></section>'
         for route in (*renderer.HOME.values(), *renderer.RESUME.values(),
-                      renderer.PUBLICATIONS, *renderer.SERVICES.values()):
+                      *renderer.SERVICES.values()):
             page = self.root / route.lstrip("/") / "index.html"
             page.parent.mkdir(parents=True, exist_ok=True)
             privacy = privacy_fragment if route in renderer.HOME.values() else ""
@@ -341,7 +341,12 @@ class AuthorialSeoTests(unittest.TestCase):
                 page = renderer.output_path(self.root, route).read_text(encoding="utf-8")
                 actions = page.split('<div class="authorial-catalog-actions">', 1)[1].split('</div>', 1)[0]
                 self.assertIn(f'href="{renderer.OFFLINE_LIBRARIES[language]}"', actions)
-                self.assertIn(f'href="{route}feed.xml" type="application/rss+xml"', actions)
+                self.assertIn(f'href="{route}rss/"', actions)
+                utility = renderer.output_path(self.root, renderer.RSS_ROUTES[language]).read_text(encoding="utf-8")
+                self.assertIn(f'href="{route}feed.xml"', utility)
+                self.assertIn('type="application/rss+xml"', utility)
+                self.assertIn('name="robots" content="noindex,follow"', utility)
+                self.assertNotIn('/assets/js/offline-reading.js', utility)
                 self.assertIn(renderer.RSS_LABEL[language], actions)
 
     def test_llms_projection_never_includes_drafts(self):

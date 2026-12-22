@@ -180,6 +180,7 @@ async function verifyIntegratedHeader(browser, origin, engineName) {
       await page.setViewportSize({ width: 390, height: 844 });
       await articleFeed.press("Enter");
       await page.waitForURL(origin + articles + "rss/");
+      assert.equal(await page.locator(".pwa-save-action").count(), 0, "RSS utilities are precached and have no article save control");
       const address = page.locator("#articles-address");
       assert.equal(await address.inputValue(), "https://rodrioliveira.com" + articles + "feed.xml");
       assert.equal(await address.getAttribute("readonly"), "");
