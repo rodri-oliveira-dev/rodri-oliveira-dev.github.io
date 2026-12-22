@@ -181,6 +181,8 @@ Para o ensaio real, baixar uma cópia efêmera do candidato em perfil descartáv
    python .github/scripts/verify-analytics-edge.py deny --wait-seconds 120
    ```
 
+   Conferir também os cabeçalhos HTTP de `/`, `/en/`, `/es/`, `/curriculo/`, `/en/resume/` e `/es/curriculo/`. A última evidência versionada de cabeçalhos antecede a sonda. Se os cabeçalhos ainda divergirem, na janela autorizada usar **Rules → Transform Rules → Modify Response Header** do domínio. Editar as regras existentes `csp-institutional` e `csp-resume` para aplicar, com **Set static**, seus valores de `enforcementCsp` em `.github/security-edge-policy.json`. Preservar expressões, ordem e demais controles. Repetir o HEAD e exigir um único cabeçalho igual ao valor da classe em todas as seis rotas antes do Full. [Referência operacional de CSP](../../security/cloudflare-final-runbook.md#revisão-para-analytics-em-18122026) · [Transform Rules](https://developers.cloudflare.com/rules/transform/response-header-modification/)
+
 3. **Publicar uma única Full.** Confirmar que a `main` continua no SHA fixado e que o Worker está em negativa. Despachar `Release and Deploy` e conferir o `headSha` do run antes das aprovações. Aprovar `release-dev` e os gates protegidos aplicáveis aos planos da tentativa, conforme o [runbook de releases](../../release-workflows.md#autorização-versionada-e-aprovação-da-execução). Usar Web Push em `dry-run` nesta publicação. Se o diff acumulado exigir migração de chaves, aplicar a confirmação e o gate específico do Full com as evidências nele exigidas. Aguardar Pages, smoke, tag, GitHub Release e estado final do Full.
 
    ```powershell
