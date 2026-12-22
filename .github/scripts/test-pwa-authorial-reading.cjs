@@ -189,7 +189,7 @@ async function checkMenu(page, language, width, current) {
   const local = (bottom ? installedNav : menu).getByRole("link", { name: language.index, exact: true });
   assert.equal(await local.getAttribute("aria-current"), current);
   assert.ok(await local.isVisible());
-  assert.match(await local.evaluate((link) => getComputedStyle(link).textDecorationLine), /underline/);
+  assert.equal(await local.evaluate((link) => getComputedStyle(link).textDecorationLine), bottom ? "none" : "underline");
   assert.equal(await menu.locator('a[href="/publicacoes/"]').count(), 0);
   assert.equal(await menu.locator('a[href="/notificacoes/"]').count(), 0);
   assert.equal(await page.locator(".nav-notifications").getAttribute("href"),

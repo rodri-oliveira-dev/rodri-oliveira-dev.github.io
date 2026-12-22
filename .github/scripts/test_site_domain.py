@@ -103,8 +103,8 @@ class SiteDomainTests(unittest.TestCase):
         editorial_routes.update(ROUTES[article["language"]] for article in articles)
         locations = {entry.findtext(namespace + "loc") for entry in urls}
         self.assertEqual(len(locations), len(urls))
-        self.assertEqual(len(urls), 33 + len(editorial_routes))
-        for retired in ("/en/publications/", "/es/publicaciones/"):
+        self.assertEqual(len(urls), 32 + len(editorial_routes))
+        for retired in ("/publicacoes/", "/en/publications/", "/es/publicaciones/"):
             self.assertNotIn(canonical + retired, locations)
             self.assertNotIn(canonical + retired, ET.tostring(sitemap, encoding="unicode"))
         self.assertLessEqual({canonical + route for route in editorial_routes}, locations)

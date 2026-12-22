@@ -42,9 +42,8 @@ module.exports = {
     `${localOrigin}/biblioteca-offline/`,
     `${localOrigin}/en/offline-library/`,
     `${localOrigin}/es/biblioteca-offline/`,
-`${localOrigin}/artigos/rss/`,
-`${localOrigin}/en/articles/rss/`,
-`${localOrigin}/es/articulos/rss/`,
+
+
     ...authorialUrls,
     `${localOrigin}/notificacoes/`,
     `${localOrigin}/privacidade-web-push/`,

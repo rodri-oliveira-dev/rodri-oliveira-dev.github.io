@@ -218,8 +218,10 @@ async function verifyIntegratedHeader(browser, origin, engineName) {
       await notice.click();
       await page.waitForURL(origin + "/privacidade-web-push/" + query);
       assert.equal(await page.locator("html").getAttribute("lang"), { pt: "pt-BR", en: "en", es: "es-419" }[locale]);
-      await page.setViewportSize({ width: 390, height: 280 });
-      await page.locator(".mobile-nav-toggle").press("Enter");
+      await page.setViewportSize({ width: 320, height: 240 });
+      await page.waitForFunction(() => document.documentElement.classList.contains("compact-header"));
+      await page.locator(".mobile-nav-toggle").click();
+      await menu.waitFor({ state: "visible" });
       const panel = await menu.evaluate((element) => ({
         open: !element.hidden,
         scrollable: element.scrollHeight > element.clientHeight,

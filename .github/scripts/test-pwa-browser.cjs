@@ -117,6 +117,7 @@ const restartServer = async () => {
           for (const [locale, language] of [["en", "en"], ["es", "es-419"]]) {
             const response = await first.goto(origin + route + "?lang=" + locale);
             assert.equal(response?.fromServiceWorker(), true);
+            await first.waitForFunction((expected) => document.documentElement.lang === expected, language);
             assert.equal(await first.locator("html").getAttribute("lang"), language);
             assert.equal(await first.locator("[data-pwa-offline]").count(), 0);
           }
