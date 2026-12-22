@@ -18,7 +18,8 @@ const resumeRoutes = [
   ["/curriculo/", "pt-BR"], ["/en/resume/", "en"], ["/es/curriculo/", "es-419"],
 ];
 const browserName = process.env.PWA_BROWSER || "chromium";
-const liveAuthorized = process.env.GA4_TEST_LIVE === "1";
+const dimensionSession = ["dimensions", "dimensions-intercepted"].includes(process.env.GA4_TEST_LIVE);
+const liveAuthorized = process.env.GA4_TEST_LIVE === "1" || dimensionSession;
 const lighthouseDir = process.env.GA4_LIGHTHOUSE_DIR;
 const fixtureVersion = "131";
 const approvedAgent = `Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${fixtureVersion}.0.0.0 Safari/537.36`;
@@ -124,28 +125,39 @@ async function fixture(t, {
           live.libraries += 1;
           return route.continue();
         }
-        if (!collection || !["GET", "POST"].includes(request.method()) || live.views > 0) return route.abort();
+        if (!collection || !["GET", "POST"].includes(request.method())) return route.abort();
         const body = request.postData() ?? "";
         if (/[\r\n]/.test(body)) {
           live.diagnostics.add("batched collection");
           return route.abort();
         }
         const parameters = new URLSearchParams([...url.searchParams, ...new URLSearchParams(body)]);
+        const event = parameters.getAll("en").join(",");
+        const expected = live.plan ? live.plan.get(event) : event === "page_view" ? pageDimensions : undefined;
+        const alreadySent = () => live.sent ? live.sent.has(event) : live.views > 0;
+        if (!expected || alreadySent()) return route.abort();
         const headers = await request.allHeaders();
-        if (parameters.getAll("en").join(",") !== "page_view" || parameters.get("dl") !== origin + "/en/" ||
+        if (parameters.getAll("dl").join(",") !== (live.location || origin + "/en/") ||
+            parameters.getAll("tid").join(",") !== measurementId ||
             parameters.get("dr") || parameters.has("uid") || parameters.has("em") || headers.cookie || headers.referer) {
           live.diagnostics.add("unexpected event, location or private data");
           return route.abort();
         }
-        for (const [name, expected] of Object.entries(pageDimensions)) {
-          const actual = parameters.get("ep." + name);
-          if (actual === null) live.missingDimensions.add(name);
-          else if (actual !== expected) {
+        if (live.plan && [...parameters.keys()].some((name) =>
+          /^(?:epn?\.|upn?\.)/.test(name) && !(name.startsWith("ep.") && Object.hasOwn(expected, name.slice(3))))) {
+          live.diagnostics.add("unexpected custom parameter");
+          return route.abort();
+        }
+        for (const [name, value] of Object.entries(expected)) {
+          const actual = parameters.getAll("ep." + name);
+          if (!actual.length && !live.plan) live.missingDimensions.add(name);
+          else if (actual.length !== 1 || actual[0] !== value) {
             live.diagnostics.add("unexpected " + name);
             return route.abort();
           }
         }
-        if (!live.allow || live.views > 0) return route.abort();
+        if (!live.allow || alreadySent()) return route.abort();
+        live.sent?.set(event, new Date().toISOString());
         live.views += 1;
         if (live.intercept) return route.fulfill({ status: 204, headers: { "access-control-allow-origin": origin } });
         return route.continue();
@@ -287,7 +299,7 @@ test("the current public Google tag respects the browser privacy contract with c
 });
 
 test("the authorized Chrome session sends one synthetic view through the candidate Worker", {
-  skip: !liveAuthorized,
+  skip: !liveAuthorized || dimensionSession,
 }, async (t) => {
   const live = { allow: false, views: 0, libraries: 0, lookups: 0, diagnostics: new Set(), missingDimensions: new Set() };
   const version = browser.version().split(".")[0];
@@ -328,6 +340,58 @@ test("the authorized Chrome session sends one synthetic view through the candida
   t.diagnostic(`Chrome ${version}, one synthetic page_view, collector HTTP ${responses[0]}, rollback and revocation blocked.`);
   if (live.diagnostics.size) t.diagnostic([...live.diagnostics].join("; "));
   assert.equal(live.missingDimensions.size, 0, `missing dimensions: ${[...live.missingDimensions].join(", ")}`);
+});
+
+test("the authorized Chrome session verifies only the three pilot events", {
+  skip: !dimensionSession,
+}, async (t) => {
+  const version = browser.version().split(".")[0];
+  assert.equal(version, "159", "the authorized cohort requires Chrome 159");
+  assert.equal(process.platform, "win32");
+  assert.equal(process.arch, "x64");
+  const userAgent = approvedAgent.replace(`Chrome/${fixtureVersion}.`, `Chrome/${version}.`);
+  const dimensions = { page_language: "en", content_type: "resume", visit_context: "browser" };
+  const live = { allow: false, views: 0, libraries: 0, lookups: 0, diagnostics: new Set(), sent: new Map(),
+    location: origin + "/en/resume/", intercept: process.env.GA4_TEST_LIVE === "dimensions-intercepted",
+    plan: new Map([
+      ["page_view", dimensions],
+      ["professional_link_click", { ...dimensions, destination: "github" }],
+      ["file_download", { ...dimensions, file_extension: "pdf", resume_language: "en" }],
+    ]) };
+  const { page, context } = await fixture(t, { live, browserVersion: version, userAgent, measurementId: "G-2FV9XXP4RE" });
+  const responses = new Map();
+  context.on("response", (response) => {
+    const request = response.request();
+    const url = new URL(response.url());
+    if (request.serviceWorker() && url.pathname === "/g/collect") {
+      const event = url.searchParams.get("en") || new URLSearchParams(request.postData() ?? "").get("en");
+      if (live.plan.has(event)) responses.set(event, response.status());
+    }
+  });
+  const receive = async (event) => {
+    const end = Date.now() + 10000;
+    while (!responses.has(event) && Date.now() < end) await new Promise((resolve) => setTimeout(resolve, 50));
+    assert.ok(responses.has(event), `${event} missing from network. ${[...live.diagnostics].join(", ")}`);
+    assert.equal(responses.get(event), 204, `${event} collector status`);
+  };
+  try {
+    await page.goto(live.location);
+    await page.waitForFunction(() => navigator.serviceWorker.controller?.state === "activated", null, { timeout: 15000 });
+    await open(page);
+    live.allow = true;
+    await button(page, "accept").click();
+    await receive("page_view");
+    await page.locator('a[href="https://github.com/rodri-oliveira-dev"]').click({ modifiers: ["Control"] });
+    await receive("professional_link_click");
+    await page.locator(".site-header .resume-download[download]").click();
+    await receive("file_download");
+    assert.equal(live.libraries, 1);
+  } finally {
+    live.allow = false;
+    t.diagnostic(JSON.stringify({ mode: live.intercept ? "intercepted" : "authorized",
+      network: Object.fromEntries([...live.sent].map(([event, sentAt]) =>
+        [event, { sentAt, status: responses.get(event) ?? null }])) }));
+  }
 });
 
 test("Lighthouse compares consented and refused desktop navigation with the real tag", {

@@ -1,6 +1,6 @@
 # Homologação de Analytics
 
-**Estado do PR #500. NO-GO para ativação pública.** A tag real confirmou o vencimento fixo de 90 dias em Chrome 159 no Windows. Lighthouse passou na comparação controlada com e sem aceite. A prova autorizada de propagação na Cloudflare passou, com o Worker original restaurado como única versão a 100%. A Data API em tempo real confirmou o evento anterior. A consulta aos relatórios processados ainda devolve zero linhas. A coleta pública está desligada.
+**Estado do PR #500. NO-GO para ativação pública.** A tag real confirmou o vencimento fixo de 90 dias em Chrome 159 no Windows. Lighthouse passou na comparação controlada com e sem aceite. A prova autorizada de propagação na Cloudflare passou, com o Worker original restaurado como única versão a 100%. Os três eventos da sessão de 22/12/2026 passaram na rede e no Tempo real. A confirmação das cinco dimensões nos relatórios processados dessa sessão está pendente. A coleta pública está desligada.
 
 ## Evidências administrativas e teste sem coleta em 18/12/2026
 
@@ -103,7 +103,23 @@ O protótipo do #499 continua na matriz. Ele demonstra que um documento ativo se
 
 Na sessão real autorizada, o `preflight` autenticado confirmou fluxo, contêiner ao vivo, versão revisada e destino, sem repetir a auditoria. O perfil descartável reproduziu a origem canônica localmente, usou as duas CSPs candidatas e o Worker ativo, e recebeu estado de borda simulado. Na primeira passagem, o coletor recebeu uma visualização sem as três dimensões de página, apesar dos parâmetros no evento explícito. Suprimir a visualização automática e definir a duração dos cookies no escopo global da tag corrigiram as duas divergências. Na repetição autorizada, o payload apresentou `page_language`, `content_type` e `visit_context` com os valores previstos. A Data API registrou de 5 para 6 visualizações na janela de cinco minutos, com um `session_start` e um `first_visit` após o disparo. A contagem anterior é do agregado do fluxo e fica sem atribuição. As duas passagens autorizadas admitiram uma visualização sintética cada, com URL canônica e sem referenciador bruto. A revogação removeu os cookies e os perfis foram encerrados.
 
-A CSP conteve em outra passagem isolada uma tentativa de conexão a `www.google.com`. A nova consulta autenticada reutilizou os eventos do dia da sessão. As cinco dimensões e a consulta de contagem de eventos processados do fluxo ainda ficaram sem linhas. O contraste com Tempo real é compatível com atraso de processamento de relatórios padrão. Reconsultar no fuso da propriedade antes do GO. [Prazo de processamento do GA4](https://developers.google.com/analytics/devguides/collection/ga4/troubleshoot)
+A CSP conteve em outra passagem isolada uma tentativa de conexão a `www.google.com`.
+
+### Relatórios processados de 21/12/2026
+
+A primeira consulta diária voltou sem linhas. Após o processamento, a Data API retornou 14 ocorrências de `page_view` do fluxo. Dessas, 11 tinham as três dimensões com os valores previstos e três tinham as três dimensões ausentes. A consulta conjunta por minuto, rota e dimensões mostrou que as três ocorrências incompletas vieram de `/en/`, em três minutos distintos. Dois desses minutos também continham visualizações com as três dimensões preenchidas. A passagem anterior à correção registrou um único envio incompleto na mesma rota. Os agregados são compatíveis com essa evidência, mas deixam a origem dos três registros indeterminada. O relatório do dia também não retornou cliques profissionais nem downloads.
+
+### Sessão controlada de 22/12/2026
+
+O mantenedor autorizou um envio sintético de cada um dos três eventos. O ensaio usou um perfil descartável do Chrome 159 desktop Windows x64, o candidato `9fa9786` e o Worker candidato ativo em origem canônica servida pela fixture local. As três ações ocorreram no mesmo documento, `/en/resume/`. Só foram encaminhados os envios previstos para o fluxo homologado, com os parâmetros do contrato e URL canônica sem query ou fragmento. A inspeção confirmou ausência de referenciador bruto, cookie no transporte e identificador de usuário fornecido pelo site.
+
+| Evento | Dimensões comprovadas no payload | Rede | Tempo real |
+| --- | --- | --- | --- |
+| `page_view` | `page_language=en`, `visit_context=browser`, `content_type=resume` | 204 | 1 |
+| `professional_link_click` | `destination=github` | 204 | 1 |
+| `file_download` | `resume_language=en` | 204 | 1 |
+
+A Data API mostrou zero ocorrências dos três eventos na janela de dez minutos antes do teste e uma de cada na janela consultada após o envio. A consulta autenticada em `runReport`, no mesmo dia da sessão, retornou zero linhas para cada evento. O aceite do relatório processado exige uma ocorrência com os valores da tabela e zero ocorrências com valores ausentes ou divergentes para cada evento. Reconsultar após o processamento com os filtros do fluxo homologado, `pagePath=/en/resume/`, `dateHourMinute=202612220813` no fuso da propriedade e o nome de cada evento. Consultar as três dimensões de `page_view` juntas e a dimensão correspondente para cada um dos outros dois eventos. A sessão tem evidência própria, vinculada ao candidato e ao minuto registrado. [Dimensões da Data API](https://developers.google.com/analytics/devguides/reporting/data/v1/api-schema) · [Prazo de processamento do GA4](https://developers.google.com/analytics/devguides/collection/protocol/ga4/troubleshooting)
 
 ### Expiração fixa e desempenho
 
@@ -146,7 +162,7 @@ Na janela de 21/12/2026, uma referência incorreta ao histórico exigiu restaura
 
 ### Prova integrada e decisão única
 
-O mantenedor aprovou em 21/12/2026 a expiração fixa, os avisos e a ADR para Chrome 159 desktop Windows x64 homologado. A mesma decisão autorizou a janela de validação da Cloudflare a 0% e a restauração. O PR sai do rascunho quando a prova de propagação, os dados processados e os demais critérios indispensáveis estiverem confirmados. Merge, deploy do site e coleta pública exigem autorização explícita no registro do SHA.
+O mantenedor aprovou em 21/12/2026 a expiração fixa, os avisos e a ADR para Chrome 159 desktop Windows x64 homologado. A mesma decisão autorizou a janela de validação da Cloudflare a 0% e a restauração, concluídas conforme a prova acima. Em 22/12/2026, o mantenedor autorizou a sessão isolada dos três eventos, confirmados na rede e no Tempo real. O PR permanece em rascunho até confirmar as cinco dimensões nos relatórios processados dessa sessão e os demais gates do SHA para revisão. Merge, deploy do site e coleta pública exigem autorização explícita no registro do SHA.
 
 Para o ensaio real, baixar uma cópia efêmera do candidato em perfil descartável. Servir shell, módulo e Worker do mesmo candidato sob origem canônica isolada, com a meta e o header candidatos e com todos os caminhos fora do ensaio bloqueados. Fazer o estado alternar somente nessa instância de teste, sem usar credenciais nem ativar o domínio público. O teste com overrides públicos e Bypass for network fica restrito à conferência isolada da CSP do documento. O Service Worker, sua prova de cache antigo e as duas CSPs devem ser aferidos juntos antes de aprovar a coorte. Registrar o consentimento e o conjunto de ações controladas antes de enviar qualquer evento. Usar `preflight`, `realtime --expect` e `dimensions` da ferramenta existente, com as contagens derivadas das ações e a data no fuso da propriedade. DebugView só se necessário no perfil descartável. Eliminar os dados de teste conforme a retenção e o procedimento já aprovados.
 
