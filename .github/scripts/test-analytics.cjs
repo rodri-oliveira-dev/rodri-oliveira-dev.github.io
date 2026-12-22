@@ -13,9 +13,9 @@ const tag = "https://www.googletagmanager.com/gtag/js";
 const collect = "https://www.google-analytics.com/g/collect";
 const measurement = "G-TESTFIXTURE";
 const pilotMeasurement = "G-2FV9XXP4RE";
-const pilotVersion = "159";
-const analyticsConfig = /measurementId: "([^"]*)",\s*enabled: (true|false),\s*approvedBrowser: "([^"]*)",\s*approvedInstalled: (true|false)/;
+const analyticsConfig = /measurementId: "([^"]*)",\s*enabled: (true|false),\s*approvedInstalled: (true|false)/;
 const key = "portfolio-analytics-v1";
+const fixtureCycle = "00000000-0000-4000-8000-000000000001";
 const cookieSeconds = 90 * 24 * 60 * 60;
 const resumeRoutes = [
   ["/curriculo/", "pt-BR"], ["/en/resume/", "en"], ["/es/curriculo/", "es-419"],
@@ -24,8 +24,6 @@ const browserName = process.env.PWA_BROWSER || "chromium";
 const dimensionSession = ["dimensions", "dimensions-intercepted"].includes(process.env.GA4_TEST_LIVE);
 const liveAuthorized = process.env.GA4_TEST_LIVE === "1" || dimensionSession;
 const lighthouseDir = process.env.GA4_LIGHTHOUSE_DIR;
-const fixtureVersion = "131";
-const approvedAgent = `Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${fixtureVersion}.0.0.0 Safari/537.36`;
 let browser;
 let lighthouseBrowser;
 
@@ -95,33 +93,32 @@ const googleFixture = `
 async function fixture(t, {
   active = true, observed = false, missingAnalyticsPolicy = false,
   tagBody = () => googleFixture, beforeModule = async () => {},
-  userAgent = approvedAgent,
+  userAgent,
   measurementId = measurement, vendorPayloads, approvedInstalled = false,
-  live, browserVersion = fixtureVersion, controllerAvailable = true, usePublishedConfig = false,
-  architectureHints = { architecture: "x86", bitness: "64" },
+  live, controllerAvailable = true, usePublishedConfig = false,
 } = {}) {
   const context = await browser.newContext({ serviceWorkers: live ? "allow" : "block", userAgent: live ? undefined : userAgent });
   t.after(() => context.close());
   // This suite isolates tag lifecycle. The PWA suite exercises the real probe.
-  if (!live) await context.addInitScript(({ available, hints }) => {
+  if (!live) await context.addInitScript(({ available, cycle }) => {
     Object.defineProperty(navigator.serviceWorker, "controller", {
       configurable: true,
       value: available ? { scriptURL: location.origin + "/sw.js" } : null,
     });
-    Object.defineProperty(navigator, "userAgentData", {
-      value: hints ? { getHighEntropyValues: async () => hints } : undefined,
-    });
     const network = window.fetch.bind(window);
     window.fetch = (input, options) => input === "/api/analytics/probe"
-      ? Promise.resolve(new Response(null, { status: 204, headers: { "X-Portfolio-Analytics": "portfolio-analytics-v1" } }))
+      ? Promise.resolve(new Response(null, { status: 204, headers: {
+        "X-Portfolio-Analytics": "portfolio-analytics-v1", "X-Portfolio-Analytics-Protocol": "3",
+        "X-Portfolio-Analytics-Cycle": cycle,
+      } }))
       : network(input, options);
-  }, { available: controllerAvailable, hints: architectureHints });
+  }, { available: controllerAvailable, cycle: fixtureCycle });
   const google = [];
   const events = [];
   const source = await readFile(path.join(root, "assets/js/analytics.mjs"), "utf8");
   assert.match(source, analyticsConfig);
   const configured = usePublishedConfig ? source : source.replace(analyticsConfig,
-    `measurementId: "${active ? measurementId : ""}", enabled: ${active}, approvedBrowser: "${active ? browserVersion : ""}", approvedInstalled: ${approvedInstalled}`);
+    `measurementId: "${active ? measurementId : ""}", enabled: ${active}, approvedInstalled: ${approvedInstalled}`);
   await context.route("**/*", async (route) => {
     const request = route.request();
     const url = new URL(request.url());
@@ -317,9 +314,8 @@ test("the authorized Chrome session sends one synthetic view through the candida
   skip: !liveAuthorized || dimensionSession,
 }, async (t) => {
   const live = { allow: false, views: 0, libraries: 0, lookups: 0, diagnostics: new Set(), missingDimensions: new Set() };
-  const version = browser.version().split(".")[0];
   const { page, context, google } = await fixture(t, {
-    live, browserVersion: version, measurementId: pilotMeasurement,
+    live, measurementId: pilotMeasurement,
   });
   const responses = [];
   context.on("response", (response) => {
@@ -351,7 +347,7 @@ test("the authorized Chrome session sends one synthetic view through the candida
   await button(page, "revoke").click();
   assert.equal((await cookies(context)).length, 0, "analytics cookies remained after revocation");
   assert.equal(live.views, 1, "rollback or revocation admitted a second view");
-  t.diagnostic(`Chrome ${version}, one synthetic page_view, collector HTTP ${responses[0]}, rollback and revocation blocked.`);
+  t.diagnostic(`Chrome ${browser.version().split(".")[0]}, one synthetic page_view, collector HTTP ${responses[0]}, rollback and revocation blocked.`);
   if (live.diagnostics.size) t.diagnostic([...live.diagnostics].join("; "));
   assert.equal(live.missingDimensions.size, 0, `missing dimensions: ${[...live.missingDimensions].join(", ")}`);
 });
@@ -414,7 +410,7 @@ test("Lighthouse compares consented and refused desktop navigation with the real
   for (const active of [false, true, true, false, false, true]) {
     const live = { allow: false, intercept: true, views: 0, libraries: 0, lookups: 0,
       diagnostics: new Set(), missingDimensions: new Set() };
-    const { page, context } = await fixture(t, { live, browserVersion: version, measurementId: pilotMeasurement });
+    const { page, context } = await fixture(t, { live, measurementId: pilotMeasurement });
     try {
       await page.goto(target);
       await page.waitForFunction(() => navigator.serviceWorker.controller?.state === "activated", null, { timeout: 15000 });
@@ -491,26 +487,24 @@ test("the disabled rollback configuration stays off with stored consent", async 
   assert.deepEqual(violations, []);
 });
 
-test("the published configuration enforces the pilot cohort or the disabled rollback", async (t) => {
+test("the published configuration uses capabilities across browser identities and excludes installed PWAs", async (t) => {
   const source = await readFile(path.join(root, "assets/js/analytics.mjs"), "utf8");
   assert.match(source, analyticsConfig);
-  const [, id, enabled, version, installedAllowed] = source.match(analyticsConfig);
+  const [, id, enabled, installedAllowed] = source.match(analyticsConfig);
   const active = enabled === "true";
-  assert.deepEqual([id, version, installedAllowed], active ? [pilotMeasurement, pilotVersion, "false"] : ["", "", "false"]);
-  const agent = approvedAgent.replace(`Chrome/${fixtureVersion}.`, `Chrome/${pilotVersion}.`);
-  const x64 = { architecture: "x86", bitness: "64" };
-  for (const [userAgent, installed, candidate, hints] of [
-    [agent, false, true, x64],
-    [agent, false, true, { architecture: "arm", bitness: "64" }],
-    [agent, false, true, null],
-    [agent, true, false, x64],
-    [approvedAgent, false, false, x64],
-    [agent.replace("Windows NT 10.0; Win64; x64", "X11; Linux x86_64"), false, false, x64],
-    [agent + " Edg/159.0.0.0", false, false, x64],
+  assert.deepEqual([id, installedAllowed], active ? [pilotMeasurement, "false"] : ["", "false"]);
+  for (const [userAgent, installed] of [
+    [undefined, false],
+    ["Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/159.0.0.0 Safari/537.36 Edg/159.0.0.0", false],
+    ["Mozilla/5.0 (X11; Linux aarch64; rv:152.0) Gecko/20100101 Firefox/152.0", false],
+    ["Mozilla/5.0 (Linux; Android 16; Pixel 10) Chrome/158.0.0.0 Mobile Safari/537.36", false],
+    ["Mozilla/5.0 (iPhone; CPU iPhone OS 26_1 like Mac OS X) Version/26.1 Mobile/15E148 Safari/604.1", false],
+    ["Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Version/26.1 Safari/605.1.15", false],
+    [undefined, true],
   ]) {
-    const prompt = active && candidate;
+    const prompt = active && !installed;
     const { context, page, google } = await fixture(t, {
-      userAgent, measurementId: pilotMeasurement, usePublishedConfig: true, tagBody: () => "", architectureHints: hints,
+      userAgent, measurementId: pilotMeasurement, usePublishedConfig: true, tagBody: () => "",
     });
     if (!prompt) await activePreference(context);
     if (installed) await context.addInitScript(() => {
@@ -523,15 +517,9 @@ test("the published configuration enforces the pilot cohort or the disabled roll
     assert.deepEqual(await cookies(context), []);
     if (prompt) {
       await button(page, "accept").click();
-      if (hints === x64) {
-        await page.waitForFunction((id) => window.dataLayer?.some((entry) =>
-          entry[0] === "config" && entry[1] === id), pilotMeasurement);
-        assert.deepEqual(google, [tag + "?id=" + pilotMeasurement]);
-      } else {
-        await page.getByText("Your preference was saved. Analytics is unavailable right now.", { exact: true }).waitFor();
-        assert.deepEqual(google, []);
-        assert.deepEqual(await cookies(context), []);
-      }
+      await page.waitForFunction((id) => window.dataLayer?.some((entry) =>
+        entry[0] === "config" && entry[1] === id), pilotMeasurement);
+      assert.deepEqual(google, [tag + "?id=" + pilotMeasurement]);
     }
     await context.close();
   }
@@ -581,16 +569,16 @@ test("first Worker control restores the consent status and a transport refusal p
   const shared = await cookies(context);
   assert.equal(shared.length, 2);
 
-  await page.evaluate(() => {
+  await page.evaluate((cycle) => {
     const worker = navigator.serviceWorker;
     const refused = new Event("message");
     Object.defineProperties(refused, {
-      data: { value: "portfolio-analytics-v1-stop" },
+      data: { value: { type: "portfolio-analytics-v1", reason: "edge-denied", cycle } },
       source: { value: worker.controller },
     });
     worker.dispatchEvent(refused);
     worker.dispatchEvent(new Event("controllerchange"));
-  });
+  }, fixtureCycle);
   await button(page, "accept").click();
   assert.equal(await status.textContent(), "Your preference was saved. Analytics is unavailable right now.");
   assert.deepEqual(await cookies(context), shared);
@@ -735,7 +723,7 @@ test("every eligible sitemap route sends one view in its published language", as
   assert.deepEqual(violations, []);
 });
 
-test("a restored document keeps its view count and stops tracking after a BFCache lifecycle", async (t) => {
+test("a restored document revalidates without emitting a second view", async (t) => {
   const { page, google, events } = await fixture(t);
   await page.goto(origin + "/en/resume/");
   await open(page);
@@ -743,14 +731,15 @@ test("a restored document keeps its view count and stops tracking after a BFCach
   await waitForEvents(events, 1);
   await page.evaluate(() => {
     window.dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true }));
-    window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
   });
-  await page.locator(".site-header .resume-download[download]").click();
   assert.equal(await page.evaluate((id) => window[`ga-disable-${id}`], measurement), true);
-  assert.equal(await page.locator(`script[src^="${tag}"]`).count(), 0);
+  await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })));
+  await page.waitForFunction((id) => window[`ga-disable-${id}`] === false, measurement);
+  assert.equal(await page.locator(`script[src^="${tag}"]`).count(), 1);
   assert.deepEqual((await commands(page)).filter(([name]) => name === "event").map(([, name]) => name), ["page_view"]);
-  assert.equal(events.length, 1);
-  assert.equal(google.length, 2);
+  await page.locator(".site-header .resume-download[download]").click();
+  await waitForEvents(events, 2);
+  assert.equal(google.length, 3);
 });
 
 test("entry fragment stays excluded after the article removes it", async (t) => {
@@ -916,4 +905,17 @@ test("a restrictive edge header without the Analytics Trusted Types policy fails
   await page.waitForFunction(() => window.dataLayer === undefined);
   assert.deepEqual(google, []);
   await t.waitFor(() => assert.ok(violations.includes("trusted-types")));
+});
+
+test("an anchor after a canonical entry keeps collection canonical and emits a single view", async (t) => {
+  const { page, events } = await fixture(t);
+  await page.goto(origin + "/");
+  await page.evaluate(() => { location.hash = "contact"; });
+  await open(page);
+  await button(page, "accept").click();
+  await waitForEvents(events, 1);
+  await page.evaluate(() => { location.hash = "services"; });
+  assert.equal((await commands(page)).filter(([, name]) => name === "page_view").length, 1);
+  assert.equal(events[0][1].page_location, origin + "/");
+  assert.equal(events.length, 1);
 });

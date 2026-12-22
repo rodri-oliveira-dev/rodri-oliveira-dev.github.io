@@ -12,8 +12,16 @@ Reservado para uma próxima release. Alterações propostas nesta entrega:
 
 ### Alterado
 
-- Atualização das dependências do workflow Secret Scanning Logs, CSpell Action, Microsoft.Azure.Cosmos e Microsoft.NET.Test.Sdk.
+- Atualização das dependências do CSpell Action, Microsoft.Azure.Cosmos e Microsoft.NET.Test.Sdk.
 - Classificação do changelog como documentação no fluxo de release.
+
+### Segurança
+
+- Secret Scanning de logs fixado no commit do [PR central #102](https://github.com/rodri-oliveira-dev/.github/pull/102), que classifica falsos positivos verificados após o scan e preserva as regras padrão do Gitleaks.
+
+### Corrigido
+
+- Preferências de estatísticas em mais navegadores, com elegibilidade pela contenção do Service Worker e recuperação de falhas transitórias sem reenvio de eventos.
 
 ## [1.21.2] - 2026-12-20
 

@@ -10,6 +10,7 @@ const playwright = require("playwright");
 
 const engine = process.env.PWA_BROWSER || "chromium";
 const shellCache = "fixture-old-pwa-shell";
+const channel = process.env.GA4_BROWSER_CHANNEL || undefined;
 const handshake = "analytics-containment-v1";
 const permitPath = "/containment-state";
 const probePath = "/transport-probe";
@@ -189,7 +190,7 @@ async function fixture(t, { guarded = true, installWorker = true, workerGuarded 
           '<body><button>Start fixture tag</button><script src="/page.js"></script>');
     }
   });
-  const browser = await playwright[engine].launch();
+  const browser = await playwright[engine].launch({ channel });
   t.after(() => browser.close());
   const context = await browser.newContext();
   const page = await context.newPage();
@@ -330,16 +331,20 @@ test("the production Worker and module contain an already loaded cached client",
   const requests = [];
   const hits = [];
   const violations = [];
+  const networkProbes = [];
+  const externalAnalytics = [];
   let state = "allow";
+  let delivery = "allow";
   const collector = await listen(t, (request, response) => {
     hits.push({ url: request.url, cookie: Boolean(request.headers.cookie) });
     response.setHeader("Cache-Control", "no-store");
-    response.setHeader("Access-Control-Allow-Origin", "*");
+    if (delivery !== "cors") response.setHeader("Access-Control-Allow-Origin", "*");
     if (request.url.startsWith("/gtag/js?")) {
       return send(response, "text/javascript", "window.fixtureTagLoaded = true;");
     }
     request.resume();
-    response.writeHead(204).end();
+    if (delivery === "timeout") return;
+    response.writeHead(delivery === "http" ? 503 : 204).end();
   });
   const worker = readFileSync(path.join(root, "sw.js"), "utf8");
   const moduleSource = readFileSync(path.join(root, "assets/js/analytics.mjs"), "utf8");
@@ -347,13 +352,19 @@ test("the production Worker and module contain an already loaded cached client",
   const files = new Map();
   let csp;
   const site = await listen(t, (request, response) => {
+    if (request.url === "/api/analytics/probe") {
+      networkProbes.push(request.method);
+      return response.writeHead(404, { "Cache-Control": "no-store" }).end();
+    }
     if (request.url === "/api/analytics/state") {
       requests.push({ state, cookie: Boolean(request.headers.cookie), referrer: Boolean(request.headers.referer) });
       if (state === "redirect") return response.writeHead(302, { Location: "/api/forced-allow" }).end();
       if (state === "timeout") return;
       if (state === "malformed") return response.writeHead(204, { "Cache-Control": "no-store" }).end();
       const headers = { "Cache-Control": state === "cacheable" ? "public, max-age=600" : "no-store" };
-      if (request.headers.cookie || state === "deny") return response.writeHead(404, headers).end();
+      if (request.headers.cookie || state === "deny") {
+        return response.writeHead(404, { ...headers, "X-Portfolio-Analytics-Policy": "v1" }).end();
+      }
       return response.writeHead(204, { ...headers, "X-Portfolio-Analytics": "portfolio-analytics-v1" }).end();
     }
     if (request.url === "/api/forced-allow") assert.fail("the Worker followed an authorization redirect");
@@ -373,11 +384,10 @@ test("the production Worker and module contain an already loaded cached client",
     <meta http-equiv="Content-Security-Policy" content="${csp.replace("; frame-ancestors 'none'", "")}">
     <link rel="canonical" href="${site}/"><title>Fixture</title>
     <main></main><footer class="site-footer"></footer><script type="module" src="/fixture.mjs"></script>`);
-  const version = "131";
-  const config = /measurementId: "[^"]*",\s*enabled: (?:true|false),\s*approvedBrowser: "[^"]*"/;
+  const config = /measurementId: "[^"]*",\s*enabled: (?:true|false)/;
   assert.match(moduleSource, config);
   files.set("/fixture.mjs", moduleSource.replace(config,
-    `measurementId: "G-LOCALFIXTURE", enabled: true, approvedBrowser: "${version}"`)
+    `measurementId: "G-LOCALFIXTURE", enabled: true`)
     .replaceAll("https://rodrioliveira.com", site).replaceAll("https://www.googletagmanager.com", collector) + `
     const rule = window.trustedTypes?.createPolicy("pwa-worker", { createScriptURL: (url) => url });
     navigator.serviceWorker.register(rule ? rule.createScriptURL("/sw.js") : "/sw.js");`);
@@ -388,13 +398,19 @@ test("the production Worker and module contain an already loaded cached client",
     .replaceAll(/https:\/\/(?:www\.googletagmanager|(?:www|region1)\.google-analytics)\.com/g, collector)
     .replace("G-2FV9XXP4RE", "G-LOCALFIXTURE"));
 
-  const browser = await playwright[engine].launch();
+  const browser = await playwright[engine].launch({ channel });
   t.after(() => browser.close());
-  const userAgent = `Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${version}.0.0.0 Safari/537.36`;
-  const context = await browser.newContext({ userAgent });
+  const context = await browser.newContext();
+  context.on("request", (request) => {
+    if (/^https:\/\/(?:www\.googletagmanager|(?:www|region1)\.google-analytics)\.com\//.test(request.url())) {
+      externalAnalytics.push(true);
+    }
+  });
+  await context.route(/^https:\/\/(?:www\.googletagmanager|(?:www|region1)\.google-analytics)\.com\//, (route) => route.abort());
   await context.addInitScript(() => {
-    Object.defineProperty(navigator, "userAgentData", {
-      value: { getHighEntropyValues: async () => ({ architecture: "x86", bitness: "64" }) },
+    sessionStorage.setItem("portfolio-analytics-debug", "1");
+    navigator.serviceWorker.addEventListener("message", (event) => {
+      if (window.suppressConsent && event.data?.action === "consent") event.stopImmediatePropagation();
     });
   });
   const page = await context.newPage();
@@ -409,60 +425,110 @@ test("the production Worker and module contain an already loaded cached client",
   await accept.waitFor();
   assert.deepEqual(requests, []);
   assert.deepEqual(hits, []);
-  const probe = engine === "firefox" && page.waitForResponse((response) => response.url() === site + "/api/analytics/probe");
   await accept.click();
-  if (probe) {
-    const response = await probe;
-    assert.equal(response.status(), 404, "the network probe must fail closed without Worker interception");
-    await page.waitForFunction(() => document.querySelector("[data-analytics-status]").textContent ===
-      "Your preference was saved. Analytics is unavailable right now.");
-    assert.deepEqual(hits, [], "a keepalive probe outside the Worker must fail closed");
-    return;
-  }
-  await page.waitForFunction(() => window.fixtureTagLoaded);
-  assert.deepEqual(hits, [{ url: "/gtag/js?id=G-LOCALFIXTURE", cookie: false }], JSON.stringify({ requests, violations }));
-  const transmit = (client, kind) => client.evaluate(async ({ collectorUrl, transport }) => {
-    const url = collectorUrl + "/g/collect?tid=G-LOCALFIXTURE&" + transport;
-    if (transport === "beacon") {
-      navigator.sendBeacon(url, "fixture");
-    } else if (transport === "pixel") {
-      const pixel = document.createElement("img");
-      const done = new Promise((resolve) => { pixel.onload = pixel.onerror = resolve; });
-      pixel.src = url;
-      document.body.append(pixel);
-      await done;
-    } else {
-      await fetch(url, { method: "POST", mode: "no-cors", body: "fixture",
-        keepalive: transport === "keepalive" }).catch(() => {});
-    }
-  }, { collectorUrl: collector, transport: kind });
-  for (const transport of transports) await transmit(page, transport);
-  await hitsReach(hits, 1 + transports.length);
-  assert.equal(await page.evaluate(async (collectorUrl) => {
-    try {
-      await fetch(collectorUrl + "/g/collect?tid=G-OTHER", { mode: "no-cors" });
-      return true;
-    } catch { return false; }
-  }, collector), false, "the Worker must reject an extra measurement destination");
+  const diagnostic = () => page.locator("[data-analytics-status]").getAttribute("data-analytics-diagnostic");
+  await t.waitFor(async () => {
+    const observed = await diagnostic();
+    if (engine === "firefox" && observed === "worker-incompatible") return;
+    assert.equal(observed, "available");
+  }, { timeout: 10000 });
+  if (await diagnostic() === "worker-incompatible") {
+    assert.equal(engine, "firefox");
+    assert.deepEqual(networkProbes, ["POST"], "the exact keepalive probe reached the origin server");
+    assert.deepEqual(requests, [], "the Worker did not ask the edge for permission");
+    assert.deepEqual(hits, [], "the tag and collector stayed untouched");
+    assert.deepEqual(externalAnalytics, [], "there was no actual Google request");
+    assert.equal(await page.evaluate(() => Boolean(window.fixtureTagLoaded)), false);
+    t.diagnostic("Firefox sent the keepalive probe directly to the fixture origin and remained fail-closed.");
+  } else {
+    assert.deepEqual(networkProbes, [], "a compatible browser never forwards the probe to the origin server");
+    assert.deepEqual(hits, [{ url: "/gtag/js?id=G-LOCALFIXTURE", cookie: false }], JSON.stringify({ requests, violations }));
+    const transmit = (client, kind) => client.evaluate(async ({ collectorUrl, transport }) => {
+      const url = collectorUrl + "/g/collect?tid=G-LOCALFIXTURE&" + transport;
+      if (transport === "beacon") {
+        navigator.sendBeacon(url, "fixture");
+      } else if (transport === "pixel") {
+        const pixel = document.createElement("img");
+        const done = new Promise((resolve) => { pixel.onload = pixel.onerror = resolve; });
+        pixel.src = url;
+        document.body.append(pixel);
+        await done;
+      } else {
+        return fetch(url, { method: "POST", mode: "no-cors", body: "fixture",
+          keepalive: transport === "keepalive" }).then(() => true, () => false);
+      }
+    }, { collectorUrl: collector, transport: kind });
+    for (const transport of transports) await transmit(page, transport);
+    await hitsReach(hits, 1 + transports.length);
+    assert.equal(await page.evaluate(async (collectorUrl) => {
+      try {
+        await fetch(collectorUrl + "/g/collect?tid=G-OTHER", { mode: "no-cors" });
+        return true;
+      } catch { return false; }
+    }, collector), false, "the Worker must reject an extra measurement destination");
 
-  state = "deny";
-  for (const transport of transports) await transmit(page, transport);
-  await page.waitForFunction(() => document.querySelector("[data-analytics-status]").textContent === "Your preference was saved. Analytics is unavailable right now.");
-  assert.equal(hits.length, 1 + transports.length);
-  assert.equal(await page.evaluate(() => window["ga-disable-G-LOCALFIXTURE"]), true);
-  await context.setOffline(true);
-  const cached = await context.newPage();
-  // Offline launch must get this HTML and module from the installed shell.
-  assert.equal((await cached.goto(site + "/")).status(), 200);
-  await cached.locator("[data-analytics]").waitFor();
-  await context.setOffline(false);
-  for (const condition of ["redirect", "cacheable", "malformed", "timeout"]) {
-    state = condition;
-    await transmit(page, "fetch");
-    assert.ok(requests.some((request) => request.state === condition), condition);
-    assert.equal(hits.length, 1 + transports.length);
+    for (const [failure, code] of [["cors", "transport-unreachable"], ["http", "transport-http"], ["timeout", "transport-timeout"]]) {
+      const previous = hits.length;
+      delivery = failure;
+      assert.equal(await transmit(page, "fetch"), false);
+      await t.waitFor(async () => assert.equal(await diagnostic(), code));
+      assert.equal(hits.length, previous + 1);
+      assert.equal(await page.evaluate(() => window["ga-disable-G-LOCALFIXTURE"]), true);
+      delivery = "allow";
+      await accept.click();
+      await t.waitFor(async () => assert.equal(await diagnostic(), "available"));
+      assert.equal(hits.length, previous + 1, "recovery must run only the probe");
+    }
+
+    for (const [failure, code] of [["timeout", "edge-timeout"], ["allow", "consent-timeout"]]) {
+      const previous = hits.length;
+      state = failure;
+      await page.evaluate(() => { window.suppressConsent = true; });
+      assert.equal(await transmit(page, "fetch"), false);
+      await t.waitFor(async () => assert.equal(await diagnostic(), code));
+      assert.equal(hits.length, previous);
+      state = "allow";
+      await page.evaluate(() => { window.suppressConsent = false; });
+      await accept.click();
+      await t.waitFor(async () => assert.equal(await diagnostic(), "available"));
+    }
+
+    for (const condition of ["redirect", "cacheable", "malformed"]) {
+      const previous = hits.length;
+      state = condition;
+      assert.equal(await transmit(page, "fetch"), false);
+      await t.waitFor(async () => assert.equal(await diagnostic(), condition === "redirect" ? "edge-unreachable" : "edge-response"));
+      assert.ok(requests.some((request) => request.state === condition), condition);
+      assert.equal(hits.length, previous);
+      state = "allow";
+      await accept.click();
+      await t.waitFor(async () => assert.equal(await diagnostic(), "available"));
+    }
+
+    const delivered = hits.length;
+    state = "deny";
+    for (const transport of transports) await transmit(page, transport);
+    await page.waitForFunction(() => document.querySelector("[data-analytics-status]").textContent === "Your preference was saved. Analytics is unavailable right now.");
+    assert.equal(hits.length, delivered);
+    assert.equal(await page.evaluate(() => window["ga-disable-G-LOCALFIXTURE"]), true);
+    assert.equal(await diagnostic(), "edge-denied");
+    state = "allow";
+    await page.evaluate(() => window.dispatchEvent(new Event("online")));
+    await accept.click();
+    assert.equal(await diagnostic(), "edge-denied");
+    await context.setOffline(true);
+    const cached = await context.newPage();
+    // Offline launch must get this HTML and module from the installed shell.
+    assert.equal((await cached.goto(site + "/")).status(), 200);
+    await cached.locator("[data-analytics]").waitFor();
+    await context.setOffline(false);
+    const beforeBlocked = requests.length;
+    assert.equal(await transmit(page, "fetch"), false);
+    assert.equal(requests.length, beforeBlocked, "the retired cycle cannot query permission again");
+    assert.equal(hits.length, delivered);
+    assert.equal(await cached.evaluate(() => Boolean(window.fixtureTagLoaded)), false);
+    assert.ok(requests.length > 0 && requests.every(({ cookie, referrer }) => !cookie && !referrer));
+    assert.ok(hits.every(({ cookie }) => !cookie));
+    assert.deepEqual(externalAnalytics, []);
   }
-  assert.equal(await cached.evaluate(() => Boolean(window.fixtureTagLoaded)), false);
-  assert.ok(requests.length > 0 && requests.every(({ cookie, referrer }) => !cookie && !referrer));
-  assert.ok(hits.every(({ cookie }) => !cookie));
 });

@@ -4,7 +4,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
-const { createHash } = require("node:crypto");
+const { createHash, randomUUID } = require("node:crypto");
 
 const ROOT = path.resolve(__dirname, "../..");
 const read = (file) => fs.readFileSync(path.join(ROOT, file), "utf8");
@@ -266,7 +266,7 @@ function createWorker(origin = ORIGIN, articles = []) {
     },
     caches,
     URL, Response, Headers, AbortController, MessageChannel, clearTimeout, ReadableStream, TextEncoder, TextDecoder, Date: WorkerDate,
-    crypto: { subtle: { async digest(_algorithm, data) {
+    crypto: { randomUUID, subtle: { async digest(_algorithm, data) {
       if (!Buffer.from(data).toString().startsWith("shell:")) {
         if (nextDigestGate && (nextDigestGate.body === undefined || Buffer.from(data).toString() === nextDigestGate.body)) {
           const blocked = nextDigestGate;
@@ -992,27 +992,31 @@ test("only same-origin GET navigations and assets are intercepted", async () => 
   }
 });
 
-test("analytics probe and transport require fresh edge state and current document consent", async () => {
+test("analytics probe and transport require a cycle, fresh edge state and current document consent", async () => {
   const worker = createWorker();
   const client = worker.addWindow(ORIGIN + "/");
-  let allowDocument = true;
-  let replies = 0;
-  client.postMessage = (message, ports) => {
-    client.messages.push(message);
-    if (ports) {
-      replies++;
-      ports[0].postMessage(allowDocument);
-      ports[0].close();
-    }
-  };
   const protocol = "portfolio-analytics-v1";
   const state = "/api/analytics/state";
   const origin = "https://www.google-analytics.com";
   const calls = [];
-  let edge = new Response(null, { status: 204, headers: {
+  const receipts = [];
+  let decision = true;
+  let documentUnreachable = false;
+  const allowed = () => new Response(null, { status: 204, headers: {
     "cache-control": "no-store", "x-portfolio-analytics": protocol,
   } });
+  let edge = allowed;
   let transport = () => new Response(null, { status: 204 });
+  client.postMessage = (message, ports) => {
+    if (ports && documentUnreachable) throw new Error("synthetic document communication failure");
+    client.messages.push(message);
+    if (ports) {
+      assert.equal(message.action, "consent");
+      receipts.push(message.cycle);
+      ports[0].postMessage(decision);
+      ports[0].close();
+    }
+  };
   worker.setAnalyticsNetwork((request, options) => {
     const url = typeof request === "string" ? request : request.url;
     calls.push(url);
@@ -1020,7 +1024,7 @@ test("analytics probe and transport require fresh edge state and current documen
     assert.equal(options.cache, "no-store");
     assert.equal(options.redirect, "error");
     assert.equal(options.referrerPolicy, "no-referrer");
-    return url === state ? edge.clone() : transport();
+    return url === state ? edge() : transport();
   });
   const dispatch = (request, clientId = client.id) => worker.dispatch("fetch", request, { clientId });
   const probe = { ...worker.request("/api/analytics/probe", "no-cors", ""), method: "POST", keepalive: true };
@@ -1028,12 +1032,19 @@ test("analytics probe and transport require fresh edge state and current documen
   const tag = worker.request("https://www.googletagmanager.com/gtag/js?id=G-2FV9XXP4RE", "no-cors", "script");
   assert.equal((await dispatch({ ...probe, keepalive: false })).status, 404);
   assert.equal((await dispatch(probe, "")).status, 404);
+  assert.equal((await dispatch(collect)).type, "error");
+  assert.equal(client.messages[0].reason, "cycle-unavailable");
+  assert.equal(client.messages[1], protocol + "-stop");
   assert.deepEqual(calls, []);
-  assert.equal((await dispatch(probe)).headers.get("x-portfolio-analytics"), protocol);
+  const response = await dispatch(probe);
+  assert.equal(response.headers.get("x-portfolio-analytics"), protocol);
+  assert.equal(response.headers.get("x-portfolio-analytics-protocol"), "3");
+  const cycle = response.headers.get("x-portfolio-analytics-cycle");
+  assert.ok(cycle);
   assert.equal((await dispatch(tag)).status, 204);
   assert.equal((await dispatch(collect)).status, 204);
   assert.deepEqual(calls, [state, state, tag.url, state, collect.url]);
-  assert.equal(replies, 2);
+  assert.deepEqual(receipts, [cycle, cycle]);
 
   for (const invalid of [
     { ...tag, url: tag.url + "&extra=1" },
@@ -1043,27 +1054,141 @@ test("analytics probe and transport require fresh edge state and current documen
   ]) assert.equal((await dispatch(invalid)).type, "error");
   assert.equal((await dispatch(collect, "closed-client")).type, "error");
   assert.equal(calls.length, 5);
-  edge = new Response(null, { status: 204, headers: {
+  edge = () => new Response(null, { status: 204, headers: {
     "cache-control": "public, max-age=600", "x-portfolio-analytics": protocol,
   } });
   assert.equal((await dispatch(collect)).type, "error");
-  assert.equal(replies, 2);
-  assert.equal(client.messages.at(-1), protocol + "-stop");
+  assert.equal(receipts.length, 2);
+  assert.equal(client.messages.at(-1).reason, "edge-response");
+  assert.equal(client.messages.at(-1).cycle, cycle);
 
-  edge = new Response(null, { status: 204, headers: {
-    "cache-control": "no-store", "x-portfolio-analytics": protocol,
-  } });
-  allowDocument = false;
+  edge = allowed;
+  await dispatch(probe);
+  decision = "consent-revoked";
   assert.equal((await dispatch(collect)).type, "error");
-  assert.equal(replies, 3);
+  assert.equal(receipts.length, 3);
   assert.equal(calls.at(-1), state);
-  allowDocument = true;
+  assert.equal(client.messages.at(-1).reason, "consent-revoked");
+  await dispatch(probe);
+  documentUnreachable = true;
+  assert.equal((await dispatch(collect)).type, "error");
+  assert.equal(calls.at(-1), state);
+  assert.equal(client.messages.at(-1).reason, "document-communication");
+  documentUnreachable = false;
+  decision = true;
+  await dispatch(probe);
   transport = () => { throw new TypeError("synthetic offline transport"); };
   assert.equal((await dispatch(collect)).type, "error");
   assert.equal(calls.at(-1), collect.url);
-  assert.equal(client.messages.at(-1), protocol + "-stop");
+  assert.equal(client.messages.at(-1).reason, "transport-unreachable");
   assert.equal(await worker.caches.match(state), undefined);
 });
+
+test("a new analytics probe cannot authorize a transport already waiting on the edge", async () => {
+  const worker = createWorker();
+  const client = worker.addWindow(ORIGIN + "/");
+  client.postMessage = (_, ports) => {
+    ports?.[0].postMessage(true);
+    ports?.[0].close();
+  };
+  const probe = { ...worker.request("/api/analytics/probe", "no-cors", ""), method: "POST", keepalive: true };
+  const collect = worker.request("https://www.google-analytics.com/g/collect?tid=G-2FV9XXP4RE", "no-cors", "");
+  const dispatch = (request) => worker.dispatch("fetch", request, { clientId: client.id });
+  const allowed = () => new Response(null, { status: 204, headers: {
+    "cache-control": "no-store", "x-portfolio-analytics": "portfolio-analytics-v1",
+  } });
+  const entered = Promise.withResolvers();
+  const pendingEdge = Promise.withResolvers();
+  let reads = 0;
+  let deliveries = 0;
+  worker.setAnalyticsNetwork((request) => {
+    if (request === "/api/analytics/state") {
+      if (++reads !== 2) return allowed();
+      entered.resolve();
+      return pendingEdge.promise;
+    }
+    deliveries++;
+    return new Response(null, { status: 204 });
+  });
+  assert.equal((await dispatch(probe)).status, 204);
+  const pending = dispatch(collect);
+  await entered.promise;
+  assert.equal((await dispatch(probe)).status, 204);
+  pendingEdge.resolve(allowed());
+  assert.equal((await pending).type, "error");
+  assert.equal(deliveries, 0);
+  assert.equal((await dispatch(collect)).status, 204);
+  assert.equal(deliveries, 1);
+});
+
+for (const stage of ["edge", "consent", "transport", "probe"]) {
+  test(`analytics revocation cancels the old cycle while ${stage} is pending`, async () => {
+    const worker = createWorker();
+    const client = worker.addWindow(ORIGIN + "/");
+    const other = worker.addWindow(ORIGIN + "/en/");
+    const protocol = "portfolio-analytics-v1";
+    const allowed = () => new Response(null, { status: 204, headers: {
+      "cache-control": "no-store", "x-portfolio-analytics": protocol,
+    } });
+    const entered = Promise.withResolvers();
+    const stalled = Promise.withResolvers();
+    let stageToStall;
+    let forwarded = 0;
+    let finishConsent;
+    let operation;
+    client.postMessage = (_message, ports) => {
+      if (!ports) return;
+      const reply = () => {
+        ports[0].postMessage(true);
+        ports[0].close();
+      };
+      if (stageToStall === "consent") {
+        finishConsent = reply;
+        entered.resolve();
+      } else reply();
+    };
+    worker.setAnalyticsNetwork((request, { signal }) => {
+      const edge = request === "/api/analytics/state";
+      if (!edge) forwarded++;
+      if (edge ? ["edge", "probe"].includes(stageToStall) : stageToStall === "transport") {
+        operation = signal;
+        entered.resolve();
+        return stalled.promise;
+      }
+      return edge ? allowed() : new Response(null, { status: 204 });
+    });
+    const dispatch = (request) => worker.dispatch("fetch", request, { clientId: client.id });
+    const collect = worker.request("https://www.google-analytics.com/g/collect?tid=G-2FV9XXP4RE", "no-cors", "");
+    const probe = { ...worker.request("/api/analytics/probe", "no-cors", ""), method: "POST", keepalive: true };
+    const initial = await dispatch(probe);
+    const cycle = initial.headers.get("x-portfolio-analytics-cycle");
+    assert.ok(cycle);
+    const recovery = new AbortController();
+    stageToStall = stage;
+    const pending = dispatch(stage === "probe" ? { ...probe, signal: recovery.signal } : collect);
+    await entered.promise;
+    const revoke = (source, id = cycle) => worker.dispatch("message", undefined, {
+      source, data: { type: protocol, action: "cancel", cycle: id },
+    });
+    await revoke(other);
+    await revoke(client, "unrelated-cycle");
+    if (operation) assert.equal(operation.aborted, false);
+    await revoke(client);
+    if (stage === "probe") recovery.abort();
+    if (operation) assert.equal(operation.aborted, true);
+    if (stage === "consent") {
+      assert.equal((await pending).type, "error");
+      finishConsent();
+    } else {
+      stalled.resolve(stage === "transport" ? new Response(null, { status: 204 }) : allowed());
+      const response = await pending;
+      if (stage === "probe") assert.equal(response.status, 404);
+      else assert.equal(response.type, "error");
+    }
+    assert.equal((await dispatch(collect)).type, "error");
+    assert.equal(forwarded, Number(stage === "transport"));
+  });
+}
 
 test("gateway requests bypass the worker cache and offline fallback", async () => {
   const worker = createWorker();
