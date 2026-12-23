@@ -640,6 +640,11 @@ async function verifyMotion(page) {
         const brand = page.locator(".site-header .brand");
         assert.equal(await brand.count(), 1);
         assert.equal(await brand.locator(".brand-symbol").isVisible(), true);
+        const opener = page.locator(".mobile-nav-toggle");
+        if (await opener.isVisible()) {
+          const [logo, menu] = await Promise.all([brand.boundingBox(), opener.boundingBox()]);
+          assert.ok(logo.x + logo.width <= menu.x, "the installed brand stays left of the compact menu");
+        }
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true, `${width} no horizontal overflow`);
       }
       const desktopHeader = await page.locator(".site-header").evaluate((header) => {

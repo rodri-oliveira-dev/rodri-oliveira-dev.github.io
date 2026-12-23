@@ -346,6 +346,7 @@
   display: inline-flex;
   margin-inline-end: auto;
 }
+.pwa-standalone.compact-header .header-inner > .mobile-nav-toggle { margin-inline-end: 0; }
 .compact-header.pwa-bottom-nav .header-inner > .mobile-nav-toggle {
   display: none;
 }

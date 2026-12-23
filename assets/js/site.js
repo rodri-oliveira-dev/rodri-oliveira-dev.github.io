@@ -553,7 +553,9 @@ if (typeof document !== "undefined" && typeof window !== "undefined") (() => {
   if (download) savePdf = mountResumeSave(download, siteHeader, labels);
   syncLanguage = addLanguageControl(languageSwitcher, language, compact);
   const toggle = makeNavigationToggle(labels);
-  controls.prepend(toggle);
+  const brand = controls.querySelector(":scope > .brand");
+  if (brand) brand.after(toggle);
+  else controls.prepend(toggle);
 
   function watchBottomNavigation(menu, { installedNav, moreButton }, closeMenu) {
     let bottomVisible = false;
