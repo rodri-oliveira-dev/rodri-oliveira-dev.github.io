@@ -35,7 +35,9 @@ function fixture({
   location.reload = () => { reloads += 1; };
   const cancellations = [];
   const makeController = () => ({
+    ...element(),
     scriptURL: origin + "/sw.js",
+    state: "activated",
     postMessage(message) { cancellations.push(message); },
   });
   const serviceWorker = { ...element(), controller: makeController() };
@@ -404,6 +406,30 @@ test("controller replacement disregards a stale authorization and resumes once",
   await settled();
   assert.equal(f.tag(), tag);
   assert.equal(f.window[disable], false);
+  assert.deepEqual(f.commands("event").map(([, name]) => name), ["page_view"]);
+});
+
+test("a registered worker must control the page and finish activation before probing", async () => {
+  const f = fixture({ debug: true });
+  const worker = f.navigator.serviceWorker;
+  const candidate = worker.controller;
+  worker.controller = null;
+  f.choose(0);
+  assert.equal(f.diagnostic(), "worker-unavailable");
+  assert.equal(f.probes(), 0);
+
+  candidate.state = "activating";
+  worker.controller = candidate;
+  worker.listeners.controllerchange();
+  assert.equal(f.probes(), 0);
+  assert.equal(f.tag(), undefined);
+
+  candidate.state = "activated";
+  candidate.listeners.statechange();
+  await settled();
+  f.tag().listeners.load();
+  assert.equal(f.probes(), 1);
+  assert.equal(f.availability(), "available");
   assert.deepEqual(f.commands("event").map(([, name]) => name), ["page_view"]);
 });
 

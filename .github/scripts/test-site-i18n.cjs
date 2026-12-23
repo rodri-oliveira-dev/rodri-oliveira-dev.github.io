@@ -560,7 +560,7 @@ for (const variant of variants) {
   assert.ok(page.includes('class="home-screen-install-help" id="home-screen-install-help" hidden'));
   assert.ok(page.includes('class="home-screen-install-environment"'));
   assert.ok(!page.includes('<dialog class="home-screen-install"'));
-  assert.match(page, /<button id="install-help" class="install-help-trigger" type="button" hidden>/);
+  assert.match(page, /<button id="install-help" class="install-help-trigger" type="button" hidden data-public-anchor>/);
   assert.match(page, /<noscript><details class="install-help-fallback"><summary>/);
   assert.ok(!page.includes('<section class="section install-help"'));
   assert.ok(!page.includes('href="#contributions"'));

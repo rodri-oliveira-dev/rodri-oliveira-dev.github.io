@@ -103,7 +103,7 @@ async function fixture(t, {
   if (!live) await context.addInitScript(({ available, cycle }) => {
     Object.defineProperty(navigator.serviceWorker, "controller", {
       configurable: true,
-      value: available ? { scriptURL: location.origin + "/sw.js" } : null,
+      value: available ? { scriptURL: location.origin + "/sw.js", state: "activated" } : null,
     });
     const network = window.fetch.bind(window);
     window.fetch = (input, options) => input === "/api/analytics/probe"
@@ -269,7 +269,7 @@ test("the current public Google tag respects the browser privacy contract with c
   const { page, context, google, violations } = await fixture(t, {
     observed: true, measurementId: vendorId, vendorPayloads: payloads, tagBody: () => tagSource,
   });
-  await page.goto(origin + "/en/", { referer: "https://fixture.invalid/?email=fixture%40example.invalid" });
+  await page.goto(origin + "/en/#projects", { referer: "https://fixture.invalid/?email=fixture%40example.invalid" });
   await open(page);
   assert.equal(google.length, 0, "the tag tried to contact Google before opt-in");
   assert.equal((await cookies(context)).length, 0, "analytics cookies exist before opt-in");
@@ -510,7 +510,7 @@ test("the published configuration uses capabilities across browser identities an
     if (installed) await context.addInitScript(() => {
       Object.defineProperty(navigator, "standalone", { value: true });
     });
-    await page.goto(origin + "/en/");
+    await page.goto(origin + (installed ? "/en/#main" : "/en/"));
     await open(page);
     assert.equal(await button(page, "accept").isVisible(), prompt);
     assert.deepEqual(google, []);
@@ -561,7 +561,7 @@ test("first Worker control restores the consent status and a transport refusal p
 
   await page.evaluate(() => {
     const worker = navigator.serviceWorker;
-    Object.defineProperty(worker, "controller", { value: { scriptURL: location.origin + "/sw.js" } });
+    Object.defineProperty(worker, "controller", { value: { scriptURL: location.origin + "/sw.js", state: "activated" } });
     worker.dispatchEvent(new Event("controllerchange"));
   });
   await waitForEvents(events, 1);
@@ -943,8 +943,149 @@ test("an anchor after a canonical entry keeps collection canonical and emits a s
   await open(page);
   await button(page, "accept").click();
   await waitForEvents(events, 1);
-  await page.evaluate(() => { location.hash = "services"; });
+  await page.evaluate(() => { location.hash = "projects"; });
   assert.equal((await commands(page)).filter(([, name]) => name === "page_view").length, 1);
   assert.equal(events[0][1].page_location, origin + "/");
   assert.equal(events.length, 1);
+});
+
+test("public homepage anchor entries measure only the canonical URL in all three languages", async (t) => {
+  const { context, page, google, events } = await fixture(t);
+  for (const [route, language, anchor, width] of [
+    ["/", "pt-BR", "#projects", 1440],
+    ["/en/", "en", "#contact", 390],
+    ["/es/", "es-419", "#top", 360],
+  ]) {
+    const previous = events.length;
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto(origin + route + anchor);
+    if (previous === 0) {
+      await open(page);
+      assert.deepEqual(google, []);
+      assert.deepEqual(await cookies(context), []);
+      await button(page, "accept").click();
+    }
+    await waitForEvents(events, previous + 1, route);
+    assert.deepEqual(events[previous], expectedEvent("page_view", metadataFor(route, language)));
+    assert.equal(await page.locator("html").getAttribute("data-analytics-canonical-entry"), null,
+      "a cached analytics module cannot consume the new anchor-entry marker");
+    assert.equal(await page.locator("html").getAttribute("data-analytics-public-anchor-entry"), "");
+    await page.locator('[data-analytics-status][data-analytics-availability="available"]').waitFor({ state: "attached" });
+    await page.evaluate(() => {
+      history.pushState(history.state, "", "#projects");
+      location.hash = "#contact";
+    });
+    assert.equal((await commands(page)).filter(([, name]) => name === "page_view").length, 1);
+    assert.equal(events.length, previous + 1);
+  }
+  assert.equal(google.filter((url) => url === `${tag}?id=${measurement}`).length, 3);
+  const rss = "/es/articulos/rss/";
+  await page.locator(`a[href="${rss}#newsletter"]`).click();
+  await page.waitForURL(origin + rss + "#newsletter");
+  await waitForEvents(events, 4);
+  assert.deepEqual(events[3], expectedEvent("page_view", metadataFor(rss, "es-419")));
+});
+
+test("public destinations in navigation and published markup are eligible across page types and languages", async (t) => {
+  const { context, page, events } = await fixture(t);
+  await activePreference(context);
+  const languages = [
+    ["pt-BR", "/", "/curriculo/", "conteudo", "formacao", "/servicos/", "/artigos/", "eventos-de-dominio-perspectiva-arquitetural"],
+    ["en", "/en/", "/en/resume/", "content", "education", "/en/services/", "/en/articles/", "domain-events-architectural-perspective"],
+    ["es-419", "/es/", "/es/curriculo/", "contenido", "formacion", "/es/servicios/", "/es/articulos/", "eventos-de-dominio-perspectiva-de-la-arquitectura"],
+  ];
+  const cases = [];
+  for (const [language, home, resume, skip, section, services, articles, slug] of languages) {
+    const article = articles + slug + "/";
+    const html = await readFile(path.join(root, article.slice(1), "index.html"), "utf8");
+    const [, articleSection] = html.match(/data-authorial-toc><ol><li><a href="#([^"]+)"/);
+    cases.push(
+      [home, language, "page", ["main", "install-help", "career", "contributions", "writing", "collaboration", "about", "analytics-privacy"]],
+      [resume, language, "resume", [skip, section]],
+      [services, language, "page", ["atuacao", "abordagem", "experiencia", "evidencias", "contato"]],
+      [articles + "rss/", language, "page", ["newsletter", "articles"]],
+      [home + "case-studies/reliable-webhooks/", language, "page", ["architecture", "scenarios", "tradeoffs"]],
+      [home + "case-studies/engenharia-dotnet/", language, "page", ["reading"]],
+      [article, language, "article", [articleSection]],
+    );
+  }
+  // Round-robin routes force a new document without an artificial reload after each fragment.
+  for (let offset = 0; offset < Math.max(...cases.map(([, , , anchors]) => anchors.length)); offset++) {
+    for (const [route, language, kind, anchors] of cases) {
+      if (!anchors[offset]) continue;
+      const previous = events.length;
+      if (new URL(page.url()).pathname === route) await page.goto("about:blank");
+      await page.goto(origin + route + "#" + anchors[offset], { waitUntil: "domcontentloaded" });
+      await waitForEvents(events, previous + 1, route + "#" + anchors[offset]);
+      assert.deepEqual(events[previous], expectedEvent("page_view", metadataFor(route, language, kind)));
+    }
+  }
+});
+
+test("a new article and section use the published table of contents, excluding incidental IDs and duplicate targets", async (t) => {
+  const { context, page, events, google } = await fixture(t);
+  await activePreference(context);
+  await context.addInitScript(() => sessionStorage.setItem("portfolio-analytics-debug", "1"));
+  const route = "/en/articles/fixture-new-article/";
+  const sample = await readFile(path.join(root, "en/articles/domain-events-architectural-perspective/index.html"), "utf8");
+  await page.route(origin + route, (request) => request.fulfill({ contentType: "text/html", body: sample
+    .replaceAll("/en/articles/domain-events-architectural-perspective/", route)
+    .replace('data-authorial-toc><ol>', 'data-authorial-toc><ol><li><a href="#section-public-added">Added</a></li>')
+    .replace(/(<div class="authorial-body"[^>]*>)/, '$1<h2 id="section-public-added">Added</h2>' +
+      '<h2 id="section-incidental">Incidental</h2><a href="#section-incidental">Incidental</a>' +
+      '<div id="section-duplicate" data-public-anchor></div><div id="section-duplicate"></div>')
+  }));
+  for (const hash of ["#section-incidental", "#section-duplicate", "#continue-reading"]) {
+    await page.goto("about:blank");
+    await page.goto(origin + route + hash);
+    assert.equal(await page.locator("[data-analytics-status]").getAttribute("data-analytics-diagnostic"), "page-ineligible", hash);
+    assert.deepEqual(google, []);
+  }
+  await page.goto("about:blank");
+  await page.goto(origin + route + "#section-public-added");
+  await waitForEvents(events, 1);
+  assert.deepEqual(events[0], expectedEvent("page_view", metadataFor(route, "en", "article")));
+});
+
+test("native text directives are never sent and eligibility depends only on the URL exposed to scripts", async (t) => {
+  const { context, page, events, google } = await fixture(t);
+  await activePreference(context);
+  await context.addInitScript(() => sessionStorage.setItem("portfolio-analytics-debug", "1"));
+  const canonical = origin + "/en/";
+  for (const [anchor, publicAnchor] of [["", true], ["projects", true], ["private", false]]) {
+    await page.goto("about:blank");
+    const route = canonical + "#" + anchor + ":~:text=fixture-selection-canary";
+    const previous = events.length;
+    const requests = google.length;
+    await page.goto(route);
+    const visibleUrl = await page.evaluate(() => location.href);
+    const visibleAnchor = anchor ? canonical + "#" + anchor : canonical;
+    assert.ok([route, visibleAnchor].includes(visibleUrl), visibleUrl);
+    if (visibleUrl === visibleAnchor && publicAnchor) {
+      await waitForEvents(events, previous + 1);
+      assert.deepEqual(events[previous], expectedEvent("page_view", metadataFor("/en/", "en")));
+    } else {
+      assert.equal(await page.locator("[data-analytics-status]").getAttribute("data-analytics-diagnostic"), "page-ineligible");
+      assert.equal(google.length, requests);
+      assert.equal(events.length, previous);
+    }
+  }
+  assert.doesNotMatch(JSON.stringify(events), /fixture-selection-canary|:~:text/);
+});
+
+test("other entries remain blocked even when they resemble a public anchor", async (t) => {
+  const { context, page, google, events } = await fixture(t);
+  await activePreference(context);
+  await context.addInitScript(() => sessionStorage.setItem("portfolio-analytics-debug", "1"));
+  for (const route of ["/#private", "/en/#%70rojects", "/es/?#contact", "/?token=fixture#projects",
+    "/en/index.html#projects", "/servicos/#contact", "/es/#projects%3A~%3Atext=private",
+    "/artigos/#main", "/en/offline-library/#main", "/es/curriculo/#contenido-extra", "/#home-screen-install-title",
+    "/en/articles/rss/?q=fixture-search#newsletter"]) {
+    await page.goto(origin + route);
+    const status = page.locator("[data-analytics-status]");
+    assert.equal(await status.getAttribute("data-analytics-diagnostic"), "page-ineligible", route);
+    assert.deepEqual(await commands(page), [], route);
+  }
+  assert.deepEqual(google, []);
+  assert.deepEqual(events, []);
 });

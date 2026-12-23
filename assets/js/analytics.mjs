@@ -236,7 +236,10 @@ function initialize(footer, copy, language, config) {
   const collectPage = pageKind(footer);
   const flag = `ga-disable-${measurementId}`;
   const eventContext = { page_language: language, visit_context: installed ? "pwa" : "browser", content_type: collectPage };
-  const safePage = collectPage && document.documentElement.hasAttribute("data-analytics-canonical-entry") &&
+  const entry = document.documentElement;
+  const eligibleEntry = entry.hasAttribute("data-analytics-canonical-entry") ||
+    entry.hasAttribute("data-analytics-public-anchor-entry");
+  const safePage = collectPage && eligibleEntry &&
     canonical === ORIGIN + location.pathname && /^\/(?:[a-z0-9-]+\/)*$/.test(location.pathname);
   const enteredOnline = navigator.onLine;
   let debug = false;
@@ -254,6 +257,7 @@ function initialize(footer, copy, language, config) {
   let loaded = false;
   let configuredExpiry;
   let controller;
+  let activatingController;
   let cycle;
   let probe;
   let suspended = false;
@@ -407,6 +411,18 @@ function initialize(footer, copy, language, config) {
       renderStatus();
       return;
     }
+    if (candidate.state !== "activated") {
+      diagnostic = "worker-unavailable";
+      if (candidate.state === "activating" && activatingController !== candidate) {
+        activatingController = candidate;
+        candidate.addEventListener("statechange", () => {
+          if (activatingController === candidate) activatingController = undefined;
+          if (candidate === worker.controller) syncPreference(true);
+        }, { once: true });
+      }
+      renderStatus();
+      return;
+    }
     const attempt = new AbortController();
     probe = attempt;
     phase = "checking";
@@ -555,6 +571,8 @@ function initialize(footer, copy, language, config) {
   worker?.addEventListener("controllerchange", () => {
     stopCollection("worker-changed");
     controller = undefined;
+    activatingController = undefined;
+    retries = 0;
     syncPreference(true);
   });
   worker?.startMessages?.();

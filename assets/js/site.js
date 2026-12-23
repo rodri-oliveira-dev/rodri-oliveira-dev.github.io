@@ -54,6 +54,7 @@ const resolveSiteLanguage = (language = "") => {
   return "pt-BR";
 };
 
+const RESUME_SECTION_HEADINGS = "main h2[id]";
 const SITE_LANGUAGE_PATHS = Object.freeze({
   "pt-BR": Object.freeze({ home: "/", articles: "/artigos/", resume: "/curriculo/", services: "/servicos/", offline: "/biblioteca-offline/", notifications: "/notificacoes/" }),
   en: Object.freeze({ home: "/en/", articles: "/en/articles/", resume: "/en/resume/", services: "/en/services/", offline: "/en/offline-library/", notifications: "/notificacoes/?lang=en" }),
@@ -165,7 +166,7 @@ const populateSiteNavigation = (nav, labels, paths) => {
   const localLinks = [...nav.querySelectorAll('a[href^="#"]')].filter((link) =>
     document.getElementById(link.hash.slice(1)) && !globalUrls.has(link.href) && !globalLabels.has(link.textContent.trim()));
   if (pathname === paths.resume) {
-    for (const heading of document.querySelectorAll("main h2[id]")) {
+    for (const heading of document.querySelectorAll(RESUME_SECTION_HEADINGS)) {
       const link = document.createElement("a");
       link.setAttribute("href", "#" + heading.id);
       link.textContent = heading.textContent.trim();
@@ -418,12 +419,32 @@ if (typeof module !== "undefined" && module.exports) {
   module.exports = { SITE_LANGUAGE_LABELS, resolveSiteLanguage };
 }
 
+function hasPublicAnalyticsAnchor(canonical) {
+  const { hash, href, pathname } = location;
+  // Check the original spelling before using the ID in a selector.
+  if (!/^#[a-z0-9]+(?:-[a-z0-9]+)*$/.test(hash) || hash === "#continue-reading" ||
+      href !== canonical + hash) return false;
+  const targets = document.querySelectorAll(`[id="${hash.slice(1)}"]`);
+  if (targets.length !== 1) return false;
+  const [target] = targets;
+  if (target.hasAttribute("data-public-anchor")) return true;
+  if (target.matches(RESUME_SECTION_HEADINGS) &&
+      Object.values(SITE_LANGUAGE_PATHS).some(({ resume }) => resume === pathname)) return true;
+  const publishedNavigation = document.querySelector(
+    `a.skip-link[href="${hash}"], .site-header .nav a[href="${hash}"], nav.case-study-toc a[href="${hash}"], ` +
+    `.authorial-reading nav[data-authorial-toc] a[href="${hash}"]`
+  );
+  return publishedNavigation?.href === href;
+}
+
 if (typeof document !== "undefined" && typeof window !== "undefined") (() => {
   const metaCsp = document.querySelector('meta[http-equiv="Content-Security-Policy"]');
   if (metaCsp?.content?.includes("pwa-worker portfolio-analytics;")) {
-    const canonical = document.querySelector('link[rel="canonical"]');
-    // Record eligibility before article reading controls can change the URL.
-    document.documentElement.toggleAttribute("data-analytics-canonical-entry", location.href === canonical?.href);
+    const canonical = document.querySelector('link[rel="canonical"]')?.href;
+    // Record entry eligibility before navigation and reading controls change the URL.
+    document.documentElement.toggleAttribute("data-analytics-canonical-entry", location.href === canonical);
+    document.documentElement.toggleAttribute("data-analytics-public-anchor-entry", Boolean(canonical) &&
+      hasPublicAnalyticsAnchor(canonical));
     import("/assets/js/analytics.mjs").catch(() => { /* Site content remains available offline. */ });
   }
 

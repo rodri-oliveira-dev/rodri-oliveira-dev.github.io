@@ -1280,14 +1280,15 @@ test("appearance works with unavailable storage or media in every layout", () =>
     assert.equal(app.root.dataset.contrast, "high");
   }
 });
-test("service worker registration is optional, secure and failure tolerant", async () => {
-  for (const mode of ["unsupported", "insecure", "success", "rejection"]) {
-    let listener, options, calls = 0;
+test("service worker registration is optional, secure and retries a transient failure", async () => {
+  for (const mode of ["unsupported", "insecure", "success", "rejection", "policy"]) {
+    let listener, options, calls = 0, retry;
     const window = { isSecureContext: mode !== "insecure", addEventListener(name, handler, config) {
       if (["pageshow", "online", "offline"].includes(name)) return;
       assert.equal(name, "load"); listener = handler; options = config;
-    } };
-    const document = { documentElement: { lang: "pt-BR" },
+    }, sessionStorage: { getItem: () => "1" } };
+    if (mode === "policy") window.trustedTypes = { createPolicy() { throw new TypeError("policy rejected"); } };
+    const document = { documentElement: { lang: "pt-BR", dataset: {} }, visibilityState: "visible",
       createElement(tag) {
         const node = { setAttribute() {} };
         if (tag === "img") Object.defineProperty(node, "src", { set() { setImmediate(() => node.onload?.()); } });
@@ -1297,17 +1298,31 @@ test("service worker registration is optional, secure and failure tolerant", asy
       addEventListener(name) {
       assert.equal(name, "visibilitychange");
     } };
-    const navigator = mode === "unsupported" ? {} : { serviceWorker: { addEventListener() {}, register(url, config) {
+    const navigator = mode === "unsupported" ? {} : { onLine: true, serviceWorker: { addEventListener() {}, register(url, config) {
       calls++; assert.equal(url, "/sw.js"); assert.equal(config.scope, "/");
       assert.equal(config.updateViaCache, "none");
-      return mode === "rejection" ? Promise.reject(Error("unsupported")) : Promise.resolve({ addEventListener() {} });
+      return mode === "rejection" && calls === 1 ? Promise.reject(Error("unavailable")) : Promise.resolve({ addEventListener() {} });
     } } };
-    execute("pwa-register.js", { window, navigator, document });
+    execute("pwa-register.js", { window, navigator, document,
+      setTimeout(callback, delay) { assert.equal(delay, 5000); retry = callback; return 1; },
+      clearTimeout() {},
+    });
+    if (mode === "policy") {
+      assert.equal(document.documentElement.dataset.pwaWorkerDiagnostic, "policy-blocked");
+      assert.equal(calls, 0);
+      continue;
+    }
     if (mode === "unsupported" || mode === "insecure") { assert.equal(listener, undefined); continue; }
     assert.equal(options.once, true);
     listener();
     await new Promise(resolve => setImmediate(resolve));
     assert.equal(calls, 1);
+    if (mode === "rejection") {
+      assert.equal(document.documentElement.dataset.pwaWorkerDiagnostic, "registration-failed");
+      retry();
+      await new Promise(resolve => setImmediate(resolve));
+      assert.equal(calls, 2);
+    }
   }
 });
 
@@ -1351,7 +1366,7 @@ test("assisted update announces a waiting worker and reloads only after visitor 
     };
     const waiting = { messages: [], postMessage(message) { this.messages.push(message); } };
     const registration = {
-      waiting, addEventListener(name, handler) { registrationEvents[name] = handler; }
+      active: {}, waiting, addEventListener(name, handler) { registrationEvents[name] = handler; }
     };
     const navigator = {
       async clearAppBadge() { badgeClears += 1; },
@@ -1412,25 +1427,37 @@ test("assisted update announces a waiting worker and reloads only after visitor 
     windowEvents.offline();
     await new Promise(resolve => setImmediate(resolve));
     assert.equal(connection.hidden, false);
-    const installingEvents = {};
-    registration.installing = { state: "redundant", addEventListener(name, handler) {
-      installingEvents[name] = handler;
-    } };
+    const startInstallation = () => {
+      let stateChange;
+      const installing = {
+        state: "installing",
+        addEventListener(_, handler) { stateChange = handler; },
+        removeEventListener() { stateChange = undefined; }
+      };
+      registration.installing = installing;
+      registrationEvents.updatefound();
+      return (state) => {
+        installing.state = state;
+        stateChange();
+      };
+    };
     registration.waiting = null;
-    registrationEvents.updatefound();
-    installingEvents.statechange();
+    const finishSuperseded = startInstallation();
+    const finishReplacement = startInstallation();
+    const previousMessage = body.children.at(-1).children[0].textContent;
+    finishSuperseded("redundant");
+    assert.equal(body.children.at(-1).children[0].textContent, previousMessage,
+      "a superseded install must not show a failure while another installs");
+    registration.installing = null;
+    finishReplacement("redundant");
     const failure = body.children.at(-1);
     assert.ok(failure.children[0].textContent.includes(lang === "en" ? "failed" : lang === "es-419" ? "Falló" : "falhou"));
     registration.waiting = waiting;
-    registration.installing.state = "installed";
-    registrationEvents.updatefound();
-    installingEvents.statechange();
+    startInstallation()("installed");
     assert.equal(failure.removed, true);
     const recovered = body.children.at(-1);
     assert.equal(recovered.children[0].textContent, expected);
-    registration.installing.state = "redundant";
-    registrationEvents.updatefound();
-    installingEvents.statechange();
+    startInstallation()("redundant");
     assert.equal(recovered.removed, undefined, "a later failed install preserves a valid waiting update");
     assert.equal(recovered.children[1].removed, undefined);
     recovered.children[2].events.click();
