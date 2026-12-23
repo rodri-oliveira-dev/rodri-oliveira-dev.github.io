@@ -1,6 +1,6 @@
 # SDD de reconciliação da governança do portfólio e PWA
 
-RF10–RF14. Base f900734 e release 1.21.6, de 23/12/2026 UTC. A entrega é documental. Seu rollback consiste em reverter o PR e não requer publicação do site.
+RF10–RF14. Base f900734 e release 1.21.6, de 23/12/2026 UTC. A entrega é documental. O guia do PWA integra o artefato público do Pages. Antes de publicá-lo, o rollback consiste em reverter o PR. Depois de publicado, reverter o PR e publicar novamente pelo fluxo protegido, com Site Only elegível pelo diff isolado de 1.21.6. A matriz e a SDD permanecem no repositório.
 
 ## Launcher Android, decisões e Navigation Preload
 
