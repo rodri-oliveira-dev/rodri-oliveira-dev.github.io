@@ -633,6 +633,7 @@
 
     function readFilters() {
       clearTimeout(updateTimer);
+      clearTimeout(searchTimer);
       typingTag = null;
       const params = new URL(location.href).searchParams;
       const query = params.getAll("q");
@@ -661,7 +662,9 @@
     results.hidden = false;
     renderIndex = render;
     readFilters();
-    search.addEventListener("input", () => {
+    search.addEventListener("input", (event) => {
+      const query = cleanQuery(search.value);
+      const complete = query ? globalThis.beginPortfolioMetric?.("article_search", event) : undefined;
       if (typingTag === null) {
         if (writeFilters("pushState")) typingTag = topic.value;
       } else {
@@ -672,6 +675,7 @@
       searchTimer = setTimeout(() => {
         render();
         loadSearchIndex();
+        if (query === cleanQuery(search.value)) complete?.();
       }, 180);
     });
     search.addEventListener("blur", finishTyping);
@@ -838,18 +842,26 @@
     if (actions !== document) actions.hidden = false;
     if (share && typeof navigator.share === "function" && (!navigator.canShare || navigator.canShare(data))) {
       share.hidden = false;
-      share.addEventListener("click", async () => {
+      share.addEventListener("click", async (event) => {
+        const requested = globalThis.beginPortfolioMetric?.("native_share", event);
         status.textContent = "";
-        try { await navigator.share(data); }
+        try {
+          const sharing = navigator.share(data);
+          // Promise resolution on some platforms only confirms opening the system UI.
+          requested?.();
+          await sharing;
+        }
         catch { /* Copy remains available after the share sheet closes. */ }
       });
     }
-    copy.addEventListener("click", async () => {
+    copy.addEventListener("click", async (event) => {
+      const complete = globalThis.beginPortfolioMetric?.("copy_article_link", event);
       status.textContent = "";
       try {
         await navigator.clipboard.writeText(data.url);
         url.hidden = true;
         status.textContent = status.dataset.copied;
+        complete?.();
       } catch { offerManualCopy(); }
     });
   }
@@ -1214,6 +1226,15 @@
     let scrollingUntil = 0;
     let moved = false;
     let gesture = false;
+    let readingMetric;
+    let readingStarted;
+    let passedMiddle = false;
+
+    function resetReadingMetric() {
+      readingMetric = undefined;
+      readingStarted = undefined;
+      passedMiddle = false;
+    }
 
     function render() {
       const record = parseProgress(raw, sections.length);
@@ -1315,17 +1336,29 @@
       }
       render();
     });
-    window.addEventListener("hashchange", () => { scrollingUntil = 0; });
-    window.addEventListener("pagehide", () => { flush(); scrollingUntil = 0; });
+    window.addEventListener("hashchange", () => {
+      scrollingUntil = 0;
+      resetReadingMetric();
+    });
+    window.addEventListener("pagehide", () => {
+      flush();
+      scrollingUntil = 0;
+      resetReadingMetric();
+    });
     document.addEventListener("visibilitychange", () => {
-      if (document.hidden) flush();
+      if (document.hidden) {
+        flush();
+        resetReadingMetric();
+      }
       else render();
     });
+    window.addEventListener("offline", resetReadingMetric);
 
     const startScroll = (event) => {
       if (!event.isTrusted || event.ctrlKey || event.metaKey || event.altKey) return;
       scrollingUntil = performance.now() + 800;
       gesture = true;
+      readingMetric ??= globalThis.beginPortfolioMetric?.("article_read_complete", event);
       schedule();
     };
     window.addEventListener("wheel", startScroll, { passive: true });
@@ -1352,6 +1385,15 @@
       capture({ short, visible, percent, section, anchorLine }) {
         const readingScroll = moved || (gesture && short);
         moved = gesture = false;
+        if (readingMetric && readingScroll && !short && visible && !document.hidden) {
+          const now = performance.now();
+          if (percent >= 10 && percent < 50) readingStarted ??= now;
+          if (readingStarted !== undefined && percent >= 50 && percent < 90) passedMiddle = true;
+          if (percent >= 100) {
+            if (passedMiddle && now - readingStarted >= 30000) readingMetric();
+            resetReadingMetric();
+          }
+        }
         if (!readingScroll || (short && !visible) || percent < minimumProgress ||
             parseProgress(raw, sections.length)?.percent === 100) return;
         if (percent === 100) {

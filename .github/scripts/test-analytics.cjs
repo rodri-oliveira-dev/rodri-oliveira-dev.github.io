@@ -95,9 +95,11 @@ async function fixture(t, {
   tagBody = () => googleFixture, beforeModule = async () => {},
   userAgent,
   measurementId = measurement, vendorPayloads, pwaPermission = true,
-  live, controllerAvailable = true, usePublishedConfig = false,
+  live, controllerAvailable = true, usePublishedConfig = false, hasTouch = false,
 } = {}) {
-  const context = await browser.newContext({ serviceWorkers: live ? "allow" : "block", userAgent: live ? undefined : userAgent });
+  const context = await browser.newContext({
+    serviceWorkers: live ? "allow" : "block", userAgent: live ? undefined : userAgent, hasTouch,
+  });
   t.after(() => context.close());
   // This suite isolates tag lifecycle. The PWA suite exercises the real probe.
   if (!live) await context.addInitScript(({ available, cycle, pwaPermission }) => {
@@ -259,7 +261,8 @@ const metadataFor = (route, language, contentType = "page", visitContext = "brow
   page_language: language, visit_context: visitContext, content_type: contentType,
 });
 
-const pageDimensions = { page_language: "en", content_type: "page", visit_context: "browser" };
+const defaultTraffic = { traffic_source: "direct_or_unknown" };
+const pageDimensions = { page_language: "en", content_type: "page", visit_context: "browser", ...defaultTraffic };
 
 test("the current public Google tag respects the browser privacy contract with collection intercepted", {
   skip: process.env.GA4_TEST_PUBLIC_TAG !== "1",
@@ -364,7 +367,7 @@ test("the authorized Chrome session verifies only the three pilot events", {
   const live = { allow: false, views: 0, libraries: 0, lookups: 0, diagnostics: new Set(), sent: new Map(),
     location: origin + "/en/resume/", intercept: process.env.GA4_TEST_LIVE === "dimensions-intercepted",
     plan: new Map([
-      ["page_view", dimensions],
+      ["page_view", { ...dimensions, ...defaultTraffic }],
       ["professional_link_click", { ...dimensions, destination: "github" }],
       ["file_download", { ...dimensions, file_extension: "pdf", resume_language: "en" }],
     ]) };
@@ -452,7 +455,9 @@ test("Lighthouse compares consented and refused desktop navigation with the real
     t.diagnostic(JSON.stringify({ scenario, median }));
   }
 });
-const expectedEvent = (name, metadata, params = {}) => [name, { ...metadata, ...params, send_to: measurement }];
+const expectedEvent = (name, metadata, params = {}) => [
+  name, { ...metadata, ...(name === "page_view" && defaultTraffic), ...params, send_to: measurement },
+];
 
 const sensitive = "fixture@example.invalid";
 const activePreference = async (context) => context.addInitScript((preference) => {
@@ -506,6 +511,8 @@ test("the published module makes the same capability decision across simulated p
     ["Mozilla/5.0 (Linux; Android 16; Pixel 10) Chrome/158.0.0.0 Mobile Safari/537.36", "display-mode"],
     ["Mozilla/5.0 (iPhone; CPU iPhone OS 26_1 like Mac OS X) Version/26.1 Mobile/15E148 Safari/604.1", "standalone"],
     ["Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Version/26.1 Safari/605.1.15", false],
+    ["Mozilla/5.0 (iPad; CPU OS 26_1 like Mac OS X) Version/26.1 Mobile/15E148 Safari/604.1", "standalone"],
+    ["Mozilla/5.0 (X11; CrOS x86_64) Chrome/159.0.0.0 Safari/537.36", "display-mode"],
     [undefined, "standalone", false],
   ]) {
     const { context, page, google, events } = await fixture(t, {
@@ -714,9 +721,9 @@ test("installed article context, search input and sensitive URL exclusions", asy
     localStorage.setItem(preference, JSON.stringify({ decision: "granted", expires: Date.now() + 3600000 }));
   }, key);
   for (const route of [
-    "/artigos/?q=fixture-search", "/en/articles/", "/es/articulos/", "/en/#fixture-private", "/es/?token=fixture-token",
+    "/artigos/?q=fixture-search", "/en/articles/?status=favorites", "/es/articulos/?tag=unknown",
+    "/en/#fixture-private", "/es/?token=fixture-token",
     "/biblioteca-offline/", "/en/offline-library/", "/es/biblioteca-offline/", "/privacidade-web-push/",
-    "/en/publications/", "/es/publicaciones/",
   ]) {
     await page.goto(origin + route);
     await page.locator("[data-analytics]").waitFor();
@@ -746,6 +753,14 @@ test("installed article context, search input and sensitive URL exclusions", asy
     await waitForEvents(events, index + 1);
     assert.deepEqual(events[index], expectedEvent("page_view", metadataFor(route, language, "article", "pwa")));
   }
+  for (const [index, [alias, destination, language]] of [
+    ["/en/publications/", "/en/articles/", "en"], ["/es/publicaciones/", "/es/articulos/", "es-419"],
+  ].entries()) {
+    await page.goto(origin + alias);
+    await page.waitForURL(origin + destination);
+    await waitForEvents(events, articles.length + index + 1);
+    assert.deepEqual(events.at(-1), expectedEvent("page_view", metadataFor(destination, language, "article_index", "pwa")));
+  }
 });
 
 test("every eligible sitemap route sends one view in its published language", async (t) => {
@@ -753,7 +768,7 @@ test("every eligible sitemap route sends one view in its published language", as
   await activePreference(context);
   const sitemap = await readFile(path.join(root, "sitemap.xml"), "utf8");
   const excluded = new Set([
-    "/artigos/", "/en/articles/", "/es/articulos/", "/en/publications/", "/es/publicaciones/",
+    "/en/publications/", "/es/publicaciones/",
     "/privacidade-web-push/", "/notificacoes/",
   ]);
   const routes = Array.from(sitemap.matchAll(/<loc>([^<]+)<\/loc>/g), ([, url]) => new URL(url).pathname)
@@ -761,7 +776,8 @@ test("every eligible sitemap route sends one view in its published language", as
   assert.ok(routes.length > 0);
   for (const [index, route] of routes.entries()) {
     const language = route.startsWith("/en/") ? "en" : route.startsWith("/es/") ? "es-419" : "pt-BR";
-    const kind = edge.resume.paths.includes(route) ? "resume" :
+    const kind = ["/artigos/", "/en/articles/", "/es/articulos/"].includes(route) ? "article_index" :
+      edge.resume.paths.includes(route) ? "resume" :
       edge.institutional.pathPrefixes.some((prefix) => route.startsWith(prefix)) ? "article" : "page";
     await page.goto(origin + route, { waitUntil: "domcontentloaded" });
     assert.equal(await page.locator("html").getAttribute("lang"), language, route);
@@ -770,6 +786,138 @@ test("every eligible sitemap route sends one view in its published language", as
   }
   assert.equal(google.filter((url) => url === `${tag}?id=${measurement}`).length, routes.length);
   assert.deepEqual(violations, []);
+});
+
+test("an opted-in catalog measures a real search and categorizes an approved referrer without sending input", async (t) => {
+  const { context, page, events } = await fixture(t);
+  await activePreference(context);
+  await page.goto(origin + "/en/articles/?tag=ddd&utm_source=linkedin#main",
+    { referer: "https://www.linkedin.com/feed/?secret=fixture@example.invalid" });
+  const catalog = metadataFor("/en/articles/", "en", "article_index");
+  await waitForEvents(events, 1);
+  assert.deepEqual(events[0], expectedEvent("page_view", catalog, { traffic_source: "linkedin" }));
+  const search = page.locator("#article-search");
+  await search.fill("fixture@example.invalid");
+  await waitForEvents(events, 2);
+  assert.deepEqual(events[1], expectedEvent("article_search", catalog));
+  await search.fill("domain events");
+  await page.locator(".authorial-result-tools").waitFor();
+  assert.doesNotMatch(JSON.stringify(events), /fixture@example\.invalid|domain events|https:\/\/www\.linkedin\.com|utm_source|tag=ddd/);
+  assert.equal(events.filter(([name]) => name === "article_search").length, 1);
+  await page.goto(origin + "/en/?utm_source=whatsapp");
+  await waitForEvents(events, 3);
+  assert.deepEqual(events.at(-1), expectedEvent("page_view", metadataFor("/en/", "en")));
+});
+
+test("contact and newsletter intents remain distinct and a language change requires landing", async (t) => {
+  const { context, page, events } = await fixture(t, { hasTouch: true });
+  await activePreference(context);
+  await page.goto(origin + "/en/");
+  await waitForEvents(events, 1);
+  const home = metadataFor("/en/", "en");
+  await page.locator('#contact a[href*="linkedin.com/in/"]').press("Enter");
+  await t.waitFor(() => assert.deepEqual(events.find(([name]) => name === "contact_click"),
+    expectedEvent("contact_click", home, { destination: "linkedin" })));
+  await page.locator('a[href*="linkedin.com/newsletters/"]').tap();
+  await t.waitFor(() => assert.deepEqual(events.find(([name]) => name === "newsletter_click"),
+    expectedEvent("newsletter_click", home, { destination: "linkedin" })));
+  assert.equal(events.some(([name]) => name === "professional_link_click"), false);
+  const spanish = page.locator(".language-switcher a").filter({ hasText: /^ES$/ });
+  await spanish.evaluate((link) => {
+    link.addEventListener("click", (event) => event.preventDefault());
+    link.click();
+  });
+  assert.equal(events.some(([name]) => name === "language_change"), false);
+  await page.reload();
+  await page.locator('[data-analytics-availability="available"]').waitFor({ state: "attached" });
+  await Promise.all([page.waitForURL(origin + "/es/"), spanish.click()]);
+  await t.waitFor(() => assert.deepEqual(events.find(([name]) => name === "language_change"),
+    expectedEvent("language_change", metadataFor("/es/", "es-419"))));
+  await page.reload();
+  await page.locator('[data-analytics-availability="available"]').waitFor({ state: "attached" });
+  assert.equal(events.filter(([name]) => name === "language_change").length, 1);
+});
+
+test("RSS copy, article copy and the native share request follow their platform outcomes", async (t) => {
+  const { context, page, events } = await fixture(t);
+  await activePreference(context);
+  await context.addInitScript(() => {
+    Object.defineProperty(navigator, "clipboard", { value: { async writeText() {
+      if (window.refuseCopy) throw new Error("fixture");
+    } } });
+    Object.defineProperty(navigator, "canShare", { value: () => true });
+    Object.defineProperty(navigator, "share", { value: async () => { throw new DOMException("", "AbortError"); } });
+  });
+  await page.goto(origin + "/en/articles/rss/");
+  await waitForEvents(events, 1);
+  const rss = page.locator("#articles [aria-describedby]");
+  await page.evaluate(() => { window.refuseCopy = true; });
+  await rss.click();
+  await page.locator("#articles [data-rss-fallback][open]").waitFor();
+  assert.equal(events.some(([name]) => name === "rss_copy"), false);
+  await page.evaluate(() => { window.refuseCopy = false; });
+  await rss.press("Enter");
+  await waitForEvents(events, 2);
+  assert.deepEqual(events[1], expectedEvent("rss_copy", metadataFor("/en/articles/rss/", "en", "rss")));
+  const route = "/en/articles/domain-events-architectural-perspective/";
+  const article = metadataFor(route, "en", "article");
+  await page.goto(origin + route);
+  await waitForEvents(events, 3);
+  const share = page.locator(".authorial-actions-start [data-share]");
+  await share.click();
+  await waitForEvents(events, 4);
+  assert.deepEqual(events[3], expectedEvent("article_share", article, { destination: "native_requested" }));
+  await page.locator(".authorial-actions-start [data-copy]").click();
+  await waitForEvents(events, 5);
+  assert.deepEqual(events[4], expectedEvent("article_share", article, { destination: "link_copied" }));
+  assert.doesNotMatch(JSON.stringify(events), /feed\.xml|clipboard|recipient/);
+  await page.evaluate(() => {
+    navigator.clipboard.writeText = () => new Promise((resolve) => { window.fixtureFinishCopy = resolve; });
+  });
+  await page.locator(".authorial-actions-start [data-copy]").click();
+  await page.waitForFunction(() => typeof window.fixtureFinishCopy === "function");
+  await open(page);
+  await button(page, "revoke").click();
+  await page.evaluate(() => window.fixtureFinishCopy());
+  assert.equal((await commands(page)).filter(([, name]) => name === "article_share").length, 2);
+});
+
+test("article completion reuses current progress and requires sustained, staged reading", async (t) => {
+  const { context, page, events } = await fixture(t);
+  await activePreference(context);
+  await page.addInitScript(() => {
+    const now = performance.now.bind(performance);
+    window.fixtureElapsed = 0;
+    performance.now = () => now() + window.fixtureElapsed;
+  });
+  const route = "/en/articles/domain-events-architectural-perspective/";
+  await page.goto(origin + route);
+  await waitForEvents(events, 1);
+  const progress = () => page.locator(".authorial-progress").evaluate((element) => element.value);
+  await page.keyboard.press("End");
+  await t.waitFor(async () => assert.equal(await progress(), 100));
+  assert.equal(events.some(([name]) => name === "article_read_complete"), false);
+  await page.keyboard.press("Home");
+  await t.waitFor(async () => assert.equal(await progress(), 0));
+  await page.mouse.move(480, 400);
+  async function scrollToProgress(target) {
+    const scroll = await page.evaluate((percent) => {
+      const body = document.querySelector(".authorial-body").getBoundingClientRect();
+      const top = document.querySelector(".site-header").getBoundingClientRect().bottom;
+      return Math.round(body.top - top + percent / 100 * (body.height - (innerHeight - top)));
+    }, target);
+    await page.mouse.wheel(0, scroll);
+  }
+  await scrollToProgress(25);
+  await t.waitFor(async () => assert.ok(Math.abs((await progress()) - 25) < 10));
+  await scrollToProgress(65);
+  await t.waitFor(async () => assert.ok(Math.abs((await progress()) - 65) < 10));
+  await page.evaluate(() => { window.fixtureElapsed += 31000; });
+  await scrollToProgress(101);
+  await t.waitFor(() => assert.deepEqual(events.find(([name]) => name === "article_read_complete"),
+    expectedEvent("article_read_complete", metadataFor(route, "en", "article"))));
+  await page.keyboard.press("End");
+  assert.equal(events.filter(([name]) => name === "article_read_complete").length, 1);
 });
 
 test("a restored document revalidates without emitting a second view", async (t) => {
@@ -1043,7 +1191,7 @@ test("public homepage anchor entries measure only the canonical URL in all three
   await page.locator(`a[href="${rss}#newsletter"]`).click();
   await page.waitForURL(origin + rss + "#newsletter");
   await waitForEvents(events, 4);
-  assert.deepEqual(events[3], expectedEvent("page_view", metadataFor(rss, "es-419")));
+  assert.deepEqual(events[3], expectedEvent("page_view", metadataFor(rss, "es-419", "rss")));
 });
 
 test("public destinations in navigation and published markup are eligible across page types and languages", async (t) => {
@@ -1063,7 +1211,7 @@ test("public destinations in navigation and published markup are eligible across
       [home, language, "page", ["main", "install-help", "career", "contributions", "writing", "collaboration", "about", "analytics-privacy"]],
       [resume, language, "resume", [skip, section]],
       [services, language, "page", ["atuacao", "abordagem", "experiencia", "evidencias", "contato"]],
-      [articles + "rss/", language, "page", ["newsletter", "articles"]],
+      [articles + "rss/", language, "rss", ["newsletter", "articles"]],
       [home + "case-studies/reliable-webhooks/", language, "page", ["architecture", "scenarios", "tradeoffs"]],
       [home + "case-studies/engenharia-dotnet/", language, "page", ["reading"]],
       [article, language, "article", [articleSection]],
@@ -1139,8 +1287,9 @@ test("other entries remain blocked even when they resemble a public anchor", asy
   await context.addInitScript(() => sessionStorage.setItem("portfolio-analytics-debug", "1"));
   for (const route of ["/#private", "/en/#%70rojects", "/es/?#contact", "/?token=fixture#projects",
     "/en/index.html#projects", "/servicos/#contact", "/es/#projects%3A~%3Atext=private",
-    "/artigos/#main", "/en/offline-library/#main", "/es/curriculo/#contenido-extra", "/#home-screen-install-title",
-    "/en/articles/rss/?q=fixture-search#newsletter"]) {
+    "/artigos/#article-search", "/en/offline-library/#main", "/es/curriculo/#contenido-extra", "/#home-screen-install-title",
+    "/en/articles/rss/?q=fixture-search#newsletter", "/en/?utm_source=linkedin&token=fixture#projects",
+    "/en/?utm_source=linkedin&utm_source=github"]) {
     await page.goto(origin + route);
     const status = page.locator("[data-analytics-status]");
     assert.equal(await status.getAttribute("data-analytics-diagnostic"), "page-ineligible", route);

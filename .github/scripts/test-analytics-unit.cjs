@@ -60,7 +60,7 @@ function fixture({
   const document = {
     ...element(),
     head,
-    documentElement: { lang, hasAttribute: (name) => name === "data-analytics-canonical-entry" &&
+    documentElement: { lang, getAttribute: () => null, hasAttribute: (name) => name === "data-analytics-canonical-entry" &&
       entryUrl === origin + new URL(entryUrl).pathname },
     createElement: element,
     visibilityState: "visible",
@@ -68,7 +68,8 @@ function fixture({
       if (selector.startsWith("footer")) return mounted && !noFooter ? footer : null;
       if (selector.includes("authorial-index")) return search;
       if (selector.includes("authorial-reading")) return article;
-      return { href: origin + location.pathname };
+      if (selector.includes("canonical")) return { href: origin + location.pathname };
+      return null;
     },
     get cookie() {
       if (blockedCookies) throw new Error("blocked cookies");
@@ -91,7 +92,8 @@ function fixture({
     setItem(_, value) { if (blockedStorage) throw new Error("blocked write"); choice = value; },
   };
   const context = vm.createContext({
-    URL, location, navigator, document, window, localStorage, sessionStorage: { getItem: () => debug ? "1" : null },
+    URL, Event, location, navigator, document, window, localStorage,
+    sessionStorage: { getItem: () => debug ? "1" : null, removeItem() {} },
     fixtureConfig: { enabled, measurementId: measurement },
     AbortController, Request, MessageChannel: capable ? MessageChannel : undefined,
     async fetch(_, options) {
@@ -252,7 +254,7 @@ test("a grant loads once and emits only the declared events after readiness", as
 
 test("route, browser, probe, network and Trusted Types restrictions leave the tag unloaded", async () => {
   for (const options of [
-    { search: true }, { url: origin + "/?q=fixture" }, { url: origin + "/#private" },
+    { search: true, url: origin + "/artigos/?q=fixture" }, { url: origin + "/?q=fixture" }, { url: origin + "/#private" },
     { entryUrl: origin + "/#continue-reading" },
     { url: origin + "/privacidade-web-push/" }, { offline: true }, { blockedPolicy: true }, { dataLayer: [] },
     { verify: false }, { brokenProbe: true }, { installed: true, pwaProtocol: "3" },
@@ -304,6 +306,20 @@ test("installed windows revalidate after suspension without replaying the docume
     [["page_view", "pwa"], ["professional_link_click", "pwa"]]);
   f.window.listeners.pagehide({ persisted: false });
   assert.equal(f.cancellations.at(-1).cycle, cycleId(2));
+});
+
+test("installation metrics require a trusted confirmation under an active cycle and emit once", async () => {
+  const f = fixture();
+  f.window.listeners.appinstalled({ isTrusted: true });
+  assert.deepEqual(f.commands("event"), []);
+  f.choose(0);
+  await settled();
+  f.tag().listeners.load();
+  f.window.listeners.appinstalled(new Event("appinstalled"));
+  assert.deepEqual(f.commands("event").map(([, name]) => name), ["page_view"]);
+  f.window.listeners.appinstalled({ isTrusted: true });
+  f.window.listeners.appinstalled({ isTrusted: true });
+  assert.deepEqual(f.commands("event").map(([, name]) => name), ["page_view", "pwa_install"]);
 });
 
 test("an installed window rejects and cancels a cycle returned by an older worker", async () => {

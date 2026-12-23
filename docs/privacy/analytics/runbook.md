@@ -290,3 +290,29 @@ Começar em checkout descartável servido em HTTPS confiável para os dispositiv
 2. Fazer o smoke de negativa do PWA com as preferências e o protocolo 4 publicados. Com a coleta geral permitida, `python .github/scripts/verify-analytics-edge.py allow --wait-seconds 120` exige 204 sem o marcador PWA e valida os controles negativos. Com a coleta geral negada, usar `deny`. Conferir zero requisições ao Google no PWA após aceite. Verificar as páginas equivalentes, a CSP e Trusted Types e confirmar o comportamento convencional sob o estado geral vigente.
 3. Somente após homologação física, smoke e autorização operacional explícita, definir `PORTFOLIO_ANALYTICS_PWA` como `allow-v1` no Worker existente e aplicar o controle de versão única a 100% do piloto. A permissão PWA depende também de `PORTFOLIO_ANALYTICS=allow-v1`. Confirmar `python .github/scripts/verify-analytics-edge.py allow --pwa --wait-seconds 120`. Em janela autorizada, confirmar `visit_context=pwa`, URL canônica, deduplicação, cookies e revogação com a tag real. As validações anteriores com mock não comprovam entrega ou comportamento interno da tag real em cada instalação.
 4. Para interromper a ampliação, retirar a variável adicional ou voltar a `deny-v1` nela e confirmar a convergência com `verify-analytics-edge.py allow` quando a permissão geral continuar ativa. Repetir o transporte no PWA que já carregou a tag e confirmar negativa. Para interromper toda a medição, aplicar `deny-v1` em `PORTFOLIO_ANALYTICS` e validar com `verify-analytics-edge.py deny`. Em ambos os casos, preservar o Service Worker protetor. Uma requisição já recebida pelo Google segue o processo de retenção ou exclusão.
+
+## Homologação dos novos eventos
+
+Aplicar o [contrato de eventos](../../specs/ga4-consent.md#eventos-e-atribuição) em checkout efêmero com tag e coletor simulados. Testar em PT-BR, EN e ES-419 com perfil limpo, perfil que recusou e perfil com consentimento vigente. As fixtures distinguem a lógica em Chromium, Firefox e WebKit da execução em instalações e aparelhos reais.
+
+| Família física | Combinações a verificar | Evidência |
+| --- | --- | --- |
+| Windows | Chrome e Edge em aba e PWA, Firefox em aba | Pendente |
+| macOS | Safari, Chrome e Firefox em aba, app instalado quando oferecido | Pendente |
+| Linux | Chrome e Firefox em aba, app instalado quando oferecido | Pendente |
+| Android | Chrome em aba e PWA, Firefox em aba, smartphone e tablet disponíveis | Pendente |
+| iOS | Safari em aba e app da Tela de Início | Pendente |
+| iPadOS | Safari em aba e app da Tela de Início, teclado e toque | Pendente |
+| ChromeOS | Chrome em aba e PWA, modos disponíveis do dispositivo | Pendente |
+
+1. Repetir negativa, retomada, troca do Worker, revogação e deduplicação do [roteiro PWA](#homologação-e-ativação-do-pwa-instalado). Registrar se a sonda foi interceptada e se houve permissão geral e de instalação. Se faltar capacidade, conferir controles e zero tráfego Google. Exercitar mouse, teclado e toque onde disponíveis.
+2. Verificar uma visualização por página institucional, currículo, serviço, projeto, listagem, artigo e página de RSS, em rota canônica e âncoras públicas. Exercitar tags de catálogo conhecidas, `utm_source` permitido, valores malformados, query privada, entrada por busca e filtros pessoais. Usar endereços sintéticos e conferir a canônica e a ausência de query, textos digitados e referenciadores brutos no coletor.
+3. Instalar pelo fluxo real. Conferir `pwa_install` quando o navegador emitir a confirmação confiável, sem atribuir instalação por reabertura ou acesso à Tela de Início. Exercitar rolagem imediata ao fim, leitura em etapas, retomada e ocultação da página. Conferir o único evento estimado somente após os limiares documentados.
+4. Acionar contato e newsletter. Conferir destinos categorizados e ausência de duplicação com `professional_link_click`. Alternar idioma pelo seletor e comparar com navegação direta e retorno pelo histórico. Exercitar busca digitada, entrada por URL e restauração do filtro.
+5. Testar cópia autorizada, falha e fallback manual em RSS e artigos. Abrir e cancelar o seletor nativo. Conferir que `native_requested` descreve uma solicitação e que `link_copied` depende do retorno da área de transferência. Nenhum evento identifica o destinatário. Comprovar que uma resposta que chega depois da revogação, suspensão, desconexão ou substituição de ciclo fica sem coleta.
+
+### Configuração administrativa pendente
+
+- Conferir as cinco dimensões existentes, incluindo os valores adicionais `article_index` e `rss` de `content_type` e as categorias adicionais de `destination`. Se aprovada, registrar a dimensão personalizada `traffic_source` com escopo Evento. O parâmetro aparece no `page_view` e indica uma categoria de origem conhecida ou `direct_or_unknown`. A propriedade mantém sua configuração de aquisição. [Dimensões com escopo Evento](https://support.google.com/analytics/answer/14239696)
+- Avaliar `contact_click` e `newsletter_click` como eventos principais para acompanhar intenções. Considerar `file_download` se solicitar o PDF for um objetivo mensurável. Os três são sinais de intenção. Selecionar contagem e relatórios com o mantenedor após validar volumes e repetições. [Eventos principais no GA4](https://support.google.com/analytics/answer/9267568)
+- Manter medição otimizada automática, Google Signals, remarketing e personalização desabilitados. Conferir Consent Mode básico e ausência de identificações personalizadas. Em sessão real autorizada, comparar payload sanitizado, Tempo real e relatórios processados. Registro administrativo e ativação continuam dependentes de autorização. As evidências públicas se limitam a resultados sanitizados.

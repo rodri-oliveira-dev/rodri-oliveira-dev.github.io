@@ -302,6 +302,15 @@ const makeNavigationToggle = (labels) => {
   return button;
 };
 
+function beginPortfolioMetric(name, event) {
+  if (!event.isTrusted) return;
+  let complete;
+  window.dispatchEvent(new CustomEvent("portfolio-analytics-action", {
+    detail: { name, event, ready: (callback) => { complete = callback; } },
+  }));
+  return complete;
+}
+
 const mountRssCopy = (feed) => {
   const button = feed.querySelector("button");
   const fallback = feed.querySelector("[data-rss-fallback]");
@@ -309,12 +318,14 @@ const mountRssCopy = (feed) => {
   const status = feed.querySelector("[role=status]");
   fallback.hidden = true;
   button.hidden = false;
-  button.addEventListener("click", async () => {
+  button.addEventListener("click", async (event) => {
+    const complete = beginPortfolioMetric("rss_copy", event);
     status.textContent = "";
     try {
       await navigator.clipboard.writeText(address.value);
       fallback.hidden = true;
       status.textContent = status.dataset.copied;
+      complete?.();
     } catch {
       fallback.hidden = false;
       fallback.open = true;
@@ -419,11 +430,11 @@ if (typeof module !== "undefined" && module.exports) {
   module.exports = { SITE_LANGUAGE_LABELS, resolveSiteLanguage };
 }
 
-function hasPublicAnalyticsAnchor(canonical) {
+function hasPublicAnalyticsAnchor(address) {
   const { hash, href, pathname } = location;
   // Check the original spelling before using the ID in a selector.
   if (!/^#[a-z0-9]+(?:-[a-z0-9]+)*$/.test(hash) || hash === "#continue-reading" ||
-      href !== canonical + hash) return false;
+      href !== address + hash) return false;
   const targets = document.querySelectorAll(`[id="${hash.slice(1)}"]`);
   if (targets.length !== 1) return false;
   const [target] = targets;
@@ -437,14 +448,35 @@ function hasPublicAnalyticsAnchor(canonical) {
   return publishedNavigation?.href === href;
 }
 
+function publicAnalyticsQuery(canonical) {
+  const { origin, pathname, search, hash, href } = location;
+  if (!search || origin + pathname !== canonical || href !== canonical + search + hash) return "";
+  const params = new URLSearchParams(search);
+  if (params.size > 2 || search.length > 96) return "";
+  for (const [key, value] of params) {
+    if (params.getAll(key).length !== 1 || !/^[a-z0-9-]+$/.test(value)) return "";
+    if (key === "utm_source" && ["linkedin", "medium", "github", "whatsapp", "google", "bing", "duckduckgo", "yahoo"].includes(value)) {
+      continue;
+    }
+    const topics = document.querySelector("main.authorial-index #article-tag");
+    if (key !== "tag" || !topics || !Array.from(topics.options).some((option) => option.value === value)) return "";
+  }
+  return params.size ? search : "";
+}
+
 if (typeof document !== "undefined" && typeof window !== "undefined") (() => {
   const metaCsp = document.querySelector('meta[http-equiv="Content-Security-Policy"]');
   if (metaCsp?.content?.includes("pwa-worker portfolio-analytics;")) {
     const canonical = document.querySelector('link[rel="canonical"]')?.href;
     // Record entry eligibility before navigation and reading controls change the URL.
+    const publicQuery = publicAnalyticsQuery(canonical);
+    const address = canonical + publicQuery;
     document.documentElement.toggleAttribute("data-analytics-canonical-entry", location.href === canonical);
     document.documentElement.toggleAttribute("data-analytics-public-anchor-entry", Boolean(canonical) &&
-      hasPublicAnalyticsAnchor(canonical));
+      hasPublicAnalyticsAnchor(address));
+    if (publicQuery && (location.href === address || hasPublicAnalyticsAnchor(address))) {
+      document.documentElement.setAttribute("data-analytics-public-query-entry", publicQuery);
+    }
     import("/assets/js/analytics.mjs").catch(() => { /* Site content remains available offline. */ });
   }
 

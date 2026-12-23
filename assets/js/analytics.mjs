@@ -10,6 +10,26 @@ const PWA_PROBE_TYPE = "application/vnd.portfolio.analytics-pwa-v1";
 const CONTAINMENT = "portfolio-analytics-v1";
 const PREFERENCE = "portfolio-analytics-v1";
 const DEBUG = "portfolio-analytics-debug";
+const LANGUAGE_CHANGE = "portfolio-analytics-language-v1";
+const TRAFFIC_HOSTS = new Map([
+  ["linkedin", ["linkedin.com", "www.linkedin.com", "lnkd.in"]],
+  ["medium", ["medium.com", "www.medium.com"]],
+  ["github", ["github.com", "www.github.com"]],
+  ["whatsapp", ["whatsapp.com", "www.whatsapp.com", "web.whatsapp.com", "api.whatsapp.com", "wa.me"]],
+  ["google", ["google.com", "www.google.com", "google.com.br", "www.google.com.br"]],
+  ["bing", ["bing.com", "www.bing.com"]],
+  ["duckduckgo", ["duckduckgo.com", "www.duckduckgo.com"]],
+  ["yahoo", ["search.yahoo.com", "br.search.yahoo.com"]],
+]);
+const ACTIONS = new Map([
+  ["rss_copy", ["rss", "rss_copy"]],
+  ["article_read_complete", ["article", "article_read_complete"]],
+  ["article_search", ["article_index", "article_search"]],
+  ["native_share", ["article", "article_share", "native_requested"]],
+  ["copy_article_link", ["article", "article_share", "link_copied"]],
+]);
+const ONCE_PER_DOCUMENT = new Set(["page_view", "pwa_install", "article_search", "article_read_complete", "language_change"]);
+const NEWSLETTER = "https://www.linkedin.com/newsletters/caf%C3%A9-com-c%C3%B3digo-6880618748047314945/";
 const RETRY_DELAYS = [1000, 3000, 10000];
 const WORKER_FAILURES = new Set([
   "edge-denied", "edge-pwa-denied", "edge-response", "edge-timeout", "edge-unreachable", "document-communication",
@@ -151,8 +171,47 @@ function analyticsEvent(event) {
   if (resumeLanguage && (link.hasAttribute("download") || link.dataset?.resumeDownload)) {
     return ["file_download", { file_extension: "pdf", resume_language: resumeLanguage }];
   }
+  if (url.origin + url.pathname === NEWSLETTER) return ["newsletter_click", { destination: "linkedin" }];
+  if (url.protocol === "mailto:" && url.pathname === "rodrigodotnet@outlook.com" &&
+      !link.closest?.(".analytics-notice")) return ["contact_click", { destination: "email" }];
+  if (url.origin === "https://wa.me" && link.closest?.(".contact-email-whatsapp, .contact-links, .services-cta")) {
+    return ["contact_click", { destination: "whatsapp" }];
+  }
   const profile = PROFILES.find(([, origin, path]) => url.origin === origin && path.test(url.pathname));
+  if (profile?.[0] === "linkedin" && link.closest?.(".contact-links, .services-cta")) {
+    return ["contact_click", { destination: "linkedin" }];
+  }
   return profile ? ["professional_link_click", { destination: profile[0] }] : null;
+}
+
+function sanitizedTrafficSource() {
+  try {
+    const referrer = new URL(document.referrer);
+    if (referrer.protocol === "https:" && !referrer.username && !referrer.password && !referrer.port) {
+      for (const [source, hosts] of TRAFFIC_HOSTS) {
+        if (hosts.includes(referrer.hostname)) return source;
+      }
+    }
+  } catch { /* The browser may suppress the referrer. */ }
+  return "direct_or_unknown";
+}
+
+function clearLanguageChange() {
+  try { sessionStorage.removeItem(LANGUAGE_CHANGE); } catch { /* Optional navigation receipt. */ }
+}
+
+function receiveLanguageChange(canonical, language, preference) {
+  try {
+    const change = JSON.parse(sessionStorage.getItem(LANGUAGE_CHANGE));
+    clearLanguageChange();
+    if (change && performance.getEntriesByType("navigation")[0]?.type === "navigate" &&
+        change.to === canonical && change.language === language && change.until > Date.now() &&
+        change.until <= Date.now() + 15000 && preference.decision === "granted" &&
+        change.expiry === preference.expires) {
+      const source = new URL(document.referrer);
+      if (source.origin === ORIGIN && source.pathname === change.from) return change.until;
+    }
+  } catch { /* A missing or invalid receipt never produces a metric. */ }
 }
 
 function mountPreferences(footer, copy) {
@@ -189,9 +248,11 @@ function mountPreferences(footer, copy) {
 }
 
 function pageKind(footer) {
-  if (document.querySelector("main.authorial-index, main.editorial-library, main[data-pwa-library], main[data-pwa-offline]") ||
+  if (document.querySelector("main.editorial-library, main[data-pwa-library], main[data-pwa-offline]") ||
       location.pathname === "/privacidade-web-push/") return "";
   if (document.querySelector("main.authorial-reading")) return "article";
+  if (document.querySelector("main.authorial-index")) return "article_index";
+  if (document.querySelector("main.rss-page")) return "rss";
   return footer.classList.contains("resume-footer") ? "resume" : "page";
 }
 
@@ -241,13 +302,21 @@ function initialize(footer, copy, language, config) {
   const canonical = document.querySelector('link[rel="canonical"]')?.href;
   const collectPage = pageKind(footer);
   const flag = `ga-disable-${measurementId}`;
-  const eventContext = { page_language: language, visit_context: installed ? "pwa" : "browser", content_type: collectPage };
+  const eventContext = {
+    page_location: canonical, page_referrer: "", ignore_referrer: true, page_title: collectPage,
+    page_language: language, visit_context: installed ? "pwa" : "browser", content_type: collectPage,
+  };
   const entry = document.documentElement;
+  const publicQuery = entry.getAttribute("data-analytics-public-query-entry") ?? "";
   const eligibleEntry = entry.hasAttribute("data-analytics-canonical-entry") ||
-    entry.hasAttribute("data-analytics-public-anchor-entry");
+    entry.hasAttribute("data-analytics-public-anchor-entry") || publicQuery;
   const safePage = collectPage && eligibleEntry &&
     canonical === ORIGIN + location.pathname && /^\/(?:[a-z0-9-]+\/)*$/.test(location.pathname);
   const enteredOnline = navigator.onLine;
+  const languageChange = receiveLanguageChange(canonical, language, readPreference());
+  const emitted = new Set();
+  let catalogSearchActive = false;
+  let visibilityEpoch = 0;
   let debug = false;
   try { debug = sessionStorage.getItem(DEBUG) === "1"; } catch { /* Optional local diagnostic. */ }
 
@@ -271,10 +340,22 @@ function initialize(footer, copy, language, config) {
   let retryTimer;
   let retries = 0;
 
+  function hasCollectionAddress() {
+    if (canonical !== ORIGIN + location.pathname) return false;
+    if (!location.search || location.search === publicQuery) return true;
+    if (collectPage !== "article_index") return false;
+    const params = new URLSearchParams(location.search);
+    const topic = document.querySelector("#article-tag");
+    return [...params].every(([key, value]) => params.getAll(key).length === 1 &&
+      ((key === "tag" && Array.from(topic?.options ?? []).some((option) => option.value === value)) ||
+       (key === "q" && catalogSearchActive && value.length > 0 && value.length <= 160 &&
+        !/[\u0000-\u001f\u007f\ufffd]/.test(value))));
+  }
+
   function eligible(preference = readPreference()) {
     return configured && capable && safePage && enteredOnline && !persistenceFailed && !suspended && navigator.onLine &&
       (!installed || document.visibilityState === "visible") &&
-      canonical === ORIGIN + location.pathname && !location.search && preference.decision === "granted" &&
+      hasCollectionAddress() && preference.decision === "granted" &&
       (configuredExpiry === undefined || configuredExpiry === preference.expires);
   }
 
@@ -282,7 +363,7 @@ function initialize(footer, copy, language, config) {
     if (!enabled) return "blocked";
     if (!configured || !capable || diagnostic === "worker-incompatible") return "incompatible";
     if (!navigator.onLine || (!enteredOnline && !pendingReload)) return "offline";
-    if ((phase === "blocked" && !pendingReload) || !safePage || location.search) return "blocked";
+    if ((phase === "blocked" && !pendingReload) || !safePage || !hasCollectionAddress()) return "blocked";
     if (pendingReload || phase === "checking" || phase === "loading") return "checking";
     if (phase === "available" && eligible(preference) && controller === worker?.controller) return "available";
     return "unavailable";
@@ -307,6 +388,7 @@ function initialize(footer, copy, language, config) {
   }
 
   function stopCollection(reason, terminal = false) {
+    if (reason === "offline" || reason.startsWith("consent-")) clearLanguageChange();
     if (terminal && reason.startsWith("consent-")) reloadRequired = true;
     if (phase === "blocked") return;
     const pending = probe;
@@ -343,6 +425,16 @@ function initialize(footer, copy, language, config) {
     window.dataLayer.push(arguments);
   }
 
+  function canEmit() {
+    return phase === "available" && Boolean(cycle) && controller === worker?.controller && eligible();
+  }
+
+  function emit(name, parameters = {}) {
+    if (!canEmit() || (ONCE_PER_DOCUMENT.has(name) && emitted.has(name))) return;
+    gtag("event", name, { ...eventContext, ...parameters, send_to: measurementId });
+    if (ONCE_PER_DOCUMENT.has(name)) emitted.add(name);
+  }
+
   function enableTag() {
     const preference = readPreference();
     if (phase !== "loading" || !eligible(preference) || controller !== worker.controller) return;
@@ -350,10 +442,7 @@ function initialize(footer, copy, language, config) {
       configuredExpiry = preference.expires;
       const settings = { ...TAG_SETTINGS, cookie_flags: "Expires=" + new Date(preference.expires).toUTCString() };
       // Set the tag-wide defaults before allowing the destination to send.
-      gtag("set", {
-        ...settings, page_location: canonical, page_referrer: "", ignore_referrer: true, page_title: collectPage,
-        ...eventContext,
-      });
+      gtag("set", { ...settings, ...eventContext });
       phase = "available";
       window[flag] = false;
       gtag("consent", "update", { ...BLOCKED, analytics_storage: "granted" });
@@ -361,7 +450,8 @@ function initialize(footer, copy, language, config) {
       gtag("config", measurementId, {
         ...settings, allow_google_signals: false, allow_ad_personalization_signals: false,
       });
-      gtag("event", "page_view", { ...eventContext, send_to: measurementId });
+      emit("page_view", { traffic_source: sanitizedTrafficSource() });
+      if (languageChange > Date.now()) emit("language_change");
     } else {
       phase = "available";
       window[flag] = false;
@@ -536,7 +626,8 @@ function initialize(footer, copy, language, config) {
       return;
     }
     persistenceFailed = false;
-    if (decision === "granted" && reloadRequired && enteredOnline && configured && capable && safePage && !location.search) {
+    if (decision === "granted" && reloadRequired && enteredOnline && configured && capable && safePage &&
+        (!location.search || location.search === publicQuery)) {
       pendingReload = expires;
     }
     syncPreference(decision === "granted");
@@ -597,17 +688,54 @@ function initialize(footer, copy, language, config) {
     stopCollection("document-paused");
   });
   document.addEventListener("visibilitychange", () => {
+    if (document.hidden) visibilityEpoch += 1;
     if (installed && document.visibilityState === "hidden") stopCollection("document-paused");
     else if (!navigator.onLine && commands) stopCollection("offline");
     syncPreference(document.visibilityState === "visible");
   });
   const recordInteraction = (event) => {
-    if (phase !== "available" || !eligible() || controller !== worker?.controller) return;
+    if (!canEmit()) return;
+    const languageLink = event.type === "click" && event.isTrusted && !event.defaultPrevented && event.button === 0 &&
+      !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey &&
+      event.target.closest?.(".language-switcher a[lang]");
+    if (languageLink && (!languageLink.target || languageLink.target === "_self")) {
+      const to = new URL(languageLink.href);
+      const targetLanguage = languageLink.lang === "es" ? "es-419" : languageLink.lang;
+      if (to.origin === ORIGIN && to.href === to.origin + to.pathname && to.pathname !== location.pathname &&
+          targetLanguage !== language && Object.hasOwn(COPY, targetLanguage)) {
+        try {
+          sessionStorage.setItem(LANGUAGE_CHANGE, JSON.stringify({
+            from: location.pathname, to: to.href, language: targetLanguage,
+            expiry: readPreference().expires, until: Date.now() + 15000,
+          }));
+        } catch { /* A language switch remains a plain link. */ }
+      }
+    }
     const interaction = analyticsEvent(event);
-    if (interaction) gtag("event", interaction[0], { ...eventContext, ...interaction[1], send_to: measurementId });
+    if (interaction) emit(...interaction);
   };
   document.addEventListener("click", recordInteraction);
   document.addEventListener("auxclick", recordInteraction);
+  window.addEventListener("appinstalled", (event) => {
+    if (event.isTrusted) emit("pwa_install");
+  });
+  window.addEventListener("portfolio-analytics-action", ({ detail }) => {
+    const action = ACTIONS.get(detail?.name);
+    if (!action || action[0] !== collectPage || !(detail.event instanceof Event) ||
+        !detail.event.isTrusted || typeof detail.ready !== "function" || !canEmit()) return;
+    if (detail.name === "article_search") catalogSearchActive = true;
+    const [, name, destination] = action;
+    const actionCycle = cycle;
+    const actionVisibility = visibilityEpoch;
+    let completed = false;
+    detail.ready(() => {
+      if (completed) return;
+      completed = true;
+      if (actionCycle === cycle && actionVisibility === visibilityEpoch) {
+        emit(name, destination ? { destination } : undefined);
+      }
+    });
+  });
   syncPreference(true);
 }
 
