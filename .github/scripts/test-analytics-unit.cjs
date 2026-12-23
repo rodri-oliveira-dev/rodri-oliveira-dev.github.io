@@ -31,6 +31,8 @@ function fixture({
   userAgent = "Fixture", capable = true, debug = false, probeHandler,
 } = {}) {
   const location = new URL(url);
+  let reloads = 0;
+  location.reload = () => { reloads += 1; };
   const cancellations = [];
   const makeController = () => ({
     scriptURL: origin + "/sw.js",
@@ -122,6 +124,9 @@ function fixture({
     stored: () => choice && JSON.parse(choice),
     diagnostic: () => panel.children[1].dataset.analyticsDiagnostic,
     probes: () => probes,
+    reloads: () => reloads,
+    preference: () => panel.children[1].dataset.analyticsPreference,
+    availability: () => panel.children[1].dataset.analyticsAvailability,
     tag: () => head.children.findLast((tag) => !tag.removed),
     retry: () => retry?.delay,
     runRetry() { const current = retry; retry = undefined; current.callback(); },
@@ -143,7 +148,8 @@ test("disabled, refused, malformed and unwritable preferences are fail-closed", 
   const disabled = fixture({ enabled: false, choice: preference("granted") });
   assert.equal(disabled.controls.hidden, false);
   assert.equal(disabled.controls.children[0].hidden, true);
-  assert.match(disabled.status(), /preferência foi salva/);
+  assert.equal(disabled.preference(), "granted");
+  assert.equal(disabled.availability(), "blocked");
   assert.deepEqual(disabled.cookies, []);
   disabled.choose(2);
   assert.equal(disabled.controls.hidden, true);
@@ -158,7 +164,8 @@ test("disabled, refused, malformed and unwritable preferences are fail-closed", 
   assert.match(spanish.status(), /Elige/);
   assert.equal(spanish.notice.href, "/es/#analytics-privacy");
   spanish.choose(1);
-  assert.match(spanish.status(), /desactivada/);
+  assert.match(spanish.status(), /Rechazaste/);
+  assert.equal(spanish.preference(), "denied");
   assert.equal(spanish.tag(), undefined);
   const storage = fixture({ lang: "en", blockedStorage: true, blockedCookies: true });
   storage.choose(0);
@@ -200,7 +207,7 @@ test("a grant loads once and emits only the declared events after readiness", as
   assert.equal(tag.referrerPolicy, "no-referrer");
   assert.throws(() => f.policy().createScriptURL(tag.src + "&extra=1"), /Unexpected Analytics script URL/);
   assert.equal(f.window[disable], true);
-  assert.match(f.status(), /preferência foi salva/);
+  assert.equal(f.availability(), "checking");
   assert.deepEqual(f.commands("consent").map(([, action]) => action), ["default"]);
   assert.equal(f.commands("config").length, 0);
   const professional = "https://github.com/rodri-oliveira-dev/project";
@@ -208,7 +215,7 @@ test("a grant loads once and emits only the declared events after readiness", as
   assert.equal(f.commands("event").length, 0);
   tag.listeners.load();
   assert.equal(f.window[disable], false);
-  assert.equal(f.status(), "Você autorizou a coleta de estatísticas.");
+  assert.equal(f.status(), "Você autorizou a coleta de estatísticas. A coleta está disponível.");
   assert.equal(f.commands("consent")[1][2].ad_user_data, "denied");
   assert.equal(f.commands("set")[0][1].content_type, "article");
   assert.equal(f.commands("set")[0][1].visit_context, "pwa");
@@ -240,7 +247,8 @@ test("route, browser, probe, network and Trusted Types restrictions leave the ta
     const blocked = fixture({ ...options, choice: preference("granted") });
     await settled();
     assert.equal(blocked.tag(), undefined);
-    assert.match(blocked.status(), /preferência foi salva/);
+    assert.equal(blocked.preference(), "granted");
+    assert.notEqual(blocked.availability(), "available");
   }
   const f = fixture({ resume: true, choice: preference("granted"), trustedTypes: false });
   await settled();
@@ -249,7 +257,7 @@ test("route, browser, probe, network and Trusted Types restrictions leave the ta
   assert.equal(f.window[disable], true);
   assert.equal(failed.removed, true);
   assert.equal(f.commands("event").length, 0);
-  assert.match(f.status(), /preferência foi salva/);
+  assert.equal(f.availability(), "unavailable");
   const changed = fixture({ choice: preference("granted") });
   await settled();
   changed.changeUrl("/#private");
@@ -309,7 +317,8 @@ test("withdrawal survives reloads and a timed-out preference returns to the prom
   const second = fixture({ lang: "en", choice: JSON.stringify(f.stored()) });
   assert.equal(second.status(), "You withdrew your consent. Analytics is currently off.");
   second.expire();
-  assert.equal(second.status(), "Choose whether to allow analytics.");
+  assert.equal(second.status(), "Your consent expired. Choose whether to allow analytics.");
+  assert.equal(second.preference(), "expired");
   assert.equal(second.tag(), undefined);
 });
 
@@ -432,4 +441,45 @@ test("revoking during recovery cancels the outgoing and late replacement cycles"
   assert.equal(f.probes(), 2);
   assert.equal(f.window[disable], true);
   assert.deepEqual(f.commands("event").map(([, name]) => name), ["page_view"]);
+});
+
+test("a fresh explicit grant replaces the revoked document without reviving its cycle", async () => {
+  const f = fixture();
+  assert.equal(f.preference(), "absent");
+  f.choose(0);
+  await settled();
+  f.tag().listeners.load();
+  assert.equal(f.preference(), "granted");
+  assert.equal(f.availability(), "available");
+  f.choose(2);
+  assert.deepEqual(f.cancellations.map((entry) => entry.cycle), [cycleId(1)]);
+  assert.equal(f.preference(), "revoked");
+  assert.equal(f.window[disable], true);
+  f.choose(0, false);
+  assert.equal(f.reloads(), 0);
+  f.choose(0);
+  f.choose(0);
+  assert.equal(f.reloads(), 1);
+  assert.equal(f.probes(), 1);
+  assert.equal(f.commands("event").length, 1);
+  assert.equal(f.window[disable], true);
+  assert.equal(f.tag(), undefined);
+});
+
+test("a deferred explicit grant is discarded when another tab revokes before reconnect", async () => {
+  const f = fixture({ choice: preference("granted") });
+  await settled();
+  f.tag().listeners.load();
+  f.choose(2);
+  f.navigator.onLine = false;
+  f.choose(0);
+  assert.equal(f.preference(), "granted");
+  assert.equal(f.availability(), "offline");
+  assert.equal(f.reloads(), 0);
+  f.store(preference("revoked"));
+  f.navigator.onLine = true;
+  f.window.listeners.online();
+  assert.equal(f.reloads(), 0);
+  assert.equal(f.window[disable], true);
+  assert.equal(f.probes(), 1);
 });

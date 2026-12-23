@@ -417,7 +417,7 @@ test("Lighthouse compares consented and refused desktop navigation with the real
       await open(page);
       await button(page, active ? "accept" : "decline").click();
       if (active) {
-        await page.getByText("Your preference was saved. Analytics is unavailable right now.", { exact: true }).waitFor();
+        await page.locator('[data-analytics-preference="granted"][data-analytics-availability="blocked"]').waitFor();
         live.allow = true;
       }
       const tab = (await lighthouseBrowser.pages()).find((candidate) => candidate.url() === target);
@@ -539,7 +539,7 @@ test("decline survives navigation and storage denial still blocks Google", async
   await button(page, "decline").click();
   await page.goto(origin + "/es/");
   await open(page);
-  assert.match(await page.locator("[data-analytics-status]").textContent(), /desactivada/);
+  assert.match(await page.locator("[data-analytics-status]").textContent(), /Rechazaste/);
   assert.deepEqual(google, []);
   assert.deepEqual(await cookies(context), []);
   await page.addInitScript(() => { Object.defineProperty(window, "localStorage", { get() { throw new Error("blocked"); } }); });
@@ -556,7 +556,7 @@ test("first Worker control restores the consent status and a transport refusal p
   await page.goto(origin + "/en/");
   await open(page);
   await button(page, "accept").click();
-  await page.waitForFunction(() => document.querySelector("[data-analytics-status]").textContent === "Your preference was saved. Analytics is unavailable right now.");
+  await page.locator('[data-analytics-preference="granted"][data-analytics-availability="unavailable"]').waitFor();
   assert.deepEqual(events, []);
 
   await page.evaluate(() => {
@@ -565,7 +565,7 @@ test("first Worker control restores the consent status and a transport refusal p
     worker.dispatchEvent(new Event("controllerchange"));
   });
   await waitForEvents(events, 1);
-  assert.equal(await status.textContent(), "You have allowed analytics.");
+  assert.equal(await status.textContent(), "You have allowed analytics. Analytics is available.");
   const shared = await cookies(context);
   assert.equal(shared.length, 2);
 
@@ -580,7 +580,7 @@ test("first Worker control restores the consent status and a transport refusal p
     worker.dispatchEvent(new Event("controllerchange"));
   }, fixtureCycle);
   await button(page, "accept").click();
-  assert.equal(await status.textContent(), "Your preference was saved. Analytics is unavailable right now.");
+  assert.equal(await status.getAttribute("data-analytics-availability"), "blocked");
   assert.deepEqual(await cookies(context), shared);
   assert.equal((await commands(page)).filter((entry) => entry[1] === "page_view").length, 1);
   await button(page, "revoke").click();
@@ -807,6 +807,32 @@ test("withdrawal removes GA cookies, stops existing tabs and survives reload", a
   assert.deepEqual(await commands(second), []);
   assert.equal(google.length, requests);
   assert.equal(events.length, 2);
+});
+
+test("explicit consent after withdrawal restarts a clean document and keeps the other tab stopped", async (t) => {
+  const { context, page, events } = await fixture(t);
+  await page.goto(origin + "/en/");
+  await open(page);
+  await button(page, "accept").click();
+  await waitForEvents(events, 1);
+  const other = await context.newPage();
+  await other.goto(origin + "/es/");
+  await waitForEvents(events, 2);
+
+  await button(page, "revoke").click();
+  await other.waitForFunction((id) => window["ga-disable-" + id] === true, measurement);
+  assert.deepEqual(await cookies(context), []);
+  await page.evaluate(() => { window.retiredAnalyticsDocument = true; });
+  await Promise.all([page.waitForNavigation(), button(page, "accept").click()]);
+  assert.equal(page.url(), origin + "/en/");
+  assert.equal(await page.evaluate(() => window.retiredAnalyticsDocument), undefined);
+  await waitForEvents(events, 3);
+  await open(page);
+  await button(page, "accept").click();
+  assert.equal(await page.locator("[data-analytics-status]").getAttribute("data-analytics-availability"), "available");
+  assert.equal((await commands(page)).filter((entry) => entry[1] === "page_view").length, 1);
+  assert.equal(await other.evaluate((id) => window["ga-disable-" + id], measurement), true);
+  assert.equal(events.length, 3);
 });
 
 test("a WebMCP contact draft stays in memory even with analytics enabled", async (t) => {

@@ -25,3 +25,10 @@ As alternativas de ampliar a lista de navegadores e aumentar os timeouts preserv
 O consentimento passa a aparecer em abas de navegadores modernos. A coleta depende da contenção comprovada e pode permanecer indisponível em motores que não a oferecem. A revisão não introduz armazenamento de eventos, novo destino, ambiente adicional ou mudança de CSP ou Cloudflare.
 
 Os códigos sanitizados distinguem os estágios da falha. Rejeições de rede indistinguíveis de CORS, extensões ou proteção antirrastreamento continuam genéricas. O site preserva um único `page_view` por documento. A entrega real e o comportamento interno da tag estão sujeitos à homologação autorizada.
+
+
+## Implementação da reautorização após retirada
+
+A retirada desabilita o destino, invalida o ciclo do documento e remove os cookies. Preservar o bloqueio terminal nesse documento evita depender do descarte dos estados privados da tag carregada. Após nova autorização explícita e persistida, o módulo pode recarregar o mesmo endereço canônico, sem intervenção manual. O documento novo valida novamente a contenção keepalive e a autorização da borda antes de configurar outra tag. Outros documentos aposentados mantêm o bloqueio mesmo quando compartilham a preferência.
+
+A reinicialização em memória evitaria a navegação, mas exigiria prova de que a tag consegue isolar filas, callbacks, cookies e configuração de ciclos anteriores. A API pública adotada não oferece esse descarte verificável. A recarga tem custo de navegação e fecha o painel de preferências. A restrição para PWA instalado permanece em vigor; a [SDD](../specs/ga4-consent.md#reautorização-após-a-retirada) define as evidências pendentes para a aprovação da ampliação.

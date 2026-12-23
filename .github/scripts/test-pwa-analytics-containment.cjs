@@ -508,7 +508,7 @@ test("the production Worker and module contain an already loaded cached client",
     const delivered = hits.length;
     state = "deny";
     for (const transport of transports) await transmit(page, transport);
-    await page.waitForFunction(() => document.querySelector("[data-analytics-status]").textContent === "Your preference was saved. Analytics is unavailable right now.");
+    await page.locator('[data-analytics-preference="granted"][data-analytics-availability="blocked"]').waitFor();
     assert.equal(hits.length, delivered);
     assert.equal(await page.evaluate(() => window["ga-disable-G-LOCALFIXTURE"]), true);
     assert.equal(await diagnostic(), "edge-denied");
@@ -526,6 +526,20 @@ test("the production Worker and module contain an already loaded cached client",
     assert.equal(await transmit(page, "fetch"), false);
     assert.equal(requests.length, beforeBlocked, "the retired cycle cannot query permission again");
     assert.equal(hits.length, delivered);
+    assert.equal(await cached.evaluate(() => Boolean(window.fixtureTagLoaded)), false);
+
+    await page.locator("[data-analytics-revoke]").click();
+    assert.equal(await diagnostic(), "consent-revoked");
+    assert.equal(await transmit(page, "fetch"), false);
+    assert.equal(hits.length, delivered, "the withdrawn document cannot send again");
+    const beforeNewGrant = requests.length;
+    await Promise.all([page.waitForNavigation(), accept.click()]);
+    await t.waitFor(async () => assert.equal(await diagnostic(), "available"));
+    assert.ok(requests.length > beforeNewGrant, "a replacement document must obtain a new edge authorization");
+    assert.equal(hits.length, delivered + 1, "a new tag loads only after the probe");
+    assert.equal(await transmit(page, "fresh-consent"), true);
+    await hitsReach(hits, delivered + 2);
+    assert.ok(hits.at(-1).url.endsWith("&fresh-consent"), "only a new document transport reaches the collector");
     assert.equal(await cached.evaluate(() => Boolean(window.fixtureTagLoaded)), false);
     assert.ok(requests.length > 0 && requests.every(({ cookie, referrer }) => !cookie && !referrer));
     assert.ok(hits.every(({ cookie }) => !cookie));
