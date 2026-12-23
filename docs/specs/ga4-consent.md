@@ -56,3 +56,8 @@ A UI trilíngue combina a preferência conhecida com a disponibilidade quando h�
 Em Chrome e Edge instalados no Windows, Chrome no Android e PWA no iOS, iniciar e aguardar o controlador, preservar zero coleta pré-aceite e validar o ciclo de sonda, borda e confirmação por transporte. Suspender e recuperar, desconectar e reconectar, atualizar o Worker, testar BFCache quando disponível, retirar consentimento com duas janelas e encerrar/reabrir o aplicativo. Registrar por combinação se a sonda foi interceptada, se o coletor simulado observou tráfego autorizado uma vez por documento, se o contexto foi pwa e se as tentativas antigas falharam. Usar o [runbook de Analytics](../privacy/analytics/runbook.md) para a sequência autorizada.
 
 A produção conserva approvedInstalled=false. Homologação física, revisão da ADR, decisão explícita do mantenedor e autorização operacional são pré-requisitos para qualquer ativação futura. Nenhuma amostra desta revisão usa a propriedade GA4 real. Para rollback, reverter o PR e regenerar o shell, ou seguir o kill switch/rollback protegido do runbook mediante autorização própria.
+
+
+O classificador Site Only da release 1.21.6 reconhece a regeneração de sw.js, mas não classifica as três suítes de Analytics. Este PR inclui os três caminhos de teste pelo nome e mantém o bloqueio de caminhos desconhecidos. A própria alteração do classificador exige Full para estabelecer uma nova baseline, mesmo com o Worker executável idêntico. O workflow e as aprovações permanecem os mesmos.
+
+Modern Web Guidance consultado em 23/12/2026, na revisão publicada em 12/12/2026. [Guias oficiais](https://developer.chrome.com/docs/modern-web-guidance/guides).
