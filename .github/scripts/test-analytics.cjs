@@ -822,7 +822,10 @@ test("explicit consent after withdrawal restarts a clean document and keeps the 
   await button(page, "revoke").click();
   await other.waitForFunction((id) => window["ga-disable-" + id] === true, measurement);
   assert.deepEqual(await cookies(context), []);
-  await page.evaluate(() => { window.retiredAnalyticsDocument = true; });
+  await page.evaluate(() => {
+    window.retiredAnalyticsDocument = true;
+    history.replaceState(history.state, "", "#contact");
+  });
   await Promise.all([page.waitForNavigation(), button(page, "accept").click()]);
   assert.equal(page.url(), origin + "/en/");
   assert.equal(await page.evaluate(() => window.retiredAnalyticsDocument), undefined);

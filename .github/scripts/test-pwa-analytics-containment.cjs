@@ -388,6 +388,7 @@ test("the production Worker and module contain an already loaded cached client",
   assert.match(moduleSource, config);
   files.set("/fixture.mjs", moduleSource.replace(config,
     `measurementId: "G-LOCALFIXTURE", enabled: true`)
+    .replace("approvedInstalled: false", "approvedInstalled: true")
     .replaceAll("https://rodrioliveira.com", site).replaceAll("https://www.googletagmanager.com", collector) + `
     const rule = window.trustedTypes?.createPolicy("pwa-worker", { createScriptURL: (url) => url });
     navigator.serviceWorker.register(rule ? rule.createScriptURL("/sw.js") : "/sw.js");`);
@@ -541,6 +542,28 @@ test("the production Worker and module contain an already loaded cached client",
     await hitsReach(hits, delivered + 2);
     assert.ok(hits.at(-1).url.endsWith("&fresh-consent"), "only a new document transport reaches the collector");
     assert.equal(await cached.evaluate(() => Boolean(window.fixtureTagLoaded)), false);
+
+    const installed = await context.newPage();
+    await installed.addInitScript(() => {
+      Object.defineProperty(navigator, "standalone", { value: true });
+    });
+    const beforeInstalled = requests.length;
+    await installed.goto(site + "/");
+    await t.waitFor(async () => {
+      assert.equal(await installed.locator("[data-analytics-status]").getAttribute("data-analytics-diagnostic"), "available");
+    });
+    assert.deepEqual(await installed.evaluate(() => window.dataLayer
+      .filter((command) => command[0] === "event" && command[1] === "page_view")
+      .map((command) => command[2].visit_context)), ["pwa"]);
+    assert.ok(requests.length > beforeInstalled, "the installed fixture must earn its own edge authorization");
+    assert.equal(await transmit(installed, "installed"), true);
+    await hitsReach(hits, delivered + 4);
+    assert.ok(hits.at(-1).url.endsWith("&installed"));
+    await installed.locator("[data-analytics] summary").click();
+    await installed.locator("[data-analytics-revoke]").click();
+    assert.equal(await transmit(installed, "fetch"), false);
+    assert.equal(hits.length, delivered + 4);
+
     assert.ok(requests.length > 0 && requests.every(({ cookie, referrer }) => !cookie && !referrer));
     assert.ok(hits.every(({ cookie }) => !cookie));
     assert.deepEqual(externalAnalytics, []);
