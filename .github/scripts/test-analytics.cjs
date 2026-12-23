@@ -967,7 +967,7 @@ test("public homepage anchor entries measure only the canonical URL in all three
     }
     await waitForEvents(events, previous + 1, route);
     assert.deepEqual(events[previous], expectedEvent("page_view", metadataFor(route, language)));
-    await page.locator('[data-analytics-status][data-analytics-availability="available"]').waitFor();
+    await page.locator('[data-analytics-status][data-analytics-availability="available"]').waitFor({ state: "attached" });
     await page.evaluate(() => {
       history.pushState(history.state, "", "#projects");
       location.hash = "#contact";
@@ -985,7 +985,8 @@ test("other entries remain blocked even when they resemble a public homepage anc
   for (const route of ["/#private", "/en/#%70rojects", "/es/?#contact", "/?token=fixture#projects",
     "/en/index.html#projects", "/servicos/#contact", "/es/#projects%3A~%3Atext=private"]) {
     await page.goto(origin + route);
-    await page.locator('[data-analytics-status][data-analytics-diagnostic="page-ineligible"]').waitFor();
+    const status = page.locator("[data-analytics-status]");
+    assert.equal(await status.getAttribute("data-analytics-diagnostic"), "page-ineligible", route);
     assert.deepEqual(await commands(page), [], route);
   }
   assert.deepEqual(google, []);
