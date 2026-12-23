@@ -28,7 +28,7 @@ function fixture({
   offline = false, article = false, resume = false, search = false, blockedStorage = false,
   blockedCookies = false, blockedPolicy = false, trustedTypes = true, dataLayer, noFooter = false,
   entryUrl = url, verify = true, installed = article, pwaProtocol = "4", brokenProbe = false,
-  capable = true, debug = false, probeHandler,
+  capable = true, debug = false, probeHandler, referrer = "", session = new Map(), rss = false,
 } = {}) {
   const location = new URL(url);
   let reloads = 0;
@@ -60,6 +60,7 @@ function fixture({
   const document = {
     ...element(),
     head,
+    referrer,
     documentElement: { lang, getAttribute: () => null, hasAttribute: (name) => name === "data-analytics-canonical-entry" &&
       entryUrl === origin + new URL(entryUrl).pathname },
     createElement: element,
@@ -68,6 +69,7 @@ function fixture({
       if (selector.startsWith("footer")) return mounted && !noFooter ? footer : null;
       if (selector.includes("authorial-index")) return search;
       if (selector.includes("authorial-reading")) return article;
+      if (selector.includes("rss-page")) return rss;
       if (selector.includes("canonical")) return { href: origin + location.pathname };
       return null;
     },
@@ -93,7 +95,12 @@ function fixture({
   };
   const context = vm.createContext({
     URL, Event, location, navigator, document, window, localStorage,
-    sessionStorage: { getItem: () => debug ? "1" : null, removeItem() {} },
+    sessionStorage: {
+      getItem: (key) => key === "portfolio-analytics-debug" && debug ? "1" : session.get(key) ?? null,
+      setItem: (key, value) => session.set(key, value),
+      removeItem: (key) => session.delete(key),
+    },
+    performance: { getEntriesByType: () => [{ type: "navigate" }] },
     fixtureConfig: { enabled, measurementId: measurement },
     AbortController, Request, MessageChannel: capable ? MessageChannel : undefined,
     async fetch(_, options) {
@@ -145,9 +152,19 @@ function fixture({
     changeUrl(path) { location.href = origin + path; },
     expire() { choice = preference("granted", -10); timer(); },
     commands: (kind) => Array.from(window.dataLayer ?? [], (entry) => [...entry]).filter(([name]) => name === kind),
-    click(href, { button = 0, type = "click", download = false, isTrusted = true, defaultPrevented = false } = {}) {
+    action(name, event) {
+      let complete;
+      window.listeners["portfolio-analytics-action"]({ detail: { name, event, ready: (callback) => { complete = callback; } } });
+      return complete;
+    },
+    click(href, {
+      button = 0, type = "click", download = false, isTrusted = true, defaultPrevented = false,
+      targetLanguage, section,
+    } = {}) {
+      const link = { href, lang: targetLanguage, hasAttribute: () => download,
+        closest: (selector) => section && selector.includes(section) ? {} : null };
       document.listeners[type]({ type, button, isTrusted, defaultPrevented, target: {
-        closest: () => href ? { href, hasAttribute: () => download } : null,
+        closest: (selector) => href && (targetLanguage || !selector.includes("language-switcher")) ? link : null,
       } });
     },
   };
@@ -320,6 +337,87 @@ test("installation metrics require a trusted confirmation under an active cycle 
   f.window.listeners.appinstalled({ isTrusted: true });
   f.window.listeners.appinstalled({ isTrusted: true });
   assert.deepEqual(f.commands("event").map(([, name]) => name), ["page_view", "pwa_install"]);
+});
+
+test("the page view categorizes known HTTPS hosts and omits the referrer itself", async () => {
+  for (const [referrer, source] of [
+    ["https://medium.com/path?private=fixture", "medium"],
+    ["https://web.whatsapp.com/", "whatsapp"],
+    ["https://www.google.com.br/url", "google"],
+    ["https://linkedin.com.evil.invalid/", "direct_or_unknown"],
+    ["https://fixture@github.com/", "direct_or_unknown"],
+    ["http://github.com/", "direct_or_unknown"],
+    ["", "direct_or_unknown"],
+  ]) {
+    const f = fixture({ referrer, choice: preference("granted") });
+    await settled();
+    f.tag().listeners.load();
+    const [, , params] = f.commands("event")[0];
+    assert.equal(params.traffic_source, source);
+    assert.equal(params.page_referrer, "");
+    assert.equal(params.page_location, origin + "/");
+  }
+});
+
+test("successful actions are accepted only once by the cycle that was active during the gesture", async () => {
+  class TrustedClick extends Event {
+    get isTrusted() { return true; }
+  }
+  const f = fixture({ rss: true, choice: preference("granted") });
+  await settled();
+  f.tag().listeners.load();
+  assert.equal(f.action("rss_copy", new Event("click")), undefined);
+  assert.equal(f.action("article_search", new TrustedClick("click")), undefined);
+  const completed = f.action("rss_copy", new TrustedClick("click"));
+  completed();
+  completed();
+  const pending = f.action("rss_copy", new TrustedClick("click"));
+  f.navigator.serviceWorker.controller = f.makeController();
+  f.navigator.serviceWorker.listeners.controllerchange();
+  await settled();
+  assert.equal(f.availability(), "available");
+  pending();
+  assert.deepEqual(f.commands("event").map(([, name]) => name), ["page_view", "rss_copy"]);
+});
+
+test("language changes consume an online navigation receipt only on the expected document", async () => {
+  const session = new Map();
+  const choice = preference("granted");
+  const source = fixture({ lang: "en", url: origin + "/en/", choice, session });
+  await settled();
+  source.tag().listeners.load();
+  source.click(origin + "/es/", { targetLanguage: "es", isTrusted: false });
+  assert.equal(session.size, 0);
+  source.click(origin + "/es/", { targetLanguage: "es" });
+  assert.equal(session.size, 1);
+  const arrival = { lang: "es-419", url: origin + "/es/", referrer: origin + "/en/", choice, session };
+  const target = fixture(arrival);
+  await settled();
+  target.tag().listeners.load();
+  assert.deepEqual(target.commands("event").map(([, name]) => name), ["page_view", "language_change"]);
+  const reopened = fixture(arrival);
+  await settled();
+  reopened.tag().listeners.load();
+  assert.deepEqual(reopened.commands("event").map(([, name]) => name), ["page_view"]);
+  source.click(origin + "/es/", { targetLanguage: "es" });
+  const offline = fixture({ ...arrival, offline: true });
+  assert.equal(session.size, 0);
+  assert.equal(offline.tag(), undefined);
+});
+
+test("explicit contact paths and the newsletter emit only categorical destinations", async () => {
+  const f = fixture({ choice: preference("granted") });
+  await settled();
+  f.tag().listeners.load();
+  f.click("mailto:rodrigodotnet@outlook.com?subject=fixture@example.invalid");
+  f.click("https://wa.me/00000000000?text=fixture@example.invalid", { section: ".contact-email-whatsapp" });
+  f.click("https://www.linkedin.com/in/rodri-oliveira-dev", { section: ".contact-links" });
+  f.click("https://www.linkedin.com/newsletters/caf%C3%A9-com-c%C3%B3digo-6880618748047314945/?fixture=example");
+  assert.deepEqual(f.commands("event").slice(1).map(([, name, { destination }]) => [name, destination]), [
+    ["contact_click", "email"], ["contact_click", "whatsapp"], ["contact_click", "linkedin"],
+    ["newsletter_click", "linkedin"],
+  ]);
+  assert.doesNotMatch(JSON.stringify(f.commands("event")), /fixture@example\.invalid|00000000000|linkedin\.com/);
 });
 
 test("an installed window rejects and cancels a cycle returned by an older worker", async () => {

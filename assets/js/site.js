@@ -303,7 +303,7 @@ const makeNavigationToggle = (labels) => {
 };
 
 function beginPortfolioMetric(name, event) {
-  if (!event.isTrusted) return;
+  if (!event?.isTrusted) return;
   let complete;
   window.dispatchEvent(new CustomEvent("portfolio-analytics-action", {
     detail: { name, event, ready: (callback) => { complete = callback; } },
