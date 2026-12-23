@@ -301,6 +301,119 @@ const makeNavigationToggle = (labels) => {
   return button;
 };
 
+const mountRssCopy = (feed) => {
+  const button = feed.querySelector("button");
+  const fallback = feed.querySelector("[data-rss-fallback]");
+  const address = fallback.querySelector("input");
+  const status = feed.querySelector("[role=status]");
+  fallback.hidden = true;
+  button.hidden = false;
+  button.addEventListener("click", async () => {
+    status.textContent = "";
+    try {
+      await navigator.clipboard.writeText(address.value);
+      fallback.hidden = true;
+      status.textContent = status.dataset.copied;
+    } catch {
+      fallback.hidden = false;
+      fallback.open = true;
+      status.textContent = status.dataset.copyFailed;
+      address.focus();
+      address.select();
+    }
+  });
+};
+
+const mountResumeSave = (download, siteHeader, labels) => {
+  const feedback = document.createElement("p");
+  feedback.className = "resume-download-feedback";
+  feedback.setAttribute("role", "status");
+  siteHeader.after(feedback);
+  download.addEventListener("click", (event) => {
+    if (navigator.onLine !== false) {
+      feedback.textContent = "";
+      return;
+    }
+    event.preventDefault();
+    feedback.textContent = labels.resumeOffline;
+  });
+  window.addEventListener("online", () => { feedback.textContent = ""; });
+
+  const save = document.createElement("button");
+  save.type = "button";
+  save.className = "resume-save-pdf header-control";
+  save.textContent = labels.savePdf;
+  save.dataset.resumeDownload = download.href;
+  save.hidden = true;
+  download.after(save);
+  let pending = false;
+  let file;
+  save.addEventListener("click", async (event) => {
+    if (pending) {
+      event.preventDefault();
+      return;
+    }
+    feedback.textContent = "";
+    pending = true;
+    try {
+      const preparedNow = !file;
+      if (preparedNow) {
+        const controller = navigator.serviceWorker?.controller;
+        if (!controller) throw new Error("PDF service unavailable");
+        const channel = new MessageChannel();
+        const bytes = await new Promise((resolve, reject) => {
+          const timeout = window.setTimeout(() => {
+            channel.port1.close();
+            reject(new Error("PDF service unavailable"));
+          }, 10000);
+          channel.port1.onmessage = ({ data }) => {
+            window.clearTimeout(timeout);
+            channel.port1.close();
+            if (data instanceof ArrayBuffer && data.byteLength) resolve(data);
+            else reject(new Error("PDF unavailable"));
+          };
+          try {
+            controller.postMessage({ type: "PWA_RESUME_PDF" }, [channel.port2]);
+          } catch (error) {
+            window.clearTimeout(timeout);
+            channel.port1.close();
+            reject(error);
+          }
+        });
+        file = new File([bytes], download.download, { type: "application/pdf" });
+      }
+      const payload = { files: [file] };
+      const share = navigator.canShare?.(payload) && typeof navigator.share === "function";
+      if (preparedNow && (navigator.userActivation?.isActive === false ||
+          (share && !navigator.userActivation))) {
+        delete save.dataset.resumeDownload;
+        feedback.textContent = labels.pdfReady;
+        return;
+      }
+      if (share) {
+        await navigator.share(payload);
+      } else {
+        const local = document.createElement("a");
+        if (!("download" in local)) throw new Error("Download unavailable");
+        // A binary blob offers a download without exposing a PDF viewer URL.
+        const url = URL.createObjectURL(new Blob([file], { type: "application/octet-stream" }));
+        local.href = url;
+        local.download = file.name;
+        local.click();
+        window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      }
+    } catch (error) {
+      if (error.name !== "AbortError") {
+        feedback.textContent = navigator.onLine === false ? labels.resumeOffline : labels.pdfFailed;
+      }
+    } finally {
+      if (feedback.textContent !== labels.pdfReady) save.dataset.resumeDownload = download.href;
+      pending = false;
+    }
+  });
+  return save;
+};
+
 if (typeof module !== "undefined" && module.exports) {
   module.exports = { SITE_LANGUAGE_LABELS, resolveSiteLanguage };
 }
@@ -350,11 +463,11 @@ if (typeof document !== "undefined" && typeof window !== "undefined") (() => {
     controls.classList.remove("measure-header");
     return overflows;
   };
+  let savePdf;
   const syncLayout = () => {
     const focus = document.activeElement;
     const installed = isInstalledContext();
     document.documentElement.classList.toggle("pwa-standalone", installed);
-    const savePdf = controls.querySelector(".resume-save-pdf");
     if (savePdf) savePdf.hidden = !installed;
     if (installed) desktopDisclosure?.setOpen(false);
     else if (desktopDisclosure) desktopContext.open = false;
@@ -435,117 +548,9 @@ if (typeof document !== "undefined" && typeof window !== "undefined") (() => {
       history.go(-1 - backDepth);
     });
   }
-  for (const feed of document.querySelectorAll("[data-rss-feed]")) {
-    const button = feed.querySelector("button");
-    const fallback = feed.querySelector("[data-rss-fallback]");
-    const address = fallback.querySelector("input");
-    const status = feed.querySelector("[role=status]");
-    fallback.hidden = true;
-    button.hidden = false;
-    button.addEventListener("click", async () => {
-      status.textContent = "";
-      try {
-        await navigator.clipboard.writeText(address.value);
-        fallback.hidden = true;
-        status.textContent = status.dataset.copied;
-      } catch {
-        fallback.hidden = false;
-        fallback.open = true;
-        status.textContent = status.dataset.copyFailed;
-        address.focus();
-        address.select();
-      }
-    });
-  }
+  document.querySelectorAll("[data-rss-feed]").forEach(mountRssCopy);
   const download = controls.querySelector(".resume-download");
-  if (download) {
-    const feedback = document.createElement("p");
-    feedback.className = "resume-download-feedback";
-    feedback.setAttribute("role", "status");
-    siteHeader.after(feedback);
-    download.addEventListener("click", (event) => {
-      if (navigator.onLine !== false) {
-        feedback.textContent = "";
-        return;
-      }
-      event.preventDefault();
-      feedback.textContent = labels.resumeOffline;
-    });
-    window.addEventListener("online", () => { feedback.textContent = ""; });
-
-    const save = document.createElement("button");
-    save.type = "button";
-    save.className = "resume-save-pdf header-control";
-    save.textContent = labels.savePdf;
-    save.dataset.resumeDownload = download.href;
-    save.hidden = true;
-    download.after(save);
-    let pending = false;
-    let file;
-    save.addEventListener("click", async (event) => {
-      if (pending) {
-        event.preventDefault();
-        return;
-      }
-      feedback.textContent = "";
-      pending = true;
-      try {
-        const preparedNow = !file;
-        if (preparedNow) {
-          const controller = navigator.serviceWorker?.controller;
-          if (!controller) throw new Error("PDF service unavailable");
-          const channel = new MessageChannel();
-          const bytes = await new Promise((resolve, reject) => {
-            const timeout = window.setTimeout(() => {
-              channel.port1.close();
-              reject(new Error("PDF service unavailable"));
-            }, 10000);
-            channel.port1.onmessage = ({ data }) => {
-              window.clearTimeout(timeout);
-              channel.port1.close();
-              if (data instanceof ArrayBuffer && data.byteLength) resolve(data);
-              else reject(new Error("PDF unavailable"));
-            };
-            try {
-              controller.postMessage({ type: "PWA_RESUME_PDF" }, [channel.port2]);
-            } catch (error) {
-              window.clearTimeout(timeout);
-              channel.port1.close();
-              reject(error);
-            }
-          });
-          file = new File([bytes], download.download, { type: "application/pdf" });
-        }
-        const payload = { files: [file] };
-        const share = navigator.canShare?.(payload) && typeof navigator.share === "function";
-        if (preparedNow && (navigator.userActivation?.isActive === false ||
-            (share && !navigator.userActivation))) {
-          delete save.dataset.resumeDownload;
-          feedback.textContent = labels.pdfReady;
-          return;
-        }
-        if (share) {
-          await navigator.share(payload);
-        } else {
-          const local = document.createElement("a");
-          if (!("download" in local)) throw new Error("Download unavailable");
-          // A binary blob offers a download without exposing a PDF viewer URL.
-          const url = URL.createObjectURL(new Blob([file], { type: "application/octet-stream" }));
-          local.href = url;
-          local.download = file.name;
-          local.click();
-          window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-        }
-      } catch (error) {
-        if (error.name !== "AbortError") {
-          feedback.textContent = navigator.onLine === false ? labels.resumeOffline : labels.pdfFailed;
-        }
-      } finally {
-        if (feedback.textContent !== labels.pdfReady) save.dataset.resumeDownload = download.href;
-        pending = false;
-      }
-    });
-  }
+  if (download) savePdf = mountResumeSave(download, siteHeader, labels);
   syncLanguage = addLanguageControl(languageSwitcher, language, compact);
   const toggle = makeNavigationToggle(labels);
   controls.prepend(toggle);
