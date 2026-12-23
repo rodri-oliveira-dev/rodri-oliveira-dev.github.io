@@ -26,7 +26,7 @@ foreach ($route in $expectedCors) {
     if (@($policy.corsHtmlRule.paths) -cnotcontains $route) { throw 'CORS exact route missing.' }
 }
 if (@($policy.corsHtmlRule.paths) -ccontains '/.well-known/ard.json') { throw 'Machine-readable CORS was widened.' }
-if ($policy.hsts.observed -cne 'max-age=604800') { throw 'Unexpected HSTS baseline.' }
+if ($policy.hsts.observed -cne 'max-age=2592000') { throw 'Unexpected HSTS baseline.' }
 $expectedClasses = @('notFound', 'notificationGateway', 'institutional', 'resume', 'offline', 'redirect')
 $fullChecks = @(Get-RouteChecks)
 $sampleChecks = @(Get-RouteChecks -SampleMode)
