@@ -895,10 +895,10 @@ test("article completion reuses current progress and requires sustained, staged 
   await waitForEvents(events, 1);
   const progress = () => page.locator(".authorial-progress").evaluate((element) => element.value);
   await page.keyboard.press("End");
-  await t.waitFor(async () => assert.equal(await progress(), 100));
+  await t.waitFor(async () => assert.equal(await progress(), 100), { timeout: 5000 });
   assert.equal(events.some(([name]) => name === "article_read_complete"), false);
-  await page.keyboard.press("Home");
-  await t.waitFor(async () => assert.equal(await progress(), 0));
+  await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
+  await t.waitFor(async () => assert.equal(await progress(), 0), { timeout: 5000 });
   await page.mouse.move(480, 400);
   async function scrollToProgress(target) {
     const scroll = await page.evaluate((percent) => {
