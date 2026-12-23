@@ -625,7 +625,8 @@ test("first Worker control restores the consent status and a transport refusal p
   assert.deepEqual(await cookies(context), shared);
   assert.equal((await commands(page)).filter((entry) => entry[1] === "page_view").length, 1);
   await button(page, "revoke").click();
-  assert.deepEqual(await cookies(context), []);
+  await page.locator('[data-analytics-preference="revoked"]').waitFor();
+  await t.waitFor(async () => assert.deepEqual(await cookies(context), []));
 });
 
 test("granted consent sends one view per document and only the declared interactions", async (t) => {
