@@ -18,7 +18,7 @@ Permitir ativação antecipada somente após ação do visitante e com uma únic
 
 Permitir salvar explicitamente até 10 estudos de caso locais, com 2 MiB por página e 12 MiB contabilizados no conjunto, em cache separado e estável entre revisões. O worker aceita apenas mensagem da página do próprio estudo de caso, baixa somente HTML e imagens da origem e publica o HTML após concluir os recursos. O prazo da operação começa na solicitação, mesmo se outra gravação estiver na fila. O índice local contém somente caminho, título público, idioma, imagens e tamanho; é relido antes de cada alteração, e páginas completas sem índice continuam detectáveis pelo Cache Storage. Uma falha parcial ou prazo vencido desfaz as novas entradas; a interface confere a existência real do HTML no cache. Não há cópia de artigos externos, sincronização remota nem promessa de persistência diante de limpeza/evicção pelo navegador.
 
-Não classificar os assets atuais como imutáveis nem aplicar `cache-first` sem URLs versionadas. Não habilitar Navigation Preload nesta fase: no teste Chromium, o preload retornou HTML antigo do cache HTTP após a reconexão, apesar de o servidor já ter conteúdo novo. O fetch explícito com `cache: "no-store"` preserva a semântica de navegação fresca, com uma única requisição. O timeout e os fallbacks PT/EN/ES permanecem.
+Não classificar os assets atuais como imutáveis nem aplicar `cache-first` sem URLs versionadas. Manter Navigation Preload desativado como decisão arquitetural vigente: no teste Chromium, o preload retornou HTML antigo do cache HTTP após a reconexão, apesar de o servidor já ter conteúdo novo. O fetch explícito com `cache: "no-store"` preserva a semântica de navegação fresca, com uma única requisição. O timeout e os fallbacks PT/EN/ES permanecem.
 
 Alternativas consideradas: manter revisão manual (baixo custo, mas dependente de disciplina); acrescentar hashes a todas as URLs de assets (maior complexidade de geração, retenção e rollback no Pages); usar `skipWaiting()` incondicional (troca inesperada em abas abertas); manter o runtime sem limite de bytes/idade; usar IndexedDB e sincronização remota para lista de leitura (desproporcional e com risco de privacidade); aceitar Navigation Preload junto com uma segunda requisição para validar frescor (duplica tráfego e latência). As alternativas não são adotadas nesta proposta.
 
@@ -50,3 +50,9 @@ As evidências técnicas, os aceites humanos e suas limitações estão consolid
 ## Disposição operacional pós-cutover — 06/12/2026
 
 O mantenedor autorizou expressamente o encerramento do item de acompanhamento da atualização do Service Worker entre releases na #311. A decisão encerra a pendência operacional; não constitui nova evidência de teste físico nem altera os controles de integridade, ativação assistida, cache, rollback ou gates de publicação desta ADR.
+
+## Disposição definitiva sobre Navigation Preload — 23/12/2026
+
+O mantenedor decidiu expressamente manter o Navigation Preload desativado. A opção deixa de ser uma restrição temporária e não constitui pendência de homologação, item de backlog ou melhoria a ser reavaliada periodicamente. A prioridade é preservar a integridade e o frescor da navegação com fetch explícito `cache: "no-store"`, sem duplicação de requisições, mantendo a estratégia network-first, os timeouts e os fallbacks existentes.
+
+Qualquer reconsideração futura exige mudança material de contexto, evidência técnica de que a alternativa preserva as garantias de integridade e frescor e nova decisão arquitetural explicitamente aprovada pelo mantenedor. O status Accepted da ADR e todos os demais controles permanecem inalterados. Esta formalização documental não altera o Service Worker, a configuração em produção nem autoriza deploy.

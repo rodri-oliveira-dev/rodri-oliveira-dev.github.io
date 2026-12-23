@@ -54,7 +54,14 @@ const COPY = {
     revoke: "Revogar consentimento",
     prompt: "Escolha se deseja permitir a coleta de estatísticas.",
     granted: "Você autorizou a coleta de estatísticas.",
-    unavailable: "Sua preferência foi salva. A coleta não está disponível neste momento.",
+    available: "A coleta está disponível.",
+    checking: "Verificando a disponibilidade da coleta.",
+    unavailable: "A coleta está temporariamente indisponível.",
+    blocked: "A coleta está bloqueada por segurança.",
+    incompatible: "A coleta está indisponível neste ambiente.",
+    offline: "A coleta está indisponível sem conexão.",
+    denied: "Você recusou a coleta de estatísticas.",
+    expired: "Sua autorização expirou. Escolha se deseja permitir a coleta de estatísticas.",
     revoked: "Sua autorização foi retirada. A coleta de estatísticas está desativada.",
     saveFailed: "Não foi possível salvar sua escolha. As estatísticas estão desativadas nesta página.",
   },
@@ -68,7 +75,14 @@ const COPY = {
     revoke: "Withdraw consent",
     prompt: "Choose whether to allow analytics.",
     granted: "You have allowed analytics.",
-    unavailable: "Your preference was saved. Analytics is unavailable right now.",
+    available: "Analytics is available.",
+    checking: "Checking analytics availability.",
+    unavailable: "Analytics is temporarily unavailable.",
+    blocked: "Analytics is blocked for security.",
+    incompatible: "Analytics is unavailable in this environment.",
+    offline: "Analytics is unavailable offline.",
+    denied: "You declined analytics.",
+    expired: "Your consent expired. Choose whether to allow analytics.",
     revoked: "You withdrew your consent. Analytics is currently off.",
     saveFailed: "Your choice could not be saved. Analytics is off on this page.",
   },
@@ -82,7 +96,14 @@ const COPY = {
     revoke: "Revocar el consentimiento",
     prompt: "Elige si deseas permitir la recopilación de estadísticas.",
     granted: "Autorizaste la recopilación de estadísticas.",
-    unavailable: "Guardamos tu preferencia. La recopilación no está disponible en este momento.",
+    available: "La recopilación está disponible.",
+    checking: "Verificando si la recopilación está disponible.",
+    unavailable: "La recopilación está temporalmente indisponible.",
+    blocked: "La recopilación está bloqueada por seguridad.",
+    incompatible: "La recopilación no está disponible en este entorno.",
+    offline: "La recopilación no está disponible sin conexión.",
+    denied: "Rechazaste la recopilación de estadísticas.",
+    expired: "Tu autorización venció. Elige si deseas permitir la recopilación de estadísticas.",
     revoked: "Retiraste tu autorización. La recopilación de estadísticas está desactivada.",
     saveFailed: "No se pudo guardar tu elección. Las estadísticas están desactivadas en esta página.",
   },
@@ -222,6 +243,10 @@ function initialize(footer, copy, language, config) {
   try { debug = sessionStorage.getItem(DEBUG) === "1"; } catch { /* Optional local diagnostic. */ }
 
   let phase = "idle";
+  let persistenceFailed = false;
+  let reloadRequired = false;
+  let pendingReload;
+  let reloading = false;
   let diagnostic;
   let script;
   let policy;
@@ -237,26 +262,41 @@ function initialize(footer, copy, language, config) {
   let retries = 0;
 
   function eligible(preference = readPreference()) {
-    return supported && capable && safePage && enteredOnline && !suspended && navigator.onLine &&
+    return supported && capable && safePage && enteredOnline && !persistenceFailed && !suspended && navigator.onLine &&
       canonical === ORIGIN + location.pathname && !location.search && preference.decision === "granted" &&
       (configuredExpiry === undefined || configuredExpiry === preference.expires);
   }
 
+  function collectionAvailability(preference) {
+    if (!enabled) return "blocked";
+    if (!supported || !capable || diagnostic === "worker-incompatible") return "incompatible";
+    if (!navigator.onLine || (!enteredOnline && !pendingReload)) return "offline";
+    if ((phase === "blocked" && !pendingReload) || !safePage || location.search) return "blocked";
+    if (pendingReload || phase === "checking" || phase === "loading") return "checking";
+    if (phase === "available" && eligible(preference) && controller === worker?.controller) return "available";
+    return "unavailable";
+  }
+
   function renderStatus(preference = readPreference()) {
-    let message = supported ? copy.prompt : copy.disabled;
-    if (preference.decision === "granted") {
-      message = phase === "available" && eligible(preference) && controller === worker?.controller ? copy.granted : copy.unavailable;
-    } else if (preference.decision === "revoked") {
-      message = copy.revoked;
-    } else if (preference.decision === "denied") {
-      message = copy.disabled;
-    }
+    const decision = persistenceFailed ? "unavailable" : preference.decision;
+    const availability = collectionAvailability(preference);
+    const messages = {
+      granted: copy.granted + " " + copy[availability],
+      revoked: copy.revoked,
+      denied: copy.denied,
+      expired: supported ? copy.expired : copy.disabled,
+      unavailable: copy.saveFailed,
+    };
+    const message = messages[decision] ?? (supported ? copy.prompt : copy.disabled);
     if (state.textContent !== message) state.textContent = message;
-    if (debug) state.dataset.analyticsDiagnostic = preference.decision === "granted"
-      ? diagnostic ?? phase : "consent-" + preference.decision;
+    state.dataset.analyticsPreference = decision;
+    state.dataset.analyticsAvailability = availability;
+    if (debug) state.dataset.analyticsDiagnostic = decision === "granted"
+      ? diagnostic ?? phase : "consent-" + decision;
   }
 
   function stopCollection(reason, terminal = false) {
+    if (terminal && reason.startsWith("consent-")) reloadRequired = true;
     if (phase === "blocked") return;
     const pending = probe;
     probe = undefined;
@@ -415,6 +455,17 @@ function initialize(footer, copy, language, config) {
     if (preference.expires) {
       expiryTimer = setTimeout(syncPreference, Math.min(preference.expires - Date.now() + 1, 2147483647));
     }
+    if (pendingReload && (preference.decision !== "granted" || preference.expires !== pendingReload)) {
+      pendingReload = undefined;
+    }
+    if (pendingReload && navigator.onLine && !reloading) {
+      reloading = true;
+      // A new document must earn its own Worker cycle and configure a fresh tag.
+      clearAnalyticsCookies();
+      if (location.hash) location.replace(canonical);
+      else location.reload();
+      return;
+    }
     if (preference.decision !== "granted") {
       if (commands || probe) stopCollection("consent-" + preference.decision, Boolean(commands));
       clearAnalyticsCookies();
@@ -435,7 +486,7 @@ function initialize(footer, copy, language, config) {
 
   function choose(decision) {
     const previous = readPreference().decision;
-    if (decision === "granted" && previous === "granted") {
+    if (decision === "granted" && previous === "granted" && !persistenceFailed) {
       clearTimeout(retryTimer);
       retryTimer = undefined;
       retries = 0;
@@ -446,14 +497,23 @@ function initialize(footer, copy, language, config) {
       decision = previous === "granted" || previous === "revoked" ? "revoked" : "denied";
       stopCollection("consent-" + decision, decision === "revoked" || Boolean(commands));
     }
+    const expires = Date.now() + WINDOW_MS;
     try {
-      localStorage.setItem(PREFERENCE, JSON.stringify({ decision, expires: Date.now() + WINDOW_MS }));
+      localStorage.setItem(PREFERENCE, JSON.stringify({ decision, expires }));
+      const saved = readPreference();
+      if (saved.decision !== decision || saved.expires !== expires) {
+        throw new Error("Preference could not be verified");
+      }
     } catch {
+      persistenceFailed = true;
+      pendingReload = undefined;
       stopCollection("consent-unavailable", true);
       clearAnalyticsCookies();
-      state.textContent = copy.saveFailed;
+      renderStatus();
       return;
     }
+    persistenceFailed = false;
+    if (decision === "granted" && reloadRequired && safePage && !location.search) pendingReload = expires;
     syncPreference(decision === "granted");
   }
 
@@ -464,6 +524,7 @@ function initialize(footer, copy, language, config) {
   window.addEventListener("storage", (event) => {
     if (event.key !== PREFERENCE && event.key !== null) return;
     const { decision } = parsePreference(event.newValue);
+    if (decision !== "granted") pendingReload = undefined;
     if (decision !== "granted" && (commands || probe)) {
       stopCollection("consent-changed", decision === "revoked" || Boolean(commands));
     }

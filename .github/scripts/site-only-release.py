@@ -53,6 +53,8 @@ SITE_FILES = {
     ".github/scripts/generate-resume-pdf.mjs", ".github/scripts/test_resume_pdf_order.py",
     ".github/scripts/sync-seo.py", ".github/scripts/test_sync_seo.py",
     ".github/scripts/test-pwa.cjs", ".github/scripts/test-pwa-browser.cjs",
+    ".github/scripts/test-analytics-unit.cjs", ".github/scripts/test-analytics.cjs",
+    ".github/scripts/test-pwa-analytics-containment.cjs",
     ".github/scripts/test-pwa-web-push.mjs", ".github/scripts/test-browser-product.cjs",
     ".github/scripts/test-accessibility-adaptations.cjs",
     ".github/scripts/test-contrast-preference.cjs", ".github/scripts/test-responsive.cjs",
