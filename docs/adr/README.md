@@ -62,6 +62,8 @@ Este diretório registra escolhas que alteram responsabilidades, infraestrutura 
 | [0056](0056-propor-aprovacao-consolidada-e-recuperacao-de-release.md) | Propor aprovação consolidada e recuperação de release | Proposed |
 | [0057](0057-propor-eligibilidade-e-recuperacao-ga4.md) | Elegibilidade por capacidade e recuperação segura do GA4 | Accepted |
 
+A [reconciliação de dezembro de 2026](../specs/reconciliacao-adr-2026-12.md) relaciona as decisões a implementação, evidências e encaminhamentos de aceite.
+
 ## Como manter
 
 - Cada decisão ocupa um arquivo `NNNN-descricao.md`, com as seções canônicas `Status`, `Context`, `Decision` e `Consequences`.
