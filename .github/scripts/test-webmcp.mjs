@@ -283,7 +283,7 @@ function careerSections(html, relative) {
     return source.slice(start + startMarker.length, end);
   };
 
-  const career = between(html, '<section class="section career-section" id="career">', "</section>", "career section");
+  const career = between(html, '<section class="section career-section" id="career" data-public-anchor>', "</section>", "career section");
   const company = between(career, '<li class="career-entry career-entry-current">', '<li class="career-entry">', "current employer");
   return {
     currentRole: cleanHtml(between(company, '<li class="career-role career-role-current">', '<li class="career-role">', "current role")),

@@ -236,7 +236,10 @@ function initialize(footer, copy, language, config) {
   const collectPage = pageKind(footer);
   const flag = `ga-disable-${measurementId}`;
   const eventContext = { page_language: language, visit_context: installed ? "pwa" : "browser", content_type: collectPage };
-  const safePage = collectPage && document.documentElement.hasAttribute("data-analytics-canonical-entry") &&
+  const entry = document.documentElement;
+  const eligibleEntry = entry.hasAttribute("data-analytics-canonical-entry") ||
+    entry.hasAttribute("data-analytics-public-anchor-entry");
+  const safePage = collectPage && eligibleEntry &&
     canonical === ORIGIN + location.pathname && /^\/(?:[a-z0-9-]+\/)*$/.test(location.pathname);
   const enteredOnline = navigator.onLine;
   let debug = false;

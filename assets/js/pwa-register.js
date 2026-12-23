@@ -187,6 +187,8 @@
         }
         if (installing.state === "activated") reportWorker();
         if (installing.state === "redundant") {
+          const replacement = registered.installing;
+          if (replacement && replacement !== installing && replacement.state !== "redundant") return;
           reportWorker("installation-failed");
           if (registered.waiting) showUpdate(registered);
           else showFailure();

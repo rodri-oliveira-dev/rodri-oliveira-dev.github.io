@@ -743,7 +743,7 @@ def rss_page(language: str) -> str:
         ("newsletter", "Café com código", newsletter_desc, coffee, "/newsletter/feed.xml"),
     ):
         blocks.append(
-            f'<section id="{key}" class="rss-feed" aria-labelledby="{key}-title" data-rss-feed>'
+            f'<section id="{key}" class="rss-feed" aria-labelledby="{key}-title" data-public-anchor data-rss-feed>'
             f'{drawing}<h2 id="{key}-title">{name}</h2><p>{summary}</p>'
             f'<button type="button" class="button primary" aria-describedby="{key}-title" hidden>{copy}</button>'
             f'<details data-rss-fallback><summary>{label}</summary>'

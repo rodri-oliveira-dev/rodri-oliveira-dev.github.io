@@ -1427,7 +1427,7 @@ test("assisted update announces a waiting worker and reloads only after visitor 
     windowEvents.offline();
     await new Promise(resolve => setImmediate(resolve));
     assert.equal(connection.hidden, false);
-    const finishInstallation = (state) => {
+    const startInstallation = () => {
       let stateChange;
       const installing = {
         state: "installing",
@@ -1436,19 +1436,28 @@ test("assisted update announces a waiting worker and reloads only after visitor 
       };
       registration.installing = installing;
       registrationEvents.updatefound();
-      installing.state = state;
-      stateChange();
+      return (state) => {
+        installing.state = state;
+        stateChange();
+      };
     };
     registration.waiting = null;
-    finishInstallation("redundant");
+    const finishSuperseded = startInstallation();
+    const finishReplacement = startInstallation();
+    const previousMessage = body.children.at(-1).children[0].textContent;
+    finishSuperseded("redundant");
+    assert.equal(body.children.at(-1).children[0].textContent, previousMessage,
+      "a superseded install must not show a failure while another installs");
+    registration.installing = null;
+    finishReplacement("redundant");
     const failure = body.children.at(-1);
     assert.ok(failure.children[0].textContent.includes(lang === "en" ? "failed" : lang === "es-419" ? "Falló" : "falhou"));
     registration.waiting = waiting;
-    finishInstallation("installed");
+    startInstallation()("installed");
     assert.equal(failure.removed, true);
     const recovered = body.children.at(-1);
     assert.equal(recovered.children[0].textContent, expected);
-    finishInstallation("redundant");
+    startInstallation()("redundant");
     assert.equal(recovered.removed, undefined, "a later failed install preserves a valid waiting update");
     assert.equal(recovered.children[1].removed, undefined);
     recovered.children[2].events.click();

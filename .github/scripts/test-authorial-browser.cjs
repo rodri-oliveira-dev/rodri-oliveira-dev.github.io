@@ -101,10 +101,13 @@ async function checkDiscovery(browser, origin) {
   assert.equal(page.url(), article);
   await page.goBack();
   assert.equal(page.url(), index + "?q=C%23&tag=ddd");
+  await page.waitForFunction((selector) => document.activeElement.matches(selector), {}, open);
 
   await page.focus(`${visibleCards} [data-topic="domain-events"]`);
   await page.keyboard.press("Enter");
-  assert.equal(page.url(), index + "?q=C%23&tag=domain-events");
+  const topicUrl = index + "?q=C%23&tag=domain-events";
+  await page.waitForFunction((url) => location.href === url, {}, topicUrl);
+  assert.equal(await page.evaluate(() => location.href), topicUrl);
   await checkCount(1);
   await page.focus(tag);
   await page.keyboard.press("End");

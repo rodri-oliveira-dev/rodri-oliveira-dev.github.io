@@ -27,7 +27,7 @@ O mantenedor aprovou em 22/12/2026 o uso local de User-Agent Client Hints após 
 As homepages explicam a disponibilidade da coleta opcional, a escolha e sua independência das notificações. Os dados cobertos, a duração da preferência e dos cookies, a revogação e o contato permanecem no detalhe expansível do mesmo aviso.
 
 - A recusa e a revogação preservam acesso, idioma, Web Push e leitura offline. O Service Worker bloqueia ou encaminha os transportes analíticos permitidos em memória, sem armazená-los.
-- A cobertura depende de consentimento, conexão e compatibilidade da tag com as duas CSPs. Pesquisas e visitas com query string ou fragmento na entrada ficam fora da medição.
+- A cobertura depende de consentimento, conexão e compatibilidade da tag com as duas CSPs. Pesquisas e visitas com query string ficam fora da medição. A implementação do piloto também excluía todos os fragmentos. A [ADR 0057](0057-propor-eligibilidade-e-recuperacao-ga4.md#implementação-da-elegibilidade-por-âncoras-públicas) descreve a regra vigente para âncoras públicas.
 - O responsável mantém a negativa na borda durante a publicação e o smoke inicial. O mantenedor registra configuração, retenção, tráfego e reversão pelo [runbook](../privacy/analytics/runbook.md).
 - Rede e Tempo real confirmaram os três envios controlados. A nova consulta de 22/12 retornou zero linhas para cada evento, deixando a confirmação das cinco dimensões processadas **PENDENTE**. O mantenedor reconsulta as amostras controladas até 48 horas após o smoke. A amostra pós-deploy usa o SHA publicado em uma sessão autorizada com a borda em negativa. A confirmação exige atribuição à sessão conforme o procedimento de monitoramento e rollback.
 
