@@ -103,7 +103,7 @@ async function fixture(t, {
   if (!live) await context.addInitScript(({ available, cycle }) => {
     Object.defineProperty(navigator.serviceWorker, "controller", {
       configurable: true,
-      value: available ? { scriptURL: location.origin + "/sw.js" } : null,
+      value: available ? { scriptURL: location.origin + "/sw.js", state: "activated" } : null,
     });
     const network = window.fetch.bind(window);
     window.fetch = (input, options) => input === "/api/analytics/probe"
@@ -561,7 +561,7 @@ test("first Worker control restores the consent status and a transport refusal p
 
   await page.evaluate(() => {
     const worker = navigator.serviceWorker;
-    Object.defineProperty(worker, "controller", { value: { scriptURL: location.origin + "/sw.js" } });
+    Object.defineProperty(worker, "controller", { value: { scriptURL: location.origin + "/sw.js", state: "activated" } });
     worker.dispatchEvent(new Event("controllerchange"));
   });
   await waitForEvents(events, 1);
@@ -943,8 +943,51 @@ test("an anchor after a canonical entry keeps collection canonical and emits a s
   await open(page);
   await button(page, "accept").click();
   await waitForEvents(events, 1);
-  await page.evaluate(() => { location.hash = "services"; });
+  await page.evaluate(() => { location.hash = "projects"; });
   assert.equal((await commands(page)).filter(([, name]) => name === "page_view").length, 1);
   assert.equal(events[0][1].page_location, origin + "/");
   assert.equal(events.length, 1);
+});
+
+test("public homepage anchor entries measure only the canonical URL in all three languages", async (t) => {
+  const { context, page, google, events } = await fixture(t);
+  for (const [route, language, anchor, width] of [
+    ["/", "pt-BR", "#projects", 1440],
+    ["/en/", "en", "#contact", 390],
+    ["/es/", "es-419", "#top", 360],
+  ]) {
+    const previous = events.length;
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto(origin + route + anchor);
+    if (previous === 0) {
+      await open(page);
+      assert.deepEqual(google, []);
+      assert.deepEqual(await cookies(context), []);
+      await button(page, "accept").click();
+    }
+    await waitForEvents(events, previous + 1, route);
+    assert.deepEqual(events[previous], expectedEvent("page_view", metadataFor(route, language)));
+    await page.locator('[data-analytics-status][data-analytics-availability="available"]').waitFor();
+    await page.evaluate(() => {
+      history.pushState(history.state, "", "#projects");
+      location.hash = "#contact";
+    });
+    assert.equal((await commands(page)).filter(([, name]) => name === "page_view").length, 1);
+    assert.equal(events.length, previous + 1);
+  }
+  assert.equal(google.filter((url) => url === `${tag}?id=${measurement}`).length, 3);
+});
+
+test("other entries remain blocked even when they resemble a public homepage anchor", async (t) => {
+  const { context, page, google, events } = await fixture(t);
+  await activePreference(context);
+  await context.addInitScript(() => sessionStorage.setItem("portfolio-analytics-debug", "1"));
+  for (const route of ["/#private", "/en/#%70rojects", "/es/?#contact", "/?token=fixture#projects",
+    "/en/index.html#projects", "/servicos/#contact", "/es/#projects%3A~%3Atext=private"]) {
+    await page.goto(origin + route);
+    await page.locator('[data-analytics-status][data-analytics-diagnostic="page-ineligible"]').waitFor();
+    assert.deepEqual(await commands(page), [], route);
+  }
+  assert.deepEqual(google, []);
+  assert.deepEqual(events, []);
 });

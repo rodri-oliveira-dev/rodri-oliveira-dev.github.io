@@ -421,9 +421,12 @@ if (typeof module !== "undefined" && module.exports) {
 if (typeof document !== "undefined" && typeof window !== "undefined") (() => {
   const metaCsp = document.querySelector('meta[http-equiv="Content-Security-Policy"]');
   if (metaCsp?.content?.includes("pwa-worker portfolio-analytics;")) {
-    const canonical = document.querySelector('link[rel="canonical"]');
+    const canonical = document.querySelector('link[rel="canonical"]')?.href;
+    const publicHomeAnchor = ["#top", "#projects", "#contact"].includes(location.hash) &&
+      Object.values(SITE_LANGUAGE_PATHS).some(({ home }) => home === location.pathname);
     // Record eligibility before article reading controls can change the URL.
-    document.documentElement.toggleAttribute("data-analytics-canonical-entry", location.href === canonical?.href);
+    document.documentElement.toggleAttribute("data-analytics-canonical-entry", Boolean(canonical) &&
+      (location.href === canonical || (publicHomeAnchor && location.href === canonical + location.hash)));
     import("/assets/js/analytics.mjs").catch(() => { /* Site content remains available offline. */ });
   }
 

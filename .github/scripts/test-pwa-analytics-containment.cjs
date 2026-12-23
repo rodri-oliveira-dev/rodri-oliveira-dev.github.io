@@ -335,6 +335,9 @@ test("the production Worker and module contain an already loaded cached client",
   const externalAnalytics = [];
   let state = "allow";
   let delivery = "allow";
+  let workerRequests = 0;
+  let shellRequests = 0;
+  let finishInstall;
   const collector = await listen(t, (request, response) => {
     hits.push({ url: request.url, cookie: Boolean(request.headers.cookie) });
     response.setHeader("Cache-Control", "no-store");
@@ -368,6 +371,14 @@ test("the production Worker and module contain an already loaded cached client",
       return response.writeHead(204, { ...headers, "X-Portfolio-Analytics": "portfolio-analytics-v1" }).end();
     }
     if (request.url === "/api/forced-allow") assert.fail("the Worker followed an authorization redirect");
+    if (request.url === "/sw.js" && ++workerRequests === 1) {
+      return response.writeHead(503, { "Cache-Control": "no-store" }).end();
+    }
+    if (request.url === "/fixture-shell.js") {
+      if (++shellRequests === 1) return send(response, "text/javascript", "// mismatched shell");
+      finishInstall = () => send(response, "text/javascript", files.get(request.url));
+      return;
+    }
     const body = files.get(request.url);
     if (!body) return response.writeHead(404, { "Cache-Control": "no-store" }).end();
     if (request.url === "/") {
@@ -383,15 +394,16 @@ test("the production Worker and module contain an already loaded cached client",
   files.set("/", `<!doctype html><html lang="en" data-analytics-canonical-entry>
     <meta http-equiv="Content-Security-Policy" content="${csp.replace("; frame-ancestors 'none'", "")}">
     <link rel="canonical" href="${site}/"><title>Fixture</title>
-    <main></main><footer class="site-footer"></footer><script type="module" src="/fixture.mjs"></script>`);
+    <main></main><footer class="site-footer"></footer><script type="module" src="/fixture.mjs"></script>
+    <script src="/assets/js/pwa-register.js" defer></script>`);
   const config = /measurementId: "[^"]*",\s*enabled: (?:true|false)/;
   assert.match(moduleSource, config);
   files.set("/fixture.mjs", moduleSource.replace(config,
     `measurementId: "G-LOCALFIXTURE", enabled: true`)
     .replace("approvedInstalled: false", "approvedInstalled: true")
-    .replaceAll("https://rodrioliveira.com", site).replaceAll("https://www.googletagmanager.com", collector) + `
-    const rule = window.trustedTypes?.createPolicy("pwa-worker", { createScriptURL: (url) => url });
-    navigator.serviceWorker.register(rule ? rule.createScriptURL("/sw.js") : "/sw.js");`);
+    .replaceAll("https://rodrioliveira.com", site).replaceAll("https://www.googletagmanager.com", collector));
+  files.set("/assets/js/pwa-register.js", readFileSync(path.join(root, "assets/js/pwa-register.js"), "utf8"));
+  files.set("/fixture-shell.js", "// verified shell");
   const manifest = Object.fromEntries([...files].map(([url, body]) => [url, createHash("sha256").update(body).digest("hex")]));
   files.set("/sw.js", worker
     .replace(/const APP_SHELL = \[[\s\S]*?\n\];/, `const APP_SHELL = ${JSON.stringify([...files.keys()])};`)
@@ -420,7 +432,6 @@ test("the production Worker and module contain an already loaded cached client",
     document.addEventListener("securitypolicyviolation", (event) => window.fixtureViolation(event.effectiveDirective));
   });
   await page.goto(site + "/");
-  await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
   await page.locator("[data-analytics] summary").click();
   const accept = page.locator("[data-analytics-accept]");
   await accept.waitFor();
@@ -428,6 +439,21 @@ test("the production Worker and module contain an already loaded cached client",
   assert.deepEqual(hits, []);
   await accept.click();
   const diagnostic = () => page.locator("[data-analytics-status]").getAttribute("data-analytics-diagnostic");
+  const workerDiagnostic = () => page.locator("html").getAttribute("data-pwa-worker-diagnostic");
+  const reconnect = () => page.evaluate(() => window.dispatchEvent(new Event("online")));
+  await t.waitFor(async () => assert.equal(await workerDiagnostic(), "registration-failed"), { timeout: 10000 });
+  assert.equal(workerRequests, 1);
+  assert.equal(await diagnostic(), "worker-unavailable");
+  await reconnect();
+  await t.waitFor(async () => assert.equal(await workerDiagnostic(), "installation-failed"), { timeout: 10000 });
+  assert.equal(shellRequests, 1);
+  await reconnect();
+  await t.waitFor(() => assert.ok(finishInstall), { timeout: 10000 });
+  assert.equal(await diagnostic(), "worker-unavailable");
+  assert.deepEqual(requests, []);
+  assert.deepEqual(hits, []);
+  finishInstall();
+  await page.waitForFunction(() => navigator.serviceWorker.controller?.state === "activated");
   await t.waitFor(async () => {
     const observed = await diagnostic();
     if (engine === "firefox" && observed === "worker-incompatible") return;

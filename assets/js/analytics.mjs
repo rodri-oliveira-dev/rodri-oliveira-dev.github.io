@@ -254,6 +254,7 @@ function initialize(footer, copy, language, config) {
   let loaded = false;
   let configuredExpiry;
   let controller;
+  let activatingController;
   let cycle;
   let probe;
   let suspended = false;
@@ -407,6 +408,18 @@ function initialize(footer, copy, language, config) {
       renderStatus();
       return;
     }
+    if (candidate.state !== "activated") {
+      diagnostic = "worker-unavailable";
+      if (candidate.state === "activating" && activatingController !== candidate) {
+        activatingController = candidate;
+        candidate.addEventListener("statechange", () => {
+          if (activatingController === candidate) activatingController = undefined;
+          if (candidate === worker.controller) syncPreference(true);
+        }, { once: true });
+      }
+      renderStatus();
+      return;
+    }
     const attempt = new AbortController();
     probe = attempt;
     phase = "checking";
@@ -555,6 +568,8 @@ function initialize(footer, copy, language, config) {
   worker?.addEventListener("controllerchange", () => {
     stopCollection("worker-changed");
     controller = undefined;
+    activatingController = undefined;
+    retries = 0;
     syncPreference(true);
   });
   worker?.startMessages?.();
