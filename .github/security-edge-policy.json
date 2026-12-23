@@ -107,7 +107,7 @@
     "expression": "(http.host eq \"rodrioliveira.com\" and ssl)",
     "operation": "Set static",
     "header": "Strict-Transport-Security",
-    "observed": "max-age=604800",
+    "observed": "max-age=2592000",
     "reportedActive": true,
     "nativeEnabled": false,
     "includeSubDomains": false,
@@ -120,7 +120,37 @@
       2592000,
       31536000
     ],
-    "promotionApproved": false
+    "promotionApproved": false,
+    "observedHttpHead": {
+      "observedAtUtc": "2026-12-23T20:56:32Z",
+      "source": "public-http-head",
+      "canonicalHttpsPaths": [
+        "/",
+        "/en/",
+        "/es/",
+        "/servicos/",
+        "/en/services/",
+        "/artigos/",
+        "/en/articles/",
+        "/es/articulos/",
+        "/curriculo/",
+        "/notificacoes/",
+        "/sw.js",
+        "/site.webmanifest",
+        "/llms.txt",
+        "/.well-known/ard.json"
+      ],
+      "canonicalHttpsStatus": 200,
+      "wwwHttpsStatus": 301,
+      "wwwHttpsHstsMatches": true,
+      "canonicalHttpStatus": 301,
+      "canonicalHttpHstsAbsent": true
+    },
+    "nextPromotion": {
+      "maxAgeSeconds": 31536000,
+      "notBeforeUtc": "2027-01-22T20:56:32Z",
+      "stabilityWindowDays": 30
+    }
   },
   "dashboardInventory": {
     "dateUtc": "2026-12-09",

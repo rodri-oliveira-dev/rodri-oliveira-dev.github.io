@@ -106,11 +106,20 @@ function validate(policy) {
   assert.deepEqual(policy.referrerPolicyProposal, { value: "same-origin", approved: false });
   assert.deepEqual(policy.hsts, {
     order: 7, expression: '(http.host eq "rodrioliveira.com" and ssl)', operation: "Set static",
-    header: "Strict-Transport-Security", observed: "max-age=604800", reportedActive: true,
+    header: "Strict-Transport-Security", observed: "max-age=2592000", reportedActive: true,
     nativeEnabled: false, includeSubDomains: false,
     preload: false, promotionSeconds: [300, 3600, 86400, 604800, 2592000, 31536000],
-    promotionApproved: false
+    promotionApproved: false,
+    observedHttpHead: {
+      observedAtUtc: "2026-12-23T20:56:32Z", source: "public-http-head",
+      canonicalHttpsPaths: ["/", "/en/", "/es/", "/servicos/", "/en/services/", "/artigos/", "/en/articles/", "/es/articulos/", "/curriculo/", "/notificacoes/", "/sw.js", "/site.webmanifest", "/llms.txt", "/.well-known/ard.json"],
+      canonicalHttpsStatus: 200, wwwHttpsStatus: 301, wwwHttpsHstsMatches: true,
+      canonicalHttpStatus: 301, canonicalHttpHstsAbsent: true
+    },
+    nextPromotion: { maxAgeSeconds: 31536000, notBeforeUtc: "2027-01-22T20:56:32Z", stabilityWindowDays: 30 }
   });
+  assert.equal(Date.parse(policy.hsts.nextPromotion.notBeforeUtc) - Date.parse(policy.hsts.observedHttpHead.observedAtUtc),
+    policy.hsts.nextPromotion.stabilityWindowDays * 86400 * 1000);
   assert.deepEqual(policy.discoveryRule, {"order":10,"name":"Agent Readiness - Discovery Headers","operation":"Set static","paths":["/","/en/","/es/"],"header":"Link","value":"</llms.txt>; rel=\"describedby\"","reportedActive":true});
   assert.deepEqual(policy.corsPositiveControls, ["/llms.txt","/.well-known/ard.json","/sitemap.xml"]);
   assert.deepEqual(policy.tlsRiskDisposition, {"date":"2026-12-09","acceptedBy":"owner","minimumVersion":"1.2","tls13Enabled":true,"plan":"Free","accepted":["legacy-CBC-in-TLS-1.2","SHA-1-in-TLS-1.2-handshake"],"reassessOn":"material change in threat, provider, compatibility or security requirements"});
@@ -275,7 +284,10 @@ test("invalid origins, widened CSP and stale coverage fail closed", () => {
     (copy) => { copy.discoveryRule.paths.push("/notificacoes/"); },
     (copy) => { copy.discoveryRule.order = 7; },
     (copy) => { copy.corsHtmlRule.paths.pop(); },
-    (copy) => { copy.hsts.observed = "max-age=2592000"; },
+    (copy) => { copy.hsts.observed = "max-age=604800"; },
+    (copy) => { copy.hsts.observed = "max-age=31536000"; },
+    (copy) => { copy.hsts.nextPromotion.notBeforeUtc = "2027-01-21T20:56:32Z"; },
+    (copy) => { copy.hsts.observedHttpHead.canonicalHttpHstsAbsent = false; },
     (copy) => { copy.corsHtmlRule.match = "all-paths"; },
     (copy) => { copy.corsHtmlRule.paths.push("/assets/data/devto-articles.json"); },
     (copy) => { copy.baselineRule.headers["Strict-Transport-Security"] = "max-age=31536000"; },

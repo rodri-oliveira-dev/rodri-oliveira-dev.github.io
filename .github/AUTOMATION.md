@@ -376,23 +376,23 @@ O workflow não faz mais push direto para a `main`. O checkout usa credenciais n
 
 ## Dependabot
 
-O [`dependabot.yml`](dependabot.yml) mantém as GitHub Actions, os pacotes NuGet do backend de notificações e os providers dos cinco roots Terraform atualizados, preservando o pinning por SHA das actions.
+O [`dependabot.yml`](dependabot.yml) mantém as GitHub Actions, os pacotes NuGet do backend de notificações, as dependências npm de `/.github/frontend-motion` e `/edge/cloudflare-worker`, e os providers dos seis roots Terraform (incluindo `/infra/terraform/cloudflare-edge`) atualizados, preservando o pinning por SHA das actions.
 
 A política é:
 
 - verificação semanal às segundas-feiras, 09:00 em `America/Sao_Paulo`;
-- GitHub Actions e NuGet: atualizações minor e patch agrupadas por ecossistema; major em PRs individuais;
-- NuGet: grupo separado para security updates, quando habilitados no repositório;
-- Terraform: agrupamento por nome de provider entre os cinco roots, quando as restrições de versão forem compatíveis, sem misturar providers distintos;
+- GitHub Actions, NuGet e npm: atualizações minor e patch agrupadas; npm mantém os diretórios independentes; major em PRs individuais;
+- NuGet e npm: grupo separado para security updates, quando habilitados no repositório;
+- Terraform: agrupamento por nome de provider entre os seis roots, quando as restrições de versão forem compatíveis, sem misturar providers distintos;
 - limite configurado de 2 PRs de version updates por entrada de atualização (não é um limite global); security updates usam o limite separado e fixo de 10 PRs do GitHub;
 - cooldown de 7 dias para version updates, sem atrasar security updates;
-- commits com prefixo `ci` para actions e `build` para NuGet e Terraform.
+- commits com prefixo `ci` para actions e `build` para NuGet, npm e Terraform.
 
 Os PRs continuam sujeitos aos checks existentes, revisão humana e fluxo manual de release. A configuração não autoriza apply, deploy ou alteração de state; mudanças de provider devem preservar os lockfiles e os checksums multiplataforma exigidos pela CI.
 
 A cobertura Terraform precisa ser confirmada no primeiro ciclo: o CLI fixado no repositório (1.17.2) excede a faixa documentada do Dependabot (até 1.15.x na data da revisão). Não reduzir a versão do CLI nem relaxar os gates para acomodar o bot. A descoberta dos três projetos `.csproj` no diretório configurado e a compatibilidade com a solução SLNX também devem ser confirmadas no primeiro ciclo.
 
-Versões de ferramentas instaladas diretamente nos workflows (por exemplo, Playwright, Lighthouse CI e SDKs/CLIs) não passam a ser monitoradas apenas com esta configuração. A adoção de manifestos e lockfiles dedicados à CI requer mudança separada e validação de instalação reproduzível. O frontend permanece sem dependências NPM.
+Versões de ferramentas instaladas diretamente nos workflows (por exemplo, Playwright, Lighthouse CI e SDKs/CLIs) não passam a ser monitoradas apenas com esta configuração. A adoção de manifestos e lockfiles dedicados à CI requer mudança separada e validação de instalação reproduzível. O frontend publicado permanece estático: Motion tem manifesto e lockfile próprios para rastrear a biblioteca vendorizada. PRs que atualizem Motion devem sincronizar os arquivos vendorizados, referências e licença e passar pelos checks existentes antes do merge. Confirmar a descoberta dos dois manifests npm e do sexto root Terraform no primeiro ciclo do Dependabot após o merge.
 
 Referência: [opções do Dependabot](https://docs.github.com/en/code-security/reference/supply-chain-security/dependabot-options-reference) e [ecossistemas compatíveis](https://docs.github.com/en/code-security/reference/supply-chain-security/supported-ecosystems-and-repositories).
 
@@ -430,7 +430,7 @@ Os workflows seguem algumas regras comuns:
 
 Além dos workflows, a automação depende destes arquivos:
 
-- [`dependabot.yml`](dependabot.yml) — atualização agrupada de GitHub Actions, NuGet e Terraform;
+- [`dependabot.yml`](dependabot.yml) — atualização agrupada de GitHub Actions, NuGet, npm e Terraform;
 - [`../zizmor.yml`](../zizmor.yml) — política do scanner de segurança;
 - [`../lighthouserc.cjs`](../lighthouserc.cjs) — URLs, número de runs e budgets do Lighthouse;
 - [`../.pa11yci.cjs`](../.pa11yci.cjs) — configuração de acessibilidade e descoberta das páginas;
