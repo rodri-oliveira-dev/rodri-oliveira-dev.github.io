@@ -165,8 +165,13 @@ test("disabled, refused, malformed and unwritable preferences are fail-closed", 
   assert.equal(disabled.stored().decision, "granted");
   assert.equal(disabled.probes(), 0);
   assert.equal(disabled.tag(), undefined);
+  const preview = fixture({ url: "https://example.com/", installed: true, choice: preference("granted") });
+  assert.equal(preview.controls.hidden, true);
+  assert.match(preview.status(), /coleta de estatísticas está desativada/);
+  assert.equal(preview.probes(), 0);
+  assert.equal(preview.tag(), undefined);
   for (const options of [
-    { url: "https://example.com/" }, { measurement: "GTM-EXAMPLE" }, { lang: "fr" }, { noFooter: true },
+    { measurement: "GTM-EXAMPLE" }, { lang: "fr" }, { noFooter: true },
   ]) assert.equal(fixture({ ...options, choice: preference("granted") }).tag(), undefined);
   const spanish = fixture({ lang: "es-419", choice: "malformed" });
   assert.match(spanish.status(), /Elige/);

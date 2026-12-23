@@ -167,6 +167,7 @@ function mountPreferences(footer, copy) {
   state.textContent = copy.disabled;
   const controls = document.createElement("div");
   controls.dataset.analyticsControls = "";
+  controls.hidden = true;
   const buttons = ["accept", "decline", "revoke"].map((action) => {
     const button = document.createElement("button");
     button.type = "button";
@@ -184,7 +185,7 @@ function mountPreferences(footer, copy) {
     panel.append(notice);
   }
   (privacy ?? footer).append(panel);
-  return { state, buttons };
+  return { state, controls, buttons };
 }
 
 function pageKind(footer) {
@@ -226,8 +227,9 @@ function cancelAnalyticsCycle(controller, cycle) {
 }
 
 function initialize(footer, copy, language, config) {
+  const { state, controls, buttons } = mountPreferences(footer, copy);
   if (location.origin !== ORIGIN) return;
-  const { state, buttons } = mountPreferences(footer, copy);
+  controls.hidden = false;
   const { enabled, measurementId } = config;
   const installed = navigator.standalone === true || window.matchMedia?.("(display-mode: standalone)").matches;
   const configured = enabled && /^G-[A-Z0-9]+$/.test(measurementId);
