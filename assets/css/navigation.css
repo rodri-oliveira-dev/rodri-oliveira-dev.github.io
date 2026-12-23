@@ -197,7 +197,7 @@
   border-block: 1px solid var(--a11y-control-border);
 }
 
-@media (max-width: 900px), (display-mode: standalone) {
+@media (max-width: 900px) {
   html {
     scroll-padding-top: calc(65px + env(safe-area-inset-top));
   }
@@ -211,11 +211,6 @@
   .header-inner {
     min-height: var(--header-size);
     padding-block: 0;
-  }
-
-  .language-switcher {
-    flex: 0 0 auto;
-    max-width: calc(100% - 56px);
   }
 
   .lang-link {
@@ -351,10 +346,21 @@
   display: inline-flex;
   margin-inline-end: auto;
 }
+.pwa-standalone.compact-header .header-inner > .mobile-nav-toggle { margin-inline-end: 0; }
 .compact-header.pwa-bottom-nav .header-inner > .mobile-nav-toggle {
   display: none;
 }
 .compact-header .header-inner > :is(.brand, .nav, .header-context) { display: none; }
+.pwa-standalone.compact-header .header-inner:not(.measure-header) > .brand {
+  display: inline-flex;
+  flex: none;
+  margin-inline-end: auto;
+}
+/* Fit the full desktop brand even while the installed header is compact. */
+.pwa-standalone.compact-header .header-inner:not(.measure-header) .brand-name { display: none; }
+@media (min-width: 901px) {
+  .pwa-standalone .site-header { padding-top: env(safe-area-inset-top); }
+}
 .compact-header .header-inner:not(.measure-header) {
   flex-wrap: nowrap;
   column-gap: var(--space-2);
@@ -401,6 +407,8 @@
 }
 .fit-header:not(.pwa-standalone *, .measure-header) > .installed-header-context { display: none; }
 .fit-header:not(.compact-header *, .pwa-standalone *, .measure-header) > .nav { margin-inline-start: 0; }
+/* The standalone desktop layout leaves the spare space between the brand and navigation. */
+.pwa-standalone .fit-header > .nav { margin-inline-start: auto; }
 .fit-header:not(.compact-header *, .pwa-standalone *, .measure-header) > :is(.nav, .header-context) + :not(.header-context) {
   margin-inline-start: auto;
 }
@@ -477,8 +485,17 @@
   padding: 3px;
   box-shadow: none;
 }
-.fit-header.measure-header #header-language-options a { min-inline-size: 34px; padding-inline: 7px; }
 .compact-header .fit-header:not(.measure-header) { flex-wrap: wrap; }
+
+.resume-save-pdf {
+  flex: none;
+  width: auto;
+  padding-inline: .55rem;
+}
+.pwa-standalone a.resume-download { display: none; }
+@media (display-mode: standalone) {
+  a.resume-download { display: none; }
+}
 main[data-pwa-offline] .appearance-picker { margin-block-start: 1rem; }
 main[data-pwa-offline] .header-options { inset-inline: 0 auto; inset-block: auto calc(100% + .4rem); }
 @media (forced-colors: active) {

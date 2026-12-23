@@ -1840,3 +1840,122 @@ test("a superseded confirmation cannot request persistent storage", async () => 
   await refreshed;
   assert.equal(view.storagePanel.hidden, true);
 });
+
+
+test("RSS copy announces success and selects the fallback only when needed", async () => {
+  const button = element();
+  const address = Object.assign(element(), {
+    value: "https://rodrioliveira.com/en/articles/feed.xml",
+    focus() { this.focused = true; },
+    select() { this.selected = true; },
+  });
+  const fallback = Object.assign(element(), { querySelector: () => address });
+  const status = Object.assign(element(), { dataset: { copied: "Address copied.", copyFailed: "Copy the address." } });
+  const feed = { querySelector: (selector) =>
+    ({ button, "[data-rss-fallback]": fallback, "[role=status]": status })[selector] };
+  const written = [];
+  const navigator = { clipboard: { async writeText(value) { written.push(value); } } };
+  const context = vm.createContext({ feed, navigator });
+  execute("site.js", context);
+  vm.runInContext("mountRssCopy(feed)", context);
+  assert.equal(button.hidden, false);
+  assert.equal(fallback.hidden, true);
+  await button.events.click();
+  assert.deepEqual(written, [address.value]);
+  assert.equal(status.textContent, "Address copied.");
+  assert.equal(fallback.hidden, true);
+
+  navigator.clipboard = undefined;
+  await button.events.click();
+  assert.equal(status.textContent, "Copy the address.");
+  assert.equal(fallback.hidden, false);
+  assert.equal(fallback.open, true);
+  assert.equal(address.focused && address.selected, true);
+});
+
+test("installed PDF waits for a new gesture, saves the original bytes and handles errors", async () => {
+  const filename = "rodrigo-de-oliveira.pdf";
+  const download = Object.assign(element(), { href: CANONICAL_ORIGIN + "/en/resume/" + filename, download: filename });
+  const siteHeader = element();
+  const messages = [];
+  const downloads = [];
+  const activeTimers = new Map();
+  let timerId = 0;
+  let pdfPort;
+  const shared = [];
+  const navigator = {
+    userActivation: { isActive: false },
+    canShare: () => true,
+    async share({ files }) { shared.push(files[0]); },
+    serviceWorker: { controller: {
+      postMessage(message, [port]) {
+        messages.push(message.type);
+        pdfPort = port;
+      },
+    } },
+  };
+  const context = vm.createContext({
+    download, siteHeader, navigator, MessageChannel, File, Blob, ArrayBuffer, Error,
+    window: {
+      addEventListener() {},
+      setTimeout(callback) { activeTimers.set(++timerId, callback); return timerId; },
+      clearTimeout(id) { activeTimers.delete(id); },
+    },
+    URL: {
+      createObjectURL(blob) { downloads.push(blob); return "blob:fixture"; },
+      revokeObjectURL(url) { downloads.push(url); },
+    },
+  });
+  execute("site.js", context);
+  context.document = {
+    createElement: (tag) => Object.assign(element(),
+      tag === "a" ? { download: "", click() { downloads.push(this.download); } } : {}),
+  };
+  const button = vm.runInContext("mountResumeSave(download, siteHeader, SITE_LANGUAGE_LABELS.en)", context);
+  const feedback = siteHeader.next;
+  assert.equal(button.textContent, "Save PDF");
+  assert.equal(button.hidden, true);
+  const action = button.events.click({});
+  assert.deepEqual(messages, ["PWA_RESUME_PDF"]);
+  let prevented = false;
+  await button.events.click({ preventDefault() { prevented = true; } });
+  assert.equal(prevented, true);
+  const bytes = new TextEncoder().encode("%PDF-1.7 fixture").buffer;
+  pdfPort.postMessage(bytes, [bytes]);
+  pdfPort.close();
+  await action;
+  assert.equal(shared.length, 0);
+  assert.equal(button.dataset.resumeDownload, undefined);
+  assert.match(feedback.textContent, /PDF ready/);
+
+  navigator.userActivation.isActive = true;
+  await button.events.click({});
+  assert.equal(feedback.textContent, "");
+  assert.equal(shared[0].name, filename);
+  assert.equal(shared[0].type, "application/pdf");
+  assert.equal(await shared[0].text(), "%PDF-1.7 fixture");
+  assert.equal(button.dataset.resumeDownload, download.href);
+  navigator.share = async () => { throw new DOMException("Dismissed", "AbortError"); };
+  await button.events.click({});
+  assert.equal(feedback.textContent, "");
+
+  navigator.canShare = () => false;
+  await button.events.click({});
+  assert.equal(downloads[1], filename);
+  assert.equal(downloads[0].type, "application/octet-stream");
+  assert.equal(await downloads[0].text(), "%PDF-1.7 fixture");
+  for (const callback of activeTimers.values()) callback();
+  assert.equal(downloads[2], "blob:fixture");
+
+  navigator.onLine = false;
+  navigator.serviceWorker.controller = null;
+  const offlineButton = vm.runInContext("mountResumeSave(download, siteHeader, SITE_LANGUAGE_LABELS.en)", context);
+  await offlineButton.events.click({});
+  assert.match(siteHeader.next.textContent, /Connect to the internet/);
+  navigator.onLine = true;
+  await offlineButton.events.click({});
+  assert.match(siteHeader.next.textContent, /Could not prepare/);
+  navigator.serviceWorker.controller = { postMessage() { throw new Error("Worker changed"); } };
+  await offlineButton.events.click({});
+  assert.match(siteHeader.next.textContent, /Could not prepare/);
+});

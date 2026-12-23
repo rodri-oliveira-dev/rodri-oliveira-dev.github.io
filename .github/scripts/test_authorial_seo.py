@@ -343,8 +343,11 @@ class AuthorialSeoTests(unittest.TestCase):
                 self.assertIn(f'href="{renderer.OFFLINE_LIBRARIES[language]}"', actions)
                 self.assertIn(f'href="{route}rss/"', actions)
                 utility = renderer.output_path(self.root, renderer.RSS_ROUTES[language]).read_text(encoding="utf-8")
-                self.assertIn(f'href="{route}feed.xml"', utility)
-                self.assertIn('type="application/rss+xml"', utility)
+                head, body = utility.split("</head>", 1)
+                for feed in (route + "feed.xml", "/newsletter/feed.xml"):
+                    self.assertRegex(head, rf'<link rel="alternate" type="application/rss\+xml" [^>]+href="{seo.ORIGIN}{feed}"')
+                    self.assertIn(f'value="{seo.ORIGIN}{feed}" readonly', body)
+                self.assertNotRegex(body, r'<a\b[^>]+href="[^"]*feed\.xml"')
                 self.assertIn('name="robots" content="noindex,follow"', utility)
                 self.assertNotIn('/assets/js/offline-reading.js', utility)
                 self.assertIn(renderer.RSS_LABEL[language], actions)

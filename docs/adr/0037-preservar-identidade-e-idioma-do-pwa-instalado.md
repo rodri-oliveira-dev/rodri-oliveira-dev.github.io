@@ -23,3 +23,10 @@ Alternativas consideradas: manifests por idioma (múltiplas identidades), altera
 - O armazenamento pode ser bloqueado ou removido; nesse caso, a abertura usa PT-BR. Uma rota localizada ou deep link continua prevalecendo sobre a preferência. O shell precisa conter as homepages localizadas para retomada offline.
 - Ícones e mudanças de HTML/CSS/JS do shell exigem revisão gerada e verificada do Service Worker; sitemap e gates permanecem obrigatórios. Homologação física de iOS, Android e Windows é necessária antes de afirmar comportamento do launcher ou da instalação.
 - A adoção da decisão requer aprovação humana explícita. O status `Proposed` e o resultado do ADR Guard não são aceite.
+
+
+## Salvamento do currículo no aplicativo instalado
+
+A interface instalada oferece salvamento do PDF pelo compartilhamento nativo de arquivos ou pelo download do blob binário. O Worker deriva o caminho da rota localizada do cliente e busca somente o currículo público correspondente, na mesma origem, sem credenciais ou redirecionamento. A escolha evita ampliar connect-src na CSP do currículo e preserva o fluxo do navegador convencional.
+
+Foram avaliados o link direto com atributo download, que pode abrir o visualizador em standalone, e o fetch pelo documento, bloqueado pela CSP vigente. O caminho adotado requer um Worker compatível e acesso ao PDF na rede. Nenhum PDF é acrescentado ao Cache Storage. A chamada de compartilhamento exige gesto ativo e pode precisar de um segundo clique quando os bytes chegam depois desse gesto. A mensagem de pronto informa somente que o arquivo foi preparado. A homologação física do diálogo do sistema fica no [SDD do PWA](../specs/refinamentos-ux-pwa.md#ajustes-finais-de-cabeçalho-pdf-e-rss).

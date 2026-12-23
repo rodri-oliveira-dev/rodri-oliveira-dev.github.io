@@ -718,36 +718,37 @@ def card(article: dict, language: str, reading: dict, copy_revision: str, *, fir
 
 
 RSS_PAGE_COPY = {
-    "pt-BR": ("Feeds RSS", "Adicione o endereço do feed ao seu leitor de RSS.",
-              "Endereço do feed", "Copiar endereço", "Endereço copiado.",
-              "Não foi possível copiar. Selecione e copie o endereço manualmente.", "Abrir XML", "Voltar"),
-    "en": ("RSS feeds", "Add the feed address to your RSS reader.",
-           "Feed address", "Copy address", "Address copied.",
-           "Could not copy. Select and copy the address manually.", "Open XML", "Back"),
-    "es-419": ("Canales RSS", "Agrega la dirección del canal a tu lector de RSS.",
-               "Dirección del canal", "Copiar dirección", "Dirección copiada.",
-               "No se pudo copiar. Selecciona y copia la dirección manualmente.", "Abrir XML", "Volver"),
+    "pt-BR": ("Feeds RSS", "Acompanhe novas publicações no seu leitor de RSS favorito.",
+              "Artigos do site", "Arquitetura e engenharia de software.",
+              "Minha newsletter no LinkedIn · PT-BR", "Copiar endereço RSS", "Endereço copiado.",
+              "Endereço RSS", "Copie o endereço selecionado.", "Voltar"),
+    "en": ("RSS feeds", "Follow new posts in your favorite RSS reader.",
+           "Site articles", "Software architecture and engineering.",
+           "My LinkedIn newsletter · Brazilian Portuguese", "Copy RSS address", "Address copied.",
+           "RSS address", "Copy the selected address.", "Back"),
+    "es-419": ("Canales RSS", "Sigue las nuevas publicaciones en tu lector de RSS favorito.",
+               "Artículos del sitio", "Arquitectura e ingeniería de software.",
+               "Mi boletín en LinkedIn · Portugués de Brasil", "Copiar dirección RSS", "Dirección copiada.",
+               "Dirección RSS", "Copia la dirección seleccionada.", "Volver"),
 }
 
 
 def rss_page(language: str) -> str:
-    title, description, label, copy, copied, failed, open_xml, back = RSS_PAGE_COPY[language]
-    articles = COPY[language]["title"]
+    title, description, articles, article_desc, newsletter_desc, copy, copied, label, failed, back = RSS_PAGE_COPY[language]
+    book = icon("M12 6c-3-2-6-2-9-1v13c3-1 6-1 9 1 3-2 6-2 9-1V5c-3-1-6-1-9 1zm0 0v13")
+    coffee = icon("M4 8h13v5a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5zm13 1h2a2 2 0 0 1 0 4h-2M3 21h16M8 3v2m5-2v2")
     blocks = []
-    for key, name, path, feed_language in (
-        ("articles", articles, ROUTES[language] + "feed.xml", language),
-        ("newsletter", "Café com código (PT-BR)", "/newsletter/feed.xml", "pt-BR"),
+    for key, name, summary, drawing, path in (
+        ("articles", articles, article_desc, book, ROUTES[language] + "feed.xml"),
+        ("newsletter", "Café com código", newsletter_desc, coffee, "/newsletter/feed.xml"),
     ):
         blocks.append(
             f'<section id="{key}" class="rss-feed" aria-labelledby="{key}-title" data-rss-feed>'
-            f'<h2 id="{key}-title">{name}</h2>'
-            f'<label for="{key}-address">{label}</label>'
-            f'<textarea id="{key}-address" rows="3" readonly>{ORIGIN}{path}</textarea>'
-            f'<div class="authorial-catalog-actions">'
-            f'<button type="button" class="button primary" hidden>{copy}</button>'
-            f'<a class="text-link" href="{path}" hreflang="{HREFLANG[feed_language]}" '
-            f'type="application/rss+xml" target="_blank" rel="noopener">{open_xml} <span aria-hidden="true">↗</span></a>'
-            f'</div><p role="status" data-copied="{copied}" data-copy-failed="{failed}"></p></section>')
+            f'{drawing}<h2 id="{key}-title">{name}</h2><p>{summary}</p>'
+            f'<button type="button" class="button primary" aria-describedby="{key}-title" hidden>{copy}</button>'
+            f'<details data-rss-fallback><summary>{label}</summary>'
+            f'<input type="text" aria-label="{label} — {name}" value="{ORIGIN}{path}" readonly></details>'
+            f'<p role="status" data-copied="{copied}" data-copy-failed="{failed}"></p></section>')
     body = (f'<main id="main" class="section rss-page"><div class="container">'
             f'{breadcrumbs(language, title, article=True)}'
             f'<p><a class="text-link" href="{ROUTES[language]}" data-site-back>{back}</a></p>'
