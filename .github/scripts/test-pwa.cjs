@@ -1092,7 +1092,7 @@ test("analytics probe and transport require a cycle, fresh edge state and curren
     return url === state ? edge() : transport();
   });
   const dispatch = (request, clientId = client.id) => worker.dispatch("fetch", request, { clientId });
-  const probe = { ...worker.request("/api/analytics/probe", "no-cors", ""), method: "POST", keepalive: true };
+  const probe = { ...worker.request("/api/analytics/probe", "no-cors", ""), method: "POST", keepalive: true, headers: new Headers() };
   const collect = worker.request(origin + "/g/collect?tid=G-2FV9XXP4RE", "no-cors", "");
   const tag = worker.request("https://www.googletagmanager.com/gtag/js?id=G-2FV9XXP4RE", "no-cors", "script");
   assert.equal((await dispatch({ ...probe, keepalive: false })).status, 404);
@@ -1156,7 +1156,7 @@ test("a new analytics probe cannot authorize a transport already waiting on the 
     ports?.[0].postMessage(true);
     ports?.[0].close();
   };
-  const probe = { ...worker.request("/api/analytics/probe", "no-cors", ""), method: "POST", keepalive: true };
+  const probe = { ...worker.request("/api/analytics/probe", "no-cors", ""), method: "POST", keepalive: true, headers: new Headers() };
   const collect = worker.request("https://www.google-analytics.com/g/collect?tid=G-2FV9XXP4RE", "no-cors", "");
   const dispatch = (request) => worker.dispatch("fetch", request, { clientId: client.id });
   const allowed = () => new Response(null, { status: 204, headers: {
@@ -1224,7 +1224,7 @@ for (const stage of ["edge", "consent", "transport", "probe"]) {
     });
     const dispatch = (request) => worker.dispatch("fetch", request, { clientId: client.id });
     const collect = worker.request("https://www.google-analytics.com/g/collect?tid=G-2FV9XXP4RE", "no-cors", "");
-    const probe = { ...worker.request("/api/analytics/probe", "no-cors", ""), method: "POST", keepalive: true };
+  const probe = { ...worker.request("/api/analytics/probe", "no-cors", ""), method: "POST", keepalive: true, headers: new Headers() };
     const initial = await dispatch(probe);
     const cycle = initial.headers.get("x-portfolio-analytics-cycle");
     assert.ok(cycle);

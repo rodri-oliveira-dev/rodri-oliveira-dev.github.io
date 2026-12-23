@@ -1,18 +1,18 @@
 const CONFIG = Object.freeze({
   measurementId: "G-2FV9XXP4RE",
   enabled: true,
-  approvedInstalled: false,
 });
 
 const ORIGIN = "https://rodrioliveira.com";
 const TAG = "https://www.googletagmanager.com/gtag/js";
 const PROBE = "/api/analytics/probe";
+const PWA_PROBE_TYPE = "application/vnd.portfolio.analytics-pwa-v1";
 const CONTAINMENT = "portfolio-analytics-v1";
 const PREFERENCE = "portfolio-analytics-v1";
 const DEBUG = "portfolio-analytics-debug";
 const RETRY_DELAYS = [1000, 3000, 10000];
 const WORKER_FAILURES = new Set([
-  "edge-denied", "edge-response", "edge-timeout", "edge-unreachable", "document-communication",
+  "edge-denied", "edge-pwa-denied", "edge-response", "edge-timeout", "edge-unreachable", "document-communication",
   "document-denied", "document-paused", "consent-timeout", "transport-unreachable", "transport-timeout", "transport-http",
 ]);
 const LIFETIME_SECONDS = 90 * 24 * 60 * 60;
@@ -53,7 +53,7 @@ const COPY = {
     decline: "Recusar estatísticas",
     revoke: "Revogar consentimento",
     prompt: "Escolha se deseja permitir a coleta de estatísticas.",
-    granted: "Você autorizou a coleta de estatísticas.",
+    granted: "Sua autorização para a coleta de estatísticas foi salva.",
     available: "A coleta está disponível.",
     checking: "Verificando a disponibilidade da coleta.",
     unavailable: "A coleta está temporariamente indisponível.",
@@ -74,7 +74,7 @@ const COPY = {
     decline: "Decline analytics",
     revoke: "Withdraw consent",
     prompt: "Choose whether to allow analytics.",
-    granted: "You have allowed analytics.",
+    granted: "Your consent for analytics is saved.",
     available: "Analytics is available.",
     checking: "Checking analytics availability.",
     unavailable: "Analytics is temporarily unavailable.",
@@ -95,7 +95,7 @@ const COPY = {
     decline: "Rechazar estadísticas",
     revoke: "Revocar el consentimiento",
     prompt: "Elige si deseas permitir la recopilación de estadísticas.",
-    granted: "Autorizaste la recopilación de estadísticas.",
+    granted: "Se guardó tu autorización para la recopilación de estadísticas.",
     available: "La recopilación está disponible.",
     checking: "Verificando si la recopilación está disponible.",
     unavailable: "La recopilación está temporalmente indisponible.",
@@ -167,7 +167,6 @@ function mountPreferences(footer, copy) {
   state.textContent = copy.disabled;
   const controls = document.createElement("div");
   controls.dataset.analyticsControls = "";
-  controls.hidden = true;
   const buttons = ["accept", "decline", "revoke"].map((action) => {
     const button = document.createElement("button");
     button.type = "button";
@@ -185,27 +184,32 @@ function mountPreferences(footer, copy) {
     panel.append(notice);
   }
   (privacy ?? footer).append(panel);
-  return { state, controls, buttons };
+  return { state, buttons };
 }
 
 function pageKind(footer) {
-  if (document.querySelector("main.authorial-index, main.editorial-library, main[data-pwa-library]") ||
+  if (document.querySelector("main.authorial-index, main.editorial-library, main[data-pwa-library], main[data-pwa-offline]") ||
       location.pathname === "/privacidade-web-push/") return "";
   if (document.querySelector("main.authorial-reading")) return "article";
   return footer.classList.contains("resume-footer") ? "resume" : "page";
 }
 
-async function verifiedController(attempt) {
+async function verifiedController(attempt, installed) {
   const timer = setTimeout(() => attempt.abort(), 2500);
   try {
     const response = await fetch(PROBE, {
       method: "POST", mode: "no-cors", keepalive: true, credentials: "omit",
       cache: "no-store", redirect: "error", referrerPolicy: "no-referrer", signal: attempt.signal,
+      ...(installed && { headers: { Accept: PWA_PROBE_TYPE } }),
     });
-    if (response.headers.get("X-Portfolio-Analytics-Protocol") !== "3") return { reason: "worker-incompatible" };
-    const cycle = response.headers.get("X-Portfolio-Analytics-Cycle");
-    if (response.status === 204 && response.headers.get("X-Portfolio-Analytics") === CONTAINMENT &&
-        /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(cycle)) return { cycle };
+    const token = response.headers.get("X-Portfolio-Analytics-Cycle");
+    const cycle = response.status === 204 && response.headers.get("X-Portfolio-Analytics") === CONTAINMENT &&
+      /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(token) ? token : undefined;
+    // Protocol 3 Workers cannot enforce the installed-context policy.
+    if (response.headers.get("X-Portfolio-Analytics-Protocol") !== (installed ? "4" : "3")) {
+      return { reason: "worker-incompatible", cycle };
+    }
+    if (cycle) return { cycle };
     const reason = response.headers.get("X-Portfolio-Analytics-Diagnostic");
     return { reason: WORKER_FAILURES.has(reason) ? reason : "edge-response" };
   } catch {
@@ -222,11 +226,11 @@ function cancelAnalyticsCycle(controller, cycle) {
 }
 
 function initialize(footer, copy, language, config) {
-  const { state, controls, buttons } = mountPreferences(footer, copy);
   if (location.origin !== ORIGIN) return;
+  const { state, buttons } = mountPreferences(footer, copy);
   const { enabled, measurementId } = config;
   const installed = navigator.standalone === true || window.matchMedia?.("(display-mode: standalone)").matches;
-  const supported = enabled && /^G-[A-Z0-9]+$/.test(measurementId) && (!installed || config.approvedInstalled === true);
+  const configured = enabled && /^G-[A-Z0-9]+$/.test(measurementId);
   const capable = typeof window.matchMedia === "function" && typeof fetch === "function" &&
     typeof AbortController === "function" && typeof MessageChannel === "function" &&
     typeof Request === "function" && "keepalive" in Request.prototype;
@@ -266,14 +270,15 @@ function initialize(footer, copy, language, config) {
   let retries = 0;
 
   function eligible(preference = readPreference()) {
-    return supported && capable && safePage && enteredOnline && !persistenceFailed && !suspended && navigator.onLine &&
+    return configured && capable && safePage && enteredOnline && !persistenceFailed && !suspended && navigator.onLine &&
+      (!installed || document.visibilityState === "visible") &&
       canonical === ORIGIN + location.pathname && !location.search && preference.decision === "granted" &&
       (configuredExpiry === undefined || configuredExpiry === preference.expires);
   }
 
   function collectionAvailability(preference) {
     if (!enabled) return "blocked";
-    if (!supported || !capable || diagnostic === "worker-incompatible") return "incompatible";
+    if (!configured || !capable || diagnostic === "worker-incompatible") return "incompatible";
     if (!navigator.onLine || (!enteredOnline && !pendingReload)) return "offline";
     if ((phase === "blocked" && !pendingReload) || !safePage || location.search) return "blocked";
     if (pendingReload || phase === "checking" || phase === "loading") return "checking";
@@ -288,10 +293,10 @@ function initialize(footer, copy, language, config) {
       granted: copy.granted + " " + copy[availability],
       revoked: copy.revoked,
       denied: copy.denied,
-      expired: supported ? copy.expired : copy.disabled,
+      expired: copy.expired,
       unavailable: copy.saveFailed,
     };
-    const message = messages[decision] ?? (supported ? copy.prompt : copy.disabled);
+    const message = messages[decision] ?? copy.prompt;
     if (state.textContent !== message) state.textContent = message;
     state.dataset.analyticsPreference = decision;
     state.dataset.analyticsAvailability = availability;
@@ -323,7 +328,7 @@ function initialize(footer, copy, language, config) {
   }
 
   function recover(reason) {
-    stopCollection(reason, reason === "edge-denied");
+    stopCollection(reason, reason === "edge-denied" || reason === "edge-pwa-denied");
     if (phase === "blocked" || !eligible() || document.visibilityState !== "visible" ||
         retries === RETRY_DELAYS.length) return;
     retryTimer = setTimeout(() => {
@@ -428,7 +433,7 @@ function initialize(footer, copy, language, config) {
     phase = "checking";
     diagnostic = undefined;
     renderStatus();
-    const result = await verifiedController(attempt);
+    const result = await verifiedController(attempt, installed);
     if (probe !== attempt) {
       cancelAnalyticsCycle(candidate, result.cycle);
       return;
@@ -441,6 +446,7 @@ function initialize(footer, copy, language, config) {
       return;
     }
     if (result.reason === "worker-incompatible") {
+      cancelAnalyticsCycle(candidate, result.cycle);
       stopCollection(result.reason);
       return;
     }
@@ -467,14 +473,13 @@ function initialize(footer, copy, language, config) {
   function syncPreference(start = false) {
     clearTimeout(expiryTimer);
     const preference = readPreference();
-    controls.hidden = !supported && preference.decision !== "granted";
     if (preference.expires) {
       expiryTimer = setTimeout(syncPreference, Math.min(preference.expires - Date.now() + 1, 2147483647));
     }
     if (pendingReload && (preference.decision !== "granted" || preference.expires !== pendingReload)) {
       pendingReload = undefined;
     }
-    if (pendingReload && navigator.onLine && !reloading) {
+    if (pendingReload && navigator.onLine && !reloading && (!installed || document.visibilityState === "visible")) {
       reloading = true;
       // A new document must earn its own Worker cycle and configure a fresh tag.
       clearAnalyticsCookies();
@@ -492,7 +497,7 @@ function initialize(footer, copy, language, config) {
       void startCollection();
     }
     if (preference.decision === "granted" && phase === "idle") {
-      if (!supported) diagnostic = "collection-disabled";
+      if (!configured) diagnostic = "collection-disabled";
       else if (!capable) diagnostic = "capability-unavailable";
       else if (!enteredOnline || !navigator.onLine) diagnostic = "offline";
       else if (!safePage) diagnostic = "page-ineligible";
@@ -529,11 +534,12 @@ function initialize(footer, copy, language, config) {
       return;
     }
     persistenceFailed = false;
-    if (decision === "granted" && reloadRequired && safePage && !location.search) pendingReload = expires;
+    if (decision === "granted" && reloadRequired && enteredOnline && configured && capable && safePage && !location.search) {
+      pendingReload = expires;
+    }
     syncPreference(decision === "granted");
   }
 
-  accept.hidden = decline.hidden = !supported;
   accept.addEventListener("click", (event) => { if (event.isTrusted) choose("granted"); });
   decline.addEventListener("click", () => choose("denied"));
   revoke.addEventListener("click", () => choose("denied"));
@@ -544,9 +550,9 @@ function initialize(footer, copy, language, config) {
     if (decision !== "granted" && (commands || probe)) {
       stopCollection("consent-changed", decision === "revoked" || Boolean(commands));
     }
-    syncPreference();
+    syncPreference(decision === "granted");
   });
-  if (!supported || !capable) {
+  if (!configured || !capable) {
     syncPreference();
     return;
   }
@@ -584,12 +590,13 @@ function initialize(footer, copy, language, config) {
     syncPreference(true);
   });
   window.addEventListener("pagehide", (event) => {
-    if (!event.persisted) return;
+    if (!event.persisted && !installed) return;
     suspended = true;
     stopCollection("document-paused");
   });
   document.addEventListener("visibilitychange", () => {
-    if (!navigator.onLine && commands) stopCollection("offline");
+    if (installed && document.visibilityState === "hidden") stopCollection("document-paused");
+    else if (!navigator.onLine && commands) stopCollection("offline");
     syncPreference(document.visibilityState === "visible");
   });
   const recordInteraction = (event) => {

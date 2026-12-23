@@ -121,7 +121,21 @@ test("analytics state denies by default and never sends requests upstream", asyn
     assert.equal(response.headers.get("cache-control"), "no-store");
     assert.equal(response.headers.get("x-portfolio-analytics-policy"), "v1");
     assert.equal(response.headers.get("x-portfolio-analytics"), allowed ? "portfolio-analytics-v1" : null);
+    assert.equal(response.headers.get("x-portfolio-analytics-pwa"), null);
     assert.equal(await response.text(), "");
+  }
+  for (const [mode, pwa, expected] of [
+    ["allow-v1", "allow-v1", "allow-v1"],
+    ["allow-v1", "deny-v1", null],
+    ["allow-v1", "unknown", null],
+    ["deny-v1", "allow-v1", null],
+    [undefined, "allow-v1", null],
+  ]) {
+    const response = await handler.fetch(new Request(site + path), {
+      PORTFOLIO_ANALYTICS: mode, PORTFOLIO_ANALYTICS_PWA: pwa,
+    });
+    assert.equal(response.status, mode === "allow-v1" ? 204 : 404);
+    assert.equal(response.headers.get("x-portfolio-analytics-pwa"), expected);
   }
   for (const [url, init] of [
     [site + path + "?fixture=1"], [site + path, { method: "POST" }],
@@ -129,11 +143,14 @@ test("analytics state denies by default and never sends requests upstream", asyn
     [site + path, { headers: { Authorization: "Bearer fixture" } }],
     ["https://example.invalid" + path],
   ]) {
-    const response = await handler.fetch(new Request(url, init), { PORTFOLIO_ANALYTICS: "allow-v1" });
+    const response = await handler.fetch(new Request(url, init), {
+      PORTFOLIO_ANALYTICS: "allow-v1", PORTFOLIO_ANALYTICS_PWA: "allow-v1",
+    });
     assert.equal(response.status, 404);
     assert.equal(response.headers.get("cache-control"), "no-store");
     assert.equal(response.headers.get("x-portfolio-analytics-policy"), "v1");
     assert.equal(response.headers.get("x-portfolio-analytics"), null);
+    assert.equal(response.headers.get("x-portfolio-analytics-pwa"), null);
   }
 });
 

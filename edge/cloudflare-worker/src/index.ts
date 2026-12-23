@@ -12,6 +12,7 @@ type Route = { method: "GET" | "POST" | "DELETE"; path: string; maximumBodyBytes
 type RateLimiter = { limit(options: { key: string }): Promise<{ success: boolean }> };
 interface Env {
   PORTFOLIO_ANALYTICS?: string;
+  PORTFOLIO_ANALYTICS_PWA?: string;
   ENTRA_TENANT_ID: string;
   ENTRA_CLIENT_ID: string;
   ENTRA_CLIENT_SECRET: string;
@@ -442,6 +443,7 @@ export default {
         "Cache-Control": "no-store",
         "X-Portfolio-Analytics-Policy": "v1",
         ...(allowed && { "X-Portfolio-Analytics": "portfolio-analytics-v1" }),
+        ...(allowed && env.PORTFOLIO_ANALYTICS_PWA === "allow-v1" && { "X-Portfolio-Analytics-PWA": "allow-v1" }),
       } });
     }
     const id = crypto.randomUUID();

@@ -13,7 +13,7 @@ const tag = "https://www.googletagmanager.com/gtag/js";
 const collect = "https://www.google-analytics.com/g/collect";
 const measurement = "G-TESTFIXTURE";
 const pilotMeasurement = "G-2FV9XXP4RE";
-const analyticsConfig = /measurementId: "([^"]*)",\s*enabled: (true|false),\s*approvedInstalled: (true|false)/;
+const analyticsConfig = /measurementId: "([^"]*)",\s*enabled: (true|false)/;
 const key = "portfolio-analytics-v1";
 const fixtureCycle = "00000000-0000-4000-8000-000000000001";
 const cookieSeconds = 90 * 24 * 60 * 60;
@@ -94,31 +94,36 @@ async function fixture(t, {
   active = true, observed = false, missingAnalyticsPolicy = false,
   tagBody = () => googleFixture, beforeModule = async () => {},
   userAgent,
-  measurementId = measurement, vendorPayloads, approvedInstalled = false,
+  measurementId = measurement, vendorPayloads, pwaPermission = true,
   live, controllerAvailable = true, usePublishedConfig = false,
 } = {}) {
   const context = await browser.newContext({ serviceWorkers: live ? "allow" : "block", userAgent: live ? undefined : userAgent });
   t.after(() => context.close());
   // This suite isolates tag lifecycle. The PWA suite exercises the real probe.
-  if (!live) await context.addInitScript(({ available, cycle }) => {
+  if (!live) await context.addInitScript(({ available, cycle, pwaPermission }) => {
     Object.defineProperty(navigator.serviceWorker, "controller", {
       configurable: true,
       value: available ? { scriptURL: location.origin + "/sw.js", state: "activated" } : null,
     });
     const network = window.fetch.bind(window);
-    window.fetch = (input, options) => input === "/api/analytics/probe"
-      ? Promise.resolve(new Response(null, { status: 204, headers: {
-        "X-Portfolio-Analytics": "portfolio-analytics-v1", "X-Portfolio-Analytics-Protocol": "3",
+    window.fetch = (input, options) => {
+      if (input !== "/api/analytics/probe") return network(input, options);
+      const installed = options.headers?.Accept === "application/vnd.portfolio.analytics-pwa-v1";
+      if (installed && !pwaPermission) return Promise.resolve(new Response(null, { status: 404, headers: {
+        "X-Portfolio-Analytics-Protocol": "4", "X-Portfolio-Analytics-Diagnostic": "edge-pwa-denied",
+      } }));
+      return Promise.resolve(new Response(null, { status: 204, headers: {
+        "X-Portfolio-Analytics": "portfolio-analytics-v1", "X-Portfolio-Analytics-Protocol": installed ? "4" : "3",
         "X-Portfolio-Analytics-Cycle": cycle,
-      } }))
-      : network(input, options);
-  }, { available: controllerAvailable, cycle: fixtureCycle });
+      } }));
+    };
+  }, { available: controllerAvailable, cycle: fixtureCycle, pwaPermission });
   const google = [];
   const events = [];
   const source = await readFile(path.join(root, "assets/js/analytics.mjs"), "utf8");
   assert.match(source, analyticsConfig);
   const configured = usePublishedConfig ? source : source.replace(analyticsConfig,
-    `measurementId: "${active ? measurementId : ""}", enabled: ${active}, approvedInstalled: ${approvedInstalled}`);
+    `measurementId: "${active ? measurementId : ""}", enabled: ${active}`);
   await context.route("**/*", async (route) => {
     const request = route.request();
     const url = new URL(request.url());
@@ -477,7 +482,7 @@ test("the disabled rollback configuration stays off with stored consent", async 
     await open(page);
     assert.equal(await page.locator("#analytics-privacy > [data-analytics]").count(), 1);
     assert.equal(await page.locator("[data-analytics] a").count(), 0);
-    assert.equal(await button(page, "accept").isVisible(), false);
+    assert.equal(await button(page, "accept").isVisible(), true);
     assert.equal(await page.locator('link[rel="preconnect"], link[rel="dns-prefetch"]')
       .evaluateAll((links) => links.some((link) => /google/.test(link.href))), false);
     assert.deepEqual(await commands(page), []);
@@ -487,42 +492,78 @@ test("the disabled rollback configuration stays off with stored consent", async 
   assert.deepEqual(violations, []);
 });
 
-test("the published configuration uses capabilities across browser identities and excludes installed PWAs", async (t) => {
+test("the published module makes the same capability decision across simulated platform identities", async (t) => {
   const source = await readFile(path.join(root, "assets/js/analytics.mjs"), "utf8");
   assert.match(source, analyticsConfig);
-  const [, id, enabled, installedAllowed] = source.match(analyticsConfig);
+  const [, id, enabled] = source.match(analyticsConfig);
   const active = enabled === "true";
-  assert.deepEqual([id, installedAllowed], active ? [pilotMeasurement, "false"] : ["", "false"]);
-  for (const [userAgent, installed] of [
+  assert.equal(id, active ? pilotMeasurement : "");
+  for (const [userAgent, installed, pwaPermission = true] of [
     [undefined, false],
-    ["Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/159.0.0.0 Safari/537.36 Edg/159.0.0.0", false],
+    ["Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/159.0.0.0 Safari/537.36", "display-mode"],
+    ["Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/159.0.0.0 Safari/537.36 Edg/159.0.0.0", "display-mode"],
     ["Mozilla/5.0 (X11; Linux aarch64; rv:152.0) Gecko/20100101 Firefox/152.0", false],
-    ["Mozilla/5.0 (Linux; Android 16; Pixel 10) Chrome/158.0.0.0 Mobile Safari/537.36", false],
-    ["Mozilla/5.0 (iPhone; CPU iPhone OS 26_1 like Mac OS X) Version/26.1 Mobile/15E148 Safari/604.1", false],
+    ["Mozilla/5.0 (Linux; Android 16; Pixel 10) Chrome/158.0.0.0 Mobile Safari/537.36", "display-mode"],
+    ["Mozilla/5.0 (iPhone; CPU iPhone OS 26_1 like Mac OS X) Version/26.1 Mobile/15E148 Safari/604.1", "standalone"],
     ["Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Version/26.1 Safari/605.1.15", false],
-    [undefined, true],
+    [undefined, "standalone", false],
   ]) {
-    const prompt = active && !installed;
-    const { context, page, google } = await fixture(t, {
-      userAgent, measurementId: pilotMeasurement, usePublishedConfig: true, tagBody: () => "",
+    const { context, page, google, events } = await fixture(t, {
+      userAgent, pwaPermission,
     });
-    if (!prompt) await activePreference(context);
-    if (installed) await context.addInitScript(() => {
-      Object.defineProperty(navigator, "standalone", { value: true });
-    });
+    if (installed) await context.addInitScript((mode) => {
+      if (mode === "standalone") Object.defineProperty(navigator, "standalone", { value: true });
+      else {
+        const matchMedia = window.matchMedia.bind(window);
+        window.matchMedia = (query) => query === "(display-mode: standalone)" ? { matches: true } : matchMedia(query);
+      }
+    }, installed);
     await page.goto(origin + (installed ? "/en/#main" : "/en/"));
     await open(page);
-    assert.equal(await button(page, "accept").isVisible(), prompt);
+    assert.equal(await button(page, "accept").isVisible(), true);
     assert.deepEqual(google, []);
     assert.deepEqual(await cookies(context), []);
-    if (prompt) {
-      await button(page, "accept").click();
-      await page.waitForFunction((id) => window.dataLayer?.some((entry) =>
-        entry[0] === "config" && entry[1] === id), pilotMeasurement);
-      assert.deepEqual(google, [tag + "?id=" + pilotMeasurement]);
+    await button(page, "accept").click();
+    if (pwaPermission) {
+      await waitForEvents(events, 1);
+      assert.deepEqual(events, [expectedEvent("page_view", metadataFor("/en/", "en", "page", installed ? "pwa" : "browser"))]);
+    } else {
+      await page.locator('[data-analytics-preference="granted"][data-analytics-availability="blocked"]').waitFor();
+      assert.match(await page.locator("[data-analytics-status]").textContent(), /consent for analytics is saved/);
+      assert.deepEqual(google, []);
+      assert.deepEqual(await cookies(context), []);
     }
     await context.close();
   }
+});
+
+test("localized installed preferences stay keyboard accessible and fit on narrow pages and offline fallbacks", async (t) => {
+  const { context, page, google } = await fixture(t, { pwaPermission: false });
+  await context.addInitScript(() => {
+    Object.defineProperty(navigator, "standalone", { value: true });
+    Object.defineProperty(navigator, "onLine", { value: false });
+  });
+  for (const route of ["/", "/en/", "/es/", "/offline.html", "/en/offline.html", "/es/offline.html"]) {
+    await page.goto(origin + route);
+    const summary = page.locator("[data-analytics] summary");
+    await summary.focus();
+    await page.keyboard.press("Enter");
+    const accept = button(page, "accept");
+    await page.keyboard.press("Tab");
+    assert.equal(await accept.evaluate((element) => element === document.activeElement), true, route);
+    await page.keyboard.press("Enter");
+    await page.locator('[data-analytics-preference="granted"][data-analytics-availability="offline"]').waitFor();
+    for (const width of [320, 360, 390, 768, 1024, 1440]) {
+      await page.setViewportSize({ width, height: 900 });
+      const fits = await page.locator("[data-analytics]").evaluate((panel) => {
+        const bounds = panel.getBoundingClientRect();
+        return bounds.left >= 0 && bounds.right <= document.documentElement.clientWidth + 1 &&
+          panel.scrollWidth <= panel.clientWidth + 1;
+      });
+      assert.ok(fits, `${route} at ${width}px`);
+    }
+  }
+  assert.deepEqual(google, []);
 });
 
 test("decline survives navigation and storage denial still blocks Google", async (t) => {
@@ -565,7 +606,7 @@ test("first Worker control restores the consent status and a transport refusal p
     worker.dispatchEvent(new Event("controllerchange"));
   });
   await waitForEvents(events, 1);
-  assert.equal(await status.textContent(), "You have allowed analytics. Analytics is available.");
+  assert.equal(await status.textContent(), "Your consent for analytics is saved. Analytics is available.");
   const shared = await cookies(context);
   assert.equal(shared.length, 2);
 
@@ -666,7 +707,7 @@ test("granted consent sends one view per document and only the declared interact
 });
 
 test("installed article context, search input and sensitive URL exclusions", async (t) => {
-  const { context, page, google, events } = await fixture(t, { approvedInstalled: true });
+  const { context, page, google, events } = await fixture(t);
   await context.addInitScript((preference) => {
     Object.defineProperty(navigator, "standalone", { value: true });
     localStorage.setItem(preference, JSON.stringify({ decision: "granted", expires: Date.now() + 3600000 }));
@@ -681,7 +722,14 @@ test("installed article context, search input and sensitive URL exclusions", asy
     assert.deepEqual(await commands(page), [], route);
     assert.deepEqual(google, [], route);
   }
-  for (const route of ["/notificacoes/?subscriptionId=fixture-subscription", "/offline.html", "/es/offline.html", "/404.html"]) {
+  for (const route of ["/offline.html", "/en/offline.html", "/es/offline.html"]) {
+    await page.goto(origin + route);
+    await open(page);
+    assert.equal(await button(page, "revoke").isVisible(), true, route);
+    assert.deepEqual(await commands(page), [], route);
+    assert.deepEqual(google, [], route);
+  }
+  for (const route of ["/notificacoes/?subscriptionId=fixture-subscription", "/404.html"]) {
     await page.goto(origin + route);
     assert.equal(await page.locator("[data-analytics]").count(), 0, route);
     assert.deepEqual(await commands(page), [], route);
@@ -786,14 +834,17 @@ test("expiry before tag evaluation leaves granted/config commands and cookies ab
 test("withdrawal removes GA cookies, stops existing tabs and survives reload", async (t) => {
   const { context, page, google, events } = await fixture(t);
   await page.goto(origin + "/");
+  const second = await context.newPage();
+  await second.addInitScript(() => Object.defineProperty(navigator, "standalone", { value: true }));
+  await second.goto(origin + "/es/");
+  await second.locator('[data-analytics-preference="absent"]').waitFor({ state: "attached" });
+  await open(second);
+  assert.deepEqual(google, []);
   await open(page);
   await button(page, "accept").click();
-  await waitForEvents(events, 1);
-  const second = await context.newPage();
-  await second.goto(origin + "/es/");
   await waitForEvents(events, 2);
+  assert.deepEqual(events.map(([, { visit_context }]) => visit_context).sort(), ["browser", "pwa"]);
   await second.evaluate(() => { document.cookie = "essential=fixture; Secure; Path=/"; });
-  await open(second);
   await button(second, "revoke").click();
   await page.waitForFunction((id) => window[`ga-disable-${id}`] === true, measurement);
   assert.deepEqual(await cookies(context), []);
@@ -811,6 +862,7 @@ test("withdrawal removes GA cookies, stops existing tabs and survives reload", a
 
 test("explicit consent after withdrawal restarts a clean document and keeps the other tab stopped", async (t) => {
   const { context, page, events } = await fixture(t);
+  await page.addInitScript(() => Object.defineProperty(navigator, "standalone", { value: true }));
   await page.goto(origin + "/en/");
   await open(page);
   await button(page, "accept").click();
@@ -897,13 +949,14 @@ test("withdrawal during script loading discards bootstrap and does not send a vi
 
 test("offline documents and offline interactions are not replayed after reconnect", async (t) => {
   const { context, page, google, events } = await fixture(t);
+  await page.addInitScript(() => Object.defineProperty(navigator, "standalone", { value: true }));
   await page.goto(origin + "/en/resume/");
   await open(page);
   await button(page, "accept").click();
   await waitForEvents(events, 1);
   await context.setOffline(true);
   await page.waitForFunction((id) => window[`ga-disable-${id}`] === true, measurement);
-  await page.locator(".site-header .resume-download[download]").click();
+  await page.locator('a[href="https://github.com/rodri-oliveira-dev"]').click({ button: "middle" });
   await context.setOffline(false);
   await page.waitForFunction(() => navigator.onLine);
   assert.equal((await commands(page)).filter(([name]) => name === "event").length, 1);
@@ -911,9 +964,15 @@ test("offline documents and offline interactions are not replayed after reconnec
   // actual offline navigation through the project's Service Worker.
   await context.addInitScript(() => {
     Object.defineProperty(navigator, "onLine", { configurable: true, value: false });
+    Object.defineProperty(navigator, "standalone", { value: true });
   });
   const savedPage = await context.newPage();
   await savedPage.goto(origin + "/es/");
+  await open(savedPage);
+  await button(savedPage, "revoke").click();
+  await savedPage.locator('[data-analytics-preference="revoked"][data-analytics-availability="offline"]').waitFor();
+  await button(savedPage, "accept").click();
+  await savedPage.locator('[data-analytics-preference="granted"][data-analytics-availability="offline"]').waitFor();
   assert.deepEqual(await commands(savedPage), []);
   await savedPage.evaluate(() => {
     Object.defineProperty(navigator, "onLine", { value: true });

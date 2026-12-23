@@ -6,6 +6,8 @@ Accepted
 
 Em 22/12/2026, o mantenedor aprovou expressamente no contexto do PR #504 a elegibilidade por capacidades comprovadas, sem filtros de navegador, versão, sistema operacional, arquitetura ou Client Hints. O PWA instalado permanece fora da coleta até homologação específica. A aprovação arquitetural preserva a revisão do PR, os gates de publicação e a autorização operacional protegida para ativar a coleta.
 
+A [ADR 0058](0058-propor-ga4-em-pwa-instalado.md) registra a proposta de ampliação sob autorização adicional na borda.
+
 ## Context
 
 A [ADR 0053](0053-propor-ga4-com-consentimento-basico.md) adotou consentimento básico e limitou o piloto ao Chrome 159 em Windows x64. Identidade do navegador e arquitetura não verificam a capacidade de interceptar os transportes da tag. A mesma sonda de contenção pode aprovar uma aba fora do piloto ou recusar um motor que encaminha `keepalive` diretamente à rede.

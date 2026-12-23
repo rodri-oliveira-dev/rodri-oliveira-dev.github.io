@@ -27,8 +27,8 @@ function fixture({
   url = origin + "/", lang = "pt-BR", choice = null, enabled = true, measurement = id,
   offline = false, article = false, resume = false, search = false, blockedStorage = false,
   blockedCookies = false, blockedPolicy = false, trustedTypes = true, dataLayer, noFooter = false,
-  entryUrl = url, verify = true, approvedInstalled = false, brokenProbe = false,
-  userAgent = "Fixture", capable = true, debug = false, probeHandler,
+  entryUrl = url, verify = true, installed = article, pwaProtocol = "4", brokenProbe = false,
+  capable = true, debug = false, probeHandler,
 } = {}) {
   const location = new URL(url);
   let reloads = 0;
@@ -41,7 +41,10 @@ function fixture({
     postMessage(message) { cancellations.push(message); },
   });
   const serviceWorker = { ...element(), controller: makeController() };
-  const navigator = { onLine: !offline, standalone: article, userAgent, serviceWorker };
+  const navigator = { onLine: !offline, standalone: installed, serviceWorker };
+  Object.defineProperty(navigator, "userAgent", {
+    get() { throw new Error("Analytics must not access User-Agent"); },
+  });
   Object.defineProperty(navigator, "userAgentData", {
     get() { throw new Error("Analytics must not access Client Hints"); },
   });
@@ -89,7 +92,7 @@ function fixture({
   };
   const context = vm.createContext({
     URL, location, navigator, document, window, localStorage, sessionStorage: { getItem: () => debug ? "1" : null },
-    fixtureConfig: { enabled, measurementId: measurement, approvedInstalled },
+    fixtureConfig: { enabled, measurementId: measurement },
     AbortController, Request, MessageChannel: capable ? MessageChannel : undefined,
     async fetch(_, options) {
       probes += 1;
@@ -97,7 +100,9 @@ function fixture({
       if (brokenProbe) throw new Error("synthetic network error");
       return new Response(null, { status: verify ? 204 : 404,
         headers: verify ? {
-          "X-Portfolio-Analytics": key, "X-Portfolio-Analytics-Protocol": "3", "X-Portfolio-Analytics-Cycle": cycleId(probes),
+          "X-Portfolio-Analytics": key, "X-Portfolio-Analytics-Cycle": cycleId(probes),
+          "X-Portfolio-Analytics-Protocol": options.headers?.Accept === "application/vnd.portfolio.analytics-pwa-v1"
+            ? pwaProtocol : "3",
         } : {} });
     },
     setTimeout: (callback, delay) => {
@@ -148,17 +153,18 @@ function fixture({
 
 test("disabled, refused, malformed and unwritable preferences are fail-closed", () => {
   const disabled = fixture({ enabled: false, choice: preference("granted") });
-  assert.equal(disabled.controls.hidden, false);
-  assert.equal(disabled.controls.children[0].hidden, true);
   assert.equal(disabled.preference(), "granted");
   assert.equal(disabled.availability(), "blocked");
   assert.deepEqual(disabled.cookies, []);
   disabled.choose(2);
-  assert.equal(disabled.controls.hidden, true);
   assert.match(disabled.status(), /autorização foi retirada/);
   assert.equal(disabled.stored().decision, "revoked");
   assert.equal(disabled.cookies.length, 4);
   assert.ok(disabled.cookies.every((cookie) => !cookie.includes("essential")));
+  disabled.choose(0);
+  assert.equal(disabled.stored().decision, "granted");
+  assert.equal(disabled.probes(), 0);
+  assert.equal(disabled.tag(), undefined);
   for (const options of [
     { url: "https://example.com/" }, { measurement: "GTM-EXAMPLE" }, { lang: "fr" }, { noFooter: true },
   ]) assert.equal(fixture({ ...options, choice: preference("granted") }).tag(), undefined);
@@ -198,7 +204,7 @@ test("consent does not inspect Client Hints and missing capabilities fail closed
 });
 
 test("a grant loads once and emits only the declared events after readiness", async () => {
-  const f = fixture({ article: true, approvedInstalled: true });
+  const f = fixture({ article: true });
   f.choose(0, false);
   await settled();
   assert.equal(f.tag(), undefined);
@@ -217,7 +223,7 @@ test("a grant loads once and emits only the declared events after readiness", as
   assert.equal(f.commands("event").length, 0);
   tag.listeners.load();
   assert.equal(f.window[disable], false);
-  assert.equal(f.status(), "Você autorizou a coleta de estatísticas. A coleta está disponível.");
+  assert.equal(f.status(), "Sua autorização para a coleta de estatísticas foi salva. A coleta está disponível.");
   assert.equal(f.commands("consent")[1][2].ad_user_data, "denied");
   assert.equal(f.commands("set")[0][1].content_type, "article");
   assert.equal(f.commands("set")[0][1].visit_context, "pwa");
@@ -244,7 +250,7 @@ test("route, browser, probe, network and Trusted Types restrictions leave the ta
     { search: true }, { url: origin + "/?q=fixture" }, { url: origin + "/#private" },
     { entryUrl: origin + "/#continue-reading" },
     { url: origin + "/privacidade-web-push/" }, { offline: true }, { blockedPolicy: true }, { dataLayer: [] },
-    { verify: false }, { brokenProbe: true }, { article: true },
+    { verify: false }, { brokenProbe: true }, { installed: true, pwaProtocol: "3" },
   ]) {
     const blocked = fixture({ ...options, choice: preference("granted") });
     await settled();
@@ -267,6 +273,41 @@ test("route, browser, probe, network and Trusted Types restrictions leave the ta
   assert.equal(changed.window[disable], false);
   assert.equal(changed.commands("set")[0][1].page_location, origin + "/");
   assert.equal(changed.commands("config").length, 1);
+});
+
+test("installed windows revalidate after suspension without replaying the document or clicks", async () => {
+  const f = fixture({ installed: true, choice: preference("granted") });
+  await settled();
+  f.tag().listeners.load();
+  assert.equal(f.commands("event").length, 1);
+  f.document.visibilityState = "hidden";
+  f.document.listeners.visibilitychange();
+  assert.equal(f.window[disable], true);
+  assert.equal(f.cancellations.at(-1).cycle, cycleId(1));
+  const link = "https://github.com/rodri-oliveira-dev";
+  f.click(link);
+  f.window.listeners.online();
+  assert.equal(f.probes(), 1);
+  f.document.visibilityState = "visible";
+  f.document.listeners.visibilitychange();
+  await settled();
+  assert.equal(f.probes(), 2);
+  assert.equal(f.availability(), "available");
+  assert.equal(f.commands("event").length, 1);
+  f.click(link);
+  assert.deepEqual(f.commands("event").map(([, event, params]) => [event, params.visit_context]),
+    [["page_view", "pwa"], ["professional_link_click", "pwa"]]);
+  f.window.listeners.pagehide({ persisted: false });
+  assert.equal(f.cancellations.at(-1).cycle, cycleId(2));
+});
+
+test("an installed window rejects and cancels a cycle returned by an older worker", async () => {
+  const f = fixture({ installed: true, choice: preference("granted"), pwaProtocol: "3" });
+  await settled();
+  assert.equal(f.preference(), "granted");
+  assert.equal(f.availability(), "incompatible");
+  assert.equal(f.tag(), undefined);
+  assert.equal(f.cancellations.at(-1).cycle, cycleId(1));
 });
 
 test("withdrawal, expiration, storage changes, BFCache and offline discard collection", async () => {
@@ -377,17 +418,19 @@ test("transient failures use bounded rechecks and never replay a view or an inte
   assert.equal(f.window[disable], true);
 });
 
-test("controller replacement disregards a stale authorization and resumes once", async () => {
+test("installed controller replacement disregards a stale authorization and resumes once", async () => {
   const attempts = [];
-  const f = fixture({ choice: preference("granted"), probeHandler: ({ signal }) =>
-    new Promise((resolve) => attempts.push({ signal, resolve })) });
+  const f = fixture({ installed: true, choice: preference("granted"), probeHandler: ({ signal, headers }) => {
+    assert.equal(headers.Accept, "application/vnd.portfolio.analytics-pwa-v1");
+    return new Promise((resolve) => attempts.push({ signal, resolve }));
+  } });
   const worker = f.navigator.serviceWorker;
   const oldController = worker.controller;
   worker.controller = f.makeController();
   worker.listeners.controllerchange();
   assert.equal(attempts[0].signal.aborted, true);
   const allow = (number) => new Response(null, { status: 204, headers: {
-    "X-Portfolio-Analytics": key, "X-Portfolio-Analytics-Protocol": "3", "X-Portfolio-Analytics-Cycle": cycleId(number),
+    "X-Portfolio-Analytics": key, "X-Portfolio-Analytics-Protocol": "4", "X-Portfolio-Analytics-Cycle": cycleId(number),
   } });
   attempts[0].resolve(allow(1));
   await settled();

@@ -19,6 +19,7 @@ PROBE = "/api/analytics/probe"
 ALLOW = "portfolio-analytics-v1"
 POLICY_HEADER = "X-Portfolio-Analytics-Policy"
 ALLOW_HEADER = "X-Portfolio-Analytics"
+PWA_HEADER = "X-Portfolio-Analytics-PWA"
 WORKER = Path(__file__).resolve().parents[2] / "edge/cloudflare-worker/wrangler.jsonc"
 
 
@@ -33,12 +34,13 @@ def read_state(opener, origin, path, method, headers):
         return response.status, response.headers
 
 
-def matches(status, headers, expected, policy, denied_status=404):
+def matches(status, headers, expected, policy, denied_status=404, pwa=False):
     status_code = 204 if expected else denied_status
     return (status == status_code
             and headers.get_all("Cache-Control", []) == ["no-store"]
             and headers.get_all(POLICY_HEADER, []) == (["v1"] if policy else [])
             and headers.get_all(ALLOW_HEADER, []) == ([ALLOW] if expected else [])
+            and headers.get_all(PWA_HEADER, []) == (["allow-v1"] if pwa else [])
             and not any(headers.get_all(name) for name in ("Location", "Set-Cookie"))
             and headers.get("CF-Cache-Status", "").upper() not in {"HIT", "STALE", "UPDATING", "REVALIDATED"})
 
@@ -47,8 +49,11 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("state", choices=("baseline", "deny", "allow"),
                         help="baseline expects the legacy 404 with no policy marker")
+    parser.add_argument("--pwa", action="store_true", help="also require the independently authorized PWA rollout")
     parser.add_argument("--wait-seconds", type=int, choices=range(0, 121), default=0, metavar="0..120")
     args = parser.parse_args()
+    if args.pwa and args.state != "allow":
+        parser.error("--pwa requires allow")
     headers = {}
     override = os.environ.get("PORTFOLIO_ANALYTICS_VERSION_OVERRIDE")
     if override:
@@ -76,7 +81,7 @@ def main():
             ray = single_matching_header(response, "CF-Ray", CF_RAY)
             if ray:
                 locations.add(ray.rsplit("-", 1)[-1])
-            if ray and matches(status, response, args.state == "allow", expects_policy):
+            if ray and matches(status, response, args.state == "allow", expects_policy, pwa=args.pwa):
                 consecutive += 1
             else:
                 consecutive = 0
