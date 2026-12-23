@@ -35,3 +35,29 @@ Em 21/12/2026, o candidato preservou Trusted Types e acrescentou à meta e ao he
 Em 22/12/2026, o mantenedor aprovou explicitamente o uso local de `getHighEntropyValues` após consentimento para restringir a coorte. A API tem disponibilidade limitada. O piloto usava apenas arquitetura e bitness para confirmar elegibilidade. [Modern Web Guidance sobre privacidade, revisão de 10/12/2026](https://developer.chrome.com/docs/modern-web-guidance/guides/privacy/privacy) · [Disponibilidade dos Client Hints](https://developer.mozilla.org/en-US/docs/Web/API/NavigatorUAData/getHighEntropyValues)
 
 O [runbook de Analytics](../privacy/analytics/runbook.md) descreve a homologação administrativa, jurídica e técnica. As fixtures interceptam o tráfego e usam um destino sintético. A homologação real é condição de ativação.
+
+
+## Reautorização após a retirada
+
+RF05–RF09. Na base f900734, stopCollection tornava o documento terminalmente bloqueado após retirar um consentimento. startCollection ignorava o novo aceite e a preferência persistida só passava a valer com uma navegação manual. A solução mantém o bloqueio e os invariantes da [ADR 0057](../adr/0057-propor-eligibilidade-e-recuperacao-ga4.md). Uma nova autorização por ação confiável, confirmada em armazenamento local, permite recarregar a página atual. Se a sessão tiver navegado para uma âncora após a entrada canônica, a nova autorização volta ao endereço canônico sem o fragmento. Com a rede indisponível, a recarga aguarda o retorno da conexão e depende de a mesma decisão ainda estar vigente. Uma recusa ou retirada interveniente cancela a retomada. Recusa, falha de persistência, sinal de bloqueio da borda e aceite repetido com a preferência ainda vigente não ordenam recarga.
+
+A UI trilíngue combina a preferência conhecida com a disponibilidade quando há aceite. Estados de armazenamento, expiração, verificação, ambiente incompatível, rede e bloqueio recebem mensagens próprias. Disponibilidade representa a tag configurada sob um ciclo ativo. O recebimento de eventos pelo coletor exige a evidência de transporte já definida. Uma revogação continua possível com preferência vigente mesmo quando a coleta estiver indisponível.
+
+### Matriz automatizada
+
+| Cenários do SDD | Prova local e CI |
+| --- | --- |
+| 1–9, 11, 21–23 | test-analytics-unit.cjs e test-analytics.cjs cobrem primeira visita, recusa, aceite, retirada, nova navegação disparada pelo aceite, repetição, reload, expiração, armazenamento, Trusted Types, uma visualização por documento e prazo fixo. |
+| 10, 12–18 | As suítes de Analytics e PWA usam duas abas, expiração, abortos, ciclos atrasados, troca de controlador, respostas inválidas, rede offline e reconexão com a contenção real e borda/coletores simulados. |
+| 19–20 | A configuração publicada exclui instalação. Fixture habilita o contexto instalado e verifica visit_context=pwa. A contenção executável usa sonda keepalive em Chromium, Firefox e WebKit. O Firefox que entrega a sonda diretamente ao servidor permanece bloqueado. |
+
+### Homologação e rollback
+
+Em Chrome e Edge instalados no Windows, Chrome no Android e PWA no iOS, iniciar e aguardar o controlador, preservar zero coleta pré-aceite e validar o ciclo de sonda, borda e confirmação por transporte. Suspender e recuperar, desconectar e reconectar, atualizar o Worker, testar BFCache quando disponível, retirar consentimento com duas janelas e encerrar/reabrir o aplicativo. Registrar por combinação se a sonda foi interceptada, se o coletor simulado observou tráfego autorizado uma vez por documento, se o contexto foi pwa e se as tentativas antigas falharam. Usar o [runbook de Analytics](../privacy/analytics/runbook.md) para a sequência autorizada.
+
+A produção conserva approvedInstalled=false. Homologação física, revisão da ADR, decisão explícita do mantenedor e autorização operacional são pré-requisitos para qualquer ativação futura. Nenhuma amostra desta revisão usa a propriedade GA4 real. Para rollback, reverter o PR e regenerar o shell, ou seguir o kill switch/rollback protegido do runbook mediante autorização própria.
+
+
+O classificador Site Only da release 1.21.6 reconhece a regeneração de sw.js, mas não classifica as três suítes de Analytics. Este PR inclui os três caminhos de teste pelo nome e mantém o bloqueio de caminhos desconhecidos. A própria alteração do classificador exige Full para estabelecer uma nova baseline, mesmo com o Worker executável idêntico. O workflow e as aprovações permanecem os mesmos.
+
+Modern Web Guidance consultado em 23/12/2026, na revisão publicada em 12/12/2026. [Guias oficiais](https://developer.chrome.com/docs/modern-web-guidance/guides).
