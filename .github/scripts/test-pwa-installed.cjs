@@ -181,7 +181,13 @@ async function verifyIntegratedHeader(browser, origin, engineName) {
       await articleFeed.press("Enter");
       await page.waitForURL(origin + articles + "rss/");
       assert.equal(await page.locator(".pwa-save-action").count(), 0, "RSS utilities are precached and have no article save control");
-      const address = page.locator("#articles-address");
+      await page.locator("#articles button").waitFor({ state: "visible" });
+      await page.evaluate(() => { window.rejectClipboard = false; });
+      const address = page.locator("#articles input");
+      assert.equal(await address.isVisible(), false);
+      assert.equal(await page.locator(".rss-feed a[href$='feed.xml']").count(), 0);
+      assert.deepEqual(await page.locator('link[rel="alternate"][type="application/rss+xml"]').evaluateAll(
+        (links) => links.map((link) => new URL(link.href).pathname).sort()), [articles + "feed.xml", "/newsletter/feed.xml"].sort());
       assert.equal(await address.inputValue(), "https://rodrioliveira.com" + articles + "feed.xml");
       assert.equal(await address.getAttribute("readonly"), "");
       const feed = page.locator("#articles");
@@ -195,9 +201,9 @@ async function verifyIntegratedHeader(browser, origin, engineName) {
         await page.setViewportSize({ width, height: 844 });
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
       }
-      const openXml = page.locator('#articles a[type="application/rss+xml"]');
-      assert.equal(await openXml.getAttribute("href"), articles + "feed.xml");
-      assert.equal(await openXml.getAttribute("target"), "_blank");
+      assert.equal(await address.isVisible(), true);
+      assert.equal(await address.evaluate((input) =>
+        document.activeElement === input && input.selectionStart === 0 && input.selectionEnd === input.value.length), true);
       await page.locator("[data-site-back]").press("Enter");
       await page.waitForURL(origin + articles);
       await page.goto(origin + articles + "rss/");
@@ -434,6 +440,20 @@ async function verifyMotion(page) {
           return animate.call(this, keyframes, timing);
         };
       });
+      await context.addInitScript(() => {
+        Object.defineProperty(navigator.serviceWorker, "controller", { configurable: true, value: {
+          postMessage(message, [port] = []) {
+            if (message.type !== "PWA_RESUME_PDF") return;
+            const bytes = new TextEncoder().encode("%PDF-1.7 fixture").buffer;
+            port.postMessage(bytes, [bytes]);
+          },
+        } });
+        Object.defineProperty(navigator, "canShare", { configurable: true, value: ({ files }) =>
+          !window.disableNativeFileShare && files.length === 1 && files[0] instanceof File });
+        Object.defineProperty(navigator, "share", { configurable: true, value: async ({ files }) => {
+          window.sharedPdf = { name: files[0].name, type: files[0].type, content: await files[0].text() };
+        } });
+      });
       const page = await context.newPage();
       const errors = [];
       page.on("pageerror", (error) => errors.push(error.message));
@@ -477,6 +497,27 @@ async function verifyMotion(page) {
           `${articles} active state; page errors: ${errors.join(" | ")}`);
         assert.equal(await page.locator('.installed-nav a[aria-current="page"]').getAttribute("data-destination"), "articles");
         await page.goto(origin + resume);
+        const saveLabel = { "/": "Salvar PDF", "/en/": "Save PDF", "/es/": "Guardar PDF" }[home];
+        const save = page.getByRole("button", { name: saveLabel, exact: true });
+        await save.waitFor({ state: "visible" });
+        assert.equal(await page.locator("a.resume-download").isVisible(), false);
+        await save.press("Enter");
+        await page.waitForFunction(() => window.sharedPdf || document.querySelector(".resume-download-feedback").textContent);
+        if (!await page.evaluate(() => Boolean(window.sharedPdf))) await save.press("Enter");
+        await page.waitForFunction(() => Boolean(window.sharedPdf));
+        assert.deepEqual(await page.evaluate(() => window.sharedPdf),
+          { name: "rodrigo-de-oliveira.pdf", type: "application/pdf", content: "%PDF-1.7 fixture" });
+        assert.equal(page.url(), origin + resume);
+        assert.equal(context.pages().length, 1);
+        if (engineName === "chromium") {
+          await page.evaluate(() => { window.disableNativeFileShare = true; });
+          const downloadEvent = page.waitForEvent("download");
+          await save.press("Enter");
+          const file = await downloadEvent;
+          assert.equal(file.suggestedFilename(), "rodrigo-de-oliveira.pdf");
+          assert.equal(fs.readFileSync(await file.path(), "utf8"), "%PDF-1.7 fixture");
+          assert.equal(page.url(), origin + resume);
+        }
         assert.equal(await page.locator('.installed-nav a[aria-current="page"]').getAttribute("data-destination"), "resume");
         const resumeColors = () => page.evaluate(() => ({
           canvas: getComputedStyle(document.body).backgroundColor,
@@ -596,8 +637,28 @@ async function verifyMotion(page) {
         await page.setViewportSize({ width, height });
         const visible = width <= 700 && height >= 480;
         await page.locator(".installed-nav").waitFor({ state: visible ? "visible" : "hidden" });
+        const brand = page.locator(".site-header .brand");
+        assert.equal(await brand.count(), 1);
+        assert.equal(await brand.locator(".brand-symbol").isVisible(), true);
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true, `${width} no horizontal overflow`);
       }
+      const desktopHeader = await page.locator(".site-header").evaluate((header) => {
+        const bounds = (selector) => header.querySelector(selector).getBoundingClientRect();
+        const brand = bounds(".brand");
+        const navigation = bounds(".nav");
+        const languages = bounds(".language-switcher");
+        const links = [...header.querySelectorAll(".lang-link")].map((link) => link.getBoundingClientRect());
+        const theme = bounds(".appearance-picker button");
+        const notifications = bounds(".nav-notifications");
+        const center = (rect) => rect.top + rect.height / 2;
+        return {
+          order: brand.right < navigation.left && navigation.right <= languages.left,
+          contained: links.length === 3 && links.every(({ left, right }) => left >= languages.left && right <= languages.right),
+          aligned: [theme, notifications].every((rect) => Math.abs(center(rect) - center(languages)) < 1),
+          current: header.querySelector(".language-switcher [aria-current=page]")?.textContent,
+        };
+      });
+      assert.deepEqual(desktopHeader, { order: true, contained: true, aligned: true, current: "PT" });
       await page.setViewportSize({ width: 800, height: 900 });
       await page.locator(".mobile-nav-toggle").click();
       await page.locator('#mobile-navigation a[href="/curriculo/"]').waitFor({ state: "visible" });
@@ -783,7 +844,7 @@ async function verifyMotion(page) {
         assert.equal(await offlinePage.locator("h1").textContent(), "My library",
           "offline library remains reachable through More without network");
         await offlinePage.goto(origin + "/en/articles/rss/");
-        assert.equal(await offlinePage.locator("#articles-address").inputValue(), "https://rodrioliveira.com/en/articles/feed.xml");
+        assert.equal(await offlinePage.locator("#articles input").inputValue(), "https://rodrioliveira.com/en/articles/feed.xml");
         assert.equal(await offlinePage.locator('.installed-nav [aria-current="page"]').getAttribute("data-destination"), "articles");
         await offlinePage.locator("[data-site-back]").press("Enter");
         await offlinePage.waitForURL(origin + "/en/articles/");

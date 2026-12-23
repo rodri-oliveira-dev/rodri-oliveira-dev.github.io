@@ -121,12 +121,13 @@ function clearAnalyticsCookies() {
 
 function analyticsEvent(event) {
   if (event.defaultPrevented || !event.isTrusted || event.button !== (event.type === "auxclick" ? 1 : 0)) return null;
-  const link = event.target.closest?.("a[href]");
-  if (!link) return null;
-  const url = new URL(link.href);
+  const link = event.target.closest?.("a[href], button[data-resume-download]");
+  const address = link?.href ?? link?.dataset?.resumeDownload;
+  if (!address) return null;
+  const url = new URL(address);
   if (url.username || url.password) return null;
   const resumeLanguage = url.origin === ORIGIN && RESUMES.get(url.pathname);
-  if (resumeLanguage && link.hasAttribute("download")) {
+  if (resumeLanguage && (link.hasAttribute("download") || link.dataset?.resumeDownload)) {
     return ["file_download", { file_extension: "pdf", resume_language: resumeLanguage }];
   }
   const profile = PROFILES.find(([, origin, path]) => url.origin === origin && path.test(url.pathname));

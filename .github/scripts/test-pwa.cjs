@@ -159,6 +159,7 @@ test("offline libraries have reciprocal routes and contain only explicitly saved
 });
 
 function createWorker(origin = ORIGIN, articles = []) {
+  const resumePdfRequests = [];
   const catalogBytes = JSON.stringify(articles);
   const manifest = "/assets/data/authorial-articles.json";
   const catalogHash = createHash("sha256").update(catalogBytes).digest("hex");
@@ -291,6 +292,11 @@ function createWorker(origin = ORIGIN, articles = []) {
         return analyticsNetwork(request, options);
       }
       if (typeof request === "string") {
+        if (request.startsWith(origin) && request.endsWith("/rodrigo-de-oliveira.pdf")) {
+          resumePdfRequests.push({ request, options });
+          if (isOffline) throw new Error("offline");
+          return networkAssets.get(new URL(request).pathname)?.clone() ?? new Response(null, { status: 404 });
+        }
         if (stallCatalogBody && request === "/assets/data/authorial-articles.json") {
           const response = new Response(new ReadableStream({ start() {} }), {
             status: 200, headers: { "content-type": "application/json" }
@@ -432,6 +438,7 @@ function createWorker(origin = ORIGIN, articles = []) {
     setSavedResponse(pathname, response) { savedResponses.set(pathname, response); },
     setNetworkAsset(pathname, response) { networkAssets.set(pathname, response); },
     closeWindow(client) { windowClients.splice(windowClients.indexOf(client), 1); },
+    resumePdfRequests,
     get fetchCount() { return fetchCount; },
     get preloadEnabled() { return preloadEnabled; },
     get skippedWaiting() { return skippedWaiting; },
@@ -1013,6 +1020,41 @@ test("only same-origin GET navigations and assets are intercepted", async () => 
   ]) {
     assert.equal(await worker.dispatch("fetch", req), null);
   }
+});
+
+test("the Worker returns only the current resume's public PDF bytes by message", async () => {
+  const worker = createWorker();
+  const directory = "/en/resume/";
+  const filename = "rodrigo-de-oliveira.pdf";
+  const request = ORIGIN + directory + filename;
+  const reply = async (source, origin = ORIGIN) => {
+    const messages = [];
+    await worker.dispatch("message", undefined, {
+      origin, source: { url: ORIGIN + source },
+      data: { type: "PWA_RESUME_PDF", url: "https://external.example/file.pdf" },
+      ports: [{ postMessage(value) { messages.push(value); } }],
+    });
+    return messages;
+  };
+  worker.setNetworkAsset(directory + filename,
+    new Response("%PDF-1.7 fixture", { headers: { "content-type": "application/pdf" } }));
+  const [bytes] = await reply(directory + "index.html");
+  assert.equal(Buffer.from(bytes).toString(), "%PDF-1.7 fixture");
+  assert.equal(worker.resumePdfRequests.length, 1);
+  const [observed] = worker.resumePdfRequests;
+  assert.equal(observed.request, request);
+  assert.equal(observed.options.credentials, "omit");
+  assert.equal(observed.options.redirect, "error");
+  assert.deepEqual(await reply("/en/"), [null]);
+  assert.deepEqual(await reply(directory, "https://external.example"), []);
+  assert.equal(worker.resumePdfRequests.length, 1);
+
+  worker.setNetworkAsset(directory + filename, new Response("not a PDF"));
+  assert.deepEqual(await reply(directory), [null]);
+  worker.setOffline(true);
+  assert.deepEqual(await reply(directory), [null]);
+  const runtime = await worker.caches.open(RUNTIME_CACHE);
+  assert.equal(await runtime.match(request), undefined);
 });
 
 test("analytics probe and transport require a cycle, fresh edge state and current document consent", async () => {
