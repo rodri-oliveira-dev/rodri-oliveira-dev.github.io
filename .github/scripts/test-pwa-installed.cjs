@@ -637,6 +637,15 @@ async function verifyMotion(page) {
         await page.setViewportSize({ width, height });
         const visible = width <= 700 && height >= 480;
         await page.locator(".installed-nav").waitFor({ state: visible ? "visible" : "hidden" });
+        const stable = await page.evaluate(async () => {
+          const modes = new Set();
+          for (let frame = 0; frame < 8; frame++) {
+            await new Promise(requestAnimationFrame);
+            modes.add(document.documentElement.classList.contains("compact-header"));
+          }
+          return modes.size === 1;
+        });
+        assert.equal(stable, true, "fitting must use the full brand width in both layouts");
         const brand = page.locator(".site-header .brand");
         assert.equal(await brand.count(), 1);
         assert.equal(await brand.locator(".brand-symbol").isVisible(), true);

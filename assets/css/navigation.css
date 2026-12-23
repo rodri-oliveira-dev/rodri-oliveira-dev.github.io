@@ -351,12 +351,13 @@
   display: none;
 }
 .compact-header .header-inner > :is(.brand, .nav, .header-context) { display: none; }
-.pwa-standalone.compact-header .header-inner > .brand {
+.pwa-standalone.compact-header .header-inner:not(.measure-header) > .brand {
   display: inline-flex;
   flex: none;
   margin-inline-end: auto;
 }
-.pwa-standalone.compact-header .brand-name { display: none; }
+/* Fit the full desktop brand even while the installed header is compact. */
+.pwa-standalone.compact-header .header-inner:not(.measure-header) .brand-name { display: none; }
 @media (min-width: 901px) {
   .pwa-standalone .site-header { padding-top: env(safe-area-inset-top); }
 }
