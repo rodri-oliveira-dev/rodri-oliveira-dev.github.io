@@ -27,8 +27,8 @@ function fixture({
   url = origin + "/", lang = "pt-BR", choice = null, enabled = true, measurement = id,
   offline = false, article = false, resume = false, search = false, blockedStorage = false,
   blockedCookies = false, blockedPolicy = false, trustedTypes = true, dataLayer, noFooter = false,
-  entryUrl = url, verify = true, approvedInstalled = false, brokenProbe = false,
-  userAgent = "Fixture", capable = true, debug = false, probeHandler,
+  entryUrl = url, verify = true, installed = article, pwaProtocol = "4", brokenProbe = false,
+  capable = true, debug = false, probeHandler, referrer = "", session = new Map(), rss = false,
 } = {}) {
   const location = new URL(url);
   let reloads = 0;
@@ -41,7 +41,10 @@ function fixture({
     postMessage(message) { cancellations.push(message); },
   });
   const serviceWorker = { ...element(), controller: makeController() };
-  const navigator = { onLine: !offline, standalone: article, userAgent, serviceWorker };
+  const navigator = { onLine: !offline, standalone: installed, serviceWorker };
+  Object.defineProperty(navigator, "userAgent", {
+    get() { throw new Error("Analytics must not access User-Agent"); },
+  });
   Object.defineProperty(navigator, "userAgentData", {
     get() { throw new Error("Analytics must not access Client Hints"); },
   });
@@ -57,7 +60,8 @@ function fixture({
   const document = {
     ...element(),
     head,
-    documentElement: { lang, hasAttribute: (name) => name === "data-analytics-canonical-entry" &&
+    referrer,
+    documentElement: { lang, getAttribute: () => null, hasAttribute: (name) => name === "data-analytics-canonical-entry" &&
       entryUrl === origin + new URL(entryUrl).pathname },
     createElement: element,
     visibilityState: "visible",
@@ -65,7 +69,9 @@ function fixture({
       if (selector.startsWith("footer")) return mounted && !noFooter ? footer : null;
       if (selector.includes("authorial-index")) return search;
       if (selector.includes("authorial-reading")) return article;
-      return { href: origin + location.pathname };
+      if (selector.includes("rss-page")) return rss;
+      if (selector.includes("canonical")) return { href: origin + location.pathname };
+      return null;
     },
     get cookie() {
       if (blockedCookies) throw new Error("blocked cookies");
@@ -88,8 +94,14 @@ function fixture({
     setItem(_, value) { if (blockedStorage) throw new Error("blocked write"); choice = value; },
   };
   const context = vm.createContext({
-    URL, location, navigator, document, window, localStorage, sessionStorage: { getItem: () => debug ? "1" : null },
-    fixtureConfig: { enabled, measurementId: measurement, approvedInstalled },
+    URL, Event, location, navigator, document, window, localStorage,
+    sessionStorage: {
+      getItem: (key) => key === "portfolio-analytics-debug" && debug ? "1" : session.get(key) ?? null,
+      setItem: (key, value) => session.set(key, value),
+      removeItem: (key) => session.delete(key),
+    },
+    performance: { getEntriesByType: () => [{ type: "navigate" }] },
+    fixtureConfig: { enabled, measurementId: measurement },
     AbortController, Request, MessageChannel: capable ? MessageChannel : undefined,
     async fetch(_, options) {
       probes += 1;
@@ -97,7 +109,9 @@ function fixture({
       if (brokenProbe) throw new Error("synthetic network error");
       return new Response(null, { status: verify ? 204 : 404,
         headers: verify ? {
-          "X-Portfolio-Analytics": key, "X-Portfolio-Analytics-Protocol": "3", "X-Portfolio-Analytics-Cycle": cycleId(probes),
+          "X-Portfolio-Analytics": key, "X-Portfolio-Analytics-Cycle": cycleId(probes),
+          "X-Portfolio-Analytics-Protocol": options.headers?.Accept === "application/vnd.portfolio.analytics-pwa-v1"
+            ? pwaProtocol : "3",
         } : {} });
     },
     setTimeout: (callback, delay) => {
@@ -138,9 +152,19 @@ function fixture({
     changeUrl(path) { location.href = origin + path; },
     expire() { choice = preference("granted", -10); timer(); },
     commands: (kind) => Array.from(window.dataLayer ?? [], (entry) => [...entry]).filter(([name]) => name === kind),
-    click(href, { button = 0, type = "click", download = false, isTrusted = true, defaultPrevented = false } = {}) {
+    action(name, event) {
+      let complete;
+      window.listeners["portfolio-analytics-action"]({ detail: { name, event, ready: (callback) => { complete = callback; } } });
+      return complete;
+    },
+    click(href, {
+      button = 0, type = "click", download = false, isTrusted = true, defaultPrevented = false,
+      targetLanguage, section,
+    } = {}) {
+      const link = { href, lang: targetLanguage, hasAttribute: () => download,
+        closest: (selector) => section && selector.includes(section) ? {} : null };
       document.listeners[type]({ type, button, isTrusted, defaultPrevented, target: {
-        closest: () => href ? { href, hasAttribute: () => download } : null,
+        closest: (selector) => href && (targetLanguage || !selector.includes("language-switcher")) ? link : null,
       } });
     },
   };
@@ -148,19 +172,25 @@ function fixture({
 
 test("disabled, refused, malformed and unwritable preferences are fail-closed", () => {
   const disabled = fixture({ enabled: false, choice: preference("granted") });
-  assert.equal(disabled.controls.hidden, false);
-  assert.equal(disabled.controls.children[0].hidden, true);
   assert.equal(disabled.preference(), "granted");
   assert.equal(disabled.availability(), "blocked");
   assert.deepEqual(disabled.cookies, []);
   disabled.choose(2);
-  assert.equal(disabled.controls.hidden, true);
   assert.match(disabled.status(), /autorização foi retirada/);
   assert.equal(disabled.stored().decision, "revoked");
   assert.equal(disabled.cookies.length, 4);
   assert.ok(disabled.cookies.every((cookie) => !cookie.includes("essential")));
+  disabled.choose(0);
+  assert.equal(disabled.stored().decision, "granted");
+  assert.equal(disabled.probes(), 0);
+  assert.equal(disabled.tag(), undefined);
+  const preview = fixture({ url: "https://example.com/", installed: true, choice: preference("granted") });
+  assert.equal(preview.controls.hidden, true);
+  assert.match(preview.status(), /coleta de estatísticas está desativada/);
+  assert.equal(preview.probes(), 0);
+  assert.equal(preview.tag(), undefined);
   for (const options of [
-    { url: "https://example.com/" }, { measurement: "GTM-EXAMPLE" }, { lang: "fr" }, { noFooter: true },
+    { measurement: "GTM-EXAMPLE" }, { lang: "fr" }, { noFooter: true },
   ]) assert.equal(fixture({ ...options, choice: preference("granted") }).tag(), undefined);
   const spanish = fixture({ lang: "es-419", choice: "malformed" });
   assert.match(spanish.status(), /Elige/);
@@ -198,7 +228,7 @@ test("consent does not inspect Client Hints and missing capabilities fail closed
 });
 
 test("a grant loads once and emits only the declared events after readiness", async () => {
-  const f = fixture({ article: true, approvedInstalled: true });
+  const f = fixture({ article: true });
   f.choose(0, false);
   await settled();
   assert.equal(f.tag(), undefined);
@@ -217,7 +247,7 @@ test("a grant loads once and emits only the declared events after readiness", as
   assert.equal(f.commands("event").length, 0);
   tag.listeners.load();
   assert.equal(f.window[disable], false);
-  assert.equal(f.status(), "Você autorizou a coleta de estatísticas. A coleta está disponível.");
+  assert.equal(f.status(), "Sua autorização para a coleta de estatísticas foi salva. A coleta está disponível.");
   assert.equal(f.commands("consent")[1][2].ad_user_data, "denied");
   assert.equal(f.commands("set")[0][1].content_type, "article");
   assert.equal(f.commands("set")[0][1].visit_context, "pwa");
@@ -241,10 +271,10 @@ test("a grant loads once and emits only the declared events after readiness", as
 
 test("route, browser, probe, network and Trusted Types restrictions leave the tag unloaded", async () => {
   for (const options of [
-    { search: true }, { url: origin + "/?q=fixture" }, { url: origin + "/#private" },
+    { search: true, url: origin + "/artigos/?q=fixture" }, { url: origin + "/?q=fixture" }, { url: origin + "/#private" },
     { entryUrl: origin + "/#continue-reading" },
     { url: origin + "/privacidade-web-push/" }, { offline: true }, { blockedPolicy: true }, { dataLayer: [] },
-    { verify: false }, { brokenProbe: true }, { article: true },
+    { verify: false }, { brokenProbe: true }, { installed: true, pwaProtocol: "3" },
   ]) {
     const blocked = fixture({ ...options, choice: preference("granted") });
     await settled();
@@ -267,6 +297,136 @@ test("route, browser, probe, network and Trusted Types restrictions leave the ta
   assert.equal(changed.window[disable], false);
   assert.equal(changed.commands("set")[0][1].page_location, origin + "/");
   assert.equal(changed.commands("config").length, 1);
+});
+
+test("installed windows revalidate after suspension without replaying the document or clicks", async () => {
+  const f = fixture({ installed: true, choice: preference("granted") });
+  await settled();
+  f.tag().listeners.load();
+  assert.equal(f.commands("event").length, 1);
+  f.document.visibilityState = "hidden";
+  f.document.listeners.visibilitychange();
+  assert.equal(f.window[disable], true);
+  assert.equal(f.cancellations.at(-1).cycle, cycleId(1));
+  const link = "https://github.com/rodri-oliveira-dev";
+  f.click(link);
+  f.window.listeners.online();
+  assert.equal(f.probes(), 1);
+  f.document.visibilityState = "visible";
+  f.document.listeners.visibilitychange();
+  await settled();
+  assert.equal(f.probes(), 2);
+  assert.equal(f.availability(), "available");
+  assert.equal(f.commands("event").length, 1);
+  f.click(link);
+  assert.deepEqual(f.commands("event").map(([, event, params]) => [event, params.visit_context]),
+    [["page_view", "pwa"], ["professional_link_click", "pwa"]]);
+  f.window.listeners.pagehide({ persisted: false });
+  assert.equal(f.cancellations.at(-1).cycle, cycleId(2));
+});
+
+test("installation metrics require a trusted confirmation under an active cycle and emit once", async () => {
+  const f = fixture();
+  f.window.listeners.appinstalled({ isTrusted: true });
+  assert.deepEqual(f.commands("event"), []);
+  f.choose(0);
+  await settled();
+  f.tag().listeners.load();
+  f.window.listeners.appinstalled(new Event("appinstalled"));
+  assert.deepEqual(f.commands("event").map(([, name]) => name), ["page_view"]);
+  f.window.listeners.appinstalled({ isTrusted: true });
+  f.window.listeners.appinstalled({ isTrusted: true });
+  assert.deepEqual(f.commands("event").map(([, name]) => name), ["page_view", "pwa_install"]);
+});
+
+test("the page view categorizes known HTTPS hosts and omits the referrer itself", async () => {
+  for (const [referrer, source] of [
+    ["https://medium.com/path?private=fixture", "medium"],
+    ["https://web.whatsapp.com/", "whatsapp"],
+    ["https://www.google.com.br/url", "google"],
+    ["https://linkedin.com.evil.invalid/", "direct_or_unknown"],
+    ["https://fixture@github.com/", "direct_or_unknown"],
+    ["http://github.com/", "direct_or_unknown"],
+    ["", "direct_or_unknown"],
+  ]) {
+    const f = fixture({ referrer, choice: preference("granted") });
+    await settled();
+    f.tag().listeners.load();
+    const [, , params] = f.commands("event")[0];
+    assert.equal(params.traffic_source, source);
+    assert.equal(params.page_referrer, "");
+    assert.equal(params.page_location, origin + "/");
+  }
+});
+
+test("successful actions are accepted only once by the cycle that was active during the gesture", async () => {
+  class TrustedClick extends Event {
+    get isTrusted() { return true; }
+  }
+  const f = fixture({ rss: true, choice: preference("granted") });
+  await settled();
+  f.tag().listeners.load();
+  assert.equal(f.action("rss_copy", new Event("click")), undefined);
+  assert.equal(f.action("article_search", new TrustedClick("click")), undefined);
+  const completed = f.action("rss_copy", new TrustedClick("click"));
+  completed();
+  completed();
+  const pending = f.action("rss_copy", new TrustedClick("click"));
+  f.navigator.serviceWorker.controller = f.makeController();
+  f.navigator.serviceWorker.listeners.controllerchange();
+  await settled();
+  assert.equal(f.availability(), "available");
+  pending();
+  assert.deepEqual(f.commands("event").map(([, name]) => name), ["page_view", "rss_copy"]);
+});
+
+test("language changes consume an online navigation receipt only on the expected document", async () => {
+  const session = new Map();
+  const choice = preference("granted");
+  const source = fixture({ lang: "en", url: origin + "/en/", choice, session });
+  await settled();
+  source.tag().listeners.load();
+  source.click(origin + "/es/", { targetLanguage: "es", isTrusted: false });
+  assert.equal(session.size, 0);
+  source.click(origin + "/es/", { targetLanguage: "es" });
+  assert.equal(session.size, 1);
+  const arrival = { lang: "es-419", url: origin + "/es/", referrer: origin + "/en/", choice, session };
+  const target = fixture(arrival);
+  await settled();
+  target.tag().listeners.load();
+  assert.deepEqual(target.commands("event").map(([, name]) => name), ["page_view", "language_change"]);
+  const reopened = fixture(arrival);
+  await settled();
+  reopened.tag().listeners.load();
+  assert.deepEqual(reopened.commands("event").map(([, name]) => name), ["page_view"]);
+  source.click(origin + "/es/", { targetLanguage: "es" });
+  const offline = fixture({ ...arrival, offline: true });
+  assert.equal(session.size, 0);
+  assert.equal(offline.tag(), undefined);
+});
+
+test("explicit contact paths and the newsletter emit only categorical destinations", async () => {
+  const f = fixture({ choice: preference("granted") });
+  await settled();
+  f.tag().listeners.load();
+  f.click("mailto:rodrigodotnet@outlook.com?subject=fixture@example.invalid");
+  f.click("https://wa.me/00000000000?text=fixture@example.invalid", { section: ".contact-email-whatsapp" });
+  f.click("https://www.linkedin.com/in/rodri-oliveira-dev", { section: ".contact-links" });
+  f.click("https://www.linkedin.com/newsletters/caf%C3%A9-com-c%C3%B3digo-6880618748047314945/?fixture=example");
+  assert.deepEqual(f.commands("event").slice(1).map(([, name, { destination }]) => [name, destination]), [
+    ["contact_click", "email"], ["contact_click", "whatsapp"], ["contact_click", "linkedin"],
+    ["newsletter_click", "linkedin"],
+  ]);
+  assert.doesNotMatch(JSON.stringify(f.commands("event")), /fixture@example\.invalid|00000000000|linkedin\.com/);
+});
+
+test("an installed window rejects and cancels a cycle returned by an older worker", async () => {
+  const f = fixture({ installed: true, choice: preference("granted"), pwaProtocol: "3" });
+  await settled();
+  assert.equal(f.preference(), "granted");
+  assert.equal(f.availability(), "incompatible");
+  assert.equal(f.tag(), undefined);
+  assert.equal(f.cancellations.at(-1).cycle, cycleId(1));
 });
 
 test("withdrawal, expiration, storage changes, BFCache and offline discard collection", async () => {
@@ -377,17 +537,19 @@ test("transient failures use bounded rechecks and never replay a view or an inte
   assert.equal(f.window[disable], true);
 });
 
-test("controller replacement disregards a stale authorization and resumes once", async () => {
+test("installed controller replacement disregards a stale authorization and resumes once", async () => {
   const attempts = [];
-  const f = fixture({ choice: preference("granted"), probeHandler: ({ signal }) =>
-    new Promise((resolve) => attempts.push({ signal, resolve })) });
+  const f = fixture({ installed: true, choice: preference("granted"), probeHandler: ({ signal, headers }) => {
+    assert.equal(headers.Accept, "application/vnd.portfolio.analytics-pwa-v1");
+    return new Promise((resolve) => attempts.push({ signal, resolve }));
+  } });
   const worker = f.navigator.serviceWorker;
   const oldController = worker.controller;
   worker.controller = f.makeController();
   worker.listeners.controllerchange();
   assert.equal(attempts[0].signal.aborted, true);
   const allow = (number) => new Response(null, { status: 204, headers: {
-    "X-Portfolio-Analytics": key, "X-Portfolio-Analytics-Protocol": "3", "X-Portfolio-Analytics-Cycle": cycleId(number),
+    "X-Portfolio-Analytics": key, "X-Portfolio-Analytics-Protocol": "4", "X-Portfolio-Analytics-Cycle": cycleId(number),
   } });
   attempts[0].resolve(allow(1));
   await settled();

@@ -334,6 +334,7 @@ test("the production Worker and module contain an already loaded cached client",
   const networkProbes = [];
   const externalAnalytics = [];
   let state = "allow";
+  let pwaAllowed = false;
   let delivery = "allow";
   let workerRequests = 0;
   let shellRequests = 0;
@@ -368,7 +369,10 @@ test("the production Worker and module contain an already loaded cached client",
       if (request.headers.cookie || state === "deny") {
         return response.writeHead(404, { ...headers, "X-Portfolio-Analytics-Policy": "v1" }).end();
       }
-      return response.writeHead(204, { ...headers, "X-Portfolio-Analytics": "portfolio-analytics-v1" }).end();
+      return response.writeHead(204, {
+        ...headers, "X-Portfolio-Analytics": "portfolio-analytics-v1",
+        ...(pwaAllowed && { "X-Portfolio-Analytics-PWA": "allow-v1" }),
+      }).end();
     }
     if (request.url === "/api/forced-allow") assert.fail("the Worker followed an authorization redirect");
     if (request.url === "/sw.js" && ++workerRequests === 1) {
@@ -400,7 +404,6 @@ test("the production Worker and module contain an already loaded cached client",
   assert.match(moduleSource, config);
   files.set("/fixture.mjs", moduleSource.replace(config,
     `measurementId: "G-LOCALFIXTURE", enabled: true`)
-    .replace("approvedInstalled: false", "approvedInstalled: true")
     .replaceAll("https://rodrioliveira.com", site).replaceAll("https://www.googletagmanager.com", collector));
   files.set("/assets/js/pwa-register.js", readFileSync(path.join(root, "assets/js/pwa-register.js"), "utf8"));
   files.set("/fixture-shell.js", "// verified shell");
@@ -569,6 +572,18 @@ test("the production Worker and module contain an already loaded cached client",
     assert.ok(hits.at(-1).url.endsWith("&fresh-consent"), "only a new document transport reaches the collector");
     assert.equal(await cached.evaluate(() => Boolean(window.fixtureTagLoaded)), false);
 
+    const deniedPwa = await context.newPage();
+    await deniedPwa.addInitScript(() => {
+      Object.defineProperty(navigator, "standalone", { value: true });
+    });
+    await deniedPwa.goto(site + "/");
+    await deniedPwa.locator('[data-analytics-preference="granted"][data-analytics-availability="blocked"]').waitFor({ state: "attached" });
+    assert.equal(await deniedPwa.locator("[data-analytics-status]").getAttribute("data-analytics-diagnostic"), "edge-pwa-denied");
+    assert.equal(await deniedPwa.evaluate(() => Boolean(window.fixtureTagLoaded)), false);
+    assert.equal(hits.length, delivered + 2);
+    await deniedPwa.close();
+
+    pwaAllowed = true;
     const installed = await context.newPage();
     await installed.addInitScript(() => {
       Object.defineProperty(navigator, "standalone", { value: true });
@@ -585,10 +600,16 @@ test("the production Worker and module contain an already loaded cached client",
     assert.equal(await transmit(installed, "installed"), true);
     await hitsReach(hits, delivered + 4);
     assert.ok(hits.at(-1).url.endsWith("&installed"));
+    pwaAllowed = false;
+    assert.equal(await transmit(installed, "installed-without-edge-permission"), false);
+    await installed.locator('[data-analytics-availability="blocked"][data-analytics-diagnostic="edge-pwa-denied"]').waitFor({ state: "attached" });
+    assert.equal(hits.length, delivered + 4);
+    assert.equal(await transmit(page, "browser-after-pwa-denial"), true);
+    await hitsReach(hits, delivered + 5);
     await installed.locator("[data-analytics] summary").click();
     await installed.locator("[data-analytics-revoke]").click();
     assert.equal(await transmit(installed, "fetch"), false);
-    assert.equal(hits.length, delivered + 4);
+    assert.equal(hits.length, delivered + 5);
 
     assert.ok(requests.length > 0 && requests.every(({ cookie, referrer }) => !cookie && !referrer));
     assert.ok(hits.every(({ cookie }) => !cookie));

@@ -4,6 +4,8 @@
 
 A revisão substitui os filtros do piloto e acrescenta recuperação e diagnóstico. O mantenedor aprovou expressamente a elegibilidade por capacidades na ADR 0057 em 22/12/2026. A coleta ampliada depende de homologação da revisão, aprovação protegida da publicação, smoke sob negativa e autorização operacional antes de habilitar a borda. Consulte a [homologação da revisão](#diagnóstico-de-indisponibilidade-e-homologação-da-revisão) e a [ADR 0057](../../adr/0057-propor-eligibilidade-e-recuperacao-ga4.md).
 
+O piloto e seus resultados abaixo se referem às abas convencionais. A ampliação ao modo instalado segue a [ADR 0058 proposta](../../adr/0058-propor-ga4-em-pwa-instalado.md) e o procedimento de [homologação e ativação do PWA](#homologação-e-ativação-do-pwa-instalado).
+
 ## Evidências administrativas e teste sem coleta em 18/12/2026
 
 - Capturas fornecidas pelo mantenedor confirmam o fluxo Web de `https://rodrioliveira.com` e a associação do contêiner `GTM-N7BRSN67` ao Measurement ID público `G-2FV9XXP4RE`. O valor de consentimento padrão exibido era não marcar automaticamente os dados como consentidos. Não publicar identificadores administrativos de conta, propriedade, fluxo ou capturas do painel.
@@ -262,3 +264,55 @@ Para reproduzir e diagnosticar com coletores simulados:
 5. Simular HTTP inesperado (`transport-http`), timeout de coleta (`transport-timeout`), desconexão (`offline`) e falhas sem resposta observável (`transport-unreachable` ou `tag-unreachable`). Rede, CORS e extensões podem produzir o mesmo erro. Para investigar bloqueadores, comparar perfis locais com e sem a extensão e verificar a indicação do navegador. Compartilhar somente os códigos e resultados agregados.
 6. Aguardar a nova sonda ou reconectar com autorização vigente. Confirmar que a próxima interação elegível é entregue e que a falha anterior não foi reenviada. Atrasar separadamente a autorização da borda, o recibo do documento e a resposta do coletor durante a revogação. Verificar o cancelamento local após o Worker receber a invalidação, a remoção de cookies em duas abas e o bloqueio de um aceite tardio ou de uma recuperação pendente. Tráfego já recebido pelo Google não pode ser desfeito localmente. Conferir também PWA instalado, cache antigo e abertura offline.
 7. Em publicação autorizada, começar com o kill switch em `deny-v1`. Confirmar as seis rotas, CSP e Trusted Types conforme o procedimento acima. A validação em propriedade GA4 real exige autorização específica. Para rollback, usar `deny-v1`, conservar o Worker protetor e publicar a configuração com coleta desativada pelo fluxo protegido.
+
+## Homologação e ativação do PWA instalado
+
+### Matriz física
+
+| Dispositivo e instalação | Estado da homologação física |
+| --- | --- |
+| Windows, Chrome instalado pelo navegador | Pendente |
+| Windows, Edge instalado pelo navegador | Pendente |
+| Android, Chrome instalado pelo navegador | Pendente |
+| iOS, Safari com app adicionado à Tela de Início | Pendente |
+
+Começar em checkout descartável servido em HTTPS confiável para os dispositivos. Reproduzir a [fixture com dois servidores](../../../.github/scripts/test-pwa-analytics-containment.cjs) com a origem do site e um coletor de teste sem saída para Google. Na cópia de homologação, alinhar canônicas, origem do módulo, CSP (meta e HTTP) e destinos de teste, mantendo as mesmas diretivas e caminhos. Usar um ID sintético no módulo, no Worker e no coletor e gerar novamente os hashes da cópia. O servidor do site responde 404 à sonda que alcançar a rede e simula o endpoint de estado com negativa geral, permissão geral sem marcador PWA e permissão para ambos. No segundo servidor, adaptar a [tag simulada](../../../.github/scripts/test-analytics.cjs) para enviar ao coletor de teste, com o ID sintético na query de `/g/collect` e CORS habilitado para a origem da fixture. Registrar apenas contagens e parâmetros esperados. Usar o inspetor do aplicativo e as contagens do servidor para conferir o tráfego. Descartar a cópia e a configuração de teste ao terminar.
+
+1. Instalar e abrir pelo atalho. Registrar SHA, revisão do Worker, sistema e versão do navegador. Verificar o rodapé e os estados nos três idiomas. Em perfil limpo, verificar ausência de tag, cookies e coletas antes do aceite e após recusar. Com transporte bloqueado, aceitar, revogar e autorizar novamente. Conferir que cada escolha salva sobrevive à reabertura e que a autorização salva indica coleta indisponível.
+2. Com permissão simulada, exigir controlador ativo e sonda `keepalive` interceptada, protocolo 4 e coleta com `visit_context=pwa`. Em sessão convencional, confirmar protocolo 3 e `visit_context=browser`. Exercitar uma entrada por âncora pública com canônica no evento e uma entrada privada excluída. Se a sonda chegar ao servidor ou o Worker antigo só responder com protocolo 3, exigir zero contato com tag e coletor e registrar coleta indisponível nesse ambiente.
+3. Alternar aba e PWA no mesmo perfil e observar concessão e revogação quando compartilharem armazenamento. Quando o armazenamento for separado, conferir a independência das escolhas. Revogar durante um transporte pendente do coletor simulado, confirmar invalidação do ciclo e remoção dos cookies acessíveis. Reautorizar explicitamente e confirmar um ciclo novo, com um `page_view` no novo documento elegível.
+4. Colocar em segundo plano, bloquear a tela e retomar. Perder conexão, interagir offline e reconectar. Abrir um documento em cache e um fallback offline, alterar a preferência e conferir zero replay. Reabrir online com e sem consentimento salvo. Exercitar atualização e troca de controlador, inclusive após falha de instalação. Exigir uma nova sonda por retomada e um único `page_view` por documento elegível.
+5. Retirar a permissão PWA com uma tag ativa. O próximo transporte deve falhar e o documento deve registrar `edge-pwa-denied`. Uma aba elegível continua operando sob a permissão geral. Em seguida, negar a permissão geral e exigir zero novos envios em ambos os contextos. Registrar por combinação as etapas aprovadas, bloqueios esperados, riscos e pendências. Compartilhar apenas resultados sanitizados.
+
+### Publicação, ativação e rollback
+
+1. Aprovar a ADR e registrar a decisão operacional separadamente. A publicação do código da borda usa o workflow protegido de Cloudflare para o SHA revisado e requer a permissão adicional ausente ou em `deny-v1`. A lógica de `sw.js` exige o perfil **Full** para Pages. São duas publicações autorizadas, em qualquer ordem enquanto a permissão adicional estiver em negativa. Conferir a versão única da borda a 100% e o SHA e hashes publicados por Pages.
+2. Fazer o smoke de negativa do PWA com as preferências e o protocolo 4 publicados. Com a coleta geral permitida, `python .github/scripts/verify-analytics-edge.py allow --wait-seconds 120` exige 204 sem o marcador PWA e valida os controles negativos. Com a coleta geral negada, usar `deny`. Conferir zero requisições ao Google no PWA após aceite. Verificar as páginas equivalentes, a CSP e Trusted Types e confirmar o comportamento convencional sob o estado geral vigente.
+3. Somente após homologação física, smoke e autorização operacional explícita, definir `PORTFOLIO_ANALYTICS_PWA` como `allow-v1` no Worker existente e aplicar o controle de versão única a 100% do piloto. A permissão PWA depende também de `PORTFOLIO_ANALYTICS=allow-v1`. Confirmar `python .github/scripts/verify-analytics-edge.py allow --pwa --wait-seconds 120`. Em janela autorizada, confirmar `visit_context=pwa`, URL canônica, deduplicação, cookies e revogação com a tag real. As validações anteriores com mock não comprovam entrega ou comportamento interno da tag real em cada instalação.
+4. Para interromper a ampliação, retirar a variável adicional ou voltar a `deny-v1` nela e confirmar a convergência com `verify-analytics-edge.py allow` quando a permissão geral continuar ativa. Repetir o transporte no PWA que já carregou a tag e confirmar negativa. Para interromper toda a medição, aplicar `deny-v1` em `PORTFOLIO_ANALYTICS` e validar com `verify-analytics-edge.py deny`. Em ambos os casos, preservar o Service Worker protetor. Uma requisição já recebida pelo Google segue o processo de retenção ou exclusão.
+
+## Homologação dos novos eventos
+
+Aplicar o [contrato de eventos](../../specs/ga4-consent.md#eventos-e-atribuição) em checkout efêmero com tag e coletor simulados. Testar em PT-BR, EN e ES-419 com perfil limpo, perfil que recusou e perfil com consentimento vigente. As fixtures distinguem a lógica em Chromium, Firefox e WebKit da execução em instalações e aparelhos reais.
+
+| Família física | Combinações a verificar | Evidência |
+| --- | --- | --- |
+| Windows | Chrome e Edge em aba e PWA, Firefox em aba | Pendente |
+| macOS | Safari, Chrome e Firefox em aba, app instalado quando oferecido | Pendente |
+| Linux | Chrome e Firefox em aba, app instalado quando oferecido | Pendente |
+| Android | Chrome em aba e PWA, Firefox em aba, smartphone e tablet disponíveis | Pendente |
+| iOS | Safari em aba e app da Tela de Início | Pendente |
+| iPadOS | Safari em aba e app da Tela de Início, teclado e toque | Pendente |
+| ChromeOS | Chrome em aba e PWA, modos disponíveis do dispositivo | Pendente |
+
+1. Repetir negativa, retomada, troca do Worker, revogação e deduplicação do [roteiro PWA](#homologação-e-ativação-do-pwa-instalado). Registrar se a sonda foi interceptada e se houve permissão geral e de instalação. Se faltar capacidade, conferir controles e zero tráfego Google. Exercitar mouse, teclado e toque onde disponíveis.
+2. Verificar uma visualização por página institucional, currículo, serviço, projeto, listagem, artigo e página de RSS, em rota canônica e âncoras públicas. Exercitar tags de catálogo conhecidas, `utm_source` permitido, valores malformados, query privada, entrada por busca e filtros pessoais. Usar endereços sintéticos e conferir a canônica e a ausência de query, textos digitados e referenciadores brutos no coletor.
+3. Instalar pelo fluxo real. Conferir `pwa_install` quando o navegador emitir a confirmação confiável, sem atribuir instalação por reabertura ou acesso à Tela de Início. Exercitar rolagem imediata ao fim, leitura em etapas, retomada e ocultação da página. Conferir o único evento estimado somente após os limiares documentados.
+4. Acionar contato e newsletter. Conferir destinos categorizados e ausência de duplicação com `professional_link_click`. Alternar idioma pelo seletor e comparar com navegação direta e retorno pelo histórico. Exercitar busca digitada, entrada por URL e restauração do filtro.
+5. Testar cópia autorizada, falha e fallback manual em RSS e artigos. Abrir e cancelar o seletor nativo. Conferir que `native_requested` descreve uma solicitação e que `link_copied` depende do retorno da área de transferência. Nenhum evento identifica o destinatário. Comprovar que uma resposta que chega depois da revogação, suspensão, desconexão ou substituição de ciclo fica sem coleta.
+
+### Configuração administrativa pendente
+
+- Conferir as cinco dimensões existentes, incluindo os valores adicionais `article_index` e `rss` de `content_type` e as categorias adicionais de `destination`. Se aprovada, registrar a dimensão personalizada `traffic_source` com escopo Evento. O parâmetro aparece no `page_view` e indica uma categoria de origem conhecida ou `direct_or_unknown`. A propriedade mantém sua configuração de aquisição. [Dimensões com escopo Evento](https://support.google.com/analytics/answer/14239696)
+- Avaliar `contact_click` e `newsletter_click` como eventos principais para acompanhar intenções. Considerar `file_download` se solicitar o PDF for um objetivo mensurável. Os três são sinais de intenção. Selecionar contagem e relatórios com o mantenedor após validar volumes e repetições. [Eventos principais no GA4](https://support.google.com/analytics/answer/9267568)
+- Manter medição otimizada automática, Google Signals, remarketing e personalização desabilitados. Conferir Consent Mode básico e ausência de identificações personalizadas. Em sessão real autorizada, comparar payload sanitizado, Tempo real e relatórios processados. Registro administrativo e ativação continuam dependentes de autorização. As evidências públicas se limitam a resultados sanitizados.
