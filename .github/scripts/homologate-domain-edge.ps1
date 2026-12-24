@@ -86,12 +86,12 @@ function Expected-Mime([string]$route) {
     if ($route -match '\.png$') { return 'image/png' }
     return 'text/html'
 }
-function Check-Redirect([string]$route, [string]$scheme = 'http', [string]$hostName = 'rodrioliveira.com') {
-    $response = Request-Headers $route 'GET' $scheme $hostName
+function Check-Redirect([string]$route, [string]$scheme = 'http', [string]$hostName = 'rodrioliveira.com', [string]$method = 'GET', [string]$destinationRoute = $route) {
+    $response = Request-Headers $route $method $scheme $hostName
     $location = Header-Value $response 'location'
-    $expected = "https://$($policy.targetHost)$route"
+    $expected = "https://$($policy.targetHost)$destinationRoute"
     $state = if ($response.ExitCode -eq 0 -and $response.Status -in @('301', '308') -and $location -ceq $expected) { 'PASS' } else { 'FAIL' }
-    Add-Control $state 'Canonical redirect' "${scheme}://$hostName$route" "status=$($response.Status); curlExit=$($response.ExitCode); exactLocation=$(if ($location -ceq $expected) {'yes'} else {'no'})"
+    Add-Control $state 'Canonical redirect' "$method ${scheme}://$hostName$route" "status=$($response.Status); curlExit=$($response.ExitCode); exactLocation=$(if ($location -ceq $expected) {'yes'} else {'no'})"
     if ($scheme -eq 'http') {
         if ($state -ne 'PASS') {
             Add-Control 'PENDENTE' 'HSTS HTTP scope' "$hostName$route" 'No verified redirect response'
@@ -113,10 +113,12 @@ function Check-Tls([string]$version) {
     } finally { $ErrorActionPreference = $oldPreference }
     Add-Control $(if ($code -eq 0 -and $result -eq '200 0') {'PASS'} else {'FAIL'}) "TLS $version" '/' "curlExit=$code; certificateVerified=$(if ($result -match ' 0$') {'yes'} else {'no'})"
 }
-function Check-Cors($response, [string]$route, [string]$method) {
+function Check-Cors($response, [string]$route, [string]$method, [string]$className = '') {
     $acao = Header-Value $response 'access-control-allow-origin'
-    if (@($policy.corsHtmlRule.paths) -ccontains $route) {
-        Add-Control $(if ($acao) {'FAIL'} else {'PASS'}) 'CORS removal scope' "$method $route" $(if ($acao) {'ACAO present on restricted route'} else {'ACAO absent'})
+    if (($className -and $className -cne 'notFound' -and $response.Status -eq '200' -and (Expected-Mime $route) -eq 'text/html') -or
+        (@($policy.corsHtmlRule.legacyRestrictedPaths) -ccontains $route)) {
+        $present = $response.Headers.ContainsKey('access-control-allow-origin')
+        Add-Control $(if ($present) {'FAIL'} else {'PASS'}) 'CORS removal scope' "$method $route" $(if ($present) {'ACAO present on restricted route'} else {'ACAO absent'})
     } elseif (@($policy.corsPositiveControls) -ccontains $route) {
         Add-Control $(if ($acao -ceq '*') {'PASS'} else {'FAIL'}) 'CORS positive control' "$method $route" $(if ($acao -ceq '*') {'ACAO wildcard preserved'} else {'Expected ACAO wildcard absent or changed'})
     } else {
@@ -148,7 +150,7 @@ function Check-Route([string]$route, [string]$className, [string]$method, [strin
         Add-Control $reportOnlyState "CSP Report-Only $className" "$method $route" $csp
         Add-Control $enforcementState "CSP enforcement $className" "$method $route" $(if ($enforced) {'observed value compared to policy; browser validation still required'} else {'absent; expected enforcement missing'})
     }
-    Check-Cors $response $route $method
+    Check-Cors $response $route $method $className
     if (@($policy.discoveryRule.paths) -ccontains $route) {
         $link = Header-Value $response 'link'
         Add-Control $(if ($link -ceq $policy.discoveryRule.value) {'PASS'} else {'FAIL'}) 'Agent discovery Link' "$method $route" $(if ($link -ceq $policy.discoveryRule.value) {'Expected discovery relation present'} else {'Missing, duplicate or divergent Link'})
@@ -168,38 +170,44 @@ function Get-RouteChecks([switch]$SampleMode) {
         $routes = @($group.Value.paths)
         if ($SampleMode) { $routes = @($routes[0]) }
         foreach ($route in $routes) {
-            $status = if ($route -ceq '/publicacoes/') {'404'} else {'200'}
             foreach ($method in @('GET', 'HEAD')) {
-                [pscustomobject]@{ Route=$route; ClassName=$group.Name; Method=$method; Status=$status }
-            }
-            if ($route.EndsWith('/') -and (@($policy.corsHtmlRule.paths) -ccontains ($route + 'index.html'))) {
-                foreach ($method in @('GET', 'HEAD')) {
-                    [pscustomobject]@{ Route=($route + 'index.html'); ClassName=''; Method=$method; Status=$status }
+                [pscustomobject]@{ Route=$route; ClassName=$group.Name; Method=$method; Status='200' }
+                if ($route.EndsWith('/')) {
+                    [pscustomobject]@{ Route=($route + 'index.html'); ClassName=$group.Name; Method=$method; Status='200' }
                 }
             }
         }
     }
     $missingPath = '__edge-contract-probe__/'
+    $articleRoutes = foreach ($prefix in $policy.htmlClasses.institutional.pathPrefixes) {
+        if ($SampleMode) { $prefix; continue }
+        $directory = Join-Path $root $prefix.Trim('/')
+        Get-ChildItem -LiteralPath $directory -Filter 'index.html' -File -Recurse | ForEach-Object {
+            $relative = $_.FullName.Substring($root.Length).Replace('\', '/')
+            $relative
+            $relative.Substring(0, $relative.Length - 'index.html'.Length)
+        }
+    }
     foreach ($method in @('GET', 'HEAD')) {
         [pscustomobject]@{ Route=('/' + $missingPath); ClassName='notFound'; Method=$method; Status='404' }
         foreach ($prefix in $policy.htmlClasses.institutional.pathPrefixes) {
-            [pscustomobject]@{ Route=$prefix; ClassName='institutional'; Method=$method; Status='200' }
-            # Institutional Set static runs after the 404 rule for these paths.
+            # The existing editorial prefix keeps precedence over the general 404 header.
             [pscustomobject]@{ Route=($prefix + $missingPath); ClassName='institutional'; Method=$method; Status='404' }
         }
+        foreach ($route in $articleRoutes) {
+            [pscustomobject]@{ Route=$route; ClassName='institutional'; Method=$method; Status='200' }
+        }
+        foreach ($route in @('/publicacoes/', '/publicacoes/index.html')) {
+            [pscustomobject]@{ Route=$route; ClassName='notFound'; Method=$method; Status='404' }
+        }
     }
-    $resources = @('/sw.js', '/site.webmanifest', '/sitemap.xml', '/robots.txt', '/llms.txt',
-        '/.well-known/ard.json', '/.well-known/ai-catalog.json', '/newsletter/feed.xml',
-        '/.well-known/agent-skills/discover-portfolio/SKILL.md',
-        '/assets/js/webmcp.js', '/assets/js/webmcp-tools.mjs', '/assets/brand/android-icon-192x192.png',
-        '/curriculo/rodrigo-de-oliveira.pdf', '/en/resume/rodrigo-de-oliveira.pdf',
-        '/es/curriculo/rodrigo-de-oliveira.pdf',
-        '/assets/contact/rodrigo-de-oliveira-pt-br.vcf', '/assets/contact/rodrigo-de-oliveira-en-us.vcf',
-        '/assets/contact/rodrigo-de-oliveira-es.vcf')
+    $resources = @('/sw.js', '/site.webmanifest', '/assets/brand/android-icon-192x192.png') + @($policy.corsPositiveControls)
     if ($SampleMode) { $resources = @('/sw.js', '/site.webmanifest', '/llms.txt', '/.well-known/ard.json', '/sitemap.xml') }
     foreach ($route in $resources) {
         foreach ($method in @('GET', 'HEAD')) {
-            [pscustomobject]@{ Route=$route; ClassName=''; Method=$method; Status='200' }
+            $className = ''
+            if ($route -cin @('/artigos/feed.xml', '/en/articles/feed.xml', '/es/articulos/feed.xml')) { $className = 'institutional' }
+            [pscustomobject]@{ Route=$route; ClassName=$className; Method=$method; Status='200' }
         }
     }
 }
@@ -214,6 +222,11 @@ try {
         Check-Redirect '/en/?check=1' 'http' 'www.rodrioliveira.com'
         Check-Redirect '/en/?check=1' 'https' 'www.rodrioliveira.com'
         Check-Redirect '/en/resume/?check=1' 'https' 'rodri-oliveira-dev.github.io'
+        foreach ($route in @('/en', '/es', '/artigos', '/en/articles', '/es/articulos', '/curriculo', '/notificacoes')) {
+            foreach ($method in @('GET', 'HEAD')) {
+                Check-Redirect $route 'https' $policy.targetHost $method "$route/"
+            }
+        }
         Check-Tls '1.2'
         Check-Tls '1.3'
         foreach ($check in @(Get-RouteChecks -SampleMode:$Sample)) {

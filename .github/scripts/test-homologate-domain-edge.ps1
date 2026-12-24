@@ -20,12 +20,12 @@ if ((Expected-Mime '/curriculo/rodrigo-de-oliveira.pdf') -ne 'application/pdf' -
 if ($policy.hsts.expression -ne '(http.host eq "rodrioliveira.com" and ssl)') {
     throw 'HSTS edge rule must be limited to the canonical HTTPS host.'
 }
-$expectedCors = @('/', '/notificacoes/', '/case-studies/adr-guard/', '/case-studies/dapper-fluentmap/', '/case-studies/dotnet-observability-lab/', '/case-studies/engenharia-dotnet/', '/case-studies/portfolio/', '/case-studies/reliable-webhooks/', '/case-studies/repo-control-center/', '/en/', '/en/case-studies/adr-guard/', '/en/case-studies/dapper-fluentmap/', '/en/case-studies/dotnet-observability-lab/', '/en/case-studies/engenharia-dotnet/', '/en/case-studies/portfolio/', '/en/case-studies/reliable-webhooks/', '/en/case-studies/repo-control-center/', '/en/services/', '/es/', '/es/case-studies/adr-guard/', '/es/case-studies/dapper-fluentmap/', '/es/case-studies/dotnet-observability-lab/', '/es/case-studies/engenharia-dotnet/', '/es/case-studies/portfolio/', '/es/case-studies/reliable-webhooks/', '/es/case-studies/repo-control-center/', '/es/servicios/', '/privacidade-web-push/', '/servicos/', '/curriculo/', '/en/resume/', '/es/curriculo/', '/offline.html', '/en/offline.html', '/es/offline.html', '/pt-br/', '/publicacoes/', '/publicacoes/index.html', '/en/publications/', '/en/publications/index.html', '/es/publicaciones/', '/es/publicaciones/index.html', '/site.webmanifest', '/sw.js', '/biblioteca-offline/', '/en/offline-library/', '/es/biblioteca-offline/')
-if (@($policy.corsHtmlRule.paths).Count -ne $expectedCors.Count) { throw 'CORS route count changed.' }
-foreach ($route in $expectedCors) {
-    if (@($policy.corsHtmlRule.paths) -cnotcontains $route) { throw 'CORS exact route missing.' }
-}
-if (@($policy.corsHtmlRule.paths) -ccontains '/.well-known/ard.json') { throw 'Machine-readable CORS was widened.' }
+$expectedCors = @('/artigos/', '/en/articles/', '/es/articulos/', '/en/articles/dev-containers-for-dotnet/',
+    '/en/articles/domain-events-architectural-perspective/', '/en/articles/dev-containers-for-dotnet/index.html',
+    '/biblioteca-offline/index.html', '/en/offline-library/index.html', '/es/biblioteca-offline/index.html',
+    '/curriculo/index.html', '/en/resume/index.html', '/es/curriculo/index.html', '/notificacoes/index.html',
+    '/en/publications/index.html', '/es/publicaciones/index.html', '/publicacoes/', '/publicacoes/index.html',
+    '/site.webmanifest', '/sw.js')
 if ($policy.hsts.observed -cne 'max-age=2592000') { throw 'Unexpected HSTS baseline.' }
 $expectedClasses = @('notFound', 'notificationGateway', 'institutional', 'resume', 'offline', 'redirect')
 $fullChecks = @(Get-RouteChecks)
@@ -189,9 +189,12 @@ Assert-PolicyFixture 'reordered' { param($p) $ordered = [ordered]@{}; foreach ($
 Assert-PolicyFixture 'wrong-host' { param($p) $p.targetHost = 'unreviewedClassSecret.example' } $false 'Unexpected policy host.'
 $absent = Parse-HeaderBlock "HTTP/1.1 200 OK`r`n" 0
 $wildcard = Parse-HeaderBlock "HTTP/1.1 200 OK`r`nAccess-Control-Allow-Origin: *`r`n" 0
+$empty = Parse-HeaderBlock "HTTP/1.1 200 OK`r`nAccess-Control-Allow-Origin: `r`n" 0
 $duplicate = Parse-HeaderBlock "HTTP/1.1 200 OK`r`nAccess-Control-Allow-Origin: *`r`nAccess-Control-Allow-Origin: *`r`n" 0
-if (-not ((Check-Cors $absent '/biblioteca-offline/' 'GET') -match '^PASS \|') -or
-    -not ((Check-Cors $wildcard '/biblioteca-offline/' 'HEAD') -match '^FAIL \|') -or
+if (-not ((Check-Cors $absent '/biblioteca-offline/index.html' 'GET' 'institutional') -match '^PASS \|') -or
+    -not ((Check-Cors $wildcard '/artigos/' 'HEAD' 'institutional') -match '^FAIL \|') -or
+    -not ((Check-Cors $empty '/artigos/' 'GET' 'institutional') -match '^FAIL \|') -or
+    -not ((Check-Cors $wildcard '/artigos/feed.xml' 'GET' 'institutional') -match '^PASS \| CORS positive control') -or
     -not ((Check-Cors $wildcard '/llms.txt' 'GET') -match '^PASS \|') -or
     -not ((Check-Cors $absent '/llms.txt' 'HEAD') -match '^FAIL \|') -or
     -not ((Check-Cors $duplicate '/llms.txt' 'HEAD') -match '^FAIL \|')) {

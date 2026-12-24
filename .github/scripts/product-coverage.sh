@@ -48,14 +48,16 @@ NODE
 
 # The gateway tests import the TypeScript handler directly as well as exercising
 # the Wrangler bundle in Miniflare. Include the directly executed lines in the
-# same LCOV artifact consumed by SonarQube; do not count mocks as source coverage.
+# same LCOV artifact consumed by SonarQube. Include the audit CLI exercised
+# by the dependency tests. The npm and gateway fixtures stay outside the report.
 (
   cd edge/cloudflare-worker
-  npm ci --ignore-scripts --no-audit --no-fund
+  npm ci --include=dev --ignore-scripts --no-audit --no-fund
   npm run build
 )
 node --test --experimental-test-coverage \
   --test-coverage-include='edge/cloudflare-worker/src/**' \
+  --test-coverage-include='edge/cloudflare-worker/scripts/audit-dependencies.mjs' \
   --test-reporter=spec --test-reporter-destination=stdout \
   --test-reporter=lcov --test-reporter-destination=coverage/worker-lcov.info \
   edge/cloudflare-worker/test/*.test.mjs
@@ -65,11 +67,17 @@ const fs = require('node:fs');
 const path = require('node:path');
 const worker = fs.readFileSync('coverage/worker-lcov.info', 'utf8');
 const records = worker.split('end_of_record').filter((record) => record.trim());
-assert.equal(records.length, 1, 'Worker coverage must contain only the handler source');
-const source = records[0].match(/^SF:(.+)$/m)?.[1];
-const relative = path.relative(process.cwd(), path.resolve(source.trim())).split(path.sep).join('/');
-assert.equal(relative, 'edge/cloudflare-worker/src/index.ts');
-assert.ok(Number(records[0].match(/^LH:(\d+)$/m)?.[1] || 0) > 0, 'Worker source was not executed');
+const expected = new Set([
+  'edge/cloudflare-worker/src/index.ts',
+  'edge/cloudflare-worker/scripts/audit-dependencies.mjs',
+]);
+for (const record of records) {
+  const source = record.match(/^SF:(.+)$/m)?.[1];
+  const relative = path.relative(process.cwd(), path.resolve(source.trim())).split(path.sep).join('/');
+  assert.ok(expected.delete(relative), 'Unexpected or duplicate Worker coverage source: ' + relative);
+  assert.ok(Number(record.match(/^LH:(\d+)$/m)?.[1] || 0) > 0, 'Worker source was not executed: ' + relative);
+}
+assert.equal(expected.size, 0, 'Worker coverage is missing a required source');
 fs.appendFileSync('coverage/lcov.info', worker);
-console.log('LCOV includes directly executed Worker TypeScript source.');
+console.log('LCOV includes directly executed Worker and npm audit source.');
 NODE
