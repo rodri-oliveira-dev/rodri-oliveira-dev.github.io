@@ -371,6 +371,28 @@ class ReconciliationTests(unittest.TestCase):
         self.wait.assert_not_called()
         self.dispatch.assert_not_called()
 
+    def test_rejected_classification_reports_only_controlled_diagnostics(self):
+        for classification in ("full", "blocked"):
+            with self.subTest(classification=classification), patch.object(publication, "summary") as summary:
+                self.proof.update(classification=classification, reason="fixture reason",
+                                  protected_paths=["edge/cloudflare-worker/src/index.ts"],
+                                  unclassified_paths=["unknown.txt"] if classification == "blocked" else [],
+                                  secret_fixture="must not appear")
+                if classification == "blocked":
+                    with self.assertRaisesRegex(RuntimeError, "routing blocked"):
+                        self.assess()
+                else:
+                    self.assertIsNone(self.assess())
+                messages = [call.args[0] for call in summary.call_args_list]
+                diagnostic = next(line for line in messages if line.startswith("Eligibility diagnostic: "))
+                data = json.loads(diagnostic.split(": ", 1)[1])
+                self.assertEqual(data["classification"], classification)
+                self.assertEqual(data["protected_paths"], ["edge/cloudflare-worker/src/index.ts"])
+                self.assertEqual(data["unclassified_paths"], self.proof["unclassified_paths"])
+                self.assertNotIn("secret_fixture", data)
+        self.wait.assert_not_called()
+        self.dispatch.assert_not_called()
+
     def test_main_advances_during_gates_or_at_last_dispatch(self):
         self.main.side_effect = [True, False]
         self.assertIsNone(self.assess())
