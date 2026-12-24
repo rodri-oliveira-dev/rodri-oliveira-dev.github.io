@@ -53,9 +53,9 @@ async function testInvitation(page, home) {
       await page.setViewportSize(dimensions(width));
       for (const target of await targets.all()) {
         if (!await target.isVisible()) continue;
-        await target.scrollIntoViewIfNeeded();
-        await target.focus();
         const hit = await target.evaluate(element => {
+          element.scrollIntoView({ block: "center", behavior: "instant" });
+          element.focus({ preventScroll: true });
           const rect = element.getClientRects()[0];
           return element === document.activeElement && element.contains(
             document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2));
@@ -106,9 +106,9 @@ async function testStudy(page, route) {
     const index = geometry.findIndex(item => item.content > item.view && (width !== 390 || item.table));
     if (index === -1) continue;
     const region = regions.nth(index);
-    await region.scrollIntoViewIfNeeded();
     // Use adjacent native controls to exercise sequential focus regardless of link tab preferences.
     await region.evaluate(element => {
+      element.scrollIntoView({ block: "center", behavior: "instant" });
       for (const [id, side] of [["before-scroll-test", "before"], ["after-scroll-test", "after"]]) {
         const button = document.createElement("button");
         button.id = id;
@@ -123,16 +123,19 @@ async function testStudy(page, route) {
     assert.equal(await region.evaluate(element =>
       element === document.activeElement && getComputedStyle(element).outlineStyle === "solid"), true);
     await page.keyboard.press("ArrowRight");
-    await page.waitForFunction(selector => document.activeElement.matches(selector) &&
-      document.activeElement.scrollLeft > 0, scrollers);
-    const offset = await region.evaluate(element => Math.round(element.scrollLeft));
+    const motion = await page.waitForFunction(selector => {
+      const element = document.activeElement;
+      return element.matches(selector) && element.scrollLeft >= 1 && element.scrollLeft;
+    }, scrollers);
+    const offset = await motion.jsonValue();
+    await motion.dispose();
     assert.ok(offset > 0);
     await page.keyboard.press("Tab");
     assert.equal(await page.evaluate(() => document.activeElement.id), "after-scroll-test");
     await page.evaluate(() => document.querySelectorAll("#before-scroll-test, #after-scroll-test")
       .forEach(element => element.remove()));
     console.log(route + " at " + width + ": " + geometry[index].view + "/" + geometry[index].content +
-      " px, keyboard scroll +" + offset + " px");
+      " px, keyboard scroll +" + offset.toFixed(1) + " px");
   }
 
   const code = regions.filter({ has: page.locator("code") }).first();
