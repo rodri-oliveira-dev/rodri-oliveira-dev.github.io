@@ -12,5 +12,5 @@ export default [
       "@typescript-eslint/no-unused-vars": "error",
     },
   },
-  { files: ["test/**/*.mjs"], rules: { "no-constant-condition": "error" } },
+  { files: ["scripts/**/*.mjs", "test/**/*.mjs"], rules: { "no-constant-condition": "error", "no-unused-vars": "error" } },
 ];

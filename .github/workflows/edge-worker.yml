@@ -7,6 +7,9 @@ on:
       - 'edge/cloudflare-worker/**'
       - '.github/scripts/edge-deploy-policy.py'
       - '.github/scripts/test_edge_deploy_policy.py'
+      - '.github/security-edge-policy.json'
+      - '.github/scripts/print-security-edge-rules.cjs'
+      - '.github/scripts/test-security-edge-policy.cjs'
       - '.github/workflows/edge-worker.yml'
       - 'infra/terraform/cloudflare-edge/**'
   push:
@@ -15,6 +18,9 @@ on:
       - 'edge/cloudflare-worker/**'
       - '.github/scripts/edge-deploy-policy.py'
       - '.github/scripts/test_edge_deploy_policy.py'
+      - '.github/security-edge-policy.json'
+      - '.github/scripts/print-security-edge-rules.cjs'
+      - '.github/scripts/test-security-edge-policy.cjs'
       - '.github/workflows/edge-worker.yml'
       - 'infra/terraform/cloudflare-edge/**'
   workflow_dispatch:
@@ -59,10 +65,15 @@ jobs:
           python3 -m unittest discover -s .github/scripts -p 'test_edge_deploy_policy.py'
           node --test .github/scripts/test-pwa.cjs .github/scripts/test-pwa-web-push.mjs
           node --test .github/scripts/test-security-edge-policy.cjs
+      - name: Install Worker dependencies from lockfile
+        working-directory: edge/cloudflare-worker
+        run: npm ci --include=dev --ignore-scripts --no-audit --no-fund
+      - name: Audit Worker dependencies, including build tools
+        working-directory: edge/cloudflare-worker
+        run: npm run audit:deps
       - name: Build and test the isolated Worker
         working-directory: edge/cloudflare-worker
         run: |
-          npm ci --ignore-scripts --no-audit --no-fund
           npm run check
           npm run dry-run:production
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
@@ -137,6 +148,6 @@ jobs:
         run: |
           test -n "$CLOUDFLARE_API_TOKEN"
           test -n "$CLOUDFLARE_ACCOUNT_ID"
-          npm ci --ignore-scripts --no-audit --no-fund
+          npm ci --include=dev --ignore-scripts --no-audit --no-fund
           ./node_modules/.bin/wrangler deploy --dry-run --outdir dist
           ./node_modules/.bin/wrangler deploy

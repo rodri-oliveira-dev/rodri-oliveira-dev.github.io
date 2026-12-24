@@ -5,7 +5,7 @@ const path = require("node:path");
 
 const ROOT = path.resolve(__dirname, "../..");
 const POLICY = JSON.parse(fs.readFileSync(path.join(ROOT, ".github/security-edge-policy.json"), "utf8"));
-const { expression, rules, inventoryLines } = require("./print-security-edge-rules.cjs");
+const { expression, rules, inventoryLines, htmlPaths, matchesHtmlGroup, matchesCspGroup, corsExpression } = require("./print-security-edge-rules.cjs");
 const HTML_ROOTS = ["index.html", "offline.html", "pt-br/index.html", "biblioteca-offline/index.html", "en/offline-library/index.html", "es/biblioteca-offline/index.html"];
 const ARTICLE_PREFIXES = ["/artigos/", "/en/articles/", "/es/articulos/"];
 const META = /<meta http-equiv="Content-Security-Policy" content="([^"]+)"/;
@@ -44,6 +44,7 @@ function assertMetaCsp(route, expected, className) {
   const metaDirectives = directives(meta);
   assert.ok(!metaDirectives.has("frame-ancestors"), `meta cannot set frame-ancestors: ${route}`);
   metaDirectives.set("frame-ancestors", "'none'");
+  if (className === "resume") metaDirectives.set("upgrade-insecure-requests", "");
   assert.deepEqual(expected, metaDirectives, `HTTP CSP must preserve the full meta policy: ${route}`);
   if (className === "institutional" || className === "resume") {
     assert.equal(metaDirectives.get("script-src-elem"), "'self' https://www.googletagmanager.com");
@@ -87,13 +88,13 @@ function validate(policy) {
     "X-Frame-Options": "DENY",
     "Permissions-Policy": "camera=(), microphone=(), geolocation=()"
   });
-  assert.equal(policy.corsHtmlAction, "owner-reported-exact-removal-scope");
+  assert.equal(policy.corsHtmlAction, "reviewed-html-classes-with-legacy-exceptions");
   assert.deepEqual(policy.corsHtmlRule, {
     order: 6,
     operation: "Remove",
     header: "Access-Control-Allow-Origin",
-    match: "targetHost-and-exact-owner-reported-paths",
-    paths: ["/", "/notificacoes/", "/case-studies/adr-guard/", "/case-studies/dapper-fluentmap/", "/case-studies/dotnet-observability-lab/", "/case-studies/engenharia-dotnet/", "/case-studies/portfolio/", "/case-studies/reliable-webhooks/", "/case-studies/repo-control-center/", "/en/", "/en/case-studies/adr-guard/", "/en/case-studies/dapper-fluentmap/", "/en/case-studies/dotnet-observability-lab/", "/en/case-studies/engenharia-dotnet/", "/en/case-studies/portfolio/", "/en/case-studies/reliable-webhooks/", "/en/case-studies/repo-control-center/", "/en/services/", "/es/", "/es/case-studies/adr-guard/", "/es/case-studies/dapper-fluentmap/", "/es/case-studies/dotnet-observability-lab/", "/es/case-studies/engenharia-dotnet/", "/es/case-studies/portfolio/", "/es/case-studies/reliable-webhooks/", "/es/case-studies/repo-control-center/", "/es/servicios/", "/privacidade-web-push/", "/servicos/", "/curriculo/", "/en/resume/", "/es/curriculo/", "/offline.html", "/en/offline.html", "/es/offline.html", "/pt-br/", "/publicacoes/", "/publicacoes/index.html", "/en/publications/", "/en/publications/index.html", "/es/publicaciones/", "/es/publicaciones/index.html", "/site.webmanifest", "/sw.js", "/biblioteca-offline/", "/en/offline-library/", "/es/biblioteca-offline/"],
+    match: "targetHost-and-successful-html-classes-or-exact-legacy-paths",
+    legacyRestrictedPaths: ["/publicacoes/", "/publicacoes/index.html", "/site.webmanifest", "/sw.js"],
     enabled: false
   });
   assert.equal(policy.cacheMode, "standard-respect-existing");
@@ -121,7 +122,13 @@ function validate(policy) {
   assert.equal(Date.parse(policy.hsts.nextPromotion.notBeforeUtc) - Date.parse(policy.hsts.observedHttpHead.observedAtUtc),
     policy.hsts.nextPromotion.stabilityWindowDays * 86400 * 1000);
   assert.deepEqual(policy.discoveryRule, {"order":10,"name":"Agent Readiness - Discovery Headers","operation":"Set static","paths":["/","/en/","/es/"],"header":"Link","value":"</llms.txt>; rel=\"describedby\"","reportedActive":true});
-  assert.deepEqual(policy.corsPositiveControls, ["/llms.txt","/.well-known/ard.json","/sitemap.xml"]);
+  for (const control of ["/llms.txt", "/.well-known/ard.json", "/sitemap.xml",
+    "/artigos/feed.xml", "/en/articles/feed.xml", "/es/articulos/feed.xml",
+    "/newsletter/feed.xml", "/.well-known/ai-catalog.json", "/.well-known/agent-skills/discover-portfolio/SKILL.md",
+    "/assets/js/webmcp.js", "/assets/js/webmcp-tools.mjs", "/curriculo/rodrigo-de-oliveira.pdf",
+    "/assets/contact/rodrigo-de-oliveira-pt-br.vcf"]) {
+    assert.ok(policy.corsPositiveControls.includes(control), `missing CORS control: ${control}`);
+  }
   assert.deepEqual(policy.tlsRiskDisposition, {"date":"2026-12-09","acceptedBy":"owner","minimumVersion":"1.2","tls13Enabled":true,"plan":"Free","accepted":["legacy-CBC-in-TLS-1.2","SHA-1-in-TLS-1.2-handshake"],"reassessOn":"material change in threat, provider, compatibility or security requirements"});
   assert.equal(policy.baselineRule.headers[policy.permissionsPolicyRule.header], policy.permissionsPolicyRule.value);
   assert.deepEqual([policy.baselineRule.order, ...Object.values(policy.htmlClasses).map(g => g.order), policy.corsHtmlRule.order, policy.hsts.order, policy.discoveryRule.order].sort((a,b) => a-b), [1,2,3,4,5,6,7,8,9,10]);
@@ -157,21 +164,21 @@ function validate(policy) {
       assert.equal(evidence.pass, evidence.paths.length);
       assert.equal(evidence.fail, 0);
       assert.equal(group.observedCsp,
-        group.enforcementCsp.replace(" https://rodrioliveira.com/api/analytics/probe;", ";"));
+        group.enforcementCsp.replace(" https://rodrioliveira.com/api/analytics/probe;", ";")
+          .replace(className === "resume" ? /; upgrade-insecure-requests$/ : /$^/, ""));
     } else {
       assert.doesNotMatch(group.enforcementCsp, /portfolio-analytics|google/);
     }
     for (const route of group.paths) {
       assert.match(route, /^\/[a-z0-9/.-]*$/);
       assert.ok(!ARTICLE_PREFIXES.some((prefix) => route.startsWith(prefix)), `Route overlaps article prefix: ${route}`);
-      if (route !== "/publicacoes/") assertMetaCsp(route, candidate, className);
+      assertMetaCsp(route, candidate, className);
       if (className !== "notFound") {
         assert.ok(!routes.has(route), `Duplicate route: ${route}`);
         routes.add(route);
       }
     }
   }
-  assert.deepEqual([...policy.corsHtmlRule.paths].sort(), [...routes, "/publicacoes/index.html", "/en/publications/index.html", "/es/publicaciones/index.html", "/site.webmanifest", "/sw.js"].sort());
   return routes;
 }
 
@@ -191,12 +198,16 @@ test("the CSP keeps all existing exact routes and covers every published article
     }
   }
   const exactRoutes = htmlRoutes.filter((route) => !ARTICLE_PREFIXES.some((prefix) => route.startsWith(prefix)));
-  // The versioned Cloudflare observation includes the legacy catalog until edge reconciliation.
-  assert.equal(exactRoutes.includes("/publicacoes/"), false);
-  assert.ok(routes.delete("/publicacoes/"));
+  assert.ok(!routes.has("/publicacoes/"), "retired catalog belongs to the 404 class");
   assert.deepEqual([...routes].sort(), exactRoutes.sort());
   assert.equal(routes.size, 41);
   for (const file of HTML_ROOTS) assert.ok(exactRoutes.includes(`/${file.replace(/index\.html$/, "")}`));
+  const groups = Object.entries(POLICY.htmlClasses).filter(([name]) => name !== "notFound");
+  for (const route of htmlRoutes.flatMap((route) => route.endsWith("/") ? [route, `${route}index.html`] : [route])) {
+    const matches = groups.filter(([, group]) => matchesHtmlGroup(group, route, 200, "text/html"));
+    assert.equal(matches.length, 1, `exactly one HTML class: ${route}`);
+    assertMetaCsp(route, directives(matches[0][1].enforcementCsp), matches[0][0]);
+  }
 });
 
 test("the 404 CSP preserves the Pages fallback meta and only adds frame-ancestors", () => {
@@ -219,17 +230,36 @@ test("the 404 CSP preserves the Pages fallback meta and only adds frame-ancestor
 
 test("candidate CORS removal is limited to reviewed HTML routes", () => {
   validate(POLICY);
-  const corsRoutes = new Set(POLICY.corsHtmlRule.paths);
-  const wouldRemoveAcao = (route, enabled) => enabled && corsRoutes.has(route);
-  for (const route of corsRoutes) {
-    assert.equal(wouldRemoveAcao(route, false), false, "candidate is disabled");
-    assert.equal(wouldRemoveAcao(route, true), true);
+  const groups = Object.entries(POLICY.htmlClasses).filter(([name]) => name !== "notFound").map(([, group]) => group);
+  const removes = (route, status = 200, mime = "text/html") =>
+    POLICY.corsHtmlRule.legacyRestrictedPaths.includes(route) ||
+    groups.some((group) => matchesHtmlGroup(group, route, status, mime));
+  for (const route of [...ARTICLE_PREFIXES, "/en/articles/dev-containers-for-dotnet/",
+    "/en/articles/domain-events-architectural-perspective/", "/en/index.html", "/es/biblioteca-offline/index.html"]) {
+    assert.ok(removes(route));
+    assert.ok(!removes(route, 301));
+    assert.ok(!removes(route, 404));
   }
-  for (const route of [...POLICY.corsPositiveControls, ...ARTICLE_PREFIXES, "/404.html", "/assets/js/webmcp.js", "/newsletter/feed.xml", "/curriculo/rodrigo-de-oliveira.pdf", "/en/index.html", "/assets/data/devto-articles.json"]) {
-    assert.equal(wouldRemoveAcao(route, true), false, `preserve machine-readable CORS pending consumer review: ${route}`);
+  for (const [route, mime] of [
+    ["/artigos/feed.xml", "application/xml"], ["/en/articles/asset.js", "application/javascript"],
+    ["/es/articulos/article.json", "application/json"], ["/artigos/article.md", "text/markdown"],
+    ["/en/articles/article.pdf", "application/pdf"], ["/es/articulos/contact.vcf", "text/vcard"],
+    ...POLICY.corsPositiveControls.map((route) => [route, "application/octet-stream"]),
+    ...["/llms.txt", "/404.html", "/api/web-push/config", "/assets/js/webmcp.js"].map((route) => [route, "text/html"]),
+  ]) {
+    assert.ok(!removes(route, 200, mime), `preserve CORS outside the reviewed HTML classes: ${route}`);
   }
-  assert.equal(corsRoutes.size, 47);
-  assert.equal(expression(POLICY.targetHost, [...corsRoutes]).includes("/sw.js"), true);
+  assert.ok(removes("/sw.js", 200, "application/javascript"));
+  assert.ok(removes("/site.webmanifest", 200, "application/manifest+json"));
+  assert.ok(removes("/publicacoes/", 404));
+  const filter = corsExpression();
+  assert.match(filter, /^\(http\.host eq "rodrioliveira\.com" and \(\(http\.response\.code eq 200 and http\.response\.content_type\.media_type eq "text\/html" and /);
+  assert.ok(filter.endsWith(' or http.request.uri.path in {"/publicacoes/" "/publicacoes/index.html" "/site.webmanifest" "/sw.js"}))'));
+  for (const [name, group] of Object.entries(POLICY.htmlClasses)) {
+    if (name === "notFound") continue;
+    for (const item of htmlPaths(group)) assert.ok(filter.includes(`"${item}"`));
+  }
+  assert.ok(filter.length <= 4096);
 });
 
 test("six Cloudflare filters preserve exact paths, article prefixes and an HTML 404 scope", () => {
@@ -242,7 +272,15 @@ test("six Cloudflare filters preserve exact paths, article prefixes and an HTML 
         ' and not cf.response.error_type in {"managed_challenge" "iuam" "legacy_challenge" "country_challenge" "precursor_interstitial"}' +
         ' and http.response.content_type.media_type eq "text/html" and (http.response.code eq 404 or http.request.uri.path eq "/404.html"))');
     } else {
-      assert.equal(rule.expression, expression(POLICY.targetHost, group.paths, group.pathPrefixes));
+      const existing = expression(POLICY.targetHost, group.paths, group.pathPrefixes);
+      const aliases = htmlPaths(group).filter((route) => !group.paths.includes(route));
+      if (!aliases.length) {
+        assert.equal(rule.expression, existing);
+      } else {
+        const base = existing.slice(existing.indexOf(" and ") + 5, -1);
+        const variant = `http.request.uri.path in {${aliases.map((route) => `"${route}"`).join(" ")}}`;
+        assert.equal(rule.expression, `(http.host eq "${POLICY.targetHost}" and (${base} or (http.response.code eq 200 and http.response.content_type.media_type eq "text/html" and ${variant})))`);
+      }
     }
     assert.equal(rule.enforcementValue, group.enforcementCsp);
     assert.ok(!rule.reportOnlyValue.includes("upgrade-insecure-requests"));
@@ -250,19 +288,19 @@ test("six Cloudflare filters preserve exact paths, article prefixes and an HTML 
     assert.match(rule.enforcementValue, /frame-ancestors 'none'/);
   }
   const institutional = generated.find((rule) => rule.name === "csp-institutional");
-  const exactPaths = POLICY.htmlClasses.institutional.paths.map((route) => `"${route}"`).join(" ");
-  const prefixes = ARTICLE_PREFIXES.map((prefix) => `starts_with(http.request.uri.path, "${prefix}")`).join(" or ");
-  assert.equal(institutional.expression, `(http.host eq "rodrioliveira.com" and (http.request.uri.path in {${exactPaths}} or ${prefixes}))`);
   assert.throws(() => expression(POLICY.targetHost, ["/"], ["/artigos"]), /path prefix/);
   assert.ok(generated.findIndex((rule) => rule.name === "csp-notFound") < generated.indexOf(institutional));
   assert.equal(directives(POLICY.htmlClasses.notificationGateway.enforcementCsp).get("connect-src"), "'self'");
   for (const group of Object.values(POLICY.htmlClasses)) {
     assert.ok(!group.enforcementCsp.includes("azurewebsites.net"), "published CSP candidate must not allow the Azure origin");
   }
-  const corsPaths = POLICY.corsHtmlRule.paths;
-  assert.equal(corsPaths.length, 47);
-  assert.equal(corsPaths.filter((route) => route.endsWith("/index.html")).length, 3);
-  assert.ok(expression(POLICY.targetHost, corsPaths).includes("/publicacoes/index.html"));
+  assert.ok(generated.every((rule) => rule.expression.length <= 4096));
+  const group = POLICY.htmlClasses.institutional;
+  assert.ok(matchesCspGroup(group, "/artigos/feed.xml", 200, "application/xml"));
+  assert.ok(matchesCspGroup(group, "/en/articles/missing/", 404, "text/html"));
+  assert.ok(matchesCspGroup(group, "/index.html", 200, "text/html"));
+  assert.ok(!matchesCspGroup(group, "/index.html", 301, "text/html"));
+  assert.ok(!matchesCspGroup(group, "/index.html", 200, "application/json"));
 });
 
 test("manual runbook matches the generated reference rules", () => {
@@ -283,13 +321,13 @@ test("invalid origins, widened CSP and stale coverage fail closed", () => {
     (copy) => { copy.corsHtmlRule.enabled = true; },
     (copy) => { copy.discoveryRule.paths.push("/notificacoes/"); },
     (copy) => { copy.discoveryRule.order = 7; },
-    (copy) => { copy.corsHtmlRule.paths.pop(); },
+    (copy) => { copy.corsHtmlRule.legacyRestrictedPaths.pop(); },
     (copy) => { copy.hsts.observed = "max-age=604800"; },
     (copy) => { copy.hsts.observed = "max-age=31536000"; },
     (copy) => { copy.hsts.nextPromotion.notBeforeUtc = "2027-01-21T20:56:32Z"; },
     (copy) => { copy.hsts.observedHttpHead.canonicalHttpHstsAbsent = false; },
     (copy) => { copy.corsHtmlRule.match = "all-paths"; },
-    (copy) => { copy.corsHtmlRule.paths.push("/assets/data/devto-articles.json"); },
+    (copy) => { copy.corsHtmlRule.legacyRestrictedPaths.push("/assets/data/devto-articles.json"); },
     (copy) => { copy.baselineRule.headers["Strict-Transport-Security"] = "max-age=31536000"; },
     (copy) => { copy.hsts.promotionApproved = true; },
     (copy) => { copy.referrerPolicyProposal.approved = true; },

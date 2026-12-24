@@ -2,6 +2,8 @@
 
 Data: 2026-12-23. Baseline de código: [`bf6b5a923ae639a00c619bb6484232bb38d60a3d`](https://github.com/rodri-oliveira-dev/rodri-oliveira-dev.github.io/commit/bf6b5a923ae639a00c619bb6484232bb38d60a3d). Estado: **revisão preliminar, não homologada**. Referência: [#521](https://github.com/rodri-oliveira-dev/rodri-oliveira-dev.github.io/issues/521).
 
+> Registro histórico da análise preliminar, preservado após a sincronização com a main em 24/12/2026. Para o parecer de governança consolidado, medições adicionais, matriz de evidências e a skill interna, consultar [auditoria visual #521](design-governance-visual-audit.md) e [`portfolio-design-governance`](../../.github/skills/portfolio-design-governance/SKILL.md). As observações deste documento continuam vinculadas à baseline acima; as pendências descritas refletem a etapa original e não foram reavaliadas nesta sincronização.
+
 ## Objetivo e método
 
 Avaliar se o desenho existente oferece identidade própria e oportunidades comprováveis de refinamento, não se a interface foi escrita por humanos ou por IA. O posicionamento é profissional, técnico e editorial; evitar converter o portfólio em landing page promocional. Este relatório usa inspeção visual qualitativa da versão pública desktop em PT-BR (tema escuro, viewport observado de aproximadamente 1348 × 926 px), revisão estática da baseline via GitHub e cálculo de contraste de pares de tokens opacos. Não foi verificada equivalência binária entre a publicação observada e a baseline. Não há capturas preservadas como artefatos nem medições computadas de outros viewports nesta etapa. Nenhuma ferramenta upstream foi instalada, executada ou utilizada para alterar o site; isto não é um relatório produzido pelos comandos Impeccable, Unslop ou Dimensional Drawing.

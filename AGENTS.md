@@ -88,6 +88,7 @@ Usar os workflows `Site validation`, `SEO validation`, `Accessibility`, `Lightho
 - `.github/skills/portfolio-services/SKILL.md`: páginas de serviços e narrativa comercial baseada em evidências.
 - `.github/skills/portfolio-case-studies/SKILL.md`: estudos de caso trilíngues.
 - `.github/skills/portfolio-accessibility/SKILL.md`: acessibilidade e responsividade.
+- `.github/skills/portfolio-design-governance/SKILL.md`: auditoria visual, documentação dimensional, hierarquia de UX e refinamento autorizado, em conjunto com a skill de acessibilidade.
 - `.github/skills/portfolio-content-sync/SKILL.md`: newsletter, DEV Community, Hashnode e feeds.
 - `.github/skills/portfolio-webmcp/SKILL.md`: ferramentas para agentes no navegador.
 - `.github/skills/portfolio-resume-pages/SKILL.md`: currículo HTML, PDF e deploy no Pages.

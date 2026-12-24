@@ -376,6 +376,8 @@ O workflow não faz mais push direto para a `main`. O checkout usa credenciais n
 
 ## Dependabot
 
+O [workflow de validação do Worker](workflows/edge-worker.yml) audita as dependências npm após instalar o lockfile e antes do check e dos dry-runs. O gate inclui dependências de desenvolvimento, bloqueia a partir de `moderate` e emite um resultado operacional distinto para indisponibilidade ou relatório inválido. A publicação autorizada depende da validação no mesmo run. A geração de cobertura para Sonar usa o mesmo lockfile e evita uma consulta redundante ao serviço de advisories. [Rastreabilidade da #515](../docs/specs/issue-515-integrated-security-hardening.md#auditoria-npm)
+
 O [`dependabot.yml`](dependabot.yml) mantém as GitHub Actions, os pacotes NuGet do backend de notificações, as dependências npm de `/.github/frontend-motion` e `/edge/cloudflare-worker`, e os providers dos seis roots Terraform (incluindo `/infra/terraform/cloudflare-edge`) atualizados, preservando o pinning por SHA das actions.
 
 A política é:

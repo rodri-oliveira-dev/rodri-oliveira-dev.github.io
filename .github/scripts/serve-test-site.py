@@ -22,7 +22,7 @@ class TestSiteHandler(SimpleHTTPRequestHandler):
     def end_headers(self):
         # Offline institutional tests must prove Cache Storage, not HTTP cache.
         # Editorial responses remain cacheable for runtime/saved scenarios.
-        if self.path.split("?", 1)[0] in self.institutional_routes:
+        if getattr(self, "path", "").split("?", 1)[0] in self.institutional_routes:
             self.send_header("Cache-Control", "no-store")
         super().end_headers()
 

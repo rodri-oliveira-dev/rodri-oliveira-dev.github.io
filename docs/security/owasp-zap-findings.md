@@ -21,6 +21,20 @@ O consolidado foi `ERROR`. O job do frontend terminou com sucesso por estar em m
 
 **Encaminhamento:** todos os ajustes técnicos e critérios de aceite estão consolidados na [issue #515 — SDD Hardening integrado](https://github.com/rodri-oliveira-dev/rodri-oliveira-dev.github.io/issues/515), incluindo CORS/CSP, contratos do DAST passivo, fixture ativa, diagnósticos sanitizados e auditoria npm. Manter os resultados históricos abaixo e os aceites anteriores em seus escopos originais. Não registrar resolução de alertas, nova exceção, aprovação de promoção HSTS, mudança Cloudflare, deploy ou homologação do backend neste PR.
 
+## Revisão do inventário da #515 — 24/12/2026
+
+O relatório sanitizado do frontend na tentativa 1 do run 51448102282, SHA `71d2185`, contém 20 achados fora da allowlist. A cobertura frontend registrou 52 GET. O resultado lógico do frontend foi `ALERTS`. O consolidado apresentou `ERROR` com falhas de cobertura e operação no backend. [Run 51448102282](https://github.com/rodri-oliveira-dev/rodri-oliveira-dev.github.io/actions/runs/51448102282)
+
+| Regra | Ocorrências | Disposição técnica |
+| --- | ---: | --- |
+| 10098, Medium | 5 | GET e HEAD confirmaram ACAO `*` nos três índices autorais e nos dois artigos EN do relatório. As páginas são públicas. A proposta restringe leitura cross-origin dessas respostas. A eliminação do alerta depende da política efetiva. |
+| 10027, Info | 2 | Ambas no Service Worker. O artefato omite os trechos dos comentários. Os apontamentos permanecem em triagem e o material publicado não sustenta atribuí-los a credenciais ou dados pessoais. |
+| 10109, Info | 3 | As três homepages carregam JavaScript para comportamento progressivo. A classificação descreve a aplicação frontend. |
+| 10015, Info | 5 | Três homepages e currículos PT-BR e ES-419. Revisar cache de documentos públicos com o contrato offline e distinguir as rotas privadas ou de configuração que exigem `no-store`. |
+| 10050-2, Info | 5 | Mesmas cinco páginas públicas. A presença de cache de conteúdo público é compatível com o desempenho esperado. A revalidação da política de borda e do cache offline segue pendente. |
+
+As disposições são técnicas e provisórias. Preservam a retenção, as severidades e a allowlist. [Proposta de borda e matriz HTTP](../specs/issue-515-integrated-security-hardening.md)
+
 ## Consolidação técnica local — 06/12/2026
 
 A [SDD final](../specs/security-roadmap-finalization.md) e o [runbook manual](cloudflare-final-runbook.md) atualizam o tratamento de #269/#311 sem alterar a baseline histórica abaixo. O active DAST isolado foi reexecutado localmente contra o host efêmero compilado de `origin/main` (`007eeebd`), ZAP 2.17.1: 1.950 requisições, cobertura completa, `ALERTS` (um Medium `10106` em `/api/subscriptions`, três Informational `10104`), zero `ERROR`. O preflight confirmou `Docker --internal`, ausência de portas publicadas, egress bloqueado (três tentativas externas registradas), registro/revogação sintéticos e administração negada. O host usa Azurite e doubles em memória, sem Cosmos/Key Vault/Push reais; os containers foram removidos. O artifact sanitizado não preserva sub-ID nem evidência individual de 10106. A regra oficial testa disponibilidade HTTP sem HTTPS; o alvo do scanner é `http://dast-stack:80`, por isso o alerta se reproduz. TLS artificial no harness mudaria o alvo medido e exigiria proxy/certificado/CA adicionais. Não há defeito demonstrado no TLS do backend público; manter Medium não aceito, sem exceção automática. A proposta exata anterior (`ruleId=10106`, `target=active`, `path=/api/subscriptions`, responsável mantenedor, expiração 2027-01-04) requer aprovação humana antes de qualquer entrada na allowlist.
