@@ -55,6 +55,8 @@ if (typeof document !== "undefined" && typeof window !== "undefined") (() => {
   let installing = false;
   let invitationSeen = false;
   let cardOpen = false;
+  let openedFromHelp = false;
+  trigger.setAttribute("aria-controls", card.id);
 
   const stored = (key) => {
     try { return window.sessionStorage.getItem(key) === "true"; }
@@ -75,6 +77,7 @@ if (typeof document !== "undefined" && typeof window !== "undefined") (() => {
       if (card.contains(document.activeElement)) document.activeElement.blur();
     }
     trigger.hidden = installed;
+    trigger.setAttribute("aria-expanded", String(cardOpen));
     card.hidden = !cardOpen;
     const selected = environment.value === "auto" ? detected : environment.value;
     guides.forEach((guide) => { guide.hidden = guide.dataset.guide !== selected; });
@@ -84,23 +87,33 @@ if (typeof document !== "undefined" && typeof window !== "undefined") (() => {
   };
 
   const closeCard = () => {
+    const focusWasInside = card.contains(document.activeElement);
     cardOpen = false;
     help.hidden = true;
     toggle.setAttribute("aria-expanded", "false");
     toggle.textContent = toggle.dataset.openLabel;
     environment.value = "auto";
     environmentFallback.open = false;
-    if (card.contains(document.activeElement) && !trigger.hidden)
-      trigger.focus({ preventScroll: true });
     sync();
+    if (focusWasInside) {
+      const destination = openedFromHelp ? trigger : card.nextElementSibling?.querySelector("h2");
+      if (destination && !destination.hidden) {
+        if (!openedFromHelp) destination.tabIndex = -1;
+        destination.focus();
+      }
+    }
+    openedFromHelp = false;
   };
   const openCard = (manual) => {
-    if (isInstalled() || cardOpen) return;
+    if (isInstalled()) return;
     cardOpen = true;
     sync();
     invitationSeen = true;
     store(invitationKey);
-    if (manual) toggle.focus({ preventScroll: true });
+    if (manual) {
+      openedFromHelp = true;
+      toggle.focus();
+    }
   };
   const maybeOfferInstallation = () => {
     if (detected === "unknown" || detected === "desktop-unsupported" || hasSeenInvitation()) return;

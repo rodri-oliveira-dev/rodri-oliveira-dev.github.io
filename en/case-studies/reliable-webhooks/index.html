@@ -117,7 +117,7 @@
     <section class="section architecture-section">
       <div class="container">
         <div class="section-heading wide-heading"><p class="eyebrow">Public API</p><h2>The application registers persistence, configures dispatch, and enqueues an immutable message.</h2></div>
-        <pre class="case-study-code" tabindex="0"><code><span class="code-comment">// Production: the application supplies a conforming durable store.</span>
+        <pre class="case-study-code" role="group" aria-label="Durable store configuration" tabindex="0"><code><span class="code-comment">// Production: the application supplies a conforming durable store.</span>
 services.<span class="code-method">AddSingleton</span>&lt;<span class="code-type">IWebhookDeliveryStore</span>, <span class="code-type">MyDurableWebhookStore</span>&gt;();
 
 <span class="code-type">ReliableWebhooksBuilder</span> webhooks = services.<span class="code-method">AddReliableWebhooks</span>(options =&gt;
@@ -163,7 +163,7 @@ webhooks.<span class="code-method">AddHostedDispatcher</span>();
           <article><h3>Receiver idempotency</h3><p>A stable ID helps deduplication, but the library cannot control the remote effect. The receiver chooses an appropriate authenticated key and persists its own idempotency decision.</p></article>
           <article><h3>Separated ports</h3><p>Store, transport, classifier, retry policy, signer, and providers can evolve independently. Composition gains flexibility, while custom implementations must preserve documented contracts.</p></article>
         </div>
-        <section class="case-study-table-wrap" aria-label="Library and application responsibilities" tabindex="0">
+        <section class="case-study-table-wrap" role="group" aria-label="Library and application responsibilities" tabindex="0">
           <table class="case-study-table">
             <caption class="visually-hidden">Responsibility split between ReliableWebhooks and the consuming application</caption>
             <thead><tr><th>Library responsibility</th><th>Application responsibility</th></tr></thead>

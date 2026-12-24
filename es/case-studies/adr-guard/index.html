@@ -138,7 +138,7 @@
           </div>
           <div>
             <h3>2. Configurar la regla</h3>
-            <pre class="case-study-code"><code>{
+            <pre class="case-study-code" role="group" aria-label="Configuración de la regla" tabindex="0"><code>{
   "schemaVersion": "1.0",
   "rules": [{
     "id": "domain-no-infrastructure",
@@ -164,7 +164,7 @@
         </div>
 
         <h3>3. Verificar la implementación inicialmente conforme</h3>
-        <pre class="case-study-code"><code>(
+        <pre class="case-study-code" role="group" aria-label="Comando de verificación inicial" tabindex="0"><code>(
   cd docs/examples/architectural-drift
   adr-guard drift . --rules .adrguard-fitness.json --format json
 )
@@ -172,11 +172,11 @@
         <p data-webmcp-excerpt="results">El <code>Domain.csproj</code> versionado contiene únicamente el SDK y el target framework. El conjunto estático completo no contiene la dependencia prohibida.</p>
 
         <h3>4. Introducir la referencia prohibida</h3>
-        <pre class="case-study-code"><code>&lt;ItemGroup&gt;
+        <pre class="case-study-code" role="group" aria-label="Referencia de proyecto prohibida" tabindex="0"><code>&lt;ItemGroup&gt;
   &lt;ProjectReference Include="../Infrastructure/Infrastructure.csproj" /&gt;
 &lt;/ItemGroup&gt;</code></pre>
         <p data-webmcp-excerpt="results">Al reemplazar el proyecto por el caso de prueba que infringe la regla y repetir el comando, el informe identifica la referencia y la línea con el resultado <code>violation</code>.</p>
-        <pre class="case-study-code"><code>(
+        <pre class="case-study-code" role="group" aria-label="Comando para escribir la línea base" tabindex="0"><code>(
   cd docs/examples/architectural-drift
   adr-guard drift . --rules .adrguard-fitness.json \
     --write-baseline drift-baseline.json
@@ -184,7 +184,7 @@
 # Revise la línea base antes de confirmarla</code></pre>
 
         <h3>5. Aplicar la política sin borrar matices</h3>
-        <div class="case-study-table-wrap">
+        <div class="case-study-table-wrap" role="group" aria-label="Comportamiento de las políticas" tabindex="0">
           <table class="case-study-table">
             <thead><tr><th>Ejecución</th><th>Comportamiento documentado</th><th>Lo que no significa</th></tr></thead>
             <tbody>
@@ -197,7 +197,7 @@
         </div>
 
         <h3>6. Corregir y volver a validar</h3>
-        <pre class="case-study-code"><code>(
+        <pre class="case-study-code" role="group" aria-label="Comando de verificación después de la corrección" tabindex="0"><code>(
   cd docs/examples/architectural-drift
   adr-guard drift . --rules .adrguard-fitness.json \
     --baseline drift-baseline.json

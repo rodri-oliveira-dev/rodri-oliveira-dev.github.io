@@ -137,7 +137,7 @@
           </div>
           <div>
             <h3>2. Configurar a regra</h3>
-            <pre class="case-study-code"><code>{
+            <pre class="case-study-code" role="group" aria-label="Configuração da regra" tabindex="0"><code>{
   "schemaVersion": "1.0",
   "rules": [{
     "id": "domain-no-infrastructure",
@@ -163,18 +163,18 @@
         </div>
 
         <h3>3. Verificar a implementação inicialmente conforme</h3>
-        <pre class="case-study-code"><code>adr-guard drift . --rules .adrguard-fitness.json --format json
+        <pre class="case-study-code" role="group" aria-label="Comando da verificação inicial" tabindex="0"><code>adr-guard drift . --rules .adrguard-fitness.json --format json
 # Resultado documentado pelo fixture: pass</code></pre>
         <p data-webmcp-excerpt="results">O <code>Domain.csproj</code> versionado contém apenas o SDK e o target framework. O conjunto estático completo não possui a dependência proibida.</p>
 
         <h3>4. Introduzir a referência proibida</h3>
-        <pre class="case-study-code"><code>&lt;ItemGroup&gt;
+        <pre class="case-study-code" role="group" aria-label="Referência de projeto proibida" tabindex="0"><code>&lt;ItemGroup&gt;
   &lt;ProjectReference Include="../Infrastructure/Infrastructure.csproj" /&gt;
 &lt;/ItemGroup&gt;</code></pre>
         <p data-webmcp-excerpt="results">Ao substituir o projeto pelo fixture de violação e repetir o comando, o relatório identifica a referência e a linha como <code>violation</code>.</p>
 
         <h3>5. Aplicar política sem apagar nuances</h3>
-        <div class="case-study-table-wrap">
+        <div class="case-study-table-wrap" role="group" aria-label="Comportamento das políticas" tabindex="0">
           <table class="case-study-table">
             <thead><tr><th>Execução</th><th>Comportamento documentado</th><th>O que não significa</th></tr></thead>
             <tbody>
@@ -187,7 +187,7 @@
         </div>
 
         <h3>6. Corrigir e validar novamente</h3>
-        <pre class="case-study-code"><code>adr-guard drift . --rules .adrguard-fitness.json \
+        <pre class="case-study-code" role="group" aria-label="Comando de verificação após a correção" tabindex="0"><code>adr-guard drift . --rules .adrguard-fitness.json \
   --baseline drift-baseline.json
 # Violação anterior: resolved
 # Regra atual: pass</code></pre>

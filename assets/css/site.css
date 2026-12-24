@@ -1458,6 +1458,11 @@ h1 {
   margin-top: 24px;
 }
 
+:is(.case-study-code, .case-study-table-wrap):focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: -3px;
+}
+
 .case-study-table {
   width: 100%;
   min-width: 720px;

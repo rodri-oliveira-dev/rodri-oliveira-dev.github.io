@@ -74,6 +74,32 @@ const destinationHref = (paths, key) => paths[key] || paths.home + "#" + key;
 
 const canonicalPagePath = (path) => path.replace(/\/index\.html$/, "/");
 
+const enableCaseStudyScroll = () => {
+  const regions = document.querySelectorAll("main :is(.case-study-code, .case-study-table-wrap)[tabindex]");
+  if (!regions.length) return;
+
+  const syncScrollableRegions = () => {
+    for (const region of regions) {
+      if (region.scrollWidth > region.clientWidth) region.tabIndex = 0;
+      else region.removeAttribute("tabindex");
+    }
+  };
+
+  syncScrollableRegions();
+  if (typeof ResizeObserver === "function") {
+    const observer = new ResizeObserver(syncScrollableRegions);
+    for (const region of regions) observer.observe(region);
+  } else {
+    window.addEventListener("resize", syncScrollableRegions);
+  }
+  const contentObserver = new MutationObserver(syncScrollableRegions);
+  for (const region of regions) {
+    contentObserver.observe(region, { subtree: true, childList: true, characterData: true });
+  }
+  document.fonts?.addEventListener("loadingdone", syncScrollableRegions);
+  window.addEventListener("pageshow", syncScrollableRegions);
+};
+
 const currentInstalledDestination = (pathname, hash, paths) => {
   if (pathname === paths.home) {
     if (hash === "#projects") return "projects";
@@ -465,6 +491,7 @@ function publicAnalyticsQuery(canonical) {
 }
 
 if (typeof document !== "undefined" && typeof window !== "undefined") (() => {
+  enableCaseStudyScroll();
   const metaCsp = document.querySelector('meta[http-equiv="Content-Security-Policy"]');
   if (metaCsp?.content?.includes("pwa-worker portfolio-analytics;")) {
     const canonical = document.querySelector('link[rel="canonical"]')?.href;
