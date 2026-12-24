@@ -310,13 +310,15 @@ def classify(repo, head, site, scope, *, own_pending_id=None, query=False):
         base = first["published_sha"]
         phase = "full-scope"
         mode, classes, reason = classify_site(site, scope, first["full_sha"], head)
-        result.update(full_paths=sorted(classes))
+        result.update(
+            full_paths=sorted(classes),
+            protected_paths=sorted(path for path, data in classes.items() if data[0] == "protected"),
+            unclassified_paths=sorted(path for path, data in classes.items() if data[0] == "unknown"),
+            path_findings={path: {"decision": data[0], "category": data[1], "reason": data[2]}
+                           for path, data in sorted(classes.items()) if data[0] != "eligible"},
+        )
         if query:
-            result.update(
-                changed_since_publication=sorted(site.changed_paths(base, head)),
-                protected_paths=sorted(path for path, data in classes.items() if data[0] == "protected"),
-                unclassified_paths=sorted(path for path, data in classes.items() if data[0] == "unknown"),
-            )
+            result.update(changed_since_publication=sorted(site.changed_paths(base, head)))
         if base == head:
             result.update(classification="blocked", reason="Candidate is already published", no_change=True)
         elif mode != "site":

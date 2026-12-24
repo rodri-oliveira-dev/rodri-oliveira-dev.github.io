@@ -82,6 +82,7 @@ SITE_TOOLING = {
     ".github/scripts/capture-issue-334-evidence.cjs",
     ".github/scripts/capture-pwa-screenshots.cjs",
     ".github/scripts/test-pwa-installed.cjs",
+    ".github/scripts/test-pwa-ux-regressions.cjs",
     ".github/scripts/test-pwa-authorial-reading.cjs",
     ".github/scripts/test-security-edge-policy.cjs",
     ".github/scripts/test-security-edge-browser.cjs",
@@ -101,13 +102,14 @@ PROTECTED_FILES = {
     ".github/scripts/print-security-edge-rules.cjs",
     ".github/scripts/site_domain.py", ".github/scripts/site-domain.cjs",
     ".github/scripts/homologate-domain-edge.ps1",
+    ".github/scripts/test-homologate-domain-edge.ps1",
     "scripts/security/zap_dast.py",
     ".github/scripts/editorial-gates.py", ".github/scripts/editorial-merge.py",
     ".github/scripts/editorial-publication.py", ".github/scripts/editorial-rebase.py",
     ".github/scripts/editorial-release.py", ".github/editorial-release-policy.json",
     ".github/scripts/test_editorial_release.py",
     ".github/scripts/editorial-deploy.py", ".github/scripts/editorial-smoke.py",
-    ".github/scripts/editorial-routing.py",
+    ".github/scripts/editorial-routing.py", ".github/scripts/test_editorial_routing.py",
     ".github/scripts/editorial-validation.py", ".github/scripts/resume-pdf-cache.py",
     ".github/scripts/test_resume_pdf_cache.py",
     ".github/scripts/indexnow-mode.py", ".github/scripts/indexnow-payload.py",
@@ -157,6 +159,10 @@ def classify_path(path):
         return "protected", "release workflow", "Full release workflow; only exact validation adapter is exempt"
     if path.startswith("backend/"):
         return "protected", "backend", ".NET source, projects, dependencies and configuration"
+    if path in {".gitattributes", ".github/dependabot.yml"}:
+        return "protected", "repository automation", "checkout integrity or automated dependency policy"
+    if path.startswith("edge/cloudflare-worker/"):
+        return "protected", "edge worker", "Cloudflare runtime, dependencies or operational validation; review edge deployment separately"
     if path.startswith("infra/"):
         return "protected", "infrastructure", "Terraform, identity, RBAC or cloud configuration"
     if path.startswith(".github/workflows/"):

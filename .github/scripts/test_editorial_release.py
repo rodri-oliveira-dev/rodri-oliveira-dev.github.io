@@ -101,22 +101,43 @@ class ClassificationTests(unittest.TestCase):
             with patch.object(scope, "read_at", side_effect=["old", "new"]):
                 self.assertEqual(release.classify_site(self.site, scope, FULL, HEAD)[0], expected)
 
+    def test_scheduled_classification_reports_protected_and_unknown_paths(self):
+        protected = [".gitattributes", ".github/dependabot.yml", "edge/cloudflare-worker/src/index.ts"]
+        for extra, expected in (([], "full"), (["unknown.txt"], "blocked")):
+            with self.subTest(extra=extra):
+                paths = protected + [".github/scripts/test-pwa-ux-regressions.cjs"] + extra
+                self.site.changed_paths.return_value = paths
+                self.site.classify_changes.return_value = {
+                    path: site.classify_path(path) for path in paths}
+                evidence = {"published_sha": BASE, "full_sha": FULL}
+                with patch.object(release, "require_main"), patch.object(
+                    release, "policy", return_value=(fixture_policy(), "policy")
+                ), patch.object(release, "baseline", return_value=evidence):
+                    result = release.classify(REPO, HEAD, self.site, scope)
+                self.assertEqual(result["classification"], expected)
+                self.assertEqual(result["protected_paths"], sorted(protected))
+                self.assertEqual(result["unclassified_paths"], extra)
+                self.assertEqual(result["path_findings"][".gitattributes"]["category"], "repository automation")
+                self.assertEqual(result["path_findings"]["edge/cloudflare-worker/src/index.ts"]["category"], "edge worker")
+                self.assertNotIn(".github/scripts/test-pwa-ux-regressions.cjs", result["path_findings"])
+                self.assertNotIn("authorized", result)
+
     def test_classification_rechecks_baseline_and_main_and_never_authorizes(self):
         evidence = {"published_sha": BASE, "full_sha": FULL, "deployment_id": 10}
         snapshots = [{"index.html": "a"}, {"index.html": "b"}]
-        with patch.object(release, "require_main") as main, patch.object(release, "policy", return_value=(fixture_policy(), "policy")), patch.object(release, "baseline", return_value=evidence) as baseline, patch.object(release, "classify_site", return_value=("site", ["index.html"], "site")), patch.object(scope, "tree", side_effect=snapshots):
+        with patch.object(release, "require_main") as main, patch.object(release, "policy", return_value=(fixture_policy(), "policy")), patch.object(release, "baseline", return_value=evidence) as baseline, patch.object(release, "classify_site", return_value=("site", {"index.html": ("eligible", "fixture", "fixture")}, "site")), patch.object(scope, "tree", side_effect=snapshots):
             result = release.classify(REPO, HEAD, self.site, scope)
             self.assertEqual(result["classification"], "site")
             self.assertEqual(main.call_count, 3)
             self.assertEqual(baseline.call_count, 2)
             self.assertNotIn("authorized", result)
-        with patch.object(release, "require_main"), patch.object(release, "policy", return_value=(fixture_policy(), "policy")), patch.object(release, "baseline", side_effect=[evidence, evidence | {"deployment_id": 99}]), patch.object(release, "classify_site", return_value=("site", [], "site")), patch.object(scope, "tree", side_effect=snapshots):
+        with patch.object(release, "require_main"), patch.object(release, "policy", return_value=(fixture_policy(), "policy")), patch.object(release, "baseline", side_effect=[evidence, evidence | {"deployment_id": 99}]), patch.object(release, "classify_site", return_value=("site", {}, "site")), patch.object(scope, "tree", side_effect=snapshots):
             self.assertEqual(release.classify(REPO, HEAD, self.site, scope)["classification"], "blocked")
         with patch.object(release, "require_main", side_effect=RuntimeError("stale")):
             self.assertEqual(release.classify(REPO, HEAD, self.site, scope)["failed_phase"], "candidate")
 
     def test_already_published_is_no_change_and_missing_baseline_blocks(self):
-        with patch.object(release, "require_main"), patch.object(release, "policy", return_value=(fixture_policy(), "policy")), patch.object(release, "baseline", return_value={"published_sha": HEAD, "full_sha": FULL}), patch.object(release, "classify_site", return_value=("site", [], "site")):
+        with patch.object(release, "require_main"), patch.object(release, "policy", return_value=(fixture_policy(), "policy")), patch.object(release, "baseline", return_value={"published_sha": HEAD, "full_sha": FULL}), patch.object(release, "classify_site", return_value=("site", {}, "site")):
             self.assertTrue(release.classify(REPO, HEAD, self.site, scope)["no_change"])
         with patch.object(release, "require_main"), patch.object(release, "policy", return_value=(fixture_policy(), "policy")), patch.object(release, "baseline", side_effect=ValueError("missing")):
             self.assertEqual(release.classify(REPO, HEAD, self.site, scope)["classification"], "blocked")
@@ -383,7 +404,7 @@ def main():
         head = self.edit({"hashnode"})
         base_evidence = {"published_sha": self.base, "full_sha": self.base}
         site.publication.api.side_effect = self.api(head, "automation/sync-rss-articles")
-        with patch.object(release, "require_main"), patch.object(release, "policy", return_value=(self.data, "policy")), patch.object(release, "baseline", return_value=base_evidence), patch.object(release, "classify_site", return_value=("site", [], "site")), patch.object(scope, "load", return_value=Mock(valid_url=valid_url)):
+        with patch.object(release, "require_main"), patch.object(release, "policy", return_value=(self.data, "policy")), patch.object(release, "baseline", return_value=base_evidence), patch.object(release, "classify_site", return_value=("site", {}, "site")), patch.object(scope, "load", return_value=Mock(valid_url=valid_url)):
             result = release.classify(REPO, head, site, scope)
             self.assertEqual(result["classification"], "editorial")
             self.assertEqual(result["prs"][0]["sources"], ["hashnode"])

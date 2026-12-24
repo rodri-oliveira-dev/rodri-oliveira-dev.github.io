@@ -272,6 +272,21 @@ class SiteOnlyReleaseTests(unittest.TestCase):
                      "infra/AGENTS.md", "content/articles/fr/entry.md", "content/articles/pt-BR/entry.html"):
             self.assertFalse(site_only.allowed_path(path), path)
 
+    def test_recent_release_paths_are_reviewed_without_opening_operational_scope(self):
+        for path in (".gitattributes", ".github/dependabot.yml",
+                     ".github/scripts/test-homologate-domain-edge.ps1",
+                     ".github/scripts/test_editorial_routing.py",
+                     "edge/cloudflare-worker/src/index.ts",
+                     "edge/cloudflare-worker/package-lock.json",
+                     "edge/cloudflare-worker/test/gateway.test.mjs",
+                     "edge/cloudflare-worker/scripts/audit-dependencies.mjs"):
+            with self.subTest(path=path):
+                self.assertEqual(site_only.classify_path(path)[0], "protected")
+                self.assertFalse(site_only.allowed_path(path))
+        self.assertTrue(site_only.allowed_path(".github/scripts/test-pwa-ux-regressions.cjs"))
+        for path in (".github/scripts/test-pwa-ux-regressions-local.cjs", "edge/unknown/index.ts"):
+            self.assertEqual(site_only.classify_path(path)[0], "unknown")
+
     def test_site_workflow_preserves_common_build_and_action_versions(self):
         full = (WORKFLOWS / "deploy-pages.yml").read_text(encoding="utf-8")
         site = (WORKFLOWS / "deploy-site.yml").read_text(encoding="utf-8")

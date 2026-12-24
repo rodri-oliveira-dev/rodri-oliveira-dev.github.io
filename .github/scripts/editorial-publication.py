@@ -324,6 +324,12 @@ def assess(repo, sha, retry_sha, *, wait):
     if classification not in {"editorial", "site"}:
         _, reason = routing.decision(classification, paths, False)
         summary(reason)
+        # Only controlled classification fields and tracked paths; never raw
+        # API responses, exceptions, environment or a complete proof payload.
+        diagnostic = {key: proof[key] for key in (
+            "classification", "reason", "failed_phase", "protected_paths", "unclassified_paths", "path_findings"
+        ) if key in proof}
+        summary("Eligibility diagnostic: " + json.dumps(diagnostic, sort_keys=True, ensure_ascii=True))
         if classification != "full":
             raise RuntimeError("Editorial routing blocked")
         return None
