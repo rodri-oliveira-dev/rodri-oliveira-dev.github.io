@@ -107,7 +107,7 @@
     <section class="section architecture-section" id="scenario">
       <div class="container">
         <div class="section-heading wide-heading"><p class="eyebrow">Scenario implementation</p><h2>An attribute-free entity, an infrastructure map, and a standard Dapper query.</h2></div>
-        <pre class="case-study-code"><code>using Dapper;
+        <pre class="case-study-code" role="group" aria-label="Mapping and query example" tabindex="0"><code>using Dapper;
 using Dapper.FluentMap;
 using Dapper.FluentMap.Mapping;
 
@@ -147,7 +147,7 @@ public sealed class CustomerMap : EntityMap&lt;Customer&gt;
     <section class="section case-study-section">
       <div class="container">
         <div class="section-heading wide-heading"><p class="eyebrow">Alternatives and trade-offs</p><h2>Three valid approaches place cost in different locations.</h2></div>
-        <div class="case-study-table-wrap"><table class="case-study-table">
+        <div class="case-study-table-wrap" role="group" aria-label="Comparison of approaches" tabindex="0"><table class="case-study-table">
           <thead><tr><th>Approach</th><th>Example</th><th>Advantage</th><th>Cost and best fit</th></tr></thead>
           <tbody>
             <tr><td>SQL aliases</td><td><code>SELECT CUST_NO AS Id, LEGAL_NM AS Name</code></td><td>No extra configuration; intent is visible in the query.</td><td>Repeats aliases across queries. Good for a one-off read or SQL owned by one operation.</td></tr>

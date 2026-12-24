@@ -492,6 +492,8 @@ main[data-pwa-library] :is([data-personal-items], [data-pwa-saved]) > li:not([hi
 
 @media (max-width: 640px) {
   .authorial-body pre { padding: .8rem; }
+  .authorial-library-counts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .authorial-library-counts > div:last-child { grid-column: 1 / -1; }
 }
 @media (max-width: 600px) {
   .authorial-controls { grid-template-columns: minmax(0, 1fr); }

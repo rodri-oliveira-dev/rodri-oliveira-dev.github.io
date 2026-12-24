@@ -131,7 +131,7 @@
         <div class="section-heading wide-heading"><p class="eyebrow">Reproducible implementation</p><h2>The Domain project starts without an Infrastructure reference. A later change introduces drift.</h2></div>
         <div class="case-study-two-column">
           <div class="case-study-copy"><h3>1. Record the decision</h3><p>The accepted ADR states: “The Domain project must not reference the Infrastructure project.” Its consequences acknowledge that conditional or dynamically expanded references require human review.</p></div>
-          <div><h3>2. Configure the rule</h3><pre class="case-study-code"><code>{
+          <div><h3>2. Configure the rule</h3><pre class="case-study-code" role="group" aria-label="Rule configuration" tabindex="0"><code>{
   "schemaVersion": "1.0",
   "rules": [{
     "id": "domain-no-infrastructure",
@@ -155,16 +155,16 @@
 }</code></pre></div>
         </div>
         <h3>3. Verify the initially conforming implementation</h3>
-        <pre class="case-study-code"><code>adr-guard drift . --rules .adrguard-fitness.json --format json
+        <pre class="case-study-code" role="group" aria-label="Initial verification command" tabindex="0"><code>adr-guard drift . --rules .adrguard-fitness.json --format json
 # Fixture's documented outcome: pass</code></pre>
         <p data-webmcp-excerpt="results">The committed <code>Domain.csproj</code> contains only its SDK and target framework. The complete static reference set does not contain the forbidden dependency.</p>
         <h3>4. Introduce the forbidden reference</h3>
-        <pre class="case-study-code"><code>&lt;ItemGroup&gt;
+        <pre class="case-study-code" role="group" aria-label="Forbidden project reference" tabindex="0"><code>&lt;ItemGroup&gt;
   &lt;ProjectReference Include="../Infrastructure/Infrastructure.csproj" /&gt;
 &lt;/ItemGroup&gt;</code></pre>
         <p data-webmcp-excerpt="results">After replacing the project with the violation fixture, the repeated command reports the exact reference and line as a <code>violation</code>.</p>
         <h3>5. Apply policy without erasing nuance</h3>
-        <div class="case-study-table-wrap"><table class="case-study-table">
+        <div class="case-study-table-wrap" role="group" aria-label="Policy behavior" tabindex="0"><table class="case-study-table">
           <thead><tr><th>Execution</th><th>Documented behavior</th><th>What it does not mean</th></tr></thead>
           <tbody>
             <tr><td><code>--policy advisory</code></td><td>The default; reports the violation without using it as an enforcement block.</td><td>It does not turn the violation into success.</td></tr>
@@ -174,7 +174,7 @@
           </tbody>
         </table></div>
         <h3>6. Fix and verify again</h3>
-        <pre class="case-study-code"><code>adr-guard drift . --rules .adrguard-fitness.json \
+        <pre class="case-study-code" role="group" aria-label="Verification command after the fix" tabindex="0"><code>adr-guard drift . --rules .adrguard-fitness.json \
   --baseline drift-baseline.json
 # Previous violation: resolved
 # Current rule: pass</code></pre>

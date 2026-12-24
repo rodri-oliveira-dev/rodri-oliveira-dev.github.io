@@ -1,9 +1,11 @@
 """Negative contracts for the declarative institutional PWA shell."""
 
 import importlib.util
+import hashlib
 import json
 from pathlib import Path
 import shutil
+import subprocess
 import tempfile
 import unittest
 
@@ -11,6 +13,26 @@ SOURCE = Path(__file__).resolve().parents[2]
 spec = importlib.util.spec_from_file_location("pwa_revision", Path(__file__).with_name("pwa_revision.py"))
 pwa = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(pwa)
+
+
+class CheckoutByteTests(unittest.TestCase):
+    def test_shell_checkout_matches_manifest_with_or_without_autocrlf(self):
+        versioned_worker = subprocess.check_output(
+            ["git", "show", ":sw.js"], cwd=SOURCE, text=True, encoding="utf-8"
+        )
+        hashes = json.loads(pwa.HASHES_PATTERN.search(versioned_worker)[0].split(" = ", 1)[1][:-1])
+        paths = {url: pwa.public_file(SOURCE, url).relative_to(SOURCE).as_posix() for url in hashes}
+        request = ("\0".join(paths.values()) + "\0").encode("utf-8")
+        for autocrlf in ("true", "false"):
+            with self.subTest(autocrlf=autocrlf), tempfile.TemporaryDirectory() as checkout:
+                subprocess.run(
+                    ["git", "-c", f"core.autocrlf={autocrlf}", "checkout-index", "--prefix",
+                     Path(checkout).as_posix() + "/", "--stdin", "-z"],
+                    cwd=SOURCE, input=request, check=True, timeout=30,
+                )
+                for url, relative in paths.items():
+                    actual = hashlib.sha256((Path(checkout) / relative).read_bytes()).hexdigest()
+                    self.assertEqual(actual, hashes[url], f"Checkout byte drift for {url}")
 
 
 class RevisionPolicyTests(unittest.TestCase):

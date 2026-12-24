@@ -117,7 +117,7 @@
     <section class="section architecture-section">
       <div class="container">
         <div class="section-heading wide-heading"><p class="eyebrow">API pública</p><h2>A aplicação registra persistência, configura o dispatcher e enfileira uma mensagem imutável.</h2></div>
-        <pre class="case-study-code" tabindex="0"><code><span class="code-comment">// Produção: a aplicação fornece um store durável e conforme.</span>
+        <pre class="case-study-code" role="group" aria-label="Configuração do armazenamento durável" tabindex="0"><code><span class="code-comment">// Produção: a aplicação fornece um store durável e conforme.</span>
 services.<span class="code-method">AddSingleton</span>&lt;<span class="code-type">IWebhookDeliveryStore</span>, <span class="code-type">MyDurableWebhookStore</span>&gt;();
 
 <span class="code-type">ReliableWebhooksBuilder</span> webhooks = services.<span class="code-method">AddReliableWebhooks</span>(options =&gt;
@@ -163,7 +163,7 @@ webhooks.<span class="code-method">AddHostedDispatcher</span>();
           <article><h3>Idempotência no destinatário</h3><p>O ID estável ajuda a reconhecer duplicatas, mas a biblioteca não controla o efeito remoto. O destinatário escolhe uma chave autenticada adequada e persiste sua própria decisão idempotente.</p></article>
           <article><h3>Portas separadas</h3><p>Store, transporte, classificador, retry, signer e providers podem evoluir isoladamente. A composição ganha flexibilidade, mas implementações customizadas devem preservar os contratos documentados.</p></article>
         </div>
-        <section class="case-study-table-wrap" aria-label="Responsabilidades da biblioteca e da aplicação" tabindex="0">
+        <section class="case-study-table-wrap" role="group" aria-label="Responsabilidades da biblioteca e da aplicação" tabindex="0">
           <table class="case-study-table">
             <caption class="visually-hidden">Divisão de responsabilidades entre ReliableWebhooks e a aplicação consumidora</caption>
             <thead><tr><th>Responsabilidade da biblioteca</th><th>Responsabilidade da aplicação</th></tr></thead>

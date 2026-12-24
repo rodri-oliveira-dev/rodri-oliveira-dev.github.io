@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - '**/*.html'
+      - '.gitattributes'
       - 'sw.js'
       - 'site.webmanifest'
       - '.github/pwa-shell-policy.json'
@@ -27,6 +28,7 @@ on:
       - main
     paths:
       - '**/*.html'
+      - '.gitattributes'
       - 'sw.js'
       - 'site.webmanifest'
       - '.github/pwa-shell-policy.json'
@@ -142,6 +144,9 @@ jobs:
           PWA_TEST_ENGINE: ${{ matrix.browser }}
           PWA_EVIDENCE_DIR: ${{ matrix.browser == 'chromium' && format('{0}/design-system', runner.temp) || '' }}
         run: node .github/scripts/test-pwa-installed.cjs
+
+      - name: Verify installation invitation, scrollable studies and library states
+        run: node .github/scripts/test-pwa-ux-regressions.cjs
 
       - name: Upload design system screenshots
         if: matrix.browser == 'chromium'

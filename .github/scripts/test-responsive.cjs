@@ -369,12 +369,22 @@ const assertMobileLinkNavigation = async (page, url, profileName) => {
       await results.run(`${url} | layout | ${width}px`, async () => {
       let result;
       let loadError;
+      let studyViolations;
       for (let attempt = 1; attempt <= 3 && !result; attempt += 1) {
         const browser = await launchBrowser();
         try {
           const page = await browser.newPage();
           await page.setViewport({ width, height: 900, deviceScaleFactor: 1 });
           await page.goto(`${ORIGIN}${url}`, { waitUntil: "load" });
+          if (width === 390 && await page.$("main :is(.case-study-code, .case-study-table-wrap)")) {
+            await page.evaluate(axe.source);
+            studyViolations = await page.evaluate(async () => {
+              const audit = await window.axe.run("main", {
+                runOnly: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"],
+              });
+              return audit.violations.map(({ id, nodes }) => ({ id, targets: nodes.map(node => node.target) }));
+            });
+          }
           result = await page.evaluate(inspectLayout);
         } catch (error) {
           loadError = error;
@@ -392,6 +402,7 @@ const assertMobileLinkNavigation = async (page, url, profileName) => {
       }
       assert.deepEqual(result.uncontainedOverflowElements, [], `${url} has uncontained overflow at ${width}px`);
       assert.deepEqual(result.brokenImages, [], `${url} has broken images at ${width}px`);
+      if (studyViolations) assert.deepEqual(studyViolations, [], `${url} has axe violations at ${width}px`);
       if (width <= 640 && homes.includes(url)) {
         assert.ok(result.heroArtworkWidth, `${url} shows the hero artwork at ${width}px`);
         assert.ok(result.heroActionsWidth, `${url} shows the hero actions at ${width}px`);

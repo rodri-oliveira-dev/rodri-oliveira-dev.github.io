@@ -965,6 +965,70 @@ test("mobile navigation keeps notifications outside the menu and has a language 
   }
 });
 
+test("case study scrollers enter and leave tab order as their content and viewport change", () => {
+  for (const withResizeObserver of [true, false]) {
+    const scroller = (clientWidth, scrollWidth) => ({
+      clientWidth, scrollWidth, tabAttribute: 0,
+      get tabIndex() { return this.tabAttribute ?? -1; },
+      set tabIndex(value) { this.tabAttribute = value; },
+      removeAttribute(name) { assert.equal(name, "tabindex"); delete this.tabAttribute; },
+      addEventListener(event, handler) { assert.equal(event, "blur"); this.blur = handler; },
+    });
+    const code = scroller(300, 520), table = scroller(720, 720);
+    const events = {}, fontEvents = {};
+    const resizeTargets = [], mutationTargets = [];
+    let resized, mutated;
+    const document = {
+      querySelectorAll: () => [code, table],
+      querySelector: () => null,
+      getElementById: () => null,
+      documentElement: { lang: "pt-BR" },
+      fonts: { addEventListener(name, handler) { fontEvents[name] = handler; } },
+    };
+    const window = {
+      matchMedia: () => ({ matches: false }),
+      addEventListener(name, handler) { events[name] = handler; },
+    };
+    const ResizeObserver = withResizeObserver ? class {
+      constructor(handler) { resized = handler; }
+      observe(target) { resizeTargets.push(target); }
+    } : undefined;
+    const MutationObserver = class {
+      constructor(handler) { mutated = handler; }
+      observe(target, options) {
+        mutationTargets.push(target);
+        assert.equal(options.characterData && options.childList && options.subtree, true);
+      }
+    };
+    execute("site.js", { document, window, ResizeObserver, MutationObserver });
+    assert.deepEqual(mutationTargets, [code, table]);
+    assert.deepEqual(resizeTargets, withResizeObserver ? [code, table] : []);
+    assert.equal(code.tabIndex, 0);
+    assert.equal(table.tabIndex, -1);
+    document.activeElement = code;
+    code.clientWidth = 600;
+    table.clientWidth = 360;
+    (resized || events.resize)();
+    assert.equal(code.tabIndex, -1);
+    assert.equal(code.tabAttribute, -1, "programmatic focus survives loss of overflow");
+    document.activeElement = null;
+    code.blur();
+    assert.equal(code.tabAttribute, undefined, "the temporary stop is removed after focus leaves");
+    assert.equal(table.tabIndex, 0);
+    table.blur();
+    assert.equal(table.tabAttribute, 0, "scrollable regions remain available on the next visit");
+    table.scrollWidth = 360;
+    mutated();
+    assert.equal(table.tabIndex, -1);
+    code.scrollWidth = 610;
+    fontEvents.loadingdone();
+    assert.equal(code.tabIndex, 0);
+    code.clientWidth = 640;
+    events.pageshow();
+    assert.equal(code.tabIndex, -1);
+  }
+});
+
 test("header fit recalculates once per frame on size and content changes", () => {
   const app = headerFixture();
   const classes = new Map();
@@ -1101,7 +1165,7 @@ function installationCard({ navigator = { userAgent: "" }, standalone = false, s
     focus() { document.activeElement = this; },
     blur() { document.activeElement = null; },
   });
-  const trigger = node(), close = node(), native = node(), toggle = node(), help = node();
+  const trigger = node(), close = node(), native = node(), toggle = node(), help = node(), projectsHeading = node();
   const environment = node(), environmentFallback = node();
   toggle.dataset = { openLabel: "How to install", closeLabel: "Hide instructions" };
   toggle.attrs["aria-expanded"] = "false";
@@ -1112,7 +1176,8 @@ function installationCard({ navigator = { userAgent: "" }, standalone = false, s
   const controls = { ".home-screen-install-dismiss": close, ".home-screen-install-native": native,
     ".home-screen-install-toggle": toggle, "#home-screen-install-help": help,
     "#install-environment": environment, ".home-screen-install-environment": environmentFallback };
-  const card = { hidden: true, events: {},
+  const card = { id: "home-screen-install", hidden: true, events: {},
+    nextElementSibling: { querySelector: (selector) => selector === "h2" ? projectsHeading : null },
     querySelector(selector) { return controls[selector]; },
     querySelectorAll() { return guides; },
     addEventListener(name, callback) { this.events[name] = callback; },
@@ -1124,7 +1189,7 @@ function installationCard({ navigator = { userAgent: "" }, standalone = false, s
     sessionStorage: { getItem(key) { return session.get(key); }, setItem(key, value) { session.set(key, value); } },
     addEventListener(name, callback) { events[name] = callback; } };
   execute("home-screen-install.js", { document, window });
-  return { document, card, trigger, close, native, toggle, help, environment, environmentFallback,
+  return { document, card, trigger, close, native, toggle, help, environment, environmentFallback, projectsHeading,
     guides, events, media, mediaEvents, session };
 }
 test("installation card offers contextual guidance without moving focus and supports manual selection", () => {
@@ -1163,6 +1228,26 @@ test("installation card offers contextual guidance without moving focus and supp
   assert.equal(unknown.card.hidden, true);
   assert.equal(unknown.document.activeElement, unknown.trigger);
 });
+
+test("closing the inline invitation returns focus to the relevant part of the page", () => {
+  const options = { navigator: { userAgent: "Mozilla/5.0 (iPhone) Safari/604.1" } };
+  const automatic = installationCard(options);
+  assert.equal(automatic.trigger.attrs["aria-controls"], automatic.card.id);
+  assert.equal(automatic.trigger.attrs["aria-expanded"], "true");
+  automatic.toggle.focus();
+  automatic.card.events.keydown({ key: "Escape", preventDefault() {} });
+  assert.equal(automatic.trigger.attrs["aria-expanded"], "false");
+  assert.equal(automatic.projectsHeading.tabIndex, -1);
+  assert.equal(automatic.document.activeElement, automatic.projectsHeading);
+
+  const manual = installationCard(options);
+  assert.equal(manual.card.hidden, false, "the automatic invitation is already open");
+  manual.trigger.events.click();
+  assert.equal(manual.document.activeElement, manual.toggle);
+  manual.close.events.click();
+  assert.equal(manual.document.activeElement, manual.trigger);
+});
+
 test("native installation uses one visitor gesture and hides offers after installation", async () => {
   const app = installationCard({ navigator: { userAgent: "Mozilla/5.0 (Windows NT 10.0) Chrome/120 Safari/537" } });
   let prompted = 0, prevented = 0;
