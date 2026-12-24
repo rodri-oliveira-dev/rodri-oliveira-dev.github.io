@@ -968,8 +968,11 @@ test("mobile navigation keeps notifications outside the menu and has a language 
 test("case study scrollers enter and leave tab order as their content and viewport change", () => {
   for (const withResizeObserver of [true, false]) {
     const scroller = (clientWidth, scrollWidth) => ({
-      clientWidth, scrollWidth, tabIndex: 0,
-      removeAttribute(name) { assert.equal(name, "tabindex"); this.tabIndex = -1; },
+      clientWidth, scrollWidth, tabAttribute: 0,
+      get tabIndex() { return this.tabAttribute ?? -1; },
+      set tabIndex(value) { this.tabAttribute = value; },
+      removeAttribute(name) { assert.equal(name, "tabindex"); delete this.tabAttribute; },
+      addEventListener(event, handler) { assert.equal(event, "blur"); this.blur = handler; },
     });
     const code = scroller(300, 520), table = scroller(720, 720);
     const events = {}, fontEvents = {};
@@ -1002,11 +1005,18 @@ test("case study scrollers enter and leave tab order as their content and viewpo
     assert.deepEqual(resizeTargets, withResizeObserver ? [code, table] : []);
     assert.equal(code.tabIndex, 0);
     assert.equal(table.tabIndex, -1);
+    document.activeElement = code;
     code.clientWidth = 600;
     table.clientWidth = 360;
     (resized || events.resize)();
     assert.equal(code.tabIndex, -1);
+    assert.equal(code.tabAttribute, -1, "programmatic focus survives loss of overflow");
+    document.activeElement = null;
+    code.blur();
+    assert.equal(code.tabAttribute, undefined, "the temporary stop is removed after focus leaves");
     assert.equal(table.tabIndex, 0);
+    table.blur();
+    assert.equal(table.tabAttribute, 0, "scrollable regions remain available on the next visit");
     table.scrollWidth = 360;
     mutated();
     assert.equal(table.tabIndex, -1);

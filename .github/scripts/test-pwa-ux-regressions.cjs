@@ -138,6 +138,31 @@ async function testStudy(page, route) {
       " px, keyboard scroll +" + offset.toFixed(1) + " px");
   }
 
+  if (route.endsWith("/adr-guard/")) {
+    const table = page.locator(".case-study-table-wrap");
+    await page.setViewportSize(dimensions(320));
+    await stableLayout(page);
+    await table.evaluate(element => {
+      const next = document.createElement("button");
+      next.id = "next-after-resize-test";
+      next.textContent = "Next";
+      element.after(next);
+      element.focus();
+    });
+    await page.setViewportSize(dimensions(1440));
+    await stableLayout(page);
+    assert.deepEqual(await table.evaluate(element => ({
+      tab: element.getAttribute("tabindex"),
+      focus: element === document.activeElement,
+      outline: getComputedStyle(element).outlineStyle,
+    })), { tab: "-1", focus: true, outline: "solid" }, route + " retains focus when the table fits");
+    await page.keyboard.press("Tab");
+    assert.equal(await page.evaluate(() => document.activeElement.id), "next-after-resize-test");
+    assert.equal(await table.getAttribute("tabindex"), null);
+    await page.locator("#next-after-resize-test").evaluate(element => element.remove());
+    console.log(route + ": widening keeps focus, then Tab continues past the table");
+  }
+
   const code = regions.filter({ has: page.locator("code") }).first();
   await code.evaluate(element => { element.querySelector("code").textContent = "x"; });
   await page.waitForFunction(selector => {

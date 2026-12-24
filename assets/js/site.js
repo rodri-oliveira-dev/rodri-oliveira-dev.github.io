@@ -81,6 +81,7 @@ const enableCaseStudyScroll = () => {
   const syncScrollableRegions = () => {
     for (const region of regions) {
       if (region.scrollWidth > region.clientWidth) region.tabIndex = 0;
+      else if (document.activeElement === region) region.tabIndex = -1;
       else region.removeAttribute("tabindex");
     }
   };
@@ -95,6 +96,9 @@ const enableCaseStudyScroll = () => {
   const contentObserver = new MutationObserver(syncScrollableRegions);
   for (const region of regions) {
     contentObserver.observe(region, { subtree: true, childList: true, characterData: true });
+    region.addEventListener("blur", () => {
+      if (region.tabIndex === -1) region.removeAttribute("tabindex");
+    });
   }
   document.fonts?.addEventListener("loadingdone", syncScrollableRegions);
   window.addEventListener("pageshow", syncScrollableRegions);
