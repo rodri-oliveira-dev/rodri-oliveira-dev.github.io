@@ -5,12 +5,13 @@ const playwright = require("playwright");
 
 const ROOT = path.resolve(__dirname, "../..");
 const POLICY = JSON.parse(fs.readFileSync(path.join(ROOT, ".github/security-edge-policy.json"), "utf8"));
-const { rules } = require("./print-security-edge-rules.cjs");
+const { rules, matchesCspGroup } = require("./print-security-edge-rules.cjs");
 const browserName = process.env.PWA_BROWSER || "chromium";
 const cspMode = process.env.EDGE_CSP_MODE || "report";
 assert.ok(["report", "enforce"].includes(cspMode));
 const origin = process.env.PWA_TEST_ORIGIN || "http://127.0.0.1:8765";
-assert.match(origin, /^http:\/\/127\.0\.0\.1:876[56]$/, "browser test origin must be a local fixture");
+assert.match(origin, /^http:\/\/127\.0\.0\.1:[1-9][0-9]{0,4}$/, "browser test origin must be a local fixture");
+assert.ok(new URL(origin).port, "browser test origin must use a valid fixture port");
 const cspRules = rules().reverse();
 const cspHeader = cspMode === "report" ? "content-security-policy-report-only" : "content-security-policy";
 const cases = [
@@ -22,9 +23,22 @@ const cases = [
   ["/en/articles/", "institutional"],
   ["/es/articulos/", "institutional"],
   ["/en/services/", "institutional"],
+  ["/index.html", "institutional"],
+  ["/en/index.html", "institutional"],
+  ["/es/index.html", "institutional"],
+  ["/artigos/ef-core-11-tipos-complexos/index.html", "institutional"],
+  ["/en/articles/dev-containers-for-dotnet/index.html", "institutional"],
+  ["/es/articulos/ef-core-11-tipos-complejos/index.html", "institutional"],
+  ["/biblioteca-offline/index.html", "institutional"],
+  ["/en/offline-library/index.html", "institutional"],
+  ["/es/biblioteca-offline/index.html", "institutional"],
+  ["/notificacoes/index.html", "notificationGateway"],
   ["/curriculo/", "resume"],
   ["/en/resume/", "resume"],
   ["/es/curriculo/", "resume"],
+  ["/curriculo/index.html", "resume"],
+  ["/en/resume/index.html", "resume"],
+  ["/es/curriculo/index.html", "resume"],
   ["/offline.html", "offline"],
   ["/en/offline.html", "offline"],
   ["/es/offline.html", "offline"],
@@ -48,15 +62,9 @@ function fixtureCsp(rule) {
       if (route.request().resourceType() !== "document") return route.continue();
       const url = new URL(route.request().url());
       const response = await route.fetch();
-      const match = cspRules.find((rule) => {
-        const group = POLICY.htmlClasses[rule.name.slice(4)];
-        if (group.responseStatus) {
-          return !url.pathname.startsWith("/api/") &&
-            response.headers()["content-type"]?.split(";")[0].trim() === group.mediaType &&
-            (response.status() === group.responseStatus || group.paths.includes(url.pathname));
-        }
-        return group.paths.includes(url.pathname) || group.pathPrefixes?.some((prefix) => url.pathname.startsWith(prefix));
-      });
+      const mediaType = response.headers()["content-type"]?.split(";")[0].trim().toLowerCase();
+      const match = cspRules.find((rule) => matchesCspGroup(
+        POLICY.htmlClasses[rule.name.slice(4)], url.pathname, response.status(), mediaType));
       if (!match) return route.fulfill({ response });
       const headers = {
         ...response.headers(),
@@ -68,7 +76,7 @@ function fixtureCsp(rule) {
       // The fixture is HTTP localhost. In production HTTPS this upgrade directive
       // has no navigation effect; WebKit otherwise upgrades the meta-refresh URL.
       // Exercise the redirect page and its fallback link without the timed refresh.
-      const body = url.pathname === "/pt-br/"
+      const body = ["/pt-br/", "/pt-br/index.html"].includes(url.pathname)
         ? (await response.text()).replace(/; upgrade-insecure-requests(?=[";])/, "")
           .replace(/<meta http-equiv="refresh"[^>]*>/, "")
         : undefined;
@@ -106,6 +114,9 @@ function fixtureCsp(rule) {
     page.on("response", (response) => {
       if (new URL(response.url()).pathname === "/pt-br/") redirectResponses.push(response);
     });
+    const variant = await page.goto(origin + "/pt-br/index.html", { waitUntil: "load" });
+    assert.equal(variant.status(), 200);
+    assert.ok(variant.headers()[cspHeader]?.includes("frame-ancestors 'none'"));
     await page.goto(origin + "/pt-br/", { waitUntil: "load" });
     assert.equal(redirectResponses.length, 1, `${browserName}: redirect class response`);
     assert.ok(redirectResponses[0].headers()[cspHeader]?.includes("frame-ancestors 'none'"));

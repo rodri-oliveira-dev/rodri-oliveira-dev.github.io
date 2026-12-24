@@ -51,7 +51,7 @@ NODE
 # same LCOV artifact consumed by SonarQube; do not count mocks as source coverage.
 (
   cd edge/cloudflare-worker
-  npm ci --ignore-scripts --no-audit --no-fund
+  npm ci --include=dev --ignore-scripts --no-audit --no-fund
   npm run build
 )
 node --test --experimental-test-coverage \
