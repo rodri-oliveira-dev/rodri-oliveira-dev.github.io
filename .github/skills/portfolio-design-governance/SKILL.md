@@ -4,8 +4,9 @@ description: >-
   Auditar e orientar refinamentos de UX/UI do portfólio web e PWA,
   preservando a identidade visual e os contratos existentes. Usar para
   revisão de hierarquia, tipografia, espaçamento, CTAs, iconografia,
-  consistência editorial, aderência ao Design System, documentação
-  dimensional, estados de componentes e regressões visuais.
+  consistência editorial, composição, cores semânticas, jornadas de uso,
+  aderência ao Design System, documentação dimensional, estados de
+  componentes e regressões visuais.
 ---
 
 # Governança de design do portfólio
@@ -35,6 +36,28 @@ Se faltar objetivo de jornada ou existir conflito com o escopo, registrar hipót
 6. Cobrir 320, 360, 390, 768, 1024 e 1440 CSS px e altura relevante; PT-BR, EN e ES-419; claro/escuro normal e alto contraste, movimento reduzido, teclado e reflow. Priorizar a matriz de acordo com o componente alterado e a skill de acessibilidade. No PWA incluir navegação instalada, Mais, idioma escolhido, safe areas, estados online/offline e dispositivos reais quando disponíveis; simulação de viewport não comprova instalação ou comportamento físico.
 7. Conferir o propósito de cada superfície: home apresenta evidências e caminhos; artigos favorecem leitura; biblioteca favorece tarefas; currículo HTML e PDF preservam conteúdo, ordem, A4 e legibilidade/extração. Não impor número de páginas, tamanhos ou hierarquia de ações sem justificar o benefício.
 8. Preservar navegação, idioma, preferências locais, favoritos e progresso, disponibilidade offline, compartilhamento, notificações, consentimento/analytics, WebMCP somente leitura e PDF. Usar fixtures e mocks para estados mutáveis; não disparar efeitos reais para demonstrar um cenário.
+
+## Critérios de composição, UX e consistência
+
+Aplicar os critérios à jornada e à finalidade da superfície, não como checklist de mudanças obrigatórias. As referências abaixo orientam a avaliação; não substituem o Design System local nem autorizam redesign.
+
+- **Hierarquia e ações:** definir primeiro a informação e a tarefa prioritárias. Conferir ordem de leitura, proporção entre títulos, texto, evidências e ações, e destaque relativo de CTAs primários, secundários e terciários. Evitar várias ações competindo pela atenção quando houver uma prioridade comprovada; preservar igual destaque quando as intenções tiverem importância equivalente. Não escolher por conta própria a ação principal da home.
+- **Composição e ritmo:** comparar alinhamentos de cabeçalhos, contêineres, cards e controles equivalentes; verificar largura útil, grade, gutters, margem externa e distância vertical entre seções. Usar a escala de espaço existente para reforçar agrupamento, proximidade, similaridade e separação de elementos com funções diferentes (Gestalt). Avaliar equilíbrio e espaços em branco pelo conteúdo e pela leitura, não pela simetria obrigatória ou igualdade de todas as dimensões.
+- **Densidade e simplicidade:** comparar páginas da mesma família, mantendo diferenças justificadas entre apresentação profissional, conteúdo editorial, currículo e superfícies operacionais. Identificar ornamentos, rótulos redundantes, agrupamentos excessivos e elementos que competem com a tarefa; recomendar remoção somente se não prejudicar significado, contexto, acessibilidade ou feedback necessário. Preferir reutilizar componentes e variantes existentes para funções equivalentes.
+- **Tipografia e leitura:** comparar escala de títulos, pesos, entrelinha, comprimento de linha e quebras de texto nos três idiomas. Nos artigos e textos longos, verificar se a largura permite leitura confortável; cerca de 75 caracteres por linha é referência orientativa, não limite obrigatório nem critério WCAG AA. Não reduzir fonte ou espaçamento para obter simetria, para encaixar traduções ou para atingir uma quantidade de páginas.
+- **Cores por finalidade:** preservar a paleta aprovada e o significado dos tokens semânticos. Conferir fundo, superfície, texto, texto secundário, destaque e cores de estado (informação, sucesso, alerta, erro e indisponível) conforme existentes; reservar destaque para ações, foco ou informação que realmente precisem de ênfase. A mesma finalidade deve conservar o significado entre páginas, componentes e temas, sem exigir o mesmo valor hexadecimal. Não usar cor decorativa para simular prioridade ou comunicar estado sozinha; verificar texto/ícone, foco e contraste com `portfolio-accessibility`. Se faltar um papel de cor recorrente, documentar a lacuna e propor evolução mínima do Design System, sem introduzir token, cor ou variante automaticamente. Não impor proporção 60/30/10, novas paletas ou tendências.
+- **Jornadas e previsibilidade:** verificar se ações equivalentes têm rótulos e comportamentos consistentes, respeitando convenções da Web e do PWA, feedback e possibilidade de retorno. Selecionar tarefas realistas, por exemplo encontrar um projeto, localizar/baixar o currículo, ler um artigo e reencontrá-lo na biblioteca; avaliar identificação da próxima ação, conclusão, confusão e recuperação. Testar estados mutáveis apenas em fixture/mock. Quando houver participantes representativos e consentimento apropriado, registrar observações qualitativas e dificuldades sem dados pessoais; sem participantes, classificar conclusões como inspeção heurística/hipóteses, não teste de usabilidade com usuários. Não adicionar telemetria ou experimentos em produção.
+- **Evidência dimensional:** para qualquer discrepância de grade, alinhamento, ritmo, largura de leitura ou hierarquia, identificar os componentes comparáveis, seletores e tokens/fontes, medir quando possível e registrar a consequência para a jornada. Distinguir padrão intencional, preferência estética, hipótese e defeito. Em refinamento autorizado, verificar a comparação antes/depois nas combinações relevantes de idioma, tema, viewport, navegador e contexto instalado/offline.
+
+### Referências de orientação (consultadas em 23/12/2026)
+
+- Nielsen Norman Group: [princípios de design visual](https://www.nngroup.com/articles/principles-visual-design/), [heurísticas de usabilidade](https://www.nngroup.com/articles/ten-usability-heuristics/) e [testes de usabilidade](https://www.nngroup.com/articles/usability-testing-101/).
+- GOV.UK Design System: [layout e legibilidade](https://design-system.service.gov.uk/styles/layout/) e [espaçamento](https://design-system.service.gov.uk/styles/spacing/).
+- U.S. Web Design System: [design tokens](https://designsystem.digital.gov/design-tokens/), [uso de cores](https://designsystem.digital.gov/design-tokens/color/overview/) e [cores de estado](https://designsystem.digital.gov/design-tokens/color/state-tokens/).
+- IBM Carbon Design System: [temas e tokens semânticos](https://www.carbondesignsystem.com/building-blocks/foundations/themes/overview).
+- W3C WAI: [contraste textual](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html) e [contraste não textual](https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast.html), conforme a skill de acessibilidade.
+
+Usar somente como referências de leitura, sem instalar bibliotecas, copiar interfaces ou aplicar valores/paletas de outros sistemas. A severidade decorre da evidência e do impacto na jornada, não da prioridade geral de uma prática.
 
 ## Registrar evidências e priorizar
 
