@@ -2,6 +2,9 @@
 
 O caminho convencional prepara os planos e artefatos antes da aprovação consolidada em `release-dev`. Para Pages já publicado com tag ou GitHub Release pendente, use `recover-release.yml` com o SHA publicado, o run original e a versão que ele planejou. A análise, os estados, a governança e os comandos da 1.21.0 estão no [runbook de aprovação consolidada e recuperação](specs/release-single-gate.md).
 
+Quando a tentativa original comprova o deploy Pages, mas falha no smoke antes da tag e da release, o reconciliador editorial e a baseline Full reconhecem a sequência de recuperação autorizada de `recover-release.yml`: metadados com recibo v1 vinculado ao run, SHA, tag e publicação do bot; IndexNow com submissão comprovada; e Web Push com evidência durável (dry-run ou processamento autorizado). Os três runs devem ser distintos, completos, de primeira tentativa, com escopo e aprovação comprovados. O deployment Pages original também deve corresponder à prova histórica. A ausência ou ambiguidade de qualquer recibo mantém a publicação bloqueada; a recuperação não altera o resultado histórico da tentativa original, não autoriza novo deploy e não elimina os gates da próxima revisão. Uma recuperação pendente ocupa a fila de produção.
+
+
 Em cada root Terraform, a sonda refresh-only compara o que o provider observa agora com a observação vinculada ao plano aprovado. Se houver bloqueio antes de Apply, confira o código sanitizado, o resultado do workload e o último deployment Pages. Após corrigir a causa ou reconciliar efeitos comprovados, use um dispatch novo com revisão dos dois planos. Uma retomada de metadados se aplica somente quando Pages já publicou a revisão que se pretende formalizar. [Runbook de custódia Terraform](terraform-plan-review.md#interrupção-validação-e-rollback)
 
 ## Escolha do fluxo e interface

@@ -508,5 +508,155 @@ class ReconciliationTests(unittest.TestCase):
         self.dispatch.assert_not_called()
 
 
+MR_REPO = "owner/repo"
+MR_SHA = "a" * 40
+MR_TAG = "1.21.9"
+MR_FULL = routing.PROFILES[2]
+MR_RECOVERY = routing.RELEASE_RECOVERY
+MR_SOURCE = 101
+MR_FINAL = f"Finalize approved release metadata for run {MR_SOURCE}"
+MR_INDEX = f"Resume IndexNow for run {MR_SOURCE}"
+MR_PUSH = f"Resume Web Push for run {MR_SOURCE}"
+MR_PLAN = "Prove existing publication and recovery scope"
+MR_APPROVAL = "Authorize release metadata recovery"
+MR_GUARD = "Recheck approved post-release scope"
+
+
+def MR_timestamp(hour):
+    return f"2026-12-25T{hour:02d}:00:00Z"
+
+
+def MR_run(identifier, workflow, hour, conclusion="success"):
+    return {"id": identifier, "path": ".github/workflows/" + workflow,
+            "head_sha": MR_SHA, "head_branch": "main", "event": "workflow_dispatch",
+            "repository": {"full_name": MR_REPO}, "head_repository": {"full_name": MR_REPO},
+            "status": "completed", "conclusion": conclusion, "run_attempt": 1,
+            "created_at": MR_timestamp(hour)}
+
+
+def MR_job_inventory(row, states, steps, hour):
+    return {"total_count": len(states), "jobs": [
+        {"id": row["id"] * 100 + i, "name": name, "status": "completed",
+         "conclusion": state, "run_id": row["id"], "run_attempt": 1, "head_sha": MR_SHA,
+         "started_at": MR_timestamp(hour), "completed_at": MR_timestamp(hour),
+         "steps": [{"name": step, "status": "completed", "conclusion": "success"}
+                   for step in steps.get(name, [])]}
+        for i, (name, state) in enumerate(states.items(), 1)]}
+
+
+class MetadataRecoveryTests(unittest.TestCase):
+    def setUp(self):
+        self.original = MR_run(MR_SOURCE, MR_FULL, 0, "failure")
+        pages, smoke, tag, release = routing.PUBLICATION_JOBS[MR_FULL]
+        self.states = routing.release_preparation(MR_FULL, {}) | {
+            pages: "success", smoke: "failure", tag: "skipped", release: "skipped",
+            routing.RESULT_JOBS[MR_FULL]: "failure", routing.INDEXNOW_CALLER: "skipped",
+            routing.WEB_PUSH_PREFIX[MR_FULL][:-3]: "skipped",
+            "Build and test notifications backend": "skipped"}
+        self.original_jobs = MR_job_inventory(self.original, self.states, {
+            routing.FULL_DEPLOY_JOB: ["Deploy immutable package", "Smoke test"]}, 1)
+        self.runs = [MR_run(102, MR_RECOVERY, 3), MR_run(103, MR_RECOVERY, 6), MR_run(104, MR_RECOVERY, 9)]
+        common = {MR_PLAN: "success", MR_APPROVAL: "success"}
+        steps = {MR_PLAN: ["Validate immutable input before checking out the publication",
+                        "Verify immutable archive and public bytes before approval"],
+                 MR_APPROVAL: ["Record authorization for the planned recovery only"]}
+        post = common | {MR_GUARD: "success",
+                         "Finalize approved release metadata for run ${{ inputs.original_run }}": "skipped"}
+        post_steps = steps | {MR_GUARD: ["Verify exact publication and pending component"]}
+        self.metadata = MR_job_inventory(self.runs[0], common | {
+            MR_FINAL: "success", MR_GUARD: "skipped", MR_INDEX: "skipped", MR_PUSH: "skipped"},
+            steps | {MR_FINAL: ["Recheck approved scope and publish only immutable metadata"]}, 4)
+        index = MR_INDEX + " / Submit published public URLs"
+        self.index = MR_job_inventory(self.runs[1], post | {index: "success", MR_PUSH: "skipped"},
+                                   post_steps | {index: [routing.INDEXNOW_SUBMIT,
+                                                         "Verify centralized release authorization"]}, 7)
+        stages = [MR_PUSH + " / " + stage for stage in routing.WEB_PUSH_STAGES]
+        self.push = MR_job_inventory(self.runs[2], post | {MR_INDEX: "skipped", stages[0]: "success"}
+                                  | dict.fromkeys(stages[1:], "skipped"),
+                                  post_steps | {stages[0]: ["Validate mode and exact published SHA"]}, 10)
+        self.release = {"id": 5, "tag_name": MR_TAG, "draft": False, "prerelease": False,
+                        "author": {"login": "github-actions[bot]"}, "published_at": MR_timestamp(4),
+                        "body": f"<!-- release-metadata-recovery:v1 source={MR_SOURCE} run=102 sha={MR_SHA} tag={MR_TAG} -->"}
+        pages_job = next(job for job in self.original_jobs["jobs"] if job["name"] == pages)
+        self.deployment = {"id": 20, "sha": MR_SHA, "ref": "main", "task": "deploy",
+                           "environment": "github-pages", "created_at": MR_timestamp(1),
+                           "performed_via_github_app": {"slug": "github-actions"}}
+        self.statuses = [{"id": 21, "state": "success", "created_at": MR_timestamp(2),
+                          "log_url": f"https://github.com/{MR_REPO}/actions/runs/{MR_SOURCE}/job/{pages_job['id']}"}]
+
+    def api(self, repo, endpoint):
+        self.assertEqual(repo, MR_REPO)
+        if endpoint.startswith("actions/workflows/"):
+            return {"total_count": len(self.runs), "workflow_runs": self.runs}
+        if endpoint.startswith("releases?"):
+            return [self.release]
+        if endpoint == f"releases/tags/{MR_TAG}":
+            return self.release
+        if endpoint == f"git/ref/tags/{MR_TAG}":
+            return {"object": {"type": "commit", "sha": MR_SHA}}
+        if endpoint.startswith("deployments?"):
+            return [self.deployment]
+        if endpoint == "deployments/20/statuses?per_page=100":
+            return self.statuses
+        for identifier, inventory in ((MR_SOURCE, self.original_jobs), (102, self.metadata),
+                                      (103, self.index), (104, self.push)):
+            if endpoint == f"actions/runs/{identifier}/attempts/1/jobs?per_page=100":
+                return inventory
+        self.fail(f"Unexpected API request: {endpoint}")
+
+    def check(self):
+        return routing.post_release_recovered(self.api, MR_REPO, MR_FULL, self.original, self.states)
+
+    def test_full_baseline_and_editorial_recognize_same_source(self):
+        self.assertTrue(self.check())
+        self.assertEqual(routing.published_state([(MR_FULL, self.original, self.states)], api=self.api, repo=MR_REPO),
+                         ("complete", MR_SOURCE))
+
+    def test_each_missing_operation_blocks(self):
+        original = self.runs[:]
+        for identifier in (102, 103, 104):
+            with self.subTest(identifier=identifier):
+                self.runs = [row for row in original if row["id"] != identifier]
+                self.assertFalse(self.check())
+                self.assertEqual(routing.published_state([(MR_FULL, self.original, self.states)],
+                                                         api=self.api, repo=MR_REPO), ("manual-recovery", MR_SOURCE))
+
+    def test_wrong_sha_or_source_blocks(self):
+        marker = self.release["body"]
+        for altered in (marker.replace(MR_SHA, "b" * 40), marker.replace("source=101", "source=999")):
+            self.release["body"] = altered
+            self.assertFalse(self.check())
+
+    def test_unapproved_or_replayed_recovery_blocks(self):
+        approval = next(job for job in self.index["jobs"] if job["name"] == MR_APPROVAL)
+        approval["conclusion"] = "failure"
+        self.assertFalse(self.check())
+        approval["conclusion"] = "success"
+        self.runs[2]["run_attempt"] = 2
+        self.assertFalse(self.check())
+
+    def test_missing_dry_run_evidence_blocks(self):
+        evidence = next(job for job in self.push["jobs"] if job["name"].endswith(routing.WEB_PUSH_STAGES[0]))
+        evidence["steps"] = []
+        self.assertFalse(self.check())
+
+    def test_wrong_pages_deployment_blocks(self):
+        self.statuses[0]["log_url"] += "9"
+        with self.assertRaisesRegex(RuntimeError, "exact original job"):
+            self.check()
+
+    def test_unrelated_full_failure_not_recovered(self):
+        self.states[routing.FULL_DEPLOY_JOB] = "failure"
+        self.assertFalse(self.check())
+
+    def test_pending_metadata_recovery_blocks_production_queue(self):
+        def api(repo, endpoint):
+            if MR_RECOVERY in endpoint and "status=waiting" in endpoint:
+                row = MR_run(105, MR_RECOVERY, 12) | {"status": "waiting", "conclusion": None}
+                return {"total_count": 1, "workflow_runs": [row]}
+            return {"total_count": 0, "workflow_runs": []}
+        self.assertIn(MR_RECOVERY, routing.active_release(api, MR_REPO))
+
+
 if __name__ == "__main__":
     unittest.main()

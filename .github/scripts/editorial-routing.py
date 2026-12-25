@@ -135,7 +135,7 @@ def validation_only(workflow, jobs):
 
 def active_release(api, repo):
     # Query by status, not merely the latest 100 runs, so old waiting approvals remain visible.
-    for workflow in (*PROFILES, INDEXNOW_RECOVERY, WEB_PUSH_RECOVERY):
+    for workflow in (*PROFILES, INDEXNOW_RECOVERY, WEB_PUSH_RECOVERY, RELEASE_RECOVERY):
         for status in ACTIVE:
             for row in run_rows(api, repo, workflow, f"event=workflow_dispatch&status={status}"):
                 if row.get("status") != "completed":
@@ -655,22 +655,177 @@ def web_push_recovered(api, repo, workflow, original):
     return bool(proven)
 
 
+def recovered_metadata_candidate(workflow, original, jobs):
+    """A completed Pages deployment stopped at smoke, before formal publication."""
+    pages, smoke, tag, release = PUBLICATION_JOBS[workflow]
+    preparation = release_preparation(workflow, jobs)
+    allowed = set(preparation) | {pages, smoke, tag, release, RESULT_JOBS[workflow],
+                                  INDEXNOW_CALLER, WEB_PUSH_PREFIX[workflow][:-3]}
+    return (original.get("conclusion") == "failure" and original.get("status") == "completed"
+            and original.get("run_attempt") == 1
+            and jobs.get(pages) == "success" and jobs.get(smoke) == "failure"
+            and jobs.get(tag) == jobs.get(release) == "skipped"
+            and jobs.get(RESULT_JOBS[workflow]) == "failure"
+            and jobs.get(INDEXNOW_CALLER) == "skipped"
+            and jobs.get(WEB_PUSH_PREFIX[workflow][:-3]) == "skipped"
+            and all(jobs.get(name) == state for name, state in preparation.items())
+            and release_inventory(workflow, jobs, allowed))
+
+
+def metadata_recovery_release(api, repo, original):
+    """Find the single bot-authored release receipt, including historical Full baselines."""
+    marker = re.compile(rf"<!-- release-metadata-recovery:v1 source={original['id']} "
+                        rf"run=({RECOVERY_ID}) sha={original['head_sha']} tag=({RECOVERY_TAG}) -->")
+    matches = []
+    for page in range(1, 11):
+        rows = api(repo, f"releases?per_page=100&page={page}")
+        require(isinstance(rows, list) and len(rows) <= 100, "Invalid release inventory")
+        for row in rows:
+            markers = [line for line in (row.get("body") or "").splitlines()
+                       if line.startswith(("<!-- release-publication:", "<!-- release-metadata-recovery:"))]
+            for line in markers:
+                match = marker.fullmatch(line)
+                if match:
+                    require(markers == [line] and row.get("tag_name") == match[2]
+                            and (row.get("author") or {}).get("login") == "github-actions[bot]"
+                            and row.get("draft") is False and row.get("prerelease") is False
+                            and positive_id(row.get("id")), "Invalid recovered release receipt")
+                    matches.append((int(match[1]), match[2], row["id"]))
+        if len(rows) < 100:
+            break
+    else:
+        raise RuntimeError("Incomplete release inventory for metadata recovery")
+    require(len(matches) <= 1, "Ambiguous recovered release receipt")
+    return matches[0] if matches else None
+
+
+def metadata_recovery_job(jobs, name, step):
+    return (jobs.get(name, {}).get("conclusion") == "success"
+            and job_step(jobs[name], step))
+
+
+def approved_metadata_recovery(jobs):
+    return (recovery_jobs_complete(jobs)
+            and metadata_recovery_job(jobs, "Prove existing publication and recovery scope",
+                                      "Verify immutable archive and public bytes before approval")
+            and metadata_recovery_job(jobs, "Prove existing publication and recovery scope",
+                                      "Validate immutable input before checking out the publication")
+            and metadata_recovery_job(jobs, "Authorize release metadata recovery",
+                                      "Record authorization for the planned recovery only"))
+
+
+def metadata_post_recovered(api, repo, workflow, original, conclusions):
+    if not recovered_metadata_candidate(workflow, original, conclusions):
+        return False
+    if ((original.get("repository") or {}).get("full_name") != repo
+            or (original.get("head_repository") or {}).get("full_name") != repo
+            or original.get("path") != ".github/workflows/" + workflow
+            or original.get("event") != "workflow_dispatch" or original.get("head_branch") != "main"
+            or not SHA.fullmatch(original.get("head_sha", ""))):
+        return False
+    receipt = metadata_recovery_release(api, repo, original)
+    if receipt is None:
+        return False
+    metadata_id, tag, release_id = receipt
+    original_jobs = jobs_for(api, repo, original, detailed=True, attempt=1)
+    require(recovery_jobs_complete(original_jobs)
+            and {name: job.get("conclusion") for name, job in original_jobs.items()} == conclusions,
+            "Original metadata recovery job inventory changed")
+    if workflow == PROFILES[2] and not full_backend_proven(original_jobs):
+        return False
+    failed_at = recovery_time(original_jobs[RESULT_JOBS[workflow]].get("completed_at"))
+    source = original["id"]
+    finalize = f"Finalize approved release metadata for run {source}"
+    index_prefix = f"Resume IndexNow for run {source}"
+    push_prefix = f"Resume Web Push for run {source}"
+    index = index_prefix + " / Submit published public URLs"
+    push = [push_prefix + " / " + name for name in WEB_PUSH_STAGES]
+    guard = "Recheck approved post-release scope"
+    proofs = {}
+    runs = run_rows(api, repo, RELEASE_RECOVERY, "event=workflow_dispatch&status=success")
+    for run in sorted(runs, key=lambda row: row["id"]):
+        if (run["id"] < metadata_id or run["id"] <= source or run.get("status") != "completed"
+                or run.get("conclusion") != "success" or run.get("run_attempt") != 1
+                or (run.get("head_repository") or {}).get("full_name") != repo):
+            continue
+        jobs = jobs_for(api, repo, run, detailed=True)
+        if not approved_metadata_recovery(jobs):
+            continue
+        def skipped(name):
+            return jobs.get(name, {}).get("conclusion") == "skipped"
+        common = {"Prove existing publication and recovery scope", "Authorize release metadata recovery"}
+        skipped_finalize = finalize if finalize in jobs else "Finalize approved release metadata for run ${{ inputs.original_run }}"
+        if run["id"] == metadata_id:
+            if not (set(jobs) == common | {finalize, guard, index_prefix, push_prefix}
+                    and metadata_recovery_job(jobs, finalize, "Recheck approved scope and publish only immutable metadata")
+                    and skipped(guard) and skipped(index_prefix) and skipped(push_prefix)):
+                return False
+            if recovery_release_id(api, repo, original["head_sha"], tag, jobs[finalize]) != release_id:
+                return False
+            operation, terminal = "metadata", finalize
+        elif ("metadata" in proofs and
+              metadata_recovery_job(jobs, guard, "Verify exact publication and pending component")
+              and skipped(skipped_finalize)):
+            if (set(jobs) == common | {guard, skipped_finalize, index, push_prefix}
+                    and metadata_recovery_job(jobs, index, INDEXNOW_SUBMIT)
+                    and metadata_recovery_job(jobs, index, "Verify centralized release authorization")
+                    and skipped(push_prefix)):
+                operation, terminal = "indexnow", index
+            elif (set(jobs) == common | {guard, skipped_finalize, index_prefix, *push}
+                  and metadata_recovery_job(jobs, push[0], "Validate mode and exact published SHA")
+                  and skipped(index_prefix)
+                  and (all(skipped(name) for name in push[1:])
+                       or (all(jobs.get(name, {}).get("conclusion") == "success" for name in push[1:4])
+                           and jobs.get(push[4], {}).get("conclusion") == jobs.get(push[5], {}).get("conclusion")
+                           and jobs.get(push[4], {}).get("conclusion") in ("success", "skipped")))):
+                operation, terminal = "web-push", push[0]
+                if jobs[push[-1]]["conclusion"] == "success":
+                    terminal = push[-1]
+                elif jobs[push[3]]["conclusion"] == "success":
+                    terminal = push[3]
+            else:
+                continue
+        else:
+            continue
+        started = recovery_time(run.get("created_at"))
+        ended = recovery_time(jobs[terminal].get("completed_at"))
+        require(failed_at <= started <= recovery_time(jobs[terminal].get("started_at")) <= ended,
+                "Recovery execution does not follow the original failure")
+        sequence = ["Prove existing publication and recovery scope", "Authorize release metadata recovery"]
+        if operation != "metadata":
+            require(proofs["metadata"] <= started, "Post-release recovery predates metadata publication")
+            sequence.append(guard)
+        sequence.append(terminal)
+        require(all(recovery_time(jobs[first].get("completed_at")) <= recovery_time(jobs[second].get("started_at"))
+                    for first, second in zip(sequence, sequence[1:])), "Recovery jobs violate approved execution order")
+        require(operation not in proofs, "Ambiguous metadata recovery operation")
+        proofs[operation] = ended
+    if set(proofs) != {"metadata", "indexnow", "web-push"}:
+        return False
+    recovery_pages_ids(api, repo, original, original_jobs[PUBLICATION_JOBS[workflow][0]], max(proofs.values()))
+    return True
+
+
 def post_release_recovered(api, repo, workflow, original, jobs):
     if indexnow_only_failure(workflow, original, jobs):
         return indexnow_recovered(api, repo, workflow, original, jobs)
     if web_push_only_failure(workflow, original, jobs):
         return web_push_recovered(api, repo, workflow, original)
-    return False
+    return metadata_post_recovered(api, repo, workflow, original, jobs)
 
 
 def published_state(records, *, api=None, repo=None):
     # Ignore rejected/no-op attempts after a real publication, but never hide a
     # failed post-release by treating an existing tag as successful delivery.
     original = next((item for item in records if all(item[2].get(name) == "success"
-                     for name in PUBLICATION_JOBS[item[0]])), None)
+                     for name in PUBLICATION_JOBS[item[0]]) or recovered_metadata_candidate(*item)), None)
     if original is None:
         return "unknown", None
     workflow, run, original_jobs = original
+    if recovered_metadata_candidate(workflow, run, original_jobs):
+        if api is not None and metadata_post_recovered(api, repo, workflow, run, original_jobs):
+            return "complete", run["id"]
+        return "manual-recovery", run["id"]
     if run.get("conclusion") == "success" and original_jobs.get(RESULT_JOBS[workflow]) == "success":
         return "complete", run["id"]
     if web_push_only_failure(workflow, run, original_jobs):
