@@ -550,17 +550,36 @@ def recovery_release_id(api, repo, sha, tag, job):
     return release["id"]
 
 
+def historical_pages_rows(api, repo):
+    """Read ordered Pages history until the caller finds its effective deployment."""
+    previous = None
+    for page in range(1, 101):
+        endpoint = "deployments?environment=github-pages&per_page=100"
+        if page > 1:
+            endpoint += f"&page={page}"
+        rows = api(repo, endpoint)
+        require(isinstance(rows, list) and len(rows) <= 100
+                and all(positive_id(row.get("id")) for row in rows)
+                and len({row["id"] for row in rows}) == len(rows),
+                "Invalid Pages deployment inventory")
+        ordered = sorted(rows, key=lambda row: row["id"], reverse=True)
+        if ordered:
+            require(previous is None or ordered[0]["id"] < previous,
+                    "Pages deployment inventory changed during pagination")
+            previous = ordered[-1]["id"]
+        yield from ordered
+        if len(rows) < 100:
+            return
+    raise RuntimeError("Pages deployment history exceeded verification limit")
+
+
 def recovery_pages_ids(api, repo, original, job, cutoff):
-    rows = api(repo, "deployments?environment=github-pages&per_page=100")
-    require(isinstance(rows, list) and 0 < len(rows) <= 100
-                    and all(positive_id(row.get("id")) for row in rows)
-                    and len({row["id"] for row in rows}) == len(rows) and positive_id(job.get("id")),
-                    "Invalid Pages deployment inventory")
+    require(positive_id(job.get("id")), "Invalid Pages deployment job identity")
     job_url = f"https://github.com/{repo}/actions/runs/{original['id']}/job/{job['id']}"
-    # A later deployment is historical only if it started after this proof.
-    candidates = [row for row in sorted(rows, key=lambda row: row["id"], reverse=True)
-                  if cutoff is None or recovery_time(row.get("created_at")) <= cutoff]
-    for row in candidates:
+    # Do not stop at the newest 100 deployments when proving a historical baseline.
+    for row in historical_pages_rows(api, repo):
+        if cutoff is not None and recovery_time(row.get("created_at")) > cutoff:
+            continue
         if unpublished_deployment(api, repo, row):
             continue
         require(row.get("sha") == original["head_sha"] and row.get("ref") == "main"
@@ -596,6 +615,27 @@ def web_push_recovery_marker(api, repo, workflow, original, recovery, tag, jobs,
     return f"Record Web Push recovery v{version} for run {original['id']} tag {tag} proof {digest}"
 
 
+def web_push_effect_receipt(jobs, stages):
+    """Prove a real enqueue drained all pending work, or explicitly proved no work."""
+    for key, check in (
+        (stages[0], "Validate mode and exact published SHA"),
+        (stages[1], "Fail closed until privacy gates and switches are explicit"),
+        (stages[2], "Seal build with revision and run identity"),
+        (stages[3], "Validate durable no-work proof"),
+    ):
+        if jobs[key].get("conclusion") != "success" or not job_step(jobs[key], check):
+            return None
+    effects = [jobs[key].get("conclusion") for key in stages[-2:]]
+    if (effects == ["skipped", "skipped"]
+            and job_step(jobs[stages[3]], "Record proven absence of recovery enqueue work")):
+        return stages[3]
+    if (effects == ["success", "success"]
+            and job_step(jobs[stages[-2]], "Send campaign IDs only")
+            and job_step(jobs[stages[-1]], "Verify recovery drained all enqueue work")):
+        return stages[-1]
+    return None
+
+
 def web_push_recovery_result_job(jobs, original):
     matches = [(name, match) for name in jobs if (match := WEB_PUSH_RECOVERY_MARKER.fullmatch(name))
                and match[1] == str(original["id"])]
@@ -610,21 +650,11 @@ def web_push_recovery_result_job(jobs, original):
     for key, check in (
         (WEB_PUSH_RECOVERY_RESOLVE, "Prove isolated recovery before approval"),
         (WEB_PUSH_RECOVERY_APPROVE, "Record approved execution context"),
-        (stages[0], "Validate mode and exact published SHA"),
-        (stages[1], "Fail closed until privacy gates and switches are explicit"),
-        (stages[2], "Seal build with revision and run identity"),
-        (stages[3], "Validate durable no-work proof"),
         (name, "Verify authorized isolated recovery proof"),
     ):
         if jobs[key].get("conclusion") != "success" or not job_step(jobs[key], check):
             return None
-    effects = [jobs[key].get("conclusion") for key in stages[-2:]]
-    proven_without_work = (effects == ["skipped", "skipped"]
-                           and job_step(jobs[stages[3]], "Record proven absence of recovery enqueue work"))
-    proven_enqueue = (effects == ["success", "success"]
-                      and job_step(jobs[stages[-2]], "Send campaign IDs only")
-                      and job_step(jobs[stages[-1]], "Verify recovery drained all enqueue work"))
-    if not (proven_without_work or proven_enqueue):
+    if web_push_effect_receipt(jobs, stages) is None:
         return None
     return name, match[2]
 
@@ -742,14 +772,23 @@ def metadata_post_recovered(api, repo, workflow, original, conclusions):
     push = [push_prefix + " / " + name for name in WEB_PUSH_STAGES]
     guard = "Recheck approved post-release scope"
     proofs = {}
-    runs = run_rows(api, repo, RELEASE_RECOVERY, "event=workflow_dispatch&status=success")
+    latest_claim = latest_drain = dry_run = None
+    runs = run_rows(api, repo, RELEASE_RECOVERY, "event=workflow_dispatch")
     for run in sorted(runs, key=lambda row: row["id"]):
         if (run["id"] < metadata_id or run["id"] <= source or run.get("status") != "completed"
-                or run.get("conclusion") != "success" or run.get("run_attempt") != 1
                 or (run.get("head_repository") or {}).get("full_name") != repo):
             continue
-        jobs = jobs_for(api, repo, run, detailed=True)
-        if not approved_metadata_recovery(jobs):
+        jobs = jobs_for(api, repo, run, detailed=True, attempt=1)
+        # A failed/cancelled prepare can have persisted claims. A dry-run never drains them.
+        claim = jobs.get(push[3])
+        if claim is not None and claim.get("conclusion") != "skipped":
+            require(claim.get("status") == "completed" and positive_id(claim.get("id")),
+                    "Incomplete Web Push claim history")
+            claim_at = (recovery_time(claim.get("completed_at")), run["id"])
+            latest_claim = max(latest_claim, claim_at) if latest_claim else claim_at
+        # The immutable metadata receipt may survive a rejected rerun; inspect only its approved first attempt.
+        if ((run.get("run_attempt") != 1 and run["id"] != metadata_id)
+                or not approved_metadata_recovery(jobs)):
             continue
         def skipped(name):
             return jobs.get(name, {}).get("conclusion") == "skipped"
@@ -757,13 +796,26 @@ def metadata_post_recovered(api, repo, workflow, original, conclusions):
         skipped_finalize = finalize if finalize in jobs else "Finalize approved release metadata for run ${{ inputs.original_run }}"
         if run["id"] == metadata_id:
             if not (set(jobs) == common | {finalize, guard, index_prefix, push_prefix}
-                    and metadata_recovery_job(jobs, finalize, "Recheck approved scope and publish only immutable metadata")
+                    and run.get("conclusion") in ("success", "failure", "cancelled")
+                    and jobs[finalize].get("conclusion") in ("success", "failure", "cancelled")
                     and skipped(guard) and skipped(index_prefix) and skipped(push_prefix)):
                 return False
-            if recovery_release_id(api, repo, original["head_sha"], tag, jobs[finalize]) != release_id:
+            published = api(repo, f"releases/tags/{tag}")
+            published_at = recovery_time(published.get("published_at"))
+            expected_marker = (f"<!-- release-metadata-recovery:v1 source={source} run={metadata_id} "
+                               f"sha={original['head_sha']} tag={tag} -->")
+            markers = [line for line in (published.get("body") or "").splitlines()
+                       if line.startswith(("<!-- release-publication:", "<!-- release-metadata-recovery:"))]
+            steps = [step for step in jobs[finalize].get("steps", [])
+                     if step.get("name") == "Recheck approved scope and publish only immutable metadata"]
+            if not (markers == [expected_marker] and (published.get("author") or {}).get("login") == "github-actions[bot]"
+                    and len(steps) == 1 and steps[0].get("status") in ("completed", "in_progress")
+                    and steps[0].get("conclusion") in (None, "success", "failure", "cancelled")
+                    and recovery_time(steps[0].get("started_at")) <= published_at
+                    and recovery_release_id(api, repo, original["head_sha"], tag, jobs[finalize]) == release_id):
                 return False
             operation, terminal = "metadata", finalize
-        elif ("metadata" in proofs and
+        elif (run.get("conclusion") == "success" and "metadata" in proofs and
               metadata_recovery_job(jobs, guard, "Verify exact publication and pending component")
               and skipped(skipped_finalize)):
             if (set(jobs) == common | {guard, skipped_finalize, index, push_prefix}
@@ -773,16 +825,13 @@ def metadata_post_recovered(api, repo, workflow, original, conclusions):
                 operation, terminal = "indexnow", index
             elif (set(jobs) == common | {guard, skipped_finalize, index_prefix, *push}
                   and metadata_recovery_job(jobs, push[0], "Validate mode and exact published SHA")
-                  and skipped(index_prefix)
-                  and (all(skipped(name) for name in push[1:])
-                       or (all(jobs.get(name, {}).get("conclusion") == "success" for name in push[1:4])
-                           and jobs.get(push[4], {}).get("conclusion") == jobs.get(push[5], {}).get("conclusion")
-                           and jobs.get(push[4], {}).get("conclusion") in ("success", "skipped")))):
-                operation, terminal = "web-push", push[0]
-                if jobs[push[-1]]["conclusion"] == "success":
-                    terminal = push[-1]
-                elif jobs[push[3]]["conclusion"] == "success":
-                    terminal = push[3]
+                  and skipped(index_prefix)):
+                if all(skipped(name) for name in push[1:]):
+                    operation, terminal = "web-push-dry-run", push[0]
+                elif (terminal := web_push_effect_receipt(jobs, push)) is not None:
+                    operation = "web-push-drained"
+                else:
+                    continue
             else:
                 continue
         else:
@@ -793,16 +842,33 @@ def metadata_post_recovered(api, repo, workflow, original, conclusions):
                 "Recovery execution does not follow the original failure")
         sequence = ["Prove existing publication and recovery scope", "Authorize release metadata recovery"]
         if operation != "metadata":
-            require(proofs["metadata"] <= started, "Post-release recovery predates metadata publication")
+            require(proofs["metadata"] <= recovery_time(jobs[sequence[0]].get("started_at")),
+                    "Post-release recovery predates metadata publication")
             sequence.append(guard)
         sequence.append(terminal)
         require(all(recovery_time(jobs[first].get("completed_at")) <= recovery_time(jobs[second].get("started_at"))
                     for first, second in zip(sequence, sequence[1:])), "Recovery jobs violate approved execution order")
-        require(operation not in proofs, "Ambiguous metadata recovery operation")
-        proofs[operation] = ended
-    if set(proofs) != {"metadata", "indexnow", "web-push"}:
+        if operation == "web-push-dry-run":
+            dry_run = max(dry_run, ended) if dry_run else ended
+        elif operation == "web-push-drained":
+            # Enqueue completion/no-work must follow all claim attempts. Concordant repeats are valid.
+            drained_at = (ended, run["id"])
+            latest_drain = max(latest_drain, drained_at) if latest_drain else drained_at
+        else:
+            require(operation not in proofs, "Ambiguous metadata recovery operation")
+            proofs[operation] = ended
+    if set(proofs) != {"metadata", "indexnow"}:
         return False
-    recovery_pages_ids(api, repo, original, original_jobs[PUBLICATION_JOBS[workflow][0]], max(proofs.values()))
+    if latest_claim is not None:
+        if latest_drain is None or latest_drain < latest_claim:
+            return False
+        push_proven_at = latest_drain[0]
+    elif dry_run is not None:
+        push_proven_at = dry_run
+    else:
+        return False
+    recovery_pages_ids(api, repo, original, original_jobs[PUBLICATION_JOBS[workflow][0]],
+                       max(*proofs.values(), push_proven_at))
     return True
 
 

@@ -539,7 +539,8 @@ def MR_job_inventory(row, states, steps, hour):
         {"id": row["id"] * 100 + i, "name": name, "status": "completed",
          "conclusion": state, "run_id": row["id"], "run_attempt": 1, "head_sha": MR_SHA,
          "started_at": MR_timestamp(hour), "completed_at": MR_timestamp(hour),
-         "steps": [{"name": step, "status": "completed", "conclusion": "success"}
+         "steps": [{"name": step, "status": "completed", "conclusion": "success",
+                    "started_at": MR_timestamp(hour), "completed_at": MR_timestamp(hour)}
                    for step in steps.get(name, [])]}
         for i, (name, state) in enumerate(states.items(), 1)]}
 
@@ -583,6 +584,8 @@ class MetadataRecoveryTests(unittest.TestCase):
                            "performed_via_github_app": {"slug": "github-actions"}}
         self.statuses = [{"id": 21, "state": "success", "created_at": MR_timestamp(2),
                           "log_url": f"https://github.com/{MR_REPO}/actions/runs/{MR_SOURCE}/job/{pages_job['id']}"}]
+        self.extra_jobs = {}
+        self.deployment_pages = {1: [self.deployment]}
 
     def api(self, repo, endpoint):
         self.assertEqual(repo, MR_REPO)
@@ -595,11 +598,12 @@ class MetadataRecoveryTests(unittest.TestCase):
         if endpoint == f"git/ref/tags/{MR_TAG}":
             return {"object": {"type": "commit", "sha": MR_SHA}}
         if endpoint.startswith("deployments?"):
-            return [self.deployment]
+            page = int(endpoint.rsplit("&page=", 1)[1]) if "&page=" in endpoint else 1
+            return self.deployment_pages.get(page, [])
         if endpoint == "deployments/20/statuses?per_page=100":
             return self.statuses
         for identifier, inventory in ((MR_SOURCE, self.original_jobs), (102, self.metadata),
-                                      (103, self.index), (104, self.push)):
+                                      (103, self.index), (104, self.push), *self.extra_jobs.items()):
             if endpoint == f"actions/runs/{identifier}/attempts/1/jobs?per_page=100":
                 return inventory
         self.fail(f"Unexpected API request: {endpoint}")
@@ -648,6 +652,94 @@ class MetadataRecoveryTests(unittest.TestCase):
     def test_unrelated_full_failure_not_recovered(self):
         self.states[routing.FULL_DEPLOY_JOB] = "failure"
         self.assertFalse(self.check())
+
+    def add_push(self, identifier, hour, mode, *, drain=True):
+        row = MR_run(identifier, MR_RECOVERY, hour, "failure" if mode == "failed" else "success")
+        stages = [MR_PUSH + " / " + stage for stage in routing.WEB_PUSH_STAGES]
+        states = {job["name"]: job["conclusion"] for job in self.push["jobs"]}
+        steps = {job["name"]: [step["name"] for step in job["steps"]] for job in self.push["jobs"]}
+        if mode != "dry-run":
+            states.update(dict.fromkeys(stages[:4], "success"))
+            steps.update({stages[1]: ["Fail closed until privacy gates and switches are explicit"],
+                          stages[2]: ["Seal build with revision and run identity"],
+                          stages[3]: ["Validate durable no-work proof"]})
+            if mode == "failed":
+                states[stages[3]] = "failure"
+            elif mode == "no-work":
+                if drain:
+                    steps[stages[3]].append("Record proven absence of recovery enqueue work")
+            else:
+                states.update(dict.fromkeys(stages[-2:], "success"))
+                steps[stages[-2]] = ["Send campaign IDs only"]
+                if drain:
+                    steps[stages[-1]] = ["Verify recovery drained all enqueue work"]
+        self.runs.append(row)
+        self.extra_jobs[identifier] = MR_job_inventory(row, states, steps, hour + 1)
+
+    def test_interrupted_metadata_recognizes_persisted_receipt(self):
+        for outcome in ("failure", "cancelled"):
+            with self.subTest(outcome=outcome):
+                self.runs[0]["conclusion"] = outcome
+                finalizer = next(job for job in self.metadata["jobs"] if job["name"] == MR_FINAL)
+                finalizer["conclusion"] = outcome
+                finalizer["steps"][0]["conclusion"] = outcome
+                self.assertTrue(self.check())
+        self.runs[0]["run_attempt"] = 2  # A later rejected rerun does not erase the first receipt.
+        self.assertTrue(self.check())
+        # The release must have been published after the approved action began.
+        finalizer["steps"][0]["started_at"] = MR_timestamp(5)
+        self.assertFalse(self.check())
+
+    def test_failed_claim_is_not_cleared_by_dry_run(self):
+        self.add_push(105, 12, "failed")
+        self.add_push(106, 14, "dry-run")
+        self.assertFalse(self.check())
+        self.runs[-2]["conclusion"] = "cancelled"
+        claim = next(job for job in self.extra_jobs[105]["jobs"] if job["name"].endswith(routing.WEB_PUSH_STAGES[3]))
+        claim["conclusion"] = "cancelled"
+        self.assertFalse(self.check())
+        self.assertEqual(routing.published_state([(MR_FULL, self.original, self.states)],
+                         api=self.api, repo=MR_REPO), ("manual-recovery", MR_SOURCE))
+
+    def test_enqueue_claim_requires_explicit_drain_or_no_work(self):
+        for mode in ("enqueue", "no-work"):
+            with self.subTest(mode=mode):
+                self.runs = self.runs[:3]
+                self.extra_jobs = {}
+                self.add_push(105, 12, "failed")
+                self.add_push(106, 14, mode, drain=False)
+                self.assertFalse(self.check())
+                self.add_push(107, 16, mode)
+                self.assertTrue(self.check())
+                self.add_push(108, 18, "dry-run")
+                self.assertTrue(self.check())
+                self.add_push(109, 20, "failed")
+                self.assertFalse(self.check())
+
+    def test_repeated_dry_run_does_not_invalidate_proof(self):
+        self.add_push(105, 12, "dry-run")
+        self.assertTrue(self.check())
+
+    def test_historical_deployment_paginates_past_newer_records(self):
+        self.deployment_pages = {
+            1: [{"id": n, "created_at": MR_timestamp(20)} for n in range(200, 100, -1)],
+            2: [self.deployment],
+        }
+        self.assertTrue(self.check())
+        self.deployment_pages[2] = [{"id": 200, "created_at": MR_timestamp(20)}, self.deployment]
+        with self.assertRaisesRegex(RuntimeError, "inventory changed"):
+            self.check()
+
+    def test_newer_effective_publication_before_recovery_is_not_ignored(self):
+        self.deployment_pages = {1: [
+            self.deployment | {"id": 22, "sha": "b" * 40, "created_at": MR_timestamp(5)},
+            self.deployment]}
+        def api(repo, endpoint):
+            if endpoint == "deployments/22/statuses?per_page=100":
+                return [{"state": "success", "id": 23, "created_at": MR_timestamp(6)}]
+            return self.api(repo, endpoint)
+        with self.assertRaisesRegex(RuntimeError, "superseded"):
+            routing.post_release_recovered(api, MR_REPO, MR_FULL, self.original, self.states)
 
     def test_pending_metadata_recovery_blocks_production_queue(self):
         def api(repo, endpoint):
