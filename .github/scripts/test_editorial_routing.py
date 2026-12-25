@@ -537,7 +537,7 @@ def MR_run(identifier, workflow, hour, conclusion="success"):
 def MR_job_inventory(row, states, steps, hour):
     return {"total_count": len(states), "jobs": [
         {"id": row["id"] * 100 + i, "name": name, "status": "completed",
-         "conclusion": state, "run_id": row["id"], "run_attempt": 1, "head_sha": MR_SHA,
+         "conclusion": state, "run_id": row["id"], "run_attempt": 1, "head_sha": row["head_sha"],
          "started_at": MR_timestamp(hour), "completed_at": MR_timestamp(hour),
          "steps": [{"name": step, "status": "completed", "conclusion": "success",
                     "started_at": MR_timestamp(hour), "completed_at": MR_timestamp(hour)}
@@ -569,8 +569,8 @@ class MetadataRecoveryTests(unittest.TestCase):
             steps | {MR_FINAL: ["Recheck approved scope and publish only immutable metadata"]}, 4)
         index = MR_INDEX + " / Submit published public URLs"
         self.index = MR_job_inventory(self.runs[1], post | {index: "success", MR_PUSH: "skipped"},
-                                   post_steps | {index: [routing.INDEXNOW_SUBMIT,
-                                                         "Verify centralized release authorization"]}, 7)
+                                   post_steps | {index: ["Verify notification mode and exact revision",
+                                                         "Verify centralized release authorization", routing.INDEXNOW_SUBMIT]}, 7)
         stages = [MR_PUSH + " / " + stage for stage in routing.WEB_PUSH_STAGES]
         self.push = MR_job_inventory(self.runs[2], post | {MR_INDEX: "skipped", stages[0]: "success"}
                                   | dict.fromkeys(stages[1:], "skipped"),
@@ -585,12 +585,16 @@ class MetadataRecoveryTests(unittest.TestCase):
         self.statuses = [{"id": 21, "state": "success", "created_at": MR_timestamp(2),
                           "log_url": f"https://github.com/{MR_REPO}/actions/runs/{MR_SOURCE}/job/{pages_job['id']}"}]
         self.extra_jobs = {}
+        self.manual_runs = []
+        self.first_attempts = {}
+        self.other_statuses = {}
         self.deployment_pages = {1: [self.deployment]}
 
     def api(self, repo, endpoint):
         self.assertEqual(repo, MR_REPO)
         if endpoint.startswith("actions/workflows/"):
-            return {"total_count": len(self.runs), "workflow_runs": self.runs}
+            rows = self.manual_runs if routing.WEB_PUSH_RECOVERY in endpoint else self.runs
+            return {"total_count": len(rows), "workflow_runs": rows}
         if endpoint.startswith("releases?"):
             return [self.release]
         if endpoint == f"releases/tags/{MR_TAG}":
@@ -602,6 +606,11 @@ class MetadataRecoveryTests(unittest.TestCase):
             return self.deployment_pages.get(page, [])
         if endpoint == "deployments/20/statuses?per_page=100":
             return self.statuses
+        if endpoint in self.other_statuses:
+            return self.other_statuses[endpoint]
+        for identifier, first in self.first_attempts.items():
+            if endpoint == f"actions/runs/{identifier}/attempts/1":
+                return first
         for identifier, inventory in ((MR_SOURCE, self.original_jobs), (102, self.metadata),
                                       (103, self.index), (104, self.push), *self.extra_jobs.items()):
             if endpoint == f"actions/runs/{identifier}/attempts/1/jobs?per_page=100":
@@ -631,11 +640,12 @@ class MetadataRecoveryTests(unittest.TestCase):
             self.release["body"] = altered
             self.assertFalse(self.check())
 
-    def test_unapproved_or_replayed_recovery_blocks(self):
+    def test_unapproved_or_replayed_recovery_without_first_attempt_proof_blocks(self):
         approval = next(job for job in self.index["jobs"] if job["name"] == MR_APPROVAL)
         approval["conclusion"] = "failure"
         self.assertFalse(self.check())
         approval["conclusion"] = "success"
+        self.first_attempts[104] = self.runs[2].copy() | {"conclusion": "failure"}
         self.runs[2]["run_attempt"] = 2
         self.assertFalse(self.check())
 
@@ -684,6 +694,7 @@ class MetadataRecoveryTests(unittest.TestCase):
                 finalizer["conclusion"] = outcome
                 finalizer["steps"][0]["conclusion"] = outcome
                 self.assertTrue(self.check())
+        self.first_attempts[102] = self.runs[0].copy()
         self.runs[0]["run_attempt"] = 2  # A later rejected rerun does not erase the first receipt.
         self.assertTrue(self.check())
         # The release must have been published after the approved action began.
@@ -740,6 +751,89 @@ class MetadataRecoveryTests(unittest.TestCase):
             return self.api(repo, endpoint)
         with self.assertRaisesRegex(RuntimeError, "superseded"):
             routing.post_release_recovered(api, MR_REPO, MR_FULL, self.original, self.states)
+
+    def add_manual_push(self, identifier, hour, outcome="failure", *, prepare_skipped=False):
+        # The manual workflow may be dispatched on a later main SHA while the
+        # effective publication is still the historical SHA.
+        row = MR_run(identifier, routing.WEB_PUSH_RECOVERY, hour, outcome) | {"head_sha": "b" * 40}
+        stages = [routing.WEB_PUSH_RECOVERY_PREFIX + stage for stage in routing.WEB_PUSH_STAGES]
+        states = {routing.WEB_PUSH_RECOVERY_RESOLVE: "success", routing.WEB_PUSH_RECOVERY_APPROVE: "success"}
+        states.update(dict.fromkeys(stages[:3], "success"))
+        states.update({stages[3]: outcome, stages[4]: "skipped", stages[5]: "skipped"})
+        self.manual_runs.append(row)
+        inventory = MR_job_inventory(row, states, {stages[3]: ["Revalidate publication immediately before campaign writes",
+                                                        "Prepare idempotent enqueue manifest"]}, hour + 1)
+        if prepare_skipped:
+            claim = next(job for job in inventory["jobs"] if job["name"] == stages[3])
+            next(step for step in claim["steps"] if step["name"] == "Prepare idempotent enqueue manifest")["conclusion"] = "skipped"
+        self.extra_jobs[identifier] = inventory
+
+    def test_manual_enqueue_claim_blocks_dry_run_until_scoped_drain(self):
+        for outcome in ("failure", "cancelled", "success"):
+            with self.subTest(outcome=outcome):
+                self.runs = self.runs[:3]
+                self.manual_runs = []
+                self.extra_jobs = {}
+                self.add_manual_push(105, 12, outcome)
+                self.add_push(106, 14, "dry-run")
+                self.assertFalse(self.check())
+                self.add_push(107, 16, "enqueue")
+                self.assertTrue(self.check())
+                self.add_manual_push(108, 18)
+                self.assertFalse(self.check())
+
+    def test_manual_prepare_skipped_does_not_block_dry_run(self):
+        self.add_manual_push(105, 12, prepare_skipped=True)
+        self.assertTrue(self.check())
+
+    def test_manual_claim_before_metadata_and_after_successor_do_not_block_historical_proof(self):
+        self.add_manual_push(105, 1)
+        self.add_manual_push(106, 14)
+        self.deployment_pages = {1: [
+            self.deployment | {"id": 22, "sha": "b" * 40, "created_at": MR_timestamp(12)},
+            self.deployment]}
+        self.other_statuses["deployments/22/statuses?per_page=100"] = [
+            {"state": "success", "id": 23, "created_at": MR_timestamp(13)}]
+        self.assertTrue(self.check())
+        claim = next(job for job in self.extra_jobs[106]["jobs"] if job["name"].endswith(routing.WEB_PUSH_STAGES[3]))
+        revalidation = claim["steps"][0]
+        revalidation["conclusion"] = "failure"
+        with self.assertRaisesRegex(RuntimeError, "successor publication"):
+            self.check()
+        revalidation["conclusion"] = "success"
+        self.other_statuses["deployments/22/statuses?per_page=100"][0]["state"] = "failure"
+        with self.assertRaises(RuntimeError):
+            self.check()
+
+    def test_successful_first_attempt_survives_rejected_rerun(self):
+        self.add_push(105, 12, "enqueue")
+        for row in self.runs[1:]:
+            self.first_attempts[row["id"]] = row.copy()
+            row.update(run_attempt=2, conclusion="failure")
+        self.assertTrue(self.check())
+        self.first_attempts[105]["head_sha"] = "c" * 40
+        with self.assertRaisesRegex(RuntimeError, "historical recovery attempt"):
+            self.check()
+
+    def test_indexnow_submitted_then_failed_record_is_still_complete(self):
+        job = next(job for job in self.index["jobs"] if job["name"].startswith(MR_INDEX + " / "))
+        for outcome in ("failure", "cancelled"):
+            with self.subTest(outcome=outcome):
+                self.runs[1]["conclusion"] = outcome
+                job["conclusion"] = outcome
+                self.assertTrue(self.check())
+        # A failed or skipped submission is not durable confirmation.
+        submit = next(step for step in job["steps"] if step["name"] == routing.INDEXNOW_SUBMIT)
+        for outcome in ("failure", "skipped"):
+            with self.subTest(outcome=outcome):
+                submit["conclusion"] = outcome
+                self.assertFalse(self.check())
+
+    def test_indexnow_effect_requires_ordered_authorization(self):
+        job = next(job for job in self.index["jobs"] if job["name"].startswith(MR_INDEX + " / "))
+        auth = next(step for step in job["steps"] if step["name"] == "Verify centralized release authorization")
+        auth["completed_at"] = MR_timestamp(8)
+        self.assertFalse(self.check())
 
     def test_pending_metadata_recovery_blocks_production_queue(self):
         def api(repo, endpoint):
