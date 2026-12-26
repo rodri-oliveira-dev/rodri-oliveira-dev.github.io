@@ -11,7 +11,7 @@ description: >-
 ## Fontes de verdade
 
 - `.github/site-domain.json` concentra as origens canônica, legada, de hospedagem e de destino da migração. `.github/agent-readiness.json` mantém a identidade não ligada ao host e os metadados das cinco skills.
-- `.well-known/agent-skills/*/SKILL.md` contém somente instruções públicas de descoberta; nunca publique `.agents/skills/` ou `.github/skills/`.
+- `.well-known/agent-skills/*/SKILL.md` contém somente instruções públicas de descoberta; nunca publique `.agents/skills/`.
 - `.github/scripts/sync-agent-readiness.py` gera o índice Agent Skills v0.2.0, o manifesto ARD, a projeção AI Catalog 1.0 e o documento Poppy.
 - `docs/adr/0021-publicar-contratos-estaticos-agent-readiness.md` registra as versões, limites e decisões arquiteturais.
 

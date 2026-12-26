@@ -1,6 +1,6 @@
 # Instruções para agentes
 
-Este arquivo se aplica a todo o repositório. Ele contém as regras permanentes para qualquer agente que leia, revise ou altere o portfólio. Procedimentos específicos estão em `.github/skills/*/SKILL.md`; a referência operacional dos workflows está em `.github/AUTOMATION.md`.
+Este arquivo se aplica a todo o repositório. Ele contém as regras permanentes para qualquer agente que leia, revise ou altere o portfólio. Procedimentos específicos estão em `.agents/skills/*/SKILL.md`; a referência operacional dos workflows está em `.github/AUTOMATION.md`.
 
 ## Objetivo e arquitetura
 
@@ -90,24 +90,25 @@ Aplicar os testes pertinentes à alteração, incluindo:
 
 Usar os workflows `Site validation`, `SEO validation`, `Accessibility`, `Lighthouse CI` e `GitHub Actions security` conforme a área impactada. Não alterar ou contornar checks obrigatórios para forçar sucesso. Em mudanças de workflows, preservar permissões mínimas, pinning de actions e a proteção da `main`. Criar PR com resumo, páginas/idiomas afetados, alterações de sitemap e verificações efetivamente executadas; não alegar testes não executados.
 
-## Skills disponíveis
+## Skills internas
 
-- `.github/skills/portfolio-seo-sitemap/SKILL.md`: SEO técnico, canonical, JSON-LD e `lastmod`.
-- `.github/skills/portfolio-geo-visibility/SKILL.md`: descoberta por IA, citações e consistência da identidade pública.
-- `.github/skills/portfolio-seo-content-strategy/SKILL.md`: intenção de busca, conteúdo, palavras-chave e links internos por idioma.
-- `.github/skills/portfolio-seo-audit/SKILL.md`: auditoria de SEO, indexabilidade, evidências e regressões.
-- `.github/skills/portfolio-localization/SKILL.md`: revisão editorial e sincronização de idiomas.
-- `.github/skills/technical-article-localization/SKILL.md`: localização de artigos técnicos autorais de PT-BR para EN e ES-419.
-- `.github/skills/portfolio-services/SKILL.md`: páginas de serviços e narrativa comercial baseada em evidências.
-- `.github/skills/portfolio-case-studies/SKILL.md`: estudos de caso trilíngues.
-- `.github/skills/portfolio-accessibility/SKILL.md`: acessibilidade e responsividade.
-- `.github/skills/portfolio-design-governance/SKILL.md`: auditoria visual, documentação dimensional, hierarquia de UX e refinamento autorizado, em conjunto com a skill de acessibilidade.
-- `.github/skills/portfolio-content-sync/SKILL.md`: newsletter, DEV Community, Hashnode e feeds.
-- `.github/skills/portfolio-webmcp/SKILL.md`: ferramentas para agentes no navegador.
-- `.github/skills/portfolio-resume-pages/SKILL.md`: currículo HTML, PDF e deploy no Pages.
-- `.github/skills/portfolio-ci-automation/SKILL.md`: workflows, segurança e quality gates.
+- `.agents/skills/portfolio-seo-sitemap/SKILL.md`: SEO técnico, canonical, JSON-LD e `lastmod`.
+- `.agents/skills/portfolio-geo-visibility/SKILL.md`: descoberta por IA, citações e consistência da identidade pública.
+- `.agents/skills/portfolio-seo-content-strategy/SKILL.md`: intenção de busca, conteúdo, palavras-chave e links internos por idioma.
+- `.agents/skills/portfolio-seo-audit/SKILL.md`: auditoria de SEO, indexabilidade, evidências e regressões.
+- `.agents/skills/portfolio-localization/SKILL.md`: revisão editorial e sincronização de idiomas.
+- `.agents/skills/technical-article-localization/SKILL.md`: localização de artigos técnicos autorais de PT-BR para EN e ES-419.
+- `.agents/skills/portfolio-services/SKILL.md`: páginas de serviços e narrativa comercial baseada em evidências.
+- `.agents/skills/portfolio-case-studies/SKILL.md`: estudos de caso trilíngues.
+- `.agents/skills/portfolio-accessibility/SKILL.md`: acessibilidade e responsividade.
+- `.agents/skills/portfolio-design-governance/SKILL.md`: auditoria visual, documentação dimensional, hierarquia de UX e refinamento autorizado, em conjunto com a skill de acessibilidade.
+- `.agents/skills/portfolio-content-sync/SKILL.md`: newsletter, DEV Community, Hashnode e feeds.
+- `.agents/skills/portfolio-webmcp/SKILL.md`: ferramentas para agentes no navegador.
+- `.agents/skills/portfolio-resume-pages/SKILL.md`: currículo HTML, PDF e deploy no Pages.
+- `.agents/skills/portfolio-agent-readiness/SKILL.md`: contratos públicos de descoberta e validação do artefato Pages.
+- `.agents/skills/portfolio-ci-automation/SKILL.md`: workflows, segurança e quality gates.
 
-Carregar apenas as skills relevantes à tarefa; as regras deste arquivo permanecem obrigatórias em todos os casos.
+Codex e GitHub Copilot descobrem as skills de projeto em `.agents/skills/`. Carregar apenas as skills relevantes à tarefa; as regras deste arquivo permanecem obrigatórias em todos os casos.
 
 ## Skills externas versionadas
 

@@ -26,6 +26,29 @@ class InformationDisclosureTests(unittest.TestCase):
         result = MODULE.findings("docs/example.md", "RG: rg-portfolio-push-demo\nActualCost BRL 12,34")
         self.assertEqual([row[2] for row in result], ["cloud-resource", "actual-cost"])
 
+    def test_project_skills_are_scanned_for_credentials_and_operational_details(self):
+        content = "token: ghp_" + "A" * 36 + "\nActualCost BRL 12,34"
+        for path in (
+            ".agents/skills/portfolio-seo-sitemap/SKILL.md",
+            ".agents/skills/technical-article-localization/references/example.md",
+            ".agents/skills/azure-functions-project/SKILL.md",
+        ):
+            with self.subTest(path=path):
+                self.assertEqual(MODULE.findings(path, content), [
+                    (path, 1, "github-token"), (path, 2, "actual-cost"),
+                ])
+        path = ".agents/skills/portfolio-example/scripts/helper.py"
+        self.assertEqual(MODULE.findings(path, content), [(path, 1, "github-token")])
+
+    def test_reviewed_upstream_skill_files_are_exempt(self):
+        content = "token: ghp_" + "A" * 36 + "\nActualCost BRL 12,34"
+        for path in (
+            ".agents/skills/azure-functions/SKILL.md",
+            ".agents/skills/entra-app-registration/references/example.md",
+        ):
+            with self.subTest(path=path):
+                self.assertEqual(MODULE.findings(path, content), [])
+
     def test_edge_operational_identity_is_internal_in_docs(self):
         identifier = "portfolio-web-push-gateway-production"
         finding = MODULE.findings("docs/adr/example.md", "Worker: " + identifier)

@@ -83,5 +83,5 @@ Separar observações positivas, pendências e limitações dos defeitos confirm
 
 - Em auditoria, entregar escopo, matriz, medidas, achados e recomendações priorizadas; encaminhar mudanças aprovadas para issue própria. Se não houver navegador, documentar a análise estática e manter medições/estados não observados como pendentes.
 - Em refinamento, registrar diferença antes/depois, critérios de aceite e regressões pertinentes. Aplicar a skill `portfolio-accessibility` e os gates de navegação, idiomas, PWA, PDF e SEO conforme a superfície; preservar os contratos e registrar somente testes feitos.
-- Em alteração exclusivamente interna, validar `git diff --check`, referências locais, nome/frontmatter e exclusão de `.github/skills/` e `AGENTS.md` do artefato gerado por `.github/scripts/assemble-site.py`; não alterar conteúdo público nem lastmod.
+- Em alteração exclusivamente interna, validar `git diff --check`, referências locais, nome/frontmatter e exclusão de `.agents/skills/` e `AGENTS.md` do artefato gerado por `.github/scripts/assemble-site.py`; não alterar conteúdo público nem lastmod.
 - Submeter às revisões humana e automatizada do repositório. Aprovação da CI não equivale à aprovação de uma proposta, conformidade WCAG ou autorização de publicação.

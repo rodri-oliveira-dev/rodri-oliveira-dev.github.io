@@ -41,11 +41,17 @@ class AssembleSiteTests(unittest.TestCase):
                 (path / public_file).write_text("public", encoding="utf-8")
                 if relative == ".well-known":
                     (path / "ai-catalog.json").write_text("catalog", encoding="utf-8")
+                    public_skill = path / "agent-skills/discover-portfolio/SKILL.md"
+                    public_skill.parent.mkdir(parents=True)
+                    public_skill.write_text("public discovery skill", encoding="utf-8")
         for relative in module.PUBLIC_DOCS:
             path = source / "docs" / relative
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text("public", encoding="utf-8")
         (source / "AGENTS.md").write_text("repository instructions", encoding="utf-8")
+        internal_skill = source / ".agents/skills/portfolio-agent-readiness/SKILL.md"
+        internal_skill.parent.mkdir(parents=True)
+        internal_skill.write_text("internal maintenance skill", encoding="utf-8")
         (source / "backend").mkdir()
         (source / "backend" / "secret.txt").write_text("private", encoding="utf-8")
         draft = source / "content/articles/pt-BR/draft.md"
@@ -81,6 +87,9 @@ class AssembleSiteTests(unittest.TestCase):
                 self.assertTrue((destination / directory / "rss/index.html").is_file())
             self.assertTrue((destination / ".well-known/ard.json").is_file())
             self.assertEqual((destination / ".well-known/ai-catalog.json").read_text(encoding="utf-8"), "catalog")
+            public_skill = ".well-known/agent-skills/discover-portfolio/SKILL.md"
+            self.assertEqual((destination / public_skill).read_bytes(), (source / public_skill).read_bytes())
+            self.assertFalse((destination / ".agents").exists())
             self.assertTrue((destination / "docs/contracts/webmcp-services.v1.json").is_file())
             self.assertFalse((destination / "backend").exists())
             self.assertFalse((destination / "content").exists())

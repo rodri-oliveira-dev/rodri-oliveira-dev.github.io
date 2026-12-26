@@ -349,7 +349,7 @@ Os demais arquivos de `.github/scripts/` permanecem código-fonte de automação
 | `assets/contact/**` | Cartão de contato, sem código-fonte. |
 | `assets/diagrams/**/*.svg` e `favicon.svg` | Ilustrações vetoriais declarativas, sem lógica executável; validações de presença e referências já existem. |
 | `assets/data/**/*.json` | Catálogos de conteúdo gerados/sincronizados; seus contratos são validados pelos testes existentes. |
-| `docs/**`, `README*.md`, `AGENTS.md`, `.github/skills/**` e `.github/AUTOMATION.md` | Documentação e instruções operacionais, fora do escopo de análise de código. |
+| `docs/**`, `README*.md`, `AGENTS.md`, `.agents/skills/**` e `.github/AUTOMATION.md` | Documentação e instruções operacionais, fora do escopo de análise de código. |
 
 Formatos que o scanner já ignora não precisam de padrões redundantes em
 `.sonarcloud.properties`. As exclusões explícitas devem se limitar a arquivos

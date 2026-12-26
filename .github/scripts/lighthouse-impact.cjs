@@ -28,7 +28,7 @@ function internal(file) {
   return /^(?:README(?:\.en|\.es)?\.md|AGENTS\.md|ACCESSIBILITY\.md|LICENSE)$/.test(file)
     || (file.startsWith("docs/") && !PUBLIC_DOCS.has(file))
     || /^content\/articles\/(?:pt-BR|en|es-419)\/(?:[^/]+\.md|\.gitkeep)$/.test(file)
-    || /^\.github\/skills\/portfolio-[^/]+\/SKILL\.md$/.test(file)
+    || /^\.agents\/skills\/portfolio-[^/]+\/SKILL\.md$/.test(file)
     || /^\.github\/scripts\/test[_-][^/]+\.(?:py|[cm]?js|ps1)$/.test(file)
     || [".github/AUTOMATION.md", ".github/scripts/check-information-disclosure.py",
       ".cspell/site-terms.txt"].includes(file);
