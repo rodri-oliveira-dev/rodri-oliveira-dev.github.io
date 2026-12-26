@@ -41,7 +41,7 @@ class AgentReadinessTests(unittest.TestCase):
             for path in re.findall(r"\]\((/[^)\s]*)\)", skill):
                 self.assertIn(f"]({origin}{path})", text)
         urls = re.findall(r"\]\((https://[^)\s]+)\)", text)
-        self.assertEqual(len(urls), 18 + len(published))
+        self.assertEqual(len(urls), 19 + len(published))
         for article in published:
             self.assertIn(f"]({origin}{article['url']})", text)
         self.assertTrue(all(url.startswith(origin + "/") for url in urls))
@@ -87,7 +87,7 @@ class AgentReadinessTests(unittest.TestCase):
             self.assertIn("en:", text)
             self.assertIn("es-419", text)
             paths = re.findall(r"\]\((/[^)\s]*)\)", text)
-            self.assertEqual(len(paths), 3)
+            self.assertEqual(len(paths), 4 if entry["name"] == "discover-articles" else 3)
             for path in paths:
                 url = origin + path
                 parsed = urlparse(url)
@@ -96,6 +96,13 @@ class AgentReadinessTests(unittest.TestCase):
                 self.assertTrue(page.is_file(), url)
                 if parsed.fragment:
                     self.assertIn(f'id="{parsed.fragment}"', page.read_text(encoding="utf-8"))
+
+    def test_portuguese_authorial_discovery_keeps_an_explicit_newsletter_link(self):
+        origin = self.domain["canonicalOrigin"]
+        llms = (ROOT / "llms.txt").read_text(encoding="utf-8")
+        articles = llms.split("## Discover articles\n\n", 1)[1].split("\n## ", 1)[0]
+        self.assertIn(f"[artigos autorais (pt-BR)]({origin}/artigos/)", articles.splitlines()[0])
+        self.assertIn(f"[Café com código on LinkedIn (pt-BR)]({origin}/#writing)", articles)
 
     def test_ard_v091_manifest_matches_index(self):
         entries = self.ard["entries"]

@@ -12,6 +12,7 @@ tags:
   - docker-compose
   - testcontainers
 published_at: 2026-12-16
+modified_at: 2026-12-26
 status: published
 cover_image: "/assets/images/articles/dev-containers-dotnet/cover.webp"
 cover_alt: "Dev Containers in .NET: Docker Compose, PostgreSQL and Testcontainers, with devcontainer.json and docker-compose.yml on screen."
@@ -132,6 +133,8 @@ Running `dotnet test` in a Dev Container requires the test process to reach a co
 Socket access and published port addresses depend on the environment. For a sibling-container setup on Docker Desktop, the Testcontainers for .NET guide uses `TESTCONTAINERS_HOST_OVERRIDE=host.docker.internal` to reach those ports. It also documents `/var/run/docker.sock.raw` for a direct socket mount in that setup. Check the endpoint and permissions in the environment where the tests will run, especially with rootless Docker or a remote daemon. [Testcontainers for .NET in a container](https://dotnet.testcontainers.org/dind/)
 
 A process with socket access can ask the daemon to start containers and mount files the daemon can access. With a rootful Docker Engine, that can amount to control of the host. I'd grant that access only in a trusted workspace where it's permitted. [Docker daemon security](https://docs.docker.com/engine/security/#docker-daemon-attack-surface)
+
+The [dotnet-observability-lab](/en/case-studies/dotnet-observability-lab/#evidence) ingestion tests show this approach in a .NET project. The suite uses Testcontainers to start its own PostgreSQL instance.
 
 ## Roll it out in steps
 

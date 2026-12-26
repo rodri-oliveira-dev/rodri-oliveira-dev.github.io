@@ -27,7 +27,7 @@
       "type": "skill-md",
       "description": "Discover articles and publications linked from Rodrigo de Oliveira's portfolio in pt-BR, English, or es-419. Use when a user wants public writing by topic or language.",
       "url": "/.well-known/agent-skills/discover-articles/SKILL.md",
-      "digest": "sha256:f9c5da935e8e4a5b61eedb6c34d2420dc9e04edca8934a20a45110f595c000c8"
+      "digest": "sha256:266b6b731145e02b141611142d646df9f5840d2dc06d852475b4b6a85dcc2cc4"
     },
     {
       "name": "discover-resume",
