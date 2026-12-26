@@ -83,6 +83,9 @@ Usar os workflows `Site validation`, `SEO validation`, `Accessibility`, `Lightho
 ## Skills disponíveis
 
 - `.github/skills/portfolio-seo-sitemap/SKILL.md`: SEO técnico, canonical, JSON-LD e `lastmod`.
+- `.github/skills/portfolio-geo-visibility/SKILL.md`: descoberta por IA, citações e consistência da identidade pública.
+- `.github/skills/portfolio-seo-content-strategy/SKILL.md`: intenção de busca, conteúdo, palavras-chave e links internos por idioma.
+- `.github/skills/portfolio-seo-audit/SKILL.md`: auditoria de SEO, indexabilidade, evidências e regressões.
 - `.github/skills/portfolio-localization/SKILL.md`: revisão editorial e sincronização de idiomas.
 - `.github/skills/technical-article-localization/SKILL.md`: localização de artigos técnicos autorais de PT-BR para EN e ES-419.
 - `.github/skills/portfolio-services/SKILL.md`: páginas de serviços e narrativa comercial baseada em evidências.
