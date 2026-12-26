@@ -4,24 +4,35 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import urllib.parse
+import xml.etree.ElementTree as ET
+from datetime import date
+from html.parser import HTMLParser
+from pathlib import Path
 
 from release_http import ProbeError, probe
+from site_domain import load_domain_config
 
 
 REQUEST_TIMEOUT_SECONDS = 20
 MAX_ATTEMPTS = 4
 MAX_BODY_BYTES = 1_048_576
+MAX_PROBE_PATHS = 26
+ROOT = Path(__file__).resolve().parents[2]
+SITEMAP_NS = "{http://www.sitemaps.org/schemas/sitemap/0.9}"
+SEARCH_BOTS = {"googlebot", "bingbot"}
+ROBOTS_PARAMETERS = {"max-snippet", "max-image-preview", "max-video-preview", "unavailable_after"}
 
 HTML_CONTRACTS = {
-    "/": "<title>Rodrigo de Oliveira",
-    "/en/": "<title>Rodrigo de Oliveira",
-    "/es/": "<title>Rodrigo de Oliveira",
-    "/curriculo/": "<h1>Rodrigo de Oliveira</h1>",
-    "/en/resume/": "<h1>Rodrigo de Oliveira</h1>",
-    "/es/curriculo/": "<h1>Rodrigo de Oliveira</h1>",
-    "/notificacoes/": "data-web-push",
-    "/privacidade-web-push/": "web-push-privacy-title",
+    "/": ("pt-BR", "<title>Rodrigo de Oliveira"),
+    "/en/": ("en", "<title>Rodrigo de Oliveira"),
+    "/es/": ("es-419", "<title>Rodrigo de Oliveira"),
+    "/curriculo/": ("pt-BR", "<h1>Rodrigo de Oliveira</h1>"),
+    "/en/resume/": ("en", "<h1>Rodrigo de Oliveira</h1>"),
+    "/es/curriculo/": ("es-419", "<h1>Rodrigo de Oliveira</h1>"),
+    "/notificacoes/": ("pt-BR", "data-web-push"),
+    "/privacidade-web-push/": ("pt-BR", "web-push-privacy-title"),
 }
 PDF_PATHS = (
     "/curriculo/rodrigo-de-oliveira.pdf",
@@ -38,9 +49,9 @@ JSON_CONTRACTS = {
 TEXT_CONTRACTS = {
     "/sw.js": '"use strict"',
     "/offline.html": "<title>",
-    "/robots.txt": "Sitemap:",
+    "/robots.txt": None,
     "/llms.txt": "# Rodrigo de Oliveira",
-    "/sitemap.xml": "<urlset",
+    "/sitemap.xml": None,
     "/.well-known/agent-skills/discover-portfolio/SKILL.md": "name: discover-portfolio",
     "/.well-known/agent-skills/discover-projects/SKILL.md": "name: discover-projects",
     "/.well-known/agent-skills/discover-services/SKILL.md": "name: discover-services",
@@ -49,7 +60,7 @@ TEXT_CONTRACTS = {
 }
 
 
-def request(base_url: str, path: str) -> tuple[str, bytes]:
+def request(base_url: str, path: str) -> tuple[str, bytes, list[str]]:
     url = urllib.parse.urljoin(base_url.rstrip("/") + "/", path.lstrip("/"))
     strict = path == "/llms.txt"
 
@@ -59,7 +70,7 @@ def request(base_url: str, path: str) -> tuple[str, bytes]:
         body = response.read(MAX_BODY_BYTES + 1)
         if len(body) > MAX_BODY_BYTES:
             raise RuntimeError(f"Response too large: {path}")
-        return response.headers.get_content_type(), body
+        return response.headers.get_content_type(), body, response.headers.get_all("X-Robots-Tag", [])
 
     try:
         return probe(url, inspect, timeout=REQUEST_TIMEOUT_SECONDS, attempts=MAX_ATTEMPTS,
@@ -68,19 +79,109 @@ def request(base_url: str, path: str) -> tuple[str, bytes]:
         raise RuntimeError(f"Public endpoint {path}: {error}") from None
 
 
+class PageMetadata(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.language = None
+        self.canonicals = []
+        self.robots = []
+
+    def handle_starttag(self, tag, attributes):
+        attrs = {name: value or "" for name, value in attributes}
+        if tag == "html":
+            self.language = attrs.get("lang")
+        if tag == "link" and "canonical" in attrs.get("rel", "").lower().split():
+            self.canonicals.append(attrs.get("href"))
+        if tag == "meta" and attrs.get("name", "").strip().lower() in SEARCH_BOTS | {"robots"}:
+            self.robots.append(attrs.get("content", ""))
+
+
+def disallows_indexing(values: list[str], *, scoped: bool = False) -> bool:
+    for value in values:
+        applies = True
+        for item in value.lower().split(","):
+            name, colon, directive = item.strip().partition(":")
+            if colon:
+                if not scoped or name.strip() in ROBOTS_PARAMETERS:
+                    continue
+                applies = name.strip() in SEARCH_BOTS or name.strip() == "*"
+                name = directive.strip()
+            if applies and name in {"noindex", "none"}:
+                return True
+    return False
+
+
+def validate_html(path, origin, language, marker, content_type, body, headers):
+    html = body.decode("utf-8", errors="strict")
+    if content_type != "text/html" or marker not in html:
+        raise RuntimeError(f"HTML contract failed: {path}")
+    metadata = PageMetadata()
+    metadata.feed(html)
+    if metadata.language != language or metadata.canonicals != [origin + path]:
+        raise RuntimeError(f"Canonical or language contract failed: {path}")
+    if disallows_indexing(metadata.robots) or disallows_indexing(headers, scoped=True):
+        raise RuntimeError(f"Indexability contract failed: {path}")
+
+
+def robots_directives(text):
+    directives = []
+    for line in text.splitlines():
+        key, _, value = line.partition("#")[0].partition(":")
+        if not key.strip():
+            continue
+        key, value = key.strip().lower(), value.strip()
+        if key == "content-signal":
+            value = ",".join(sorted(re.sub(r"\s+", "", value).lower().split(",")))
+        directives.append((key, value))
+    return directives
+
+
+def sitemap_locations(body):
+    root = ET.fromstring(body)
+    if root.tag != SITEMAP_NS + "urlset":
+        raise ValueError("Expected a sitemap urlset")
+    locations = set()
+    for entry in root:
+        loc = entry.findall(SITEMAP_NS + "loc")
+        lastmod = entry.findall(SITEMAP_NS + "lastmod")
+        if entry.tag != SITEMAP_NS + "url" or len(loc) != 1 or len(lastmod) != 1:
+            raise ValueError("Invalid sitemap entry")
+        url = (loc[0].text or "").strip()
+        stamp = (lastmod[0].text or "").strip()
+        if not url or url in locations or date.fromisoformat(stamp).isoformat() != stamp:
+            raise ValueError("Invalid sitemap location or date")
+        locations.add(url)
+    return locations
+
+
+def validate_seo_resource(path, content_type, body):
+    if path == "/robots.txt":
+        expected = robots_directives((ROOT / "robots.txt").read_text(encoding="utf-8"))
+        if content_type != "text/plain" or robots_directives(body.decode("utf-8-sig")) != expected:
+            raise RuntimeError("Robots policy contract failed: /robots.txt")
+    if path == "/sitemap.xml":
+        try:
+            expected = sitemap_locations((ROOT / "sitemap.xml").read_bytes())
+            if content_type not in {"application/xml", "text/xml"} or sitemap_locations(body) != expected:
+                raise ValueError("Unexpected sitemap inventory or media type")
+        except (ET.ParseError, ValueError):
+            raise RuntimeError("Sitemap contract failed: /sitemap.xml") from None
+
+
 def validate(base_url: str) -> None:
-    for path, marker in HTML_CONTRACTS.items():
-        content_type, body = request(base_url, path)
-        if content_type != "text/html" or marker not in body.decode("utf-8", errors="strict"):
-            raise RuntimeError(f"HTML contract failed: {path}")
+    if sum(map(len, (HTML_CONTRACTS, PDF_PATHS, JSON_CONTRACTS, TEXT_CONTRACTS))) > MAX_PROBE_PATHS:
+        raise RuntimeError("Public smoke request budget exceeded")
+    origin = load_domain_config()["canonicalOrigin"]
+    for path, (language, marker) in HTML_CONTRACTS.items():
+        validate_html(path, origin, language, marker, *request(base_url, path))
 
     for path in PDF_PATHS:
-        content_type, body = request(base_url, path)
+        content_type, body, _ = request(base_url, path)
         if content_type != "application/pdf" or not body.startswith(b"%PDF-"):
             raise RuntimeError(f"PDF contract failed: {path}")
 
     for path, contract in JSON_CONTRACTS.items():
-        content_type, body = request(base_url, path)
+        content_type, body, _ = request(base_url, path)
         try:
             data = json.loads(body)
         except (UnicodeDecodeError, json.JSONDecodeError) as error:
@@ -89,10 +190,11 @@ def validate(base_url: str) -> None:
             raise RuntimeError(f"JSON contract failed: {path}")
 
     for path, marker in TEXT_CONTRACTS.items():
-        content_type, body = request(base_url, path)
+        content_type, body, _ = request(base_url, path)
+        validate_seo_resource(path, content_type, body)
         if path == "/llms.txt" and content_type not in {"text/plain", "text/markdown"}:
             raise RuntimeError(f"Text media type contract failed: {path}")
-        if marker not in body.decode("utf-8", errors="strict"):
+        if marker and marker not in body.decode("utf-8", errors="strict"):
             raise RuntimeError(f"Text contract failed: {path}")
 
 

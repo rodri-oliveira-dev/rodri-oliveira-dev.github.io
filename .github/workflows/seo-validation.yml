@@ -32,6 +32,20 @@ jobs:
           python3 -m unittest discover -s .github/scripts -p 'test_site_domain.py'
           python3 -m unittest discover -s .github/scripts -p 'test_sync_seo.py'
 
+      - name: Set up Node.js for PR impact review
+        if: github.event_name == 'pull_request'
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+
+      - name: Report sitemap lastmod review candidates
+        if: github.event_name == 'pull_request'
+        env:
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: node .github/scripts/report-lastmod-impact.cjs
+
       - name: Regenerate SEO artifacts
         run: python3 .github/scripts/sync-seo.py
 

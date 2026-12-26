@@ -10,6 +10,7 @@ import { fileURLToPath } from "node:url";
 const require = createRequire(import.meta.url);
 const { parseNameStatus, planForEvent, selectAffectedPages } = require("./select-lighthouse-pages.cjs");
 const { discoverLighthousePages, toUrl } = require("./lighthouse-pages.cjs");
+const { reviewCandidates } = require("./report-lastmod-impact.cjs");
 const { partitionPages, planEvidence, validatePlan, readBatchResults } = require("./lighthouse-batches.cjs");
 
 const pages = [
@@ -45,6 +46,24 @@ test("shared CSS and JavaScript select every dependent page", () => {
     assert.equal(result.mode, "incremental");
     assert.deepEqual(result.pages, pages);
   }
+});
+
+test("lastmod review reuses dependencies for shared styles, scripts and images", () => {
+  for (const file of ["assets/global.css", "assets/app.js", "assets/images/background.webp"]) {
+    const result = reviewCandidates({
+      changes: [{ status: "M", paths: [file] }], pages, headReader: reader(head), baseReader: reader(head),
+    });
+    assert.equal(result.mode, "incremental");
+    assert.deepEqual(result.pages, pages);
+  }
+});
+
+test("lastmod review skips internal or date-only changes and flags generator changes", () => {
+  const options = { pages, headReader: reader(head), baseReader: reader(head) };
+  const metadata = [{ status: "M", paths: ["docs/specs/example.md", "sitemap.xml"] }];
+  assert.deepEqual(reviewCandidates({ ...options, changes: metadata }).pages, []);
+  const renderer = [{ status: "M", paths: [".github/scripts/render-authorial-articles.py"] }];
+  assert.equal(reviewCandidates({ ...options, changes: renderer }).mode, "full");
 });
 
 test("PR #461 equivalent selects zero pages for documentation and disclosure checks", () => {

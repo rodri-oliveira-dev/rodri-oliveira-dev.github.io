@@ -4,6 +4,7 @@ import unittest
 import urllib.error
 import urllib.request
 import urllib.response
+import xml.etree.ElementTree as ET
 from email.message import Message
 from io import BytesIO
 from pathlib import Path
@@ -20,12 +21,15 @@ SPEC.loader.exec_module(smoke)
 
 
 class Response:
-    def __init__(self, body, content_type, status=200):
+    def __init__(self, body, content_type, status=200, robots=(), url="https://example.test/llms.txt"):
         self.body = body
         self.status = status
+        self.url = url
         self.headers = Message()
         if content_type is not None:
             self.headers["Content-Type"] = content_type
+        for header in robots:
+            self.headers["X-Robots-Tag"] = header
 
     def __enter__(self):
         return self
@@ -37,14 +41,23 @@ class Response:
         return self.body[:limit]
 
     def geturl(self):
-        return "https://example.test/llms.txt"
+        return self.url
 
 
 class SiteOnlySmokeTests(unittest.TestCase):
+    origin = smoke.load_domain_config()["canonicalOrigin"]
+
+    def html_response(self, path, *, canonical=None, language=None, extra="", headers=()):
+        expected_language, marker = smoke.HTML_CONTRACTS[path]
+        html = (f"<html lang='{language or expected_language}'><head>"
+                f"<link href='{canonical or self.origin + path}' rel='canonical'>"
+                f"{extra}</head>{marker}</html>")
+        return Response(html.encode(), "text/html", robots=headers)
+
     def response_for(self, request, timeout):
         path = "/" + request.full_url.split("/", 3)[-1] if request.full_url.count("/") >= 3 else "/"
         if path in smoke.HTML_CONTRACTS:
-            return Response(smoke.HTML_CONTRACTS[path].encode(), "text/html")
+            return self.html_response(path)
         if path in smoke.PDF_PATHS:
             return Response(b"%PDF-1.7", "application/pdf")
         if path in smoke.JSON_CONTRACTS:
@@ -56,6 +69,9 @@ class SiteOnlySmokeTests(unittest.TestCase):
                 "/.well-known/agent-skills/index.json": {"skills": [{}]},
             }
             return Response(json.dumps(samples[path]).encode(), "application/json")
+        if path in {"/robots.txt", "/sitemap.xml"}:
+            mime = "text/plain" if path == "/robots.txt" else "application/xml"
+            return Response((smoke.ROOT / path[1:]).read_bytes(), mime)
         return Response(smoke.TEXT_CONTRACTS[path].encode(), "text/plain")
 
     def test_validates_all_public_contracts_with_read_only_requests(self):
@@ -66,6 +82,7 @@ class SiteOnlySmokeTests(unittest.TestCase):
             direct_open.side_effect = self.response_for
             smoke.validate("https://example.test/")
         expected = len(smoke.HTML_CONTRACTS) + len(smoke.PDF_PATHS) + len(smoke.JSON_CONTRACTS) + len(smoke.TEXT_CONTRACTS)
+        self.assertEqual(expected, smoke.MAX_PROBE_PATHS)
         self.assertEqual(urlopen.call_count, expected - 1)
         direct_open.assert_called_once()
         self.assertTrue(direct_open.call_args.args[0].full_url.endswith("/llms.txt"))
@@ -73,6 +90,52 @@ class SiteOnlySmokeTests(unittest.TestCase):
         self.assertTrue(all(call.args[0].get_method() == "GET" for call in calls))
         self.assertTrue(all(call.args[0].get_header("User-agent") ==
                             "RodriOliveira-ReleaseVerifier/1.0" for call in calls))
+
+    def test_rejects_inconsistent_indexable_pages(self):
+        path = "/es/curriculo/"
+        examples = [
+            (self.html_response(path, canonical=self.origin + "/curriculo/"), "Canonical or language"),
+            (self.html_response(path, language="es"), "Canonical or language"),
+            (self.html_response(path, extra="<link rel=canonical href='/'>"), "Canonical or language"),
+            (self.html_response(path, extra="<meta name='Robots' content='follow, NoIndex'>"), "Indexability"),
+            (self.html_response(path, extra="<meta name='googlebot' content='none'>"), "Indexability"),
+            (self.html_response(path, headers=("nofollow", "NoIndex")), "Indexability"),
+            (self.html_response(path, headers=("bingbot: nofollow, noindex",)), "Indexability"),
+        ]
+        for response, error in examples:
+            with self.subTest(error=error, body=response.body, headers=list(response.headers)):
+                with self.assertRaisesRegex(RuntimeError, error):
+                    smoke.validate_html(path, self.origin, *smoke.HTML_CONTRACTS[path], "text/html",
+                                        response.body, response.headers.get_all("X-Robots-Tag", []))
+
+    def test_ignores_unrelated_bot_and_preview_directives(self):
+        path = "/en/"
+        response = self.html_response(path, extra="<meta name='googlebot-news' content='noindex'>")
+        smoke.validate_html(path, self.origin, *smoke.HTML_CONTRACTS[path], "text/html", response.body,
+                            ["otherbot: none, noindex", "googlebot: max-image-preview:large, follow"])
+
+    def test_robots_checks_policy_with_comments_and_whitespace(self):
+        reference = (smoke.ROOT / "robots.txt").read_bytes()
+        smoke.validate_seo_resource("/robots.txt", "text/plain", b"# Public policy\n" + reference)
+        with self.assertRaisesRegex(RuntimeError, "Robots policy contract failed"):
+            smoke.validate_seo_resource("/robots.txt", "text/plain", reference.replace(b"ai-train=no", b"ai-train=yes"))
+        with self.assertRaisesRegex(RuntimeError, "Robots policy contract failed"):
+            smoke.validate_seo_resource("/robots.txt", "text/plain", reference.replace(b"Allow: /", b"Disallow: /"))
+
+    def test_sitemap_rejects_invalid_xml_missing_locations_duplicates_and_dates(self):
+        reference = (smoke.ROOT / "sitemap.xml").read_bytes()
+        root = ET.fromstring(reference)
+        root.remove(root[0])
+        missing = ET.tostring(root, encoding="utf-8")
+        root = ET.fromstring(reference)
+        root.append(root[0])
+        duplicate = ET.tostring(root, encoding="utf-8")
+        root = ET.fromstring(reference)
+        root[0].find(smoke.SITEMAP_NS + "lastmod").text = "2026-02-30"
+        invalid_date = ET.tostring(root, encoding="utf-8")
+        for response in (b"<urlset>", missing, duplicate, invalid_date):
+            with self.assertRaisesRegex(RuntimeError, "Sitemap contract failed"):
+                smoke.validate_seo_resource("/sitemap.xml", "application/xml", response)
 
     def test_llms_rejects_invalid_status_mime_and_body(self):
         marker = smoke.TEXT_CONTRACTS["/llms.txt"].encode()
