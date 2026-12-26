@@ -37,6 +37,10 @@ NFR-01, NFR-02, NFR-03 e NFR-09 orientam a revisão trilíngue, o HTML semântic
 - O smoke usa o sitemap e a política de robots versionados no checkout da própria release como referências, inclusive durante a recuperação de uma revisão ancestral. A inspeção pública reutiliza as 26 rotas existentes, considera diretivas gerais e de buscadores nas amostras indexáveis e repete respostas SEO desatualizadas dentro do orçamento existente.
 - O `lastmod` de recursos compartilhados é uma revisão sem escrita. A seleção usa os dois lados do diff e o grafo de impacto existente. Renderizadores e casos indeterminados produzem revisão integral. Os HTMLs que exibem o tempo estimado de outros artigos também entram no sitemap se o valor apresentado mudar.
 
+## Continuidade da governança editorial
+
+A revisão de SEO e GEO passa a ser requisito de criação de artigos, traduções, novas páginas públicas e revisões materiais, com procedimento no `AGENTS.md` e referências nas skills de SEO técnico, localização e sincronização editorial e no guia de publicação. O aceite exige consulta às skills de estratégia e GEO no planejamento, SEO técnico na geração e auditoria no escopo afetado antes do PR, com evidências registradas. A regra não amplia o escopo dos gates, não exige dados privados nem garante ranking ou citações. Importações externas mantêm seus contratos e não são reescritas. Trata-se de governança interna sem impacto no site publicado ou nas datas do sitemap.
+
 ## Linha de base de LCP
 
 Medições em Windows, Chromium do Playwright, Lighthouse CI `0.15.1` com Lighthouse `12.6.1`, mobile simulado e a configuração versionada em `lighthouserc.cjs`. Servidor HTTP em loopback e três medições independentes por rota. A primeira coleta usou os documentos publicados da revisão `c2bf421`, antes das alterações. A comparação isolada mantém o mesmo HTML da etapa editorial e altera somente a prioridade de busca da capa na fixture. Os dados são de laboratório. Core Web Vitals de campo usam LCP de 2,5 s como referência no percentil 75.
