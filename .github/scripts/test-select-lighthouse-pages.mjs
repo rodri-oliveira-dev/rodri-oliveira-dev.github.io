@@ -92,6 +92,16 @@ test("an unmapped published resource falls back to a full audit", () => {
   assert.deepEqual(result.pages, pages);
 });
 
+test("portfolio skills are internal and public discovery skills still require an audit", () => {
+  const internal = select([{ status: "M", paths: [".agents/skills/portfolio-seo-sitemap/SKILL.md"] }]);
+  assert.equal(internal.mode, "none");
+  assert.equal(internal.runs, 0);
+
+  const published = select([{ status: "M", paths: [".well-known/agent-skills/discover-portfolio/SKILL.md"] }]);
+  assert.equal(published.mode, "full");
+  assert.deepEqual(published.pages, pages);
+});
+
 test("Lighthouse configuration changes force a full audit", () => {
   const result = select([{ status: "M", paths: ["lighthouserc.cjs"] }]);
   assert.equal(result.mode, "full");
