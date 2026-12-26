@@ -44,8 +44,9 @@ class PartialReleaseRecovery(unittest.TestCase):
         with (patch.dict(os.environ, context, clear=True), patch.object(recovery.sys, "argv", ["recovery", "apply"]),
               patch.object(recovery.subprocess, "run", return_value=CompletedProcess([], 0)) as git,
               patch.object(recovery, "prove", return_value=proof) as durable,
-              patch.object(recovery, "public_check") as public, patch.object(recovery.smoke, "validate"),
-              patch.object(recovery.release, "require_main"), patch.object(recovery.publication, "canonical_origin"),
+              patch.object(recovery, "public_check") as public, patch.object(recovery.smoke, "validate") as smoke,
+              patch.object(recovery.release, "require_main"),
+              patch.object(recovery.publication, "canonical_origin", return_value="https://example.test"),
               patch.object(recovery.authorization, "verify") as gate, patch.object(recovery.evidence, "append"),
               patch.object(recovery.release, "create_tag") as tag, patch.object(recovery.release, "publish_release") as publish):
             gate.side_effect = RuntimeError("No human approval")
@@ -70,6 +71,7 @@ class PartialReleaseRecovery(unittest.TestCase):
             recovery.main()
             durable.assert_called_with(REPO, ORIGIN, SHA, "1.21.0")
             self.assertEqual(public.call_count, 3)
+            smoke.assert_called_with("https://example.test", reference_root=Path("published"))
             gate.assert_called_with(SHA)
             tag.assert_called_once_with(REPO, SHA)
             publish.assert_called_once_with(REPO, SHA, receipt=recovery.metadata_marker(ORIGIN, context["GITHUB_RUN_ID"], SHA, "1.21.0"))

@@ -166,7 +166,7 @@ Esse último ponto funciona como um gate de drift: se catálogo, homepage, dados
 
 O resumo de revisão de `lastmod` em PR usa o inventário e o grafo do Lighthouse para listar URLs que podem depender dos recursos compartilhados alterados. O escopo fica integral quando a comparação ou a dependência não pode ser determinada com segurança. A lista serve para revisão editorial das datas e a geração do sitemap segue determinística.
 
-O smoke de Pages compartilhado por Full e Site Only verifica a política pública de robots, o inventário do sitemap e o idioma, canonical e indexabilidade das homepages e currículos amostrados. Usa as mesmas 26 rotas de leitura, com até quatro tentativas para falhas transitórias por rota.
+O smoke de Pages compartilhado por Full e Site Only verifica a política pública de robots, o inventário do sitemap e o idioma, canonical e indexabilidade das homepages e currículos amostrados. Usa as mesmas 26 rotas de leitura, com até quatro tentativas para falhas transitórias e respostas SEO desatualizadas por rota. Na recuperação, a referência vem do checkout da revisão publicada, mesmo quando a `main` já avançou.
 
 ### Accessibility
 

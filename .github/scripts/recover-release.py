@@ -304,9 +304,10 @@ def main():
     proof = prove(repo, source, sha, tag)
     if operation != "metadata":
         proof["metadata_receipt"] = post_release_proof(repo, proof, operation)
-    origin = publication.canonical_origin(Path("published"))
+    published_root = Path("published")
+    origin = publication.canonical_origin(published_root)
     public_check(proof["manifest"], origin)
-    smoke.validate(origin)
+    smoke.validate(origin, reference_root=published_root)
     context = dict(proof, repository=repo, workflow_sha=workflow_sha, recovery_run=os.environ["GITHUB_RUN_ID"],
                    operation=operation, web_push_mode=mode)
     digest = hashlib.sha256(json.dumps(context, sort_keys=True).encode()).hexdigest()

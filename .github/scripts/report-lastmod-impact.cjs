@@ -1,6 +1,6 @@
 const fs = require("node:fs");
 const { discoverLighthousePages } = require("./lighthouse-pages.cjs");
-const { comparePullRequest, selectSiteImpact } = require("./site-audit-impact.cjs");
+const { comparePullRequest, isGlobalSiteInput, selectSiteImpact } = require("./site-audit-impact.cjs");
 const { loadSiteDomain } = require("./site-domain.cjs");
 
 const RENDERERS = new Set([
@@ -13,7 +13,7 @@ const RENDERERS = new Set([
 ]);
 
 function sharedInput(file) {
-  return RENDERERS.has(file) || /^(?:assets|components|templates)\//.test(file)
+  return isGlobalSiteInput(file) || RENDERERS.has(file) || /^(?:assets|components|templates)\//.test(file)
     || file === "curriculo/curriculo.css" || file === "sw.js";
 }
 

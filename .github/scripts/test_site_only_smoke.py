@@ -1,7 +1,9 @@
 import importlib.util
 import json
+import tempfile
 import unittest
 import urllib.error
+import urllib.parse
 import urllib.request
 import urllib.response
 import xml.etree.ElementTree as ET
@@ -116,11 +118,12 @@ class SiteOnlySmokeTests(unittest.TestCase):
 
     def test_robots_checks_policy_with_comments_and_whitespace(self):
         reference = (smoke.ROOT / "robots.txt").read_bytes()
-        smoke.validate_seo_resource("/robots.txt", "text/plain", b"# Public policy\n" + reference)
+        expected = smoke.robots_directives(reference.decode())
+        smoke.check_robots("text/plain", b"# Public policy\n" + reference, [], expected=expected)
         with self.assertRaisesRegex(RuntimeError, "Robots policy contract failed"):
-            smoke.validate_seo_resource("/robots.txt", "text/plain", reference.replace(b"ai-train=no", b"ai-train=yes"))
+            smoke.check_robots("text/plain", reference.replace(b"ai-train=no", b"ai-train=yes"), [], expected=expected)
         with self.assertRaisesRegex(RuntimeError, "Robots policy contract failed"):
-            smoke.validate_seo_resource("/robots.txt", "text/plain", reference.replace(b"Allow: /", b"Disallow: /"))
+            smoke.check_robots("text/plain", reference.replace(b"Allow: /", b"Disallow: /"), [], expected=expected)
 
     def test_sitemap_rejects_invalid_xml_missing_locations_duplicates_and_dates(self):
         reference = (smoke.ROOT / "sitemap.xml").read_bytes()
@@ -135,7 +138,56 @@ class SiteOnlySmokeTests(unittest.TestCase):
         invalid_date = ET.tostring(root, encoding="utf-8")
         for response in (b"<urlset>", missing, duplicate, invalid_date):
             with self.assertRaisesRegex(RuntimeError, "Sitemap contract failed"):
-                smoke.validate_seo_resource("/sitemap.xml", "application/xml", response)
+                smoke.check_sitemap("application/xml", response, [], expected=smoke.sitemap_locations(reference))
+
+    def test_reloads_stale_successful_seo_responses_within_the_same_budget(self):
+        stale = {
+            "/en/": self.html_response("/en/", canonical=self.origin + "/"),
+            "/robots.txt": Response(b"User-agent: *\nDisallow: /", "text/plain"),
+            "/sitemap.xml": Response(b'<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"/>', "application/xml"),
+        }
+
+        def response(request, timeout):
+            path = urllib.parse.urlsplit(request.full_url).path
+            return stale.pop(path) if path in stale else self.response_for(request, timeout)
+
+        with patch.object(urllib.request, "urlopen", side_effect=response) as urlopen, patch.object(
+            urllib.request, "build_opener"
+        ) as opener, patch.object(release_http.time, "sleep"):
+            opener.return_value.open.side_effect = self.response_for
+            smoke.validate("https://example.test/")
+        self.assertEqual(urlopen.call_count + opener.return_value.open.call_count, smoke.MAX_PROBE_PATHS + 3)
+        self.assertFalse(stale)
+
+    def test_compares_published_resources_with_the_candidate_in_recovery(self):
+        with tempfile.TemporaryDirectory() as directory:
+            published = Path(directory)
+            config = published / ".github"
+            config.mkdir()
+            for source in (smoke.CONFIG_PATH, smoke.SCHEMA_PATH):
+                (config / source.name).write_bytes(source.read_bytes())
+            robots = (smoke.ROOT / "robots.txt").read_bytes().replace(b"ai-input=yes", b"ai-input=no")
+            (published / "robots.txt").write_bytes(robots)
+            sitemap = ET.parse(smoke.ROOT / "sitemap.xml").getroot()
+            sitemap.remove(sitemap[-1])
+            xml = ET.tostring(sitemap, encoding="utf-8")
+            (published / "sitemap.xml").write_bytes(xml)
+
+            def response(request, timeout):
+                path = urllib.parse.urlsplit(request.full_url).path
+                if path == "/robots.txt":
+                    return Response(robots, "text/plain")
+                if path == "/sitemap.xml":
+                    return Response(xml, "application/xml")
+                return self.response_for(request, timeout)
+
+            with patch.object(urllib.request, "urlopen", side_effect=response), patch.object(
+                urllib.request, "build_opener"
+            ) as opener, patch.object(release_http.time, "sleep"):
+                opener.return_value.open.side_effect = self.response_for
+                smoke.validate("https://example.test/", reference_root=published)
+                with self.assertRaisesRegex(RuntimeError, "Robots policy contract failed"):
+                    smoke.validate("https://example.test/")
 
     def test_llms_rejects_invalid_status_mime_and_body(self):
         marker = smoke.TEXT_CONTRACTS["/llms.txt"].encode()
@@ -195,9 +247,10 @@ class SiteOnlySmokeTests(unittest.TestCase):
     def test_rejects_invalid_minimum_contract(self):
         with patch.object(
             urllib.request, "urlopen", return_value=Response(b"{}", "application/json")
-        ):
+        ) as urlopen, patch.object(release_http.time, "sleep"):
             with self.assertRaisesRegex(RuntimeError, "contract failed"):
                 smoke.validate("https://example.test")
+            self.assertEqual(urlopen.call_count, smoke.MAX_ATTEMPTS)
 
 
 if __name__ == "__main__":

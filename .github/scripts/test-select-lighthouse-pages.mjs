@@ -66,6 +66,14 @@ test("lastmod review skips internal or date-only changes and flags generator cha
   assert.equal(reviewCandidates({ ...options, changes: renderer }).mode, "full");
 });
 
+test("lastmod review includes global root resources recognized by Lighthouse", () => {
+  for (const file of ["favicon.svg", "site.webmanifest"]) {
+    const result = reviewCandidates({ changes: [{ status: "M", paths: [file] }], pages });
+    assert.equal(result.mode, "full");
+    assert.deepEqual(result.pages, pages);
+  }
+});
+
 test("PR #461 equivalent selects zero pages for documentation and disclosure checks", () => {
   const result = select([{ status: "M", paths: [
     "README.md", "docs/adr/0040-propor-gateway-edge-para-web-push.md", "docs/release-workflows.md",

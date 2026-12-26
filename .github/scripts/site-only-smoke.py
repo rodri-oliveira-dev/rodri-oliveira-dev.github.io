@@ -8,11 +8,12 @@ import re
 import urllib.parse
 import xml.etree.ElementTree as ET
 from datetime import date
+from functools import partial
 from html.parser import HTMLParser
 from pathlib import Path
 
 from release_http import ProbeError, probe
-from site_domain import load_domain_config
+from site_domain import CONFIG_PATH, SCHEMA_PATH, load_domain_config
 
 
 REQUEST_TIMEOUT_SECONDS = 20
@@ -60,7 +61,7 @@ TEXT_CONTRACTS = {
 }
 
 
-def request(base_url: str, path: str) -> tuple[str, bytes, list[str]]:
+def request(base_url: str, path: str, *, check=None) -> tuple[str, bytes]:
     url = urllib.parse.urljoin(base_url.rstrip("/") + "/", path.lstrip("/"))
     strict = path == "/llms.txt"
 
@@ -70,7 +71,16 @@ def request(base_url: str, path: str) -> tuple[str, bytes, list[str]]:
         body = response.read(MAX_BODY_BYTES + 1)
         if len(body) > MAX_BODY_BYTES:
             raise RuntimeError(f"Response too large: {path}")
-        return response.headers.get_content_type(), body, response.headers.get_all("X-Robots-Tag", [])
+        media_type = response.headers.get_content_type()
+        if check is not None:
+            try:
+                check(media_type, body, response.headers.get_all("X-Robots-Tag", []))
+            except RuntimeError as error:
+                # A successful HTTP response can still contain the prior release.
+                raise ProbeError(str(error), transient=True) from None
+            except UnicodeError:
+                raise ProbeError("Invalid UTF-8 in SEO response", transient=True) from None
+        return media_type, body
 
     try:
         return probe(url, inspect, timeout=REQUEST_TIMEOUT_SECONDS, attempts=MAX_ATTEMPTS,
@@ -154,34 +164,41 @@ def sitemap_locations(body):
     return locations
 
 
-def validate_seo_resource(path, content_type, body):
-    if path == "/robots.txt":
-        expected = robots_directives((ROOT / "robots.txt").read_text(encoding="utf-8"))
-        if content_type != "text/plain" or robots_directives(body.decode("utf-8-sig")) != expected:
-            raise RuntimeError("Robots policy contract failed: /robots.txt")
-    if path == "/sitemap.xml":
-        try:
-            expected = sitemap_locations((ROOT / "sitemap.xml").read_bytes())
-            if content_type not in {"application/xml", "text/xml"} or sitemap_locations(body) != expected:
-                raise ValueError("Unexpected sitemap inventory or media type")
-        except (ET.ParseError, ValueError):
-            raise RuntimeError("Sitemap contract failed: /sitemap.xml") from None
+def check_robots(content_type, body, _headers, *, expected):
+    if content_type != "text/plain" or robots_directives(body.decode("utf-8-sig")) != expected:
+        raise RuntimeError("Robots policy contract failed: /robots.txt")
 
 
-def validate(base_url: str) -> None:
+def check_sitemap(content_type, body, _headers, *, expected):
+    try:
+        if content_type in {"application/xml", "text/xml"} and sitemap_locations(body) == expected:
+            return
+    except (ET.ParseError, ValueError):
+        pass
+    raise RuntimeError("Sitemap contract failed: /sitemap.xml")
+
+
+def validate(base_url: str, *, reference_root: Path = ROOT) -> None:
     if sum(map(len, (HTML_CONTRACTS, PDF_PATHS, JSON_CONTRACTS, TEXT_CONTRACTS))) > MAX_PROBE_PATHS:
         raise RuntimeError("Public smoke request budget exceeded")
-    origin = load_domain_config()["canonicalOrigin"]
+    config = reference_root / ".github"
+    origin = load_domain_config(config / CONFIG_PATH.name, config / SCHEMA_PATH.name)["canonicalOrigin"]
+    seo_checks = {
+        "/robots.txt": partial(check_robots, expected=robots_directives(
+            (reference_root / "robots.txt").read_text(encoding="utf-8"))),
+        "/sitemap.xml": partial(check_sitemap, expected=sitemap_locations(
+            (reference_root / "sitemap.xml").read_bytes())),
+    }
     for path, (language, marker) in HTML_CONTRACTS.items():
-        validate_html(path, origin, language, marker, *request(base_url, path))
+        request(base_url, path, check=partial(validate_html, path, origin, language, marker))
 
     for path in PDF_PATHS:
-        content_type, body, _ = request(base_url, path)
+        content_type, body = request(base_url, path)
         if content_type != "application/pdf" or not body.startswith(b"%PDF-"):
             raise RuntimeError(f"PDF contract failed: {path}")
 
     for path, contract in JSON_CONTRACTS.items():
-        content_type, body, _ = request(base_url, path)
+        content_type, body = request(base_url, path)
         try:
             data = json.loads(body)
         except (UnicodeDecodeError, json.JSONDecodeError) as error:
@@ -190,8 +207,7 @@ def validate(base_url: str) -> None:
             raise RuntimeError(f"JSON contract failed: {path}")
 
     for path, marker in TEXT_CONTRACTS.items():
-        content_type, body, _ = request(base_url, path)
-        validate_seo_resource(path, content_type, body)
+        content_type, body = request(base_url, path, check=seo_checks.get(path))
         if path == "/llms.txt" and content_type not in {"text/plain", "text/markdown"}:
             raise RuntimeError(f"Text media type contract failed: {path}")
         if marker and marker not in body.decode("utf-8", errors="strict"):
