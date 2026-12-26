@@ -38,8 +38,21 @@ DOCS_INTERNAL_RULES = (
         r"edge-worker-production)\b", re.I)),
 )
 
-# Third-party imported skills are reviewed at import time, not by this project gate.
-DOC_PREFIXES = ("docs/", "infra/terraform/", "backend/", ".github/")
+SKILLS_PREFIX = ".agents/skills/"
+# Exempt only the upstream skill directories reviewed at import in docs/agent-skills.md.
+IMPORTED_SKILL_PREFIXES = tuple(SKILLS_PREFIX + name + "/" for name in (
+    "azure-cosmos-db",
+    "azure-cost-management",
+    "azure-functions",
+    "azure-key-vault",
+    "azure-monitor",
+    "azure-queue-storage",
+    "azure-verified-modules",
+    "entra-app-registration",
+    "terraform-style-guide",
+    "terraform-test",
+))
+DOC_PREFIXES = ("docs/", "infra/terraform/", "backend/", ".github/", SKILLS_PREFIX)
 
 
 def is_public_prose(path):
@@ -49,7 +62,7 @@ def is_public_prose(path):
 
 
 def findings(path, content):
-    if path.startswith(".agents/"):
+    if path.startswith(IMPORTED_SKILL_PREFIXES):
         return []
     patterns = RULES + (INTERNAL_RULES if is_public_prose(path) else ())
     if path.startswith("docs/") and path.endswith(".md"):

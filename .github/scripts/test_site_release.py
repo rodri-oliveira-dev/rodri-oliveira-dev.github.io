@@ -258,6 +258,7 @@ class SiteOnlyReleaseTests(unittest.TestCase):
                      "AGENTS.md", "content/articles/pt-BR/entry.md", "content/articles/en/entry.md",
                      "content/articles/es-419/entry.md", "artigos/index.html",
                      ".github/webmcp-origin-trial.json", ".github/scripts/webmcp_origin_trial.py",
+                     ".agents/skills/portfolio-agent-readiness/SKILL.md",
                      "assets/data/authorial-articles.json", "assets/js/webmcp-articles-data.mjs"):
             self.assertTrue(site_only.allowed_path(path), path)
         for path in ("backend/notifications-functions/Program.cs", "infra/terraform/main.tf",
@@ -268,6 +269,7 @@ class SiteOnlyReleaseTests(unittest.TestCase):
                      ".github/scripts/verify-runtime-iam.py", "global.json",
                      "assets/js/web-push-platform.mjs", "assets/js/web-push-new-module.mjs",
                      "docs/contracts/web-push/new-contract.json", "docs/privacy/web-push/operational-go.json",
+                     ".agents/skills/azure-functions/SKILL.md", ".agents/skills/portfolio-agent-readiness/script.py",
                      "sw.js", "unknown.txt", "AGENTS.md.bak", "backend/AGENTS.md",
                      "infra/AGENTS.md", "content/articles/fr/entry.md", "content/articles/pt-BR/entry.html"):
             self.assertFalse(site_only.allowed_path(path), path)

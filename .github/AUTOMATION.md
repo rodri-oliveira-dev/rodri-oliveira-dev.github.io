@@ -6,9 +6,11 @@ A estratégia é manter o site estático simples, mas protegido por verificaçõ
 
 ## Instruções para agentes e skills
 
-Agentes que modificam este repositório devem seguir o `AGENTS.md` da raiz, incluindo a regra obrigatória de atualizar `sitemap.xml` (datas `lastmod` das URLs afetadas) em toda mudança efetiva do site. As instruções especializadas ficam em `.github/skills/`, cobrindo SEO, idiomas, serviços, estudos de caso, acessibilidade, importação de conteúdo, WebMCP, currículo e workflows. Mudanças somente em documentação interna não alteram artificialmente o sitemap.
+Agentes que modificam este repositório devem seguir o `AGENTS.md` da raiz, incluindo a regra obrigatória de atualizar `sitemap.xml` (datas `lastmod` das URLs afetadas) em toda mudança efetiva do site. As instruções especializadas ficam em `.agents/skills/`, cobrindo SEO, idiomas, serviços, estudos de caso, acessibilidade, importação de conteúdo, WebMCP, currículo e workflows. Mudanças somente em documentação interna não alteram artificialmente o sitemap.
 
 A [política de classificação](../docs/information-classification.md) rege conteúdo público, evidências e relatórios. O gate `GitHub Actions security` executa `.github/scripts/check-information-disclosure.py` no checkout do PR, sem autenticação Azure, e emite apenas caminho, linha e regra. O [relatório da auditoria inicial](../docs/information-disclosure-audit.md) registra os limites da cobertura e exposições residuais.
+
+O gate cobre as skills próprias em `.agents/skills/` e seus recursos. As exceções desse diretório são limitadas aos diretórios de terceiros listados no script e revisados na importação. [Procedência das skills](../docs/agent-skills.md#origens-fixadas).
 
 ## WebMCP experimental (pt-BR, en e es-419)
 
@@ -25,7 +27,7 @@ Nas páginas de serviços, o WebMCP adiciona cinco ferramentas às oito ferramen
 
 ## Agent Readiness estático
 
-Os contratos públicos em `.well-known` são gerados a partir de `.github/agent-readiness.json` e das cinco skills públicas por `.github/scripts/sync-agent-readiness.py`. O gate `Site validation` valida frontmatter, digests, referências, ARD v0.91, Poppy v1.0, Content Signals e drift determinístico. O assembly inclui `.well-known` na allowlist do Pages sem publicar `.github/skills` ou `.agents/skills`. Consulte [a documentação de Agent Readiness](../docs/agent-readiness.md) e a [ADR 0021](../docs/adr/0021-publicar-contratos-estaticos-agent-readiness.md).
+Os contratos públicos em `.well-known` são gerados a partir de `.github/agent-readiness.json` e das cinco skills públicas por `.github/scripts/sync-agent-readiness.py`. O gate `Site validation` valida frontmatter, digests, referências, ARD v0.91, Poppy v1.0, Content Signals e drift determinístico. O assembly inclui `.well-known` na allowlist do Pages sem publicar `.agents/skills`. Consulte [a documentação de Agent Readiness](../docs/agent-readiness.md) e a [ADR 0021](../docs/adr/0021-publicar-contratos-estaticos-agent-readiness.md).
 
 ## Página de serviços em português, inglês e espanhol
 

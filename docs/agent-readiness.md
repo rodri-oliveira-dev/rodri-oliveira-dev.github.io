@@ -9,7 +9,7 @@ O portfólio publica contratos estáticos de descoberta para agentes sem adicion
 - ARD v0.91, status Proposal, de 26 de agosto de 2026. O manifesto canônico usa `/.well-known/ard.json`. Para consumidores que ainda consultam o caminho predecessor, também é publicada a projeção `/.well-known/ai-catalog.json` no formato AI Catalog 1.0. Ambos anunciam as mesmas cinco skills públicas, com os mesmos identificadores, URLs e capacidades; o catálogo omite o `@context` específico do ARD e inclui seu próprio envelope (`specVersion`, `host`, `entries`). Referências: [ARD v0.91](https://agenticresourcediscovery.org/spec/) e [schema AI Catalog](https://github.com/ards-project/ard-spec/blob/main/spec/schemas/ai-catalog.schema.json).
 - Personal Agent Protocol (Poppy) v1.0 no perfil website-only. O documento declara apenas identidade, domínio e navegação pública, sem OAuth, OIDC, sessões, registro de agentes, APIs ou autorização.
 
-As skills públicas orientam a descoberta do portfólio, projetos, serviços, artigos e currículo em pt-BR, inglês e es-419. Skills operacionais de `.agents/skills/` e `.github/skills/` não integram o artefato público.
+As skills públicas orientam a descoberta do portfólio, projetos, serviços, artigos e currículo em pt-BR, inglês e es-419. Skills operacionais de `.agents/skills/` não integram o artefato público.
 
 O audit `robots-txt` do Lighthouse 13.0.3 rejeita `Content-Signal` como diretiva desconhecida e reduz artificialmente o score SEO de todas as páginas. Enquanto o auditor não implementar a especificação, somente esse audit é excluído do Lighthouse; o threshold SEO de 95% e todos os demais audits permanecem bloqueantes. A política, o `Allow` e o sitemap são validados pelo gate dedicado de Agent Readiness.
 
