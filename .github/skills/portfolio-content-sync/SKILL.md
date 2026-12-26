@@ -12,10 +12,12 @@ description: >-
 
 - Newsletter/LinkedIn → `assets/data/newsletter-articles.json` → homepage `index.html`, `newsletter/feed.xml` e SEO.
 - DEV Community e Hashnode → catálogos históricos preservados para reconciliação e Web Push.
-- Markdown autoral publicado em inglês e espanhol → índices, feeds próprios e destaques com JSON-LD em `en/index.html` e `es/index.html`.
+- Markdown autoral publicado em PT-BR, EN e ES-419 → índices e feeds próprios; destaques com JSON-LD em `en/index.html` e `es/index.html`. As três homepages anunciam os feeds autorais localizados e da newsletter com rótulos distintos.
 - Scripts: `.github/scripts/import-newsletter.py`, `render-newsletter.py`, `generate-newsletter-feed.py`, `generate-authorial-feeds.py` e `sync-seo.py`.
 
 ## Fluxo seguro
+
+Para criação, tradução ou revisão material de conteúdo autoral, seguir a regra de SEO e GEO do [AGENTS.md](../../../AGENTS.md): carregar [portfolio-seo-content-strategy](../portfolio-seo-content-strategy/SKILL.md) e [portfolio-geo-visibility](../portfolio-geo-visibility/SKILL.md) antes da redação e [portfolio-seo-audit](../portfolio-seo-audit/SKILL.md) na revisão final das rotas afetadas. Conferir os índices autorais, feeds, linkagem contextual por idioma, identidade pública e artefatos de descoberta aplicáveis; registrar no PR o que foi verificado e o que não foi avaliado. Para sincronizações automatizadas de fontes externas, preservar a origem, a deduplicação e os contratos técnicos existentes, sem reescrever ou traduzir publicações importadas.
 
 1. Reutilizar o fluxo da newsletter e a geração dos feeds autorais. O lote externo foi descontinuado conforme a [ADR 0048](../../../docs/adr/0048-concentrar-descoberta-editorial-em-artigos-autorais.md).
 2. Validar URLs de origem, metadados de publicação, datas, idioma, deduplicação, limites e fallback em caso de fonte indisponível.

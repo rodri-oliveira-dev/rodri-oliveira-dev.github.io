@@ -12,6 +12,7 @@ tags:
   - software-architecture
   - transactional-outbox
 published_at: 2026-12-21
+modified_at: 2026-12-26
 status: published
 original_url: "https://www.linkedin.com/pulse/eventos-de-dom%C3%ADnio-sob-perspectiva-arquitetural-rodrigo-de-oliveira-exxxf/"
 cover_image: "/assets/images/articles/domain-events-architectural-perspective/cover-pt.webp"
@@ -196,6 +197,8 @@ A mensagem poderá ser publicada novamente.
 
 Essa possibilidade nos conduz diretamente à necessidade de consumidores idempotentes.
 
+O [estudo de caso do dotnet-observability-lab](/case-studies/dotnet-observability-lab/#decisions) mostra a Outbox junto à escrita de negócio e como a Inbox protege o consumidor quando o broker entrega a mesma mensagem novamente.
+
 ## Idempotência e garantias de entrega
 
 Em sistemas distribuídos, precisamos considerar a possibilidade de mensagens duplicadas, atrasadas, entregues fora de ordem ou temporariamente indisponíveis.
@@ -219,6 +222,8 @@ Também precisamos ter cuidado com promessas de processamento *exactly-once*.
 Uma plataforma pode oferecer essa garantia dentro de determinado limite tecnológico, mas isso não significa que toda a operação de negócio, envolvendo bancos de dados e sistemas externos, esteja automaticamente protegida contra duplicidades.
 
 O arquiteto precisa avaliar as garantias de ponta a ponta, não apenas as características anunciadas pelo broker.
+
+No [estudo de caso do ReliableWebhooks](/case-studies/reliable-webhooks/#tradeoffs), um identificador estável ajuda o destinatário a reconhecer duplicatas. A decisão sobre como evitar um segundo efeito permanece no sistema que recebe o webhook.
 
 ## Coreografia ou orquestração?
 

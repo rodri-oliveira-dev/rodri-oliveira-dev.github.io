@@ -63,8 +63,10 @@ RESUME_URL = RESUME_URLS["pt-BR"]
 EN_URL = f"{SITE_URL}en/"
 ES_URL = f"{SITE_URL}es/"
 PT_FEED_URL = f"{SITE_URL}newsletter/feed.xml"
-DEV_PROFILE_URL = "https://dev.to/rodri-oliveira-dev"
-HASHNODE_PROFILE_URL = "https://hashnode.com/@rodri-oliveira-dev"
+PERSON_PROFILES = [
+    "https://github.com/rodri-oliveira-dev",
+    "https://www.linkedin.com/in/rodri-oliveira-dev",
+]
 NEWSLETTER_URL = (
     "https://www.linkedin.com/newsletters/"
     "caf%C3%A9-com-c%C3%B3digo-6880618748047314945/"
@@ -124,9 +126,7 @@ JSON_LD_PATTERN = re.compile(
 def rss_discovery(language: str) -> str:
     newsletter = ('  <link rel="alternate" type="application/rss+xml" hreflang="pt-BR" '
                   f'title="Café com código — RSS" href="{PT_FEED_URL}">')
-    if language == "pt-BR":
-        return newsletter
-    title = {"en": "Articles RSS", "es-419": "Artículos RSS"}[language]
+    title = {"pt-BR": "Artigos RSS", "en": "Articles RSS", "es-419": "Artículos RSS"}[language]
     url = SITE_URL.rstrip("/") + AUTHORIAL_ROUTES[language] + "feed.xml"
     return (f'  <link rel="alternate" type="application/rss+xml" hreflang="{language}" '
             f'title="{title}" href="{url}">\n{newsletter}')
@@ -229,19 +229,6 @@ def authorial_article_nodes(articles: list[dict], language: str) -> tuple[list[d
 def person_node(language: str) -> dict:
     is_pt = language == "pt-BR"
     is_es = language == "es-419"
-    same_as = [
-        "https://github.com/rodri-oliveira-dev",
-        "https://www.linkedin.com/in/rodri-oliveira-dev",
-        HASHNODE_PROFILE_URL,
-    ]
-    if not is_pt:
-        same_as.append(DEV_PROFILE_URL)
-    same_as.extend(
-        [
-            "https://medium.com/@rodrigodotnet",
-            "https://www.nuget.org/profiles/rodri-oliveira-dev",
-        ]
-    )
 
     return {
         "@type": "Person",
@@ -264,7 +251,7 @@ def person_node(language: str) -> dict:
                 "modernization, .NET, distributed systems, integrations, and cloud."
             )
         ),
-        "sameAs": same_as,
+        "sameAs": PERSON_PROFILES,
         "knowsAbout": (
             [
                 "Arquitetura de Software",
@@ -503,6 +490,20 @@ def existing_resume_variants() -> dict[str, Path]:
         missing = sorted(set(RESUME_PAGES) - set(existing))
         raise SystemExit(f"Resume translations are incomplete: {missing}.")
     return existing
+
+
+def synchronize_resume_identity(path: Path) -> None:
+    """Use the same identity as the homepages while preserving the resume graph."""
+    html = path.read_text(encoding="utf-8")
+    match = JSON_LD_PATTERN.search(html)
+    if not match:
+        raise SystemExit(f"Missing resume JSON-LD: {path}")
+    graph = json.loads(match.group("payload"))
+    person, = (node for node in graph["@graph"] if node.get("@type") == "Person")
+    person.update({"@id": PERSON_ID, "url": SITE_URL, "sameAs": PERSON_PROFILES})
+    payload = json.dumps(graph, ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c")
+    start, end = match.span("payload")
+    write_utf8_lf_if_changed(path, html[:start] + payload + html[end:])
 
 
 def service_structured_data(language: str, html: str) -> dict:
@@ -1066,6 +1067,8 @@ def main() -> None:
         )
     for language, path in services.items():
         synchronize_service_page(language, path)
+    for path in resumes.values():
+        synchronize_resume_identity(path)
     for slug, paths in case_studies:
         synchronize_case_study_hreflang(slug, paths)
         for path in paths.values():

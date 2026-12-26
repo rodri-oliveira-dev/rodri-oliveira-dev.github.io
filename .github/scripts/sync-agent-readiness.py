@@ -93,6 +93,12 @@ def build_llms(config: dict, origin: str, articles: list[dict] | None = None) ->
                 raise ValueError(f"Missing public page fragment: {path}")
             lines.append(f"- [{label} ({language})]({origin}{path})")
         lines.append("")
+        if skill["name"] == "discover-articles":
+            lines.extend([
+                f"- [Café com código on LinkedIn (pt-BR)]({origin}/#writing): "
+                "External newsletter, separate from the site's original articles.",
+                "",
+            ])
         if skill["name"] == "discover-services":
             lines.extend([
                 "On these services pages, compatible browsers expose `generateContactDraft` via WebMCP. "

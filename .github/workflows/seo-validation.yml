@@ -32,6 +32,20 @@ jobs:
           python3 -m unittest discover -s .github/scripts -p 'test_site_domain.py'
           python3 -m unittest discover -s .github/scripts -p 'test_sync_seo.py'
 
+      - name: Set up Node.js for PR impact review
+        if: github.event_name == 'pull_request'
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+
+      - name: Report sitemap lastmod review candidates
+        if: github.event_name == 'pull_request'
+        env:
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: node .github/scripts/report-lastmod-impact.cjs
+
       - name: Regenerate SEO artifacts
         run: python3 .github/scripts/sync-seo.py
 
@@ -69,7 +83,7 @@ jobs:
 
           newsletter_feed = f"{site_origin}/newsletter/feed.xml"
           home_feeds = {
-              Path("index.html"): [newsletter_feed],
+              Path("index.html"): [f"{site_origin}/artigos/feed.xml", newsletter_feed],
               Path("en/index.html"): [f"{site_origin}/en/articles/feed.xml", newsletter_feed],
               Path("es/index.html"): [f"{site_origin}/es/articulos/feed.xml", newsletter_feed],
           }
@@ -78,8 +92,8 @@ jobs:
                   raise SystemExit(f"Required localized homepage missing: {path}")
               page = path.as_posix()
               html = Path(page).read_text(encoding="utf-8")
-              feeds = re.findall(r'<link rel="alternate" type="application/rss\+xml"[^>]* href="([^"]+)"', html)
-              if feeds != expected_feeds:
+              feeds = re.findall(r'<link rel="alternate" type="application/rss\+xml"[^>]* title="([^"]+)" href="([^"]+)"', html)
+              if [url for _, url in feeds] != expected_feeds or len({title for title, _ in feeds}) != len(expected_feeds):
                   raise SystemExit(f"Unexpected RSS autodiscovery in {page}")
 
               match = re.search(
@@ -128,7 +142,8 @@ jobs:
               person = next(node for node in resume_graph if node.get("@type") == "Person")
               if (profile.get("url") != resume_url or profile.get("inLanguage") != language or
                       profile.get("mainEntity", {}).get("@id") != f"{site_origin}/#person" or
-                      person.get("@id") != f"{site_origin}/#person" or person.get("name") != "Rodrigo de Oliveira"):
+                      person.get("@id") != f"{site_origin}/#person" or person.get("url") != f"{site_origin}/" or
+                      person.get("name") != "Rodrigo de Oliveira"):
                   raise SystemExit(f"Inconsistent resume Person entity: {path}")
 
 

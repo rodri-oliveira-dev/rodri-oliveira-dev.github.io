@@ -23,6 +23,7 @@ const GLOBAL_INPUTS = new Set([
   "assets/css/site.css", "assets/js/site.js", "favicon.svg",
   "site.webmanifest", "robots.txt", "offline.html", ".nojekyll", "CNAME",
 ]);
+const isGlobalSiteInput = (file) => GLOBAL_INPUTS.has(file);
 
 const FEEDS = new Map([
   ["newsletter/feed.xml", ["index.html"]],
@@ -199,7 +200,7 @@ function selectSiteImpact({
   if (changes.some(({ status }) => /^[TUXB]/.test(status))) {
     return fullResult(pages, "Git reported a file type change or an ambiguous diff");
   }
-  if ([...changed].some((file) => GLOBAL_INPUTS.has(file) || forceFull.has(file) || /^(?:\.github\/actions\/|\.github\/scripts\/(?:sync-seo|render-editorial-library|editorial-rebase|sync-.*articles))/.test(file))) {
+  if ([...changed].some((file) => isGlobalSiteInput(file) || forceFull.has(file) || /^(?:\.github\/actions\/|\.github\/scripts\/(?:sync-seo|render-editorial-library|editorial-rebase|sync-.*articles))/.test(file))) {
     return fullResult(pages, "Global site inputs or audit tooling changed");
   }
   if ([...changed].every(isInternal)) {
@@ -316,4 +317,4 @@ function comparePullRequest(root, base, head, eventSha) {
   return compareRevisions(root, base, actual);
 }
 
-module.exports = { SHA, git, parseNameStatus, assertCleanCheckout, comparePullRequest, compareRevisions, selectSiteImpact };
+module.exports = { SHA, git, parseNameStatus, assertCleanCheckout, comparePullRequest, compareRevisions, isGlobalSiteInput, selectSiteImpact };

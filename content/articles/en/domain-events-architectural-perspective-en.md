@@ -12,6 +12,7 @@ tags:
   - software-architecture
   - transactional-outbox
 published_at: 2026-12-21
+modified_at: 2026-12-26
 status: published
 cover_image: "/assets/images/articles/domain-events-architectural-perspective/cover-en.webp"
 cover_alt: "Events from the lending context reach Contracts and Finance through a transactional outbox and an event broker. The diagram highlights eventual consistency, idempotency, and governance."
@@ -195,6 +196,8 @@ It may publish the message again.
 
 Consumers therefore need to be idempotent.
 
+The [dotnet-observability-lab case study](/en/case-studies/dotnet-observability-lab/#decisions) shows where the Outbox sits alongside the business write and how the Inbox protects the consumer when the broker redelivers a message.
+
 ## Idempotency and delivery guarantees
 
 In distributed systems, we have to account for duplicate, delayed, out-of-order, or temporarily unavailable messages.
@@ -218,6 +221,8 @@ We also need to be careful about promises of *exactly-once* processing.
 A platform may offer that guarantee within specific technical boundaries. It does not automatically protect the entire business operation from duplicates when databases and external systems are involved.
 
 Architects need to assess end-to-end guarantees and look beyond what the broker advertises.
+
+In the [ReliableWebhooks case study](/en/case-studies/reliable-webhooks/#tradeoffs), a stable identifier helps the recipient recognize duplicates. The system receiving the webhook decides how to prevent a second effect.
 
 ## Choreography or orchestration?
 

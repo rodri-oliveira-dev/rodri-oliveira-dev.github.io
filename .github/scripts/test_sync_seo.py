@@ -310,10 +310,34 @@ class SpanishInfrastructureTests(unittest.TestCase):
                 self.assertIn(f'href="{sync.SITE_URL.rstrip("/")}{route}feed.xml"', sync.rss_discovery(language))
                 self.assertIn(f'href="{sync.PT_FEED_URL}"', sync.rss_discovery(language))
                 person = next(node for node in graph if node["@type"] == "Person")
-                self.assertIn(sync.HASHNODE_PROFILE_URL, person["sameAs"])
-                self.assertIn(sync.DEV_PROFILE_URL, person["sameAs"])
+                self.assertEqual(person["sameAs"], sync.PERSON_PROFILES)
                 empty = sync.structured_data(language, [])["@graph"]
                 self.assertFalse(any(node["@type"] == "Article" or "hasPart" in node for node in empty))
+
+    def test_localized_resumes_share_the_homepage_person_and_keep_the_profile_page(self):
+        for language, resume in sync.RESUME_PAGES.items():
+            with self.subTest(language=language):
+                original = resume.read_text(encoding="utf-8")
+                with tempfile.TemporaryDirectory() as tmp:
+                    path = Path(tmp) / "index.html"
+                    path.write_text(original, encoding="utf-8")
+                    sync.synchronize_resume_identity(path)
+                    once = path.read_bytes()
+                    sync.synchronize_resume_identity(path)
+                    self.assertEqual(path.read_bytes(), once)
+                graph = json.loads(sync.JSON_LD_PATTERN.search(once.decode()).group("payload"))["@graph"]
+                person = next(node for node in graph if node["@type"] == "Person")
+                profile = next(node for node in graph if node["@type"] == "ProfilePage")
+                expected = sync.person_node(language)
+                self.assertEqual({key: person[key] for key in ("@id", "url", "sameAs")},
+                                 {key: expected[key] for key in ("@id", "url", "sameAs")})
+                self.assertEqual(profile["url"], sync.RESUME_URLS[language])
+
+    def test_portuguese_home_discovers_distinct_authorial_and_newsletter_feeds(self):
+        discovery = sync.rss_discovery("pt-BR")
+        self.assertIn(f'title="Artigos RSS" href="{sync.SITE_URL}artigos/feed.xml"', discovery)
+        self.assertIn(f'title="Café com código — RSS" href="{sync.PT_FEED_URL}"', discovery)
+        self.assertEqual(discovery.count('hreflang="pt-BR"'), 2)
 
     def test_authorial_title_cannot_terminate_json_ld_script(self):
         title = "Arquitectura </script><script>alert(1)</script>"

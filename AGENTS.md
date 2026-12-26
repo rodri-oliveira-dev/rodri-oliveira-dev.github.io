@@ -29,6 +29,16 @@ Este arquivo se aplica a todo o repositório. Ele contém as regras permanentes 
 
 Mudanças exclusivamente internas, como documentação de manutenção, skills, `AGENTS.md`, workflows ou testes que não alterem o site publicado, **não justificam** modificar `<lastmod>`. O RSS não é uma URL indexável listada no sitemap; alterações de artigo devem refletir a página de destino efetivamente atualizada.
 
+## Regra obrigatória: revisão de SEO e GEO na criação de conteúdo
+
+Para criar artigos, traduções ou novas páginas públicas (incluindo serviços, projetos, estudos de caso e currículos), ou revisar materialmente seu conteúdo, carregar `portfolio-seo-content-strategy` e `portfolio-geo-visibility` antes de redigir; usar `portfolio-seo-sitemap` na geração e `portfolio-seo-audit` na revisão final, com escopo restrito às páginas e superfícies afetadas.
+
+- Definir intenção, público, idioma e evidência de interesse, quando disponível. Preservar a voz autoral e a equivalência das traduções. Não inventar palavras-chave com demanda comprovada, métricas, fatos, citações ou resultados de busca.
+- Revisar títulos, descrições, autoria, entidades canônicas e oportunidades de links contextuais de ida e volta para artigos, projetos, estudos de caso e serviços pertinentes. Preferir destinos no mesmo idioma; não forçar links quando não houver relação útil e verificável.
+- Conferir descoberta no HTML inicial, índices, RSS, sitemap, llms.txt, Agent Readiness e WebMCP conforme os contratos aplicáveis. Não acrescentar páginas deliberadamente não indexáveis ou rascunhos às superfícies públicas. Preservar identidade consistente, política de crawlers e consentimento.
+- Antes da entrega, registrar no PR as skills consultadas, idiomas/URLs impactados, links ou justificativa de sua ausência, artefatos revisados, evidências, verificações executadas e itens não avaliados. Os gates existentes validam contratos técnicos; qualidade editorial e potencial de citação exigem julgamento humano, sem garantia de ranking.
+- Não exigir auditoria global, pesquisas autenticadas, scripts externos, mudanças de política ou nova automação para concluir uma tarefa pontual. Dados ausentes permanecem não avaliados; importações externas automatizadas preservam o fluxo e conteúdo originais.
+
 ## Registro de decisões arquiteturais
 
 - Consultar [`docs/adr/README.md`](docs/adr/README.md) antes de propor mudanças relevantes de arquitetura, infraestrutura, integração ou segurança.

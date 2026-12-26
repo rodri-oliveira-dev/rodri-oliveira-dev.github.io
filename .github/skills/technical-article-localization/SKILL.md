@@ -9,6 +9,8 @@ license: Proprietary
 
 Use a edição aprovada em PT-BR como fonte autoral, salvo indicação explícita em contrário. Carregue o [AGENTS.md](../../../AGENTS.md), as [diretrizes editoriais](../../../docs/editorial-guidelines.md) e o [contrato de conteúdo autoral](../../../docs/specs/editorial-content-contract.md). Quando a tarefa incluir geração ou publicação, siga o [guia de publicação](../../../docs/authorial-publishing.md), incluindo seus critérios de geração, validação e revisão editorial. Consulte [portfolio-localization](../portfolio-localization/SKILL.md) para convenções gerais do site e [portfolio-seo-sitemap](../portfolio-seo-sitemap/SKILL.md) quando a mudança afetar páginas publicadas. Siga as regras vigentes em caso de divergência e registre seu efeito na entrega.
 
+Além das regras de localização, aplicar o [AGENTS.md](../../../AGENTS.md) para artigos novos, traduções e revisões materiais: consultar [portfolio-seo-content-strategy](../portfolio-seo-content-strategy/SKILL.md) e [portfolio-geo-visibility](../portfolio-geo-visibility/SKILL.md) na preparação; usar [portfolio-seo-audit](../portfolio-seo-audit/SKILL.md) na validação final do escopo publicado. Revisar intenção de busca, títulos e descrições naturais, autoria verificável e links contextuais equivalentes quando pertinentes, sem modificar a tese ou inserir termos artificiais. Registrar as verificações e lacunas de dados no PR.
+
 ## Processo
 
 1. Leia o artigo inteiro, incluindo títulos, exemplos, código e figuras. Identifique a versão aprovada e quais idiomas e entregáveis foram pedidos.

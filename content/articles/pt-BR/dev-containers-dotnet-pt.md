@@ -12,6 +12,7 @@ tags:
   - docker-compose
   - testcontainers
 published_at: 2026-12-16
+modified_at: 2026-12-26
 status: published
 original_url: "https://www.linkedin.com/pulse/dev-containers-em-projetos-net-rodrigo-de-oliveira-b9q2f/"
 cover_image: "/assets/images/articles/dev-containers-dotnet/cover.webp"
@@ -133,6 +134,8 @@ Com `dotnet test` rodando no Dev Container, o processo de teste precisa acessar 
 O acesso ao socket e o endereço das portas variam conforme o ambiente. No cenário de containers irmãos com Docker Desktop, a documentação do Testcontainers para .NET orienta usar `TESTCONTAINERS_HOST_OVERRIDE=host.docker.internal` para chegar às portas publicadas. Ela também descreve o uso de `/var/run/docker.sock.raw` em uma montagem direta do socket nesse cenário. Confira o endpoint e as permissões onde a suíte vai rodar, especialmente se o Docker usar modo rootless ou um daemon remoto. [Testcontainers para .NET dentro de um container](https://dotnet.testcontainers.org/dind/)
 
 Processos com acesso ao socket podem instruir o daemon a criar outros containers e montar arquivos acessíveis ao daemon. Em um host com Docker Engine executando como root, esse acesso pode equivaler a controle do host. Eu só habilitaria essa configuração em um workspace confiável e com permissão para acessar o daemon. [Segurança do daemon Docker](https://docs.docker.com/engine/security/#docker-daemon-attack-surface)
+
+Os testes de ingestão do [dotnet-observability-lab](/case-studies/dotnet-observability-lab/#evidence) mostram essa abordagem em um projeto .NET. A suíte usa Testcontainers para iniciar seu próprio PostgreSQL.
 
 ## Como eu adotaria no time
 

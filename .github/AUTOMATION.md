@@ -21,7 +21,7 @@ A integração com agentes de navegador é feita por módulos JavaScript locais,
 - Teste de serviços: `node --test .github/scripts/test-webmcp-services.mjs` cobre os quatro contratos de serviços, paridade editorial PT-BR/EN/ES-419, rotas, simulação do registro e bfcache no mesmo gate.
 - Origin Trial: `.github/webmcp-origin-trial.json` é a fonte pública do token de primeira parte. Os geradores emitem a meta antes dos scripts. `SEO validation` verifica a cobertura, a consistência e a expiração. Consulte o [roteiro de renovação e homologação](../docs/specs/webmcp-origin-trial.md).
 
-Nas páginas de serviços, o WebMCP adiciona quatro ferramentas somente de leitura às sete ferramentas gerais, totalizando onze ferramentas. As três versões (português, inglês e espanhol latino-americano) registram ferramentas WebMCP em navegadores compatíveis. Os guias descrevem o teste em navegador e a cobertura dos mocks.
+Nas páginas de serviços, o WebMCP adiciona cinco ferramentas às oito ferramentas gerais, totalizando treze. Uma das cinco, `generateContactDraft`, prepara um rascunho local para revisão e envio manual. As três versões (português, inglês e espanhol latino-americano) registram as ferramentas em navegadores compatíveis. Os guias descrevem o teste em navegador e a cobertura dos mocks.
 
 ## Agent Readiness estático
 
@@ -153,16 +153,20 @@ O [`seo-validation.yml`](workflows/seo-validation.yml) valida os artefatos SEO g
 
 Ele verifica que:
 
-- as três homepages possuem descoberta RSS no próprio idioma. A portuguesa anuncia Café com código, a inglesa e a espanhola anunciam seus feeds autorais.
+- as três homepages anunciam o feed autoral do próprio idioma e o feed da newsletter Café com código, com rótulos distintos;
 - as três homepages e todos os estudos possuem canonical própria e alternates recíprocos `pt-BR`, `en`, `es` e `x-default`;
 - o JSON-LD estruturado permanece válido e consistente;
 - os estudos de caso reutilizam os `@id` canônicos de `Person` e `WebSite`, identificam a página principal e mantêm uma identidade estável para o repositório descrito como `SoftwareSourceCode`;
-- `sitemap.xml` contém exatamente as 22 URLs indexáveis (incluindo três serviços), sem duplicação, e possui `lastmod` para todas elas;
-- os cinco slugs de estudos de caso existem nos três idiomas;
+- `sitemap.xml` corresponde ao inventário de páginas indexáveis, sem duplicação e com `lastmod` para todas as entradas;
+- todos os slugs de estudos de caso existem nos três idiomas;
 - a geração de `lastmod` preserva datas versionadas para páginas sem alteração, sem depender do dia em que o runner executa;
 - executar [`scripts/sync-seo.py`](scripts/sync-seo.py) não produz diferenças não commitadas.
 
 Esse último ponto funciona como um gate de drift: se catálogo, homepage, dados estruturados ou sitemap ficarem fora de sincronia, o Pull Request falha antes do merge.
+
+O resumo de revisão de `lastmod` em PR usa o inventário e o grafo do Lighthouse para listar URLs que podem depender dos recursos compartilhados alterados. O escopo fica integral quando a comparação ou a dependência não pode ser determinada com segurança. A lista serve para revisão editorial das datas e a geração do sitemap segue determinística.
+
+O smoke de Pages compartilhado por Full e Site Only verifica a política pública de robots, o inventário do sitemap e o idioma, canonical e indexabilidade das homepages e currículos amostrados. Usa as mesmas 26 rotas de leitura, com até quatro tentativas para falhas transitórias e respostas SEO desatualizadas por rota. Na recuperação, a referência vem do checkout da revisão publicada, mesmo quando a `main` já avançou.
 
 ### Accessibility
 

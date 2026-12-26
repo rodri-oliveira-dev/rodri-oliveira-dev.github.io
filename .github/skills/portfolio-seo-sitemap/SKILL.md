@@ -17,6 +17,8 @@ description: >-
 
 ## Procedimento obrigatório
 
+Para novas páginas públicas e revisões materiais de conteúdo, aplicar a regra de revisão de SEO e GEO do [AGENTS.md](../../../AGENTS.md): consultar [portfolio-seo-content-strategy](../portfolio-seo-content-strategy/SKILL.md) e [portfolio-geo-visibility](../portfolio-geo-visibility/SKILL.md) no planejamento, e [portfolio-seo-audit](../portfolio-seo-audit/SKILL.md) na verificação final das superfícies impactadas. A revisão do grafo de impacto no gate SEO indica candidatas a revisão de `lastmod`, não autoriza alterar datas sem mudança material. Registrar a evidência no PR.
+
 1. Identificar as URLs indexáveis impactadas por HTML, catálogos de conteúdo, CSS, JS, imagens ou elementos compartilhados.
 2. Atualizar conteúdo e metadados correspondentes: título, description, canonical, Open Graph/Twitter, `hreflang` recíproco e JSON-LD, quando aplicável.
 3. Com os arquivos ainda alterados no working tree, rodar `python3 .github/scripts/sync-seo.py`.

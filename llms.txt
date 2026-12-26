@@ -26,9 +26,11 @@ On these services pages, compatible browsers expose `generateContactDraft` via W
 
 ## Discover articles
 
-- [artigos e publicações (pt-BR)](https://rodrioliveira.com/#writing)
+- [artigos autorais (pt-BR)](https://rodrioliveira.com/artigos/)
 - [articles (en)](https://rodrioliveira.com/en/articles/)
 - [artículos (es-419)](https://rodrioliveira.com/es/articulos/)
+
+- [Café com código on LinkedIn (pt-BR)](https://rodrioliveira.com/#writing): External newsletter, separate from the site's original articles.
 
 ## Discover resume
 
