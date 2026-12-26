@@ -10,6 +10,8 @@ Agentes que modificam este repositório devem seguir o `AGENTS.md` da raiz, incl
 
 A [política de classificação](../docs/information-classification.md) rege conteúdo público, evidências e relatórios. O gate `GitHub Actions security` executa `.github/scripts/check-information-disclosure.py` no checkout do PR, sem autenticação Azure, e emite apenas caminho, linha e regra. O [relatório da auditoria inicial](../docs/information-disclosure-audit.md) registra os limites da cobertura e exposições residuais.
 
+O gate cobre as skills próprias em `.agents/skills/` e seus recursos. As exceções desse diretório são limitadas aos diretórios de terceiros listados no script e revisados na importação. [Procedência das skills](../docs/agent-skills.md#origens-fixadas).
+
 ## WebMCP experimental (pt-BR, en e es-419)
 
 A integração com agentes de navegador é feita por módulos JavaScript locais, somente leitura, sem backend. O registro das ferramentas depende de `document.modelContext` e de contexto seguro; navegadores sem suporte continuam usando o site normalmente.
