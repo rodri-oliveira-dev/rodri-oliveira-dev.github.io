@@ -4,6 +4,8 @@ Este guia descreve a publicação de artigos escritos para o site. As publicaç�
 
 ## Criar e traduzir
 
+Antes de redigir, aplicar a revisão obrigatória de SEO e GEO do [AGENTS.md](../AGENTS.md). Consultar [portfolio-seo-content-strategy](../.github/skills/portfolio-seo-content-strategy/SKILL.md) e [portfolio-geo-visibility](../.github/skills/portfolio-geo-visibility/SKILL.md) para definir audiência, intenção de busca por idioma, títulos e descrições, fontes e autoria, e links contextuais úteis para conteúdos e evidências existentes. Não inventar métricas de demanda ou prometer citações. Revisar materialmente o conteúdo apenas dentro do escopo autorizado; rascunhos continuam excluídos das superfícies públicas.
+
 1. Copie os modelos em [`docs/templates/articles/`](templates/articles/) para `content/articles/pt-BR/`, `content/articles/en/` e `content/articles/es-419/`. Renomeie cada arquivo para `<id>.md`. Os modelos ficam fora do conjunto publicado e nunca devem ser copiados sem substituir seus marcadores.
 2. Escolha um `id` global e estável para **cada arquivo**; use o mesmo `translation_id` nas versões do mesmo artigo. O nome do arquivo deve coincidir com `id`. Cada `slug` é localizado e único no próprio idioma. Evite alterar `id` e `slug` após publicar, pois identificam o item RSS e a URL permanente.
 3. Escreva `title` e `description` naturais em cada idioma. Use `language: pt-BR`, `en` ou `es-419` conforme o diretório. `author` identifica a autoria real. Use `tags` como lista não vazia de termos minúsculos ASCII com hífens; elas filtram a listagem, mas não compõem a URL. Não invente tradução ou conteúdo: revise cada versão com o autor.
@@ -16,9 +18,11 @@ Os arquivos finais geram `/artigos/<slug>/`, `/en/articles/<slug>/` e `/es/artic
 
 Na variante PT-BR de um artigo publicado também no LinkedIn, declare o permalink em `original_url` no Markdown. Preserve essa referência e o `translation_id` em futuras edições. O [fluxo Web Push autoral](specs/authorial-web-push.md) usa essa equivalência para evitar campanhas duplicadas e requer publicação, compatibilidade e autorização operacionais.
 
-O build também atualiza os destaques de `/en/` e `/es/`. Cada homepage usa os quatro artigos autorais publicados mais recentes do próprio idioma, com um aviso quando a seleção está vazia. O HTML, o JSON-LD, o sitemap e a revisão PWA acompanham o build. A descoberta de RSS aponta para `/en/articles/feed.xml` e `/es/articulos/feed.xml`. A homepage em português continua sendo alimentada pela newsletter Café com código.
+O build também atualiza os destaques de `/en/` e `/es/`. Cada homepage usa os quatro artigos autorais publicados mais recentes do próprio idioma, com um aviso quando a seleção está vazia. O HTML, o JSON-LD, o sitemap e a revisão PWA acompanham o build. A descoberta de RSS nas três homepages aponta para o feed autoral do idioma (`/artigos/feed.xml`, `/en/articles/feed.xml` ou `/es/articulos/feed.xml`) e para o feed da newsletter Café com código, com rótulos distintos. A homepage em português continua sendo alimentada pela newsletter Café com código.
 
 ## Validar e abrir o PR editorial
+
+Consultar [portfolio-seo-sitemap](../.github/skills/portfolio-seo-sitemap/SKILL.md) na geração e [portfolio-seo-audit](../.github/skills/portfolio-seo-audit/SKILL.md) na revisão final. Verificar as rotas e os artefatos realmente afetados, incluindo llms.txt, Agent Readiness e WebMCP quando aplicáveis. Registrar no PR as skills consultadas, URLs e idiomas, links contextuais ou sua não aplicabilidade, evidências e itens não avaliados. Os gates técnicos não substituem a revisão humana da qualidade editorial e não garantem ranking ou visibilidade em IA.
 
 Instale as dependências fixadas em `.github/requirements-editorial.txt` no ambiente local. Para o teste de navegador, instale também a dependência usada pelo workflow de acessibilidade com `npm install --ignore-scripts --no-save --package-lock=false pa11y-ci@4.1.1` e defina `PUPPETEER_EXECUTABLE_PATH` com o caminho absoluto do Chrome ou Chromium local, como faz o workflow. Após criar ou revisar os arquivos, execute na raiz:
 
