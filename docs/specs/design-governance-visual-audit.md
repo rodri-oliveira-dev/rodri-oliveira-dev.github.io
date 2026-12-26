@@ -84,7 +84,7 @@ Nenhum defeito bloqueante foi demonstrado na amostra visual. Não há indicaçã
 
 ## 5. Acessibilidade e contratos
 
-- [Skill interna](../../.github/skills/portfolio-accessibility/SKILL.md) e [matriz de acessibilidade do projeto](../accessibility-audit.md) são o ponto de partida; manter Pa11y/axe (inclusive contraste), Lighthouse, landmarks, teclado, reflow, WCAG 2.2 AA, foco não obscurecido (2.4.11) e tamanho de alvo (2.5.8, considerando exceções).
+- [Skill interna](../../.agents/skills/portfolio-accessibility/SKILL.md) e [matriz de acessibilidade do projeto](../accessibility-audit.md) são o ponto de partida; manter Pa11y/axe (inclusive contraste), Lighthouse, landmarks, teclado, reflow, WCAG 2.2 AA, foco não obscurecido (2.4.11) e tamanho de alvo (2.5.8, considerando exceções).
 - Contraste: `check-contrast.mjs` local confirmou os 23 pares definidos no script; exemplos: texto/fundo 15,50:1, muted/fundo 7,23:1 e accent/fundo 10,41:1; borda de controle/fundo 4,57:1. Isso não mede cada estado renderizado.
 - Teclado: Enter abriu submenu do currículo (aria-expanded true), Escape fechou e manteve foco na seta, outline 3px sólido. Escape após alterar aparência fechou painel e deixou foco no botão. Não foi percorrida a sequência completa Tab/Shift+Tab, nem medido foco obscurecido durante rolagem.
 - Movimento reduzido: fonte de `navigation-motion.mjs` verifica preferência, cancela animação quando muda e evita iniciar com reduce. Teste visual dinâmico pendente; preservar Motion Mini 15.0.3 e degradação progressiva.
@@ -111,8 +111,8 @@ Testes locais de fato executados: `node .github/scripts/check-contrast.mjs` (23 
 
 ## 8. Complemento de governança: skill interna
 
-Após a avaliação das candidatas, o mantenedor solicitou aproveitar este PR para criar [`portfolio-design-governance`](../../.github/skills/portfolio-design-governance/SKILL.md). A opção por uma única skill mantém a auditoria visual, a documentação dimensional e a triagem de refinamentos no mesmo fluxo; ela consulta a skill de acessibilidade e as demais referências específicas quando necessário. A entrada está registrada em [AGENTS.md](../../AGENTS.md).
+Após a avaliação das candidatas, o mantenedor solicitou aproveitar este PR para criar [`portfolio-design-governance`](../../.agents/skills/portfolio-design-governance/SKILL.md). A opção por uma única skill mantém a auditoria visual, a documentação dimensional e a triagem de refinamentos no mesmo fluxo; ela consulta a skill de acessibilidade e as demais referências específicas quando necessário. A entrada está registrada em [AGENTS.md](../../AGENTS.md).
 
 A skill transforma o método deste relatório em orientação reutilizável; não representa nova auditoria, não confirma as pendências registradas na matriz nem instala ou executa código upstream. Nenhum achado V01–V06 foi corrigido nesta ampliação documental do escopo. O relatório continua distinguindo resultados da inspeção manual e da CI de hipóteses estéticas e lacunas de cobertura.
 
-Validação do complemento: nomes únicos e frontmatter das 12 skills internas, referências locais e registro em AGENTS.md verificados; testes de montagem (6/6) e Agent Readiness (13/13) aprovados. A montagem integral do artefato permaneceu idêntica à baseline com diff -qr, sem AGENTS.md, .github/skills/ ou os documentos internos. git diff --check aprovado. Não houve nova execução de navegador ou homologação da skill em sessões independentes de Codex e GitHub Copilot.
+Validação do complemento: nomes únicos e frontmatter das 12 skills internas, referências locais e registro em AGENTS.md verificados; testes de montagem (6/6) e Agent Readiness (13/13) aprovados. A montagem integral do artefato permaneceu idêntica à baseline com diff -qr, sem AGENTS.md, o diretório de skills internas da baseline ou os documentos internos. git diff --check aprovado. Não houve nova execução de navegador ou homologação da skill em sessões independentes de Codex e GitHub Copilot.

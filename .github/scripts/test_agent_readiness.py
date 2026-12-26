@@ -209,7 +209,6 @@ class AgentReadinessTests(unittest.TestCase):
     def test_operational_skills_are_not_published(self):
         serialized = json.dumps(self.index) + json.dumps(self.ard) + json.dumps(self.catalog)
         self.assertNotIn(".agents/skills", serialized)
-        self.assertNotIn(".github/skills", serialized)
 
 
 if __name__ == "__main__":
