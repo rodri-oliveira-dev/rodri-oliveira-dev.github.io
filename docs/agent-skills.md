@@ -14,6 +14,14 @@ Para consultar, identificar o caso de uso no [índice oficial](https://developer
 
 Para atualizar manualmente, escolher outra tag e SHA da origem oficial, conferir árvore, licenças, integridade, instruções e diferenças, revisar separadamente qualquer pacote/CLI antes de executá-lo, atualizar as referências deste documento e validar os gates pertinentes. `AGENTS.md` e as ADRs mantêm precedência. `docs/agent-skills.md`, `docs/modern-web-guidance-audit.md`, `docs/specs/` e a árvore `.agents/` não integram a allowlist do artefato Pages.
 
+## EveryInfra SEO Skills — referência metodológica, sem instalação
+
+Em 2026-12-25 foram consultados o README e o [SKILL.md de seo-suite](https://github.com/everyinfra/seo-skills/blob/3ed4978e4a8179a673041fd2431f14ab2787d0ce/skills/seo-suite/SKILL.md) do repositório [everyinfra/seo-skills](https://github.com/everyinfra/seo-skills), no commit imutável [3ed4978e4a8179a673041fd2431f14ab2787d0ce](https://github.com/everyinfra/seo-skills/tree/3ed4978e4a8179a673041fd2431f14ab2787d0ce). O upstream declara licença Apache-2.0. A consulta foi documental, sem auditoria do código executável ou execução de scripts, e não equivale a validação de toda a suíte.
+
+**Modelo escolhido:** três skills próprias em `.github/skills/`: `portfolio-geo-visibility`, `portfolio-seo-content-strategy` e `portfolio-seo-audit`. Elas aplicam procedimentos originais ao contexto do portfólio, mantêm PT-BR, EN e ES-419 e complementam `portfolio-seo-sitemap` sem substituir os contratos técnicos e os workflows existentes. Nenhum arquivo, código, template ou dados upstream foram importados. Não existe instalação em `.agents/skills/`, instalador remoto, hook, daemon, integração com EveryInfra, dependência, credencial ou atualização automática.
+
+Em futuras consultas, tratar a referência como orientação secundária; validar afirmações sobre mecanismos de busca nas respectivas fontes primárias, registrar a revisão consultada e explicitar limites de evidência. Exportações ou dados autenticados do Search Console/Analytics exigem acesso autorizado e classificação da informação, sem publicação de registros brutos. Qualquer adoção de código, API, crawler ou gate externo exige análise de procedência, versão imutável, licença, segurança, privacidade, necessidade e autorização própria, conforme `AGENTS.md`. A presente incorporação documental não autoriza ações externas nem mudanças em produção.
+
 ## Origens fixadas
 
 | Mantenedor | Repositório oficial | Commit instalado | Data do commit | Licença preservada |
