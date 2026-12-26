@@ -29,4 +29,43 @@ NFR-01, NFR-02, NFR-03 e NFR-09 orientam a revisão trilíngue, o HTML semântic
 3. Estender as verificações existentes do smoke e de impacto no SEO. Exercitar fixtures, seleção de páginas, limites, e compatibilidade Full e Site Only.
 4. Medir o experimento de LCP com a configuração inicial, verificar Web e PWA e registrar o resultado. Rodar os gates existentes no PR.
 
-Referências consultadas em 26/12/2026. [Modern Web Guidance HTML](https://developer.chrome.com/docs/modern-web-guidance/guides/html/html) · [Otimização de LCP](https://web.dev/articles/optimize-lcp) · [Sitemaps e lastmod](https://developers.google.com/search/docs/crawling-indexing/sitemaps/build-sitemap) · [Robots meta e X-Robots-Tag](https://developers.google.com/search/docs/crawling-indexing/robots-meta-tag) · [ProfilePage](https://developers.google.com/search/docs/appearance/structured-data/profile-page).
+## Constatações da implementação
+
+- O acervo autoral em português já possuía `/artigos/` e `/artigos/feed.xml`. A home anunciava somente a newsletter. A skill e o índice para agentes passam a apontar primeiro ao acervo autoral. O índice das cinco skills foi regenerado porque o conteúdo da skill mudou.
+- O ensaio arquitetural cita Outbox e idempotência junto dos respectivos casos. O artigo de Dev Containers referencia o laboratório na seção de testes, com apoio no [fixture PostgreSQL versionado](https://github.com/rodri-oliveira-dev/dotnet-observability-lab/blob/1e5d6c3fdd097de822ed547c427118432f080b59/tests/Ingestion.Api.Tests/IngestionEndpointTests.cs). A evidência demonstra Testcontainers para o PostgreSQL dos testes.
+- `#person` usa a origem canônica e os dois perfis públicos em comum, GitHub e LinkedIn. O sincronizador conserva os campos locais dos currículos e as respectivas URLs de `ProfilePage`.
+- O smoke usa o sitemap e a política de robots versionados no checkout da própria release como referências. A inspeção pública reutiliza as 26 rotas existentes e considera diretivas gerais e de buscadores aplicáveis nas amostras indexáveis.
+- O `lastmod` de recursos compartilhados é uma revisão sem escrita. A seleção usa os dois lados do diff e o grafo de impacto existente. Renderizadores e casos indeterminados produzem revisão integral. Os HTMLs que exibem o tempo estimado de outros artigos também entram no sitemap se o valor apresentado mudar.
+
+## Linha de base de LCP
+
+Medições em Windows, Chromium do Playwright, Lighthouse CI `0.15.1` com Lighthouse `12.6.1`, mobile simulado e a configuração versionada em `lighthouserc.cjs`. Servidor HTTP em loopback e três medições independentes por rota. A primeira coleta usou os documentos publicados da revisão `c2bf421`, antes das alterações. A comparação isolada mantém o mesmo HTML da etapa editorial e altera somente a prioridade de busca da capa na fixture. Os dados são de laboratório. Core Web Vitals de campo usam LCP de 2,5 s como referência no percentil 75.
+
+| Superfície | PT-BR LCP / CLS | EN LCP / CLS | ES-419 LCP / CLS |
+| --- | ---: | ---: | ---: |
+| Homepages | 3,133 s / 0,001 | 2,663 s / 0,132 | 2,666 s / 0,132 |
+| Artigo arquitetural | 3,800 s / 0,088 | 3,867 s / 0,088 | 3,967 s / 0,088 |
+
+As seis páginas tiveram mediana 1,00 em acessibilidade nessa coleta. O CLS das homepages EN e ES-419 foi observado já na revisão inicial. [Web Vitals](https://web.dev/articles/vitals)
+
+### Experimento com a capa do artigo
+
+| Variante | LCP controle em ms (três amostras) | LCP com `fetchpriority="high"` em ms (três amostras) | Medianas de LCP | CLS controle → candidato |
+| --- | --- | --- | --- | --- |
+| PT-BR | 3.786, 3.888, 3.872 | 4.143, 4.147, 4.149 | 3,872 → 4,147 s | 0,088 → 0,088 |
+| EN | 3.924, 3.862, 3.895 | 4.254, 4.169, 4.239 | 3,895 → 4,239 s | 0,088 → 0,088 |
+| ES-419 | 4.184, 4.082, 4.166 | 4.444, 4.443, 4.447 | 4,166 → 4,444 s | 0,043 → 0,088 |
+
+A capa em WebP foi o elemento de LCP. As imagens medem 1671 ou 1672 × 941 px e têm de 108 a 109 kB. Estão no HTML inicial, carregam sem lazy loading e ocupam uma área reservada pelo CSS de proporção `40 / 21`. Nas amostras de controle, a mediana do atraso de renderização foi de 2,487 s a 2,620 s. O waterfall identificou folhas de estilo e o script de contraste no caminho inicial. A amostra PT-BR teve zero requisições de fontes. Adiar o script de contraste ou dividir CSS compartilhado exigiria nova evidência de benefício e verificação da primeira pintura, dos temas e do cache do PWA.
+
+**Decisão RF-09.** A prioridade `high` ficou restrita à fixture e foi descartada. As medianas subiram nas três variantes, com acessibilidade de laboratório em 1,00. O diff entregue preserva o carregamento padrão da capa. Os testes do PWA verificam separadamente o shell, as cópias e a atualização das revisões. A medição de navegação inicial não cobre sessões com cache instalado nem dados de campo.
+
+## Verificação integrada e perfil de release
+
+O sitemap mantém 50 URLs canônicas e atualiza 24 datas de páginas atingidas pela revisão. A geração determinística inclui HTML autoral, índices de busca, projeções WebMCP, manifestos públicos e revisão do Service Worker. A lógica do Service Worker permanece a mesma. O cálculo do tempo de leitura dos estudos também foi regenerado após inserir os links.
+
+Para uma eventual publicação após aprovação do PR, o perfil indicado é **Full**. O classificador trata o workflow de SEO e o smoke compartilhado como superfícies de governança protegidas. A recomendação segue o classificador atual e a autorização do candidato publicado continua pelo processo normal de release.
+
+Homologação ainda necessária em dispositivos físicos Windows, Android, iOS e iPadOS conforme os navegadores suportados. A medição controlada no computador e os testes automatizados de acessibilidade são evidências de regressão e não substituem verificação física, inspeção autorizada do Search Console ou métricas de campo. [Contrato de release](../release-workflows.md)
+
+Referências consultadas em 26/12/2026. [Modern Web Guidance HTML, revisão de 04/11/2026](https://developer.chrome.com/docs/modern-web-guidance/guides/html/html) · [Otimização de LCP](https://web.dev/articles/optimize-lcp) · [Prioridade de fetch](https://web.dev/articles/fetch-priority) · [Sitemaps e lastmod](https://developers.google.com/search/docs/crawling-indexing/sitemaps/build-sitemap) · [Robots meta e X-Robots-Tag](https://developers.google.com/search/docs/crawling-indexing/robots-meta-tag) · [ProfilePage](https://developers.google.com/search/docs/appearance/structured-data/profile-page).
