@@ -1,0 +1,183 @@
+"""Offline fixtures for catalog reconciliation and fail-closed preparation."""
+
+from copy import deepcopy
+import importlib.util
+from pathlib import Path
+import tempfile
+import unittest
+
+from book_catalog import BOOK_ID, blob_url, asset_url, load_snapshot, validate_snapshot
+
+
+spec = importlib.util.spec_from_file_location("sync_book", Path(__file__).with_name("sync-book.py"))
+sync = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(sync)
+BEFORE = "1" * 40
+AFTER = "2" * 40
+OLD_EDITION = "3" * 40
+NEW_EDITION = "4" * 40
+AREA = "linguagem-e-runtime"
+INDEX = "docs/indice.md"
+AREA_INDEX = f"docs/{AREA}/indice.md"
+
+
+def chapter_file(cid):
+    return f"docs/{AREA}/{cid.lower()}-fundamentos.md"
+
+
+def release(sha, day):
+    tag = "livro-" + sha
+    names = [f"{BOOK_ID}.pdf", f"{BOOK_ID}.epub", f"{BOOK_ID}.pdf.sigstore.json",
+             f"{BOOK_ID}.epub.sigstore.json", "SHA256SUMS"]
+    return dict(tag_name=tag, published_at=f"{day}T12:30:00Z", draft=False, prerelease=False,
+                assets=[dict(name=name, browser_download_url=asset_url(tag, name), size=420,
+                             digest="sha256:" + "a" * 64, state="uploaded") for name in names])
+
+
+class BookSource:
+    def __init__(self, ids=("C01",), revised=False):
+        self.ids = ids
+        self.revised = revised
+        self.releases = [release(OLD_EDITION, "2026-11-26")]
+        self.verified = []
+
+    def head(self):
+        return AFTER
+
+    def ancestor(self, older, newer):
+        return True
+
+    def tree(self, commit):
+        ids = self.ids if commit == AFTER else ("C01",)
+        tree = {name: "b" * 40 for name in (INDEX, AREA_INDEX, "docs/roadmap-de-estudos.md", "LICENSE-CODE")}
+        tree.update({chapter_file(cid): ("d" if self.revised and commit == AFTER else "c") * 40 for cid in ids})
+        return tree
+
+    def markdown(self, commit, path):
+        if path == INDEX:
+            return f"1. [Linguagem e runtime]({AREA}/indice.md)\n" + "\n".join(
+                f"- [{cid} — Fundamentos {cid}]({chapter_file(cid).removeprefix('docs/')})" for cid in self.ids
+            )
+        if path == AREA_INDEX:
+            return "\n".join(f"- **{cid} · Fundamental · Publicado:**\n  [Fundamentos {cid}]({Path(chapter_file(cid)).name})"
+                             for cid in self.ids)
+        cid = Path(path).name[:3].upper()
+        day = "2026-12-26" if self.revised and commit == AFTER else "2026-11-26"
+        return f"# {cid} — Fundamentos {cid}\n\n> **Última revisão:** {day}\n"
+
+    def tags(self):
+        return iter(self.releases)
+
+    def tag_commit(self, tag):
+        return tag[6:]
+
+    def verify(self, edition, assets):
+        self.verified.append(edition["tag"])
+
+
+class BookCatalogTests(unittest.TestCase):
+    def setUp(self):
+        official = load_snapshot()
+        fixture = deepcopy(official)
+        fixture["licenses"]["code"] = blob_url(BEFORE, "LICENSE-CODE")
+        fixture["catalog"] = dict(sourceCommit=BEFORE, indexPath=INDEX, areas=[
+            dict(id=AREA, title="Linguagem e runtime", path=AREA_INDEX, chapterIds=["C01"]),
+        ])
+        fixture["chapters"] = [dict(id="C01", areaId=AREA, title="Fundamentos C01", path=chapter_file("C01"),
+                                    revisionCommit=BEFORE, status="published", publishedOn=None, revisedOn=None, withdrawnOn=None)]
+        edition, _ = sync.edition_from_release(BookSource(), release(OLD_EDITION, "2026-11-26"), BEFORE)
+        fixture["editions"] = [edition]
+        fixture["referenceEditionTag"] = edition["tag"]
+        fixture["events"] = [sync.event("edition-published", edition["tag"], OLD_EDITION,
+                                       "releases/tag/" + edition["tag"], "2026-11-26", edition["publishedAt"])]
+        self.approved = validate_snapshot(fixture)
+
+    def test_same_editorial_bytes_keep_the_old_pin_and_produce_no_candidate(self):
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory) / "snapshot.json"
+            self.assertIn("No editorial changes", sync.prepare(self.approved, BookSource(), output))
+            self.assertFalse(output.exists())
+
+    def test_new_chapter_neither_changes_edition_nor_fabricates_dates(self):
+        source = BookSource(("C01", "C02"))
+        result, _ = sync.reconcile(self.approved, source)
+        self.assertEqual(result["referenceEditionTag"], self.approved["referenceEditionTag"])
+        self.assertEqual(result["catalog"]["sourceCommit"], AFTER)
+        self.assertEqual(result["chapters"][1]["publishedOn"], None)
+        self.assertEqual(result["events"][-1]["kind"], "chapter-published")
+        self.assertEqual(sync.reconcile(result, source)[0], result)
+
+    def test_revision_keeps_chapter_identity_and_publication_date(self):
+        result, _ = sync.reconcile(self.approved, BookSource(revised=True))
+        self.assertEqual(result["chapters"][0]["id"], "C01")
+        self.assertEqual(result["chapters"][0]["publishedOn"], None)
+        self.assertEqual(result["chapters"][0]["revisedOn"], "2026-12-26")
+        self.assertEqual(result["events"][0]["kind"], "chapter-revised")
+
+    def test_new_edition_requires_attestation_and_keeps_chapter_pin(self):
+        source = BookSource()
+        source.releases.append(release(NEW_EDITION, "2026-12-26"))
+        result, _ = sync.reconcile(self.approved, source)
+        self.assertEqual(result["catalog"], self.approved["catalog"])
+        self.assertEqual(source.verified, ["livro-" + NEW_EDITION])
+        self.assertEqual(result["referenceEditionTag"], "livro-" + NEW_EDITION)
+        self.assertEqual(result["events"][0]["occurredAt"], "2026-12-26T12:30:00Z")
+
+    def test_edition_withdrawal_requires_review_and_keeps_tombstone(self):
+        source = BookSource()
+        source.releases.clear()
+        with self.assertRaisesRegex(ValueError, "disappearance"):
+            sync.reconcile(self.approved, source)
+        result, _ = sync.reconcile(self.approved, source, edition_withdrawals={"livro-" + OLD_EDITION})
+        self.assertIsNone(result["referenceEditionTag"])
+        self.assertEqual(result["editions"][0]["status"], "withdrawn")
+
+    def test_chapter_withdrawal_requires_review_and_omits_active_link(self):
+        first, _ = sync.reconcile(self.approved, BookSource(("C01", "C02")))
+        with self.assertRaisesRegex(ValueError, "disappearance"):
+            sync.reconcile(first, BookSource())
+        result, _ = sync.reconcile(first, BookSource(), chapter_withdrawals={"C02"})
+        self.assertEqual(result["catalog"]["areas"][0]["chapterIds"], ["C01"])
+        self.assertEqual(result["chapters"][1]["status"], "withdrawn")
+
+    def test_bad_asset_never_replaces_snapshot(self):
+        for invalid in ("missing", "host", "digest", "tag"):
+            source = BookSource()
+            row = deepcopy(source.releases[0])
+            if invalid == "missing":
+                row["assets"].pop()
+            if invalid == "host":
+                row["assets"][0]["browser_download_url"] = "https://example.org/book.pdf"
+            if invalid == "digest":
+                row["assets"][0]["digest"] = "sha256:" + "d" * 64
+            if invalid == "tag":
+                source.tag_commit = lambda _: "0" * 40
+            source.releases[0] = row
+            with self.subTest(invalid=invalid), tempfile.TemporaryDirectory() as directory:
+                output = Path(directory) / "candidate.json"
+                before = deepcopy(self.approved)
+                with self.assertRaises(ValueError):
+                    sync.prepare(self.approved, source, output)
+                self.assertEqual(self.approved, before)
+                self.assertFalse(output.exists())
+
+    def test_rate_limit_and_rewritten_history_are_fail_closed(self):
+        source = BookSource()
+        source.ancestor = lambda older, newer: False
+        with self.assertRaisesRegex(ValueError, "history changed"):
+            sync.reconcile(self.approved, source)
+        source.ancestor = lambda older, newer: True
+        source.tags = lambda: (_ for _ in ()).throw(ValueError("Book source returned HTTP 429"))
+        with self.assertRaisesRegex(ValueError, "HTTP 429"):
+            sync.reconcile(self.approved, source)
+
+    def test_malformed_path_and_duplicate_or_unknown_fields_are_rejected(self):
+        for edit in (
+            lambda item: item["chapters"][0].update(path="docs/../book.md"),
+            lambda item: item["catalog"]["areas"][0]["chapterIds"].append("C01"),
+            lambda item: item["chapters"][0].update(extra="unsafe"),
+        ):
+            invalid = deepcopy(self.approved)
+            edit(invalid)
+            with self.assertRaises(ValueError):
+                validate_snapshot(invalid)

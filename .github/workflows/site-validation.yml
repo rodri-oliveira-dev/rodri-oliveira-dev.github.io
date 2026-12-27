@@ -104,6 +104,7 @@ jobs:
           python3 -m unittest discover -s .github/scripts -p 'test_authorial_seo.py'
           python3 .github/scripts/render-authorial-articles.py --check
           python3 .github/scripts/render-book.py --check
+          python3 -m unittest discover -s .github/scripts -p 'test_book_catalog.py'
           python3 .github/scripts/generate-webmcp-public-content.py --check
           python3 .github/scripts/generate-authorial-feeds.py --check
           python3 .github/scripts/validate-authorial-seo.py

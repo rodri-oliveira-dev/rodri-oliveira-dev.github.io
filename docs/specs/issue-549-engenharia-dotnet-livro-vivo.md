@@ -113,6 +113,12 @@ Um manifesto gerado pelo livro é alternativa para datas ou retiradas que o índ
 
 As três landings são geradas de um snapshot conferido na etapa 01. A capa foi extraída de `EPUB/media/capa-epub.png` na edição oficial pinada (SHA-256 `890becf7a19345314bb34ebb3c18b11d1a96d1157aa38e43941e4c62a3260de6`), redimensionada de 1200 × 1800 a 600 × 900 e convertida para WebP com 31.344 bytes. A página atribui a obra e a capa e informa a transformação sob CC BY-NC 4.0. O inventário de montagem exige que novas páginas institucionais e suas dependências entrem no shell na mesma etapa. Foram incluídos três HTMLs, o CSS dedicado e a miniatura. A #554 verifica a jornada instalada e o cache em execução.
 
+### Sincronização da #552
+
+A coleta inicial registrou apenas a edição oficial datada. O teste contra a fonte pública retornou no-op na reexecução, com a mesma origem `c8977f29699b9084f7f43c7a791b50c543c6e967` e sem candidato. O coletor exige correspondência entre o índice central, a associação por área e os arquivos no commit. Em um novo capítulo, a presença simultânea nos índices confirma publicação no catálogo. Um evento assim verificado pode aparecer no histórico sem data, quando a fonte não declara a data original. Retiradas confirmadas também podem aparecer sem data. A descoberta de uma nova entrada nunca cria horário para o feed.
+
+A release nova recebe conferência de bytes e atestação antes de entrar em candidato. Em releases já verificadas, a coleta compara tag, horário, disponibilidade, tamanho e digests públicos do PDF/EPUB. Divergência ou ausência sem confirmação interrompe a execução. Retiradas confirmadas usam `--withdraw-chapter` ou `--withdraw-edition` em preparação local revisada. O pipeline diário entrega apenas um artefato de candidato com SHA base e páginas estáticas e depende de aprovação para promoção em PR. A execução automática no GitHub depende da integração do PR final.
+
 ### Medições da #550
 
 Artefato montado com `python .github/scripts/assemble-site.py . <destino-temporário>` a partir de `ef792e7`, servido apenas em loopback com `serve-test-site.py`. A inspeção usou Playwright 1.65.0 no Windows, tema padrão, movimento reduzido e JavaScript habilitado. As quatro rotas por idioma abrangem home com o card de Projetos, estudo, artigo e currículo HTML. Cada combinação confirmou HTTP 200, um `h1` e ausência de overflow horizontal do documento. A largura inicial foi medida após `load` e `document.fonts.ready` via `getBoundingClientRect()` e `getComputedStyle()`.

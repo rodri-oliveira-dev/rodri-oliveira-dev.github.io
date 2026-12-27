@@ -75,6 +75,13 @@ AREA_LABELS = {
     "estudos-de-caso": ("Case studies", "Estudios de caso"),
 }
 
+EVENT_LABELS = {
+    "chapter-published": ("Capítulo publicado", "Chapter published", "Capítulo publicado"),
+    "chapter-revised": ("Capítulo revisado", "Chapter revised", "Capítulo revisado"),
+    "chapter-withdrawn": ("Capítulo retirado", "Chapter withdrawn", "Capítulo retirado"),
+    "edition-withdrawn": ("Edição retirada", "Edition withdrawn", "Edición retirada"),
+}
+
 CSP = (
     "default-src 'self'; base-uri 'none'; object-src 'none'; script-src 'self'; style-src 'self'; "
     "img-src 'self'; font-src 'none'; connect-src 'self'; frame-src 'none'; media-src 'none'; "
@@ -132,7 +139,25 @@ def catalog_sections(snapshot, language):
 
 
 def history_markup(snapshot, language, copy):
+    display_locale = tuple(ROUTES).index(language)
+    chapters = {chapter["id"]: chapter for chapter in snapshot["chapters"]}
+    items = []
+    for item in snapshot["events"]:
+        kind = item["kind"]
+        if kind == "edition-published":
+            continue
+        subject = item["subjectId"]
+        label = EVENT_LABELS[kind][display_locale]
+        chapter = chapters.get(subject)
+        identifier = f'<span lang="pt-BR">{subject} · {escape(chapter["title"])}</span>' if chapter else subject
+        day = item["occurredOn"]
+        date_markup = f' · <time datetime="{day}">{calendar_label(day, language)}</time>' if day else ""
+        if kind in {"chapter-published", "chapter-revised"}:
+            source = blob_url(item["sourceCommit"], item["sourcePath"])
+            identifier = f'<a href="{source}">{identifier}</a>'
+        items.append(f'<li id="{item["eventId"]}">{label} · {identifier}{date_markup}</li>')
     editions = []
+    events = {item["subjectId"]: item["eventId"] for item in snapshot["events"] if item["kind"] == "edition-published"}
     for edition in snapshot["editions"]:
         if edition["status"] != "available":
             continue
@@ -140,10 +165,11 @@ def history_markup(snapshot, language, copy):
         commit = edition["sourceCommit"]
         day = edition["publishedAt"][:10]
         guide = blob_url(commit, "docs/livro.md#autenticidade-e-proced%C3%AAncia")
-        editions.append(f'''<li><a href="{UPSTREAM}/releases/tag/{tag}">{copy["edition"]} · <time datetime="{day}">{calendar_label(day, language)}</time></a>
+        anchor = f' id="{events[tag]}"' if tag in events else ""
+        editions.append(f'''<li{anchor}><a href="{UPSTREAM}/releases/tag/{tag}">{copy["edition"]} · <time datetime="{day}">{calendar_label(day, language)}</time></a>
             <ul><li><a href="{guide}">{copy["integrity"]}</a></li>
             <li><a href="{asset_url(tag, "SHA256SUMS")}">{copy["sums"]}</a></li></ul></li>''')
-    return f'<ul>{"".join(editions)}</ul>' if editions else ""
+    return f'<ul>{"".join(items + editions)}</ul>' if items or editions else ""
 
 
 def render(snapshot, language):

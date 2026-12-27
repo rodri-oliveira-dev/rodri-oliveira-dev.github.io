@@ -1,0 +1,48 @@
+name: Prepare book catalog update
+
+on:
+  schedule:
+    - cron: '23 8 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: prepare-book-catalog
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    if: github.repository == 'rodri-oliveira-dev/rodri-oliveira-dev.github.io' && github.ref == 'refs/heads/main' && github.ref_protected
+    runs-on: ubuntu-26.04
+    timeout-minutes: 12
+    steps:
+      - name: Checkout the approved revision
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+
+      - name: Prepare a candidate only for real changes
+        id: candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          candidate="$RUNNER_TEMP/book-candidate"
+          python3 .github/scripts/sync-book.py --output "$candidate/assets/data/engenharia-dotnet.v1.json"
+          if [[ -f "$candidate/assets/data/engenharia-dotnet.v1.json" ]]; then
+            echo "available=true" >> "$GITHUB_OUTPUT"
+            printf '%s\n' "$GITHUB_SHA" > "$candidate/base-sha.txt"
+            python3 .github/scripts/render-book.py --root "$candidate"
+          fi
+
+      - name: Upload candidate for human review
+        if: steps.candidate.outputs.available == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: book-catalog-candidate
+          path: ${{ runner.temp }}/book-candidate/
+          if-no-files-found: error
+          retention-days: 7

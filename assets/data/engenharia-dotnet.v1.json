@@ -528,5 +528,15 @@
     }
   ],
   "referenceEditionTag": "livro-091c81bc3a62ab274b8b60828bd247be9ef9f5f2",
-  "events": []
+  "events": [
+    {
+      "eventId": "engenharia-dotnet-edition-published-livro-091c81bc3a62ab274b8b60828bd247be9ef9f5f2",
+      "kind": "edition-published",
+      "subjectId": "livro-091c81bc3a62ab274b8b60828bd247be9ef9f5f2",
+      "sourceCommit": "091c81bc3a62ab274b8b60828bd247be9ef9f5f2",
+      "sourcePath": "releases/tag/livro-091c81bc3a62ab274b8b60828bd247be9ef9f5f2",
+      "occurredOn": "2026-11-26",
+      "occurredAt": "2026-11-26T16:19:08Z"
+    }
+  ]
 }
