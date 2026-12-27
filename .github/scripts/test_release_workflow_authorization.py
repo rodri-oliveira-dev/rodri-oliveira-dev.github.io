@@ -178,6 +178,8 @@ class ReleaseWorkflowAuthorizationTests(unittest.TestCase):
                 self.assertLess(deploy.index(verifier), deploy.index("uses: actions/deploy-pages@"))
                 if name == "deploy-pages.yml":
                     self.assertIn(verifier, blocks["preflight"])
+                    self.assertIn("${{ needs.preflight.outputs.book_edge_homologation }}", deploy)
+                    self.assertIn(verifier + " --attestation-only", deploy)
 
     def test_diagnostic_window_serializes_with_production_release_and_uses_distinct_identity(self):
         workflow = read("web-push-diagnostic-window.yml")

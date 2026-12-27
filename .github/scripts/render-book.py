@@ -135,11 +135,10 @@ def catalog_sections(snapshot, language):
     return "\n".join(sections), len(chapters)
 
 
-def chapter_event_markup(item, snapshot, chapter, language):
+def chapter_event_markup(item, chapter, language, source):
     subject = item["subjectId"]
     identifier = f'<span lang="pt-BR">{subject} · {escape(chapter["title"])}</span>' if chapter else subject
     if item["kind"] in {"chapter-published", "chapter-revised"} and chapter["status"] == "published":
-        source = blob_url(snapshot["catalog"]["sourceCommit"], chapter["path"])
         identifier = f'<a href="{source}">{identifier}</a>'
     day = item["occurredOn"]
     return identifier + (f' · <time datetime="{day}">{calendar_label(day, language)}</time>' if day else "")
@@ -154,9 +153,13 @@ def recent_markup(snapshot, language, copy):
     dated = [item for item in published if item["occurredOn"]][:5]
     undated = [item for item in published if not item["occurredOn"]]
     groups = []
+    source_commit = snapshot["catalog"]["sourceCommit"]
     for items, heading in ((dated, ""), (undated, f'<h3>{copy["undated"]}</h3>')):
         if items:
-            links = [chapter_event_markup(item, snapshot, chapters[item["subjectId"]], language) for item in items]
+            links = []
+            for item in items:
+                chapter = chapters[item["subjectId"]]
+                links.append(chapter_event_markup(item, chapter, language, blob_url(source_commit, chapter["path"])))
             groups.append(heading + "<ul>" + "".join(f"<li>{link}</li>" for link in links) + "</ul>")
     return "".join(groups)
 
@@ -170,7 +173,8 @@ def history_markup(snapshot, language, copy):
         if kind == "edition-published":
             continue
         label = EVENT_LABELS[kind][display_locale]
-        details = chapter_event_markup(item, snapshot, chapters.get(item["subjectId"]), language)
+        details = chapter_event_markup(item, chapters.get(item["subjectId"]), language,
+                                       blob_url(item["sourceCommit"], item["sourcePath"]))
         items.append(f'<li id="{item["eventId"]}">{label} · {details}</li>')
     editions = []
     events = {item["subjectId"]: item["eventId"] for item in snapshot["events"] if item["kind"] == "edition-published"}

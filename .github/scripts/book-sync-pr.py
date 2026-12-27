@@ -84,7 +84,7 @@ def equivalent_candidate(remote):
 
 def pull_request(repo):
     rows = json.loads(command("gh", "pr", "list", "--repo", repo, "--head", BRANCH,
-                              "--state", "open", "--json", "number,url,baseRefName,isCrossRepository"))
+                              "--state", "open", "--json", "number,url,body,baseRefName,isCrossRepository"))
     ours = [row for row in rows if not row["isCrossRepository"]]
     if len(ours) > 1 or (ours and ours[0]["baseRefName"] != "main"):
         raise ValueError("Unexpected open PR for the dedicated synchronization branch")
@@ -125,14 +125,25 @@ def publish(repo, base, run_url):
         raise ValueError("Open book synchronization PR has no remote branch")
 
     if same:
-        if existing:
+        target = remote
+        marker = f"<!-- book-sync:{target} -->"
+        if existing and marker in existing["body"].splitlines():
             return existing["url"]
-        closed = closed_candidate(repo, remote)
-        if closed:
-            return closed
+        if not existing:
+            closed = closed_candidate(repo, remote)
+            if closed:
+                return closed
+        provenance = git("show", "-s", "--format=%b", remote)
+        prefix = f"Book-Sync-Run: https://github.com/{repo}/actions/runs/"
+        if not re.fullmatch(re.escape(prefix) + r"[0-9]+", provenance):
+            raise ValueError("The existing book synchronization commit lacks collection provenance")
+        run_url = provenance.removeprefix("Book-Sync-Run: ")
     else:
         git("-c", "user.name=github-actions[bot]", "-c",
-            "user.email=41898282+github-actions[bot]@users.noreply.github.com", "commit", "-m", TITLE)
+            "user.email=41898282+github-actions[bot]@users.noreply.github.com", "commit", "-m", TITLE,
+            "-m", f"Book-Sync-Run: {run_url}")
+        target = git("rev-parse", "HEAD")
+        marker = f"<!-- book-sync:{target} -->"
         run_script("editorial-rebase", "verify-main")
         git("push", f"--force-with-lease={REF}:{remote}", "origin", f"HEAD:{REF}")
 
@@ -144,6 +155,8 @@ def publish(repo, base, run_url):
 - [Coleta, validações e origem dos dados]({run_url}).
 - Revise a edição vigente, os eventos editoriais e os derivados antes de aprovar os checks do PR.
 - A publicação segue o fluxo de release aprovado do portfólio.
+
+{marker}
 """
     with TemporaryDirectory() as directory:
         path = Path(directory) / "pr.md"

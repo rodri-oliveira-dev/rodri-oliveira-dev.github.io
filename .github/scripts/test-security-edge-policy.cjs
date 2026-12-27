@@ -15,6 +15,7 @@ test("book release blocks absent or stale edge evidence and mismatched productio
   const { hash, expected } = bookEdge.policy();
   const approval = "https://github.com/rodri-oliveira-dev/rodri-oliveira-dev.github.io/issues/554#issuecomment-1";
   const evidence = hash + " " + approval;
+  assert.equal(bookEdge.approvedPolicy(evidence).reference, approval);
   for (const value of ["", hash, "0".repeat(64) + " " + approval]) {
     await assert.rejects(bookEdge.verify(value, () => assert.fail("no HTTP requests without evidence")), /missing or stale/);
   }
@@ -36,8 +37,10 @@ test("book release blocks absent or stale edge evidence and mismatched productio
     "Content-Security-Policy-Report-Only": expected,
     "Content-Type": "text/html",
   })), /probe failed/);
-  await assert.rejects(bookEdge.verify(evidence, async (url) => url.includes("/en/books/")
-    ? reply(404) : reply(200, headers)), /partial publication/);
+  assert.equal(await bookEdge.verify(evidence, async (url) => url.includes("/en/books/")
+    ? reply(404) : reply(200, headers)), approval);
+  await assert.rejects(bookEdge.verify(evidence, async (url) => url.endsWith("/")
+    ? reply(404) : reply(200, headers)), /probe failed for \//);
   await assert.rejects(bookEdge.verify(evidence, async () => reply(503)), /probe failed/);
 });
 

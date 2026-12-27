@@ -136,6 +136,18 @@ class BookCatalogTests(unittest.TestCase):
         self.assertEqual(result["chapters"][0]["revisedOn"], "2026-12-26")
         self.assertEqual(result["events"][0]["kind"], "chapter-revised")
 
+    def test_highlight_links_to_current_chapter_and_history_links_to_event_evidence(self):
+        result, _ = sync.reconcile(self.approved, BookSource(("C01", "C02")))
+        published = sync.event("chapter-published", "C02", BEFORE, chapter_file("C02"))
+        result["events"][-1] = published
+        for language in render.ROUTES:
+            copy = render.COPY[language]
+            recent = render.recent_markup(result, language, copy)
+            history = render.history_markup(result, language, copy)
+            self.assertIn(blob_url(AFTER, chapter_file("C02")), recent)
+            self.assertIn(blob_url(BEFORE, chapter_file("C02")), history)
+            self.assertNotIn(blob_url(AFTER, chapter_file("C02")), history)
+
     def test_changed_chapter_without_new_revision_date_has_undated_history(self):
         class ChangedSource(BookSource):
             def markdown(self, commit, path):
@@ -306,6 +318,8 @@ class BookProposalTests(unittest.TestCase):
             return f"{self.remote} {BEFORE}"
         if args[:2] == ("git", "show") and "--format=%an <%ae>%n%s" in args:
             return "github-actions[bot] <41898282+github-actions[bot]@users.noreply.github.com>\n" + proposal.TITLE
+        if args[:3] == ("git", "show", "-s") and "--format=%b" in args:
+            return f"Book-Sync-Run: https://github.com/{self.repo}/actions/runs/1"
         if args[:3] == ("gh", "pr", "list"):
             return json.dumps(self.closed if "closed" in args else self.rows)
         if args[:3] == ("gh", "pr", "create"):
@@ -324,7 +338,8 @@ class BookProposalTests(unittest.TestCase):
         self.remote = AFTER
         self.assertEqual(self.publish(), self.url)
         self.assertTrue(any(call[:3] == ("gh", "pr", "create") for call in self.calls))
-        self.rows = [{"number": 1, "url": self.url, "baseRefName": "main", "isCrossRepository": False}]
+        self.rows = [{"number": 1, "url": self.url, "baseRefName": "main", "isCrossRepository": False,
+                      "body": f"<!-- book-sync:{AFTER} -->"}]
         self.calls.clear()
         self.assertEqual(self.publish(), self.url)
         self.assertFalse(any(call[:3] in {("gh", "pr", "create"), ("gh", "pr", "edit")} for call in self.calls))
@@ -337,6 +352,14 @@ class BookProposalTests(unittest.TestCase):
         self.assertEqual(self.publish(), self.url)
         self.assertIn(("git", "push", f"--force-with-lease={proposal.REF}:{AFTER}", "origin", f"HEAD:{proposal.REF}"), self.calls)
         self.assertTrue(any(call[:3] == ("gh", "pr", "edit") for call in self.calls))
+
+    def test_retry_repairs_pr_provenance_after_a_successful_push_and_failed_edit(self):
+        self.remote = AFTER
+        self.rows = [{"number": 1, "url": self.url, "baseRefName": "main", "isCrossRepository": False,
+                      "body": f"<!-- book-sync:{BEFORE} -->"}]
+        self.assertEqual(self.publish(), self.url)
+        self.assertTrue(any(call[:3] == ("gh", "pr", "edit") for call in self.calls))
+        self.assertFalse(any(call[:2] == ("git", "push") for call in self.calls))
 
     def test_duplicate_or_stale_base_blocks_writes(self):
         self.base = AFTER
