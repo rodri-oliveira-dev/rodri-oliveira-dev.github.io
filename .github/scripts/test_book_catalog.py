@@ -6,11 +6,12 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 from urllib.parse import urlsplit
 import xml.etree.ElementTree as ET
 
-from book_catalog import BOOK_ID, blob_url, asset_url, load_snapshot, validate_snapshot
+from book_catalog import BOOK_ID, LEGACY_SNAPSHOT, blob_url, asset_url, load_snapshot, release_url, validate_snapshot
+from book_release_notes import MAX_NOTES_BYTES, extract_notes, render_notes
 
 
 spec = importlib.util.spec_from_file_location("sync_book", Path(__file__).with_name("sync-book.py"))
@@ -32,6 +33,11 @@ NEW_EDITION = "4" * 40
 AREA = "linguagem-e-runtime"
 INDEX = "docs/indice.md"
 AREA_INDEX = f"docs/{AREA}/indice.md"
+NOTES = "- **Capítulo revisado** sobre `async`.\n- Consulte o [índice](https://github.com/rodri-oliveira-dev/engenharia-dotnet)."
+
+
+def release_body(notes):
+    return f"## Novidades desta edição\n\n{notes}\n\n## Informações da edição\n\nProcedência técnica."
 
 
 def chapter_file(cid):
@@ -99,6 +105,7 @@ class BookCatalogTests(unittest.TestCase):
         fixture["chapters"] = [dict(id="C01", areaId=AREA, title="Fundamentos C01", path=chapter_file("C01"),
                                     revisionCommit=BEFORE, status="published", publishedOn=None, revisedOn=None, withdrawnOn=None)]
         edition, _ = sync.edition_from_release(BookSource(), release(OLD_EDITION, "2026-11-26"), BEFORE)
+        edition["notesMarkdown"] = None
         fixture["editions"] = [edition]
         fixture["referenceEditionTag"] = edition["tag"]
         fixture["events"] = [sync.event("edition-published", edition["tag"], OLD_EDITION,
@@ -188,12 +195,130 @@ class BookCatalogTests(unittest.TestCase):
 
     def test_new_edition_requires_attestation_and_keeps_chapter_pin(self):
         source = BookSource()
-        source.releases.append(release(NEW_EDITION, "2026-12-26"))
+        source.releases.append({**release(NEW_EDITION, "2026-12-26"), "body": release_body(NOTES)})
         result, _ = sync.reconcile(self.approved, source)
         self.assertEqual(result["catalog"], self.approved["catalog"])
         self.assertEqual(source.verified, ["livro-" + NEW_EDITION])
         self.assertEqual(result["referenceEditionTag"], "livro-" + NEW_EDITION)
         self.assertEqual(result["events"][0]["occurredAt"], "2026-12-26T12:30:00Z")
+        self.assertEqual(result["editions"][0]["notesMarkdown"], NOTES)
+
+    def test_legacy_snapshot_migration_preserves_edition_identity_and_the_noop(self):
+        legacy = deepcopy(self.approved)
+        legacy["schemaVersion"] = 1
+        del legacy["editions"][0]["notesMarkdown"]
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            path = root / LEGACY_SNAPSHOT
+            path.parent.mkdir(parents=True)
+            path.write_bytes(sync.serialized(legacy))
+            self.assertEqual(load_snapshot(root), self.approved)
+            self.assertEqual(load_snapshot(root), load_snapshot(root))
+            output = root / "candidate.json"
+            self.assertIn("No editorial changes", sync.prepare(legacy, BookSource(), output))
+            self.assertFalse(output.exists())
+
+    def test_legacy_and_empty_release_sections_do_not_change_published_artifacts(self):
+        source = BookSource()
+        for body in (None, "Somente a procedência técnica.", release_body(" \t\n")):
+            with self.subTest(body=body):
+                source.releases[0]["body"] = body
+                snapshot, _ = sync.reconcile(self.approved, source)
+                self.assertEqual(snapshot, self.approved)
+                for language in render.ROUTES:
+                    page = render.render(snapshot, language)
+                    self.assertNotIn('id="edition-changes"', page)
+                    self.assertIn(release_url(snapshot["referenceEditionTag"]), page)
+                self.assertIsNone(ET.fromstring(feed.build_feed(snapshot)).find("./channel/item/description"))
+
+    def test_existing_release_notes_update_html_and_rss_without_new_event(self):
+        source = BookSource()
+        source.releases[0]["body"] = release_body(NOTES)
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "candidate.json"
+            self.assertIn("Candidate prepared", sync.prepare(self.approved, source, path))
+            result = validate_snapshot(json.loads(path.read_bytes()))
+            self.assertEqual(source.verified, [result["referenceEditionTag"]])
+            self.assertEqual(result["editions"][0], {**self.approved["editions"][0], "notesMarkdown": NOTES})
+            self.assertEqual(result["events"], self.approved["events"])
+            self.assertEqual(result["referenceEditionTag"], self.approved["referenceEditionTag"])
+            self.assertEqual(result["catalog"], self.approved["catalog"])
+            source.releases[0]["body"] = release_body(NOTES.replace("- ", "* ").replace("\n", "\r\n"))
+            source.releases[0]["body"] += "\nTexto técnico atualizado."
+            unchanged = path.with_name("unchanged.json")
+            self.assertIn("No editorial changes", sync.prepare(result, source, unchanged))
+            self.assertFalse(unchanged.exists())
+
+        tag = result["referenceEditionTag"]
+        for language in render.ROUTES:
+            with self.subTest(language=language):
+                copy = render.COPY[language]
+                page = render.render(result, language)
+                self.assertLess(page.index('data-book-download'), page.index('id="edition-changes"'))
+                self.assertIn(f'<h2 id="edition-changes-title">{copy["edition_changes"]}</h2>', page)
+                self.assertIn('<div class="book-release-notes" lang="pt-BR">' + render_notes(NOTES), page)
+                if language != "pt-BR":
+                    self.assertIn(copy["notes_language"], page)
+                self.assertIn(f'<a href="#edition-changes">{copy["edition_changes"]}</a>', page)
+                self.assertIn(f'<a href="{release_url(tag)}">{copy["release_notes"]}</a>', page)
+                self.assertEqual(page.count("Capítulo revisado</strong>"), 1)
+                self.assertNotIn("Procedência técnica.", page)
+
+        old_item = ET.fromstring(feed.build_feed(self.approved)).find("./channel/item")
+        items = ET.fromstring(feed.build_feed(result)).findall("./channel/item")
+        self.assertEqual(len(items), 1)
+        for field in ("guid", "pubDate", "link"):
+            self.assertEqual(items[0].findtext(field), old_item.findtext(field))
+        description = items[0].findtext("description")
+        self.assertTrue(description.startswith(render_notes(NOTES)))
+        self.assertIn(release_url(tag), description)
+        self.assertNotIn("Procedência técnica.", description)
+
+        source.releases[0]["body"] = release_body("")
+        self.assertEqual(sync.reconcile(result, source)[0], self.approved)
+
+    def test_notes_for_an_older_edition_are_verified_and_render_in_the_history(self):
+        source = BookSource()
+        source.releases.append(release(NEW_EDITION, "2026-12-26"))
+        approved, _ = sync.reconcile(self.approved, source)
+        source.verified.clear()
+        source.releases[0]["body"] = release_body(NOTES)
+        result, _ = sync.reconcile(approved, source)
+        self.assertCountEqual(source.verified, ["livro-" + OLD_EDITION, "livro-" + NEW_EDITION])
+        self.assertEqual(result["events"], approved["events"])
+        html = render.render(result, "pt-BR")
+        self.assertNotIn('id="edition-changes"', html)
+        self.assertIn("<details><summary>O que mudou nesta edição</summary>", html)
+        items = ET.fromstring(feed.build_feed(result)).findall("./channel/item")
+        self.assertIsNone(items[0].find("description"))
+        self.assertIn(NOTES.split("**")[1], items[1].findtext("description"))
+
+    def test_invalid_notes_leave_the_approved_snapshot_and_candidate_untouched(self):
+        for notes in ("<script>texto</script>", "![figura](https://example.org/a.png)", "[link](javascript:texto)",
+                      "[link](https://user@example.org)", "[link](https://example.org/%0a)", "[link](/docs/)",
+                      "[sem destino](", "- <iframe>", "&lt;script&gt;", "texto\u202e", "a" * (MAX_NOTES_BYTES + 1)):
+            with self.subTest(notes=notes[:70]), tempfile.TemporaryDirectory() as directory:
+                source = BookSource()
+                source.releases[0]["body"] = release_body(notes)
+                path = Path(directory) / "candidate.json"
+                before = deepcopy(self.approved)
+                with self.assertRaises(ValueError):
+                    sync.prepare(self.approved, source, path)
+                self.assertFalse(path.exists())
+                self.assertEqual(self.approved, before)
+                before["editions"][0]["notesMarkdown"] = notes
+                with self.assertRaises(ValueError):
+                    validate_snapshot(before)
+
+    def test_extraction_ignores_heading_examples_and_rejects_ambiguous_sections(self):
+        example = "```markdown\n## Novidades desta edição\nExemplo no código.\n```\n\n"
+        comment = "<!--\n## Novidades desta edição\nComentário.\n-->\n\n"
+        html = "<pre>\n\n## Novidades desta edição\nTexto em HTML.\n</pre>\n\n"
+        self.assertIsNone(extract_notes(example + comment + html))
+        self.assertEqual(extract_notes(example + comment + html + release_body(NOTES)), NOTES)
+        self.assertEqual(extract_notes(release_body(NOTES) + "\n# Outro título\nIgnorado."), NOTES)
+        with self.assertRaisesRegex(ValueError, "Duplicate"):
+            extract_notes(release_body(NOTES) + "\n" + release_body(NOTES))
 
     def test_edition_withdrawal_requires_review_and_keeps_tombstone(self):
         source = BookSource()
@@ -213,9 +338,10 @@ class BookCatalogTests(unittest.TestCase):
         self.assertEqual(result["chapters"][1]["status"], "withdrawn")
 
     def test_bad_asset_never_replaces_snapshot(self):
-        for invalid in ("missing", "host", "digest", "tag"):
+        for invalid in ("missing", "host", "digest", "tag", "date", "attestation"):
             source = BookSource()
             row = deepcopy(source.releases[0])
+            row["body"] = release_body(NOTES)
             if invalid == "missing":
                 row["assets"].pop()
             if invalid == "host":
@@ -224,6 +350,10 @@ class BookCatalogTests(unittest.TestCase):
                 row["assets"][0]["digest"] = "sha256:" + "d" * 64
             if invalid == "tag":
                 source.tag_commit = lambda _: "0" * 40
+            if invalid == "date":
+                row["published_at"] = "2026-12-26T12:30:00Z"
+            if invalid == "attestation":
+                source.verify = Mock(side_effect=ValueError("Book edition attestation verification failed"))
             source.releases[0] = row
             with self.subTest(invalid=invalid), tempfile.TemporaryDirectory() as directory:
                 output = Path(directory) / "candidate.json"
@@ -240,8 +370,13 @@ class BookCatalogTests(unittest.TestCase):
             sync.reconcile(self.approved, source)
         source.ancestor = lambda older, newer: True
         source.tags = lambda: (_ for _ in ()).throw(ValueError("Book source returned HTTP 429"))
-        with self.assertRaisesRegex(ValueError, "HTTP 429"):
-            sync.reconcile(self.approved, source)
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory) / "candidate.json"
+            before = deepcopy(self.approved)
+            with self.assertRaisesRegex(ValueError, "HTTP 429"):
+                sync.prepare(self.approved, source, output)
+            self.assertFalse(output.exists())
+            self.assertEqual(self.approved, before)
 
     def test_malformed_path_and_duplicate_or_unknown_fields_are_rejected(self):
         for edit in (

@@ -70,8 +70,9 @@ const restartServer = async () => {
       await first.locator(".pwa-reading").waitFor({ state: "attached" });
       assert.equal(await first.locator(".pwa-reading").isHidden(), true,
         "empty reading list must be hidden on the home");
-      const book = JSON.parse(fs.readFileSync(path.join(testRoot, "assets/data/engenharia-dotnet.v1.json"), "utf8"));
+      const book = JSON.parse(fs.readFileSync(path.join(testRoot, "assets/data/engenharia-dotnet.v2.json"), "utf8"));
       const bookDownloadCount = book.referenceEditionTag ? 1 : 0;
+      const bookEdition = book.editions.find((edition) => edition.tag === book.referenceEditionTag);
       const routes = ["/", "/en/", "/es/", "/curriculo/", "/en/resume/", "/es/curriculo/",
         "/servicos/", "/en/services/", "/es/servicios/", "/biblioteca-offline/",
         "/en/offline-library/", "/es/biblioteca-offline/", "/artigos/", "/en/articles/", "/es/articulos/",
@@ -122,6 +123,8 @@ const restartServer = async () => {
             assert.ok(await first.locator("main.book-page h1").isVisible());
             assert.equal(await first.locator('a[href^="https://github.com/"][type="application/pdf"]').count(), bookDownloadCount);
             assert.equal(await first.locator('a[href^="https://github.com/"][type="application/epub+zip"]').count(), bookDownloadCount);
+            assert.equal(await first.locator('#downloads .book-release-notes > a').count(), bookDownloadCount);
+            assert.equal(await first.locator('#edition-changes [lang="pt-BR"]').count(), bookEdition?.notesMarkdown ? 1 : 0);
           }
         }
         for (const route of ["/notificacoes/", "/privacidade-web-push/"]) {

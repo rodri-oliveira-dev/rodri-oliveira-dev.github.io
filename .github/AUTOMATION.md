@@ -325,6 +325,8 @@ O reconciliador [`editorial-publication.yml`](workflows/editorial-publication.ym
 
 [`sync-book.yml`](workflows/sync-book.yml) consulta a origem diariamente às 08h23 UTC e aceita despacho administrativo na `main` protegida. O job de leitura valida o catálogo, as edições estáveis `livro-*`, os checksums e as atestações da edição vigente e de candidatas novas. Uma revisão válida sem mudanças termina antes do job de escrita. Ausência de edição ou capítulo previamente publicado exige confirmação explícita pelo input correspondente. Um erro de consulta ou de verificação preserva a versão aprovada.
 
+O coletor relê a seção opcional `Novidades desta edição` no `body` das releases oficiais. Uma edição com mudança real de notas passa novamente pela verificação dos arquivos e conserva a data original, a tag e o evento de publicação. Corrigir as notas no GitHub atualiza o snapshot v2 e a descrição do item RSS após o fluxo de revisão. Alterações no texto técnico ficam na release oficial.
+
 O job de escrita usa apenas `GITHUB_TOKEN` e a branch dedicada `editorial/sync-book`. A branch recebe o snapshot, as três páginas, RSS, sitemap e revisão PWA conforme o diff. A pessoa responsável pode aprovar no GitHub as execuções dos checks e revisar o PR. Merge e release seguem seus gates próprios. Antes da distribuição de Pages, a homologação de borda exige prova vigente. [SDD e recuperação](../docs/specs/issue-549-engenharia-dotnet-livro-vivo.md#operação-editorial-e-recuperação)
 
 ### IndexNow

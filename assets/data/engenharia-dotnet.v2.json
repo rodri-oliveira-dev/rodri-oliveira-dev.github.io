@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "bookId": "engenharia-dotnet",
   "bookLanguage": "pt-BR",
   "title": "Engenharia .NET: Da linguagem à arquitetura de software",
@@ -524,7 +524,8 @@
           "sizeBytes": 1824363,
           "sha256": "814a35dbf9c76c58fcc1e2c52cb7b552d9145ad8dea381304bd66236755d6e22"
         }
-      }
+      },
+      "notesMarkdown": null
     }
   ],
   "referenceEditionTag": "livro-091c81bc3a62ab274b8b60828bd247be9ef9f5f2",

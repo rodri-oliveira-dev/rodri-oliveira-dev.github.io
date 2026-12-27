@@ -39,9 +39,13 @@
   list-style: none;
 }
 
-.book-page :is(.book-areas, .book-actions, #history, #author) a {
+.book-page :is(.book-areas, .book-actions, .book-release-notes, #history, #author) a {
   text-decoration: underline;
   text-underline-offset: 0.18em;
+}
+
+.book-release-notes {
+  overflow-wrap: anywhere;
 }
 
 .book-page li + li {

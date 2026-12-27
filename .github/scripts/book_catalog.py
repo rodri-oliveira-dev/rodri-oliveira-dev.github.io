@@ -5,12 +5,15 @@ import re
 from datetime import date, datetime
 from pathlib import Path
 
+from book_release_notes import render_notes
+
 
 ROOT = Path(__file__).resolve().parents[2]
 SITE_ORIGIN = "https://rodrioliveira.com"
 REPOSITORY = "rodri-oliveira-dev/engenharia-dotnet"
 UPSTREAM = f"https://github.com/{REPOSITORY}"
-SNAPSHOT = Path("assets/data/engenharia-dotnet.v1.json")
+SNAPSHOT = Path("assets/data/engenharia-dotnet.v2.json")
+LEGACY_SNAPSHOT = SNAPSHOT.with_name("engenharia-dotnet.v1.json")
 COVER = "/assets/books/engenharia-dotnet-cover.webp"
 SOCIAL_IMAGE = "/assets/books/engenharia-dotnet-social.png"
 ROUTES = {
@@ -43,9 +46,11 @@ MAX_ASSET_BYTES = 25 * 1024 * 1024
 
 def load_snapshot(root=ROOT):
     path = root / SNAPSHOT
+    if not path.exists():
+        path = root / LEGACY_SNAPSHOT
     if path.stat().st_size > 2 * 1024 * 1024:
         raise ValueError("Book snapshot exceeds its size limit")
-    return validate_snapshot(json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=unique_object))
+    return upgrade_snapshot(json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=unique_object))
 
 
 def blob_url(commit, path):
@@ -54,6 +59,10 @@ def blob_url(commit, path):
 
 def asset_url(tag, name):
     return f"{UPSTREAM}/releases/download/{tag}/{name}"
+
+
+def release_url(tag):
+    return f"{UPSTREAM}/releases/tag/{tag}"
 
 
 def book_entity():
@@ -115,9 +124,18 @@ def sort_events(events):
     return sorted(events, key=lambda item: (item["occurredOn"] or "", item["eventId"]), reverse=True)
 
 
+def upgrade_snapshot(snapshot):
+    snapshot = validate_snapshot(snapshot)
+    if snapshot["schemaVersion"] == 1:
+        return {**snapshot, "schemaVersion": 2,
+                "editions": [{**edition, "notesMarkdown": None} for edition in snapshot["editions"]]}
+    return snapshot
+
+
 def validate_snapshot(snapshot):
     fields(snapshot, "schemaVersion bookId bookLanguage title author licenses catalog chapters editions referenceEditionTag events")
-    require(type(snapshot["schemaVersion"]) is int and snapshot["schemaVersion"] == 1, "schema version")
+    version = snapshot["schemaVersion"]
+    require(type(version) is int and version in (1, 2), "schema version")
     require((snapshot["bookId"], snapshot["title"], snapshot["bookLanguage"], snapshot["author"]) ==
             (BOOK_ID, TITLE, "pt-BR", AUTHOR), "book identity")
     catalog = snapshot["catalog"]
@@ -165,7 +183,7 @@ def validate_snapshot(snapshot):
     require(isinstance(snapshot["editions"], list) and len(snapshot["editions"]) <= 100, "editions")
     editions = {}
     for edition in snapshot["editions"]:
-        fields(edition, "tag sourceCommit publishedAt status assets")
+        fields(edition, "tag sourceCommit publishedAt status assets" + (" notesMarkdown" if version == 2 else ""))
         tag, sha = edition["tag"], edition["sourceCommit"]
         require(matches(sha, SHA) and tag == f"livro-{sha}" and tag not in editions, "edition identity")
         require(edition["status"] in ("available", "withdrawn"), "edition status")
@@ -175,6 +193,8 @@ def validate_snapshot(snapshot):
             fields(asset, "name sizeBytes sha256")
             require(asset["name"] == f"{BOOK_ID}.{fmt}" and matches(asset["sha256"], DIGEST)
                     and type(asset["sizeBytes"]) is int and 0 < asset["sizeBytes"] <= MAX_ASSET_BYTES, "edition asset")
+        if version == 2 and edition["notesMarkdown"] is not None:
+            render_notes(edition["notesMarkdown"])
         editions[tag] = edition
     require(list(editions.values()) == sorted(editions.values(), key=lambda edition: (edition["publishedAt"], edition["tag"]), reverse=True), "edition order")
     reference = snapshot["referenceEditionTag"]

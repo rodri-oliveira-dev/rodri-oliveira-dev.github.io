@@ -8,8 +8,9 @@ import json
 from analytics_html import meta_csp
 from book_catalog import (
     COVER, EVENT_LABELS, HOMES, HREFLANG, ROOT, ROUTES, RSS_ROUTE, SITE_ORIGIN, SOCIAL_IMAGE, UPSTREAM,
-    asset_url, blob_url, book_entity, load_snapshot,
+    asset_url, blob_url, book_entity, load_snapshot, release_url,
 )
+from book_release_notes import render_notes
 
 
 COPY = {
@@ -20,6 +21,8 @@ COPY = {
         "language": "Livro em português brasileiro.", "cover": "Capa representativa de Engenharia .NET",
         "download": "Baixar", "pdf": "Paginação fixa para leitura e impressão.", "epub": "Texto adaptável para leitores digitais.",
         "edition": "Edição oficial", "download_unavailable": "Os downloads da edição estão indisponíveis.",
+        "edition_changes": "O que mudou nesta edição", "release_notes": "Ler as notas completas da edição",
+        "notes_language": "",
         "chapters": "Capítulos e percursos de estudo", "chapter_count": "{chapters} capítulos em {areas} áreas",
         "catalog_intro": "Siga a ordem de cada área ou use a trilha oficial para combinar capítulos conforme seu nível e objetivo. Os capítulos têm pré-requisitos no repositório.",
         "index": "Abrir índice oficial", "roadmap": "Ver trilha de estudos", "chapter_language": "Capítulos em português brasileiro",
@@ -40,6 +43,8 @@ COPY = {
         "language": "The book and downloads are in Brazilian Portuguese.", "cover": "Representative cover of Engenharia .NET",
         "download": "Download", "pdf": "Fixed layout for reading and printing.", "epub": "Adjustable text for ebook readers.",
         "edition": "Official edition", "download_unavailable": "The edition downloads are unavailable.",
+        "edition_changes": "What changed in this edition", "release_notes": "Read the full release notes",
+        "notes_language": "Notes in Brazilian Portuguese.",
         "chapters": "Chapters and study paths", "chapter_count": "{chapters} chapters across {areas} areas",
         "catalog_intro": "Follow the reading order within each area, or use the official study guide to choose chapters by level and goal. Chapter prerequisites are listed in the repository.",
         "index": "Open the official index", "roadmap": "View the study guide", "chapter_language": "Chapters in Brazilian Portuguese",
@@ -60,6 +65,8 @@ COPY = {
         "language": "El libro y los archivos están en portugués de Brasil.", "cover": "Portada representativa de Engenharia .NET",
         "download": "Descargar", "pdf": "Paginación fija para leer e imprimir.", "epub": "Texto adaptable para lectores digitales.",
         "edition": "Edición oficial", "download_unavailable": "Las descargas de la edición no están disponibles.",
+        "edition_changes": "Qué cambió en esta edición", "release_notes": "Leer las notas completas de la edición",
+        "notes_language": "Notas en portugués de Brasil.",
         "chapters": "Capítulos y rutas de estudio", "chapter_count": "{chapters} capítulos en {areas} áreas",
         "catalog_intro": "Sigue el orden de lectura de cada área o usa la guía oficial para elegir capítulos según tu nivel y objetivo. Los requisitos previos figuran en el repositorio.",
         "index": "Abrir el índice oficial", "roadmap": "Ver la guía de estudio", "chapter_language": "Capítulos en portugués de Brasil",
@@ -112,6 +119,22 @@ def edition_links(edition, copy, language):
         f'<p>{copy["edition"]} · <time datetime="{published}">{calendar_label(published, language)}</time></p>\n'
         f'          <ul class="book-downloads">{"".join(formats)}</ul>'
     )
+
+
+def edition_notes(edition, copy):
+    notes = render_notes(edition["notesMarkdown"])
+    language = f'<p>{copy["notes_language"]}</p>' if copy["notes_language"] else ""
+    return f'{language}<div class="book-release-notes" lang="pt-BR">{notes}</div>'
+
+
+def edition_notes_markup(edition, copy):
+    if edition is None:
+        return ""
+    link = f'<p class="book-release-notes"><a href="{release_url(edition["tag"])}">{copy["release_notes"]}</a></p>'
+    if not edition.get("notesMarkdown"):
+        return link
+    return (f'<section id="edition-changes" aria-labelledby="edition-changes-title">'
+            f'<h2 id="edition-changes-title">{copy["edition_changes"]}</h2>{edition_notes(edition, copy)}{link}</section>')
 
 
 def catalog_sections(snapshot, language):
@@ -188,9 +211,15 @@ def history_markup(snapshot, language, copy):
         if edition["status"] == "withdrawn":
             editions.append(f'<li{anchor}>{label} · {copy["withdrawn"]}</li>')
             continue
-        editions.append(f'''<li{anchor}><a href="{UPSTREAM}/releases/tag/{tag}">{label}</a>
+        notes = ""
+        if edition.get("notesMarkdown"):
+            if tag == snapshot["referenceEditionTag"]:
+                notes = f'<p><a href="#edition-changes">{copy["edition_changes"]}</a></p>'
+            else:
+                notes = f'<details><summary>{copy["edition_changes"]}</summary>{edition_notes(edition, copy)}</details>'
+        editions.append(f'''<li{anchor}><a href="{release_url(tag)}">{label}</a>
             <ul><li><a href="{guide}">{copy["integrity"]}</a></li>
-            <li><a href="{asset_url(tag, "SHA256SUMS")}">{copy["sums"]}</a></li></ul></li>''')
+            <li><a href="{asset_url(tag, "SHA256SUMS")}">{copy["sums"]}</a></li></ul>{notes}</li>''')
     return f'<ul>{"".join(items + editions)}</ul>' if items or editions else ""
 
 
@@ -303,6 +332,7 @@ def render(snapshot, language):
           <p>{copy['language']}</p>
           {edition_links(edition, copy, language)}
           <p>{copy['connection']}</p>
+          {edition_notes_markup(edition, copy)}
         </div>
         {cover}
       </div>

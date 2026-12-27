@@ -63,6 +63,7 @@ class SiteOnlyEligibilityPolicyTests(unittest.TestCase):
             (".github/scripts/test_editorial_release.py", "protected", "release operation"),
             (".github/scripts/sync-book.py", "protected", "release operation"),
             (".github/scripts/book_catalog.py", "protected", "release operation"),
+            (".github/scripts/book_release_notes.py", "protected", "release operation"),
             ("livros/engenharia-dotnet/index.html", "eligible", "site metadata/tooling"),
             ("livros/engenharia-dotnet/feed.xml", "eligible", "site metadata/tooling"),
             ("livros/engenharia-dotnet/outro.html", "unknown", "unclassified"),

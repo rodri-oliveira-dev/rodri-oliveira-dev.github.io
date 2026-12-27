@@ -53,8 +53,9 @@ jobs:
             [[ "$WITHDRAW_CHAPTER" =~ ^C[0-9]{2,5}$ ]]
             args+=(--withdraw-chapter "$WITHDRAW_CHAPTER")
           fi
-          python3 .github/scripts/sync-book.py --output "$candidate/assets/data/engenharia-dotnet.v1.json" "${args[@]}"
-          if [[ -f "$candidate/assets/data/engenharia-dotnet.v1.json" ]]; then
+          snapshot="$candidate/assets/data/engenharia-dotnet.v2.json"
+          python3 .github/scripts/sync-book.py --output "$snapshot" "${args[@]}"
+          if [[ -f "$snapshot" ]]; then
             python3 .github/scripts/book-sync-pr.py prepare "$candidate"
             python3 -m unittest discover -s .github/scripts -p 'test_book_catalog.py'
             python3 -m unittest discover -s .github/scripts -p 'test_sync_seo.py'

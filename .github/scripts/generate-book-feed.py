@@ -6,7 +6,8 @@ from email.utils import format_datetime
 from pathlib import Path
 import xml.etree.ElementTree as ET
 
-from book_catalog import EVENT_LABELS, ROOT, ROUTES, RSS_ROUTE, SITE_ORIGIN, load_snapshot
+from book_catalog import EVENT_LABELS, ROOT, ROUTES, RSS_ROUTE, SITE_ORIGIN, load_snapshot, release_url
+from book_release_notes import render_notes
 from rss_feed import DC, create_feed, serialize_feed, synchronize_feed
 
 
@@ -17,6 +18,7 @@ def build_feed(snapshot):
                                language=snapshot["bookLanguage"], link=landing, feed_url=SITE_ORIGIN + RSS_ROUTE)
     channel.find("copyright").text = "Rodrigo de Oliveira · CC BY-NC 4.0"
     chapters = {chapter["id"]: chapter["title"] for chapter in snapshot["chapters"]}
+    editions = {edition["tag"]: edition for edition in snapshot["editions"] if edition["status"] == "available"}
     for event in snapshot["events"]:
         item = ET.SubElement(channel, "item")
         subject = event["subjectId"]
@@ -27,6 +29,10 @@ def build_feed(snapshot):
         ET.SubElement(item, "guid", {"isPermaLink": "false"}).text = "urn:rodrioliveira:book:" + event["eventId"]
         if event["occurredAt"]:
             ET.SubElement(item, "pubDate").text = format_datetime(datetime.fromisoformat(event["occurredAt"]), usegmt=True)
+        if event["kind"] == "edition-published" and (notes := editions.get(subject, {}).get("notesMarkdown")):
+            ET.SubElement(item, "description").text = (
+                render_notes(notes) + f'<p><a href="{release_url(subject)}">Ler as notas completas da edição</a></p>'
+            )
         ET.SubElement(item, f"{{{DC}}}creator").text = snapshot["author"]["name"]
     return serialize_feed(rss)
 

@@ -98,7 +98,7 @@ SITE_TOOLING = {
 }
 # These take precedence over every eligible category, including docs and assets.
 PROTECTED_FILES = {
-    ".github/scripts/book_catalog.py", ".github/scripts/sync-book.py",
+    ".github/scripts/book_catalog.py", ".github/scripts/book_release_notes.py", ".github/scripts/sync-book.py",
     ".github/scripts/book-sync-pr.py", ".github/scripts/book-edge-proof.cjs",
     ".github/scripts/site-only-release.py", ".github/scripts/site-release.py",
     ".github/scripts/site-only-smoke.py", ".github/scripts/assemble-site.py",

@@ -16,8 +16,9 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from book_catalog import (
     BOOK_ID, DIGEST, ID, MAX_ASSET_BYTES, REPOSITORY, ROOT, SHA, SLUG, asset_url, blob_url,
-    event_id, load_snapshot, matches, serialized, sort_events, unique_object, valid_day, validate_snapshot,
+    event_id, load_snapshot, matches, serialized, sort_events, unique_object, upgrade_snapshot, valid_day, validate_snapshot,
 )
+from book_release_notes import extract_notes, render_notes
 
 
 API = f"https://api.github.com/repos/{REPOSITORY}"
@@ -294,14 +295,22 @@ def reconcile_editions(snapshot, source, head, events, withdrawals):
     before = {edition["tag"]: edition for edition in snapshot["editions"]}
     found = {}
     inventories = {}
+    verified = set()
     for release in source.tags():
         edition, official = edition_from_release(source, release, head)
         tag = edition["tag"]
         old = before.get(tag)
-        if tag in found or (old and old != edition):
+        if tag in found or (old and any(old[field] != value for field, value in edition.items())):
             raise ValueError("Previously verified edition changed or is duplicated")
-        if old is None:
+        notes = extract_notes(release.get("body"))
+        old_notes = old["notesMarkdown"] if old else None
+        # Preserve the approved source when whitespace or Markdown spelling renders identically.
+        if old_notes and notes and old_notes != notes and render_notes(old_notes) == render_notes(notes):
+            notes = old_notes
+        if old is None or notes != old_notes:
             source.verify(edition, official)
+            verified.add(tag)
+        edition["notesMarkdown"] = notes
         found[tag] = edition
         inventories[tag] = official
     missing = {tag for tag, edition in before.items() if edition["status"] == "available" and tag not in found}
@@ -321,14 +330,14 @@ def reconcile_editions(snapshot, source, head, events, withdrawals):
         reference = candidate["tag"]
     elif reference in missing:
         reference = None
-    if reference in found and reference in before:
+    if reference in found and reference not in verified:
         source.verify(found[reference], inventories[reference])
     snapshot["editions"] = ordered
     snapshot["referenceEditionTag"] = reference
 
 
 def reconcile(previous, source, chapter_withdrawals=frozenset(), edition_withdrawals=frozenset()):
-    snapshot = deepcopy(validate_snapshot(previous))
+    snapshot = deepcopy(upgrade_snapshot(previous))
     head = source.head()
     if not matches(head, SHA) or not source.ancestor(snapshot["catalog"]["sourceCommit"], head):
         raise ValueError("Book main history changed relative to the approved snapshot")
@@ -343,7 +352,7 @@ def prepare(previous, source, output, chapter_withdrawals=frozenset(), edition_w
     if output.exists():
         raise ValueError("Candidate output already exists. Use an empty candidate directory")
     snapshot, head = reconcile(previous, source, chapter_withdrawals, edition_withdrawals)
-    if snapshot == previous:
+    if snapshot == upgrade_snapshot(previous):
         return f"No editorial changes at {head}"
     output.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=output.parent) as directory:
