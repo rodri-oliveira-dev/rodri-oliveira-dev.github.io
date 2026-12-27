@@ -87,6 +87,18 @@
       ]
     },
     {
+      "filename": ["livros/**/*.html", "en/books/**/*.html"],
+      "language": "pt_BR,en-US",
+      "dictionaries": ["pt-br", "site-terms"],
+      "words": ["Nulabilidade", "Assincronicidade"]
+    },
+    {
+      "filename": "es/libros/**/*.html",
+      "language": "es,pt_BR,en-US",
+      "dictionaries": ["es-es", "pt-br", "site-terms"],
+      "words": ["Nulabilidade", "Assincronicidade"]
+    },
+    {
       "filename": "servicos/**/*.html",
       "language": "pt_BR,en-US",
       "dictionaries": [

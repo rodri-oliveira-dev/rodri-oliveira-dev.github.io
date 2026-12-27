@@ -328,6 +328,8 @@ jobs:
             en/index.html
             case-studies/**/*.html
             en/case-studies/**/*.html
+            livros/**/*.html
+            en/books/**/*.html
             es/**/*.html
             README.md
             README.en.md

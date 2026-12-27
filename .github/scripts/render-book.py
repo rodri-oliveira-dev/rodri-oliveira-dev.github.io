@@ -36,7 +36,7 @@ COPY = {
         "description": "Download Engenharia .NET for free as a PDF or EPUB in Brazilian Portuguese, and browse the chapters on C#, .NET, and software architecture.",
         "intro": "A free digital book by Rodrigo de Oliveira on C#, .NET, and the engineering decisions behind systems in production.",
         "language": "The book and downloads are in Brazilian Portuguese.", "cover": "Cover of the official Engenharia .NET edition",
-        "download": "Download", "pdf": "Fixed layout for reading and printing.", "epub": "Reflowable text for ebook readers.",
+        "download": "Download", "pdf": "Fixed layout for reading and printing.", "epub": "Adjustable text for ebook readers.",
         "edition": "Official edition", "download_unavailable": "The edition downloads are unavailable.",
         "chapters": "Chapters and study paths", "chapter_count": "{chapters} chapters across {areas} areas",
         "catalog_intro": "Follow the reading order within each area, or use the official study guide to choose chapters by level and goal. Chapter prerequisites are listed in the repository.",
