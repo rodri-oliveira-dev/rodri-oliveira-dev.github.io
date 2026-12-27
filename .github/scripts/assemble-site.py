@@ -22,6 +22,7 @@ PUBLIC_PATHS = (
     "favicon.svg",
     "google03f812d1021f07e7.html",
     "index.html",
+    "livros",
     "llms.txt",
     "newsletter",
     "notificacoes",

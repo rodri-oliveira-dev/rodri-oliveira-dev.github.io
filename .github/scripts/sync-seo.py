@@ -1039,6 +1039,28 @@ def synchronize_case_study_structured_data(path: Path) -> None:
     )
 
 
+def book_sitemap_blocks(today: str, existing_lastmods: dict[str, str]) -> str:
+    from book_catalog import HREFLANG, ROUTES
+
+    pages = {language: ROOT / route.strip("/") / "index.html" for language, route in ROUTES.items()}
+    if not any(path.is_file() for path in pages.values()):
+        return ""
+    if not all(path.is_file() for path in pages.values()):
+        raise SystemExit("The book requires all three localized pages")
+    urls = {language: SITE_URL.rstrip("/") + route for language, route in ROUTES.items()}
+    links = {HREFLANG[language]: url for language, url in urls.items()}
+    links["x-default"] = urls["pt-BR"]
+    alternates = "\n".join(
+        f'    <xhtml:link rel="alternate" hreflang="{language}" href="{escape(url)}"/>'
+        for language, url in links.items()
+    )
+    return "".join(f'''\n  <url>
+    <loc>{escape(url)}</loc>
+{alternates}
+    <lastmod>{page_lastmod(url, pages[language], today, existing_lastmods)}</lastmod>
+  </url>''' for language, url in urls.items())
+
+
 def write_sitemap(
     articles: list[dict],
     pt_dirty: bool,
@@ -1134,7 +1156,7 @@ def write_sitemap(
 {home_blocks}
 {resume_block}
 {authorial_block}{services_block}
-{case_blocks}{notifications_block}{privacy_block}
+{case_blocks}{book_sitemap_blocks(today, existing_lastmods)}{notifications_block}{privacy_block}
 </urlset>
 '''
     write_utf8_lf_if_changed(SITEMAP_PATH, sitemap)

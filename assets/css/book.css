@@ -1,0 +1,68 @@
+.book-intro,
+.book-areas {
+  display: grid;
+  gap: var(--space-lg, 2rem);
+}
+
+.book-intro {
+  align-items: start;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.book-cover {
+  display: block;
+  width: min(100%, 19rem);
+  height: auto;
+}
+
+.book-page h1 {
+  margin-block: 0 1rem;
+  font-size: clamp(2rem, 4vw, 3.75rem);
+  line-height: 1.08;
+  overflow-wrap: anywhere;
+}
+
+.book-page p {
+  max-width: 68ch;
+}
+
+.book-page section {
+  scroll-margin-block-start: 6rem;
+}
+
+.book-downloads,
+.book-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.5rem;
+  padding: 0;
+  list-style: none;
+}
+
+.book-page :is(.book-areas, .book-actions, #history, #author) a {
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+}
+
+.book-page li + li {
+  margin-block-start: 0.35rem;
+}
+
+.book-page :is(.book-downloads, .book-actions) li {
+  margin: 0;
+}
+
+.book-areas {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 25rem), 1fr));
+}
+
+.book-areas section {
+  padding: 1rem;
+  border: 1px solid var(--border);
+}
+
+@media (min-width: 48rem) {
+  .book-intro {
+    grid-template-columns: minmax(0, 1fr) minmax(12rem, 19rem);
+  }
+}

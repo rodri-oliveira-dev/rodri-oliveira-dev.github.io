@@ -103,6 +103,7 @@ jobs:
           python3 -m unittest discover -s .github/scripts -p 'test_render_authorial_articles.py'
           python3 -m unittest discover -s .github/scripts -p 'test_authorial_seo.py'
           python3 .github/scripts/render-authorial-articles.py --check
+          python3 .github/scripts/render-book.py --check
           python3 .github/scripts/generate-webmcp-public-content.py --check
           python3 .github/scripts/generate-authorial-feeds.py --check
           python3 .github/scripts/validate-authorial-seo.py
@@ -204,7 +205,8 @@ jobs:
           pages=(404.html index.html en/index.html es/index.html pt-br/index.html curriculo/index.html en/resume/index.html es/curriculo/index.html servicos/index.html en/services/index.html es/servicios/index.html biblioteca-offline/index.html en/offline-library/index.html es/biblioteca-offline/index.html notificacoes/index.html privacidade-web-push/index.html artigos/index.html en/articles/index.html es/articulos/index.html)
           mapfile -t case_studies < <(find case-studies en/case-studies es/case-studies -mindepth 2 -maxdepth 2 -name index.html -print | sort)
           mapfile -t authorial_articles < <(find artigos en/articles es/articulos -mindepth 2 -maxdepth 2 -name index.html -print | sort)
-          npx --no-install html-validate "${pages[@]}" "${case_studies[@]}" "${authorial_articles[@]}"
+          mapfile -t books < <(find livros en/books es/libros -mindepth 2 -maxdepth 2 -name index.html -print | sort)
+          npx --no-install html-validate "${pages[@]}" "${case_studies[@]}" "${authorial_articles[@]}" "${books[@]}"
 
       # Keep the general link gate strict; GitHub file links are handled
       # separately because GitHub may return intermittent 503s to CI crawlers.

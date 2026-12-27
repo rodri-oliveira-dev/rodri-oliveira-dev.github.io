@@ -10,6 +10,8 @@ import re
 from html.parser import HTMLParser
 from urllib.parse import urljoin, urlsplit
 
+from book_catalog import ROUTES as BOOK_ROUTES
+
 SHELL_PATTERN = re.compile(r"const APP_SHELL = (\[[\s\S]*?\]);")
 POLICY = Path(".github/pwa-shell-policy.json")
 MAX_SHELL_BYTES = 5 * 1024 * 1024
@@ -50,7 +52,7 @@ def policy_paths(root: Path, policy_root: Path | None = None) -> list[str]:
     if set(policy) != {"schema_version", "institutional", "fallbacks", "excluded_redirects", "assets"} or policy["schema_version"] != 1:
         raise ValueError("Invalid PWA policy categories")
     groups = policy["institutional"]
-    if set(groups) != {"home", "resume", "services", "library", "article_catalog", "rss", "web_push"}:
+    if set(groups) != {"home", "resume", "services", "library", "article_catalog", "rss", "web_push", "book"}:
         raise ValueError("Invalid institutional page groups")
     if any(not isinstance(value, list) for value in [*groups.values(), policy["fallbacks"],
                                                        policy["excluded_redirects"], policy["assets"]]):
@@ -65,6 +67,8 @@ def policy_paths(root: Path, policy_root: Path | None = None) -> list[str]:
         raise ValueError("Authorial catalog routes differ from PWA policy")
     if set(groups["rss"]) != RSS_PAGES:
         raise ValueError("RSS routes differ from PWA policy")
+    if set(groups["book"]) != set(BOOK_ROUTES.values()):
+        raise ValueError("Book routes differ from PWA policy")
     if set(paths) & set(policy["excluded_redirects"]):
         raise ValueError("Excluded redirect is in shell")
     if any(not path.endswith("/") for path in [item for group in groups.values() for item in group]):
@@ -74,7 +78,7 @@ def policy_paths(root: Path, policy_root: Path | None = None) -> list[str]:
     institutional_routes = [route for group in groups.values() for route in group]
     if any(not (path.startswith("/assets/") or path in {"/favicon.svg", "/site.webmanifest"} or
                 (path.endswith(".css") and any(path.startswith(route) for route in institutional_routes))) or
-           path.endswith((".pdf", ".vcf")) for path in policy["assets"]):
+           path.endswith((".pdf", ".epub", ".vcf")) for path in policy["assets"]):
         raise ValueError("Nonessential or forbidden PWA shell asset")
     if any("/case-studies/" in path or "/newsletter/" in path or "/api/" in path or
            any(path.startswith(route) for route in ARTICLE_CATALOGS)

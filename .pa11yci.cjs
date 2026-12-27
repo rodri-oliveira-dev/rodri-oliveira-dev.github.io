@@ -39,6 +39,7 @@ module.exports = {
   urls: [
     ...pageUrls,
     ...servicePageUrls,
+    ...["livros", "en/books", "es/libros"].map((root) => `${localOrigin}/${root}/engenharia-dotnet/`),
     `${localOrigin}/biblioteca-offline/`,
     `${localOrigin}/en/offline-library/`,
     `${localOrigin}/es/biblioteca-offline/`,

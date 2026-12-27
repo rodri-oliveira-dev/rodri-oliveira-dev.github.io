@@ -7,6 +7,7 @@
     "library": ["/biblioteca-offline/", "/en/offline-library/", "/es/biblioteca-offline/"],
     "article_catalog": ["/artigos/", "/en/articles/", "/es/articulos/"],
     "rss": ["/artigos/rss/", "/en/articles/rss/", "/es/articulos/rss/"],
+    "book": ["/livros/engenharia-dotnet/", "/en/books/engenharia-dotnet/", "/es/libros/engenharia-dotnet/"],
     "web_push": ["/notificacoes/", "/privacidade-web-push/"]
   },
   "fallbacks": ["/offline.html", "/en/offline.html", "/es/offline.html"],
@@ -20,6 +21,8 @@
     "/assets/css/navigation.css",
     "/assets/css/editorial.css",
     "/assets/css/authorial.css",
+    "/assets/css/book.css",
+    "/assets/books/engenharia-dotnet-cover.webp",
     "/assets/css/site.css",
     "/assets/css/mobile-enhancements.css",
     "/assets/css/home-screen-install.css",

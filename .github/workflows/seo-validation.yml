@@ -235,6 +235,9 @@ jobs:
               f"{site_origin}/notificacoes/",
               f"{site_origin}/privacidade-web-push/",
           }
+          from book_catalog import HREFLANG, ROUTES
+          book_urls = {HREFLANG[language]: site_origin + route for language, route in ROUTES.items()}
+          expected_urls.update(book_urls.values())
           authorial = load_authorial_articles()
           authorial_index_urls = {
               "pt-BR": f"{site_origin}/artigos/",
@@ -278,6 +281,8 @@ jobs:
                   expected_sitemap_alternates = {}
               elif loc in {item[1] for item in resume_pages.values()}:
                   expected_sitemap_alternates = expected_resume_alternates
+              elif loc in book_urls.values():
+                  expected_sitemap_alternates = {**book_urls, "x-default": book_urls["pt-BR"]}
               elif loc in {
                   f"{site_origin}/servicos/",
                   f"{site_origin}/en/services/",

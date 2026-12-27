@@ -25,6 +25,9 @@ function discoverLighthousePages(root = process.cwd()) {
     "artigos/index.html",
     "en/articles/index.html",
     "es/articulos/index.html",
+    "livros/engenharia-dotnet/index.html",
+    "en/books/engenharia-dotnet/index.html",
+    "es/libros/engenharia-dotnet/index.html",
     "notificacoes/index.html",
     "privacidade-web-push/index.html",
   ];
