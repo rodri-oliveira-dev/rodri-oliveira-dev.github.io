@@ -15,7 +15,7 @@ concurrency:
 jobs:
   prepare:
     if: github.repository == 'rodri-oliveira-dev/rodri-oliveira-dev.github.io' && github.ref == 'refs/heads/main' && github.ref_protected
-    runs-on: ubuntu-26.04
+    runs-on: ${{ vars.RUNNER_OS || 'ubuntu-26.04' }}
     timeout-minutes: 12
     steps:
       - name: Checkout the approved revision
