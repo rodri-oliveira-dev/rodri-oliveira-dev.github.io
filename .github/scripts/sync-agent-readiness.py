@@ -78,6 +78,20 @@ def build_llms(config: dict, origin: str, articles: list[dict] | None = None) ->
         "describe published evidence, not undisclosed client outcomes.",
         "",
     ]
+    lines.extend([
+        "## Professional identity",
+        "",
+        "The same Rodrigo de Oliveira, Senior Software Architect, is described across the "
+        "three localized profiles. Resolve public identifiers and public external profile "
+        "references using the canonical Person JSON-LD on these pages.",
+        "",
+        f"- [Perfil profissional (pt-BR)]({origin}/#about)",
+        f"- [Professional profile (en)]({origin}/en/#about)",
+        f"- [Perfil profesional (es-419)]({origin}/es/#about)",
+        f"- [Engenharia .NET: Da linguagem à arquitetura de software (pt-BR)]"
+        f"({origin}/case-studies/engenharia-dotnet/): Free authored book in PDF and EPUB.",
+        "",
+    ])
     for skill in config["skills"]:
         text = (SKILLS_ROOT / skill["name"] / "SKILL.md").read_text(encoding="utf-8")
         links = re.findall(r"^- (pt-BR|en|es-419): \[([^\]]+)\]\((/[^)\s]*)\)$", text, re.MULTILINE)

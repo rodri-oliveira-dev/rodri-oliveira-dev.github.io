@@ -252,6 +252,8 @@ class SpanishInfrastructureTests(unittest.TestCase):
                 "Cloud Computing",
                 "Segurança de Software",
                 "Manutenibilidade",
+                "Engenharia de Software Assistida por IA", "Agentic Engineering",
+                "Governança Arquitetural", "Infraestrutura como Código", "Terraform",
             },
             "en": {
                 "Systems Integration and APIs",
@@ -259,6 +261,8 @@ class SpanishInfrastructureTests(unittest.TestCase):
                 "Cloud Computing",
                 "Software Security",
                 "Maintainability",
+                "AI-Assisted Software Engineering", "Agentic Engineering",
+                "Architecture Governance", "Infrastructure as Code", "Terraform",
             },
             "es-419": {
                 "Integración de Sistemas y APIs",
@@ -266,6 +270,8 @@ class SpanishInfrastructureTests(unittest.TestCase):
                 "Cloud Computing",
                 "Seguridad de Software",
                 "Mantenibilidad",
+                "Ingeniería de Software Asistida por IA", "Agentic Engineering",
+                "Gobernanza Arquitectónica", "Infraestructura como Código", "Terraform",
             },
         }
         for language, topics in expected_topics.items():
@@ -355,7 +361,10 @@ class SpanishInfrastructureTests(unittest.TestCase):
                 "https://www.youtube.com/@rodrigodotnet",
                 "https://hub.docker.com/u/rodrigodotnet",
             ],
-            "image": f"{sync.SITE_URL}assets/profile/rodrigo-about.webp",
+            "image": [f"{sync.SITE_URL}assets/profile/{filename}" for filename in (
+                "rodrigo-about.webp", "rodrigo-about-1x1.webp",
+                "rodrigo-about-4x3.webp", "rodrigo-about-16x9.webp",
+            )],
             "worksFor": {"@type": "Organization", "name": "CI&T"},
             "hasOccupation": {"@type": "Occupation", "name": "Software Architect"},
             "alumniOf": [
@@ -522,6 +531,41 @@ class CaseStudyStructuredDataTests(unittest.TestCase):
             result["about"]["@id"],
             f"{repository}#software-source-code",
         )
+
+    def test_project_roles_and_book_are_canonical_and_evidence_backed(self):
+        for slug, paths in sync.discover_case_studies():
+            for language, path in paths.items():
+                payload = json.loads(sync.JSON_LD_PATTERN.search(path.read_text(encoding="utf-8")).group("payload"))
+                about = payload.get("about")
+                if slug in sync.TOPICAL_CASE_PROJECTS:
+                    self.assertIsInstance(about, list)
+                    source = payload["mentions"]
+                    self.assertEqual(source["@type"], "SoftwareSourceCode")
+                    self.assertEqual(source["maintainer"], {"@id": sync.PERSON_ID})
+                    self.assertEqual(source["@id"], source["codeRepository"] + "#software-source-code")
+                    self.assertNotIn("creator", source)
+                    continue
+                self.assertIsInstance(about, dict)
+                repository = about.get("codeRepository")
+                roles = sync.PROJECT_ROLES.get(repository, ())
+                for role in roles:
+                    self.assertEqual(about[role], {"@id": sync.PERSON_ID}, (slug, language))
+                if slug == "dapper-fluentmap":
+                    self.assertNotIn("creator", about)
+                    self.assertNotIn("author", about)
+                if slug == "engenharia-dotnet":
+                    book = payload["mentions"]
+                    self.assertEqual(book["@id"], f"{sync.SITE_URL}case-studies/engenharia-dotnet/#book")
+                    self.assertEqual(book["@type"], "Book")
+                    self.assertEqual(book["author"], {"@id": sync.PERSON_ID})
+                    self.assertEqual(book["inLanguage"], "pt-BR")
+                    self.assertTrue(book["isAccessibleForFree"])
+                else:
+                    self.assertNotIn("mentions", payload)
+
+    def test_profile_discovery_images_exist(self):
+        for filename in sync.PERSON_IMAGE_FILES:
+            self.assertTrue((sync.ROOT / "assets/profile" / filename).is_file(), filename)
 
     def test_case_study_rejects_urls_outside_the_portfolio(self):
         with self.assertRaisesRegex(SystemExit, "invalid URL"):

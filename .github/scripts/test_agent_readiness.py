@@ -35,13 +35,13 @@ class AgentReadinessTests(unittest.TestCase):
         published = load_authorial_articles(ROOT)
         self.assertTrue(text.startswith(f"# {self.config['identity']['name']}\n\n> "))
         self.assertEqual(sum(line.startswith("## ") for line in text.splitlines()),
-                         len(self.config["skills"]) + 1 + bool(published))
+                         len(self.config["skills"]) + 2 + bool(published))
         for entry in self.index["skills"]:
             skill = (ROOT / entry["url"].lstrip("/")).read_text(encoding="utf-8")
             for path in re.findall(r"\]\((/[^)\s]*)\)", skill):
                 self.assertIn(f"]({origin}{path})", text)
         urls = re.findall(r"\]\((https://[^)\s]+)\)", text)
-        self.assertEqual(len(urls), 19 + len(published))
+        self.assertEqual(len(urls), 23 + len(published))
         for article in published:
             self.assertIn(f"]({origin}{article['url']})", text)
         self.assertTrue(all(url.startswith(origin + "/") for url in urls))
@@ -51,6 +51,18 @@ class AgentReadinessTests(unittest.TestCase):
         self.assertNotIn(self.domain["legacyOrigin"], text)
         self.assertNotIn("/.github/", text)
         self.assertNotIn("/.agents/", text)
+
+    def test_llms_identifies_the_canonical_person_and_book(self):
+        origin = self.domain["canonicalOrigin"]
+        text = (ROOT / "llms.txt").read_text(encoding="utf-8")
+        self.assertIn("## Professional identity", text)
+        for route in ("/#about", "/en/#about", "/es/#about", "/case-studies/engenharia-dotnet/"):
+            self.assertIn(f"]({origin}{route})", text)
+            page = ROOT / urlparse(route).path.lstrip("/") / "index.html"
+            self.assertTrue(page.is_file(), route)
+            if urlparse(route).fragment:
+                self.assertIn(f'id="{urlparse(route).fragment}"', page.read_text(encoding="utf-8"))
+        self.assertIn("canonical Person JSON-LD", text)
 
     def test_authorial_titles_escape_markdown_link_delimiters(self):
         article = {"id": "escaped", "status": "published", "title": "A \\ [B]",
