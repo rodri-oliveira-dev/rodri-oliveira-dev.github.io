@@ -268,7 +268,7 @@ def reconcile_chapters(snapshot, source, head, tree, events, withdrawals):
         else:
             recorded = evidence_day(markdown, "revision")
             previous = evidence_day(source.markdown(before_sha, old["path"]), "revision")
-            if recorded and recorded > (previous or revised or ""):
+            if recorded and recorded > max(previous or "", revised or ""):
                 revised = recorded
                 events.append(event("chapter-revised", cid, head, path, recorded))
         chapters.append({**current, "revisionCommit": head, "status": "published", "publishedOn": published,

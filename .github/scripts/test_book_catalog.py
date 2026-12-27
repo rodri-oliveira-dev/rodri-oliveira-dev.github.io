@@ -122,6 +122,31 @@ class BookCatalogTests(unittest.TestCase):
         self.assertEqual(result["chapters"][0]["revisedOn"], "2026-12-26")
         self.assertEqual(result["events"][0]["kind"], "chapter-revised")
 
+    def test_revised_date_never_moves_back_after_an_upstream_correction(self):
+        days = {BEFORE: "2026-11-26", "5" * 40: "2026-12-26",
+                "6" * 40: "2026-12-24", "7" * 40: "2026-12-25"}
+
+        class CorrectionSource(BookSource):
+            def head(self):
+                return self.current
+
+            def tree(self, commit):
+                return super().tree(AFTER) | {chapter_file("C01"): commit}
+
+            def markdown(self, commit, path):
+                if path == chapter_file("C01"):
+                    return f"# C01 — Fundamentos C01\n\n> **Última revisão:** {days[commit]}\n"
+                return super().markdown(commit, path)
+
+        source = CorrectionSource()
+        snapshot = self.approved
+        for commit in tuple(days)[1:]:
+            source.current = commit
+            snapshot, _ = sync.reconcile(snapshot, source)
+            self.assertEqual(snapshot["chapters"][0]["revisedOn"], "2026-12-26")
+            self.assertEqual([item["occurredOn"] for item in snapshot["events"]
+                              if item["kind"] == "chapter-revised"], ["2026-12-26"])
+
     def test_new_edition_requires_attestation_and_keeps_chapter_pin(self):
         source = BookSource()
         source.releases.append(release(NEW_EDITION, "2026-12-26"))

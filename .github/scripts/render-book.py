@@ -14,7 +14,7 @@ from book_catalog import (
 
 COPY = {
     "pt-BR": {
-        "skip": "Ir para o conteúdo", "locale": "pt_BR", "languages": "Idioma", "nav": "Nesta página",
+        "skip": "Ir para o conteúdo", "locale": "pt_BR", "languages": "Idioma", "nav": "Nesta página", "primary": "Navegação principal",
         "description": "Baixe gratuitamente Engenharia .NET em PDF ou EPUB. Consulte o índice de capítulos sobre C#, .NET e arquitetura de software.",
         "intro": "Um livro digital gratuito de Rodrigo de Oliveira sobre C#, .NET e as decisões de engenharia que sustentam sistemas em produção.",
         "language": "Livro em português brasileiro.", "cover": "Capa da edição oficial de Engenharia .NET",
@@ -32,7 +32,7 @@ COPY = {
         "connection": "Os links para o GitHub, o feed e os downloads exigem conexão.", "rss": "Acompanhar novidades por RSS", "withdrawn": "Retirada",
     },
     "en": {
-        "skip": "Skip to content", "locale": "en_US", "languages": "Language", "nav": "On this page",
+        "skip": "Skip to content", "locale": "en_US", "languages": "Language", "nav": "On this page", "primary": "Main navigation",
         "description": "Download Engenharia .NET for free as a PDF or EPUB in Brazilian Portuguese, and browse the chapters on C#, .NET, and software architecture.",
         "intro": "A free digital book by Rodrigo de Oliveira on C#, .NET, and the engineering decisions behind systems in production.",
         "language": "The book and downloads are in Brazilian Portuguese.", "cover": "Cover of the official Engenharia .NET edition",
@@ -50,7 +50,7 @@ COPY = {
         "connection": "GitHub links, the feed, and downloads require an internet connection.", "rss": "Follow updates via RSS (Brazilian Portuguese)", "withdrawn": "Withdrawn",
     },
     "es-419": {
-        "skip": "Ir al contenido", "locale": "es_LA", "languages": "Idioma", "nav": "En esta página",
+        "skip": "Ir al contenido", "locale": "es_LA", "languages": "Idioma", "nav": "En esta página", "primary": "Navegación principal",
         "description": "Descarga gratis Engenharia .NET en PDF o EPUB en portugués de Brasil y consulta los capítulos de C#, .NET y arquitectura de software.",
         "intro": "Un libro digital gratuito de Rodrigo de Oliveira sobre C#, .NET y las decisiones de ingeniería que sostienen los sistemas en producción.",
         "language": "El libro y los archivos están en portugués de Brasil.", "cover": "Portada de la edición oficial de Engenharia .NET",
@@ -206,7 +206,7 @@ def render(snapshot, language):
         current = ' aria-current="page"' if lang == language else ""
         css = "lang-link active" if current else "lang-link"
         language_links.append(f'<a class="{css}" href="{ROUTES[lang]}" lang="{lang}"{current}>{label}</a>')
-    navigation = "".join(f'<a href="#{key}">{copy[key]}</a>' for key in ("chapters", "history", "author"))
+    navigation = "".join(f'<li><a href="#{key}">{copy[key]}</a></li>' for key in ("chapters", "history", "author"))
     sections, chapter_count = catalog_sections(snapshot, language)
     count = copy["chapter_count"].format(chapters=chapter_count, areas=len(snapshot["catalog"]["areas"]))
     cover = f'<img class="book-cover" src="{COVER}" width="600" height="900" alt="{copy["cover"]}">'
@@ -261,7 +261,7 @@ def render(snapshot, language):
   <header class="site-header">
     <div class="container header-inner">
       <a class="brand" href="{home}"><span class="brand-symbol brand-symbol-image" aria-hidden="true"></span><span class="brand-name">Rodrigo de Oliveira</span></a>
-      <nav class="nav" aria-label="{copy['nav']}">{navigation}</nav>
+      <nav class="nav" aria-label="{copy['primary']}"><a href="{home}">{copy['back']}</a><a href="{home}#projects">{copy['projects']}</a></nav>
       <div class="language-switcher" role="group" aria-label="{copy['languages']}">{''.join(language_links)}</div>
     </div>
   </header>
@@ -278,7 +278,8 @@ def render(snapshot, language):
         {cover}
       </div>
     </section>
-    <section class="section" id="chapters">
+    <nav class="container" aria-label="{copy['nav']}"><ul class="book-actions">{navigation}</ul></nav>
+    <section class="section" id="chapters" data-public-anchor>
       <div class="container">
         <h2>{copy['chapters']}</h2>
         <p>{count}. {copy['catalog_intro']}</p>
@@ -290,7 +291,7 @@ def render(snapshot, language):
         </div>
       </div>
     </section>
-    <section class="section" id="history">
+    <section class="section" id="history" data-public-anchor>
       <div class="container">
         <h2>{copy['history']}</h2>
         <p>{copy['history_intro']}</p>
@@ -299,7 +300,7 @@ def render(snapshot, language):
           <li><a href="{UPSTREAM}/releases">{copy['releases']}</a></li></ul>
       </div>
     </section>
-    <section class="section" id="author">
+    <section class="section" id="author" data-public-anchor>
       <div class="container">
         <h2>{copy['author']}</h2>
         <p>{copy['author_text']}</p>
