@@ -1006,6 +1006,7 @@ def normalize_case_study_structured_data(payload: dict) -> dict:
                     "author": {"@id": PERSON_ID},
                     "inLanguage": "pt-BR",
                     "bookFormat": "https://schema.org/EBook",
+                    "license": "https://creativecommons.org/licenses/by-nc/4.0/deed.pt",
                     "isAccessibleForFree": True,
                 }
     elif isinstance(about, list):

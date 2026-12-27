@@ -559,6 +559,7 @@ class CaseStudyStructuredDataTests(unittest.TestCase):
                     self.assertEqual(book["@type"], "Book")
                     self.assertEqual(book["author"], {"@id": sync.PERSON_ID})
                     self.assertEqual(book["inLanguage"], "pt-BR")
+                    self.assertEqual(book["license"], "https://creativecommons.org/licenses/by-nc/4.0/deed.pt")
                     self.assertTrue(book["isAccessibleForFree"])
                 else:
                     self.assertNotIn("mentions", payload)
