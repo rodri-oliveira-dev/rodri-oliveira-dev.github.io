@@ -11,6 +11,7 @@ from unittest.mock import patch
 from urllib.parse import urlsplit
 
 from editorial_content import ROUTES, load_articles
+from book_catalog import ROUTES as BOOK_ROUTES, RSS_ROUTE as BOOK_RSS_ROUTE
 from site_domain import (
     ROOT,
     SCHEMA_PATH,
@@ -101,6 +102,7 @@ class SiteDomainTests(unittest.TestCase):
         articles = load_articles(ROOT)
         editorial_routes = {article["url"] for article in articles}
         editorial_routes.update(ROUTES[article["language"]] for article in articles)
+        editorial_routes.update(BOOK_ROUTES.values())
         locations = {entry.findtext(namespace + "loc") for entry in urls}
         self.assertEqual(len(locations), len(urls))
         self.assertEqual(len(urls), 32 + len(editorial_routes))
@@ -124,6 +126,7 @@ class SiteDomainTests(unittest.TestCase):
                 self.assertIn('name="twitter:image" content="' + canonical + "/", html)
         for relative in (
             "newsletter/feed.xml",
+            BOOK_RSS_ROUTE.lstrip("/"),
             ".well-known/ard.json",
             ".well-known/poppy.json",
             ".well-known/ai-catalog.json",

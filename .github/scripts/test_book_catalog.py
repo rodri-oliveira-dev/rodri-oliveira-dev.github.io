@@ -214,3 +214,13 @@ class BookCatalogTests(unittest.TestCase):
         html = render.render(snapshot, "pt-BR")
         self.assertNotIn("/releases/download/", html)
         self.assertTrue(all(f'id="{urlsplit(item.findtext("link")).fragment}"' in html for item in items))
+
+    def test_rolling_back_a_candidate_restores_the_approved_html_and_feed_bytes(self):
+        original = sync.serialized(self.approved)
+        expected = ([render.render(self.approved, language) for language in render.ROUTES],
+                    feed.build_feed(self.approved))
+        candidate, _ = sync.reconcile(self.approved, BookSource(("C01", "C02")))
+        self.assertNotEqual(sync.serialized(candidate), original)
+        restored = validate_snapshot(sync.json.loads(original))
+        self.assertEqual([render.render(restored, language) for language in render.ROUTES], expected[0])
+        self.assertEqual(feed.build_feed(restored), expected[1])

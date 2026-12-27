@@ -52,7 +52,10 @@ def policy_paths(root: Path, policy_root: Path | None = None) -> list[str]:
     if set(policy) != {"schema_version", "institutional", "fallbacks", "excluded_redirects", "assets"} or policy["schema_version"] != 1:
         raise ValueError("Invalid PWA policy categories")
     groups = policy["institutional"]
-    if set(groups) != {"home", "resume", "services", "library", "article_catalog", "rss", "web_push", "book"}:
+    expected_groups = {"home", "resume", "services", "library", "article_catalog", "rss", "web_push"}
+    if any((root / route.strip("/") / "index.html").is_file() for route in BOOK_ROUTES.values()):
+        expected_groups.add("book")
+    if set(groups) != expected_groups:
         raise ValueError("Invalid institutional page groups")
     if any(not isinstance(value, list) for value in [*groups.values(), policy["fallbacks"],
                                                        policy["excluded_redirects"], policy["assets"]]):
@@ -67,7 +70,7 @@ def policy_paths(root: Path, policy_root: Path | None = None) -> list[str]:
         raise ValueError("Authorial catalog routes differ from PWA policy")
     if set(groups["rss"]) != RSS_PAGES:
         raise ValueError("RSS routes differ from PWA policy")
-    if set(groups["book"]) != set(BOOK_ROUTES.values()):
+    if "book" in groups and set(groups["book"]) != set(BOOK_ROUTES.values()):
         raise ValueError("Book routes differ from PWA policy")
     if set(paths) & set(policy["excluded_redirects"]):
         raise ValueError("Excluded redirect is in shell")

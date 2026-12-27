@@ -42,12 +42,14 @@ SITE_FILES = {
     ".nojekyll", "1e7dfc65bd806e29edef5985f15cdb79.txt", "BingSiteAuth.xml",
     "favicon.svg", "google03f812d1021f07e7.html", "index.html", "offline.html",
     "robots.txt", "llms.txt", "site.webmanifest", "sitemap.xml", "README.md", "README.en.md",
+    "livros/engenharia-dotnet/index.html", "livros/engenharia-dotnet/feed.xml",
     "README.es.md", "ACCESSIBILITY.md", "AGENTS.md",
     ".github/agent-readiness.json", ".github/AUTOMATION.md",
     ".github/scripts/test_editorial_publication.py", ".github/scripts/test_release_policy.py",
     ".github/scripts/test_wait_newsletter_checks.py",
     ".github/scripts/test_site_only_smoke.py", ".github/scripts/test_site_release.py",
     ".github/scripts/generate-vcards.cjs", ".github/scripts/test-site-i18n.cjs",
+    ".github/scripts/render-book.py", ".github/scripts/generate-book-feed.py", ".github/scripts/test_book_catalog.py",
     ".github/scripts/sync-agent-readiness.py", ".github/scripts/test_agent_readiness.py",
     ".github/scripts/test_assemble_site.py",
     ".github/scripts/generate-resume-pdf.mjs", ".github/scripts/test_resume_pdf_order.py",
@@ -96,6 +98,7 @@ SITE_TOOLING = {
 }
 # These take precedence over every eligible category, including docs and assets.
 PROTECTED_FILES = {
+    ".github/scripts/book_catalog.py", ".github/scripts/sync-book.py",
     ".github/scripts/site-only-release.py", ".github/scripts/site-release.py",
     ".github/scripts/site-only-smoke.py", ".github/scripts/assemble-site.py",
     ".github/scripts/pwa_revision.py", ".github/scripts/wait-newsletter-checks.py",
