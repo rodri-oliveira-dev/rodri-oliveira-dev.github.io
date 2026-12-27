@@ -66,7 +66,45 @@ PT_FEED_URL = f"{SITE_URL}newsletter/feed.xml"
 PERSON_PROFILES = [
     "https://github.com/rodri-oliveira-dev",
     "https://www.linkedin.com/in/rodri-oliveira-dev",
+    "https://dev.to/rodri-oliveira-dev",
+    "https://medium.com/@rodrigodotnet",
+    "https://www.nuget.org/profiles/rodri-oliveira-dev",
+    "https://hashnode.com/@rodri-oliveira-dev",
+    "https://linktr.ee/rodri.oliveira.dev",
+    "https://threads.net/@rodri.oliveira.dev",
+    "https://x.com/rodrioliveirait",
+    "https://www.reddit.com/user/RodriOliveira/",
+    "https://www.youtube.com/@rodrigodotnet",
+    "https://hub.docker.com/u/rodrigodotnet",
 ]
+# Only public handles and personal profiles established by the owner's public links.
+# Organizations, projects, newsletters and package pages are separate entities.
+# The additional crops are discovery assets, not replacements for the displayed portrait.
+PERSON_IMAGE_FILES = [
+    "rodrigo-about.webp",
+    "rodrigo-about-1x1.webp",
+    "rodrigo-about-4x3.webp",
+    "rodrigo-about-16x9.webp",
+]
+# Explicit roles only for repositories supported by published project evidence.
+PROJECT_ROLES = {
+    "https://github.com/rodri-oliveira-dev/adr-guard": ("creator", "maintainer"),
+    "https://github.com/rodri-oliveira-dev/Dapper-FluentMap": ("maintainer",),
+    "https://github.com/rodri-oliveira-dev/ReliableWebhooks": ("maintainer",),
+    "https://github.com/rodri-oliveira-dev/engenharia-dotnet": ("creator", "maintainer"),
+    "https://github.com/rodri-oliveira-dev/rodri-oliveira-dev.github.io": ("creator", "maintainer"),
+    "https://github.com/rodri-oliveira-dev/dotnet-observability-lab": ("maintainer",),
+    "https://github.com/rodri-oliveira-dev/repo-status-dashboard": ("maintainer",),
+}
+# These two case studies have topical about lists; preserve the topics and
+# introduce a source entity as a separate mention, not as a replacement.
+TOPICAL_CASE_PROJECTS = {
+    "dotnet-observability-lab": ("DotNet Observability Lab", "dotnet-observability-lab"),
+    "repo-control-center": ("Repo Control Center", "repo-status-dashboard"),
+}
+BOOK_REPOSITORY = "https://github.com/rodri-oliveira-dev/engenharia-dotnet"
+
+PERSON_ALTERNATE_NAMES = ["rodri-oliveira-dev", "rodri.oliveira.dev", "rodrigodotnet", "rodrioliveirait", "RodriOliveira"]
 NEWSLETTER_URL = (
     "https://www.linkedin.com/newsletters/"
     "caf%C3%A9-com-c%C3%B3digo-6880618748047314945/"
@@ -226,19 +264,35 @@ def authorial_article_nodes(articles: list[dict], language: str) -> tuple[list[d
     return nodes, refs
 
 
+def person_identity() -> dict:
+    """Return the shared, evidence-backed identity for every full Person node."""
+    return {
+        "@id": PERSON_ID,
+        "name": "Rodrigo de Oliveira",
+        "url": SITE_URL,
+        "alternateName": PERSON_ALTERNATE_NAMES,
+        "sameAs": PERSON_PROFILES,
+        "image": [f"{SITE_URL}assets/profile/{filename}" for filename in PERSON_IMAGE_FILES],
+        # Current employer and education appear in all three public resumes.
+        "worksFor": {"@type": "Organization", "name": "CI&T"},
+        "hasOccupation": {"@type": "Occupation", "name": "Software Architect"},
+        "alumniOf": [
+            {"@type": "CollegeOrUniversity", "name": "UNIP"},
+            {"@type": "CollegeOrUniversity", "name": "UNINTER"},
+        ],
+    }
+
+
 def person_node(language: str) -> dict:
     is_pt = language == "pt-BR"
     is_es = language == "es-419"
 
     return {
         "@type": "Person",
-        "@id": PERSON_ID,
-        "name": "Rodrigo de Oliveira",
-        "url": SITE_URL,
+        **person_identity(),
         # Keep the official current role unchanged across localized profiles.
         "jobTitle": "Senior Software Architect",
         "email": "mailto:rodrigodotnet@outlook.com",
-        "image": f"{SITE_URL}assets/profile/rodrigo-about.webp",
         "description": (
             "Arquiteto de Software Sênior com mais de 20 anos de experiência em "
             "modernização, .NET, sistemas distribuídos, integrações e cloud."
@@ -251,7 +305,6 @@ def person_node(language: str) -> dict:
                 "modernization, .NET, distributed systems, integrations, and cloud."
             )
         ),
-        "sameAs": PERSON_PROFILES,
         "knowsAbout": (
             [
                 "Arquitetura de Software",
@@ -271,6 +324,11 @@ def person_node(language: str) -> dict:
                 "Manutenibilidade",
                 "Reliability Engineering",
                 "Qualidade de Software",
+                "Engenharia de Software Assistida por IA",
+                "Agentic Engineering",
+                "Governança Arquitetural",
+                "Infraestrutura como Código",
+                "Terraform",
             ]
             if is_pt
             else ([
@@ -291,6 +349,11 @@ def person_node(language: str) -> dict:
                 "Mantenibilidad",
                 "Ingeniería de Confiabilidad",
                 "Calidad de Software",
+                "Ingeniería de Software Asistida por IA",
+                "Agentic Engineering",
+                "Gobernanza Arquitectónica",
+                "Infraestructura como Código",
+                "Terraform",
             ] if is_es else [
                 "Software Architecture",
                 ".NET",
@@ -309,6 +372,11 @@ def person_node(language: str) -> dict:
                 "Maintainability",
                 "Reliability Engineering",
                 "Software Quality",
+                "AI-Assisted Software Engineering",
+                "Agentic Engineering",
+                "Architecture Governance",
+                "Infrastructure as Code",
+                "Terraform",
             ])
         ),
     }
@@ -500,7 +568,9 @@ def synchronize_resume_identity(path: Path) -> None:
         raise SystemExit(f"Missing resume JSON-LD: {path}")
     graph = json.loads(match.group("payload"))
     person, = (node for node in graph["@graph"] if node.get("@type") == "Person")
-    person.update({"@id": PERSON_ID, "url": SITE_URL, "sameAs": PERSON_PROFILES})
+    person.update(person_identity())
+    profile, = (node for node in graph["@graph"] if node.get("@type") == "ProfilePage")
+    profile["isPartOf"] = {"@id": WEBSITE_ID}
     payload = json.dumps(graph, ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c")
     start, end = match.span("payload")
     write_utf8_lf_if_changed(path, html[:start] + payload + html[end:])
@@ -922,6 +992,35 @@ def normalize_case_study_structured_data(payload: dict) -> dict:
         repository = str(about.get("codeRepository") or "").strip().rstrip("/")
         if repository:
             about["@id"] = f"{repository}#software-source-code"
+            for role in PROJECT_ROLES.get(repository, ()):
+                about[role] = {"@id": PERSON_ID}
+            if repository == BOOK_REPOSITORY:
+                # A single Portuguese edition is described by all translations.
+                # Preserve the existing Article and SoftwareSourceCode entities.
+                book_url = f"{SITE_URL}case-studies/engenharia-dotnet/"
+                payload["mentions"] = {
+                    "@type": "Book",
+                    "@id": f"{book_url}#book",
+                    "name": "Engenharia .NET: Da linguagem à arquitetura de software",
+                    "url": book_url,
+                    "author": {"@id": PERSON_ID},
+                    "inLanguage": "pt-BR",
+                    "bookFormat": "https://schema.org/EBook",
+                    "license": "https://creativecommons.org/licenses/by-nc/4.0/deed.pt",
+                    "isAccessibleForFree": True,
+                }
+    elif isinstance(about, list):
+        slug = page_url.rstrip("/").rsplit("/", 1)[-1]
+        if slug in TOPICAL_CASE_PROJECTS:
+            name, repository_name = TOPICAL_CASE_PROJECTS[slug]
+            repository = f"https://github.com/rodri-oliveira-dev/{repository_name}"
+            payload["mentions"] = {
+                "@type": "SoftwareSourceCode",
+                "@id": f"{repository}#software-source-code",
+                "name": name,
+                "codeRepository": repository,
+                "maintainer": {"@id": PERSON_ID},
+            }
 
     return payload
 

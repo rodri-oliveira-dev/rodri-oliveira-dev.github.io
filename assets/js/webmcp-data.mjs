@@ -97,7 +97,9 @@ export const SKILLS = Object.freeze({
     "Domain-Driven Design", "Cloud Computing", "GCP", "AWS",
     "Arquitetura Orientada a Eventos", "APIs", "Observabilidade",
     "Segurança de Software", "Manutenibilidade", "Reliability Engineering",
-    "Qualidade de Software",
+    "Qualidade de Software", "Engenharia de Software Assistida por IA",
+    "Agentic Engineering", "Governança Arquitetural", "Infraestrutura como Código",
+    "Terraform",
   ],
   en: [
     "Software Architecture", ".NET", "C#", "Distributed Systems",
@@ -105,7 +107,9 @@ export const SKILLS = Object.freeze({
     "Domain-Driven Design", "Cloud Computing", "GCP", "AWS",
     "Event-Driven Architecture", "API Design", "Observability",
     "Software Security", "Maintainability", "Reliability Engineering",
-    "Software Quality",
+    "Software Quality", "AI-Assisted Software Engineering",
+    "Agentic Engineering", "Architecture Governance", "Infrastructure as Code",
+    "Terraform",
   ],
   "es-419": [
     "Arquitectura de Software", ".NET", "C#", "Sistemas Distribuidos",
@@ -113,7 +117,9 @@ export const SKILLS = Object.freeze({
     "Domain-Driven Design", "Cloud Computing", "GCP", "AWS",
     "Arquitectura Orientada a Eventos", "Diseño de APIs", "Observabilidad",
     "Seguridad de Software", "Mantenibilidad", "Ingeniería de Confiabilidad",
-    "Calidad de Software",
+    "Calidad de Software", "Ingeniería de Software Asistida por IA",
+    "Agentic Engineering", "Gobernanza Arquitectónica", "Infraestructura como Código",
+    "Terraform",
   ],
 });
 
