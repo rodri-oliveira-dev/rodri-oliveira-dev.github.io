@@ -329,9 +329,48 @@ class SpanishInfrastructureTests(unittest.TestCase):
                 person = next(node for node in graph if node["@type"] == "Person")
                 profile = next(node for node in graph if node["@type"] == "ProfilePage")
                 expected = sync.person_node(language)
-                self.assertEqual({key: person[key] for key in ("@id", "url", "sameAs")},
-                                 {key: expected[key] for key in ("@id", "url", "sameAs")})
+                self.assertEqual({key: person[key] for key in sync.person_identity()},
+                                 {key: expected[key] for key in sync.person_identity()})
                 self.assertEqual(profile["url"], sync.RESUME_URLS[language])
+                self.assertEqual(profile["isPartOf"], {"@id": sync.WEBSITE_ID})
+
+    def test_published_full_person_nodes_share_the_same_verified_identity(self):
+        # Independent expected values protect the public identity from accidental drift.
+        expected = {
+            "@id": f"{sync.SITE_URL}#person",
+            "name": "Rodrigo de Oliveira",
+            "url": sync.SITE_URL,
+            "alternateName": ["rodri-oliveira-dev", "rodri.oliveira.dev", "rodrigodotnet"],
+            "sameAs": [
+                "https://github.com/rodri-oliveira-dev",
+                "https://www.linkedin.com/in/rodri-oliveira-dev",
+                "https://dev.to/rodri-oliveira-dev",
+                "https://medium.com/@rodrigodotnet",
+                "https://www.nuget.org/profiles/rodri-oliveira-dev",
+                "https://hashnode.com/@rodri-oliveira-dev",
+                "https://linktr.ee/rodri.oliveira.dev",
+                "https://threads.net/@rodri.oliveira.dev",
+            ],
+            "image": f"{sync.SITE_URL}assets/profile/rodrigo-about.webp",
+            "worksFor": {"@type": "Organization", "name": "CI&T"},
+            "hasOccupation": {"@type": "Occupation", "name": "Software Architect"},
+            "alumniOf": [
+                {"@type": "CollegeOrUniversity", "name": "UNIP"},
+                {"@type": "CollegeOrUniversity", "name": "UNINTER"},
+            ],
+        }
+        self.assertEqual(sync.person_identity(), expected)
+        for language, variant in sync.LANGUAGE_VARIANTS.items():
+            for path in (variant["index"], sync.RESUME_PAGES[language]):
+                with self.subTest(language=language, path=path):
+                    html = path.read_text(encoding="utf-8")
+                    graph = json.loads(sync.JSON_LD_PATTERN.search(html).group("payload"))["@graph"]
+                    people = [node for node in graph if node["@type"] == "Person"]
+                    self.assertEqual(len(people), 1)
+                    self.assertEqual({key: people[0][key] for key in expected}, expected)
+                    profile = next(node for node in graph if node["@type"] == "ProfilePage")
+                    self.assertEqual(profile["mainEntity"], {"@id": sync.PERSON_ID})
+                    self.assertEqual(profile["isPartOf"], {"@id": sync.WEBSITE_ID})
 
     def test_portuguese_home_discovers_distinct_authorial_and_newsletter_feeds(self):
         discovery = sync.rss_discovery("pt-BR")

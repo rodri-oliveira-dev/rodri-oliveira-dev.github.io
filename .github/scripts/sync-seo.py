@@ -66,7 +66,16 @@ PT_FEED_URL = f"{SITE_URL}newsletter/feed.xml"
 PERSON_PROFILES = [
     "https://github.com/rodri-oliveira-dev",
     "https://www.linkedin.com/in/rodri-oliveira-dev",
+    "https://dev.to/rodri-oliveira-dev",
+    "https://medium.com/@rodrigodotnet",
+    "https://www.nuget.org/profiles/rodri-oliveira-dev",
+    "https://hashnode.com/@rodri-oliveira-dev",
+    "https://linktr.ee/rodri.oliveira.dev",
+    "https://threads.net/@rodri.oliveira.dev",
 ]
+# Only public handles and personal profiles established by the owner's public links.
+# Organizations, projects, newsletters and package pages are separate entities.
+PERSON_ALTERNATE_NAMES = ["rodri-oliveira-dev", "rodri.oliveira.dev", "rodrigodotnet"]
 NEWSLETTER_URL = (
     "https://www.linkedin.com/newsletters/"
     "caf%C3%A9-com-c%C3%B3digo-6880618748047314945/"
@@ -226,19 +235,35 @@ def authorial_article_nodes(articles: list[dict], language: str) -> tuple[list[d
     return nodes, refs
 
 
+def person_identity() -> dict:
+    """Return the shared, evidence-backed identity for every full Person node."""
+    return {
+        "@id": PERSON_ID,
+        "name": "Rodrigo de Oliveira",
+        "url": SITE_URL,
+        "alternateName": PERSON_ALTERNATE_NAMES,
+        "sameAs": PERSON_PROFILES,
+        "image": f"{SITE_URL}assets/profile/rodrigo-about.webp",
+        # Current employer and education appear in all three public resumes.
+        "worksFor": {"@type": "Organization", "name": "CI&T"},
+        "hasOccupation": {"@type": "Occupation", "name": "Software Architect"},
+        "alumniOf": [
+            {"@type": "CollegeOrUniversity", "name": "UNIP"},
+            {"@type": "CollegeOrUniversity", "name": "UNINTER"},
+        ],
+    }
+
+
 def person_node(language: str) -> dict:
     is_pt = language == "pt-BR"
     is_es = language == "es-419"
 
     return {
         "@type": "Person",
-        "@id": PERSON_ID,
-        "name": "Rodrigo de Oliveira",
-        "url": SITE_URL,
+        **person_identity(),
         # Keep the official current role unchanged across localized profiles.
         "jobTitle": "Senior Software Architect",
         "email": "mailto:rodrigodotnet@outlook.com",
-        "image": f"{SITE_URL}assets/profile/rodrigo-about.webp",
         "description": (
             "Arquiteto de Software Sênior com mais de 20 anos de experiência em "
             "modernização, .NET, sistemas distribuídos, integrações e cloud."
@@ -251,7 +276,6 @@ def person_node(language: str) -> dict:
                 "modernization, .NET, distributed systems, integrations, and cloud."
             )
         ),
-        "sameAs": PERSON_PROFILES,
         "knowsAbout": (
             [
                 "Arquitetura de Software",
@@ -500,7 +524,9 @@ def synchronize_resume_identity(path: Path) -> None:
         raise SystemExit(f"Missing resume JSON-LD: {path}")
     graph = json.loads(match.group("payload"))
     person, = (node for node in graph["@graph"] if node.get("@type") == "Person")
-    person.update({"@id": PERSON_ID, "url": SITE_URL, "sameAs": PERSON_PROFILES})
+    person.update(person_identity())
+    profile, = (node for node in graph["@graph"] if node.get("@type") == "ProfilePage")
+    profile["isPartOf"] = {"@id": WEBSITE_ID}
     payload = json.dumps(graph, ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c")
     start, end = match.span("payload")
     write_utf8_lf_if_changed(path, html[:start] + payload + html[end:])
