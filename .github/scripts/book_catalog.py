@@ -12,6 +12,7 @@ REPOSITORY = "rodri-oliveira-dev/engenharia-dotnet"
 UPSTREAM = f"https://github.com/{REPOSITORY}"
 SNAPSHOT = Path("assets/data/engenharia-dotnet.v1.json")
 COVER = "/assets/books/engenharia-dotnet-cover.webp"
+SOCIAL_IMAGE = "/assets/books/engenharia-dotnet-social.png"
 ROUTES = {
     "pt-BR": "/livros/engenharia-dotnet/",
     "en": "/en/books/engenharia-dotnet/",
@@ -23,6 +24,7 @@ BOOK_ID = "engenharia-dotnet"
 TITLE = "Engenharia .NET: Da linguagem à arquitetura de software"
 AUTHOR = {"name": "Rodrigo de Oliveira", "id": SITE_ORIGIN + "/#person"}
 EDITORIAL_LICENSE = "https://creativecommons.org/licenses/by-nc/4.0/deed.pt"
+BOOK_ENTITY_ID = SITE_ORIGIN + "/case-studies/engenharia-dotnet/#book"
 SHA = re.compile(r"[0-9a-f]{40}")
 DIGEST = re.compile(r"[0-9a-f]{64}")
 ID = r"C[0-9]{2,5}"
@@ -44,6 +46,14 @@ def blob_url(commit, path):
 
 def asset_url(tag, name):
     return f"{UPSTREAM}/releases/download/{tag}/{name}"
+
+
+def book_entity():
+    return {
+        "@type": "Book", "@id": BOOK_ENTITY_ID, "name": TITLE, "url": SITE_ORIGIN + ROUTES["pt-BR"],
+        "author": {"@id": AUTHOR["id"]}, "inLanguage": "pt-BR", "bookFormat": "https://schema.org/EBook",
+        "license": EDITORIAL_LICENSE, "isAccessibleForFree": True,
+    }
 
 
 def unique_object(pairs):

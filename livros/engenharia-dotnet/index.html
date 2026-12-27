@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; object-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'none'; connect-src 'self'; frame-src 'none'; media-src 'none'; worker-src 'self'; form-action 'none'; trusted-types pwa-worker; require-trusted-types-for 'script'; upgrade-insecure-requests">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; object-src 'none'; script-src 'self'; script-src-elem 'self' https://www.googletagmanager.com; style-src 'self'; img-src 'self' https://www.googletagmanager.com https://www.google-analytics.com https://region1.google-analytics.com; font-src 'none'; connect-src https://www.googletagmanager.com https://www.google-analytics.com https://region1.google-analytics.com https://rodrioliveira.com/api/analytics/probe; frame-src 'none'; media-src 'none'; worker-src 'self'; form-action 'none'; trusted-types pwa-worker portfolio-analytics; require-trusted-types-for 'script'; upgrade-insecure-requests">
   <meta name="referrer" content="strict-origin-when-cross-origin">
   <title>Engenharia .NET: Da linguagem à arquitetura de software | Rodrigo de Oliveira</title>
   <meta name="description" content="Baixe gratuitamente Engenharia .NET em PDF ou EPUB. Consulte o índice de capítulos sobre C#, .NET e arquitetura de software.">
@@ -16,6 +16,23 @@
   <link rel="alternate" hreflang="en" href="https://rodrioliveira.com/en/books/engenharia-dotnet/">
   <link rel="alternate" hreflang="es" href="https://rodrioliveira.com/es/libros/engenharia-dotnet/">
   <link rel="alternate" hreflang="x-default" href="https://rodrioliveira.com/livros/engenharia-dotnet/">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Rodrigo de Oliveira">
+  <meta property="og:title" content="Engenharia .NET: Da linguagem à arquitetura de software">
+  <meta property="og:description" content="Baixe gratuitamente Engenharia .NET em PDF ou EPUB. Consulte o índice de capítulos sobre C#, .NET e arquitetura de software.">
+  <meta property="og:url" content="https://rodrioliveira.com/livros/engenharia-dotnet/">
+  <meta property="og:image" content="https://rodrioliveira.com/assets/books/engenharia-dotnet-social.png">
+  <meta property="og:image:alt" content="Capa da edição oficial de Engenharia .NET">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:locale" content="pt_BR">
+  <meta property="og:locale:alternate" content="en_US">
+  <meta property="og:locale:alternate" content="es_LA">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Engenharia .NET: Da linguagem à arquitetura de software">
+  <meta name="twitter:description" content="Baixe gratuitamente Engenharia .NET em PDF ou EPUB. Consulte o índice de capítulos sobre C#, .NET e arquitetura de software.">
+  <meta name="twitter:image" content="https://rodrioliveira.com/assets/books/engenharia-dotnet-social.png">
+  <meta name="twitter:image:alt" content="Capa da edição oficial de Engenharia .NET">
   <link rel="icon" type="image/svg+xml" href="/favicon.svg">
   <link rel="manifest" href="/site.webmanifest">
   <script src="/assets/js/contrast.js"></script>
@@ -24,6 +41,7 @@
   <link rel="stylesheet" href="/assets/css/contrast.css">
   <link rel="stylesheet" href="/assets/css/book.css">
   <link rel="alternate" type="application/rss+xml" hreflang="pt-BR" title="Café com código — RSS" href="https://rodrioliveira.com/newsletter/feed.xml">
+  <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebPage","@id":"https://rodrioliveira.com/livros/engenharia-dotnet/","url":"https://rodrioliveira.com/livros/engenharia-dotnet/","name":"Engenharia .NET: Da linguagem à arquitetura de software","description":"Baixe gratuitamente Engenharia .NET em PDF ou EPUB. Consulte o índice de capítulos sobre C#, .NET e arquitetura de software.","inLanguage":"pt-BR","isPartOf":{"@id":"https://rodrioliveira.com/#website"},"mainEntity":{"@id":"https://rodrioliveira.com/case-studies/engenharia-dotnet/#book"}},{"@type":"Book","@id":"https://rodrioliveira.com/case-studies/engenharia-dotnet/#book","name":"Engenharia .NET: Da linguagem à arquitetura de software","url":"https://rodrioliveira.com/livros/engenharia-dotnet/","author":{"@id":"https://rodrioliveira.com/#person"},"inLanguage":"pt-BR","bookFormat":"https://schema.org/EBook","license":"https://creativecommons.org/licenses/by-nc/4.0/deed.pt","isAccessibleForFree":true,"image":"https://rodrioliveira.com/assets/books/engenharia-dotnet-cover.webp","workExample":{"@type":"Book","@id":"https://rodrioliveira.com/livros/engenharia-dotnet/#livro-091c81bc3a62ab274b8b60828bd247be9ef9f5f2","name":"Engenharia .NET: Da linguagem à arquitetura de software","url":"https://github.com/rodri-oliveira-dev/engenharia-dotnet/releases/tag/livro-091c81bc3a62ab274b8b60828bd247be9ef9f5f2","bookEdition":"livro-091c81bc3a62ab274b8b60828bd247be9ef9f5f2","bookFormat":"https://schema.org/EBook","inLanguage":"pt-BR","datePublished":"2026-11-26","exampleOfWork":{"@id":"https://rodrioliveira.com/case-studies/engenharia-dotnet/#book"},"encoding":[{"@type":"MediaObject","encodingFormat":"application/pdf","contentUrl":"https://github.com/rodri-oliveira-dev/engenharia-dotnet/releases/download/livro-091c81bc3a62ab274b8b60828bd247be9ef9f5f2/engenharia-dotnet.pdf"},{"@type":"MediaObject","encodingFormat":"application/epub+zip","contentUrl":"https://github.com/rodri-oliveira-dev/engenharia-dotnet/releases/download/livro-091c81bc3a62ab274b8b60828bd247be9ef9f5f2/engenharia-dotnet.epub"}]}}]}</script>
 </head>
 <body>
   <a class="skip-link" href="#main">Ir para o conteúdo</a>

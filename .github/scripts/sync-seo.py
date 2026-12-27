@@ -12,6 +12,7 @@ from pathlib import Path
 import xml.etree.ElementTree as ET
 from xml.sax.saxutils import escape
 
+from book_catalog import book_entity
 from editorial_catalog import article_language
 from editorial_content import ROUTES as AUTHORIAL_ROUTES, homepage_highlights, load_articles as load_authorial_articles
 from site_domain import load_domain_config
@@ -995,20 +996,7 @@ def normalize_case_study_structured_data(payload: dict) -> dict:
             for role in PROJECT_ROLES.get(repository, ()):
                 about[role] = {"@id": PERSON_ID}
             if repository == BOOK_REPOSITORY:
-                # A single Portuguese edition is described by all translations.
-                # Preserve the existing Article and SoftwareSourceCode entities.
-                book_url = f"{SITE_URL}case-studies/engenharia-dotnet/"
-                payload["mentions"] = {
-                    "@type": "Book",
-                    "@id": f"{book_url}#book",
-                    "name": "Engenharia .NET: Da linguagem à arquitetura de software",
-                    "url": book_url,
-                    "author": {"@id": PERSON_ID},
-                    "inLanguage": "pt-BR",
-                    "bookFormat": "https://schema.org/EBook",
-                    "license": "https://creativecommons.org/licenses/by-nc/4.0/deed.pt",
-                    "isAccessibleForFree": True,
-                }
+                payload["mentions"] = book_entity()
     elif isinstance(about, list):
         slug = page_url.rstrip("/").rsplit("/", 1)[-1]
         if slug in TOPICAL_CASE_PROJECTS:

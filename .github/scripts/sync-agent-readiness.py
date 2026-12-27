@@ -9,6 +9,7 @@ import re
 from pathlib import Path
 from urllib.parse import urlparse
 
+from book_catalog import ROUTES as BOOK_ROUTES
 from site_domain import load_domain_config
 from editorial_content import load_articles as load_authorial_articles
 
@@ -88,8 +89,15 @@ def build_llms(config: dict, origin: str, articles: list[dict] | None = None) ->
         f"- [Perfil profissional (pt-BR)]({origin}/#about)",
         f"- [Professional profile (en)]({origin}/en/#about)",
         f"- [Perfil profesional (es-419)]({origin}/es/#about)",
-        f"- [Engenharia .NET: Da linguagem à arquitetura de software (pt-BR)]"
-        f"({origin}/case-studies/engenharia-dotnet/): Free authored book in PDF and EPUB.",
+        "",
+        "## Engenharia .NET",
+        "",
+        "A free book in Brazilian Portuguese. The localized book pages list chapters, study paths and verified PDF and EPUB editions.",
+        "",
+        f"- [Livro (pt-BR)]({origin}{BOOK_ROUTES['pt-BR']})",
+        f"- [Book page (en)]({origin}{BOOK_ROUTES['en']})",
+        f"- [Página del libro (es-419)]({origin}{BOOK_ROUTES['es-419']})",
+        f"- [Technical case study (pt-BR)]({origin}/case-studies/engenharia-dotnet/)",
         "",
     ])
     for skill in config["skills"]:

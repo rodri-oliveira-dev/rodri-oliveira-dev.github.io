@@ -200,7 +200,10 @@ test("the CSP keeps all existing exact routes and covers every published article
   const exactRoutes = htmlRoutes.filter((route) => !ARTICLE_PREFIXES.some((prefix) => route.startsWith(prefix)));
   assert.ok(!routes.has("/publicacoes/"), "retired catalog belongs to the 404 class");
   assert.deepEqual([...routes].sort(), exactRoutes.sort());
-  assert.equal(routes.size, 41);
+  assert.equal(routes.size, 44);
+  for (const route of ["/livros/engenharia-dotnet/", "/en/books/engenharia-dotnet/", "/es/libros/engenharia-dotnet/"]) {
+    assert.ok(routes.has(route), `exact institutional policy for ${route}`);
+  }
   for (const file of HTML_ROOTS) assert.ok(exactRoutes.includes(`/${file.replace(/index\.html$/, "")}`));
   const groups = Object.entries(POLICY.htmlClasses).filter(([name]) => name !== "notFound");
   for (const route of htmlRoutes.flatMap((route) => route.endsWith("/") ? [route, `${route}index.html`] : [route])) {

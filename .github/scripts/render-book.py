@@ -3,10 +3,12 @@
 import argparse
 from datetime import date
 from html import escape
+import json
 
+from analytics_html import meta_csp
 from book_catalog import (
-    COVER, HOMES, HREFLANG, ROOT, ROUTES, SITE_ORIGIN, UPSTREAM,
-    asset_url, blob_url, load_snapshot,
+    COVER, HOMES, HREFLANG, ROOT, ROUTES, SITE_ORIGIN, SOCIAL_IMAGE, UPSTREAM,
+    asset_url, blob_url, book_entity, load_snapshot,
 )
 
 
@@ -81,14 +83,6 @@ EVENT_LABELS = {
     "chapter-withdrawn": ("Capítulo retirado", "Chapter withdrawn", "Capítulo retirado"),
     "edition-withdrawn": ("Edição retirada", "Edition withdrawn", "Edición retirada"),
 }
-
-CSP = (
-    "default-src 'self'; base-uri 'none'; object-src 'none'; script-src 'self'; style-src 'self'; "
-    "img-src 'self'; font-src 'none'; connect-src 'self'; frame-src 'none'; media-src 'none'; "
-    "worker-src 'self'; form-action 'none'; trusted-types pwa-worker; require-trusted-types-for 'script'; "
-    "upgrade-insecure-requests"
-)
-
 
 def calendar_label(value, language):
     day = date.fromisoformat(value[:10])
@@ -172,6 +166,28 @@ def history_markup(snapshot, language, copy):
     return f'<ul>{"".join(items + editions)}</ul>' if items or editions else ""
 
 
+def structured_data(language, description, edition):
+    url = SITE_ORIGIN + ROUTES[language]
+    book = book_entity()
+    book["image"] = SITE_ORIGIN + COVER
+    if edition:
+        book["workExample"] = {
+            "@type": "Book", "@id": f'{book["url"]}#{edition["tag"]}',
+            "name": book["name"], "url": f'{UPSTREAM}/releases/tag/{edition["tag"]}',
+            "bookEdition": edition["tag"], "bookFormat": book["bookFormat"],
+            "inLanguage": book["inLanguage"], "datePublished": edition["publishedAt"][:10],
+            "exampleOfWork": {"@id": book["@id"]},
+            "encoding": [{"@type": "MediaObject", "encodingFormat": mime,
+                          "contentUrl": asset_url(edition["tag"], edition["assets"][fmt]["name"])}
+                         for fmt, mime in (("pdf", "application/pdf"), ("epub", "application/epub+zip"))],
+        }
+    page = {"@type": "WebPage", "@id": url, "url": url, "name": book["name"],
+            "description": description, "inLanguage": language,
+            "isPartOf": {"@id": SITE_ORIGIN + "/#website"}, "mainEntity": {"@id": book["@id"]}}
+    return json.dumps({"@context": "https://schema.org", "@graph": [page, book]},
+                      ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c")
+
+
 def render(snapshot, language):
     copy = COPY[language]
     title = escape(snapshot["title"], quote=True)
@@ -194,13 +210,16 @@ def render(snapshot, language):
     navigation = "".join(f'<a href="#{key}">{copy[key]}</a>' for key in ("chapters", "history", "author"))
     sections, chapter_count = catalog_sections(snapshot, language)
     count = copy["chapter_count"].format(chapters=chapter_count, areas=len(snapshot["catalog"]["areas"]))
-    cover = f'<img class="book-cover" src="{COVER}" width="600" height="900" alt="{copy["cover"]}">' if edition else ""
+    cover = f'<img class="book-cover" src="{COVER}" width="600" height="900" alt="{copy["cover"]}">'
+    social_url = SITE_ORIGIN + SOCIAL_IMAGE
+    other_locales = "\n".join(f'  <meta property="og:locale:alternate" content="{other["locale"]}">'
+                              for code, other in COPY.items() if code != language)
     return f'''<!doctype html>
 <html lang="{language}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta http-equiv="Content-Security-Policy" content="{CSP}">
+  {meta_csp()}
   <meta name="referrer" content="strict-origin-when-cross-origin">
   <title>{title} | Rodrigo de Oliveira</title>
   <meta name="description" content="{description}">
@@ -211,6 +230,22 @@ def render(snapshot, language):
   <link rel="canonical" href="{url}">
 {alternates}
   <link rel="alternate" hreflang="x-default" href="{SITE_ORIGIN}{ROUTES['pt-BR']}">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Rodrigo de Oliveira">
+  <meta property="og:title" content="{title}">
+  <meta property="og:description" content="{description}">
+  <meta property="og:url" content="{url}">
+  <meta property="og:image" content="{social_url}">
+  <meta property="og:image:alt" content="{copy['cover']}">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:locale" content="{copy['locale']}">
+{other_locales}
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="{title}">
+  <meta name="twitter:description" content="{description}">
+  <meta name="twitter:image" content="{social_url}">
+  <meta name="twitter:image:alt" content="{copy['cover']}">
   <link rel="icon" type="image/svg+xml" href="/favicon.svg">
   <link rel="manifest" href="/site.webmanifest">
   <script src="/assets/js/contrast.js"></script>
@@ -219,6 +254,7 @@ def render(snapshot, language):
   <link rel="stylesheet" href="/assets/css/contrast.css">
   <link rel="stylesheet" href="/assets/css/book.css">
   <link rel="alternate" type="application/rss+xml" hreflang="pt-BR" title="Café com código — RSS" href="{SITE_ORIGIN}/newsletter/feed.xml">
+  <script type="application/ld+json">{structured_data(language, copy['description'], edition)}</script>
 </head>
 <body>
   <a class="skip-link" href="#main">{copy['skip']}</a>

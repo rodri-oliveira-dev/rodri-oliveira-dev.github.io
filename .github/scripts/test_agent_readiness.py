@@ -35,13 +35,13 @@ class AgentReadinessTests(unittest.TestCase):
         published = load_authorial_articles(ROOT)
         self.assertTrue(text.startswith(f"# {self.config['identity']['name']}\n\n> "))
         self.assertEqual(sum(line.startswith("## ") for line in text.splitlines()),
-                         len(self.config["skills"]) + 2 + bool(published))
+                         len(self.config["skills"]) + 3 + bool(published))
         for entry in self.index["skills"]:
             skill = (ROOT / entry["url"].lstrip("/")).read_text(encoding="utf-8")
             for path in re.findall(r"\]\((/[^)\s]*)\)", skill):
                 self.assertIn(f"]({origin}{path})", text)
         urls = re.findall(r"\]\((https://[^)\s]+)\)", text)
-        self.assertEqual(len(urls), 23 + len(published))
+        self.assertEqual(len(urls), 26 + len(published))
         for article in published:
             self.assertIn(f"]({origin}{article['url']})", text)
         self.assertTrue(all(url.startswith(origin + "/") for url in urls))
@@ -56,7 +56,8 @@ class AgentReadinessTests(unittest.TestCase):
         origin = self.domain["canonicalOrigin"]
         text = (ROOT / "llms.txt").read_text(encoding="utf-8")
         self.assertIn("## Professional identity", text)
-        for route in ("/#about", "/en/#about", "/es/#about", "/case-studies/engenharia-dotnet/"):
+        for route in ("/#about", "/en/#about", "/es/#about", "/case-studies/engenharia-dotnet/",
+                      "/livros/engenharia-dotnet/", "/en/books/engenharia-dotnet/", "/es/libros/engenharia-dotnet/"):
             self.assertIn(f"]({origin}{route})", text)
             page = ROOT / urlparse(route).path.lstrip("/") / "index.html"
             self.assertTrue(page.is_file(), route)
@@ -99,7 +100,7 @@ class AgentReadinessTests(unittest.TestCase):
             self.assertIn("en:", text)
             self.assertIn("es-419", text)
             paths = re.findall(r"\]\((/[^)\s]*)\)", text)
-            self.assertEqual(len(paths), 4 if entry["name"] == "discover-articles" else 3)
+            self.assertEqual(len(paths), {"discover-articles": 4, "discover-projects": 6}.get(entry["name"], 3))
             for path in paths:
                 url = origin + path
                 parsed = urlparse(url)

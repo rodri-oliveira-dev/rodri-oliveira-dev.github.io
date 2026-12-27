@@ -11,7 +11,15 @@ The same Rodrigo de Oliveira, Senior Software Architect, is described across the
 - [Perfil profissional (pt-BR)](https://rodrioliveira.com/#about)
 - [Professional profile (en)](https://rodrioliveira.com/en/#about)
 - [Perfil profesional (es-419)](https://rodrioliveira.com/es/#about)
-- [Engenharia .NET: Da linguagem à arquitetura de software (pt-BR)](https://rodrioliveira.com/case-studies/engenharia-dotnet/): Free authored book in PDF and EPUB.
+
+## Engenharia .NET
+
+A free book in Brazilian Portuguese. The localized book pages list chapters, study paths and verified PDF and EPUB editions.
+
+- [Livro (pt-BR)](https://rodrioliveira.com/livros/engenharia-dotnet/)
+- [Book page (en)](https://rodrioliveira.com/en/books/engenharia-dotnet/)
+- [Página del libro (es-419)](https://rodrioliveira.com/es/libros/engenharia-dotnet/)
+- [Technical case study (pt-BR)](https://rodrioliveira.com/case-studies/engenharia-dotnet/)
 
 ## Discover portfolio
 

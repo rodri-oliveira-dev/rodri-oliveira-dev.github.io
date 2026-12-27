@@ -119,6 +119,10 @@ A coleta inicial registrou apenas a edição oficial datada. O teste contra a fo
 
 A release nova recebe conferência de bytes e atestação antes de entrar em candidato. Em releases já verificadas, a coleta compara tag, horário, disponibilidade, tamanho e digests públicos do PDF/EPUB. Divergência ou ausência sem confirmação interrompe a execução. Retiradas confirmadas usam `--withdraw-chapter` ou `--withdraw-edition` em preparação local revisada. O pipeline diário entrega apenas um artefato de candidato com SHA base e páginas estáticas e depende de aprovação para promoção em PR. A execução automática no GitHub depende da integração do PR final.
 
+### Descoberta da #553
+
+Cada landing tem canônica própria, página e metadados localizados. A entidade `Book` usa o `@id` já publicado no estudo em PT, com `url` na landing PT e `inLanguage` da obra igual a `pt-BR`. A data comprovada pertence à edição `workExample`. O `llms.txt` anuncia as três landings e a skill pública de projetos aponta para elas. ARD e `ai-catalog.json` mantêm cinco skills. Os schemas fechados de WebMCP permanecem estáveis. A ferramenta já retorna o estudo localizado, que oferece o link editorial em HTML. A imagem social é uma composição local de 1200 × 630 com a capa original. Os três caminhos foram incluídos como entradas exatas na classe institucional de CSP já existente, sem mudança de diretivas ou aplicação de regras externas.
+
 ### Medições da #550
 
 Artefato montado com `python .github/scripts/assemble-site.py . <destino-temporário>` a partir de `ef792e7`, servido apenas em loopback com `serve-test-site.py`. A inspeção usou Playwright 1.65.0 no Windows, tema padrão, movimento reduzido e JavaScript habilitado. As quatro rotas por idioma abrangem home com o card de Projetos, estudo, artigo e currículo HTML. Cada combinação confirmou HTTP 200, um `h1` e ausência de overflow horizontal do documento. A largura inicial foi medida após `load` e `document.fonts.ready` via `getBoundingClientRect()` e `getComputedStyle()`.
