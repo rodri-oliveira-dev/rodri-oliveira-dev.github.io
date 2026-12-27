@@ -265,6 +265,10 @@ jobs:
           EXPECTED_SHA: ${{ needs.preflight.outputs.sha }}
           RELEASE_PLAN: ${{ needs.preflight.outputs.plan }}
         run: python3 -B .github/scripts/editorial-deploy.py recheck
+      - name: Require book edge homologation before Pages distribution
+        env:
+          BOOK_EDGE_HOMOLOGATION: ${{ vars.BOOK_EDGE_HOMOLOGATION }}
+        run: node .github/scripts/book-edge-proof.cjs
       - name: Recheck approved Pages artifact before deployment
         env:
           GH_TOKEN: ${{ github.token }}

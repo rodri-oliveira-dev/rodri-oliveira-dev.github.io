@@ -170,22 +170,36 @@ function fixture({
   };
 }
 
-test("book uses the existing consented page view and excludes ebook download clicks", async () => {
+test("only consented official book clicks emit PDF and EPUB download intent", async () => {
   const url = origin + "/en/books/engenharia-dotnet/";
-  const download = "https://github.com/rodri-oliveira-dev/engenharia-dotnet/releases/download/book/engenharia-dotnet.pdf";
+  const release = "https://github.com/rodri-oliveira-dev/engenharia-dotnet/releases/download/livro-" + "a".repeat(40);
+  const pdf = release + "/engenharia-dotnet.pdf";
+  const epub = release + "/engenharia-dotnet.epub";
   for (const installed of [false, true]) {
     const denied = fixture({ url, lang: "en", installed, choice: preference("denied") });
+    denied.click(pdf, { bookDownload: true });
     assert.equal(denied.probes(), 0);
+    assert.equal(denied.commands("event").length, 0);
     const granted = fixture({ url, lang: "en", installed, choice: preference("granted") });
     await new Promise(setImmediate);
     assert.ok(granted.tag());
     granted.tag().listeners.load();
-    granted.click(download, { bookDownload: true });
+    granted.click(pdf, { bookDownload: true });
+    granted.click(epub, { bookDownload: true });
+    granted.click(pdf + "?example=1", { bookDownload: true });
+    granted.click(pdf.replace("github.com", "example.com"), { bookDownload: true });
+    granted.click(release + "/SHA256SUMS", { bookDownload: true });
     const events = granted.commands("event");
-    assert.deepEqual(events.map(([, name]) => name), ["page_view"]);
-    assert.equal(events[0][2].page_location, url);
-    assert.equal(events[0][2].visit_context, installed ? "pwa" : "browser");
+    assert.deepEqual(events.map(([, name]) => name), ["page_view", "book_download_intent", "book_download_intent"]);
+    assert.deepEqual(events.slice(1).map(([, , params]) => params.file_extension), ["pdf", "epub"]);
+    for (const [, , params] of events) {
+      assert.equal(params.page_location, url);
+      assert.equal(params.visit_context, installed ? "pwa" : "browser");
+      assert.ok(!JSON.stringify(params).includes(release));
+    }
     granted.choose(2);
+    granted.click(epub, { bookDownload: true });
+    assert.equal(granted.commands("event").length, events.length);
     assert.equal(granted.preference(), "revoked");
     assert.equal(granted.tag(), undefined);
   }

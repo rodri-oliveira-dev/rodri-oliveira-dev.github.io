@@ -6,9 +6,40 @@ const path = require("node:path");
 const ROOT = path.resolve(__dirname, "../..");
 const POLICY = JSON.parse(fs.readFileSync(path.join(ROOT, ".github/security-edge-policy.json"), "utf8"));
 const { expression, rules, inventoryLines, htmlPaths, matchesHtmlGroup, matchesCspGroup, corsExpression } = require("./print-security-edge-rules.cjs");
+const bookEdge = require("./book-edge-proof.cjs");
 const HTML_ROOTS = ["index.html", "offline.html", "pt-br/index.html", "biblioteca-offline/index.html", "en/offline-library/index.html", "es/biblioteca-offline/index.html"];
 const ARTICLE_PREFIXES = ["/artigos/", "/en/articles/", "/es/articulos/"];
 const META = /<meta http-equiv="Content-Security-Policy" content="([^"]+)"/;
+
+test("book release blocks absent or stale edge evidence and mismatched production CSP", async () => {
+  const { hash, expected } = bookEdge.policy();
+  const approval = "https://github.com/rodri-oliveira-dev/rodri-oliveira-dev.github.io/issues/554#issuecomment-1";
+  const evidence = hash + " " + approval;
+  for (const value of ["", hash, "0".repeat(64) + " " + approval]) {
+    await assert.rejects(bookEdge.verify(value, () => assert.fail("no HTTP requests without evidence")), /missing or stale/);
+  }
+  const requests = [];
+  const reply = (status, headers) => new Response(null, { status, headers });
+  const headers = { "Content-Security-Policy": expected, "Content-Type": "text/html; charset=utf-8" };
+  assert.equal(await bookEdge.verify(evidence, async (url, options) => {
+    assert.equal(options.method, "HEAD");
+    assert.equal(options.redirect, "manual");
+    requests.push(new URL(url).pathname);
+    return reply(200, headers);
+  }), approval);
+  assert.equal(requests.length, 7);
+  assert.equal(await bookEdge.verify(evidence, async (url) => {
+    const route = new URL(url).pathname;
+    return route === "/" ? reply(200, headers) : reply(404);
+  }), approval);
+  await assert.rejects(bookEdge.verify(evidence, async () => reply(200, {
+    "Content-Security-Policy-Report-Only": expected,
+    "Content-Type": "text/html",
+  })), /probe failed/);
+  await assert.rejects(bookEdge.verify(evidence, async (url) => url.includes("/en/books/")
+    ? reply(404) : reply(200, headers)), /partial publication/);
+  await assert.rejects(bookEdge.verify(evidence, async () => reply(503)), /probe failed/);
+});
 
 function directives(value) {
   const parsed = new Map();

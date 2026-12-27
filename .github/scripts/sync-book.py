@@ -202,6 +202,13 @@ def evidence_day(markdown, kind):
     return day
 
 
+def chapter_content(markdown):
+    header, separator, body = markdown.partition("\n## ")
+    for field in METADATA_DAY.values():
+        header = field.sub("", header)
+    return header.strip() + separator + body
+
+
 def event(kind, subject, commit, path, day=None, timestamp=None):
     return dict(eventId=event_id(kind, subject, commit), kind=kind, subjectId=subject,
                 sourceCommit=commit, sourcePath=path, occurredOn=day, occurredAt=timestamp)
@@ -264,13 +271,17 @@ def reconcile_chapters(snapshot, source, head, tree, events, withdrawals):
         published = old["publishedOn"] if old else evidence_day(markdown, "publication")
         revised = old["revisedOn"] if old else None
         if old is None:
-            events.append(event("chapter-published", cid, head, path if published else "docs/indice.md", published))
+            events.append(event("chapter-published", cid, head, path, published))
         else:
+            previous_markdown = source.markdown(before_sha, old["path"])
             recorded = evidence_day(markdown, "revision")
-            previous = evidence_day(source.markdown(before_sha, old["path"]), "revision")
+            previous = evidence_day(previous_markdown, "revision")
             if recorded and recorded > max(previous or "", revised or ""):
                 revised = recorded
                 events.append(event("chapter-revised", cid, head, path, recorded))
+            elif chapter_content(markdown) != chapter_content(previous_markdown) or any(
+                    old[key] != value for key, value in current.items()):
+                events.append(event("chapter-revised", cid, head, path))
         chapters.append({**current, "revisionCommit": head, "status": "published", "publishedOn": published,
                          "revisedOn": revised, "withdrawnOn": None})
     if areas != snapshot["catalog"]["areas"] or chapters != snapshot["chapters"]:
@@ -282,6 +293,7 @@ def reconcile_chapters(snapshot, source, head, tree, events, withdrawals):
 def reconcile_editions(snapshot, source, head, events, withdrawals):
     before = {edition["tag"]: edition for edition in snapshot["editions"]}
     found = {}
+    inventories = {}
     for release in source.tags():
         edition, official = edition_from_release(source, release, head)
         tag = edition["tag"]
@@ -291,6 +303,7 @@ def reconcile_editions(snapshot, source, head, events, withdrawals):
         if old is None:
             source.verify(edition, official)
         found[tag] = edition
+        inventories[tag] = official
     missing = {tag for tag, edition in before.items() if edition["status"] == "available" and tag not in found}
     if missing != withdrawals:
         raise ValueError("Edition disappearance requires an explicit matching withdrawal")
@@ -308,6 +321,8 @@ def reconcile_editions(snapshot, source, head, events, withdrawals):
         reference = candidate["tag"]
     elif reference in missing:
         reference = None
+    if reference in found and reference in before:
+        source.verify(found[reference], inventories[reference])
     snapshot["editions"] = ordered
     snapshot["referenceEditionTag"] = reference
 

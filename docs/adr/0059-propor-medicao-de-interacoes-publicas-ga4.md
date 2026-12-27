@@ -16,6 +16,8 @@ Reutilizar os ganchos da interface. A instalação depende de `appinstalled` con
 
 Medição otimizada automática atribuiria significados e parâmetros fora desse contrato. Inferir instalação pela presença de uma janela independente, leitura por rolagem final ou entrega pelo retorno da API Web Share confundiria comportamentos distintos. A medição explícita prefere cobertura menor à atribuição sem evidência.
 
+Registrar `book_download_intent` ao ativar um dos links oficiais de PDF ou EPUB nas três páginas de Engenharia .NET, sob os mesmos gates. A medição usa somente a extensão permitida e o contexto já aprovado da página. O GitHub Releases serve o arquivo e o portfólio observa apenas a ativação do link. A medição otimizada de downloads permanece desabilitada.
+
 ## Consequences
 
 Os novos eventos passam pelos mesmos gates de consentimento e transporte. A disponibilidade de confirmação de instalação, compartilhamento e armazenamento varia por navegador e dispositivo. A cobertura da leitura é estimada e a atribuição depende dos sinais que o navegador torna observáveis. A emissão prescinde de dados de formulário, termos de busca, destinatários, identificadores e conteúdo copiado.

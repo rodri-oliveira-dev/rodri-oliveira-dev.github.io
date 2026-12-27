@@ -79,6 +79,7 @@ A [ADR 0059](../adr/0059-propor-medicao-de-interacoes-publicas-ga4.md) propõe o
 | --- | --- |
 | `page_view` | Uma configuração efetiva da tag por documento. `traffic_source` tem um valor de categoria por visualização. |
 | `file_download` | Ativação explícita do download do PDF. `file_extension=pdf`, `resume_language` em PT-BR, EN e ES-419. Representa intenção. |
+| `book_download_intent` | Ativação explícita do link oficial PDF ou EPUB nas páginas editoriais de Engenharia .NET. `file_extension` recebe `pdf` ou `epub` e aplica-se o contexto canônico da página. A coleta omite URL de download, tag e identificadores da edição. A conclusão da transferência ocorre fora do alcance da página. |
 | `professional_link_click` | Ativação de perfil ou repositório previsto. `destination` em `github`, `linkedin`, `medium`, `hashnode` ou `nuget`. |
 | `pwa_install` | Evento `appinstalled` confiável recebido durante a coleta. Uma vez por documento. A abertura do PWA e instruções de instalação ficam fora desta métrica. |
 | `article_read_complete` | Gesto confiável, passagem por um ponto de progresso entre 10% e 50%, passagem pela faixa de 50% a 90% e chegada ao fim com pelo menos 30 segundos visíveis desde o primeiro ponto. Usa o progresso local do documento, com uma emissão por documento. O histórico salvo permanece local. Leituras curtas ou retomadas já além da faixa inicial podem ficar fora da estimativa. |

@@ -1,5 +1,14 @@
 # Cloudflare e homologação da política de borda
 
+## Homologação das páginas do livro antes do Pages
+
+O Full verifica a homologação antes do planejamento. Full, Site Only e Editorial Only repetem a verificação antes de disponibilizar o artefato Pages. O shell do PWA na origem canônica confere o cabeçalho HTTP de enforcement de cada uma das três páginas do livro antes de instalá-las no cache. Qualquer divergência descarta a instalação parcial e mantém o worker ativo.
+
+1. Sob autorização operacional própria, confira no painel a regra `csp-institutional`, sua precedência em relação à `csp-404`, as três rotas canônicas e os aliases `index.html`. Compare as expressões e os valores gerados por `node .github/scripts/print-security-edge-rules.cjs`. Preserve o enforcement com `frame-ancestors 'none'`, Trusted Types e a permissão estrita à sonda de analytics.
+2. Homologue a política efetiva nas rotas de controle e nas variantes do livro. Registre status, tipo de conteúdo e equivalência do cabeçalho sem publicar dados operacionais. Antes da primeira publicação do livro, as rotas podem responder 404. Nesse caso, a aprovação requer a confirmação no painel do filtro efetivo para as respostas futuras, os testes locais da política de 200 e o controle público institucional. Um 404 isolado é insuficiente.
+3. Registre a homologação em comentário da issue com o digest produzido por `node .github/scripts/book-edge-proof.cjs --digest`. A variável de repositório `BOOK_EDGE_HOMOLOGATION` recebe o digest, um espaço e o link permanente desse comentário. O digest vincula a evidência às duas regras CSP geradas. Atualize a evidência e a variável após mudança nessas regras. Esse registro é público e não concede permissão para deploy.
+4. Antes do Pages, o gate confere o digest e faz requisições HEAD sem redirecionamento automático ao controle institucional, às três páginas e aos três aliases. Uma resposta 200 exige o cabeçalho de enforcement correspondente. No smoke após a publicação autorizada, confirme as três respostas canônicas 200, os aliases e a instalação offline em todos os idiomas. Se houver divergência, interrompa a promoção e use o fluxo de recuperação aprovado.
+
 Revisão de 14/12/2026. A [política versionada](../../.github/security-edge-policy.json) registra a referência para a borda do domínio canônico. `status=proposed`, `enabled=false` e `corsHtmlRule.enabled=false` mantêm a política declarativa e sem automação de aplicação. Os resultados HTTP e o relato do mantenedor têm o escopo indicado abaixo. A leitura autenticada da configuração completa do painel segue pendente.
 
 ## Consolidação homologada

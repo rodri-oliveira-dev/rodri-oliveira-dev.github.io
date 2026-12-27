@@ -2,9 +2,11 @@
 
 from copy import deepcopy
 import importlib.util
+import json
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 from urllib.parse import urlsplit
 import xml.etree.ElementTree as ET
 
@@ -20,6 +22,9 @@ feed_spec.loader.exec_module(feed)
 render_spec = importlib.util.spec_from_file_location("render_book", Path(__file__).with_name("render-book.py"))
 render = importlib.util.module_from_spec(render_spec)
 render_spec.loader.exec_module(render)
+pr_spec = importlib.util.spec_from_file_location("book_pr", Path(__file__).with_name("book-sync-pr.py"))
+proposal = importlib.util.module_from_spec(pr_spec)
+pr_spec.loader.exec_module(proposal)
 BEFORE = "1" * 40
 AFTER = "2" * 40
 OLD_EDITION = "3" * 40
@@ -103,7 +108,9 @@ class BookCatalogTests(unittest.TestCase):
     def test_same_editorial_bytes_keep_the_old_pin_and_produce_no_candidate(self):
         with tempfile.TemporaryDirectory() as directory:
             output = Path(directory) / "snapshot.json"
-            self.assertIn("No editorial changes", sync.prepare(self.approved, BookSource(), output))
+            source = BookSource()
+            self.assertIn("No editorial changes", sync.prepare(self.approved, source, output))
+            self.assertEqual(source.verified, [self.approved["referenceEditionTag"]])
             self.assertFalse(output.exists())
 
     def test_new_chapter_neither_changes_edition_nor_fabricates_dates(self):
@@ -113,6 +120,13 @@ class BookCatalogTests(unittest.TestCase):
         self.assertEqual(result["catalog"]["sourceCommit"], AFTER)
         self.assertEqual(result["chapters"][1]["publishedOn"], None)
         self.assertEqual(result["events"][-1]["kind"], "chapter-published")
+        self.assertEqual(result["events"][-1]["sourcePath"], chapter_file("C02"))
+        for language in render.ROUTES:
+            html = render.render(result, language)
+            recent = html.split('id="recent"', 1)[1].split("</section>", 1)[0]
+            self.assertIn(blob_url(AFTER, chapter_file("C02")), recent)
+            self.assertNotIn("<time", recent)
+            self.assertLess(html.index('id="recent"'), html.index('id="chapters"'))
         self.assertEqual(sync.reconcile(result, source)[0], result)
 
     def test_revision_keeps_chapter_identity_and_publication_date(self):
@@ -121,6 +135,19 @@ class BookCatalogTests(unittest.TestCase):
         self.assertEqual(result["chapters"][0]["publishedOn"], None)
         self.assertEqual(result["chapters"][0]["revisedOn"], "2026-12-26")
         self.assertEqual(result["events"][0]["kind"], "chapter-revised")
+
+    def test_changed_chapter_without_new_revision_date_has_undated_history(self):
+        class ChangedSource(BookSource):
+            def markdown(self, commit, path):
+                if path == chapter_file("C01") and commit == AFTER:
+                    return super().markdown(BEFORE, path) + "\n## Exemplo\n\nTexto atualizado.\n"
+                return super().markdown(commit, path)
+
+        result, _ = sync.reconcile(self.approved, ChangedSource(revised=True))
+        self.assertEqual(result["events"][-1]["kind"], "chapter-revised")
+        self.assertIsNone(result["events"][-1]["occurredOn"])
+        self.assertIsNone(result["chapters"][0]["revisedOn"])
+        self.assertNotIn(chapter_file("C01"), render.recent_markup(result, "pt-BR", render.COPY["pt-BR"]))
 
     def test_revised_date_never_moves_back_after_an_upstream_correction(self):
         days = {BEFORE: "2026-11-26", "5" * 40: "2026-12-26",
@@ -249,3 +276,92 @@ class BookCatalogTests(unittest.TestCase):
         restored = validate_snapshot(sync.json.loads(original))
         self.assertEqual([render.render(restored, language) for language in render.ROUTES], expected[0])
         self.assertEqual(feed.build_feed(restored), expected[1])
+
+
+class BookProposalTests(unittest.TestCase):
+    def setUp(self):
+        self.rows = []
+        self.closed = []
+        self.calls = []
+        self.remote = ""
+        self.base = BEFORE
+        self.matches = True
+        self.repo = "example/portfolio"
+        self.url = "https://github.com/example/portfolio/pull/1"
+        self.addCleanup(patch.stopall)
+        patch.object(proposal, "command", self.command).start()
+        patch.object(proposal, "changed_paths", return_value={proposal.SNAPSHOT}).start()
+        patch.object(proposal, "worker_template", return_value="worker").start()
+        patch.object(proposal, "run_script").start()
+        patch.object(proposal, "equivalent_candidate", side_effect=lambda _: self.matches).start()
+
+    def command(self, *args):
+        self.calls.append(args)
+        if args[:2] == ("git", "rev-parse"):
+            return BEFORE if args[2] == "HEAD" else self.remote
+        if args[:2] == ("git", "ls-remote"):
+            revision = self.base if args[-1] == "refs/heads/main" else self.remote
+            return f"{revision}\t{args[-1]}" if revision else ""
+        if args[:2] == ("git", "rev-list"):
+            return f"{self.remote} {BEFORE}"
+        if args[:2] == ("git", "show") and "--format=%an <%ae>%n%s" in args:
+            return "github-actions[bot] <41898282+github-actions[bot]@users.noreply.github.com>\n" + proposal.TITLE
+        if args[:3] == ("gh", "pr", "list"):
+            return json.dumps(self.closed if "closed" in args else self.rows)
+        if args[:3] == ("gh", "pr", "create"):
+            return self.url
+        return ""
+
+    def publish(self):
+        return proposal.publish(self.repo, BEFORE, f"https://github.com/{self.repo}/actions/runs/1")
+
+    def test_new_proposal_uses_a_lease_even_when_the_branch_does_not_exist(self):
+        self.assertEqual(self.publish(), self.url)
+        self.assertIn(("git", "push", f"--force-with-lease={proposal.REF}:", "origin", f"HEAD:{proposal.REF}"), self.calls)
+        self.assertEqual(sum(call[:3] == ("gh", "pr", "create") for call in self.calls), 1)
+
+    def test_retries_pr_creation_after_a_push_but_leaves_an_existing_pr_alone(self):
+        self.remote = AFTER
+        self.assertEqual(self.publish(), self.url)
+        self.assertTrue(any(call[:3] == ("gh", "pr", "create") for call in self.calls))
+        self.rows = [{"number": 1, "url": self.url, "baseRefName": "main", "isCrossRepository": False}]
+        self.calls.clear()
+        self.assertEqual(self.publish(), self.url)
+        self.assertFalse(any(call[:3] in {("gh", "pr", "create"), ("gh", "pr", "edit")} for call in self.calls))
+        self.assertFalse(any(call[:2] == ("git", "push") for call in self.calls))
+
+    def test_new_snapshot_updates_the_open_pr_with_a_lease(self):
+        self.remote = AFTER
+        self.matches = False
+        self.rows = [{"number": 1, "url": self.url, "baseRefName": "main", "isCrossRepository": False}]
+        self.assertEqual(self.publish(), self.url)
+        self.assertIn(("git", "push", f"--force-with-lease={proposal.REF}:{AFTER}", "origin", f"HEAD:{proposal.REF}"), self.calls)
+        self.assertTrue(any(call[:3] == ("gh", "pr", "edit") for call in self.calls))
+
+    def test_duplicate_or_stale_base_blocks_writes(self):
+        self.base = AFTER
+        with self.assertRaisesRegex(ValueError, "main advanced"):
+            self.publish()
+        self.base = BEFORE
+        self.rows = [{"number": num, "url": self.url, "baseRefName": "main", "isCrossRepository": False}
+                     for num in (1, 2)]
+        with self.assertRaisesRegex(ValueError, "Unexpected open PR"):
+            self.publish()
+        self.assertFalse(any(call[:2] == ("git", "push") for call in self.calls))
+
+    def test_automation_does_not_reopen_an_unchanged_candidate_closed_by_review(self):
+        self.remote = AFTER
+        self.closed = [{"url": self.url, "headRefOid": AFTER, "isCrossRepository": False}]
+        self.assertEqual(self.publish(), self.url)
+        self.assertFalse(any(call[:3] == ("gh", "pr", "create") for call in self.calls))
+
+    def test_only_book_lastmods_can_vary_between_equivalent_candidates(self):
+        def sitemap(day, other):
+            return f"""<urlset><url><loc>{proposal.SITE_ORIGIN}/en/books/engenharia-dotnet/</loc>
+            <lastmod>{day}</lastmod></url><url><loc>{proposal.SITE_ORIGIN}/other/</loc>
+            <lastmod>{other}</lastmod></url></urlset>"""
+        normalize = proposal.sitemap_without_book_days
+        self.assertEqual(normalize(sitemap("2026-12-27", "2026-01-01")),
+                         normalize(sitemap("2026-12-28", "2026-01-01")))
+        self.assertNotEqual(normalize(sitemap("2026-12-27", "2026-01-02")),
+                            normalize(sitemap("2026-12-28", "2026-01-01")))

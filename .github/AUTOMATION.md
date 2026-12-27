@@ -315,11 +315,17 @@ Essa separação mantém uma ferramenta de recuperação operacional sem consumi
 
 Os workflows de importação, sincronização e otimização da imagem Open Graph usam o `GITHUB_TOKEN` com permissões explícitas de `contents: write` e `pull-requests: write` quando nenhum token dedicado é configurado.
 
-O `GITHUB_TOKEN` não propaga eventos de PR e push disparados por suas próprias escritas. O workflow compartilhado despacha e confere os gates explicitamente nesse caso, sem exigir nova aprovação humana. O secret opcional já existente `AUTOMATION_PR_TOKEN`, com acesso mínimo a conteúdo e Pull Requests, permite os checks nativos de PR quando configurado.
+Para esses fluxos, o workflow compartilhado despacha e confere os gates explicitamente ao usar `GITHUB_TOKEN`. O GitHub coloca as execuções de PR disparadas pelo token integrado em estado de aprovação pendente. O secret opcional já existente `AUTOMATION_PR_TOKEN`, com acesso mínimo a conteúdo e Pull Requests, permite os checks nativos de PR sem essa aprovação inicial quando configurado. [Eventos e aprovações do GitHub Actions](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow#triggering-a-workflow-from-a-workflow)
 
 Quando `AUTOMATION_PR_TOKEN` existe, ele é preferido. Caso contrário, os workflows usam `github.token` como fallback e informam essa condição no Job Summary.
 
 O reconciliador [`editorial-publication.yml`](workflows/editorial-publication.yml) atende os três fluxos após merge efetivo, inclusive auto-merge posterior ou merge manual. Ele valida a HEAD, a última release completa, os checks da revisão, releases pendentes e a elegibilidade Site Only. O modo Web Push é `dry-run` se apenas EN/ES ou artefatos sem novo item PT-BR mudaram; alteração no catálogo PT-BR mantém `enqueue` sob os gates existentes. A aprovação em `release-dev` é a única aprovação humana de release. Veja [ADR 0026](../docs/adr/0026-reconciliar-publicacao-editorial-com-site-only.md) e o [runbook](../docs/release-workflows.md).
+
+### Sincronização do livro Engenharia .NET
+
+[`sync-book.yml`](workflows/sync-book.yml) consulta a origem diariamente às 08h23 UTC e aceita despacho administrativo na `main` protegida. O job de leitura valida o catálogo, as edições estáveis `livro-*`, os checksums e as atestações da edição vigente e de candidatas novas. Uma revisão válida sem mudanças termina antes do job de escrita. Ausência de edição ou capítulo previamente publicado exige confirmação explícita pelo input correspondente. Um erro de consulta ou de verificação preserva a versão aprovada.
+
+O job de escrita usa apenas `GITHUB_TOKEN` e a branch dedicada `editorial/sync-book`. A branch recebe o snapshot, as três páginas, RSS, sitemap e revisão PWA conforme o diff. A pessoa responsável pode aprovar no GitHub as execuções dos checks e revisar o PR. Merge e release seguem seus gates próprios. Antes da distribuição de Pages, a homologação de borda exige prova vigente. [SDD e recuperação](../docs/specs/issue-549-engenharia-dotnet-livro-vivo.md#operação-editorial-e-recuperação)
 
 ### IndexNow
 

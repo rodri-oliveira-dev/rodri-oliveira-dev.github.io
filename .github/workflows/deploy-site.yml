@@ -232,6 +232,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 .github/scripts/release-authorization.py verify --revision "${{ needs.preflight.outputs.sha }}"
+      - name: Require book edge homologation before Pages distribution
+        env:
+          BOOK_EDGE_HOMOLOGATION: ${{ vars.BOOK_EDGE_HOMOLOGATION }}
+        run: node .github/scripts/book-edge-proof.cjs
       - name: Recheck approved Pages artifact before deployment
         env:
           GH_TOKEN: ${{ github.token }}

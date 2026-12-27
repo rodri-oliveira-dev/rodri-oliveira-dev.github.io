@@ -56,6 +56,8 @@ const RESUMES = new Map([
   ["/en/resume/rodrigo-de-oliveira.pdf", "en"],
   ["/es/curriculo/rodrigo-de-oliveira.pdf", "es-419"],
 ]);
+const BOOK_PAGES = new Set(["/livros/engenharia-dotnet/", "/en/books/engenharia-dotnet/", "/es/libros/engenharia-dotnet/"]);
+const BOOK_ASSET = /^\/rodri-oliveira-dev\/engenharia-dotnet\/releases\/download\/livro-[a-f0-9]{40}\/engenharia-dotnet\.(pdf|epub)$/;
 const PROFILES = [
   ["github", "https://github.com", /^\/rodri-oliveira-dev(?:\/|$)/i],
   ["linkedin", "https://www.linkedin.com", /^\/in\/rodri-oliveira-dev\/?$/i],
@@ -163,11 +165,16 @@ function clearAnalyticsCookies() {
 function analyticsEvent(event) {
   if (event.defaultPrevented || !event.isTrusted || event.button !== (event.type === "auxclick" ? 1 : 0)) return null;
   const link = event.target.closest?.("a[href], button[data-resume-download]");
-  if (link?.hasAttribute("data-book-download")) return null;
   const address = link?.href ?? link?.dataset?.resumeDownload;
   if (!address) return null;
   const url = new URL(address);
   if (url.username || url.password) return null;
+  if (link.hasAttribute("data-book-download")) {
+    if (!BOOK_PAGES.has(location.pathname) || url.origin !== "https://github.com" ||
+        url.href !== url.origin + url.pathname) return null;
+    const format = BOOK_ASSET.exec(url.pathname)?.[1];
+    return format ? ["book_download_intent", { file_extension: format }] : null;
+  }
   const resumeLanguage = url.origin === ORIGIN && RESUMES.get(url.pathname);
   if (resumeLanguage && (link.hasAttribute("download") || link.dataset?.resumeDownload)) {
     return ["file_download", { file_extension: "pdf", resume_language: resumeLanguage }];

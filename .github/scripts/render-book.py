@@ -17,7 +17,7 @@ COPY = {
         "skip": "Ir para o conteúdo", "locale": "pt_BR", "languages": "Idioma", "nav": "Nesta página", "primary": "Navegação principal",
         "description": "Baixe gratuitamente Engenharia .NET em PDF ou EPUB. Consulte o índice de capítulos sobre C#, .NET e arquitetura de software.",
         "intro": "Um livro digital gratuito de Rodrigo de Oliveira sobre C#, .NET e as decisões de engenharia que sustentam sistemas em produção.",
-        "language": "Livro em português brasileiro.", "cover": "Capa da edição oficial de Engenharia .NET",
+        "language": "Livro em português brasileiro.", "cover": "Capa representativa de Engenharia .NET",
         "download": "Baixar", "pdf": "Paginação fixa para leitura e impressão.", "epub": "Texto adaptável para leitores digitais.",
         "edition": "Edição oficial", "download_unavailable": "Os downloads da edição estão indisponíveis.",
         "chapters": "Capítulos e percursos de estudo", "chapter_count": "{chapters} capítulos em {areas} áreas",
@@ -28,14 +28,16 @@ COPY = {
         "author": "Sobre o autor", "author_text": "Rodrigo de Oliveira é arquiteto de software, com atuação em .NET, modernização de sistemas e arquitetura de soluções.",
         "profile": "Conhecer o autor", "case_study": "Ler o estudo de caso do livro", "back": "Voltar ao portfólio", "projects": "Ver em Projetos",
         "license": "Licenciamento", "editorial_license": "Conteúdo editorial e livro", "code_license": "Exemplos de código",
-        "cover_credit": "Capa da edição oficial, redimensionada e convertida para WebP.",
+        "cover_credit": "Capa representativa da obra, adaptada de uma edição oficial e convertida para WebP.",
+        "recent": "Últimos capítulos publicados", "undated": "Publicações sem data confirmada",
+        "no_recent": "O histórico ainda não registra novas publicações de capítulos. Consulte o catálogo completo abaixo.",
         "connection": "Os links para o GitHub, o feed e os downloads exigem conexão.", "rss": "Acompanhar novidades por RSS", "withdrawn": "Retirada",
     },
     "en": {
         "skip": "Skip to content", "locale": "en_US", "languages": "Language", "nav": "On this page", "primary": "Main navigation",
         "description": "Download Engenharia .NET for free as a PDF or EPUB in Brazilian Portuguese, and browse the chapters on C#, .NET, and software architecture.",
         "intro": "A free digital book by Rodrigo de Oliveira on C#, .NET, and the engineering decisions behind systems in production.",
-        "language": "The book and downloads are in Brazilian Portuguese.", "cover": "Cover of the official Engenharia .NET edition",
+        "language": "The book and downloads are in Brazilian Portuguese.", "cover": "Representative cover of Engenharia .NET",
         "download": "Download", "pdf": "Fixed layout for reading and printing.", "epub": "Adjustable text for ebook readers.",
         "edition": "Official edition", "download_unavailable": "The edition downloads are unavailable.",
         "chapters": "Chapters and study paths", "chapter_count": "{chapters} chapters across {areas} areas",
@@ -46,14 +48,16 @@ COPY = {
         "author": "About the author", "author_text": "Rodrigo de Oliveira is a software architect whose work includes .NET, systems modernization, and solution architecture.",
         "profile": "Meet the author", "case_study": "Read the book case study", "back": "Back to the portfolio", "projects": "View in Projects",
         "license": "Licensing", "editorial_license": "Editorial content and the book", "code_license": "Code examples",
-        "cover_credit": "Cover of the official edition, resized and converted to WebP.",
+        "cover_credit": "Representative cover of the book, adapted from an official edition and converted to WebP.",
+        "recent": "Latest published chapters", "undated": "Publications with no confirmed date",
+        "no_recent": "The history does not yet record any new chapter publications. Browse the full catalog below.",
         "connection": "GitHub links, the feed, and downloads require an internet connection.", "rss": "Follow updates via RSS (Brazilian Portuguese)", "withdrawn": "Withdrawn",
     },
     "es-419": {
         "skip": "Ir al contenido", "locale": "es_LA", "languages": "Idioma", "nav": "En esta página", "primary": "Navegación principal",
         "description": "Descarga gratis Engenharia .NET en PDF o EPUB en portugués de Brasil y consulta los capítulos de C#, .NET y arquitectura de software.",
         "intro": "Un libro digital gratuito de Rodrigo de Oliveira sobre C#, .NET y las decisiones de ingeniería que sostienen los sistemas en producción.",
-        "language": "El libro y los archivos están en portugués de Brasil.", "cover": "Portada de la edición oficial de Engenharia .NET",
+        "language": "El libro y los archivos están en portugués de Brasil.", "cover": "Portada representativa de Engenharia .NET",
         "download": "Descargar", "pdf": "Paginación fija para leer e imprimir.", "epub": "Texto adaptable para lectores digitales.",
         "edition": "Edición oficial", "download_unavailable": "Las descargas de la edición no están disponibles.",
         "chapters": "Capítulos y rutas de estudio", "chapter_count": "{chapters} capítulos en {areas} áreas",
@@ -64,7 +68,9 @@ COPY = {
         "author": "Sobre el autor", "author_text": "Rodrigo de Oliveira es arquitecto de software y trabaja con .NET, modernización de sistemas y arquitectura de soluciones.",
         "profile": "Conocer al autor", "case_study": "Leer el estudio de caso del libro", "back": "Volver al portafolio", "projects": "Ver en Proyectos",
         "license": "Licencias", "editorial_license": "Contenido editorial y libro", "code_license": "Ejemplos de código",
-        "cover_credit": "Portada de la edición oficial, redimensionada y convertida a WebP.",
+        "cover_credit": "Portada representativa de la obra, adaptada a partir de una edición oficial y convertida a WebP.",
+        "recent": "Últimos capítulos publicados", "undated": "Publicaciones sin fecha confirmada",
+        "no_recent": "El historial aún no registra nuevas publicaciones de capítulos. Consulta el catálogo completo a continuación.",
         "connection": "Los enlaces a GitHub, el feed y las descargas requieren conexión a internet.", "rss": "Seguir las novedades por RSS (portugués de Brasil)", "withdrawn": "Retirada",
     },
 }
@@ -129,6 +135,32 @@ def catalog_sections(snapshot, language):
     return "\n".join(sections), len(chapters)
 
 
+def chapter_event_markup(item, snapshot, chapter, language):
+    subject = item["subjectId"]
+    identifier = f'<span lang="pt-BR">{subject} · {escape(chapter["title"])}</span>' if chapter else subject
+    if item["kind"] in {"chapter-published", "chapter-revised"} and chapter["status"] == "published":
+        source = blob_url(snapshot["catalog"]["sourceCommit"], chapter["path"])
+        identifier = f'<a href="{source}">{identifier}</a>'
+    day = item["occurredOn"]
+    return identifier + (f' · <time datetime="{day}">{calendar_label(day, language)}</time>' if day else "")
+
+
+def recent_markup(snapshot, language, copy):
+    chapters = {chapter["id"]: chapter for chapter in snapshot["chapters"] if chapter["status"] == "published"}
+    published = [item for item in snapshot["events"]
+                 if item["kind"] == "chapter-published" and item["subjectId"] in chapters]
+    if not published:
+        return f'<p>{copy["no_recent"]}</p>'
+    dated = [item for item in published if item["occurredOn"]][:5]
+    undated = [item for item in published if not item["occurredOn"]]
+    groups = []
+    for items, heading in ((dated, ""), (undated, f'<h3>{copy["undated"]}</h3>')):
+        if items:
+            links = [chapter_event_markup(item, snapshot, chapters[item["subjectId"]], language) for item in items]
+            groups.append(heading + "<ul>" + "".join(f"<li>{link}</li>" for link in links) + "</ul>")
+    return "".join(groups)
+
+
 def history_markup(snapshot, language, copy):
     display_locale = tuple(ROUTES).index(language)
     chapters = {chapter["id"]: chapter for chapter in snapshot["chapters"]}
@@ -137,16 +169,9 @@ def history_markup(snapshot, language, copy):
         kind = item["kind"]
         if kind == "edition-published":
             continue
-        subject = item["subjectId"]
         label = EVENT_LABELS[kind][display_locale]
-        chapter = chapters.get(subject)
-        identifier = f'<span lang="pt-BR">{subject} · {escape(chapter["title"])}</span>' if chapter else subject
-        day = item["occurredOn"]
-        date_markup = f' · <time datetime="{day}">{calendar_label(day, language)}</time>' if day else ""
-        if kind in {"chapter-published", "chapter-revised"} and chapter["status"] == "published":
-            source = blob_url(item["sourceCommit"], item["sourcePath"])
-            identifier = f'<a href="{source}">{identifier}</a>'
-        items.append(f'<li id="{item["eventId"]}">{label} · {identifier}{date_markup}</li>')
+        details = chapter_event_markup(item, snapshot, chapters.get(item["subjectId"]), language)
+        items.append(f'<li id="{item["eventId"]}">{label} · {details}</li>')
     editions = []
     events = {item["subjectId"]: item["eventId"] for item in snapshot["events"] if item["kind"] == "edition-published"}
     for edition in snapshot["editions"]:
@@ -206,7 +231,7 @@ def render(snapshot, language):
         current = ' aria-current="page"' if lang == language else ""
         css = "lang-link active" if current else "lang-link"
         language_links.append(f'<a class="{css}" href="{ROUTES[lang]}" lang="{lang}"{current}>{label}</a>')
-    navigation = "".join(f'<li><a href="#{key}">{copy[key]}</a></li>' for key in ("chapters", "history", "author"))
+    navigation = "".join(f'<li><a href="#{key}">{copy[key]}</a></li>' for key in ("recent", "chapters", "history", "author"))
     sections, chapter_count = catalog_sections(snapshot, language)
     count = copy["chapter_count"].format(chapters=chapter_count, areas=len(snapshot["catalog"]["areas"]))
     cover = f'<img class="book-cover" src="{COVER}" width="600" height="900" alt="{copy["cover"]}">'
@@ -266,7 +291,7 @@ def render(snapshot, language):
     </div>
   </header>
   <main id="main" class="book-page">
-    <section class="section">
+    <section class="section" id="downloads" data-public-anchor>
       <div class="container book-intro">
         <div>
           <h1 lang="pt-BR">{title}</h1>
@@ -279,6 +304,12 @@ def render(snapshot, language):
       </div>
     </section>
     <nav class="container" aria-label="{copy['nav']}"><ul class="book-actions">{navigation}</ul></nav>
+    <section class="section" id="recent" data-public-anchor>
+      <div class="container">
+        <h2>{copy['recent']}</h2>
+        {recent_markup(snapshot, language, copy)}
+      </div>
+    </section>
     <section class="section" id="chapters" data-public-anchor>
       <div class="container">
         <h2>{copy['chapters']}</h2>

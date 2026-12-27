@@ -16,6 +16,10 @@ Propor coleta somente leitura em CI, com extração determinística no portfóli
 
 Manter catálogo, revisões e retiradas independentes da edição oficial. Datas públicas exigem evidência pertinente ao evento. Preservar o fluxo de PR, gates e aprovação de release. O candidato de metadados não aciona deploy nem distribuição. A [SDD #549](../specs/issue-549-engenharia-dotnet-livro-vivo.md) define o contrato, as fontes, a classificação do diff e a recuperação.
 
+A coleta diária na `main` protegida usa uma etapa somente leitura para verificar a origem e gerar o candidato. Uma segunda etapa com o token integrado propõe o diff em um único PR da branch `editorial/sync-book`. O mesmo candidato na mesma base conserva a proposta anterior. A escrita limita-se ao snapshot e aos derivados gerados, com comparação da base e lease do ref. Essa opção elimina a promoção manual de artefatos e mantém a aprovação explícita dos checks e do merge.
+
+Centralizar os downloads vigentes nas páginas do livro e manter uma capa representativa derivada de edição oficial verificável. Propor que Pages exija homologação da CSP de borda antes de distribuir o shell. O worker verifica o cabeçalho HTTP da origem canônica no momento da instalação. A meta CSP permanece como proteção do HTML, inclusive na hospedagem direta do GitHub Pages. A [ADR 0029](0029-propor-integridade-e-leitura-offline-do-pwa.md) continua como fundamento da integridade do shell.
+
 ## Consequences
 
 A página, a descoberta e o feed podem ser produzidos com os mesmos insumos, inclusive sem acesso à origem durante o build. A equipe do portfólio precisa manter testes que detectem mudanças incompatíveis no índice e revisar correções, retiradas e troca de edição. Se os documentos atuais deixarem de fornecer dados essenciais, reavaliar um manifesto de origem com o mantenedor do livro em PR complementar autorizado. O aceite desta proposta cabe à revisão humana.

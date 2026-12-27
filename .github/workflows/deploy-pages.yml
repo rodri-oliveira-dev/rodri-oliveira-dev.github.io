@@ -148,6 +148,10 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
           ref: ${{ github.sha }}
+      - name: Require book edge homologation before Full planning
+        env:
+          BOOK_EDGE_HOMOLOGATION: ${{ vars.BOOK_EDGE_HOMOLOGATION }}
+        run: node .github/scripts/book-edge-proof.cjs
       - name: Resolve explicit operational policy
         id: config
         env:
@@ -1005,6 +1009,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RELEASE_SHA: ${{ needs.preflight.outputs.sha }}
         run: test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$RELEASE_SHA"
+      - name: Require book edge homologation before Pages distribution
+        env:
+          BOOK_EDGE_HOMOLOGATION: ${{ vars.BOOK_EDGE_HOMOLOGATION }}
+        run: node .github/scripts/book-edge-proof.cjs
       - name: Recheck approved Pages artifact before deployment
         env:
           GH_TOKEN: ${{ github.token }}

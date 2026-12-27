@@ -537,6 +537,15 @@
       "sourcePath": "releases/tag/livro-091c81bc3a62ab274b8b60828bd247be9ef9f5f2",
       "occurredOn": "2026-11-26",
       "occurredAt": "2026-11-26T16:19:08Z"
+    },
+    {
+      "eventId": "engenharia-dotnet-chapter-published-c36-a24a2b07641e8c4299fc5d19293e52fb1959878a",
+      "kind": "chapter-published",
+      "subjectId": "C36",
+      "sourceCommit": "a24a2b07641e8c4299fc5d19293e52fb1959878a",
+      "sourcePath": "docs/aplicacoes-e-dados/c36-arquitetura-cache-consistencia.md",
+      "occurredOn": null,
+      "occurredAt": null
     }
   ]
 }
