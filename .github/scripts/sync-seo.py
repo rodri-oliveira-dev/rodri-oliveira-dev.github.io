@@ -72,10 +72,13 @@ PERSON_PROFILES = [
     "https://hashnode.com/@rodri-oliveira-dev",
     "https://linktr.ee/rodri.oliveira.dev",
     "https://threads.net/@rodri.oliveira.dev",
+    "https://x.com/rodrioliveirait",
+    "https://www.reddit.com/user/RodriOliveira/",
+    "https://www.youtube.com/@rodrigodotnet",
 ]
 # Only public handles and personal profiles established by the owner's public links.
 # Organizations, projects, newsletters and package pages are separate entities.
-PERSON_ALTERNATE_NAMES = ["rodri-oliveira-dev", "rodri.oliveira.dev", "rodrigodotnet"]
+PERSON_ALTERNATE_NAMES = ["rodri-oliveira-dev", "rodri.oliveira.dev", "rodrigodotnet", "rodrioliveirait", "RodriOliveira"]
 NEWSLETTER_URL = (
     "https://www.linkedin.com/newsletters/"
     "caf%C3%A9-com-c%C3%B3digo-6880618748047314945/"

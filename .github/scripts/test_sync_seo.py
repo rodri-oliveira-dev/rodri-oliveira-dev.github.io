@@ -340,7 +340,7 @@ class SpanishInfrastructureTests(unittest.TestCase):
             "@id": f"{sync.SITE_URL}#person",
             "name": "Rodrigo de Oliveira",
             "url": sync.SITE_URL,
-            "alternateName": ["rodri-oliveira-dev", "rodri.oliveira.dev", "rodrigodotnet"],
+            "alternateName": ["rodri-oliveira-dev", "rodri.oliveira.dev", "rodrigodotnet", "rodrioliveirait", "RodriOliveira"],
             "sameAs": [
                 "https://github.com/rodri-oliveira-dev",
                 "https://www.linkedin.com/in/rodri-oliveira-dev",
@@ -350,6 +350,9 @@ class SpanishInfrastructureTests(unittest.TestCase):
                 "https://hashnode.com/@rodri-oliveira-dev",
                 "https://linktr.ee/rodri.oliveira.dev",
                 "https://threads.net/@rodri.oliveira.dev",
+                "https://x.com/rodrioliveirait",
+                "https://www.reddit.com/user/RodriOliveira/",
+                "https://www.youtube.com/@rodrigodotnet",
             ],
             "image": f"{sync.SITE_URL}assets/profile/rodrigo-about.webp",
             "worksFor": {"@type": "Organization", "name": "CI&T"},
