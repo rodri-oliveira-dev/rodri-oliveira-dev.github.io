@@ -123,6 +123,14 @@ A release nova recebe conferência de bytes e atestação antes de entrar em can
 
 Cada landing tem canônica própria, página e metadados localizados. A entidade `Book` usa o `@id` já publicado no estudo em PT, com `url` na landing PT e `inLanguage` da obra igual a `pt-BR`. A data comprovada pertence à edição `workExample`. O `llms.txt` anuncia as três landings e a skill pública de projetos aponta para elas. ARD e `ai-catalog.json` mantêm cinco skills. Os schemas fechados de WebMCP permanecem estáveis. A ferramenta já retorna o estudo localizado, que oferece o link editorial em HTML. A imagem social é uma composição local de 1200 × 630 com a capa original. Os três caminhos foram incluídos como entradas exatas na classe institucional de CSP já existente, sem mudança de diretivas ou aplicação de regras externas.
 
+### Acompanhamento da #554
+
+O feed independente fica em `/livros/engenharia-dotnet/feed.xml` e foi anunciado nas três landings. Usa GUIDs por evento, aponta para o histórico da obra e só emite `pubDate` quando há timestamp comprovado. Edições e capítulos retirados mantêm âncoras históricas para que itens antigos continuem resolvendo. A edição retirada deixa de oferecer download na landing. Os feeds autorais e da newsletter conservam suas fontes.
+
+O shell com 83 entradas inclui as três landings, a capa e seus estilos. PDF, EPUB e feed do livro ficam fora do precache. Chromium 158, Edge 159, Firefox 159 e WebKit 27.2 passaram o cenário local a partir da home, com o servidor desligado antes da primeira visita a cada landing e com o feed disponível após reconectar. A simulação usou o mesmo ajuste de CSP HTTP da fixture CI. O Firefox foi repetido isoladamente após timeout em execução paralela. Homologação física permanece pendente.
+
+O `page_view` usa a categoria pública existente `page`, a canônica e os controles já vigentes de consentimento, worker e edge. O teste com mocks confirmou aceite, recusa e revogação em Web e modo instalado. Os links dos livros são marcados para preservar a semântica dos eventos existentes, inclusive o download do currículo. A integração dos eventos editoriais no Web Push permanece fora dessa autorização. O canal aprovado cobre publicações autorais e requer consentimento e validação próprios para qualquer ampliação. Novidades e RSS atendem à jornada enquanto uma decisão separada não existir.
+
 ### Medições da #550
 
 Artefato montado com `python .github/scripts/assemble-site.py . <destino-temporário>` a partir de `ef792e7`, servido apenas em loopback com `serve-test-site.py`. A inspeção usou Playwright 1.65.0 no Windows, tema padrão, movimento reduzido e JavaScript habilitado. As quatro rotas por idioma abrangem home com o card de Projetos, estudo, artigo e currículo HTML. Cada combinação confirmou HTTP 200, um `h1` e ausência de overflow horizontal do documento. A largura inicial foi medida após `load` e `document.fonts.ready` via `getBoundingClientRect()` e `getComputedStyle()`.

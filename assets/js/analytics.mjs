@@ -163,6 +163,7 @@ function clearAnalyticsCookies() {
 function analyticsEvent(event) {
   if (event.defaultPrevented || !event.isTrusted || event.button !== (event.type === "auxclick" ? 1 : 0)) return null;
   const link = event.target.closest?.("a[href], button[data-resume-download]");
+  if (link?.hasAttribute("data-book-download")) return null;
   const address = link?.href ?? link?.dataset?.resumeDownload;
   if (!address) return null;
   const url = new URL(address);

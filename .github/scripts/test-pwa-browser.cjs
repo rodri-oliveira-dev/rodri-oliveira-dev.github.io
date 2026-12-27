@@ -70,11 +70,14 @@ const restartServer = async () => {
       await first.locator(".pwa-reading").waitFor({ state: "attached" });
       assert.equal(await first.locator(".pwa-reading").isHidden(), true,
         "empty reading list must be hidden on the home");
+      const book = JSON.parse(fs.readFileSync(path.join(testRoot, "assets/data/engenharia-dotnet.v1.json"), "utf8"));
+      const bookDownloadCount = book.referenceEditionTag ? 1 : 0;
       const routes = ["/", "/en/", "/es/", "/curriculo/", "/en/resume/", "/es/curriculo/",
         "/servicos/", "/en/services/", "/es/servicios/", "/biblioteca-offline/",
         "/en/offline-library/", "/es/biblioteca-offline/", "/artigos/", "/en/articles/", "/es/articulos/",
         "/artigos/rss/", "/en/articles/rss/", "/es/articulos/rss/",
-        "/notificacoes/", "/privacidade-web-push/"];
+        "/notificacoes/", "/privacidade-web-push/",
+        "/livros/engenharia-dotnet/", "/en/books/engenharia-dotnet/", "/es/libros/engenharia-dotnet/"];
       const shellRoutes = await first.evaluate(async () => {
         const name = (await caches.keys()).find((value) => value.startsWith("rodrigo-portfolio-pwa-shell-"));
         return name ? {
@@ -83,10 +86,13 @@ const restartServer = async () => {
         } : null;
       });
       assert.ok(shellRoutes?.name, "an activated, complete shell must exist");
+      assert.ok(!shellRoutes.paths.some((route) => /\.(?:pdf|epub)$/.test(route)));
+      assert.ok(!shellRoutes.paths.includes("/livros/engenharia-dotnet/feed.xml"));
       for (const route of routes) assert.ok(shellRoutes.paths.includes(route), "missing institutional shell route " + route);
       for (const asset of [
         "/assets/css/design-tokens.css", "/assets/css/navigation.css",
         "/assets/js/navigation-motion.mjs", "/assets/js/vendor/motion-mini-15.0.3.js",
+        "/assets/css/book.css", "/assets/books/engenharia-dotnet-cover.webp",
       ]) {
         assert.ok(shellRoutes.paths.includes(asset), "missing verified offline design resource " + asset);
       }
@@ -112,6 +118,11 @@ const restartServer = async () => {
           assert.ok((await first.title()).includes("Rodrigo"), "correct institutional HTML for " + route);
           assert.equal(await first.locator("html").getAttribute("lang"),
             route.startsWith("/en/") ? "en" : route.startsWith("/es/") ? "es-419" : "pt-BR");
+          if (route.endsWith("/engenharia-dotnet/")) {
+            assert.ok(await first.locator("main.book-page h1").isVisible());
+            assert.equal(await first.locator('a[href^="https://github.com/"][type="application/pdf"]').count(), bookDownloadCount);
+            assert.equal(await first.locator('a[href^="https://github.com/"][type="application/epub+zip"]').count(), bookDownloadCount);
+          }
         }
         for (const route of ["/notificacoes/", "/privacidade-web-push/"]) {
           for (const [locale, language] of [["en", "en"], ["es", "es-419"]]) {

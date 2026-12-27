@@ -20,6 +20,7 @@ ROUTES = {
 }
 HOMES = {"pt-BR": "/", "en": "/en/", "es-419": "/es/"}
 HREFLANG = {"pt-BR": "pt-BR", "en": "en", "es-419": "es"}
+RSS_ROUTE = ROUTES["pt-BR"] + "feed.xml"
 BOOK_ID = "engenharia-dotnet"
 TITLE = "Engenharia .NET: Da linguagem à arquitetura de software"
 AUTHOR = {"name": "Rodrigo de Oliveira", "id": SITE_ORIGIN + "/#person"}
@@ -30,6 +31,13 @@ DIGEST = re.compile(r"[0-9a-f]{64}")
 ID = r"C[0-9]{2,5}"
 SLUG = r"[a-z0-9]+(?:-[a-z0-9]+)*"
 KINDS = {"chapter-published", "chapter-revised", "chapter-withdrawn", "edition-published", "edition-withdrawn"}
+EVENT_LABELS = {
+    "chapter-published": ("Capítulo publicado", "Chapter published", "Capítulo publicado"),
+    "chapter-revised": ("Capítulo revisado", "Chapter revised", "Capítulo revisado"),
+    "chapter-withdrawn": ("Capítulo retirado", "Chapter withdrawn", "Capítulo retirado"),
+    "edition-published": ("Edição oficial", "Official edition", "Edición oficial"),
+    "edition-withdrawn": ("Edição retirada", "Edition withdrawn", "Edición retirada"),
+}
 MAX_ASSET_BYTES = 25 * 1024 * 1024
 
 

@@ -453,7 +453,7 @@ const discoveryUrls = {
     ...shellPolicy.excluded_redirects, ...shellPolicy.assets,
   ],
 };
-for (const file of ["artigos/feed.xml", "en/articles/feed.xml", "es/articulos/feed.xml", "newsletter/feed.xml"]) {
+for (const file of ["artigos/feed.xml", "en/articles/feed.xml", "es/articulos/feed.xml", "newsletter/feed.xml", "livros/engenharia-dotnet/feed.xml"]) {
   discoveryUrls[file] = [...read(file).matchAll(/<link>([^<]+)<\/link>|<(?:atom:)?link\b[^>]*\shref="([^"]+)"/g)]
     .map(([, link, href]) => link ?? href);
 }
@@ -492,6 +492,7 @@ for (const entry of sitemapEntries) {
   const isAuthorial = authorialUrls.includes(entry.loc);
   if (bookUrls.includes(entry.loc)) {
     assert.ok(head.includes(`rel="canonical" href="${entry.loc}"`));
+    assert.ok(feeds.includes(bookUrls[0] + "feed.xml"), `${entry.loc} book RSS discovery`);
     assert.deepEqual(entry.alternates, { "pt-BR": bookUrls[0], en: bookUrls[1], es: bookUrls[2], "x-default": bookUrls[0] });
     continue;
   }

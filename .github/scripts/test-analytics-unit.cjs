@@ -159,9 +159,9 @@ function fixture({
     },
     click(href, {
       button = 0, type = "click", download = false, isTrusted = true, defaultPrevented = false,
-      targetLanguage, section,
+      targetLanguage, section, bookDownload = false,
     } = {}) {
-      const link = { href, lang: targetLanguage, hasAttribute: () => download,
+      const link = { href, lang: targetLanguage, hasAttribute: (name) => name === "download" ? download : name === "data-book-download" && bookDownload,
         closest: (selector) => section && selector.includes(section) ? {} : null };
       document.listeners[type]({ type, button, isTrusted, defaultPrevented, target: {
         closest: (selector) => href && (targetLanguage || !selector.includes("language-switcher")) ? link : null,
@@ -169,6 +169,27 @@ function fixture({
     },
   };
 }
+
+test("book uses the existing consented page view and excludes ebook download clicks", async () => {
+  const url = origin + "/en/books/engenharia-dotnet/";
+  const download = "https://github.com/rodri-oliveira-dev/engenharia-dotnet/releases/download/book/engenharia-dotnet.pdf";
+  for (const installed of [false, true]) {
+    const denied = fixture({ url, lang: "en", installed, choice: preference("denied") });
+    assert.equal(denied.probes(), 0);
+    const granted = fixture({ url, lang: "en", installed, choice: preference("granted") });
+    await new Promise(setImmediate);
+    assert.ok(granted.tag());
+    granted.tag().listeners.load();
+    granted.click(download, { bookDownload: true });
+    const events = granted.commands("event");
+    assert.deepEqual(events.map(([, name]) => name), ["page_view"]);
+    assert.equal(events[0][2].page_location, url);
+    assert.equal(events[0][2].visit_context, installed ? "pwa" : "browser");
+    granted.choose(2);
+    assert.equal(granted.preference(), "revoked");
+    assert.equal(granted.tag(), undefined);
+  }
+});
 
 test("disabled, refused, malformed and unwritable preferences are fail-closed", () => {
   const disabled = fixture({ enabled: false, choice: preference("granted") });

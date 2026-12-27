@@ -7,7 +7,7 @@ import json
 
 from analytics_html import meta_csp
 from book_catalog import (
-    COVER, HOMES, HREFLANG, ROOT, ROUTES, SITE_ORIGIN, SOCIAL_IMAGE, UPSTREAM,
+    COVER, EVENT_LABELS, HOMES, HREFLANG, ROOT, ROUTES, RSS_ROUTE, SITE_ORIGIN, SOCIAL_IMAGE, UPSTREAM,
     asset_url, blob_url, book_entity, load_snapshot,
 )
 
@@ -29,6 +29,7 @@ COPY = {
         "profile": "Conhecer o autor", "case_study": "Ler o estudo de caso do livro", "back": "Voltar ao portfólio", "projects": "Ver em Projetos",
         "license": "Licenciamento", "editorial_license": "Conteúdo editorial e livro", "code_license": "Exemplos de código",
         "cover_credit": "Capa da edição oficial, redimensionada e convertida para WebP.",
+        "connection": "Os links para o GitHub, o feed e os downloads exigem conexão.", "rss": "Acompanhar novidades por RSS", "withdrawn": "Retirada",
     },
     "en": {
         "skip": "Skip to content", "locale": "en_US", "languages": "Language", "nav": "On this page",
@@ -46,6 +47,7 @@ COPY = {
         "profile": "Meet the author", "case_study": "Read the book case study", "back": "Back to the portfolio", "projects": "View in Projects",
         "license": "Licensing", "editorial_license": "Editorial content and the book", "code_license": "Code examples",
         "cover_credit": "Cover of the official edition, resized and converted to WebP.",
+        "connection": "GitHub links, the feed, and downloads require an internet connection.", "rss": "Follow updates via RSS (Brazilian Portuguese)", "withdrawn": "Withdrawn",
     },
     "es-419": {
         "skip": "Ir al contenido", "locale": "es_LA", "languages": "Idioma", "nav": "En esta página",
@@ -63,6 +65,7 @@ COPY = {
         "profile": "Conocer al autor", "case_study": "Leer el estudio de caso del libro", "back": "Volver al portafolio", "projects": "Ver en Proyectos",
         "license": "Licencias", "editorial_license": "Contenido editorial y libro", "code_license": "Ejemplos de código",
         "cover_credit": "Portada de la edición oficial, redimensionada y convertida a WebP.",
+        "connection": "Los enlaces a GitHub, el feed y las descargas requieren conexión a internet.", "rss": "Seguir las novedades por RSS (portugués de Brasil)", "withdrawn": "Retirada",
     },
 }
 
@@ -77,12 +80,6 @@ AREA_LABELS = {
     "estudos-de-caso": ("Case studies", "Estudios de caso"),
 }
 
-EVENT_LABELS = {
-    "chapter-published": ("Capítulo publicado", "Chapter published", "Capítulo publicado"),
-    "chapter-revised": ("Capítulo revisado", "Chapter revised", "Capítulo revisado"),
-    "chapter-withdrawn": ("Capítulo retirado", "Chapter withdrawn", "Capítulo retirado"),
-    "edition-withdrawn": ("Edição retirada", "Edition withdrawn", "Edición retirada"),
-}
 
 def calendar_label(value, language):
     day = date.fromisoformat(value[:10])
@@ -102,7 +99,7 @@ def edition_links(edition, copy, language):
             size = size.replace(".", ",")
         url = escape(asset_url(tag, asset["name"]), quote=True)
         formats.append(
-            f'<li><a class="button primary" href="{url}" type="{media_type}">{copy["download"]} {ext.upper()}</a>'
+            f'<li><a class="button primary" href="{url}" type="{media_type}" data-book-download>{copy["download"]} {ext.upper()}</a>'
             f'<p>{size} MB · {copy[ext]}</p></li>'
         )
     return (
@@ -146,21 +143,23 @@ def history_markup(snapshot, language, copy):
         identifier = f'<span lang="pt-BR">{subject} · {escape(chapter["title"])}</span>' if chapter else subject
         day = item["occurredOn"]
         date_markup = f' · <time datetime="{day}">{calendar_label(day, language)}</time>' if day else ""
-        if kind in {"chapter-published", "chapter-revised"}:
+        if kind in {"chapter-published", "chapter-revised"} and chapter["status"] == "published":
             source = blob_url(item["sourceCommit"], item["sourcePath"])
             identifier = f'<a href="{source}">{identifier}</a>'
         items.append(f'<li id="{item["eventId"]}">{label} · {identifier}{date_markup}</li>')
     editions = []
     events = {item["subjectId"]: item["eventId"] for item in snapshot["events"] if item["kind"] == "edition-published"}
     for edition in snapshot["editions"]:
-        if edition["status"] != "available":
-            continue
         tag = edition["tag"]
         commit = edition["sourceCommit"]
         day = edition["publishedAt"][:10]
         guide = blob_url(commit, "docs/livro.md#autenticidade-e-proced%C3%AAncia")
         anchor = f' id="{events[tag]}"' if tag in events else ""
-        editions.append(f'''<li{anchor}><a href="{UPSTREAM}/releases/tag/{tag}">{copy["edition"]} · <time datetime="{day}">{calendar_label(day, language)}</time></a>
+        label = f'{copy["edition"]} · <time datetime="{day}">{calendar_label(day, language)}</time>'
+        if edition["status"] == "withdrawn":
+            editions.append(f'<li{anchor}>{label} · {copy["withdrawn"]}</li>')
+            continue
+        editions.append(f'''<li{anchor}><a href="{UPSTREAM}/releases/tag/{tag}">{label}</a>
             <ul><li><a href="{guide}">{copy["integrity"]}</a></li>
             <li><a href="{asset_url(tag, "SHA256SUMS")}">{copy["sums"]}</a></li></ul></li>''')
     return f'<ul>{"".join(items + editions)}</ul>' if items or editions else ""
@@ -254,6 +253,7 @@ def render(snapshot, language):
   <link rel="stylesheet" href="/assets/css/contrast.css">
   <link rel="stylesheet" href="/assets/css/book.css">
   <link rel="alternate" type="application/rss+xml" hreflang="pt-BR" title="Café com código — RSS" href="{SITE_ORIGIN}/newsletter/feed.xml">
+  <link rel="alternate" type="application/rss+xml" hreflang="pt-BR" title="Engenharia .NET — RSS" href="{SITE_ORIGIN}{RSS_ROUTE}">
   <script type="application/ld+json">{structured_data(language, copy['description'], edition)}</script>
 </head>
 <body>
@@ -273,6 +273,7 @@ def render(snapshot, language):
           <p>{copy['intro']}</p>
           <p>{copy['language']}</p>
           {edition_links(edition, copy, language)}
+          <p>{copy['connection']}</p>
         </div>
         {cover}
       </div>
@@ -294,7 +295,8 @@ def render(snapshot, language):
         <h2>{copy['history']}</h2>
         <p>{copy['history_intro']}</p>
         {history_markup(snapshot, language, copy)}
-        <p><a href="{UPSTREAM}/releases">{copy['releases']}</a></p>
+        <ul class="book-actions"><li><a href="{RSS_ROUTE}" type="application/rss+xml">{copy['rss']}</a></li>
+          <li><a href="{UPSTREAM}/releases">{copy['releases']}</a></li></ul>
       </div>
     </section>
     <section class="section" id="author">

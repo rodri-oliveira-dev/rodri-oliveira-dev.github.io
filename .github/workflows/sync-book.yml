@@ -36,6 +36,7 @@ jobs:
             echo "available=true" >> "$GITHUB_OUTPUT"
             printf '%s\n' "$GITHUB_SHA" > "$candidate/base-sha.txt"
             python3 .github/scripts/render-book.py --root "$candidate"
+            python3 .github/scripts/generate-book-feed.py --root "$candidate"
           fi
 
       - name: Upload candidate for human review

@@ -5,6 +5,8 @@ import importlib.util
 from pathlib import Path
 import tempfile
 import unittest
+from urllib.parse import urlsplit
+import xml.etree.ElementTree as ET
 
 from book_catalog import BOOK_ID, blob_url, asset_url, load_snapshot, validate_snapshot
 
@@ -12,6 +14,12 @@ from book_catalog import BOOK_ID, blob_url, asset_url, load_snapshot, validate_s
 spec = importlib.util.spec_from_file_location("sync_book", Path(__file__).with_name("sync-book.py"))
 sync = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(sync)
+feed_spec = importlib.util.spec_from_file_location("book_feed", Path(__file__).with_name("generate-book-feed.py"))
+feed = importlib.util.module_from_spec(feed_spec)
+feed_spec.loader.exec_module(feed)
+render_spec = importlib.util.spec_from_file_location("render_book", Path(__file__).with_name("render-book.py"))
+render = importlib.util.module_from_spec(render_spec)
+render_spec.loader.exec_module(render)
 BEFORE = "1" * 40
 AFTER = "2" * 40
 OLD_EDITION = "3" * 40
@@ -181,3 +189,28 @@ class BookCatalogTests(unittest.TestCase):
             edit(invalid)
             with self.assertRaises(ValueError):
                 validate_snapshot(invalid)
+
+    def test_feed_is_deterministic_and_never_assigns_a_time_to_an_undated_chapter(self):
+        snapshot, _ = sync.reconcile(self.approved, BookSource(("C01", "C02")))
+        snapshot["chapters"][1]["title"] = "Serviços & dados"
+        data = feed.build_feed(snapshot)
+        self.assertEqual(data, feed.build_feed(deepcopy(snapshot)))
+        channel = ET.fromstring(data).find("channel")
+        self.assertEqual(channel.findtext("language"), "pt-BR")
+        first, second = channel.findall("item")
+        self.assertEqual(first.findtext("pubDate"), "Thu, 26 Nov 2026 12:30:00 GMT")
+        self.assertIsNone(second.find("pubDate"))
+        self.assertIn("Serviços &amp; dados".encode(), data)
+        self.assertNotEqual(first.findtext("guid"), second.findtext("guid"))
+        for item in (first, second):
+            fragment = urlsplit(item.findtext("link")).fragment
+            self.assertIn(f'id="{fragment}"', render.render(snapshot, "pt-BR"))
+
+    def test_edition_withdrawal_preserves_published_feed_anchor_without_download(self):
+        source = BookSource()
+        source.releases.clear()
+        snapshot, _ = sync.reconcile(self.approved, source, edition_withdrawals={"livro-" + OLD_EDITION})
+        items = ET.fromstring(feed.build_feed(snapshot)).findall("./channel/item")
+        html = render.render(snapshot, "pt-BR")
+        self.assertNotIn("/releases/download/", html)
+        self.assertTrue(all(f'id="{urlsplit(item.findtext("link")).fragment}"' in html for item in items))
