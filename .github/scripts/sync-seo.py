@@ -75,6 +75,7 @@ PERSON_PROFILES = [
     "https://x.com/rodrioliveirait",
     "https://www.reddit.com/user/RodriOliveira/",
     "https://www.youtube.com/@rodrigodotnet",
+    "https://hub.docker.com/u/rodrigodotnet",
 ]
 # Only public handles and personal profiles established by the owner's public links.
 # Organizations, projects, newsletters and package pages are separate entities.

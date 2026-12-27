@@ -353,6 +353,7 @@ class SpanishInfrastructureTests(unittest.TestCase):
                 "https://x.com/rodrioliveirait",
                 "https://www.reddit.com/user/RodriOliveira/",
                 "https://www.youtube.com/@rodrigodotnet",
+                "https://hub.docker.com/u/rodrigodotnet",
             ],
             "image": f"{sync.SITE_URL}assets/profile/rodrigo-about.webp",
             "worksFor": {"@type": "Organization", "name": "CI&T"},
