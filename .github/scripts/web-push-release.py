@@ -218,8 +218,9 @@ def book_evidence(root: Path, sha: str, published_at: datetime, *, cutoff: str |
         worker = tracked_bytes(root, sha, "sw.js")
         if b"WEB_PUSH_BOOK_CLICK_VERSION" not in worker or (origin + route).encode("ascii") not in worker:
             raise RuntimeError("O Service Worker do SHA publicado não declara o destino do livro")
-        require_click_gateway(origin, "X-Web-Push-Book-Click", enabled=True)
-        require_click_gateway(origin, "X-Web-Push-Book-Preferences", enabled=True)
+        if verify_public:
+            require_click_gateway(origin, "X-Web-Push-Book-Click", enabled=True)
+            require_click_gateway(origin, "X-Web-Push-Book-Preferences", enabled=True)
     editions = []
     for edition in snapshot["editions"]:
         if datetime.fromisoformat(edition["publishedAt"].replace("Z", "+00:00")) > published_at:

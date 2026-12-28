@@ -118,6 +118,13 @@ internal sealed record CampaignEnqueueCandidate(
     DateTimeOffset? NextAttemptAtUtc,
     string ETag);
 
+internal enum CampaignEnqueueScope
+{
+    All,
+    Articles,
+    Books,
+}
+
 internal interface ICampaignRepository
 {
     Task<CampaignWriteResult> CreateAsync(CampaignDefinition campaign, CancellationToken cancellationToken);
@@ -129,7 +136,8 @@ internal interface ICampaignRepository
         CancellationToken cancellationToken,
         bool includeAuthorial = true, bool includeBooks = false) => throw new NotSupportedException();
     // Missing implementation cannot prove absence of work.
-    Task<bool> HasPendingEnqueueAsync(CancellationToken cancellationToken) => Task.FromResult(true);
+    Task<bool> HasPendingEnqueueAsync(
+        CancellationToken cancellationToken, CampaignEnqueueScope scope = CampaignEnqueueScope.All) => Task.FromResult(true);
     Task<CampaignEnqueueClaim?> TryClaimEnqueueAsync(
         CampaignEnqueueCandidate candidate,
         DateTimeOffset now,
@@ -222,8 +230,9 @@ internal sealed class CampaignRepository : ICampaignRepository
             item.ETag)).ToArray();
     }
 
-    public Task<bool> HasPendingEnqueueAsync(CancellationToken cancellationToken) =>
-        _store.HasPendingEnqueueAsync(cancellationToken);
+    public Task<bool> HasPendingEnqueueAsync(
+        CancellationToken cancellationToken, CampaignEnqueueScope scope = CampaignEnqueueScope.All) =>
+        _store.HasPendingEnqueueAsync(cancellationToken, scope);
 
     public async Task<CampaignEnqueueClaim?> TryClaimEnqueueAsync(
         CampaignEnqueueCandidate candidate,
@@ -343,7 +352,9 @@ internal sealed class CampaignRepository : ICampaignRepository
 
             if (stored.Document.Status == DeliveryStatus.Claimed && stored.Document.LeaseUntilUtc > now)
             {
-                return null;
+                // A queue retry can arrive before the claim lease expires. Preserve
+                // the work item until a worker reaches transport or can reclaim it.
+                throw new CampaignTransientFailureException(1);
             }
 
             var reclaimed = stored.Document.Reclaim(now, now.Add(ClaimLease));
@@ -354,7 +365,7 @@ internal sealed class CampaignRepository : ICampaignRepository
             }
         }
 
-        return null;
+        throw new CampaignTransientFailureException(1);
     }
 
     public async Task<CampaignDeliveryClaim?> BeginTransportAsync(
@@ -649,7 +660,8 @@ internal interface ICampaignDocumentStore
     Task<CampaignWriteResult> CreateCampaignAsync(CampaignDocument document, CancellationToken cancellationToken);
     Task<StoredCampaignDocument?> ReadCampaignAsync(string id, string partitionKey, CancellationToken cancellationToken);
     Task<IReadOnlyList<StoredCampaignDocument>> ListCampaignsForEnqueueAsync(DateTimeOffset now, int maximumAttempts, int limit, bool includeAuthorial, CancellationToken cancellationToken, bool includeBooks = false);
-    Task<bool> HasPendingEnqueueAsync(CancellationToken cancellationToken) => Task.FromResult(true);
+    Task<bool> HasPendingEnqueueAsync(
+        CancellationToken cancellationToken, CampaignEnqueueScope scope = CampaignEnqueueScope.All) => Task.FromResult(true);
     Task<CampaignWriteResult> ReplaceCampaignAsync(CampaignDocument document, string expectedETag, CancellationToken cancellationToken);
     Task<CampaignWriteResult> CreateDeliveryAsync(CampaignDeliveryDocument document, CancellationToken cancellationToken);
     Task<StoredDelivery?> ReadDeliveryAsync(string id, string partitionKey, CancellationToken cancellationToken);
@@ -715,14 +727,18 @@ internal sealed class CosmosCampaignDocumentStore(Container container) : ICampai
         return results;
     }
 
-    public async Task<bool> HasPendingEnqueueAsync(CancellationToken cancellationToken)
+    public async Task<bool> HasPendingEnqueueAsync(
+        CancellationToken cancellationToken, CampaignEnqueueScope scope = CampaignEnqueueScope.All)
     {
         // Do not apply due-time, lease or attempt filters: deferred/claimed
         // nonterminal campaigns must prevent an absence-of-work assertion.
         var query = new QueryDefinition(
-            "SELECT TOP 1 VALUE c.id FROM c WHERE (c.type = 'campaign' OR c.type = 'book-campaign') " +
+            "SELECT TOP 1 VALUE c.id FROM c WHERE " +
+            "((@includeArticles AND c.type = 'campaign') OR (@includeBooks AND c.type = 'book-campaign')) " +
             "AND (NOT IS_DEFINED(c.enqueueStatus) OR IS_NULL(c.enqueueStatus) OR " +
             "(c.enqueueStatus != @enqueued AND c.enqueueStatus != @exhausted))")
+            .WithParameter("@includeArticles", scope != CampaignEnqueueScope.Books)
+            .WithParameter("@includeBooks", scope != CampaignEnqueueScope.Articles)
             .WithParameter("@enqueued", (int)CampaignEnqueueStatus.Enqueued)
             .WithParameter("@exhausted", (int)CampaignEnqueueStatus.Exhausted);
         using var iterator = container.GetItemQueryIterator<string>(

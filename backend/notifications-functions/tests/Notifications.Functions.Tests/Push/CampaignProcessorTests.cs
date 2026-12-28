@@ -12,11 +12,13 @@ namespace Notifications.Functions.Tests.Push;
 public sealed class CampaignProcessorTests
 {
     [Theory]
-    [InlineData(false, false, false)]
-    [InlineData(true, false, false)]
-    [InlineData(true, true, false)]
-    [InlineData(true, false, true)]
-    public async Task BookCampaignRechecksConsentBeforeTransport(bool enabled, bool revokedDuringClaim, bool interrupted)
+    [InlineData(false, false, false, false)]
+    [InlineData(true, false, false, false)]
+    [InlineData(true, true, false, false)]
+    [InlineData(true, false, true, false)]
+    [InlineData(true, false, false, true)]
+    public async Task BookCampaignRechecksConsentBeforeTransport(
+        bool enabled, bool revokedDuringClaim, bool interrupted, bool strandedClaim)
     {
         var cutoff = new DateTimeOffset(2026, 12, 27, 12, 0, 0, TimeSpan.Zero);
         var edition = new BookEdition("livro-" + new string('b', 40), cutoff, true);
@@ -56,10 +58,20 @@ public sealed class CampaignProcessorTests
             await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
                 processor.ProcessAsync(new(campaign.CampaignId), cancellation.Token));
             var pending = Assert.Single(store.Deliveries);
-            Assert.Equal(DeliveryStatus.Claimed, pending.Status);
+            Assert.Equal(DeliveryStatus.TransientFailure, pending.Status);
             Assert.Equal(0, pending.AttemptCount);
             Assert.Empty(transport.Deliveries);
-            clock.Advance(TimeSpan.FromMinutes(6));
+            clock.Advance(TimeSpan.FromMinutes(1));
+        }
+        if (strandedClaim)
+        {
+            Assert.NotNull(await campaigns.TryClaimAsync(campaign, candidate, clock.GetUtcNow(), CancellationToken.None));
+            clock.Advance(TimeSpan.FromMinutes(1));
+            await Assert.ThrowsAsync<CampaignTransientFailureException>(() =>
+                processor.ProcessAsync(new(campaign.CampaignId), CancellationToken.None));
+            Assert.Empty(transport.Deliveries);
+            Assert.Equal(DeliveryStatus.Claimed, Assert.Single(store.Deliveries).Status);
+            clock.Advance(TimeSpan.FromMinutes(4));
         }
         await processor.ProcessAsync(new(campaign.CampaignId), CancellationToken.None);
         await processor.ProcessAsync(new(campaign.CampaignId), CancellationToken.None);

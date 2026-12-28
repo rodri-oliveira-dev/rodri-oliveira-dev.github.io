@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using Microsoft.Azure.Cosmos;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -133,11 +134,20 @@ internal sealed partial class CampaignProcessor : ICampaignProcessor
                 continue;
             }
 
-            var claim = await _campaigns.TryClaimAsync(
-                campaign,
-                initiallyEligible,
-                _timeProvider.GetUtcNow(),
-                cancellationToken);
+            CampaignDeliveryClaim? claim;
+            try
+            {
+                claim = await _campaigns.TryClaimAsync(
+                    campaign,
+                    initiallyEligible,
+                    _timeProvider.GetUtcNow(),
+                    cancellationToken);
+            }
+            catch (CampaignTransientFailureException)
+            {
+                transientFailures++;
+                continue;
+            }
             if (claim is null)
             {
                 duplicates++;
@@ -145,52 +155,62 @@ internal sealed partial class CampaignProcessor : ICampaignProcessor
             }
 
             SubscriptionRecord? eligible;
+            CampaignDeliveryClaim? sending;
+            string payload;
             try
             {
-                eligible = book
-                    ? await ConfirmBookAsync(campaign, claim, cancellationToken)
-                    : await _subscriptions.GetEligibleAsync(claim.SubscriptionId, claim.Generation, cancellationToken);
-            }
-            catch when (!cancellationToken.IsCancellationRequested)
-            {
-                await RequirePersistedOutcomeAsync(claim, DeliveryStatus.TransientFailure,
-                    _timeProvider.GetUtcNow(), cancellationToken);
-                transientFailures++;
-                continue;
-            }
-            if (eligible is null || !book &&
-                (!eligible.AllowsArticles(campaign.AudienceCutoffUtc) ||
-                 authorial && eligible.Subscription.AuthorialClickVersion != 1))
-            {
-                await RequirePersistedOutcomeAsync(claim, DeliveryStatus.Cancelled,
-                    _timeProvider.GetUtcNow(), cancellationToken);
-                continue;
-            }
+                try
+                {
+                    eligible = book
+                        ? await ConfirmBookAsync(campaign, claim, cancellationToken)
+                        : await _subscriptions.GetEligibleAsync(claim.SubscriptionId, claim.Generation, cancellationToken);
+                }
+                catch when (!cancellationToken.IsCancellationRequested)
+                {
+                    await RequirePersistedOutcomeAsync(claim, DeliveryStatus.TransientFailure,
+                        _timeProvider.GetUtcNow(), cancellationToken);
+                    transientFailures++;
+                    continue;
+                }
+                if (eligible is null || !book &&
+                    (!eligible.AllowsArticles(campaign.AudienceCutoffUtc) ||
+                     authorial && eligible.Subscription.AuthorialClickVersion != 1))
+                {
+                    await RequirePersistedOutcomeAsync(claim, DeliveryStatus.Cancelled,
+                        _timeProvider.GetUtcNow(), cancellationToken);
+                    continue;
+                }
 
-            var now = _timeProvider.GetUtcNow();
-            var deadline = now.AddSeconds(_options.PushTimeToLiveSeconds);
-            if (book && deadline > campaign.AudienceCutoffUtc + BookEdition.CampaignLifetime)
-                deadline = campaign.AudienceCutoffUtc + BookEdition.CampaignLifetime;
-            if (book && (deadline <= now || eligible.ExpiresAtUtc <= now))
-            {
-                await RequirePersistedOutcomeAsync(claim, DeliveryStatus.Cancelled, now, cancellationToken);
-                continue;
+                var now = _timeProvider.GetUtcNow();
+                var deadline = now.AddSeconds(_options.PushTimeToLiveSeconds);
+                if (book && deadline > campaign.AudienceCutoffUtc + BookEdition.CampaignLifetime)
+                    deadline = campaign.AudienceCutoffUtc + BookEdition.CampaignLifetime;
+                if (book && (deadline <= now || eligible.ExpiresAtUtc <= now))
+                {
+                    await RequirePersistedOutcomeAsync(claim, DeliveryStatus.Cancelled, now, cancellationToken);
+                    continue;
+                }
+                payload = JsonSerializer.Serialize(new
+                {
+                    version = 1,
+                    kind = book ? "book-edition" : null,
+                    title = campaign.Title,
+                    body = campaign.Body,
+                    url = campaign.Url,
+                    lang = WebPushSubscriptionValidator.SupportedLocale,
+                    expiresAtUtc = deadline.UtcDateTime,
+                }, PayloadJson);
+                cancellationToken.ThrowIfCancellationRequested();
+                sending = await _campaigns.BeginTransportAsync(claim, _timeProvider.GetUtcNow(), cancellationToken);
             }
-            var payload = JsonSerializer.Serialize(new
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
-                version = 1,
-                kind = book ? "book-edition" : null,
-                title = campaign.Title,
-                body = campaign.Body,
-                url = campaign.Url,
-                lang = WebPushSubscriptionValidator.SupportedLocale,
-                expiresAtUtc = deadline.UtcDateTime,
-            }, PayloadJson);
-            cancellationToken.ThrowIfCancellationRequested();
-            var sending = await _campaigns.BeginTransportAsync(claim, _timeProvider.GetUtcNow(), cancellationToken);
+                await ReleaseInterruptedClaimAsync(claim);
+                throw;
+            }
             if (sending is null)
             {
-                duplicates++;
+                transientFailures++;
                 continue;
             }
             var status = await _transport.SendAsync(
@@ -305,6 +325,25 @@ internal sealed partial class CampaignProcessor : ICampaignProcessor
             throw new CampaignStatePersistenceException();
         }
     }
+
+    private async Task ReleaseInterruptedClaimAsync(CampaignDeliveryClaim claim)
+    {
+        // The invocation token is already cancelled. The original ETag protects a
+        // Sending transition that Cosmos may have committed before cancellation.
+        using var cleanup = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+        try
+        {
+            await _campaigns.CompleteAsync(
+                claim, DeliveryStatus.TransientFailure, _timeProvider.GetUtcNow(), cleanup.Token);
+        }
+        catch (Exception exception) when (exception is CosmosException or OperationCanceledException or HttpRequestException)
+        {
+            LogInterruptedClaimReleaseFailed(_logger);
+        }
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Não foi possível liberar o claim interrompido. A fila pode tentar novamente.")]
+    private static partial void LogInterruptedClaimReleaseFailed(ILogger logger);
 
     private static CampaignDefinition CreateLegacyCampaign(
         string campaignId,

@@ -99,17 +99,18 @@ class BookPublicationTests(unittest.TestCase):
             with self.assertRaises(release.ProbeError):
                 release.book_evidence(self.root, SHA, self.published_at, cutoff=self.cutoff, verify_public=True)
 
-    def test_completion_preserves_book_evidence_without_repeating_asset_downloads(self):
+    def test_completion_preserves_book_evidence_without_reprobing_the_book_gateway(self):
         with patch.object(release, "require_public_bytes") as public, \
                 patch.object(release, "require_click_gateway") as gateway:
             initial = release.book_evidence(self.root, SHA, self.published_at, cutoff=self.cutoff, verify_public=True)
             public.reset_mock(side_effect=True)
             public.side_effect = AssertionError("completion must not fetch assets")
             gateway.reset_mock()
+            gateway.side_effect = release.ProbeError("gateway unavailable after enqueue")
             completion = release.book_evidence(self.root, SHA, self.published_at, cutoff=self.cutoff)
             self.assertEqual(initial, completion)
             public.assert_not_called()
-            self.assertEqual(2, gateway.call_count)
+            gateway.assert_not_called()
 
     def test_book_checkout_mismatch_fails_before_public_probe(self):
         with patch.object(release, "tracked_bytes", side_effect=RuntimeError("SHA mismatch")), \

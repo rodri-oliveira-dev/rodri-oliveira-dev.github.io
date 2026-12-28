@@ -68,7 +68,7 @@ class Fixture:
         for name, proof in zip(self.stages, (
                 "Validate mode and exact published SHA", "Fail closed until privacy gates and switches are explicit",
                 "Seal build with revision and run identity", "Validate durable no-work proof",
-                "Send campaign IDs only", "Verify recovery drained all enqueue work")):
+                "Send campaign IDs only", "Verify recovery drained authorized enqueue work")):
             self.recovery_jobs[name]["steps"] = [record(proof)]
         if no_work:
             for name in self.stages[-2:]:
@@ -379,7 +379,8 @@ class RecoveryTests(unittest.TestCase):
         self.assertIn("web_push_recovery.py before-cloud", worker)
         self.assertIn("web_push_recovery.py verify", final)
         self.assertIn("inputs.prove_recovery && steps.no_work.outputs.no_work == 'true'", worker)
-        self.assertLess(worker.index("Complete durable state"), worker.index("Verify recovery drained all enqueue work"))
+        self.assertLess(worker.index("Complete durable state"), worker.index("Verify recovery drained authorized enqueue work"))
+        self.assertIn('verify-drained "$RUNNER_TEMP/complete-evidence.json" "$RUNNER_TEMP/complete-summary.json"', worker)
 
 
 if __name__ == "__main__":

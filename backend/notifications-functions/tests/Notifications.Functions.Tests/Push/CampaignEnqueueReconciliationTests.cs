@@ -290,6 +290,60 @@ public sealed class CampaignEnqueueReconciliationTests
     }
 
     [Fact]
+    public async Task LinkedRecoveryDrainsArticlesWhilePreservingPausedBookCampaignAndGlobalNoWorkProof()
+    {
+        var store = new InMemoryCampaignDocumentStore();
+        var repository = new CampaignRepository(store);
+        var article = CreateCampaign("linked-recovery");
+        var linkedIn = System.Text.Json.JsonSerializer.Serialize(new[]
+        {
+            new { title = "Artigo", description = "Descrição", finalUrl = article.CanonicalArticleUrl },
+        });
+        var rollback = new PublishedRevision(new string('a', 40), 42, Now, "refs/heads/main",
+            PublicationConclusion.Succeeded, true, new PublicationCatalogSnapshot(linkedIn, "[]", "[]"));
+        var edition = new BookEdition("livro-" + new string('b', 40), Now.AddDays(-1), true);
+        var book = CampaignDefinition.FromBook(edition, rollback with { Sequence = 41 });
+        await repository.CreateAsync(book, CancellationToken.None);
+        var service = new CampaignReconciliationService(new ReplayPublicationCoordinator(), new JsonArticleCatalogReader(),
+            new PtBrNotificationEligibilityPolicy(), repository, new FixedTimeProvider(Now),
+            NullLogger<CampaignReconciliationService>.Instance);
+        var options = new CampaignReconciliationOptions();
+        var empty = await service.PrepareAsync(rollback, options, CancellationToken.None);
+        Assert.False(empty.NoWork);
+        Assert.Empty(empty.Manifest);
+        var zero = await service.CompleteAsync([], options, CancellationToken.None);
+        Assert.True(await service.VerifyRecoveryDrainedAsync(rollback, zero, options, CancellationToken.None));
+
+        await repository.CreateAsync(article, CancellationToken.None);
+        var prepared = await service.PrepareAsync(rollback, options, CancellationToken.None);
+        Assert.False(prepared.NoWork);
+        var item = Assert.Single(prepared.Manifest);
+        Assert.Equal(article.CampaignId, item.CampaignId);
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            service.VerifyRecoveryDrainedAsync(rollback, zero, options, CancellationToken.None));
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            service.VerifyRecoveryDrainedAsync(rollback, new(1, 0, 1, 0, 0), options, CancellationToken.None));
+
+        var completed = await service.CompleteAsync(
+            [new(item.CampaignId, item.ClaimId, item.AttemptCount, CampaignEnqueueFailure.None)],
+            options, CancellationToken.None);
+        Assert.True(await service.VerifyRecoveryDrainedAsync(rollback, completed, options, CancellationToken.None));
+        Assert.True(await repository.HasPendingEnqueueAsync(CancellationToken.None));
+        Assert.Equal(CampaignEnqueueStatus.Pending, store.Campaigns.Single(document => document.Id == book.CampaignId).EnqueueStatus);
+
+        var resumed = rollback with { Book = new("engenharia-dotnet", [edition], Now.AddDays(-2)) };
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            service.VerifyRecoveryDrainedAsync(resumed, completed, options, CancellationToken.None));
+        var resumedPlan = await service.PrepareAsync(resumed, options, CancellationToken.None);
+        var bookItem = Assert.Single(resumedPlan.Manifest);
+        Assert.Equal(book.CampaignId, bookItem.CampaignId);
+        var bookCompleted = await service.CompleteAsync(
+            [new(bookItem.CampaignId, bookItem.ClaimId, bookItem.AttemptCount, CampaignEnqueueFailure.None)],
+            options, CancellationToken.None);
+        Assert.False(await service.VerifyRecoveryDrainedAsync(resumed, bookCompleted, options, CancellationToken.None));
+    }
+
+    [Fact]
     public async Task TerminalEnqueueDoesNotPreventNoWorkProof()
     {
         var repository = await CreateRepositoryAsync();

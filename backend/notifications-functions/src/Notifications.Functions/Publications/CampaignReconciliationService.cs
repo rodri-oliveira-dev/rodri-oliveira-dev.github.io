@@ -61,6 +61,12 @@ internal interface ICampaignReconciliationService
         IReadOnlyList<CampaignEnqueueOutcome> outcomes,
         CampaignReconciliationOptions options,
         CancellationToken cancellationToken);
+
+    Task<bool> VerifyRecoveryDrainedAsync(
+        PublishedRevision revision,
+        CampaignEnqueueCompletionSummary result,
+        CampaignReconciliationOptions options,
+        CancellationToken cancellationToken);
 }
 
 internal sealed class CampaignReconciliationService(
@@ -73,6 +79,32 @@ internal sealed class CampaignReconciliationService(
 {
     private static readonly EventId ReconciliationCompleted = new(16501, nameof(ReconciliationCompleted));
     private static readonly EventId EnqueueCompleted = new(16502, nameof(EnqueueCompleted));
+
+    public async Task<bool> VerifyRecoveryDrainedAsync(
+        PublishedRevision revision,
+        CampaignEnqueueCompletionSummary result,
+        CampaignReconciliationOptions options,
+        CancellationToken cancellationToken)
+    {
+        ValidateOptions(options);
+        if (result.Attempted < 0 || result.Attempted > options.MaximumCampaignsPerRound ||
+            result.Enqueued != result.Attempted || result.Failed != 0 || result.Exhausted != 0)
+        {
+            throw new InvalidOperationException("A recuperação não comprovou enqueue completo.");
+        }
+
+        var bookPaused = revision.Book?.EligibleAfterUtc is null;
+        var bookWorkDeferred = bookPaused &&
+            await campaigns.HasPendingEnqueueAsync(cancellationToken, CampaignEnqueueScope.Books);
+        var scope = bookPaused ? CampaignEnqueueScope.Articles : CampaignEnqueueScope.All;
+        if ((result.Attempted == 0 && !bookWorkDeferred) ||
+            await campaigns.HasPendingEnqueueAsync(cancellationToken, scope))
+        {
+            throw new InvalidOperationException("A recuperação não comprovou a drenagem das campanhas autorizadas.");
+        }
+
+        return bookWorkDeferred;
+    }
 
     public async Task<CampaignReconciliationSummary> PrepareAsync(
         PublishedRevision revision,
