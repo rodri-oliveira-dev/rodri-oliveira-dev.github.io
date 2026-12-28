@@ -262,6 +262,16 @@
 }
 
 @media print {
+  .book-area {
+    color-scheme: light;
+    color: CanvasText;
+    background: Canvas;
+  }
+
+  .book-area-count {
+    color: inherit;
+  }
+
   .book-area::details-content {
     content-visibility: visible;
   }
