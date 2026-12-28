@@ -15,6 +15,14 @@
       <height>76</height>
     </image>
     <item>
+      <title>Edição oficial · livro-69ff363332d885eb25328442ceb490ce1d0f7a7a</title>
+      <link>https://rodrioliveira.com/livros/engenharia-dotnet/#engenharia-dotnet-edition-published-livro-69ff363332d885eb25328442ceb490ce1d0f7a7a</link>
+      <guid isPermaLink="false">urn:rodrioliveira:book:engenharia-dotnet-edition-published-livro-69ff363332d885eb25328442ceb490ce1d0f7a7a</guid>
+      <pubDate>Mon, 28 Dec 2026 10:30:36 GMT</pubDate>
+      <description>&lt;p&gt;Nesta edição, revisitei os 36 capítulos do livro, buscando tornar as explicações mais claras, os conceitos mais precisos e os exemplos mais próximos dos desafios encontrados no dia a dia da engenharia de software.  Entre as principais mudanças estão:&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Melhorias nos exemplos de gerenciamento de memória, desempenho e programação assíncrona.&lt;/li&gt;&lt;li&gt;Revisão das abordagens de concorrência, cancelamento e tratamento de falhas. - Aprimoramento dos exemplos de consultas com Entity Framework Core e PostgreSQL.&lt;/li&gt;&lt;li&gt;Aprofundamento das discussões sobre idempotência, consistência de dados e processamento de mensagens em sistemas distribuídos.&lt;/li&gt;&lt;li&gt;Melhorias nas orientações sobre segurança e validação de tokens JWT.&lt;/li&gt;&lt;li&gt;Atualização das referências tecnológicas e ampliação dos testes que acompanham os exemplos práticos.&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;O livro continua em evolução. A cada edição, busco não apenas incorporar novos conteúdos, mas também revisitar os capítulos existentes, corrigir imprecisões e melhorar a experiência de quem utiliza a obra como material de estudo e consulta profissional.&lt;/p&gt;&lt;p&gt;&lt;a href="https://github.com/rodri-oliveira-dev/engenharia-dotnet/releases/tag/livro-69ff363332d885eb25328442ceb490ce1d0f7a7a"&gt;Ler as notas completas da edição&lt;/a&gt;&lt;/p&gt;</description>
+      <dc:creator>Rodrigo de Oliveira</dc:creator>
+    </item>
+    <item>
       <title>Edição oficial · livro-091c81bc3a62ab274b8b60828bd247be9ef9f5f2</title>
       <link>https://rodrioliveira.com/livros/engenharia-dotnet/#engenharia-dotnet-edition-published-livro-091c81bc3a62ab274b8b60828bd247be9ef9f5f2</link>
       <guid isPermaLink="false">urn:rodrioliveira:book:engenharia-dotnet-edition-published-livro-091c81bc3a62ab274b8b60828bd247be9ef9f5f2</guid>
