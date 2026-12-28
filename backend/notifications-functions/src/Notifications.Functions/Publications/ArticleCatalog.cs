@@ -13,6 +13,7 @@ public enum ArticleOrigin
     DevCommunity,
     Hashnode,
     Authorial,
+    BookEdition,
 }
 
 public sealed record PublishedArticle(

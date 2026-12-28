@@ -16,14 +16,19 @@ internal sealed class PublicationBaselineDocument
     [JsonProperty("publicationSequence")] public required long PublicationSequence { get; init; }
     [JsonProperty("publishedAtUtc")] public required DateTimeOffset PublishedAtUtc { get; init; }
     [JsonProperty("knownArticleIds")] public required string[] KnownArticleIds { get; init; }
+    [JsonProperty("book", NullValueHandling = NullValueHandling.Ignore)] public BookPublicationBaseline? Book { get; init; }
     [JsonProperty("_etag", NullValueHandling = NullValueHandling.Ignore)] public string? ETag { get; init; }
 
-    public static PublicationBaselineDocument From(PublicationBaseline baseline) => new()
+    public static PublicationBaselineDocument From(PublicationBaseline baseline, string documentId = DocumentId) => new()
     {
+        Id = documentId,
+        PartitionKey = documentId,
+        Type = documentId,
         PublicationSha = baseline.Sha,
         PublicationSequence = baseline.Sequence,
         PublishedAtUtc = baseline.PublishedAtUtc,
         KnownArticleIds = baseline.KnownArticleIds.Order(StringComparer.Ordinal).ToArray(),
+        Book = baseline.Book,
     };
 
     public PublicationBaseline ToBaseline(string etag) => new(
@@ -31,18 +36,20 @@ internal sealed class PublicationBaselineDocument
         PublicationSequence,
         PublishedAtUtc,
         new HashSet<string>(KnownArticleIds, StringComparer.Ordinal),
-        etag);
+        etag,
+        Book);
 }
 
-internal sealed class CosmosPublicationBaselineStore(Container container) : IPublicationBaselineStore
+internal sealed class CosmosPublicationBaselineStore(
+    Container container, string documentId = PublicationBaselineDocument.DocumentId) : IPublicationBaselineStore
 {
     public async Task<PublicationBaseline?> ReadAsync(CancellationToken cancellationToken)
     {
         try
         {
             var response = await container.ReadItemAsync<PublicationBaselineDocument>(
-                PublicationBaselineDocument.DocumentId,
-                new PartitionKey(PublicationBaselineDocument.DocumentPartitionKey),
+                documentId,
+                new PartitionKey(documentId),
                 cancellationToken: cancellationToken);
             return response.Resource.ToBaseline(response.ETag);
         }
@@ -59,8 +66,8 @@ internal sealed class CosmosPublicationBaselineStore(Container container) : IPub
         try
         {
             var response = await container.CreateItemAsync(
-                PublicationBaselineDocument.From(baseline),
-                new PartitionKey(PublicationBaselineDocument.DocumentPartitionKey),
+                PublicationBaselineDocument.From(baseline, documentId),
+                new PartitionKey(documentId),
                 cancellationToken: cancellationToken);
             return new(BaselineWriteStatus.Created, response.ETag);
         }
@@ -78,9 +85,9 @@ internal sealed class CosmosPublicationBaselineStore(Container container) : IPub
         try
         {
             var response = await container.ReplaceItemAsync(
-                PublicationBaselineDocument.From(baseline),
-                PublicationBaselineDocument.DocumentId,
-                new PartitionKey(PublicationBaselineDocument.DocumentPartitionKey),
+                PublicationBaselineDocument.From(baseline, documentId),
+                documentId,
+                new PartitionKey(documentId),
                 new ItemRequestOptions { IfMatchEtag = expectedETag },
                 cancellationToken);
             return new(BaselineWriteStatus.Updated, response.ETag);

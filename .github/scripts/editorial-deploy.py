@@ -166,7 +166,7 @@ def check_recovery_notifications(api, repo, run, jobs):
             prepare = previous.get(prefix + "Reconcile campaigns and claim bounded work", {})
             persist = previous.get(prefix + "Persist enqueue outcomes", {})
             drained = (routing.job_step(prepare, "Record proven absence of recovery enqueue work")
-                       or routing.job_step(persist, "Verify recovery drained all enqueue work"))
+                       or routing.web_push_recovery_drained(persist))
             dry_run = conclusions.get(prefix + routing.WEB_PUSH_STAGES[1]) == "skipped"
             completed["web_push"] |= routing.web_push_completed(workflow, conclusions) and (dry_run or drained)
     return {component: not done for component, done in completed.items()}

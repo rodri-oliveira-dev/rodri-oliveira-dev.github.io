@@ -2,12 +2,138 @@ using Notifications.Functions.Publications;
 using Notifications.Functions.Push;
 using Notifications.Functions.Subscriptions;
 using Notifications.Functions.Tests.Push;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace Notifications.Functions.Tests.Publications;
 
 public sealed class PublicationCampaignCoordinatorTests
 {
     private static readonly DateTimeOffset PublishedAt = new(2026, 11, 27, 15, 0, 0, TimeSpan.Zero);
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task PublishedEvidenceJsonSupportsOldAndNewEvidenceContracts(bool includesBook)
+    {
+        var context = CreateContext();
+        var sha = new string('a', 40);
+        var tag = "livro-" + new string('b', 40);
+        var book = includesBook
+            ? $$""","book":{"bookId":"engenharia-dotnet","editions":[{"tag":"{{tag}}","publishedAtUtc":"2026-11-27T13:00:00Z","available":true}],"eligibleAfterUtc":null}"""
+            : "";
+        var json = $$"""
+            {"sha":"{{sha}}","sequence":1,"publishedAtUtc":"2026-11-27T15:00:00Z","sourceRef":"refs/heads/main",
+             "conclusion":"succeeded","isLatestSuccessfulDeployment":true,
+             "catalogs":{"linkedInPtBrJson":"[]","devCommunityEnglishJson":"[]","hashnodeSpanishJson":"[]"}
+             {{book}}}
+            """;
+        var revision = JsonSerializer.Deserialize<PublishedRevision>(json, new JsonSerializerOptions
+        {
+            PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+            PropertyNameCaseInsensitive = true,
+            Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase) },
+        });
+        Assert.NotNull(revision);
+        await context.Coordinator.ProcessAsync(revision);
+        if (includesBook)
+            Assert.Equal(tag, Assert.Single(context.BookBaseline.Current!.Book!.KnownTags));
+        else
+            Assert.Null(context.BookBaseline.Current);
+        Assert.Empty(context.CampaignStore.Campaigns);
+    }
+
+    [Fact]
+    public async Task BookHistorySeedsLegacyBaselineAndDeduplicatesAnOfficialEditionAcrossReplays()
+    {
+        var context = CreateContext();
+        var catalogs = Snapshot([], [], []);
+        var historic = new BookEdition("livro-" + new string('a', 40), PublishedAt.AddDays(-1), true);
+        // The origin can publish an edition before an unrelated Pages release with the old snapshot.
+        var edition = new BookEdition("livro-" + new string('b', 40), PublishedAt.AddMinutes(1).AddSeconds(15), true);
+        await context.Coordinator.ProcessAsync(Revision(1, catalogs));
+        await context.Coordinator.ProcessAsync(Revision(1, catalogs) with
+        {
+            Book = new("engenharia-dotnet", [historic], PublishedAt),
+        });
+        await context.Coordinator.ProcessAsync(Revision(2, catalogs) with
+        {
+            Book = new("engenharia-dotnet", [historic], PublishedAt),
+        });
+        Assert.Empty(context.CampaignStore.Campaigns);
+
+        var current = Revision(3, catalogs) with { Book = new("engenharia-dotnet", [historic, edition], PublishedAt) };
+        await Task.WhenAll(context.Coordinator.ProcessAsync(current), context.Coordinator.ProcessAsync(current));
+        var campaign = Assert.Single(context.CampaignStore.Campaigns);
+        Assert.Equal(CampaignIdentity.ForBook(edition.Tag), campaign.Id);
+        Assert.NotEqual(CampaignIdentity.ForArticle(edition.Tag), campaign.Id);
+        Assert.Equal("book-campaign", campaign.Type);
+        Assert.Equal(edition.PublishedAtUtc, campaign.AudienceCutoffUtc);
+        Assert.Equal(PortfolioClickTargetPolicy.BookUrl, campaign.Url);
+
+        await context.Coordinator.ProcessAsync(Revision(4, catalogs) with
+        {
+            Book = new("engenharia-dotnet", [historic, edition with { Available = false }], PublishedAt),
+        });
+        await context.Coordinator.ProcessAsync(Revision(5, catalogs) with
+        {
+            Book = new("engenharia-dotnet", [historic], PublishedAt),
+        });
+        await context.Coordinator.ProcessAsync(Revision(6, catalogs) with { Book = current.Book });
+        await context.Coordinator.ProcessAsync(current);
+        Assert.Single(context.CampaignStore.Campaigns);
+        var legacyWriter = CreateCoordinator(context.Baseline, new CampaignRepository(context.CampaignStore));
+        await legacyWriter.ProcessAsync(Revision(7, catalogs));
+        Assert.Null(context.Baseline.Current!.Book);
+        Assert.Equal(2, context.BookBaseline.Current!.Book!.KnownTags.Length);
+    }
+
+    [Fact]
+    public async Task BookPauseAndResumePreserveProvenPendingWorkWithoutReplayingHistoricalEditions()
+    {
+        var context = CreateContext();
+        var catalogs = Snapshot([], [], []);
+        var first = new BookEdition("livro-" + new string('c', 40), PublishedAt.AddMinutes(2), true);
+        var duringPause = new BookEdition("livro-" + new string('d', 40), PublishedAt.AddMinutes(3), true);
+        var invalid = duringPause with { Tag = "releases/latest" };
+        await context.Coordinator.ProcessAsync(Revision(1, catalogs) with { Book = new("engenharia-dotnet", [], null) });
+        await context.Coordinator.ProcessAsync(Revision(2, catalogs) with { Book = new("engenharia-dotnet", [first], PublishedAt) });
+        var repository = new CampaignRepository(context.CampaignStore);
+        var clock = new BookingTestClock(PublishedAt.AddMinutes(5));
+        var service = new CampaignReconciliationService(
+            context.Coordinator, new JsonArticleCatalogReader(), new PtBrNotificationEligibilityPolicy(),
+            repository, clock, Microsoft.Extensions.Logging.Abstractions.NullLogger<CampaignReconciliationService>.Instance);
+        await Assert.ThrowsAsync<ArgumentException>(() => service.PrepareAsync(
+            Revision(3, catalogs) with { Book = new("engenharia-dotnet", [first, invalid], null) },
+            new(), CancellationToken.None));
+        var paused = await service.PrepareAsync(Revision(3, catalogs) with
+        {
+            Book = new("engenharia-dotnet", [first, duringPause], null),
+        }, new(), CancellationToken.None);
+        Assert.Empty(paused.Manifest);
+        Assert.False(paused.NoWork);
+
+        var rollback = await service.PrepareAsync(Revision(4, catalogs), new(), CancellationToken.None);
+        Assert.Empty(rollback.Manifest);
+        Assert.False(rollback.NoWork);
+        Assert.True(context.BookBaseline.Current!.Book!.KnownTags.Contains(first.Tag));
+
+        var resumed = await service.PrepareAsync(Revision(5, catalogs) with
+        {
+            Book = new("engenharia-dotnet", [first, duringPause], PublishedAt.AddMinutes(4)),
+        }, new(), CancellationToken.None);
+        var claim = Assert.Single(resumed.Manifest);
+        Assert.Equal(CampaignIdentity.ForBook(first.Tag), claim.CampaignId);
+        Assert.Equal("book-campaign", Assert.Single(context.CampaignStore.Campaigns).Type);
+        await service.CompleteAsync([new(claim.CampaignId, claim.ClaimId, claim.AttemptCount, CampaignEnqueueFailure.None)],
+            new(), CancellationToken.None);
+        Assert.Equal(CampaignEnqueueStatus.Enqueued, Assert.Single(context.CampaignStore.Campaigns).EnqueueStatus);
+    }
+
+    private sealed class BookingTestClock(DateTimeOffset now) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => now;
+    }
 
     [Fact]
     public async Task Authorial_NewTrilingualEditionCreatesOneDirectCampaignWithVerifiedPublication()
@@ -236,14 +362,15 @@ public sealed class PublicationCampaignCoordinatorTests
     private static TestContext CreateContext()
     {
         var baseline = new InMemoryBaselineStore();
+        var bookBaseline = new InMemoryBaselineStore();
         var campaignStore = new InMemoryCampaignDocumentStore();
         var repository = new CampaignRepository(campaignStore);
-        return new(CreateCoordinator(baseline, repository), baseline, campaignStore);
+        return new(CreateCoordinator(baseline, repository, bookBaseline), baseline, bookBaseline, campaignStore);
     }
 
     private static PublicationCampaignCoordinator CreateCoordinator(
         IPublicationBaselineStore baseline,
-        ICampaignRepository campaigns) => new(
+        ICampaignRepository campaigns, IPublicationBaselineStore? bookBaseline = null) => new(
             new JsonArticleCatalogReader(),
             new PtBrNotificationEligibilityPolicy(),
             baseline,
@@ -251,7 +378,7 @@ public sealed class PublicationCampaignCoordinatorTests
             Microsoft.Extensions.Options.Options.Create(new Notifications.Functions.Configuration.PublicApiOptions
             {
                 AllowedOriginsJson = "[\"https://rodrioliveira.com\"]",
-            }));
+            }), bookBaseline);
 
     private static PublishedRevision Revision(long sequence, PublicationCatalogSnapshot snapshot) => new(
         new string((char)('0' + sequence), 40),
@@ -277,6 +404,7 @@ public sealed class PublicationCampaignCoordinatorTests
     private sealed record TestContext(
         PublicationCampaignCoordinator Coordinator,
         InMemoryBaselineStore Baseline,
+        InMemoryBaselineStore BookBaseline,
         InMemoryCampaignDocumentStore CampaignStore);
 
     private sealed class InMemoryBaselineStore : IPublicationBaselineStore

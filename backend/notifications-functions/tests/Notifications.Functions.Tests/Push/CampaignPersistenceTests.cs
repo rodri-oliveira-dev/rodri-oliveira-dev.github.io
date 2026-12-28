@@ -14,8 +14,18 @@ public sealed class CampaignPersistenceTests
         var (repository, store, campaign) = await CreateRepositoryAsync();
         var subscription = CreateSubscription("generation-1", Now.AddDays(-1));
 
-        var claims = await Task.WhenAll(Enumerable.Range(0, 16).Select(_ =>
-            repository.TryClaimAsync(campaign, subscription, Now, CancellationToken.None)));
+        var claims = await Task.WhenAll(Enumerable.Range(0, 16).Select(async _ =>
+        {
+            try
+            {
+                return Assert.IsType<CampaignDeliveryClaim>(
+                    await repository.TryClaimAsync(campaign, subscription, Now, CancellationToken.None));
+            }
+            catch (CampaignTransientFailureException)
+            {
+                return null;
+            }
+        }));
 
         var claim = Assert.Single(claims, result => result is not null)!;
         Assert.Equal(subscription.Id, claim.SubscriptionId);

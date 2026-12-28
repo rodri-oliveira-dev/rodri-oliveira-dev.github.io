@@ -206,6 +206,7 @@ run "public_launch_enables_only_the_existing_flow" {
     condition = (
       local.function_app_settings["Notifications__PublicLaunchEnabled"] == "true" &&
       local.function_app_settings["Notifications__AuthorialDestinationsEnabled"] == "false" &&
+      local.function_app_settings["Notifications__BookEditionsEnabled"] == "false" &&
       local.function_app_settings["AzureWebJobs.ProcessWebPushCampaign.Disabled"] == "false" &&
       local.function_app_settings["AzureWebJobs.RegisterSubscription.Disabled"] == "false" &&
       local.function_app_settings["AzureWebJobs.RevokeSubscription.Disabled"] == "false"
@@ -236,6 +237,30 @@ run "authorial_destinations_require_public_web_push" {
   }
 
   expect_failures = [var.enable_authorial_web_push]
+}
+
+run "book_editions_require_explicit_opt_in" {
+  command = plan
+
+  variables {
+    enable_public_web_push = true
+    enable_book_web_push   = true
+  }
+
+  assert {
+    condition     = local.function_app_settings["Notifications__BookEditionsEnabled"] == "true"
+    error_message = "A autorização de edições chega à configuração da Function."
+  }
+}
+
+run "book_editions_require_public_web_push" {
+  command = plan
+
+  variables {
+    enable_book_web_push = true
+  }
+
+  expect_failures = [var.enable_book_web_push]
 }
 
 run "manual_test_cannot_be_enabled_by_terraform" {

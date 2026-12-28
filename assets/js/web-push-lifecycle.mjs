@@ -1,3 +1,5 @@
+import { BOOK_PUSH_CONSENT } from "./web-push-config.mjs";
+
 const STATES = Object.freeze({
   DISABLED: "disabled",
   CHECKING: "checking",
@@ -136,6 +138,8 @@ export class WebPushLifecycle {
   #state = Object.freeze({ name: STATES.DISABLED, detail: null });
   #operation = null;
   #recoveryBundle = null;
+  #preferences = null;
+  #updatingPreferences = false;
 
   constructor({
     config,
@@ -160,7 +164,8 @@ export class WebPushLifecycle {
     this.retryDelays = retryDelays;
     this.now = now;
     this.view.bind({
-      activate: (consentGranted, transferConsentGranted) => this.activate(consentGranted, transferConsentGranted),
+      activate: (consentGranted, transferConsentGranted, bookGranted) => this.activate(consentGranted, transferConsentGranted, bookGranted),
+      preference: (action, transferGranted) => this.preference(action, transferGranted),
       cancel: () => this.cancel(),
       retry: () => this.config.availability === "unreachable" && this.retryAvailability
         ? this.retryAvailability()
@@ -182,6 +187,7 @@ export class WebPushLifecycle {
   #render() {
     this.view.render(this.#state, {
       recoveryAvailable: Boolean(this.#recoveryBundle),
+      preferences: this.#preferences,
       subscriptionId: this.#state.name === STATES.ACTIVE ? this.#state.detail?.subscriptionId || null : null,
     });
   }
@@ -194,6 +200,7 @@ export class WebPushLifecycle {
     return this.#runOnce("initialize", async () => {
       this.#move(EVENTS.CHECK);
       try {
+        this.#preferences = null;
         const capabilities = this.browser.getCapabilities();
         const record = await this.storage.read();
         if (validStoredRecord(record)) {
@@ -202,8 +209,10 @@ export class WebPushLifecycle {
           } else if (Date.parse(record.expiresAtUtc) <= this.now()) {
             this.#move(EVENTS.EXPIRE, record);
           } else if (!capabilities.supported || capabilities.permission === "denied") {
+            await this.#readPreferences(record);
             this.#move(EVENTS.LOSE_CAPABILITY, record);
           } else if (await this.browser.getSubscription()) {
+            await this.#readPreferences(record);
             this.#move(EVENTS.RESTORE_ACTIVE, record);
           } else {
             this.#move(EVENTS.RESTORE_REMOTE_PENDING, record);
@@ -227,8 +236,10 @@ export class WebPushLifecycle {
     });
   }
 
-  async activate(consentGranted = false, transferConsentGranted = false) {
-    if (consentGranted !== true || transferConsentGranted !== true || !validConfig(this.config) || ![STATES.INACTIVE, STATES.ERROR].includes(this.#state.name)) return this.#state;
+  async activate(consentGranted = false, transferConsentGranted = false, bookGranted = false) {
+    const bookSelected = bookGranted === true && this.config.bookClickEnabled === true;
+    if ((!bookSelected && consentGranted !== true) || transferConsentGranted !== true ||
+        !validConfig(this.config) || ![STATES.INACTIVE, STATES.ERROR].includes(this.#state.name)) return this.#state;
     return this.#runOnce("activate", async () => {
       // Consume an already completed challenge before requesting browser permission.
       // This preserves the native click gesture and prevents an unchecked POST.
@@ -259,12 +270,19 @@ export class WebPushLifecycle {
         subscription = await this.browser.subscribe(this.config.vapidPublicKey);
         const clickVersion = this.config.authorialClickEnabled
           ? await this.browser.getAuthorialClickVersion?.().catch(() => null) : null;
+        if (bookSelected && await this.browser.getBookClickVersion?.() !== 1) {
+          await this.#bestEffortUnsubscribe(subscription);
+          this.#move(EVENTS.FAIL, "book-worker-incompatible");
+          return;
+        }
+        const choice = !consentGranted ? BOOK_PUSH_CONSENT : this.config;
         const response = await this.api.register({
           subscription: this.browser.serializeSubscription(subscription),
           locale: this.config.locale,
-          purposeId: this.config.purposeId,
-          consentVersion: this.config.consentVersion,
-          privacyNoticeVersion: this.config.privacyNoticeVersion,
+          purposeId: choice.purposeId,
+          consentVersion: choice.consentVersion,
+          privacyNoticeVersion: this.config.bookPreferencesSupported ? BOOK_PUSH_CONSENT.privacyNoticeVersion : choice.privacyNoticeVersion,
+          ...(bookSelected ? { bookConsent: BOOK_PUSH_CONSENT } : {}),
           internationalTransferConsentGranted: transferConsentGranted,
           ...(clickVersion === 1 ? { authorialClickVersion: 1 } : {}),
           turnstileToken,
@@ -286,6 +304,8 @@ export class WebPushLifecycle {
           recoveryCapability: response.data.recoveryCapability,
         });
         await this.storage.write(record);
+        this.#preferences = this.config.bookPreferencesSupported
+          ? { articles: consentGranted === true, book: bookSelected } : null;
         this.#move(EVENTS.ACTIVATE_OK, record);
       } catch {
         await this.#bestEffortUnsubscribe(subscription);
@@ -297,7 +317,55 @@ export class WebPushLifecycle {
     });
   }
 
+  async #readPreferences(record) {
+    if (!this.config.bookPreferencesSupported) return;
+    try {
+      this.#preferences = await this.#requestPreference(record, "read");
+    } catch {
+      this.view.preferenceFeedback?.("Não foi possível confirmar as preferências. Tente novamente.");
+    }
+  }
+
+  async preference(action, transferGranted) {
+    if (!this.config.bookPreferencesSupported ||
+        ![STATES.ACTIVE, STATES.CAPABILITY_LOST].includes(this.#state.name)) return;
+    if (action.startsWith("enable") && this.#state.name !== STATES.ACTIVE) return;
+    const record = this.#state.detail;
+    return this.#runOnce("preference", async () => {
+      this.#updatingPreferences = true;
+      this.view.setPreferencesBusy?.(true);
+      try {
+        if (action === "enableBook" && (!this.config.bookClickEnabled || transferGranted !== true ||
+            await this.browser.getBookClickVersion?.() !== 1)) {
+          this.view.preferenceFeedback?.("Atualize o site para ativar os avisos do livro.");
+          return;
+        }
+        this.#preferences = await this.#requestPreference(record, action);
+        this.#render();
+        this.view.preferenceFeedback?.(action === "read" ? "" : "Preferências salvas.");
+      } catch {
+        this.#preferences = null;
+        this.#render();
+        this.view.preferenceFeedback?.("Não foi possível confirmar as preferências. Tente novamente.");
+      } finally {
+        this.#updatingPreferences = false;
+        this.view.setPreferencesBusy?.(false);
+      }
+    });
+  }
+
+  #requestPreference(record, action) {
+    return this.api.preferences({
+      subscriptionId: record.subscriptionId,
+      capability: record.cancellationCapability,
+      action,
+      ...(action === "enableBook" ? { bookConsent: BOOK_PUSH_CONSENT } : {}),
+      ...(action === "enableArticles" ? { articleConsentVersion: this.config.consentVersion } : {}),
+    });
+  }
+
   async cancel() {
+    if (this.#updatingPreferences) await this.#operation;
     if (![STATES.ACTIVE, STATES.CAPABILITY_LOST, STATES.EXPIRED, STATES.CANCEL_PENDING_REMOTE].includes(this.#state.name)) return this.#state;
     return this.#runOnce("cancel", async () => {
       let record;
@@ -391,6 +459,7 @@ export class WebPushLifecycle {
       if (!removed) throw new Error("Local subscription remains");
       await this.storage.clear();
       this.#recoveryBundle = null;
+      this.#preferences = null;
       this.#move(EVENTS.CANCEL_OK, { canceled: true });
     } catch {
       try { await this.storage.write(record); } catch { /* retain in memory for this page */ }

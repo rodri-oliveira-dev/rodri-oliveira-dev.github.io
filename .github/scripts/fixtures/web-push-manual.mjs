@@ -47,6 +47,7 @@ const browser = {
     permission: scenario === "permission-denied" ? "denied" : scenario === "permission-granted" ? "granted" : "default",
   }),
   requestPermission: async () => "granted",
+  getBookClickVersion: async () => scenario === "book-preferences" ? 1 : null,
   getSubscription: async () => subscription,
   subscribe: async () => {
     subscription = Object.freeze({ synthetic: true });

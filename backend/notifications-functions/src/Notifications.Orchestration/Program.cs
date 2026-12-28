@@ -40,8 +40,8 @@ switch (args[0])
     case "complete" when args.Length == 3:
         await CompleteAsync(args[1], args[2]);
         break;
-    case "verify-drained" when args.Length == 2:
-        await VerifyDrainedAsync(args[1]);
+    case "verify-drained" when args.Length == 3:
+        await VerifyDrainedAsync(args[1], args[2]);
         break;
     default:
         throw new ArgumentException("Uso inválido do orquestrador.");
@@ -49,20 +49,7 @@ switch (args[0])
 
 async Task PrepareAsync(string evidencePath, string manifestPath, string summaryPath)
 {
-    var evidence = await ReadAsync<PublicationEvidence>(evidencePath);
-    var revision = new PublishedRevision(
-        evidence.Sha,
-        evidence.Sequence,
-        evidence.PublishedAtUtc,
-        evidence.SourceRef,
-        evidence.Conclusion,
-        evidence.IsLatestSuccessfulDeployment,
-        new PublicationCatalogSnapshot(
-            evidence.Catalogs.LinkedInPtBrJson,
-            evidence.Catalogs.DevCommunityEnglishJson,
-            evidence.Catalogs.HashnodeSpanishJson,
-            evidence.Catalogs.AuthorialJson),
-        evidence.AuthorialDestinationsVerified);
+    var revision = await ReadAsync<PublishedRevision>(evidencePath);
     var result = await provider.GetRequiredService<ICampaignReconciliationService>().PrepareAsync(
         revision,
         new CampaignReconciliationOptions(),
@@ -129,15 +116,15 @@ async Task CompleteAsync(string resultsPath, string summaryPath)
     await WriteAsync(summaryPath, result);
 }
 
-async Task VerifyDrainedAsync(string summaryPath)
+async Task VerifyDrainedAsync(string evidencePath, string summaryPath)
 {
+    var revision = await ReadAsync<PublishedRevision>(evidencePath);
     var result = await ReadAsync<CampaignEnqueueCompletionSummary>(summaryPath);
-    if (result.Attempted is < 1 or > 25 || result.Enqueued != result.Attempted ||
-        result.Failed != 0 || result.Exhausted != 0 ||
-        await provider.GetRequiredService<ICampaignRepository>().HasPendingEnqueueAsync(CancellationToken.None))
-    {
-        throw new InvalidOperationException("A recuperação não comprovou enqueue completo e ausência de pendências.");
-    }
+    var bookWorkDeferred = await provider.GetRequiredService<ICampaignReconciliationService>()
+        .VerifyRecoveryDrainedAsync(revision, result, new CampaignReconciliationOptions(), CancellationToken.None);
+    Console.WriteLine(bookWorkDeferred
+        ? "Campanhas autorizadas reconciliadas. Campanhas pendentes do livro aguardam a retomada autorizada."
+        : "Campanhas autorizadas reconciliadas. Ausência de campanhas pendentes comprovada.");
 }
 
 async Task<T> ReadAsync<T>(string path) =>
@@ -146,19 +133,3 @@ async Task<T> ReadAsync<T>(string path) =>
 
 Task WriteAsync<T>(string path, T value) =>
     File.WriteAllTextAsync(path, JsonSerializer.Serialize(value, jsonOptions) + Environment.NewLine);
-
-internal sealed record PublicationEvidence(
-    string Sha,
-    long Sequence,
-    DateTimeOffset PublishedAtUtc,
-    string SourceRef,
-    PublicationConclusion Conclusion,
-    bool IsLatestSuccessfulDeployment,
-    PublicationCatalogEvidence Catalogs,
-    bool AuthorialDestinationsVerified = false);
-
-internal sealed record PublicationCatalogEvidence(
-    string LinkedInPtBrJson,
-    string DevCommunityEnglishJson,
-    string HashnodeSpanishJson,
-    string? AuthorialJson = null);

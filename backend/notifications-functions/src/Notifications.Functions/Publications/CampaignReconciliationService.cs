@@ -61,6 +61,12 @@ internal interface ICampaignReconciliationService
         IReadOnlyList<CampaignEnqueueOutcome> outcomes,
         CampaignReconciliationOptions options,
         CancellationToken cancellationToken);
+
+    Task<bool> VerifyRecoveryDrainedAsync(
+        PublishedRevision revision,
+        CampaignEnqueueCompletionSummary result,
+        CampaignReconciliationOptions options,
+        CancellationToken cancellationToken);
 }
 
 internal sealed class CampaignReconciliationService(
@@ -73,6 +79,32 @@ internal sealed class CampaignReconciliationService(
 {
     private static readonly EventId ReconciliationCompleted = new(16501, nameof(ReconciliationCompleted));
     private static readonly EventId EnqueueCompleted = new(16502, nameof(EnqueueCompleted));
+
+    public async Task<bool> VerifyRecoveryDrainedAsync(
+        PublishedRevision revision,
+        CampaignEnqueueCompletionSummary result,
+        CampaignReconciliationOptions options,
+        CancellationToken cancellationToken)
+    {
+        ValidateOptions(options);
+        if (result.Attempted < 0 || result.Attempted > options.MaximumCampaignsPerRound ||
+            result.Enqueued != result.Attempted || result.Failed != 0 || result.Exhausted != 0)
+        {
+            throw new InvalidOperationException("A recuperação não comprovou enqueue completo.");
+        }
+
+        var bookPaused = revision.Book?.EligibleAfterUtc is null;
+        var bookWorkDeferred = bookPaused &&
+            await campaigns.HasPendingEnqueueAsync(cancellationToken, CampaignEnqueueScope.Books);
+        var scope = bookPaused ? CampaignEnqueueScope.Articles : CampaignEnqueueScope.All;
+        if ((result.Attempted == 0 && !bookWorkDeferred) ||
+            await campaigns.HasPendingEnqueueAsync(cancellationToken, scope))
+        {
+            throw new InvalidOperationException("A recuperação não comprovou a drenagem das campanhas autorizadas.");
+        }
+
+        return bookWorkDeferred;
+    }
 
     public async Task<CampaignReconciliationSummary> PrepareAsync(
         PublishedRevision revision,
@@ -95,7 +127,8 @@ internal sealed class CampaignReconciliationService(
             options.MaximumAttempts,
             100,
             cancellationToken,
-            includeAuthorial: revision.AuthorialDestinationsVerified);
+            includeAuthorial: revision.AuthorialDestinationsVerified,
+            includeBooks: revision.Book?.EligibleAfterUtc is not null);
         var limitReached = candidates.Count > options.MaximumCampaignsPerRound;
         var manifest = new List<CampaignEnqueueManifestItem>(options.MaximumCampaignsPerRound);
         var superseded = 0;
@@ -103,6 +136,8 @@ internal sealed class CampaignReconciliationService(
         foreach (var candidate in candidates.Take(options.MaximumCampaignsPerRound))
         {
             var definition = candidate.Definition;
+            if (definition.Origin == ArticleOrigin.BookEdition && definition.PublicationSequence > revision.Sequence)
+                continue;
             var authorial = definition.Origin == ArticleOrigin.Authorial;
             var now = timeProvider.GetUtcNow();
             var claim = await campaigns.TryClaimEnqueueAsync(
@@ -116,10 +151,14 @@ internal sealed class CampaignReconciliationService(
             }
 
             if (definition.PublicationSequence > revision.Sequence ||
-                !eligibleArticles.Any(article => authorial
+                (definition.Origin == ArticleOrigin.BookEdition
+                    ? now >= definition.AudienceCutoffUtc + BookEdition.CampaignLifetime ||
+                      revision.Book?.Editions.Any(edition => edition.Available && edition.Tag == definition.ArticleId &&
+                          edition.PublishedAtUtc == definition.AudienceCutoffUtc) != true
+                    : !eligibleArticles.Any(article => authorial
                     ? article.Origin == ArticleOrigin.Authorial && article.CanonicalUrl == definition.Url &&
                       (article.Id == definition.ArticleId || article.AuthorialId == definition.ArticleId)
-                    : article.Id == definition.ArticleId))
+                    : article.Id == definition.ArticleId)))
             {
                 superseded++;
                 await campaigns.CompleteEnqueueAsync(

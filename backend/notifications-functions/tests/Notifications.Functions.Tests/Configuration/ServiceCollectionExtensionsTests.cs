@@ -37,6 +37,7 @@ public sealed class ServiceCollectionExtensionsTests
         var healthStatus = provider.GetRequiredService<IHealthStatusService>();
         var concurrencyLimiter = provider.GetRequiredService<IApiConcurrencyLimiter>();
         var publicationCoordinator = provider.GetRequiredService<IPublicationCampaignCoordinator>();
+        var bookBaseline = provider.GetRequiredKeyedService<IPublicationBaselineStore>(BookPublicationHistory.StoreKey);
 
         Assert.Equal("test-notifications", options.ServiceName);
         Assert.Equal("test", options.DeploymentEnvironment);
@@ -45,6 +46,7 @@ public sealed class ServiceCollectionExtensionsTests
         Assert.Equal(["https://rodrioliveira.com"], apiOptions.GetAllowedOrigins());
         Assert.NotNull(concurrencyLimiter);
         Assert.NotNull(publicationCoordinator);
+        Assert.NotSame(provider.GetRequiredService<IPublicationBaselineStore>(), bookBaseline);
         Assert.Equal(new HealthResponse("healthy", "test-notifications"), healthStatus.GetStatus());
     }
 

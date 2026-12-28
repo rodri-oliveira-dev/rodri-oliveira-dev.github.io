@@ -115,6 +115,8 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<ICampaignDocumentStore, CosmosCampaignDocumentStore>();
         services.AddSingleton<ICampaignRepository, CampaignRepository>();
         services.AddSingleton<IPublicationBaselineStore, CosmosPublicationBaselineStore>();
+        services.AddKeyedSingleton<IPublicationBaselineStore>(BookPublicationHistory.StoreKey, (provider, _) =>
+            new CosmosPublicationBaselineStore(provider.GetRequiredService<Container>(), BookPublicationHistory.StoreKey));
         services.AddSingleton<IArticleCatalogReader, JsonArticleCatalogReader>();
         services.AddSingleton<INotificationEligibilityPolicy, PtBrNotificationEligibilityPolicy>();
         services.AddSingleton<IPublicationCampaignCoordinator, PublicationCampaignCoordinator>();

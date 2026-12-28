@@ -35,11 +35,13 @@ internal sealed class InMemoryCampaignDocumentStore : ICampaignDocumentStore
         int maximumAttempts,
         int limit,
         bool includeAuthorial,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool includeBooks = false)
     {
         var results = _items.Values
             .Where(value => value.Document is CampaignDocument)
             .Select(value => (Document: (CampaignDocument)value.Document, value.Version))
+            .Where(value => includeBooks || value.Document.Type != "book-campaign")
             .Where(value => includeAuthorial || value.Document.Origin != nameof(ArticleOrigin.Authorial))
             .Where(value => value.Document.EnqueueStatus is not CampaignEnqueueStatus.Enqueued and not CampaignEnqueueStatus.Exhausted &&
                 value.Document.EnqueueAttemptCount < maximumAttempts &&
@@ -54,8 +56,11 @@ internal sealed class InMemoryCampaignDocumentStore : ICampaignDocumentStore
         return Task.FromResult<IReadOnlyList<StoredCampaignDocument>>(results);
     }
 
-    public Task<bool> HasPendingEnqueueAsync(CancellationToken cancellationToken) =>
+    public Task<bool> HasPendingEnqueueAsync(
+        CancellationToken cancellationToken, CampaignEnqueueScope scope = CampaignEnqueueScope.All) =>
         Task.FromResult(Campaigns.Any(document =>
+            (scope != CampaignEnqueueScope.Books || document.Type == "book-campaign") &&
+            (scope != CampaignEnqueueScope.Articles || document.Type == "campaign") &&
             document.EnqueueStatus is not CampaignEnqueueStatus.Enqueued and not CampaignEnqueueStatus.Exhausted));
 
     public Task<CampaignWriteResult> ReplaceCampaignAsync(

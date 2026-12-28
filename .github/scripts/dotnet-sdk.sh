@@ -12,16 +12,8 @@ case "${1:-}" in
     printf 'Selected .NET SDK: %s\n' "$sdk" >&2
     printf '%s\n' "$sdk"
     ;;
-  prepare-legacy)
-    # An older published SHA can lack the policy. Never overwrite its tracked files.
-    if [[ ! -e global.json && ! -L global.json ]]; then
-      test -f "${2:?Missing authorized SDK policy}"
-      cp -- "$2" global.json
-    fi
-    test -f global.json && test ! -L global.json
-    ;;
   *)
-    echo 'Expected version or prepare-legacy' >&2
+    echo 'Expected version' >&2
     exit 2
     ;;
 esac

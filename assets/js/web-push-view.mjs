@@ -30,6 +30,15 @@ export class WebPushView {
     this.description = root.querySelector("[data-web-push-description]");
     this.consent = root.querySelector("[data-web-push-consent]");
     this.consentInput = root.querySelector("[data-web-push-consent-input]");
+    this.bookChoice = root.querySelector("[data-web-push-book-choice]");
+    this.bookConsentInput = root.querySelector("[data-web-push-book-consent]");
+    this.preferences = root.querySelector("[data-web-push-preferences]");
+    this.articlePreference = root.querySelector("[data-web-push-article-preference]");
+    this.bookPreference = root.querySelector("[data-web-push-book-preference]");
+    this.bookTransfer = root.querySelector("[data-web-push-book-transfer]");
+    this.bookTransferInput = root.querySelector("[data-web-push-book-transfer-input]");
+    this.preferencesReload = root.querySelector("[data-web-push-preferences-reload]");
+    this.preferencesOutput = root.querySelector("[data-web-push-preferences-output]");
     this.transferConsentInput = root.querySelector("[data-web-push-transfer-consent-input]");
     this.consentText = root.querySelector("[data-web-push-consent-text]");
     this.privacyLink = root.querySelector("[data-web-push-privacy]");
@@ -56,6 +65,9 @@ export class WebPushView {
 
   configure(config = {}) {
     this.availability = config.availability;
+    this.bookPreferencesSupported = config.bookPreferencesSupported === true;
+    this.bookClickEnabled = config.bookClickEnabled === true;
+    if (this.bookChoice) this.bookChoice.hidden = !this.bookClickEnabled;
     this.root.dataset.availability = config.availabilityDiagnostic || config.availability || "unknown";
     if (config.enabled === true && typeof config.consentText === "string" && typeof config.privacyNoticeUrl === "string") {
       const consent = ui.text(config.consentText);
@@ -71,7 +83,14 @@ export class WebPushView {
     this.actions = actions;
     if (this.bound) return;
     this.bound = true;
-    this.activateButton?.addEventListener("click", () => this.actions.activate(this.consentInput.checked === true, this.transferConsentInput.checked === true));
+    this.activateButton?.addEventListener("click", () => this.actions.activate(
+      this.consentInput.checked === true, this.transferConsentInput.checked === true,
+      this.bookClickEnabled && this.bookConsentInput?.checked === true));
+    this.articlePreference?.addEventListener("click", () => this.actions.preference(this.articlePreference.dataset.action));
+    this.bookPreference?.addEventListener("click", () => this.actions.preference(
+      this.bookPreference.dataset.action, this.bookTransferInput?.checked === true));
+    this.bookTransferInput?.addEventListener("change", () => this.updatePreferenceButtons());
+    this.preferencesReload?.addEventListener("click", () => this.actions.preference("read"));
     this.cancelButton?.addEventListener("click", () => this.actions.cancel());
     this.copyIdButton?.addEventListener("click", () => this.actions.copySubscriptionId());
     this.retryButton?.addEventListener("click", () => this.actions.retry());
@@ -86,21 +105,60 @@ export class WebPushView {
       this.actions.recover(bundle);
     });
     const consentChanged = () => {
-      const consented = this.root.dataset.state === "inactive" && this.consentInput.checked && this.transferConsentInput.checked;
+      const consented = this.root.dataset.state === "inactive" && this.hasEditorialChoice() && this.transferConsentInput.checked;
       if (consented) this.challenge?.prepare();
       else this.challenge?.invalidate();
       this.updateActivateButton();
     };
     this.consentInput?.addEventListener("change", consentChanged);
     this.transferConsentInput?.addEventListener("change", consentChanged);
+    this.bookConsentInput?.addEventListener("change", consentChanged);
   }
 
   updateActivateButton() {
     this.activateButton.disabled = this.root.dataset.state !== "inactive" ||
-      !(this.consentInput.checked && this.transferConsentInput.checked && this.challenge?.ready);
+      !(this.hasEditorialChoice() && this.transferConsentInput.checked && this.challenge?.ready);
   }
 
-  render(state, { recoveryAvailable = false, subscriptionId = null } = {}) {
+  hasEditorialChoice() {
+    return this.consentInput.checked || this.bookClickEnabled && this.bookConsentInput?.checked;
+  }
+
+  preferenceFeedback(message) {
+    if (this.preferencesOutput) this.preferencesOutput.textContent = ui.text(message);
+  }
+
+  setPreferencesBusy(value) {
+    this.preferencesBusy = value;
+    this.preferences?.setAttribute("aria-busy", String(value));
+    this.updatePreferenceButtons();
+  }
+
+  updatePreferenceButtons() {
+    if (!this.preferences) return;
+    this.articlePreference.disabled = this.preferencesBusy === true;
+    this.bookPreference.disabled = this.preferencesBusy === true ||
+      this.bookPreference.dataset.action === "enableBook" && !this.bookTransferInput.checked;
+    this.preferencesReload.disabled = this.preferencesBusy === true;
+  }
+
+  renderPreferences(state, choices) {
+    if (!this.preferences) return;
+    const active = state === "active";
+    this.preferences.hidden = !this.bookPreferencesSupported || !(active || state === "capability-lost");
+    this.preferencesReload.hidden = choices !== null;
+    this.articlePreference.hidden = !choices || (!active && !choices.articles);
+    this.bookPreference.hidden = !choices || (!choices.book && !(active && this.bookClickEnabled));
+    this.bookTransfer.hidden = !choices || choices.book || this.bookPreference.hidden;
+    if (this.bookTransfer.hidden) this.bookTransferInput.checked = false;
+    this.articlePreference.dataset.action = choices?.articles ? "disableArticles" : "enableArticles";
+    this.bookPreference.dataset.action = choices?.book ? "disableBook" : "enableBook";
+    this.articlePreference.textContent = ui.text(choices?.articles ? "Desativar avisos de artigos" : "Ativar avisos de artigos");
+    this.bookPreference.textContent = ui.text(choices?.book ? "Desativar avisos do livro" : "Ativar avisos do livro");
+    this.updatePreferenceButtons();
+  }
+
+  render(state, { recoveryAvailable = false, subscriptionId = null, preferences = null } = {}) {
     let [status, defaultDescription] = CONTENT[state.name] || CONTENT.error;
     if (state.name === "disabled" && this.availability === "unreachable") {
       const offline = this.navigator?.onLine === false;
@@ -116,7 +174,14 @@ export class WebPushView {
       status = "Cancelamento concluído";
       defaultDescription = "O serviço aceitou a revogação e a inscrição local foi removida. Você não está inscrito neste navegador.";
     }
-    const description = state.name === "recovery-required" && state.detail === "retry-recovery"
+    if (this.bookPreferencesSupported && state.name === "active") {
+      defaultDescription = "Gerencie neste navegador os avisos de artigos e de edições do livro.";
+    } else if (this.bookClickEnabled && state.name === "inactive" && !state.detail?.canceled) {
+      defaultDescription = "Escolha os avisos que deseja receber. O navegador poderá pedir permissão após seu clique.";
+    }
+    const description = state.name === "error" && state.detail === "book-worker-incompatible"
+      ? "Atualize o site para ativar os avisos do livro."
+      : state.name === "recovery-required" && state.detail === "retry-recovery"
       ? "Não foi possível confirmar a revogação. Por segurança, informe novamente o identificador e a credencial de recuperação."
       : state.name === "recovery-required" && state.detail === "local-storage-failed"
         ? "O serviço confirmou a inscrição, mas este navegador não conseguiu guardar os dados de gerenciamento. Salve a credencial de recuperação e use-a para cancelar."
@@ -130,6 +195,7 @@ export class WebPushView {
     this.status.textContent = ui.text(status);
     this.description.textContent = ui.text(description);
     this.root.dataset.state = state.name;
+    this.renderPreferences(state.name, preferences);
     this.root.setAttribute("aria-busy", String(BUSY_STATES.has(state.name)));
 
     const inactive = state.name === "inactive";
@@ -139,6 +205,7 @@ export class WebPushView {
     this.activateButton.hidden = !inactive;
     if (!inactive) {
       this.consentInput.checked = false;
+      if (this.bookConsentInput) this.bookConsentInput.checked = false;
       this.transferConsentInput.checked = false;
       this.challenge?.invalidate();
     }

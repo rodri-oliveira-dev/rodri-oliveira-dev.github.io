@@ -9,6 +9,8 @@ internal static partial class PortfolioClickTargetPolicy
     public static bool IsAllowed(string? value) =>
         IsPrintable(value) && ClickTarget().IsMatch(value!);
 
+    public const string BookUrl = "https://rodrioliveira.com/livros/engenharia-dotnet/";
+
     public static bool IsAuthorial(string? value) =>
         IsPrintable(value) && value!.StartsWith(CanonicalOrigin, StringComparison.Ordinal) &&
         AuthorialPath().IsMatch(value[CanonicalOrigin.Length..]);

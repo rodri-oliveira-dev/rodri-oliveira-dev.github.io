@@ -190,6 +190,7 @@ const restartServer = async () => {
       const pageErrors = [];
       let activeScenario = "inactive";
       let configurationAttempts = 0;
+      let preferences = { articles: false, book: false };
       const transportRequests = [];
       page.on("pageerror", (error) => pageErrors.push(error.message));
       await page.route(origin + "/api/**", async (route) => {
@@ -199,7 +200,7 @@ const restartServer = async () => {
         const headers = {
           "access-control-allow-origin": origin,
           "access-control-allow-headers": "content-type",
-          "access-control-allow-methods": "GET,POST,DELETE,OPTIONS",
+          "access-control-allow-methods": "GET,POST,PATCH,DELETE,OPTIONS",
           "content-type": "application/json",
         };
         if (request.method() === "OPTIONS") {
@@ -208,6 +209,10 @@ const restartServer = async () => {
         }
         if (url.pathname === "/api/web-push/config") {
           configurationAttempts += 1;
+          if (activeScenario === "book-preferences") {
+            headers["X-Web-Push-Book-Preferences"] = "1";
+            headers["X-Web-Push-Book-Click"] = "1";
+          }
           const temporaryFailure = activeScenario === "configuration-recovery" && configurationAttempts === 1;
           await route.fulfill({
             status: temporaryFailure ? 503 : 200,
@@ -219,6 +224,12 @@ const restartServer = async () => {
           return;
         }
         if (url.pathname === "/api/subscriptions" && request.method() === "POST") {
+          if (activeScenario === "book-preferences") {
+            const payload = request.postDataJSON();
+            assert.equal(payload.purposeId, "new-book-editions-pt-br");
+            assert.equal(payload.bookConsent.clickVersion, 1);
+            preferences = { articles: false, book: true };
+          }
           await route.fulfill({
             status: activeScenario === "activation-error" ? 503 : 201,
             headers,
@@ -229,6 +240,23 @@ const restartServer = async () => {
               expiresAtUtc: "2099-11-27T12:00:00Z",
             }),
           });
+          return;
+        }
+        if (url.pathname === "/api/subscriptions" && request.method() === "PATCH") {
+          const payload = request.postDataJSON();
+          assert.equal(payload.capability, "B".repeat(43));
+          if (payload.action === "enableArticles") {
+            assert.equal(payload.articleConsentVersion, "1.3.0");
+            preferences.articles = true;
+          } else if (payload.action === "disableBook") {
+            preferences.book = false;
+          } else if (payload.action === "enableBook") {
+            assert.equal(payload.bookConsent.internationalTransferConsentGranted, true);
+            preferences.book = true;
+          } else {
+            assert.equal(payload.action, "read");
+          }
+          await route.fulfill({ status: 200, headers, body: JSON.stringify(preferences) });
           return;
         }
         if (url.pathname === "/api/subscriptions" && request.method() === "DELETE") {
@@ -283,6 +311,34 @@ const restartServer = async () => {
       }, "manual fixture must not invoke native Web Push capabilities");
       assert.ok(transportRequests.some((request) => request.method === "POST" && request.pathname === "/api/subscriptions"),
         "activation must use the real browser transport against the controlled endpoint");
+
+      await openScenario("book-preferences");
+      const bookConsent = page.locator("[data-web-push-book-consent]");
+      assert.equal(await bookConsent.isChecked(), false);
+      assert.equal(await page.locator("[data-web-push-consent-input]").isChecked(), false);
+      await bookConsent.check();
+      assert.equal(await page.locator("[data-web-push-activate]").isDisabled(), true);
+      await page.locator("[data-web-push-transfer-consent-input]").check();
+      await page.locator("[data-web-push-activate]").click();
+      await page.waitForFunction(() => document.querySelector("[data-web-push]")?.dataset.state === "active");
+      const articleButton = page.locator("[data-web-push-article-preference]");
+      const bookButton = page.locator("[data-web-push-book-preference]");
+      await articleButton.focus();
+      await page.keyboard.press("Enter");
+      await page.waitForFunction(() => document.querySelector("[data-web-push-article-preference]").dataset.action === "disableArticles");
+      await bookButton.click();
+      await page.waitForFunction(() => document.querySelector("[data-web-push-book-preference]").dataset.action === "enableBook");
+      assert.deepEqual(preferences, { articles: true, book: false });
+      assert.equal(await bookButton.isDisabled(), true);
+      await page.locator("[data-web-push-book-transfer-input]").check();
+      await bookButton.click();
+      await page.waitForFunction(() => document.querySelector("[data-web-push-book-preference]").dataset.action === "disableBook");
+      assert.deepEqual(preferences, { articles: true, book: true });
+      for (const width of [320, 360, 390, 768, 1024, 1440]) {
+        await page.setViewportSize({ width, height: 960 });
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, "overflow at " + width);
+        assert.equal(await bookButton.isVisible(), true);
+      }
 
       await openScenario("active");
       await page.waitForFunction(() => document.querySelector("[data-web-push]")?.dataset.state === "active");

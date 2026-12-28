@@ -62,7 +62,15 @@ export class WebPushBrowserGateway {
     });
   }
 
-  async getAuthorialClickVersion() {
+  getAuthorialClickVersion() {
+    return this.#getClickVersion("WEB_PUSH_AUTHORIAL_CLICK_VERSION");
+  }
+
+  getBookClickVersion() {
+    return this.#getClickVersion("WEB_PUSH_BOOK_CLICK_VERSION");
+  }
+
+  async #getClickVersion(type) {
     const origin = "https://rodrioliveira.com";
     if (this.window.location?.origin !== origin || typeof this.window.MessageChannel !== "function") return null;
     const registration = await this.navigator.serviceWorker.getRegistration?.(origin + "/");
@@ -78,7 +86,7 @@ export class WebPushBrowserGateway {
       const timeout = this.window.setTimeout(() => finish(null), 1000);
       channel.port1.onmessage = ({ data }) => finish(data === 1 && registration.active === active ? 1 : null);
       try {
-        active.postMessage({ type: "WEB_PUSH_AUTHORIAL_CLICK_VERSION" }, [channel.port2]);
+        active.postMessage({ type }, [channel.port2]);
       } catch {
         finish(null);
       }
@@ -207,7 +215,13 @@ export class WebPushApiClient {
         throw new WebPushApiError("configuration-invalid");
       }
       const authorialClickEnabled = data.enabled && response.headers?.get("X-Web-Push-Authorial-Click") === "1";
-      return Object.freeze(authorialClickEnabled ? { ...data, authorialClickEnabled } : data);
+      const bookPreferencesSupported = data.enabled && response.headers?.get("X-Web-Push-Book-Preferences") === "1";
+      const bookClickEnabled = bookPreferencesSupported && response.headers.get("X-Web-Push-Book-Click") === "1";
+      return Object.freeze({
+        ...data,
+        ...(authorialClickEnabled ? { authorialClickEnabled } : {}),
+        ...(bookPreferencesSupported ? { bookPreferencesSupported, bookClickEnabled } : {}),
+      });
     } finally {
       this.clearTimeout(timeout);
     }
@@ -230,6 +244,16 @@ export class WebPushApiClient {
     return { status: result.status };
   }
 
+  async preferences(body) {
+    const result = await this.#request("PATCH", body);
+    const data = result.data;
+    if (result.status !== 200 || !data || Object.keys(data).length !== 2 ||
+        typeof data.articles !== "boolean" || typeof data.book !== "boolean") {
+      throw new Error("Unconfirmed push preferences");
+    }
+    return Object.freeze({ articles: data.articles, book: data.book });
+  }
+
   async #request(method, body, turnstileToken = null) {
     const serializedBody = JSON.stringify(body);
     const maximumBodyBytes = method === "POST" ? 8192 : 512;
@@ -249,7 +273,8 @@ export class WebPushApiClient {
         referrerPolicy: "no-referrer",
         signal: controller.signal,
       });
-      const data = method === "POST" && response.status === 201 ? await parseJsonSafely(response) : null;
+      const expectsJson = method === "POST" && response.status === 201 || method === "PATCH" && response.status === 200;
+      const data = expectsJson ? await parseJsonSafely(response) : null;
       return { status: response.status, data };
     } finally {
       this.clearTimeout(timeout);

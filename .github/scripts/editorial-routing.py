@@ -626,8 +626,13 @@ def web_push_recovery_marker(api, repo, workflow, original, recovery, tag, jobs,
     return f"Record Web Push recovery v{version} for run {original['id']} tag {tag} proof {digest}"
 
 
+def web_push_recovery_drained(job):
+    return (job_step(job, "Verify recovery drained authorized enqueue work")
+            or job_step(job, "Verify recovery drained all enqueue work"))
+
+
 def web_push_effect_receipt(jobs, stages):
-    """Prove a real enqueue drained all pending work, or explicitly proved no work."""
+    """Prove that authorized enqueue work was drained or that no work remained."""
     for key, check in (
         (stages[0], "Validate mode and exact published SHA"),
         (stages[1], "Fail closed until privacy gates and switches are explicit"),
@@ -642,7 +647,7 @@ def web_push_effect_receipt(jobs, stages):
         return stages[3]
     if (effects == ["success", "success"]
             and job_step(jobs[stages[-2]], "Send campaign IDs only")
-            and job_step(jobs[stages[-1]], "Verify recovery drained all enqueue work")):
+            and web_push_recovery_drained(jobs[stages[-1]])):
         return stages[-1]
     return None
 

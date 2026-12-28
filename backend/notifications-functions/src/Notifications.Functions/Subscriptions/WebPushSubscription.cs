@@ -16,7 +16,8 @@ public sealed record WebPushSubscriptionInput(
     bool ConsentGranted,
     string ConsentMethod,
     bool InternationalTransferConsentGranted,
-    int? AuthorialClickVersion = null);
+    int? AuthorialClickVersion = null,
+    BookPushChoice? BookConsent = null);
 
 public sealed record SubscriptionRecord(
     string Id,
@@ -27,7 +28,22 @@ public sealed record SubscriptionRecord(
     string Generation,
     DateTimeOffset CreatedAtUtc,
     DateTimeOffset UpdatedAtUtc,
-    string ETag);
+    string ETag,
+    BookPushConsent? BookConsent = null)
+{
+    internal bool AllowsArticles(DateTimeOffset cutoff) =>
+        Subscription.PurposeId == WebPushSubscriptionValidator.SupportedPurposeId &&
+        Subscription.Locale == WebPushSubscriptionValidator.SupportedLocale &&
+        Subscription.ConsentGranted && Subscription.InternationalTransferConsentGranted &&
+        Subscription.ConsentMethod == WebPushSubscriptionValidator.SupportedConsentMethod &&
+        WebPushSubscriptionValidator.IsArticleVersion(Subscription.ConsentVersion, Subscription.PrivacyNoticeVersion) &&
+        ConsentGrantedAtUtc <= cutoff;
+
+    internal bool AllowsBook(DateTimeOffset cutoff) =>
+        Subscription.Locale == WebPushSubscriptionValidator.SupportedLocale &&
+        BookConsent is { IsCurrent: true } consent && consent.GrantedAtUtc >= CreatedAtUtc &&
+        consent.GrantedAtUtc < cutoff && ExpiresAtUtc > cutoff;
+}
 
 public enum SubscriptionMutationStatus
 {
@@ -68,11 +84,10 @@ public static partial class WebPushSubscriptionValidator
 
         if (!input.ConsentGranted || !input.InternationalTransferConsentGranted ||
             !string.Equals(input.Locale, SupportedLocale, StringComparison.Ordinal) ||
-            !string.Equals(input.PurposeId, SupportedPurposeId, StringComparison.Ordinal) ||
-            !(string.Equals(input.ConsentVersion, SupportedConsentVersion, StringComparison.Ordinal) &&
-              string.Equals(input.PrivacyNoticeVersion, SupportedPrivacyNoticeVersion, StringComparison.Ordinal) ||
-              string.Equals(input.ConsentVersion, LegacyConsentVersion, StringComparison.Ordinal) &&
-              string.Equals(input.PrivacyNoticeVersion, LegacyPrivacyNoticeVersion, StringComparison.Ordinal)) ||
+            !(input.PurposeId == SupportedPurposeId && IsArticleVersion(input.ConsentVersion, input.PrivacyNoticeVersion) ||
+              input.PurposeId == BookPushChoice.Purpose && input.ConsentVersion == BookPushChoice.Version &&
+              input.PrivacyNoticeVersion == BookPushChoice.Notice && input.BookConsent is { IsValid: true }) ||
+            input.BookConsent is { IsValid: false } ||
             !string.Equals(input.ConsentMethod, SupportedConsentMethod, StringComparison.Ordinal))
         {
             throw new ArgumentException("O consentimento informado não é aceito.", nameof(input));
@@ -85,6 +100,10 @@ public static partial class WebPushSubscriptionValidator
 
         return input with { Endpoint = endpoint };
     }
+
+    internal static bool IsArticleVersion(string consent, string notice) =>
+        consent == SupportedConsentVersion && notice is SupportedPrivacyNoticeVersion or BookPushChoice.Notice ||
+        consent == LegacyConsentVersion && notice == LegacyPrivacyNoticeVersion;
 
     public static (string Id, string PartitionKey) DeriveIdentity(string normalizedEndpoint)
     {

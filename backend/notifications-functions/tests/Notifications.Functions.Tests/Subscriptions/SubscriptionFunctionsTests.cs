@@ -99,7 +99,7 @@ public sealed class SubscriptionFunctionsTests
             .Where(route => route.Route == "subscriptions")
             .ToArray();
         Assert.Equal(2, routes.Length);
-        Assert.Equal(["delete", "post"], routes.SelectMany(route => route.Methods).Order().ToArray());
+        Assert.Equal(["delete", "patch", "post"], routes.SelectMany(route => route.Methods).Order().ToArray());
         Assert.All(routes, route => Assert.Equal(Microsoft.Azure.Functions.Worker.AuthorizationLevel.Function, route.AuthLevel));
         Assert.DoesNotContain(routes, route => route.Methods.Contains("options"));
     }

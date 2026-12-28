@@ -74,6 +74,20 @@ class ReleaseWorkflowAuthorizationTests(unittest.TestCase):
         self.assertNotIn("azure/login", blocks["evidence"])
         self.assertNotIn("dotnet ", blocks["evidence"])
 
+    def test_older_published_revision_cannot_select_an_orchestrator_that_ignores_book_work(self):
+        blocks = jobs(read("web-push-post-release.yml"))
+        build = blocks["build_orchestrator"]
+        self.assertEqual(build.count("uses: actions/checkout@"), 1)
+        self.assertIn("ref: ${{ github.sha }}", build)
+        self.assertNotIn("ref: ${{ inputs.revision }}", build)
+        self.assertNotIn("prove_recovery", build)
+        self.assertLess(build.index('test "$(git rev-parse HEAD)" = "$GITHUB_SHA"'), build.index("dotnet restore "))
+        self.assertIn("REVISION: ${{ inputs.revision }}", build.split("- name: Seal build", 1)[1])
+        for job in ("evidence", "prepare", "enqueue", "complete"):
+            with self.subTest(job=job):
+                self.assertIn("ref: ${{ inputs.revision }}", blocks[job])
+                self.assertIn('--expected-sha "$REVISION"', blocks[job])
+
     def test_management_plane_logins_keep_subscription_context(self):
         self.assertGreaterEqual(read("deploy-pages.yml").count("subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}"), 2)
         self.assertEqual(read("terraform-diagnostics-reusable.yml").count("subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}"), 2)
@@ -132,6 +146,26 @@ class ReleaseWorkflowAuthorizationTests(unittest.TestCase):
         self.assertIn("release-authorization.py verify", diagnostics)
         self.assertIn("release-authorization.py verify", web_push)
         self.assertIn("needs: evidence", jobs(web_push)["real_processing_gate"])
+
+    def test_book_policy_is_frozen_in_full_and_revalidated_in_shared_post_release(self):
+        full = jobs(read("deploy-pages.yml"))
+        self.assertIn("steps.config.outputs.web_push_book_app_enabled", full["preflight"])
+        for job in ("terraform_plan", "terraform_apply"):
+            self.assertIn("TF_VAR_enable_book_web_push: ${{ needs.preflight.outputs.book_app_enabled }}", full[job])
+            self.assertIn('test "$WEB_PUSH_BOOK_APP_ENABLED" = "$TF_VAR_enable_book_web_push"', full[job])
+        for job in ("backend_deploy", "backend_reuse"):
+            self.assertIn("verify-book-gateway --expected true", full[job])
+        for profile in ("deploy-pages.yml", "deploy-site.yml", "deploy-editorial.yml"):
+            self.assertIn("uses: ./.github/workflows/web-push-post-release.yml", read(profile))
+
+        post_release = jobs(read("web-push-post-release.yml"))
+        for job, body in post_release.items():
+            if "web-push-release.py evidence" not in body:
+                continue
+            self.assertIn("WEB_PUSH_BOOK_DESTINATIONS_ENABLED", body)
+            self.assertIn("WEB_PUSH_BOOK_ELIGIBLE_AFTER_UTC", body)
+            if job != "evidence":
+                self.assertIn('cmp "$RUNNER_TEMP/evidence/publication-evidence.json"', body)
 
     def test_recovery_loads_authorization_verifier_from_workflow_revision(self):
         gate = jobs(read("web-push-post-release.yml"))["real_processing_gate"]

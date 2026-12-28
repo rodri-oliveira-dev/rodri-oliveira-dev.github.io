@@ -16,6 +16,10 @@ public sealed record PublicWebPushConfiguration(
 {
     [JsonIgnore]
     public bool AuthorialDestinationsEnabled { get; init; }
+    [JsonIgnore]
+    public bool BookPreferencesSupported { get; init; }
+    [JsonIgnore]
+    public bool BookEditionsEnabled { get; init; }
 }
 
 public interface IPublicWebPushConfigurationProvider
@@ -37,7 +41,12 @@ internal sealed class PublicWebPushConfigurationProvider(
         }
 
         var credentials = await vapidKeys.GetAsync(cancellationToken);
-        return new(true, credentials.PublicKey) { AuthorialDestinationsEnabled = _options.AuthorialDestinationsEnabled };
+        return new(true, credentials.PublicKey)
+        {
+            AuthorialDestinationsEnabled = _options.AuthorialDestinationsEnabled,
+            BookPreferencesSupported = true,
+            BookEditionsEnabled = _options.BookEditionsEnabled,
+        };
     }
 }
 
@@ -74,6 +83,10 @@ public sealed class PublicWebPushConfigurationFunction(
             var result = await configuration.GetAsync(timeout.Token);
             if (result.Enabled && result.AuthorialDestinationsEnabled)
                 request.HttpContext.Response.Headers["X-Web-Push-Authorial-Click"] = "1";
+            if (result.Enabled && result.BookPreferencesSupported)
+                request.HttpContext.Response.Headers["X-Web-Push-Book-Preferences"] = "1";
+            if (result.Enabled && result.BookPreferencesSupported && result.BookEditionsEnabled)
+                request.HttpContext.Response.Headers["X-Web-Push-Book-Click"] = "1";
             return new OkObjectResult(result);
         }
         catch (Exception)

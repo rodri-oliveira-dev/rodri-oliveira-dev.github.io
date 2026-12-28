@@ -26,6 +26,7 @@ public sealed class SubscriptionFunctions
     private readonly IApiConcurrencyLimiter _concurrency;
     private readonly IGatewayIdentityValidator _gatewayIdentity;
     private readonly ILogger<SubscriptionFunctions> _logger;
+    private readonly WebPushOptions _push;
 
     public SubscriptionFunctions(
         ISubscriptionRepository subscriptions,
@@ -34,7 +35,8 @@ public sealed class SubscriptionFunctions
         IOptions<PublicApiOptions> options,
         IApiConcurrencyLimiter concurrency,
         IGatewayIdentityValidator gatewayIdentity,
-        ILogger<SubscriptionFunctions> logger)
+        ILogger<SubscriptionFunctions> logger,
+        IOptions<WebPushOptions>? pushOptions = null)
     {
         _subscriptions = subscriptions;
         _abuseProtection = abuseProtection;
@@ -43,15 +45,19 @@ public sealed class SubscriptionFunctions
         _concurrency = concurrency;
         _gatewayIdentity = gatewayIdentity;
         _logger = logger;
+        _push = pushOptions?.Value ?? new();
     }
 
     [Function("RegisterSubscription")]
     public Task<IActionResult> RegisterAsync(
-        [HttpTrigger(AuthorizationLevel.Function, "post", Route = "subscriptions")] HttpRequest request) =>
+        [HttpTrigger(AuthorizationLevel.Function, "post", "patch", Route = "subscriptions")] HttpRequest request) =>
         ExecuteAsync(request, async cancellationToken =>
         {
+            if (HttpMethods.IsPatch(request.Method))
+                return await ManagePreferencesAsync(request, cancellationToken);
+
             var contract = await ReadJsonAsync<RegistrationContract>(request, _options.MaximumRequestBodyBytes, cancellationToken);
-            if (contract?.Keys is null)
+            if (contract?.Keys is null || contract.BookConsent is not null && !BooksEnabled)
             {
                 return BadRequest();
             }
@@ -70,7 +76,8 @@ public sealed class SubscriptionFunctions
                     contract.ConsentGranted,
                     contract.ConsentMethod ?? string.Empty,
                     contract.InternationalTransferConsentGranted,
-                    contract.AuthorialClickVersion));
+                    contract.AuthorialClickVersion,
+                    contract.BookConsent));
             }
             catch (ArgumentException)
             {
@@ -95,6 +102,35 @@ public sealed class SubscriptionFunctions
                 StatusCode = StatusCodes.Status201Created,
             };
         });
+
+    private bool BooksEnabled => _push.PublicLaunchEnabled && _push.BookEditionsEnabled;
+
+    private async Task<IActionResult> ManagePreferencesAsync(HttpRequest request, CancellationToken cancellationToken)
+    {
+        var contract = await ReadJsonAsync<PreferencesContract>(request, 512, cancellationToken);
+        if (contract?.SubscriptionId is null || contract.Capability is null ||
+            contract.Action is not ("read" or "enableBook" or "disableBook" or "enableArticles" or "disableArticles") ||
+            (contract.Action == "enableBook"
+                ? !BooksEnabled || contract.BookConsent is not { IsValid: true }
+                : contract.BookConsent is not null) ||
+            (contract.Action == "enableArticles"
+                ? contract.ArticleConsentVersion != WebPushSubscriptionValidator.SupportedConsentVersion
+                : contract.ArticleConsentVersion is not null))
+        {
+            return BadRequest();
+        }
+        if (!_push.PublicLaunchEnabled)
+            return new StatusCodeResult(StatusCodes.Status503ServiceUnavailable);
+
+        var id = WebPushSubscriptionValidator.IsValidSubscriptionId(contract.SubscriptionId)
+            ? contract.SubscriptionId : "invalid";
+        if (!await _abuseProtection.TryAcquireAsync("revoke", id, _timeProvider.GetUtcNow(), cancellationToken))
+            return TooManyRequests(request);
+
+        var preferences = await _subscriptions.ManagePreferencesAsync(
+            id, contract.Capability, contract.Action, cancellationToken);
+        return preferences is null ? new AcceptedResult() : new OkObjectResult(preferences);
+    }
 
     [Function("RevokeSubscription")]
     public Task<IActionResult> RevokeAsync(
@@ -242,7 +278,10 @@ public sealed class SubscriptionFunctions
         bool ConsentGranted,
         string? ConsentMethod,
         bool InternationalTransferConsentGranted,
-        int? AuthorialClickVersion);
+        int? AuthorialClickVersion,
+        BookPushChoice? BookConsent);
+    private sealed record PreferencesContract(string? SubscriptionId, string? Capability, string? Action,
+        BookPushChoice? BookConsent, string? ArticleConsentVersion);
     private sealed record SubscriptionKeysContract(string? P256Dh, string? Auth);
     private sealed record RevocationContract(string? SubscriptionId, string? Capability);
     private sealed record RegistrationResponse(string SubscriptionId, string CancellationCapability, string RecoveryCapability, DateTimeOffset ExpiresAtUtc);

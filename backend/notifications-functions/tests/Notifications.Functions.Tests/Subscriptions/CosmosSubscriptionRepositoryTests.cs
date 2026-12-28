@@ -61,8 +61,57 @@ public sealed class CosmosSubscriptionRepositoryTests
             "pt-BR", "baseline-2026-11-26", Now);
 
         Assert.Equal(
-            "SELECT * FROM c WHERE c.type = 'subscription' AND c.locale = @locale AND c.recoveryEpoch = @recoveryEpoch AND c.status = 'active' AND (NOT IS_DEFINED(c.revokedAtUtc) OR IS_NULL(c.revokedAtUtc)) AND c.expiresAtUtc > @now",
+            "SELECT * FROM c WHERE (c.type = 'subscription' OR c.type = 'subscription-book-preferences') AND c.locale = @locale AND c.recoveryEpoch = @recoveryEpoch AND c.status = 'active' AND (NOT IS_DEFINED(c.revokedAtUtc) OR IS_NULL(c.revokedAtUtc)) AND c.expiresAtUtc > @now",
             query.QueryText);
+    }
+
+    [Fact]
+    public async Task BookPreferenceRequiresSeparateCurrentChoiceAndPreservesArticleConsentAndExpiration()
+    {
+        var store = new FakeStore();
+        var clock = new MutableTimeProvider(Now);
+        var repository = new CosmosSubscriptionRepository(store, clock);
+        var registration = await repository.RegisterAsync(WebPushSubscriptionValidatorTests.CreateValid());
+        var id = registration.SubscriptionId!;
+        var capability = registration.CancellationCapability!;
+        var original = Assert.Single(store.Documents).Value.Document;
+        Assert.Null(await repository.ConfirmBookDeliveryAsync(id, original.Generation, Now.AddHours(2), CancellationToken.None));
+        Assert.Null(await repository.ManagePreferencesAsync(id, registration.RecoveryCapability!, "enableBook"));
+
+        clock.UtcNow = Now.AddHours(1);
+        Assert.Equal(new EditorialPushPreferences(true, true), await repository.ManagePreferencesAsync(id, capability, "enableBook"));
+        var both = Assert.Single(store.Documents).Value.Document;
+        Assert.Equal(original.ConsentId, both.ConsentId);
+        Assert.Equal(original.ConsentGrantedAtUtc, both.ConsentGrantedAtUtc);
+        Assert.Equal(original.ExpiresAtUtc, both.ExpiresAtUtc);
+        Assert.Null(await repository.ConfirmBookDeliveryAsync(id, original.Generation, clock.UtcNow, CancellationToken.None));
+        Assert.NotNull(await repository.ConfirmBookDeliveryAsync(id, original.Generation, Now.AddHours(2), CancellationToken.None));
+
+        Assert.Equal(new EditorialPushPreferences(false, true), await repository.ManagePreferencesAsync(id, capability, "disableArticles"));
+        Assert.Equal("subscription-book-preferences", Assert.Single(store.Documents).Value.Document.Type);
+        Assert.Equal("active", Assert.Single(store.Documents).Value.Document.Status);
+        Assert.NotNull(await repository.ConfirmBookDeliveryAsync(id, original.Generation, Now.AddHours(2), CancellationToken.None));
+        Assert.Equal(new EditorialPushPreferences(false, false), await repository.ManagePreferencesAsync(id, capability, "disableBook"));
+        Assert.Null(await repository.ConfirmBookDeliveryAsync(id, original.Generation, Now.AddHours(2), CancellationToken.None));
+        Assert.Equal(new EditorialPushPreferences(true, false), await repository.ManagePreferencesAsync(id, capability, "enableArticles"));
+        await repository.RevokeAsync(id, capability);
+        Assert.Empty(store.Documents);
+    }
+
+    [Fact]
+    public async Task ApparentBookOptOutStillConfirmsTheLatestETagBeforeAcknowledging()
+    {
+        var store = new FakeStore();
+        var repository = CreateRepository(store);
+        var registration = await repository.RegisterAsync(WebPushSubscriptionValidatorTests.CreateValid());
+        var past = Assert.Single(store.Documents).Value;
+        var id = registration.SubscriptionId!;
+        var capability = registration.CancellationCapability!;
+        Assert.Equal(new EditorialPushPreferences(true, true), await repository.ManagePreferencesAsync(id, capability, "enableBook"));
+
+        store.StaleRead = past;
+        Assert.Equal(new EditorialPushPreferences(true, false), await repository.ManagePreferencesAsync(id, capability, "disableBook"));
+        Assert.Null(Assert.Single(store.Documents).Value.Document.BookConsent);
     }
 
     [Fact]
@@ -241,11 +290,13 @@ public sealed class CosmosSubscriptionRepositoryTests
         public Dictionary<string, StoredSubscriptionDocument> Documents { get; } = [];
         public int ReplaceCalls { get; private set; }
         public SubscriptionDocument? LastReplaced { get; private set; }
+        public StoredSubscriptionDocument? StaleRead { get; set; }
         public bool FailDelete { get; init; }
 
         public Task<StoredSubscriptionPage> ListActivePageAsync(string locale, string recoveryEpoch, DateTimeOffset now, int pageSize, string? continuationToken, CancellationToken cancellationToken)
         {
             var items = Documents.Values.Where(item => item.Document.Locale == locale && item.Document.Status == "active" &&
+                item.Document.Type is "subscription" or "subscription-book-preferences" &&
                 item.Document.RecoveryEpoch == recoveryEpoch && item.Document.RevokedAtUtc is null &&
                 item.Document.ExpiresAtUtc > now).Take(pageSize).ToArray();
             return Task.FromResult(new StoredSubscriptionPage(items, null));
@@ -253,6 +304,11 @@ public sealed class CosmosSubscriptionRepositoryTests
 
         public Task<StoredSubscriptionDocument?> ReadAsync(string id, string partitionKey, CancellationToken cancellationToken)
         {
+            if (StaleRead is { } previous)
+            {
+                StaleRead = null;
+                return Task.FromResult<StoredSubscriptionDocument?>(previous);
+            }
             Documents.TryGetValue(Key(id, partitionKey), out var stored);
             return Task.FromResult(stored);
         }
