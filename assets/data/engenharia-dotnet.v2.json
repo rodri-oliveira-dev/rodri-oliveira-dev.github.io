@@ -509,6 +509,25 @@
   ],
   "editions": [
     {
+      "tag": "livro-69ff363332d885eb25328442ceb490ce1d0f7a7a",
+      "sourceCommit": "69ff363332d885eb25328442ceb490ce1d0f7a7a",
+      "publishedAt": "2026-12-28T10:30:36Z",
+      "status": "available",
+      "assets": {
+        "pdf": {
+          "name": "engenharia-dotnet.pdf",
+          "sizeBytes": 3708834,
+          "sha256": "95ee2e11e11323292c8f37134ee8d81e5314a88a63568d1b4eb30126736e002b"
+        },
+        "epub": {
+          "name": "engenharia-dotnet.epub",
+          "sizeBytes": 1878345,
+          "sha256": "6d7a50441731c61b6b9f6a819e577bcb077559362ece911afe80795efd1bcfee"
+        }
+      },
+      "notesMarkdown": "Nesta edição, revisitei os 36 capítulos do livro, buscando tornar as explicações mais claras, os conceitos mais precisos e os exemplos mais próximos dos desafios encontrados no dia a dia da engenharia de software.  Entre as principais mudanças estão:\n- Melhorias nos exemplos de gerenciamento de memória, desempenho e programação assíncrona.\n- Revisão das abordagens de concorrência, cancelamento e tratamento de falhas. - Aprimoramento dos exemplos de consultas com Entity Framework Core e PostgreSQL.\n- Aprofundamento das discussões sobre idempotência, consistência de dados e processamento de mensagens em sistemas distribuídos.\n- Melhorias nas orientações sobre segurança e validação de tokens JWT.\n- Atualização das referências tecnológicas e ampliação dos testes que acompanham os exemplos práticos.\n\n\nO livro continua em evolução. A cada edição, busco não apenas incorporar novos conteúdos, mas também revisitar os capítulos existentes, corrigir imprecisões e melhorar a experiência de quem utiliza a obra como material de estudo e consulta profissional."
+    },
+    {
       "tag": "livro-091c81bc3a62ab274b8b60828bd247be9ef9f5f2",
       "sourceCommit": "091c81bc3a62ab274b8b60828bd247be9ef9f5f2",
       "publishedAt": "2026-11-26T16:19:08Z",
@@ -528,8 +547,17 @@
       "notesMarkdown": null
     }
   ],
-  "referenceEditionTag": "livro-091c81bc3a62ab274b8b60828bd247be9ef9f5f2",
+  "referenceEditionTag": "livro-69ff363332d885eb25328442ceb490ce1d0f7a7a",
   "events": [
+    {
+      "eventId": "engenharia-dotnet-edition-published-livro-69ff363332d885eb25328442ceb490ce1d0f7a7a",
+      "kind": "edition-published",
+      "subjectId": "livro-69ff363332d885eb25328442ceb490ce1d0f7a7a",
+      "sourceCommit": "69ff363332d885eb25328442ceb490ce1d0f7a7a",
+      "sourcePath": "releases/tag/livro-69ff363332d885eb25328442ceb490ce1d0f7a7a",
+      "occurredOn": "2026-12-28",
+      "occurredAt": "2026-12-28T10:30:36Z"
+    },
     {
       "eventId": "engenharia-dotnet-edition-published-livro-091c81bc3a62ab274b8b60828bd247be9ef9f5f2",
       "kind": "edition-published",
