@@ -176,7 +176,7 @@ internal sealed partial class PublicationCampaignCoordinator : IPublicationCampa
             if (book?.EligibleAfterUtc is { } enabledAfter && baseline.Book is { } before)
             {
                 foreach (var edition in book.Editions.Where(edition => edition.Available &&
-                    edition.PublishedAtUtc > enabledAfter && edition.PublishedAtUtc > before.ObservedAtUtc &&
+                    edition.PublishedAtUtc > enabledAfter && edition.PublishedAtUtc > before.SeededAtUtc &&
                     revision.PublishedAtUtc < edition.PublishedAtUtc + BookEdition.CampaignLifetime &&
                     !before.KnownTags.Contains(edition.Tag)))
                 {

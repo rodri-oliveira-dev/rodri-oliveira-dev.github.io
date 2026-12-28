@@ -49,7 +49,8 @@ public sealed class PublicationCampaignCoordinatorTests
         var context = CreateContext();
         var catalogs = Snapshot([], [], []);
         var historic = new BookEdition("livro-" + new string('a', 40), PublishedAt.AddDays(-1), true);
-        var edition = new BookEdition("livro-" + new string('b', 40), PublishedAt.AddMinutes(2).AddSeconds(15), true);
+        // The origin can publish an edition before an unrelated Pages release with the old snapshot.
+        var edition = new BookEdition("livro-" + new string('b', 40), PublishedAt.AddMinutes(1).AddSeconds(15), true);
         await context.Coordinator.ProcessAsync(Revision(1, catalogs));
         await context.Coordinator.ProcessAsync(Revision(1, catalogs) with
         {

@@ -205,6 +205,9 @@ def book_evidence(root: Path, sha: str, published_at: datetime, *, cutoff: str |
     source = tracked_bytes(root, sha, snapshot_path.as_posix())
     snapshot = load_snapshot(root)
     validate_snapshot(snapshot)
+    published_tags = {event["subjectId"] for event in snapshot["events"] if event["kind"] == "edition-published"}
+    if published_tags != {edition["tag"] for edition in snapshot["editions"]}:
+        raise RuntimeError("O histórico não comprova a publicação de todas as edições do snapshot")
     route = ROUTES["pt-BR"]
     page = tracked_bytes(root, sha, route.lstrip("/") + "index.html")
     if verify_public or cutoff:

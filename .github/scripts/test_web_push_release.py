@@ -67,6 +67,17 @@ class BookPublicationTests(unittest.TestCase):
                 release.book_evidence(root, SHA, datetime(2026, 12, 28, tzinfo=timezone.utc), verify_public=True)
             public.assert_not_called()
 
+    def test_book_without_official_publication_event_fails_closed(self):
+        root = Path(__file__).resolve().parents[2]
+        snapshot = release.load_snapshot(root)
+        snapshot["events"] = [event for event in snapshot["events"] if event["kind"] != "edition-published"]
+        with patch.object(release, "load_snapshot", return_value=snapshot), \
+                patch.object(release, "tracked_bytes", return_value=b"snapshot"), \
+                patch.object(release, "require_public_bytes") as public:
+            with self.assertRaisesRegex(RuntimeError, "histórico não comprova"):
+                release.book_evidence(root, SHA, datetime(2026, 12, 28, tzinfo=timezone.utc), verify_public=True)
+            public.assert_not_called()
+
 
 def fixture_api(*, deployment_sha=SHA, status="success", with_release=True, deployment_ref="main"):
     def fake(repo, endpoint):

@@ -29,7 +29,7 @@ public sealed record BookEdition(string Tag, DateTimeOffset PublishedAtUtc, bool
 }
 
 internal sealed record BookPublicationBaseline(
-    [property: JsonProperty("observedAtUtc")] DateTimeOffset ObservedAtUtc,
+    [property: JsonProperty("seededAtUtc")] DateTimeOffset SeededAtUtc,
     [property: JsonProperty("knownTags")] string[] KnownTags,
     [property: JsonProperty("availableEditions")] BookEditionStamp[] AvailableEditions);
 
@@ -45,7 +45,7 @@ internal static class BookPublicationHistory
         var known = (baseline?.KnownTags ?? []).Concat(book.Editions.Select(edition => edition.Tag));
         var available = book.Editions.Where(edition => edition.Available)
             .Select(edition => new BookEditionStamp(edition.Tag, edition.PublishedAtUtc));
-        var observedAt = baseline is not null && baseline.ObservedAtUtc > publishedAt ? baseline.ObservedAtUtc : publishedAt;
-        return new(observedAt, known.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray(), available.ToArray());
+        return new(baseline?.SeededAtUtc ?? publishedAt,
+            known.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray(), available.ToArray());
     }
 }
