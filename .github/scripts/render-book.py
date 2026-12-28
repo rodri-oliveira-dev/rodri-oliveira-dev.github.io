@@ -32,7 +32,7 @@ COPY = {
         "profile": "Conhecer o autor", "case_study": "Ler o estudo de caso do livro", "back": "Voltar ao portfólio", "projects": "Ver em Projetos",
         "license": "Licenciamento", "editorial_license": "Conteúdo editorial e livro", "code_license": "Exemplos de código",
         "cover_credit": "Capa adaptada de uma edição oficial.",
-        "recent": "Últimos capítulos publicados", "undated": "Outros capítulos publicados",
+        "recent": "Últimos capítulos publicados", "undated": "Capítulos sem data de publicação confirmada",
         "no_recent": "O histórico ainda não registra novas publicações de capítulos. Consulte o catálogo completo abaixo.",
         "connection": "Os links para o GitHub, o feed e os downloads exigem conexão.", "rss": "Acompanhar novidades por RSS", "withdrawn": "Retirada",
     },
@@ -54,7 +54,7 @@ COPY = {
         "profile": "Meet the author", "case_study": "Read the book case study", "back": "Back to the portfolio", "projects": "View in Projects",
         "license": "Licensing", "editorial_license": "Editorial content and the book", "code_license": "Code examples",
         "cover_credit": "Cover adapted from an official edition.",
-        "recent": "Latest published chapters", "undated": "Other published chapters",
+        "recent": "Latest published chapters", "undated": "Chapters without a confirmed publication date",
         "no_recent": "The history does not yet record any new chapter publications. Browse the full catalog below.",
         "connection": "GitHub links, the feed, and downloads require an internet connection.", "rss": "Follow updates via RSS (Brazilian Portuguese)", "withdrawn": "Withdrawn",
     },
@@ -76,7 +76,7 @@ COPY = {
         "profile": "Conocer al autor", "case_study": "Leer el estudio de caso del libro", "back": "Volver al portafolio", "projects": "Ver en Proyectos",
         "license": "Licencias", "editorial_license": "Contenido editorial y libro", "code_license": "Ejemplos de código",
         "cover_credit": "Portada adaptada de una edición oficial.",
-        "recent": "Últimos capítulos publicados", "undated": "Otros capítulos publicados",
+        "recent": "Últimos capítulos publicados", "undated": "Capítulos sin fecha de publicación confirmada",
         "no_recent": "El historial aún no registra nuevas publicaciones de capítulos. Consulta el catálogo completo a continuación.",
         "connection": "Los enlaces a GitHub, el feed y las descargas requieren conexión a internet.", "rss": "Seguir las novedades por RSS (portugués de Brasil)", "withdrawn": "Retirada",
     },
@@ -129,11 +129,18 @@ def edition_links(edition, copy, language):
 
 
 def edition_notes(edition, copy):
-    markdown = edition["notesMarkdown"].replace(
-        "Revisão das abordagens de concorrência, cancelamento e tratamento de falhas. - Aprimoramento dos exemplos de consultas com Entity Framework Core e PostgreSQL.",
-        "Revisão das abordagens de concorrência, cancelamento e tratamento de falhas.\n- Aprimoramento dos exemplos de consultas com Entity Framework Core e PostgreSQL.",
-    )
+    markdown = edition["notesMarkdown"]
     notes = render_notes(markdown)
+    # Only repair the known complete plain-text bullet, never inline Markdown.
+    merged = "- Revisão das abordagens de concorrência, cancelamento e tratamento de falhas. - Aprimoramento dos exemplos de consultas com Entity Framework Core e PostgreSQL."
+    corrected = "- Revisão das abordagens de concorrência, cancelamento e tratamento de falhas.\n- Aprimoramento dos exemplos de consultas com Entity Framework Core e PostgreSQL."
+    candidate = "\n".join(corrected if line == merged else line for line in markdown.split("\n"))
+    if candidate != markdown:
+        try:
+            notes = render_notes(candidate)
+        except ValueError:
+            # Keep the original valid rendering if the extra line exceeds a limit.
+            pass
     language = f'<p>{copy["notes_language"]}</p>' if copy["notes_language"] else ""
     return f'{language}<div class="book-release-notes" lang="pt-BR">{notes}</div>'
 
@@ -197,7 +204,7 @@ def recent_markup(snapshot, language, copy):
             for item in items:
                 chapter = chapters[item["subjectId"]]
                 links.append(chapter_event_markup(item, chapter, language, blob_url(source_commit, chapter["path"])))
-            groups.append((heading if dated else "") + "<ul class=\"book-recent\">" + "".join(f"<li>{link}</li>" for link in links) + "</ul>")
+            groups.append(heading + "<ul class=\"book-recent\">" + "".join(f"<li>{link}</li>" for link in links) + "</ul>")
     return "".join(groups)
 
 
