@@ -14,6 +14,7 @@ NAMES = (
     "MANUAL_WEB_PUSH_TEST_ENABLED",
 )
 AUTHORIAL_APP = "WEB_PUSH_AUTHORIAL_APP_ENABLED"
+BOOK_APP = "WEB_PUSH_BOOK_APP_ENABLED"
 
 
 def resolve(values: dict[str, str]) -> dict[str, bool]:
@@ -31,6 +32,12 @@ def resolve(values: dict[str, str]) -> dict[str, bool]:
     if authorial == "true" and not result["WEB_PUSH_PUBLIC_ENABLED"]:
         raise ValueError("Authorial destinations require public Web Push")
     result[AUTHORIAL_APP] = authorial == "true"
+    book = values.get(BOOK_APP, "") or "false"
+    if book not in ("true", "false"):
+        raise ValueError(f"{BOOK_APP} must be true or false")
+    if book == "true" and not result["WEB_PUSH_PUBLIC_ENABLED"]:
+        raise ValueError("Book editions require public Web Push")
+    result[BOOK_APP] = book == "true"
     return result
 
 

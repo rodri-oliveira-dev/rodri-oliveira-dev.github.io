@@ -2,7 +2,7 @@ using Newtonsoft.Json;
 
 namespace Notifications.Functions.Subscriptions;
 
-internal sealed class SubscriptionDocument
+internal sealed record SubscriptionDocument
 {
     [JsonProperty("id")] public required string Id { get; init; }
     [JsonProperty("partitionKey")] public required string PartitionKey { get; init; }
@@ -16,6 +16,7 @@ internal sealed class SubscriptionDocument
     [JsonProperty("consentMethod")] public required string ConsentMethod { get; init; }
     [JsonProperty("internationalTransferConsentGranted")] public bool InternationalTransferConsentGranted { get; init; }
     [JsonProperty("authorialClickVersion", NullValueHandling = NullValueHandling.Ignore)] public int? AuthorialClickVersion { get; init; }
+    [JsonProperty("bookConsent", NullValueHandling = NullValueHandling.Ignore)] public BookPushConsent? BookConsent { get; init; }
     [JsonProperty("consentId")] public required string ConsentId { get; init; }
     [JsonProperty("generation")] public required string Generation { get; init; }
     [JsonProperty("recoveryEpoch")] public required string RecoveryEpoch { get; init; }

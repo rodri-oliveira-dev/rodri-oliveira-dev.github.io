@@ -35,6 +35,19 @@ internal sealed record CampaignDefinition(
             article.CanonicalUrl,
             audienceCutoffUtc);
 
+    public static CampaignDefinition FromBook(BookEdition edition, PublishedRevision revision) => new(
+        "Nova edição de Engenharia .NET disponível",
+        "Confira a edição oficial na página do livro.",
+        PortfolioClickTargetPolicy.BookUrl,
+        CampaignIdentity.ForBook(edition.Tag),
+        edition.Tag,
+        ArticleOrigin.BookEdition,
+        "pt-BR",
+        revision.Sha,
+        revision.Sequence,
+        PortfolioClickTargetPolicy.BookUrl,
+        edition.PublishedAtUtc);
+
     private static string Truncate(string value, int maximumLength)
     {
         if (value.Length <= maximumLength)

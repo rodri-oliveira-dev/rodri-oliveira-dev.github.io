@@ -66,6 +66,8 @@ jobs:
           MODE: ${{ inputs.mode }}
           REVISION: ${{ inputs.revision }}
           RELEASE_TAG: ${{ inputs.release_tag }}
+          WEB_PUSH_BOOK_DESTINATIONS_ENABLED: ${{ vars.WEB_PUSH_BOOK_DESTINATIONS_ENABLED }}
+          WEB_PUSH_BOOK_ELIGIBLE_AFTER_UTC: ${{ vars.WEB_PUSH_BOOK_ELIGIBLE_AFTER_UTC }}
           WEB_PUSH_AUTHORIAL_DESTINATIONS_ENABLED: ${{ vars.WEB_PUSH_AUTHORIAL_DESTINATIONS_ENABLED }}
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -263,6 +265,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REVISION: ${{ inputs.revision }}
           RELEASE_TAG: ${{ inputs.release_tag }}
+          WEB_PUSH_BOOK_DESTINATIONS_ENABLED: ${{ vars.WEB_PUSH_BOOK_DESTINATIONS_ENABLED }}
+          WEB_PUSH_BOOK_ELIGIBLE_AFTER_UTC: ${{ vars.WEB_PUSH_BOOK_ELIGIBLE_AFTER_UTC }}
           WEB_PUSH_AUTHORIAL_DESTINATIONS_ENABLED: ${{ vars.WEB_PUSH_AUTHORIAL_DESTINATIONS_ENABLED }}
           WEB_PUSH_REAL_PROCESSING_ENABLED: ${{ vars.WEB_PUSH_REAL_PROCESSING_ENABLED }}
           WEB_PUSH_SENDER_ENABLED: ${{ vars.WEB_PUSH_SENDER_ENABLED }}
@@ -393,6 +397,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REVISION: ${{ inputs.revision }}
           RELEASE_TAG: ${{ inputs.release_tag }}
+          WEB_PUSH_BOOK_DESTINATIONS_ENABLED: ${{ vars.WEB_PUSH_BOOK_DESTINATIONS_ENABLED }}
+          WEB_PUSH_BOOK_ELIGIBLE_AFTER_UTC: ${{ vars.WEB_PUSH_BOOK_ELIGIBLE_AFTER_UTC }}
           WEB_PUSH_AUTHORIAL_DESTINATIONS_ENABLED: ${{ vars.WEB_PUSH_AUTHORIAL_DESTINATIONS_ENABLED }}
           WEB_PUSH_REAL_PROCESSING_ENABLED: ${{ vars.WEB_PUSH_REAL_PROCESSING_ENABLED }}
           WEB_PUSH_SENDER_ENABLED: ${{ vars.WEB_PUSH_SENDER_ENABLED }}
@@ -500,6 +506,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REVISION: ${{ inputs.revision }}
           RELEASE_TAG: ${{ inputs.release_tag }}
+          WEB_PUSH_BOOK_DESTINATIONS_ENABLED: ${{ vars.WEB_PUSH_BOOK_DESTINATIONS_ENABLED }}
+          WEB_PUSH_BOOK_ELIGIBLE_AFTER_UTC: ${{ vars.WEB_PUSH_BOOK_ELIGIBLE_AFTER_UTC }}
           WEB_PUSH_AUTHORIAL_DESTINATIONS_ENABLED: ${{ vars.WEB_PUSH_AUTHORIAL_DESTINATIONS_ENABLED }}
           WEB_PUSH_REAL_PROCESSING_ENABLED: ${{ vars.WEB_PUSH_REAL_PROCESSING_ENABLED }}
           WEB_PUSH_SENDER_ENABLED: ${{ vars.WEB_PUSH_SENDER_ENABLED }}

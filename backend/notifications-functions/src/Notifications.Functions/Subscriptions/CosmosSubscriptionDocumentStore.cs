@@ -38,7 +38,7 @@ internal sealed class CosmosSubscriptionDocumentStore : ISubscriptionDocumentSto
     internal static QueryDefinition CreateActiveSubscriptionQuery(string locale, string recoveryEpoch, DateTimeOffset now) =>
         // Active documents omit revokedAtUtc when null; Cosmos distinguishes undefined from null.
         new QueryDefinition(
-                "SELECT * FROM c WHERE c.type = 'subscription' AND c.locale = @locale AND c.recoveryEpoch = @recoveryEpoch AND c.status = 'active' AND (NOT IS_DEFINED(c.revokedAtUtc) OR IS_NULL(c.revokedAtUtc)) AND c.expiresAtUtc > @now")
+                "SELECT * FROM c WHERE c.type = 'subscription' AND c.locale = @locale AND c.recoveryEpoch = @recoveryEpoch AND (c.status = 'active' OR c.status = 'active-without-articles') AND (NOT IS_DEFINED(c.revokedAtUtc) OR IS_NULL(c.revokedAtUtc)) AND c.expiresAtUtc > @now")
             .WithParameter("@locale", locale)
             .WithParameter("@recoveryEpoch", recoveryEpoch)
             .WithParameter("@now", now);

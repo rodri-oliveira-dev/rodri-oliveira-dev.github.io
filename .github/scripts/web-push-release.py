@@ -11,6 +11,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import quote, urlsplit
 
+from book_catalog import BOOK_ID, LEGACY_SNAPSHOT, ROUTES, SNAPSHOT, load_snapshot, validate_snapshot
 from editorial_content import SOURCE, load_articles
 from release_http import ProbeError, github_json, probe, response_details, tag_commit
 from site_domain import CONFIG_PATH, SCHEMA_PATH, load_domain_config
@@ -163,20 +164,68 @@ def verify_catalogs_and_worker(root: Path, sha: str) -> None:
     verify_worker(root, sha, origin)
 
 
-def require_authorial_gateway(origin: str, *, enabled: bool = True) -> None:
+def require_click_gateway(origin: str, header: str, *, enabled: bool) -> None:
     def inspect(response):
         headers = response.headers
         if len(headers.get_all("Content-Type", [])) != 1 or headers.get_content_type() != "application/json":
-            raise ProbeError("Content-Type inesperado na configuração autoral", status=200, headers=headers)
-        values = headers.get_all("X-Web-Push-Authorial-Click", [])
+            raise ProbeError("Content-Type inesperado na configuração Web Push", status=200, headers=headers)
+        values = headers.get_all(header, [])
         if values != (["1"] if enabled else []):
             detail = "ausente" if not values else "duplicado" if len(values) > 1 else "inválido"
-            raise ProbeError(f"X-Web-Push-Authorial-Click {detail}", status=200, headers=headers)
+            raise ProbeError(f"{header} {detail}", status=200, headers=headers)
         return response_details(response.status, headers)
 
     details = probe(origin + "/api/web-push/config", inspect,
                     headers={"Accept": "application/json", "Cache-Control": "no-cache"})
     print(f"Configuração pública de Web Push verificada ({details}).", flush=True)
+
+
+def require_authorial_gateway(origin: str, *, enabled: bool = True) -> None:
+    require_click_gateway(origin, "X-Web-Push-Authorial-Click", enabled=enabled)
+
+
+def book_cutoff(values) -> str | None:
+    enabled = values.get("WEB_PUSH_BOOK_DESTINATIONS_ENABLED") or "false"
+    cutoff = values.get("WEB_PUSH_BOOK_ELIGIBLE_AFTER_UTC") or ""
+    if enabled == "false" and not cutoff:
+        return None
+    if enabled != "true" or not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z", cutoff):
+        raise RuntimeError("A política de Web Push do livro exige configuração explícita e limite UTC coerente")
+    datetime.fromisoformat(cutoff)
+    return cutoff
+
+
+def book_evidence(root: Path, sha: str, published_at: datetime, *, cutoff: str | None = None,
+                  verify_public: bool = False) -> dict | None:
+    snapshot_path = SNAPSHOT if (root / SNAPSHOT).is_file() else LEGACY_SNAPSHOT
+    if not (root / snapshot_path).is_file():
+        if cutoff or (root / ROUTES["pt-BR"].lstrip("/") / "index.html").is_file():
+            raise RuntimeError("Snapshot oficial do livro ausente")
+        return None
+    source = tracked_bytes(root, sha, snapshot_path.as_posix())
+    snapshot = load_snapshot(root)
+    validate_snapshot(snapshot)
+    route = ROUTES["pt-BR"]
+    page = tracked_bytes(root, sha, route.lstrip("/") + "index.html")
+    if verify_public or cutoff:
+        origin = canonical_origin(root)
+        require_public_bytes(f"{origin}/{snapshot_path.as_posix()}", source, {"application/json"})
+        require_public_bytes(origin + route, page, {"text/html"})
+        if cutoff:
+            worker = tracked_bytes(root, sha, "sw.js")
+            if b"WEB_PUSH_BOOK_CLICK_VERSION" not in worker or (origin + route).encode("ascii") not in worker:
+                raise RuntimeError("O Service Worker do SHA publicado não declara o destino do livro")
+            if not verify_public:
+                verify_worker(root, sha, origin)
+            require_click_gateway(origin, "X-Web-Push-Book-Click", enabled=True)
+            require_click_gateway(origin, "X-Web-Push-Book-Preferences", enabled=True)
+    editions = []
+    for edition in snapshot["editions"]:
+        if datetime.fromisoformat(edition["publishedAt"].replace("Z", "+00:00")) > published_at:
+            raise RuntimeError("Uma edição do snapshot é posterior à publicação comprovada")
+        editions.append({"tag": edition["tag"], "publishedAtUtc": edition["publishedAt"],
+                         "available": edition["status"] == "available"})
+    return {"bookId": BOOK_ID, "editions": editions, "eligibleAfterUtc": cutoff}
 
 
 def authorial_catalog(root: Path, sha: str, published_at: datetime, verify_public: bool) -> list[dict]:
@@ -216,7 +265,7 @@ def authorial_catalog(root: Path, sha: str, published_at: datetime, verify_publi
 
 def build_evidence(repo: str, root: Path, expected_sha: str | None,
                    expected_tag: str | None = None, *, verify_authorial: bool = False,
-                   verify_assets: bool = False) -> tuple[dict, dict[str, int], dict]:
+                   verify_assets: bool = False, book_eligible_after: str | None = None) -> tuple[dict, dict[str, int], dict]:
     deployment, status, release = resolve_publication(repo, expected_sha, expected_tag)
     sha = deployment["sha"]
     published_at = datetime.fromisoformat(status["created_at"].replace("Z", "+00:00"))
@@ -242,6 +291,9 @@ def build_evidence(repo: str, root: Path, expected_sha: str | None,
         "authorialDestinationsVerified": verify_authorial,
         "catalogs": catalogs,
     }
+    book = book_evidence(root, sha, published_at, cutoff=book_eligible_after, verify_public=verify_assets)
+    if book is not None:
+        evidence["book"] = book
     return evidence, counts, release
 
 
@@ -265,6 +317,7 @@ def resolve_publication(repo: str, expected_sha: str | None,
 
 
 def write_summary(path: Path, evidence: dict, counts: dict[str, int], release: dict, mode: str) -> None:
+    editions = len(evidence.get("book", {}).get("editions", []))
     path.write_text(
         "# Web Push pós-release\n\n"
         f"- **Modo:** `{mode}`\n"
@@ -272,6 +325,7 @@ def write_summary(path: Path, evidence: dict, counts: dict[str, int], release: d
         f"- **Deployment Pages:** `{evidence['sequence']}`\n"
         f"- **GitHub Release:** `{release['tag_name']}`\n"
         f"- **Artigos detectados:** PT-BR `{counts['pt-BR']}`, EN `{counts['en']}`, ES-419 `{counts['es-419']}`\n"
+        f"- **Edições oficiais no snapshot:** `{editions}`\n"
         + ("- **Efeitos Azure:** nenhum; dry-run não autentica nem escreve na Azure.\n"
            if mode == "dry-run" else
            "- **Efeitos Azure:** condicionados aos gates de privacidade, kill switches e OIDC segregado.\n"),
@@ -310,6 +364,8 @@ def main() -> None:
     resolve_parser.add_argument("--repo", required=True)
     gateway_parser = subparsers.add_parser("verify-authorial-gateway")
     gateway_parser.add_argument("--expected", choices=("true", "false"), required=True)
+    book_gateway_parser = subparsers.add_parser("verify-book-gateway")
+    book_gateway_parser.add_argument("--expected", choices=("true", "false"), required=True)
     public_parser = subparsers.add_parser("verify-public-assets")
     public_parser.add_argument("--expected-sha", required=True)
     args = parser.parse_args()
@@ -325,6 +381,12 @@ def main() -> None:
 
     if args.command == "verify-authorial-gateway":
         require_authorial_gateway(load_domain_config()["canonicalOrigin"], enabled=args.expected == "true")
+        return
+
+    if args.command == "verify-book-gateway":
+        origin = load_domain_config()["canonicalOrigin"]
+        require_click_gateway(origin, "X-Web-Push-Book-Click", enabled=args.expected == "true")
+        require_click_gateway(origin, "X-Web-Push-Book-Preferences", enabled=True)
         return
 
     if args.command == "gate":
@@ -351,6 +413,7 @@ def main() -> None:
         args.repo, args.root, args.expected_sha, args.expected_tag,
         verify_authorial=args.mode == "enqueue" and os.environ.get("WEB_PUSH_AUTHORIAL_DESTINATIONS_ENABLED") == "true",
         verify_assets=args.mode == "enqueue" and not args.completion,
+        book_eligible_after=book_cutoff(os.environ) if args.mode == "enqueue" else None,
     )
     args.output.write_text(json.dumps(evidence, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     write_summary(args.summary, evidence, counts, release, args.mode)

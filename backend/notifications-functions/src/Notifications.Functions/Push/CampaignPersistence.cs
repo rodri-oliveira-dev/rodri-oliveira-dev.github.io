@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Text;
 using Microsoft.Azure.Cosmos;
 using Newtonsoft.Json;
+using Notifications.Functions.Publications;
 using Notifications.Functions.Subscriptions;
 
 namespace Notifications.Functions.Push;
@@ -12,13 +13,17 @@ internal static class CampaignIdentity
     public static string ForArticle(string articleId) =>
         $"campaign_{Digest($"article\n{articleId}")}";
 
+    public static string ForBook(string tag) =>
+        $"bookpush_{Digest($"book\nengenharia-dotnet\n{tag}")}";
+
     public static string DeliveryId(string subscriptionId, string generation) =>
         $"delivery_{Digest($"subscription\n{subscriptionId}\ngeneration\n{generation}")}";
 
     public static string PartitionKey(string campaignId) => $"campaign:{campaignId}";
 
     public static bool IsValidCampaignId(string value) =>
-        value.StartsWith("campaign_", StringComparison.Ordinal) && value.Length == 52 &&
+        value.Length == 52 && (value.StartsWith("campaign_", StringComparison.Ordinal) ||
+        value.StartsWith("bookpush_", StringComparison.Ordinal)) &&
         value[9..].All(character => char.IsAsciiLetterOrDigit(character) || character is '-' or '_');
 
     private static string Digest(string value) => Convert.ToBase64String(
@@ -123,7 +128,7 @@ internal interface ICampaignRepository
         int maximumAttempts,
         int limit,
         CancellationToken cancellationToken,
-        bool includeAuthorial = true) => throw new NotSupportedException();
+        bool includeAuthorial = true, bool includeBooks = false) => throw new NotSupportedException();
     // Missing implementation cannot prove absence of work.
     Task<bool> HasPendingEnqueueAsync(CancellationToken cancellationToken) => Task.FromResult(true);
     Task<CampaignEnqueueClaim?> TryClaimEnqueueAsync(
@@ -202,14 +207,14 @@ internal sealed class CampaignRepository : ICampaignRepository
         int maximumAttempts,
         int limit,
         CancellationToken cancellationToken,
-        bool includeAuthorial = true)
+        bool includeAuthorial = true, bool includeBooks = false)
     {
         if (maximumAttempts is < 1 or > 10 || limit is < 1 or > 100)
         {
             throw new ArgumentOutOfRangeException(nameof(limit));
         }
 
-        var stored = await _store.ListCampaignsForEnqueueAsync(now, maximumAttempts, limit, includeAuthorial, cancellationToken);
+        var stored = await _store.ListCampaignsForEnqueueAsync(now, maximumAttempts, limit, includeAuthorial, cancellationToken, includeBooks);
         return stored.Select(item => new CampaignEnqueueCandidate(
             item.Definition,
             item.Document.EnqueueStatus,
@@ -418,6 +423,9 @@ internal sealed class CampaignRepository : ICampaignRepository
     {
         var validDestination = campaign.Origin switch
         {
+            Publications.ArticleOrigin.BookEdition => BookEdition.IsTag(campaign.ArticleId) &&
+                campaign.CampaignId == CampaignIdentity.ForBook(campaign.ArticleId) &&
+                campaign.Url == PortfolioClickTargetPolicy.BookUrl && campaign.Url == campaign.CanonicalArticleUrl,
             Publications.ArticleOrigin.Authorial => PortfolioClickTargetPolicy.IsAuthorial(campaign.Url) &&
                 campaign.Url == campaign.CanonicalArticleUrl,
             Publications.ArticleOrigin.LinkedIn => PortfolioClickTargetPolicy.IsAllowed(campaign.Url) &&
@@ -427,7 +435,9 @@ internal sealed class CampaignRepository : ICampaignRepository
             _ => false,
         };
         if (!CampaignIdentity.IsValidCampaignId(campaign.CampaignId) ||
-            !campaign.ArticleId.StartsWith("article_", StringComparison.Ordinal) ||
+            (campaign.Origin != Publications.ArticleOrigin.BookEdition &&
+             (!campaign.CampaignId.StartsWith("campaign_", StringComparison.Ordinal) ||
+              !campaign.ArticleId.StartsWith("article_", StringComparison.Ordinal))) ||
             campaign.Locale != "pt-BR" || !validDestination ||
             campaign.PublicationSha.Length != 40 || !campaign.PublicationSha.All(char.IsAsciiHexDigit) ||
             campaign.PublicationSequence <= 0 ||
@@ -479,6 +489,7 @@ internal sealed class CampaignDocument
     {
         Id = definition.CampaignId,
         PartitionKey = CampaignIdentity.PartitionKey(definition.CampaignId),
+        Type = definition.Origin == Publications.ArticleOrigin.BookEdition ? "book-campaign" : "campaign",
         ArticleId = definition.ArticleId,
         Origin = definition.Origin.ToString(),
         Locale = definition.Locale,
@@ -533,6 +544,7 @@ internal sealed class CampaignDocument
         {
             Id = Id,
             PartitionKey = PartitionKey,
+            Type = Type,
             ArticleId = ArticleId,
             Origin = Origin,
             Locale = Locale,
@@ -637,7 +649,7 @@ internal interface ICampaignDocumentStore
 {
     Task<CampaignWriteResult> CreateCampaignAsync(CampaignDocument document, CancellationToken cancellationToken);
     Task<StoredCampaignDocument?> ReadCampaignAsync(string id, string partitionKey, CancellationToken cancellationToken);
-    Task<IReadOnlyList<StoredCampaignDocument>> ListCampaignsForEnqueueAsync(DateTimeOffset now, int maximumAttempts, int limit, bool includeAuthorial, CancellationToken cancellationToken);
+    Task<IReadOnlyList<StoredCampaignDocument>> ListCampaignsForEnqueueAsync(DateTimeOffset now, int maximumAttempts, int limit, bool includeAuthorial, CancellationToken cancellationToken, bool includeBooks = false);
     Task<bool> HasPendingEnqueueAsync(CancellationToken cancellationToken) => Task.FromResult(true);
     Task<CampaignWriteResult> ReplaceCampaignAsync(CampaignDocument document, string expectedETag, CancellationToken cancellationToken);
     Task<CampaignWriteResult> CreateDeliveryAsync(CampaignDeliveryDocument document, CancellationToken cancellationToken);
@@ -668,10 +680,11 @@ internal sealed class CosmosCampaignDocumentStore(Container container) : ICampai
         int maximumAttempts,
         int limit,
         bool includeAuthorial,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool includeBooks = false)
     {
         var query = new QueryDefinition(
-            "SELECT TOP @limit * FROM c WHERE c.type = 'campaign' " +
+            "SELECT TOP @limit * FROM c WHERE (c.type = 'campaign' OR (@includeBooks AND c.type = 'book-campaign')) " +
             "AND (@includeAuthorial OR NOT IS_DEFINED(c.origin) OR c.origin != @authorial) " +
             "AND (NOT IS_DEFINED(c.enqueueStatus) OR " +
             "(c.enqueueStatus != @enqueued AND c.enqueueStatus != @exhausted)) " +
@@ -682,6 +695,7 @@ internal sealed class CosmosCampaignDocumentStore(Container container) : ICampai
             "ORDER BY c.createdAtUtc ASC")
             .WithParameter("@limit", limit)
             .WithParameter("@includeAuthorial", includeAuthorial)
+            .WithParameter("@includeBooks", includeBooks)
             .WithParameter("@authorial", nameof(Publications.ArticleOrigin.Authorial))
             .WithParameter("@enqueued", (int)CampaignEnqueueStatus.Enqueued)
             .WithParameter("@exhausted", (int)CampaignEnqueueStatus.Exhausted)
@@ -707,7 +721,7 @@ internal sealed class CosmosCampaignDocumentStore(Container container) : ICampai
         // Do not apply due-time, lease or attempt filters: deferred/claimed
         // nonterminal campaigns must prevent an absence-of-work assertion.
         var query = new QueryDefinition(
-            "SELECT TOP 1 VALUE c.id FROM c WHERE c.type = 'campaign' " +
+            "SELECT TOP 1 VALUE c.id FROM c WHERE (c.type = 'campaign' OR c.type = 'book-campaign') " +
             "AND (NOT IS_DEFINED(c.enqueueStatus) OR IS_NULL(c.enqueueStatus) OR " +
             "(c.enqueueStatus != @enqueued AND c.enqueueStatus != @exhausted))")
             .WithParameter("@enqueued", (int)CampaignEnqueueStatus.Enqueued)

@@ -8,7 +8,7 @@ const TURNSTILE_ACTION = "web_push_register";
 const REPLAY_WINDOW_MS = 300_000;
 const MAX_REPLAY_ENTRIES = 1024;
 
-type Route = { method: "GET" | "POST" | "DELETE"; path: string; maximumBodyBytes: number };
+type Route = { method: "GET" | "POST" | "PATCH" | "DELETE"; path: string; maximumBodyBytes: number };
 type RateLimiter = { limit(options: { key: string }): Promise<{ success: boolean }> };
 interface Env {
   PORTFOLIO_ANALYTICS?: string;
@@ -30,6 +30,7 @@ interface Env {
 const ROUTES: readonly Route[] = [
   { method: "GET", path: "/api/web-push/config", maximumBodyBytes: 0 },
   { method: "POST", path: "/api/subscriptions", maximumBodyBytes: 8192 },
+  { method: "PATCH", path: "/api/subscriptions", maximumBodyBytes: 512 },
   { method: "DELETE", path: "/api/subscriptions", maximumBodyBytes: 512 },
 ];
 
@@ -147,7 +148,7 @@ async function verifyTurnstile(token: string, env: Env): Promise<"allow" | "deny
 
 function functionKey(route: Route, env: Env): string | null {
   const key = route.method === "GET" ? env.FUNCTION_KEY_CONFIG :
-    route.method === "POST" ? env.FUNCTION_KEY_REGISTER : env.FUNCTION_KEY_REVOKE;
+    (route.method === "POST" || route.method === "PATCH") ? env.FUNCTION_KEY_REGISTER : env.FUNCTION_KEY_REVOKE;
   return typeof key === "string" && key.length >= 32 && key.length <= 256 &&
     !/[\s\u0000-\u001f]/.test(key) && key !== "disabled" ? key : null;
 }
@@ -245,22 +246,51 @@ function validEndpoint(value: unknown): boolean {
   } catch { return false; }
 }
 
+function validBookConsent(value: unknown): boolean {
+  return exactKeys(value, ["purposeId", "consentVersion", "privacyNoticeVersion", "internationalTransferConsentGranted", "clickVersion"]) &&
+    value.purposeId === "new-book-editions-pt-br" && value.consentVersion === "1.0.0" &&
+    value.privacyNoticeVersion === "1.4.0" && value.internationalTransferConsentGranted === true && value.clickVersion === 1;
+}
+
 function validInput(method: Route["method"], value: unknown): boolean {
   if (method === "POST") {
     const fields = ["endpoint", "keys", "locale", "purposeId", "consentVersion", "privacyNoticeVersion",
       "consentGranted", "consentMethod", "internationalTransferConsentGranted"];
-    if (!exactKeys(value, fields) &&
-      !(exactKeys(value, [...fields, "authorialClickVersion"]) && value.authorialClickVersion === 1)) return false;
+    if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
+    const candidate = value as Record<string, unknown>;
+    if ("authorialClickVersion" in candidate) {
+      if (candidate.authorialClickVersion !== 1) return false;
+      fields.push("authorialClickVersion");
+    }
+    if ("bookConsent" in candidate) {
+      if (!validBookConsent(candidate.bookConsent)) return false;
+      fields.push("bookConsent");
+    }
+    if (!exactKeys(value, fields)) return false;
     if (!exactKeys(value.keys, ["p256Dh", "auth"])) return false;
     const keys = value.keys;
     return validEndpoint(value.endpoint) &&
       typeof keys.p256Dh === "string" && keys.p256Dh.length === 87 && keys.p256Dh.startsWith("B") && base64Url.test(keys.p256Dh) &&
       typeof keys.auth === "string" && keys.auth.length === 22 && base64Url.test(keys.auth) &&
-      value.locale === "pt-BR" && value.purposeId === "new-articles-pt-br" &&
-      ((value.consentVersion === "1.3.0" && value.privacyNoticeVersion === "1.3.0") ||
-        (value.consentVersion === "1.2.0" && value.privacyNoticeVersion === "1.2.0")) &&
+      value.locale === "pt-BR" &&
+      (value.purposeId === "new-articles-pt-br" &&
+        ((value.consentVersion === "1.3.0" && value.privacyNoticeVersion === "1.3.0") ||
+         (value.consentVersion === "1.2.0" && value.privacyNoticeVersion === "1.2.0")) ||
+       value.purposeId === "new-book-editions-pt-br" && value.consentVersion === "1.0.0" &&
+         value.privacyNoticeVersion === "1.4.0" && validBookConsent(value.bookConsent)) &&
       value.consentGranted === true && value.consentMethod === "explicit-button" &&
       value.internationalTransferConsentGranted === true;
+  }
+  if (method === "PATCH") {
+    const fields = ["subscriptionId", "capability", "action"];
+    if (exactKeys(value, [...fields, "bookConsent"])) {
+      if (value.action !== "enableBook" || !validBookConsent(value.bookConsent)) return false;
+    } else if (exactKeys(value, [...fields, "articleConsentVersion"])) {
+      if (value.action !== "enableArticles" || value.articleConsentVersion !== "1.3.0") return false;
+    } else if (!exactKeys(value, fields) ||
+      !["read", "disableArticles", "disableBook"].some(action => action === value.action)) return false;
+    return typeof value.subscriptionId === "string" && subscriptionId.test(value.subscriptionId) &&
+      typeof value.capability === "string" && capability.test(value.capability);
   }
   return exactKeys(value, ["subscriptionId", "capability"]) &&
     typeof value.subscriptionId === "string" && subscriptionId.test(value.subscriptionId) &&
@@ -294,6 +324,8 @@ function validUpstreamBody(route: Route, status: number, value: unknown): boolea
       exactKeys(value, ["enabled", "vapidPublicKey"]) && value.enabled === true &&
       typeof value.vapidPublicKey === "string" && /^[A-Za-z0-9_-]{87}$/.test(value.vapidPublicKey));
   if (status === 202) return true;
+  if (route.method === "PATCH") return status === 200 && exactKeys(value, ["articles", "book"]) &&
+    typeof value.articles === "boolean" && typeof value.book === "boolean";
   return route.method === "POST" && status === 201 &&
     exactKeys(value, ["subscriptionId", "cancellationCapability", "recoveryCapability", "expiresAtUtc"]) &&
     typeof value.subscriptionId === "string" && subscriptionId.test(value.subscriptionId) &&
@@ -396,7 +428,8 @@ async function handleRequest(request: Request, env: Env, id: string): Promise<Re
       return fail(upstreamFailure(upstream.status, upstream.headers.get("Retry-After")), id, origin);
     if (upstream.status >= 300 && upstream.status < 400) return fail(unavailable, id, origin);
     if (route.method === "GET" ? upstream.status !== 200 :
-      route.method === "POST" ? ![201, 202].includes(upstream.status) : upstream.status !== 202)
+      route.method === "POST" ? ![201, 202].includes(upstream.status) :
+      route.method === "PATCH" ? ![200, 202].includes(upstream.status) : upstream.status !== 202)
       return fail(unavailable, id, origin);
     if (upstream.status === 202) return new Response(null, { status: 202, headers: headers(id, origin) });
     if (!/^application\/json(?:\s*;.*)?$/i.test(upstream.headers.get("Content-Type") ?? ""))
@@ -408,8 +441,10 @@ async function handleRequest(request: Request, env: Env, id: string): Promise<Re
     catch { return fail(unavailable, id, origin); }
     if (!validUpstreamBody(route, upstream.status, data)) return fail(unavailable, id, origin);
     const responseHeaders = headers(id, origin);
-    if (route.method === "GET" && upstream.headers.get("X-Web-Push-Authorial-Click") === "1") {
-      responseHeaders.set("X-Web-Push-Authorial-Click", "1");
+    if (route.method === "GET") {
+      for (const header of ["X-Web-Push-Authorial-Click", "X-Web-Push-Book-Preferences", "X-Web-Push-Book-Click"]) {
+        if (upstream.headers.get(header) === "1") responseHeaders.set(header, "1");
+      }
     }
     return new Response(JSON.stringify(data), { status: upstream.status, headers: responseHeaders });
 }
@@ -423,7 +458,7 @@ function recordDecision(request: Request, response: Response, id: string, starte
     if (path === "/api/web-push/config") route = "config";
     else if (path === "/api/subscriptions") route = "subscriptions";
   } catch { /* The route stays unmatched. */ }
-  const method = ["GET", "POST", "DELETE", "OPTIONS"].includes(request.method) ? request.method : "OTHER";
+  const method = ["GET", "POST", "PATCH", "DELETE", "OPTIONS"].includes(request.method) ? request.method : "OTHER";
   const status = response.status;
   const decision = status < 300 ? "allowed" : status === 429 ? "rate_limited" :
     status === 503 ? "unavailable" : "rejected";

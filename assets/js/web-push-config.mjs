@@ -6,6 +6,14 @@ export const privacyNoticeUrlForOrigin = (origin) =>
     ? origin + "/privacidade-web-push/"
     : null;
 
+export const BOOK_PUSH_CONSENT = Object.freeze({
+  purposeId: "new-book-editions-pt-br",
+  consentVersion: "1.0.0",
+  privacyNoticeVersion: "1.4.0",
+  internationalTransferConsentGranted: true,
+  clickVersion: 1,
+});
+
 export const WEB_PUSH_CONFIG = Object.freeze({
   enabled: false,
   locale: "pt-BR",

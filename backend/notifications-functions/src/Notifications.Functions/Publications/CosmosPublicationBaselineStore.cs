@@ -16,6 +16,7 @@ internal sealed class PublicationBaselineDocument
     [JsonProperty("publicationSequence")] public required long PublicationSequence { get; init; }
     [JsonProperty("publishedAtUtc")] public required DateTimeOffset PublishedAtUtc { get; init; }
     [JsonProperty("knownArticleIds")] public required string[] KnownArticleIds { get; init; }
+    [JsonProperty("book", NullValueHandling = NullValueHandling.Ignore)] public BookPublicationBaseline? Book { get; init; }
     [JsonProperty("_etag", NullValueHandling = NullValueHandling.Ignore)] public string? ETag { get; init; }
 
     public static PublicationBaselineDocument From(PublicationBaseline baseline) => new()
@@ -24,6 +25,7 @@ internal sealed class PublicationBaselineDocument
         PublicationSequence = baseline.Sequence,
         PublishedAtUtc = baseline.PublishedAtUtc,
         KnownArticleIds = baseline.KnownArticleIds.Order(StringComparer.Ordinal).ToArray(),
+        Book = baseline.Book,
     };
 
     public PublicationBaseline ToBaseline(string etag) => new(
@@ -31,7 +33,8 @@ internal sealed class PublicationBaselineDocument
         PublicationSequence,
         PublishedAtUtc,
         new HashSet<string>(KnownArticleIds, StringComparer.Ordinal),
-        etag);
+        etag,
+        Book);
 }
 
 internal sealed class CosmosPublicationBaselineStore(Container container) : IPublicationBaselineStore

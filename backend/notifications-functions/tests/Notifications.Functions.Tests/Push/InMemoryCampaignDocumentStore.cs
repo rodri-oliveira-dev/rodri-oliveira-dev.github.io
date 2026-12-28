@@ -35,11 +35,13 @@ internal sealed class InMemoryCampaignDocumentStore : ICampaignDocumentStore
         int maximumAttempts,
         int limit,
         bool includeAuthorial,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool includeBooks = false)
     {
         var results = _items.Values
             .Where(value => value.Document is CampaignDocument)
             .Select(value => (Document: (CampaignDocument)value.Document, value.Version))
+            .Where(value => includeBooks || value.Document.Type != "book-campaign")
             .Where(value => includeAuthorial || value.Document.Origin != nameof(ArticleOrigin.Authorial))
             .Where(value => value.Document.EnqueueStatus is not CampaignEnqueueStatus.Enqueued and not CampaignEnqueueStatus.Exhausted &&
                 value.Document.EnqueueAttemptCount < maximumAttempts &&

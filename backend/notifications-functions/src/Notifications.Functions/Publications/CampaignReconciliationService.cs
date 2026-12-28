@@ -95,7 +95,8 @@ internal sealed class CampaignReconciliationService(
             options.MaximumAttempts,
             100,
             cancellationToken,
-            includeAuthorial: revision.AuthorialDestinationsVerified);
+            includeAuthorial: revision.AuthorialDestinationsVerified,
+            includeBooks: revision.Book?.EligibleAfterUtc is not null);
         var limitReached = candidates.Count > options.MaximumCampaignsPerRound;
         var manifest = new List<CampaignEnqueueManifestItem>(options.MaximumCampaignsPerRound);
         var superseded = 0;
@@ -103,6 +104,8 @@ internal sealed class CampaignReconciliationService(
         foreach (var candidate in candidates.Take(options.MaximumCampaignsPerRound))
         {
             var definition = candidate.Definition;
+            if (definition.Origin == ArticleOrigin.BookEdition && definition.PublicationSequence > revision.Sequence)
+                continue;
             var authorial = definition.Origin == ArticleOrigin.Authorial;
             var now = timeProvider.GetUtcNow();
             var claim = await campaigns.TryClaimEnqueueAsync(
@@ -116,10 +119,14 @@ internal sealed class CampaignReconciliationService(
             }
 
             if (definition.PublicationSequence > revision.Sequence ||
-                !eligibleArticles.Any(article => authorial
+                (definition.Origin == ArticleOrigin.BookEdition
+                    ? now >= definition.AudienceCutoffUtc + BookEdition.CampaignLifetime ||
+                      revision.Book?.Editions.Any(edition => edition.Available && edition.Tag == definition.ArticleId &&
+                          edition.PublishedAtUtc == definition.AudienceCutoffUtc) != true
+                    : !eligibleArticles.Any(article => authorial
                     ? article.Origin == ArticleOrigin.Authorial && article.CanonicalUrl == definition.Url &&
                       (article.Id == definition.ArticleId || article.AuthorialId == definition.ArticleId)
-                    : article.Id == definition.ArticleId))
+                    : article.Id == definition.ArticleId)))
             {
                 superseded++;
                 await campaigns.CompleteEnqueueAsync(

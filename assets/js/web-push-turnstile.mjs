@@ -10,6 +10,7 @@ export class WebPushTurnstile {
     this.feedback = root?.querySelector?.("[data-web-push-turnstile-feedback]");
     this.retryButton = root?.querySelector?.("[data-web-push-turnstile-retry]");
     this.consentInput = root?.querySelector?.("[data-web-push-consent-input]");
+    this.bookConsentInput = root?.querySelector?.("[data-web-push-book-consent]");
     this.transferConsentInput = root?.querySelector?.("[data-web-push-transfer-consent-input]");
     this.retryButton?.addEventListener("click", () => {
       if (!this.#consented()) {
@@ -35,7 +36,9 @@ export class WebPushTurnstile {
   }
 
   #consented() {
-    return this.consentInput?.checked === true && this.transferConsentInput?.checked === true;
+    return (this.consentInput?.checked === true ||
+      this.bookConsentInput?.checked === true && !this.bookConsentInput.closest("[data-web-push-book-choice]")?.hidden) &&
+      this.transferConsentInput?.checked === true;
   }
 
   #current(generation) {

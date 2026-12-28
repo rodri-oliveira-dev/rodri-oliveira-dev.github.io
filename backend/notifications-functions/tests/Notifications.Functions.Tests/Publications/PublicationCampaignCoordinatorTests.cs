@@ -10,6 +10,88 @@ public sealed class PublicationCampaignCoordinatorTests
     private static readonly DateTimeOffset PublishedAt = new(2026, 11, 27, 15, 0, 0, TimeSpan.Zero);
 
     [Fact]
+    public async Task BookHistorySeedsLegacyBaselineAndDeduplicatesAnOfficialEditionAcrossReplays()
+    {
+        var context = CreateContext();
+        var catalogs = Snapshot([], [], []);
+        var historic = new BookEdition("livro-" + new string('a', 40), PublishedAt.AddDays(-1), true);
+        var edition = new BookEdition("livro-" + new string('b', 40), PublishedAt.AddMinutes(2).AddSeconds(15), true);
+        await context.Coordinator.ProcessAsync(Revision(1, catalogs));
+        await context.Coordinator.ProcessAsync(Revision(1, catalogs) with
+        {
+            Book = new("engenharia-dotnet", [historic], PublishedAt),
+        });
+        await context.Coordinator.ProcessAsync(Revision(2, catalogs) with
+        {
+            Book = new("engenharia-dotnet", [historic], PublishedAt),
+        });
+        Assert.Empty(context.CampaignStore.Campaigns);
+
+        var current = Revision(3, catalogs) with { Book = new("engenharia-dotnet", [historic, edition], PublishedAt) };
+        await Task.WhenAll(context.Coordinator.ProcessAsync(current), context.Coordinator.ProcessAsync(current));
+        var campaign = Assert.Single(context.CampaignStore.Campaigns);
+        Assert.Equal(CampaignIdentity.ForBook(edition.Tag), campaign.Id);
+        Assert.Equal("book-campaign", campaign.Type);
+        Assert.Equal(edition.PublishedAtUtc, campaign.AudienceCutoffUtc);
+        Assert.Equal(PortfolioClickTargetPolicy.BookUrl, campaign.Url);
+
+        await context.Coordinator.ProcessAsync(Revision(4, catalogs) with
+        {
+            Book = new("engenharia-dotnet", [historic, edition with { Available = false }], PublishedAt),
+        });
+        await context.Coordinator.ProcessAsync(Revision(5, catalogs) with
+        {
+            Book = new("engenharia-dotnet", [historic], PublishedAt),
+        });
+        await context.Coordinator.ProcessAsync(Revision(6, catalogs) with { Book = current.Book });
+        await context.Coordinator.ProcessAsync(current);
+        Assert.Single(context.CampaignStore.Campaigns);
+        Assert.Equal(2, context.Baseline.Current!.Book!.KnownTags.Length);
+    }
+
+    [Fact]
+    public async Task BookPauseAndResumePreserveProvenPendingWorkWithoutReplayingHistoricalEditions()
+    {
+        var context = CreateContext();
+        var catalogs = Snapshot([], [], []);
+        var first = new BookEdition("livro-" + new string('c', 40), PublishedAt.AddMinutes(2), true);
+        var duringPause = new BookEdition("livro-" + new string('d', 40), PublishedAt.AddMinutes(3), true);
+        var invalid = duringPause with { Tag = "releases/latest" };
+        await context.Coordinator.ProcessAsync(Revision(1, catalogs) with { Book = new("engenharia-dotnet", [], null) });
+        await context.Coordinator.ProcessAsync(Revision(2, catalogs) with { Book = new("engenharia-dotnet", [first], PublishedAt) });
+        var repository = new CampaignRepository(context.CampaignStore);
+        var clock = new BookingTestClock(PublishedAt.AddMinutes(5));
+        var service = new CampaignReconciliationService(
+            context.Coordinator, new JsonArticleCatalogReader(), new PtBrNotificationEligibilityPolicy(),
+            repository, clock, Microsoft.Extensions.Logging.Abstractions.NullLogger<CampaignReconciliationService>.Instance);
+        await Assert.ThrowsAsync<ArgumentException>(() => service.PrepareAsync(
+            Revision(3, catalogs) with { Book = new("engenharia-dotnet", [first, invalid], null) },
+            new(), CancellationToken.None));
+        var paused = await service.PrepareAsync(Revision(3, catalogs) with
+        {
+            Book = new("engenharia-dotnet", [first, duringPause], null),
+        }, new(), CancellationToken.None);
+        Assert.Empty(paused.Manifest);
+        Assert.False(paused.NoWork);
+
+        var resumed = await service.PrepareAsync(Revision(4, catalogs) with
+        {
+            Book = new("engenharia-dotnet", [first, duringPause], PublishedAt.AddMinutes(4)),
+        }, new(), CancellationToken.None);
+        var claim = Assert.Single(resumed.Manifest);
+        Assert.Equal(CampaignIdentity.ForBook(first.Tag), claim.CampaignId);
+        Assert.Equal("book-campaign", Assert.Single(context.CampaignStore.Campaigns).Type);
+        await service.CompleteAsync([new(claim.CampaignId, claim.ClaimId, claim.AttemptCount, CampaignEnqueueFailure.None)],
+            new(), CancellationToken.None);
+        Assert.Equal(CampaignEnqueueStatus.Enqueued, Assert.Single(context.CampaignStore.Campaigns).EnqueueStatus);
+    }
+
+    private sealed class BookingTestClock(DateTimeOffset now) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => now;
+    }
+
+    [Fact]
     public async Task Authorial_NewTrilingualEditionCreatesOneDirectCampaignWithVerifiedPublication()
     {
         var context = CreateContext();

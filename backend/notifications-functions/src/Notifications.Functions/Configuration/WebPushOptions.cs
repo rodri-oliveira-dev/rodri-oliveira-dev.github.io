@@ -22,6 +22,8 @@ public sealed class WebPushOptions : IValidatableObject
 
     public bool AuthorialDestinationsEnabled { get; init; }
 
+    public bool BookEditionsEnabled { get; init; }
+
     [Range(60, 86400)]
     public int PushTimeToLiveSeconds { get; init; } = 86400;
 

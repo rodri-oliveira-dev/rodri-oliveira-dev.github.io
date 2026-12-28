@@ -24,6 +24,50 @@ spec.loader.exec_module(release)
 SHA = "a" * 40
 
 
+class BookPublicationTests(unittest.TestCase):
+    def test_book_requires_an_explicit_utc_boundary_and_paired_switch(self):
+        self.assertIsNone(release.book_cutoff({}))
+        cutoff = "2026-12-28T12:43:08Z"
+        config = {"WEB_PUSH_BOOK_DESTINATIONS_ENABLED": "true", "WEB_PUSH_BOOK_ELIGIBLE_AFTER_UTC": cutoff}
+        self.assertEqual(cutoff, release.book_cutoff(config))
+        for invalid in (
+                {"WEB_PUSH_BOOK_DESTINATIONS_ENABLED": "true"},
+                {"WEB_PUSH_BOOK_ELIGIBLE_AFTER_UTC": cutoff},
+                {**config, "WEB_PUSH_BOOK_ELIGIBLE_AFTER_UTC": "2026-12-28T12:43:08-03:00"}):
+            with self.subTest(invalid=invalid), self.assertRaises(RuntimeError):
+                release.book_cutoff(invalid)
+
+    def test_book_uses_only_verified_release_snapshot_and_canonical_worker_and_route(self):
+        root = Path(__file__).resolve().parents[2]
+        cutoff = "2026-12-28T00:00:00Z"
+        published = datetime(2026, 12, 28, 18, tzinfo=timezone.utc)
+        with patch.object(release, "tracked_bytes", side_effect=lambda root, sha, name: (root / name).read_bytes()), \
+                patch.object(release, "require_public_bytes") as public, \
+                patch.object(release, "require_click_gateway") as gateway:
+            evidence = release.book_evidence(root, SHA, published, cutoff=cutoff, verify_public=True)
+            self.assertEqual("engenharia-dotnet", evidence["bookId"])
+            self.assertEqual(cutoff, evidence["eligibleAfterUtc"])
+            self.assertTrue(evidence["editions"])
+            self.assertTrue(all(set(edition) == {"tag", "publishedAtUtc", "available"} for edition in evidence["editions"]))
+            self.assertEqual(
+                ["https://rodrioliveira.com/assets/data/engenharia-dotnet.v2.json",
+                 "https://rodrioliveira.com/livros/engenharia-dotnet/"],
+                [call.args[0] for call in public.call_args_list])
+            self.assertEqual(["X-Web-Push-Book-Click", "X-Web-Push-Book-Preferences"],
+                             [call.args[1] for call in gateway.call_args_list])
+            gateway.side_effect = release.ProbeError("header missing")
+            with self.assertRaises(release.ProbeError):
+                release.book_evidence(root, SHA, published, cutoff=cutoff, verify_public=True)
+
+    def test_book_checkout_mismatch_fails_before_public_probe(self):
+        root = Path(__file__).resolve().parents[2]
+        with patch.object(release, "tracked_bytes", side_effect=RuntimeError("SHA mismatch")), \
+                patch.object(release, "require_public_bytes") as public:
+            with self.assertRaisesRegex(RuntimeError, "SHA mismatch"):
+                release.book_evidence(root, SHA, datetime(2026, 12, 28, tzinfo=timezone.utc), verify_public=True)
+            public.assert_not_called()
+
+
 def fixture_api(*, deployment_sha=SHA, status="success", with_release=True, deployment_ref="main"):
     def fake(repo, endpoint):
         if endpoint.startswith("deployments?"):

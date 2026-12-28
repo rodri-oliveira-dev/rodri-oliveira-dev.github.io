@@ -182,7 +182,8 @@ test("dedicated notification page owns Web Push controls and each home has one b
   assert.match(config, /privacyNoticeUrl: privacyNoticeUrlForOrigin\(globalThis\.location\?\.origin\)/);
   assert.match(notifications, /href="\/privacidade-web-push\/" data-web-push-privacy/);
   assert.doesNotMatch(pt, /web-push-privacy-section|atualizada em 01\/12\/2026/);
-  assert.match(privacy, /atualizada em 10\/12\/2026/);
+  assert.match(privacy, /Versão 1\.4\.0 · atualizada em 28\/12\/2026/);
+  assert.match(privacy, /Os avisos de novas edições oficiais de Engenharia \.NET/);
   assert.match(notifications, /data-web-push-transfer-consent-input/);
   assert.match(privacy, /<h1 id="web-push-privacy-title">/);
   assert.match(privacy, /Notificações opcionais/);

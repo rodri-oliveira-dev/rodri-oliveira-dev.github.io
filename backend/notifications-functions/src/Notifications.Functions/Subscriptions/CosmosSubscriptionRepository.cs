@@ -12,6 +12,10 @@ public interface ISubscriptionRepository
     Task<SubscriptionRecord?> GetCurrentEligibleAsync(string id, CancellationToken cancellationToken = default) =>
         Task.FromResult<SubscriptionRecord?>(null);
     Task<RegistrationResult> RegisterAsync(WebPushSubscriptionInput subscription, CancellationToken cancellationToken = default);
+    Task<EditorialPushPreferences?> ManagePreferencesAsync(string id, string capability, string action,
+        CancellationToken cancellationToken = default) => Task.FromResult<EditorialPushPreferences?>(null);
+    Task<SubscriptionRecord?> ConfirmBookDeliveryAsync(string id, string generation, DateTimeOffset cutoff,
+        CancellationToken cancellationToken) => Task.FromResult<SubscriptionRecord?>(null);
     Task RevokeAsync(string id, string capability, CancellationToken cancellationToken = default);
     Task<SubscriptionMutationResult> InvalidateGenerationAsync(string id, string generation, string expectedETag, CancellationToken cancellationToken = default);
     Task<SubscriptionMutationResult> DeleteGenerationAsync(string id, string generation, string expectedETag, CancellationToken cancellationToken = default);
@@ -22,6 +26,9 @@ public sealed record RegistrationResult(bool Created, string? SubscriptionId, st
 
 internal sealed class CosmosSubscriptionRepository : ISubscriptionRepository
 {
+    private const string ArticleActive = "active";
+    private const string OtherActive = "active-without-articles";
+    private const int MutationAttempts = 4;
     private const int QueryPageSize = 10;
     private const int ValidityDays = 365;
     private const int RevokedRetentionSeconds = 3600;
@@ -68,7 +75,8 @@ internal sealed class CosmosSubscriptionRepository : ISubscriptionRepository
             RecoveryEpoch = _recoveryEpoch,
             ConsentGrantedAtUtc = now,
             ExpiresAtUtc = expiresAt,
-            Status = "active",
+            Status = normalized.PurposeId == WebPushSubscriptionValidator.SupportedPurposeId ? ArticleActive : OtherActive,
+            BookConsent = normalized.BookConsent is null ? null : BookPushConsent.Grant(now),
             CancellationCapabilityHash = HashCapability("cancel", cancellationCapability),
             RecoveryCapabilityHash = HashCapability("recover", recoveryCapability),
             CreatedAtUtc = now,
@@ -89,24 +97,112 @@ internal sealed class CosmosSubscriptionRepository : ISubscriptionRepository
             return;
         }
 
-        var stored = await _store.ReadAsync(id, id, cancellationToken);
-        if (!CapabilityMatches(stored?.Document, capability) || stored is null)
+        for (var attempt = 0; attempt < MutationAttempts; attempt++)
         {
-            return;
-        }
+            var stored = await _store.ReadAsync(id, id, cancellationToken);
+            if (stored is null || !CapabilityMatches(stored.Document, capability) || !IsActive(stored.Document))
+                return;
 
-        if (!string.Equals(stored.Document.Status, "active", StringComparison.Ordinal))
-        {
-            return;
+            var now = _timeProvider.GetUtcNow();
+            var revoked = stored.Document with
+            {
+                Status = "revoked", RevokedAtUtc = now, UpdatedAtUtc = now, TimeToLiveSeconds = RevokedRetentionSeconds,
+                BookConsent = null,
+            };
+            var replaced = await _store.ReplaceAsync(revoked, stored.ETag, cancellationToken);
+            if (replaced.Status == SubscriptionMutationStatus.Updated && replaced.ETag is not null)
+            {
+                await _store.DeleteAsync(id, id, replaced.ETag, cancellationToken);
+                return;
+            }
         }
+        throw new InvalidOperationException("O cancelamento não pôde ser confirmado.");
+    }
 
-        var now = _timeProvider.GetUtcNow();
-        var revoked = Copy(stored.Document, status: "revoked", revokedAtUtc: now, updatedAtUtc: now, ttl: RevokedRetentionSeconds);
-        var replaced = await _store.ReplaceAsync(revoked, stored.ETag, cancellationToken);
-        if (replaced.Status == SubscriptionMutationStatus.Updated && replaced.ETag is not null)
+    public async Task<EditorialPushPreferences?> ManagePreferencesAsync(
+        string id, string capability, string action, CancellationToken cancellationToken = default)
+    {
+        if (!WebPushSubscriptionValidator.IsValidSubscriptionId(id) || !IsValidCapability(capability))
+            return null;
+
+        for (var attempt = 0; attempt < MutationAttempts; attempt++)
         {
-            await _store.DeleteAsync(id, id, replaced.ETag, cancellationToken);
+            var stored = await _store.ReadAsync(id, id, cancellationToken);
+            var now = _timeProvider.GetUtcNow();
+            if (stored is null || !IsEligible(stored.Document, now) || !CancellationMatches(stored.Document, capability))
+                return null;
+
+            var current = stored.Document;
+            var articles = Map(stored).AllowsArticles(now);
+            var books = current.BookConsent is { IsCurrent: true };
+            var next = action switch
+            {
+                "read" => current,
+                "enableBook" when !books => current with { BookConsent = BookPushConsent.Grant(now) },
+                "disableBook" when current.BookConsent is not null => current with { BookConsent = null },
+                "enableArticles" when !articles => current with
+                {
+                    Status = ArticleActive,
+                    PurposeId = WebPushSubscriptionValidator.SupportedPurposeId,
+                    ConsentVersion = WebPushSubscriptionValidator.SupportedConsentVersion,
+                    PrivacyNoticeVersion = WebPushSubscriptionValidator.SupportedPrivacyNoticeVersion,
+                    ConsentId = GenerateOpaqueId("consent"),
+                    ConsentGrantedAtUtc = now,
+                },
+                "disableArticles" when current.Status == ArticleActive => current with { Status = OtherActive },
+                _ => current,
+            };
+            if (ReferenceEquals(current, next))
+                return new(articles, books);
+
+            var result = await _store.ReplaceAsync(next with
+            {
+                UpdatedAtUtc = now, TimeToLiveSeconds = RemainingTtl(next.ExpiresAtUtc, now),
+            }, stored.ETag, cancellationToken);
+            if (result.Status == SubscriptionMutationStatus.Updated)
+                return new(next.Status == ArticleActive, next.BookConsent is { IsCurrent: true });
+            if (action is "enableArticles" or "enableBook")
+                break;
         }
+        throw new InvalidOperationException("A preferência não pôde ser confirmada.");
+    }
+
+    public async Task<SubscriptionRecord?> ConfirmBookDeliveryAsync(
+        string id, string generation, DateTimeOffset cutoff, CancellationToken cancellationToken)
+    {
+        if (!WebPushSubscriptionValidator.IsValidSubscriptionId(id))
+            return null;
+
+        for (var attempt = 0; attempt < MutationAttempts; attempt++)
+        {
+            var stored = await _store.ReadAsync(id, id, cancellationToken);
+            var now = _timeProvider.GetUtcNow();
+            if (stored is null || !IsEligible(stored.Document, now) || stored.Document.Generation != generation ||
+                !Map(stored).AllowsBook(cutoff))
+                return null;
+
+            // A conditional write detects changes a point read under session consistency may not see.
+            var result = await _store.ReplaceAsync(stored.Document with
+            {
+                TimeToLiveSeconds = RemainingTtl(stored.Document.ExpiresAtUtc, now),
+            }, stored.ETag, cancellationToken);
+            if (result.Status == SubscriptionMutationStatus.Updated && result.ETag is not null)
+                return Map(stored with { ETag = result.ETag });
+        }
+        throw new InvalidOperationException("O consentimento de edições não pôde ser confirmado.");
+    }
+
+    private static bool IsActive(SubscriptionDocument document) =>
+        document.Status is ArticleActive or OtherActive && document.RevokedAtUtc is null;
+
+    private bool IsEligible(SubscriptionDocument document, DateTimeOffset now) =>
+        IsActive(document) && document.ExpiresAtUtc > now && document.RecoveryEpoch == _recoveryEpoch;
+
+    private static bool CancellationMatches(SubscriptionDocument document, string capability)
+    {
+        var expected = Encoding.ASCII.GetBytes(document.CancellationCapabilityHash);
+        var supplied = Encoding.ASCII.GetBytes(HashCapability("cancel", capability));
+        return CryptographicOperations.FixedTimeEquals(expected, supplied);
     }
 
     public async Task<SubscriptionPage> ListActivePageAsync(string locale, string? continuationToken, CancellationToken cancellationToken = default)
@@ -130,9 +226,7 @@ internal sealed class CosmosSubscriptionRepository : ISubscriptionRepository
         var stored = await _store.ReadAsync(id, id, cancellationToken);
         var now = _timeProvider.GetUtcNow();
         return stored is not null &&
-            string.Equals(stored.Document.Status, "active", StringComparison.Ordinal) &&
-            stored.Document.RevokedAtUtc is null && stored.Document.ExpiresAtUtc > now &&
-            string.Equals(stored.Document.RecoveryEpoch, _recoveryEpoch, StringComparison.Ordinal) &&
+            IsEligible(stored.Document, now) &&
             string.Equals(stored.Document.Generation, generation, StringComparison.Ordinal)
                 ? Map(stored)
                 : null;
@@ -168,7 +262,11 @@ internal sealed class CosmosSubscriptionRepository : ISubscriptionRepository
         }
 
         var now = _timeProvider.GetUtcNow();
-        var invalid = Copy(stored.Document, status: "invalid", revokedAtUtc: now, updatedAtUtc: now, ttl: RevokedRetentionSeconds);
+        var invalid = stored.Document with
+        {
+            Status = "invalid", RevokedAtUtc = now, UpdatedAtUtc = now, TimeToLiveSeconds = RevokedRetentionSeconds,
+            BookConsent = null,
+        };
         var replaced = await _store.ReplaceAsync(invalid, expectedETag, cancellationToken);
         if (replaced.Status != SubscriptionMutationStatus.Updated || replaced.ETag is null)
         {
@@ -196,11 +294,12 @@ internal sealed class CosmosSubscriptionRepository : ISubscriptionRepository
     {
         var document = stored.Document;
         return new(document.Id, document.PartitionKey,
-            new(document.Endpoint, document.Keys.P256Dh, document.Keys.Auth, document.Locale, document.PurposeId,
+            new(document.Endpoint, document.Keys.P256Dh, document.Keys.Auth, document.Locale,
+                document.Status == OtherActive ? BookPushChoice.Purpose : document.PurposeId,
                 document.ConsentVersion, document.PrivacyNoticeVersion, true, document.ConsentMethod,
                 document.InternationalTransferConsentGranted, document.AuthorialClickVersion),
             document.ConsentGrantedAtUtc, document.ExpiresAtUtc, document.Generation,
-            document.CreatedAtUtc, document.UpdatedAtUtc, stored.ETag);
+            document.CreatedAtUtc, document.UpdatedAtUtc, stored.ETag, document.BookConsent);
     }
 
     private static string GenerateCapability() => Base64Url.Encode(RandomNumberGenerator.GetBytes(32));
@@ -223,32 +322,4 @@ internal sealed class CosmosSubscriptionRepository : ISubscriptionRepository
 
     private static int RemainingTtl(DateTimeOffset expiresAt, DateTimeOffset now) =>
         Math.Max(1, checked((int)Math.Ceiling((expiresAt - now).TotalSeconds)));
-
-    private static SubscriptionDocument Copy(SubscriptionDocument source, string status, DateTimeOffset revokedAtUtc, DateTimeOffset updatedAtUtc, int ttl) => new()
-    {
-        Id = source.Id,
-        PartitionKey = source.PartitionKey,
-        Type = source.Type,
-        Endpoint = source.Endpoint,
-        Keys = source.Keys,
-        Locale = source.Locale,
-        PurposeId = source.PurposeId,
-        ConsentVersion = source.ConsentVersion,
-        PrivacyNoticeVersion = source.PrivacyNoticeVersion,
-        ConsentMethod = source.ConsentMethod,
-        InternationalTransferConsentGranted = source.InternationalTransferConsentGranted,
-        AuthorialClickVersion = source.AuthorialClickVersion,
-        ConsentId = source.ConsentId,
-        Generation = source.Generation,
-        RecoveryEpoch = source.RecoveryEpoch,
-        ConsentGrantedAtUtc = source.ConsentGrantedAtUtc,
-        ExpiresAtUtc = source.ExpiresAtUtc,
-        Status = status,
-        RevokedAtUtc = revokedAtUtc,
-        CancellationCapabilityHash = source.CancellationCapabilityHash,
-        RecoveryCapabilityHash = source.RecoveryCapabilityHash,
-        CreatedAtUtc = source.CreatedAtUtc,
-        UpdatedAtUtc = updatedAtUtc,
-        TimeToLiveSeconds = ttl,
-    };
 }

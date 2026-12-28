@@ -630,6 +630,44 @@ test("only the canonical notification page receives the active worker capability
   assert.deepEqual(reported, [1]);
 });
 
+test("book notifications use the exact canonical route, a distinct tag, and the existing badge and click behavior", async () => {
+  const target = ORIGIN + "/livros/engenharia-dotnet/";
+  const worker = createWorker();
+  const legacy = createWorker(LEGACY_ORIGIN);
+  for (const url of [target + "?other", target + "#other", target.replace("https:", "http:"),
+    target.replace(ORIGIN, LEGACY_ORIGIN), ORIGIN + "/", target.slice(0, -1)]) {
+    await worker.dispatch("push", undefined, { data: pushData(validPushPayload({ url, kind: "book-edition" })) });
+    await worker.dispatch("notificationclick", undefined, {
+      notification: { tag: "new-book-edition-pt-br", data: { url }, close() {} }
+    });
+  }
+  await worker.dispatch("push", undefined, { data: pushData(validPushPayload({ url: target })) });
+  await legacy.dispatch("push", undefined, { data: pushData(validPushPayload({ url: target, kind: "book-edition" })) });
+  assert.equal(worker.notifications.length, 0);
+  assert.equal(legacy.notifications.length, 0);
+  assert.deepEqual(worker.openedWindows, []);
+
+  await worker.dispatch("push", undefined, { data: pushData(validPushPayload({ url: target, kind: "book-edition" })) });
+  const { data, tag } = worker.notifications[0].options;
+  assert.equal(tag, "new-book-edition-pt-br");
+  const exact = worker.addWindow(target);
+  await worker.dispatch("notificationclick", undefined, { notification: { data, tag, close() {} } });
+  assert.equal(exact.focusCalls, 1);
+  const fallback = createWorker();
+  fallback.addWindow(ORIGIN + "/", { navigateFails: true });
+  await fallback.dispatch("notificationclick", undefined, { notification: { data, tag, close() {} } });
+  assert.deepEqual(fallback.openedWindows, [target]);
+
+  const versions = [];
+  for (const url of [ORIGIN + "/", ORIGIN + "/notificacoes/"]) {
+    await worker.dispatch("message", undefined, {
+      origin: ORIGIN, source: { url }, ports: [{ postMessage: (version) => versions.push(version) }],
+      data: { type: "WEB_PUSH_BOOK_CLICK_VERSION" },
+    });
+  }
+  assert.deepEqual(versions, [1]);
+});
+
 test("notification click opens a new window only for an authorized target", async () => {
   const worker = createWorker();
   await worker.dispatch("notificationclick", undefined, {

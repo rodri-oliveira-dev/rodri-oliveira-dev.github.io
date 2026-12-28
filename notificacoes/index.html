@@ -6,7 +6,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; object-src 'none'; script-src 'self' https://challenges.cloudflare.com; style-src 'self'; img-src 'self'; font-src 'none'; connect-src 'self'; frame-src https://challenges.cloudflare.com; media-src 'none'; worker-src 'self'; form-action 'none'; trusted-types pwa-worker web-push-turnstile; require-trusted-types-for 'script'; upgrade-insecure-requests">
   <meta name="referrer" content="strict-origin-when-cross-origin">
   <title>Gerenciar notificações | Rodrigo de Oliveira</title>
-  <meta name="description" content="Ative, consulte, cancele ou recupere sua inscrição para receber avisos de novos artigos publicados em português.">
+  <meta name="description" content="Gerencie os avisos de novos artigos e de edições oficiais de Engenharia .NET em português brasileiro.">
   <meta name="author" content="Rodrigo de Oliveira">
   <meta name="color-scheme" content="dark">
   <meta name="theme-color" content="#070b14">
@@ -26,13 +26,13 @@
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Rodrigo de Oliveira">
   <meta property="og:title" content="Gerenciar notificações | Rodrigo de Oliveira">
-  <meta property="og:description" content="Gerencie avisos de novos artigos publicados em português.">
+  <meta property="og:description" content="Gerencie avisos de artigos e de edições oficiais de Engenharia .NET.">
   <meta property="og:url" content="https://rodrioliveira.com/notificacoes/">
   <meta property="og:locale" content="pt_BR">
   <meta property="og:image" content="https://rodrioliveira.com/assets/social/rodrigo-de-oliveira-og.png">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="Gerenciar notificações | Rodrigo de Oliveira">
-  <meta name="twitter:description" content="Gerencie avisos de novos artigos publicados em português.">
+  <meta name="twitter:description" content="Gerencie avisos de artigos e de edições oficiais de Engenharia .NET.">
   <meta name="twitter:image" content="https://rodrioliveira.com/assets/social/rodrigo-de-oliveira-og.png">
   <script type="application/ld+json">
   {
@@ -41,7 +41,7 @@
     "@id": "https://rodrioliveira.com/notificacoes/#webpage",
     "url": "https://rodrioliveira.com/notificacoes/",
     "name": "Gerenciar notificações",
-    "description": "Ative, consulte, cancele ou recupere sua inscrição para receber avisos de novos artigos publicados em português.",
+    "description": "Gerencie os avisos de novos artigos e de edições oficiais de Engenharia .NET em português brasileiro.",
     "inLanguage": "pt-BR",
     "isPartOf": { "@id": "https://rodrioliveira.com/#website" },
     "about": { "@id": "https://rodrioliveira.com/#person" }
@@ -66,9 +66,8 @@
   <main id="main">
     <section class="web-push-hero" aria-labelledby="notifications-title">
       <div class="container">
-        <p class="eyebrow">Novos artigos</p>
         <h1 id="notifications-title">Gerencie suas notificações</h1>
-        <p>As notificações são opcionais e avisam exclusivamente sobre novos artigos em português brasileiro. Você não precisa criar uma conta. Consulte seu estado abaixo antes de escolher uma ação.</p>
+        <p>Escolha se quer receber avisos de novos artigos ou de edições oficiais de Engenharia .NET, em português brasileiro. A inscrição é opcional e dispensa conta.</p>
       </div>
     </section>
 
@@ -94,10 +93,13 @@
           </details>
           <div data-web-push-consent hidden>
             <label class="web-push-consent"><input type="checkbox" data-web-push-consent-input> <span><span data-web-push-consent-text></span> <a href="/privacidade-web-push/" data-web-push-privacy hidden>Consulte o aviso de privacidade.</a></span></label>
+            <div data-web-push-book-choice hidden>
+              <label class="web-push-consent"><input type="checkbox" data-web-push-book-consent> <span>Quero receber avisos de novas edições oficiais de Engenharia .NET, em português brasileiro.</span></label>
+            </div>
             <label class="web-push-consent"><input type="checkbox" data-web-push-transfer-consent-input> <span>Concordo especificamente com a possível transferência internacional dos dados técnicos da minha inscrição para a Cloudflare, a Microsoft Azure e o serviço Web Push usado por este navegador (Google, Mozilla, Apple ou Microsoft). Li as informações sobre essa operação no <a href="/privacidade-web-push/">aviso de privacidade</a>. Esta escolha é separada da decisão de receber notificações.</span></label>
           </div>
           <div class="web-push-challenge" data-web-push-challenge hidden>
-            <p>Para ativar, conclua a verificação de segurança após marcar os consentimentos. O cancelamento não exige esta verificação.</p>
+            <p>Para se inscrever, escolha os avisos, aceite a possível transferência internacional e conclua a verificação de segurança.</p>
             <div data-web-push-turnstile role="group" aria-label="Verificação de segurança"></div>
             <output data-web-push-turnstile-feedback aria-live="polite" aria-atomic="true"></output>
             <button type="button" data-web-push-turnstile-retry hidden>Tentar verificação novamente</button>
@@ -109,6 +111,22 @@
             <button type="button" data-web-push-retry hidden>Tentar novamente</button>
             <button type="button" data-web-push-export hidden>Salvar credencial de recuperação</button>
           </div>
+          <fieldset data-web-push-preferences hidden>
+            <legend>Preferências de notificações</legend>
+            <p>Você pode ativar ou desativar cada tipo de aviso. Cancelar notificações encerra a inscrição inteira.</p>
+            <button type="button" data-web-push-preferences-reload hidden>Consultar preferências</button>
+            <div class="web-push-actions">
+              <button type="button" data-web-push-article-preference hidden>Ativar avisos de artigos</button>
+            </div>
+            <div data-web-push-book-transfer hidden>
+              <label class="web-push-consent"><input type="checkbox" data-web-push-book-transfer-input> <span>Concordo com a possível transferência internacional dos dados técnicos desta inscrição para os avisos do livro.</span></label>
+              <p><a href="/privacidade-web-push/">Consulte o aviso de privacidade.</a></p>
+            </div>
+            <div class="web-push-actions">
+              <button type="button" data-web-push-book-preference hidden>Ativar avisos do livro</button>
+            </div>
+            <output data-web-push-preferences-output aria-live="polite" aria-atomic="true"></output>
+          </fieldset>
           <div class="web-push-copy-fallback" data-web-push-copy-fallback hidden>
             <label>Identificador da inscrição<input type="text" readonly spellcheck="false" data-web-push-copy-value></label>
             <p>Selecione o valor e use o comando de cópia do navegador.</p>
