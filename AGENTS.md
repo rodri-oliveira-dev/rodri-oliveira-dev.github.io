@@ -29,6 +29,10 @@ Este arquivo se aplica a todo o repositório. Ele contém as regras permanentes 
 
 Mudanças exclusivamente internas, como documentação de manutenção, skills, `AGENTS.md`, workflows ou testes que não alterem o site publicado, **não justificam** modificar `<lastmod>`. O RSS não é uma URL indexável listada no sitemap; alterações de artigo devem refletir a página de destino efetivamente atualizada.
 
+## Regra obrigatória: validação de UX editorial
+
+Ao criar, traduzir ou revisar materialmente páginas e artigos públicos, ou alterar seus templates/geradores, carregar `portfolio-editorial-ux` antes da implementação e aplicar seu checklist antes da entrega. Registrar no PR a matriz de evidências, testes, pendências e exceções explícitas. Usar em conjunto com `portfolio-design-governance` e `portfolio-accessibility`; preservar a automação editorial externa e os gates existentes.
+
 ## Regra obrigatória: revisão de SEO e GEO na criação de conteúdo
 
 Para criar artigos, traduções ou novas páginas públicas (incluindo serviços, projetos, estudos de caso e currículos), ou revisar materialmente seu conteúdo, carregar `portfolio-seo-content-strategy` e `portfolio-geo-visibility` antes de redigir; usar `portfolio-seo-sitemap` na geração e `portfolio-seo-audit` na revisão final, com escopo restrito às páginas e superfícies afetadas.
@@ -101,6 +105,7 @@ Usar os workflows `Site validation`, `SEO validation`, `Accessibility`, `Lightho
 - `.agents/skills/portfolio-services/SKILL.md`: páginas de serviços e narrativa comercial baseada em evidências.
 - `.agents/skills/portfolio-case-studies/SKILL.md`: estudos de caso trilíngues.
 - `.agents/skills/portfolio-accessibility/SKILL.md`: acessibilidade e responsividade.
+- `.agents/skills/portfolio-editorial-ux/SKILL.md`: validação editorial de novas páginas, artigos, traduções e templates antes do PR.
 - `.agents/skills/portfolio-design-governance/SKILL.md`: auditoria visual, documentação dimensional, hierarquia de UX e refinamento autorizado, em conjunto com a skill de acessibilidade.
 - `.agents/skills/portfolio-content-sync/SKILL.md`: newsletter, DEV Community, Hashnode e feeds.
 - `.agents/skills/portfolio-webmcp/SKILL.md`: ferramentas para agentes no navegador.
