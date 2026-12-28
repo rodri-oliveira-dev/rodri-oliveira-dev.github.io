@@ -62,6 +62,10 @@ updates:
     commit-message:
       prefix: "build"
       include: "scope"
+    # Remove this temporary ceiling when the Worker typescript-eslint parser and plugin support newer TypeScript versions.
+    ignore:
+      - dependency-name: "typescript"
+        versions: [">=6.1.0"]
     groups:
       npm-non-major:
         patterns:

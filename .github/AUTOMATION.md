@@ -399,6 +399,7 @@ A política é:
 - verificação semanal às segundas-feiras, 09:00 em `America/Sao_Paulo`;
 - GitHub Actions, NuGet e npm: atualizações minor e patch agrupadas; npm mantém os diretórios independentes; major em PRs individuais;
 - NuGet e npm: grupo separado para security updates, quando habilitados no repositório;
+- TypeScript no Worker: limite temporário abaixo de `6.1.0`, conforme a faixa de peer dependency de `@typescript-eslint/parser` e `@typescript-eslint/eslint-plugin` 8.76.0. Remover o `ignore` quando ambos suportarem a nova versão e `npm ci`, auditoria e `npm run check` passarem;
 - Terraform: agrupamento por nome de provider entre os seis roots, quando as restrições de versão forem compatíveis, sem misturar providers distintos;
 - limite configurado de 2 PRs de version updates por entrada de atualização (não é um limite global); security updates usam o limite separado e fixo de 10 PRs do GitHub;
 - cooldown de 7 dias para version updates, sem atrasar security updates;
