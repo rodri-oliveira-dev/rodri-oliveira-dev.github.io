@@ -6,6 +6,7 @@ const groups = [
   { home: "/es/", studies: "/es/case-studies/", articles: "/es/articulos/", service: "/es/servicios/", resume: "/es/curriculo/", offline: "/es/biblioteca-offline/" },
 ];
 const pathname = (url) => new URL(url).pathname;
+const bookRoutes = ["/livros/engenharia-dotnet/", "/en/books/engenharia-dotnet/", "/es/libros/engenharia-dotnet/"];
 
 function selectedUrls(raw = process.env.ACCESSIBILITY_URLS) {
   if (!raw) return urls;
@@ -22,7 +23,7 @@ function responsiveScope(selected) {
   const available = urls.map(pathname);
   const layout = groups.flatMap(({ home, studies }) => [home, ...available.filter((route) => route.startsWith(studies)).sort()])
     .concat(groups.map(({ service }) => service), groups.map(({ resume }) => resume),
-      "/notificacoes/", groups.map(({ offline }) => offline));
+      "/notificacoes/", groups.map(({ offline }) => offline), bookRoutes);
   return {
     layout: layout.filter((route) => routes.has(route)),
     homes: groups.map(({ home }) => home).filter((route) => routes.has(route)),
