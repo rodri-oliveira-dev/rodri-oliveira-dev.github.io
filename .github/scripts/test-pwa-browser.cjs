@@ -83,6 +83,16 @@ const restartServer = async () => {
         assert.equal(await page.locator("#author, .book-author").count(), 0);
         assert.equal(await page.locator("#license a").count(), 2);
         assert.equal(await page.locator(".book-areas details[open], #history details[open]").count(), 0);
+        await page.emulateMedia({ media: "print" });
+        const chapterLists = await page.locator(".book-area").evaluateAll((areas) => areas.map((area) => ({
+          open: area.open,
+          printable: getComputedStyle(area, "::details-content").contentVisibility === "visible"
+            && area.querySelector(".book-area-content ul").getBoundingClientRect().height > 0,
+        })));
+        assert.ok(chapterLists.length > 0 && chapterLists.every(({ open, printable }) => !open && printable),
+          "closed study areas must show their chapters in print: " + route);
+        await page.emulateMedia({ media: "screen" });
+        assert.equal(await page.locator(".book-area[open]").count(), 0);
         const areas = page.locator(".book-areas details > summary");
         await areas.nth(0).press("Enter");
         await areas.nth(1).press("Space");

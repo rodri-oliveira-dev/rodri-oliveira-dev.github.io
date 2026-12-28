@@ -261,6 +261,16 @@
   margin-block-start: var(--space-1);
 }
 
+@media print {
+  .book-area::details-content {
+    content-visibility: visible;
+  }
+
+  .book-area summary::after {
+    content: none;
+  }
+}
+
 .book-recent,
 .book-history-list {
   max-inline-size: 46rem;

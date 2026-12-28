@@ -22,6 +22,8 @@ As capturas comparam o PR #563 integrado à `main` (`c826259`) com o refinamento
 
 As rotas testadas atendem a leitores de engenharia de software que chegam para entender o livro, escolher um formato ou explorar capítulos. Os títulos dos capítulos e o livro permanecem em português brasileiro. A edição e o catálogo continuam separados como fontes de datas. As páginas preservam links contextuais para os índices e a trilha de estudo no GitHub. A remoção dos links da seção do autor integra o escopo do SDD.
 
+As listas de capítulos aparecem também na impressão da página, inclusive quando as áreas estão recolhidas. A regra de mídia usa `::details-content` apenas na impressão e funciona sem JavaScript. Em navegadores sem suporte ao seletor, é possível expandir as áreas antes de imprimir. [Compatibilidade do seletor](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Selectors/::details-content)
+
 Os recursos nativos de HTML mantêm a leitura e a navegação sem JavaScript. O sistema operacional e o navegador anfitrião decidem como entregar uma nova janela do PWA. A validação automatizada cobre o uso em navegador e o cache do Service Worker. A aprovação visual do mantenedor e o encaminhamento externo em instalações reais em Windows, Android e iOS permanecem pendentes.
 
 ## Referências
