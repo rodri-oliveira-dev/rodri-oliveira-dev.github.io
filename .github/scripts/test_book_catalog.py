@@ -155,6 +155,22 @@ class BookCatalogTests(unittest.TestCase):
             self.assertIn(blob_url(BEFORE, chapter_file("C02")), history)
             self.assertNotIn(blob_url(AFTER, chapter_file("C02")), history)
 
+    def test_editorial_ux_keeps_generated_navigation_and_download_contracts(self):
+        snapshot = load_snapshot()
+        for language in render.ROUTES:
+            with self.subTest(language=language):
+                page = render.render(snapshot, language)
+                self.assertEqual(page.count('data-book-download'), 2)
+                self.assertIn('class="book-subtitle"', page)
+                self.assertIn('data-rss-feed', page)
+                self.assertIn('data-rss-fallback', page)
+                self.assertIn('/assets/profile/rodrigo-about.webp', page)
+                self.assertEqual(page.count('<details open><summary>'), len(snapshot["catalog"]["areas"]))
+                self.assertLess(page.index('class="container book-nav"'), page.index('id="recent"'))
+                if 'id="edition-changes"' in page:
+                    self.assertLess(page.index('class="container book-nav"'), page.index('id="edition-changes"'))
+                    self.assertIn('class="book-disclosure"', page)
+
     def test_changed_chapter_without_new_revision_date_has_undated_history(self):
         class ChangedSource(BookSource):
             def markdown(self, commit, path):
