@@ -12,6 +12,8 @@ A [issue #561](https://github.com/rodri-oliveira-dev/rodri-oliveira-dev.github.i
 
 Propor o reaproveitamento do pós-release, dos registros Cosmos, da fila e do gateway. Usar o SHA da tag oficial do livro como identidade, com namespace de campanha próprio, e comparar o snapshot do SHA autorizado com os bytes publicados. Registrar o histórico na primeira observação. Uma autorização de retomada tem limite UTC explícito para novas campanhas e conserva o trabalho já elegível enquanto válido.
 
+Compilar o orquestrador da revisão imutável do workflow em todo enqueue. O leitor consegue conferir pendências de livro após rollback de Pages. A revisão publicada fornece os catálogos e mantém o vínculo com a prova de publicação.
+
 Manter consentimentos separados na inscrição do navegador e exigir confirmação do Service Worker ativo para livros. Reusar a credencial de cancelamento para gerenciar preferências e manter o cancelamento global explícito. Sem artigos ativos, o registro usa um tipo fora da consulta legada de entrega e conserva o estado aceito pelo cancelamento global anterior. O histórico de livro tem seu próprio documento de baseline no container existente. A [especificação #561](../specs/issue-561-web-push-book-editions.md) detalha condições, retenção, recuperação e homologação.
 
 Consideramos usar o RSS do livro, compartilhar o consentimento de artigos ou manter outra fila. O RSS inclui eventos de capítulos, o consentimento existente tem finalidade delimitada e outra fila acrescentaria recursos e autorização operacional. O snapshot publicado já contém a evidência necessária e a infraestrutura existente oferece deduplicação e recuperação.

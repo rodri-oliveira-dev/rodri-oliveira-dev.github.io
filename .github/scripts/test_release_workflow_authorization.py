@@ -74,6 +74,20 @@ class ReleaseWorkflowAuthorizationTests(unittest.TestCase):
         self.assertNotIn("azure/login", blocks["evidence"])
         self.assertNotIn("dotnet ", blocks["evidence"])
 
+    def test_older_published_revision_cannot_select_an_orchestrator_that_ignores_book_work(self):
+        blocks = jobs(read("web-push-post-release.yml"))
+        build = blocks["build_orchestrator"]
+        self.assertEqual(build.count("uses: actions/checkout@"), 1)
+        self.assertIn("ref: ${{ github.sha }}", build)
+        self.assertNotIn("ref: ${{ inputs.revision }}", build)
+        self.assertNotIn("prove_recovery", build)
+        self.assertLess(build.index('test "$(git rev-parse HEAD)" = "$GITHUB_SHA"'), build.index("dotnet restore "))
+        self.assertIn("REVISION: ${{ inputs.revision }}", build.split("- name: Seal build", 1)[1])
+        for job in ("evidence", "prepare", "enqueue", "complete"):
+            with self.subTest(job=job):
+                self.assertIn("ref: ${{ inputs.revision }}", blocks[job])
+                self.assertIn('--expected-sha "$REVISION"', blocks[job])
+
     def test_management_plane_logins_keep_subscription_context(self):
         self.assertGreaterEqual(read("deploy-pages.yml").count("subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}"), 2)
         self.assertEqual(read("terraform-diagnostics-reusable.yml").count("subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}"), 2)

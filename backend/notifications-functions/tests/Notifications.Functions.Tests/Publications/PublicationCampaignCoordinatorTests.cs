@@ -113,7 +113,12 @@ public sealed class PublicationCampaignCoordinatorTests
         Assert.Empty(paused.Manifest);
         Assert.False(paused.NoWork);
 
-        var resumed = await service.PrepareAsync(Revision(4, catalogs) with
+        var rollback = await service.PrepareAsync(Revision(4, catalogs), new(), CancellationToken.None);
+        Assert.Empty(rollback.Manifest);
+        Assert.False(rollback.NoWork);
+        Assert.True(context.BookBaseline.Current!.Book!.KnownTags.Contains(first.Tag));
+
+        var resumed = await service.PrepareAsync(Revision(5, catalogs) with
         {
             Book = new("engenharia-dotnet", [first, duringPause], PublishedAt.AddMinutes(4)),
         }, new(), CancellationToken.None);

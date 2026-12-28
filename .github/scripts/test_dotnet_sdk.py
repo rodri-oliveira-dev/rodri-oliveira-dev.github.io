@@ -39,17 +39,6 @@ class DotnetSdkTests(unittest.TestCase):
                         self.assertNotEqual(result.returncode, 0)
                         self.assertIn("Expected stable .NET 10.0 SDK", result.stderr)
 
-    def test_legacy_policy_is_copied_without_overwriting_existing_policy(self):
-        with tempfile.TemporaryDirectory() as directory:
-            target = Path(directory) / "global.json"
-            command = ["bash", str(SCRIPT), "prepare-legacy", str(ROOT / "global.json")]
-            subprocess.run(command, cwd=directory, check=True)
-            self.assertEqual(target.read_bytes(), (ROOT / "global.json").read_bytes())
-            target.write_text('{"sdk": {"version": "10.0.405"}}')
-            before = target.read_bytes()
-            subprocess.run(command, cwd=directory, check=True)
-            self.assertEqual(target.read_bytes(), before)
-
     def test_workflows_validate_before_build_and_bind_seal_to_build_sdk(self):
         release = (WORKFLOWS / "deploy-pages.yml").read_text()
         self.assertEqual(release.count("run: bash .github/scripts/dotnet-sdk.sh version"), 2)
@@ -60,7 +49,7 @@ class DotnetSdkTests(unittest.TestCase):
         self.assertLess(dast.index("dotnet-sdk.sh version"), dast.index("zap_dast.py active"))
         workflow = (WORKFLOWS / "web-push-post-release.yml").read_text()
         block = workflow.split("  build_orchestrator:\n", 1)[1].split("\n  prepare:\n", 1)[0]
-        self.assertLess(block.index("prepare-legacy"), block.index("uses: actions/setup-dotnet"))
+        self.assertLess(block.index("ref: ${{ github.sha }}"), block.index("uses: actions/setup-dotnet"))
         self.assertLess(block.index("dotnet-sdk.sh version"), block.index("dotnet restore "))
         self.assertIn("EXPECTED_SDK: ${{ steps.build.outputs.sdk }}", block)
         self.assertIn('test "$sdk" = "$EXPECTED_SDK"', block)
