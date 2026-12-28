@@ -159,9 +159,9 @@ function fixture({
     },
     click(href, {
       button = 0, type = "click", download = false, isTrusted = true, defaultPrevented = false,
-      targetLanguage, section,
+      targetLanguage, section, bookDownload = false,
     } = {}) {
-      const link = { href, lang: targetLanguage, hasAttribute: () => download,
+      const link = { href, lang: targetLanguage, hasAttribute: (name) => name === "download" ? download : name === "data-book-download" && bookDownload,
         closest: (selector) => section && selector.includes(section) ? {} : null };
       document.listeners[type]({ type, button, isTrusted, defaultPrevented, target: {
         closest: (selector) => href && (targetLanguage || !selector.includes("language-switcher")) ? link : null,
@@ -169,6 +169,41 @@ function fixture({
     },
   };
 }
+
+test("only consented official book clicks emit PDF and EPUB download intent", async () => {
+  const url = origin + "/en/books/engenharia-dotnet/";
+  const release = "https://github.com/rodri-oliveira-dev/engenharia-dotnet/releases/download/livro-" + "a".repeat(40);
+  const pdf = release + "/engenharia-dotnet.pdf";
+  const epub = release + "/engenharia-dotnet.epub";
+  for (const installed of [false, true]) {
+    const denied = fixture({ url, lang: "en", installed, choice: preference("denied") });
+    denied.click(pdf, { bookDownload: true });
+    assert.equal(denied.probes(), 0);
+    assert.equal(denied.commands("event").length, 0);
+    const granted = fixture({ url, lang: "en", installed, choice: preference("granted") });
+    await new Promise(setImmediate);
+    assert.ok(granted.tag());
+    granted.tag().listeners.load();
+    granted.click(pdf, { bookDownload: true });
+    granted.click(epub, { bookDownload: true });
+    granted.click(pdf + "?example=1", { bookDownload: true });
+    granted.click(pdf.replace("github.com", "example.com"), { bookDownload: true });
+    granted.click(release + "/SHA256SUMS", { bookDownload: true });
+    const events = granted.commands("event");
+    assert.deepEqual(events.map(([, name]) => name), ["page_view", "book_download_intent", "book_download_intent"]);
+    assert.deepEqual(events.slice(1).map(([, , params]) => params.file_extension), ["pdf", "epub"]);
+    for (const [, , params] of events) {
+      assert.equal(params.page_location, url);
+      assert.equal(params.visit_context, installed ? "pwa" : "browser");
+      assert.ok(!JSON.stringify(params).includes(release));
+    }
+    granted.choose(2);
+    granted.click(epub, { bookDownload: true });
+    assert.equal(granted.commands("event").length, events.length);
+    assert.equal(granted.preference(), "revoked");
+    assert.equal(granted.tag(), undefined);
+  }
+});
 
 test("disabled, refused, malformed and unwritable preferences are fail-closed", () => {
   const disabled = fixture({ enabled: false, choice: preference("granted") });

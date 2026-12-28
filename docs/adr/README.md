@@ -63,6 +63,7 @@ Este diretório registra escolhas que alteram responsabilidades, infraestrutura 
 | [0057](0057-propor-eligibilidade-e-recuperacao-ga4.md) | Elegibilidade por capacidade e recuperação segura do GA4 | Accepted |
 | [0058](0058-propor-ga4-em-pwa-instalado.md) | GA4 em PWA instalado com autorização independente | Proposed |
 | [0059](0059-propor-medicao-de-interacoes-publicas-ga4.md) | Medição de interações públicas com GA4 | Proposed |
+| [0060](0060-propor-snapshot-editorial-engenharia-dotnet.md) | Integrar Engenharia .NET por snapshot editorial verificado | Proposed |
 
 A [reconciliação de dezembro de 2026](../specs/reconciliacao-adr-2026-12.md) relaciona as decisões a implementação, evidências e encaminhamentos de aceite.
 

@@ -561,8 +561,36 @@ class CaseStudyStructuredDataTests(unittest.TestCase):
                     self.assertEqual(book["inLanguage"], "pt-BR")
                     self.assertEqual(book["license"], "https://creativecommons.org/licenses/by-nc/4.0/deed.pt")
                     self.assertTrue(book["isAccessibleForFree"])
+                    self.assertEqual(book["url"], f"{sync.SITE_URL}livros/engenharia-dotnet/")
                 else:
                     self.assertNotIn("mentions", payload)
+
+    def test_book_landing_graph_matches_study_and_represents_the_official_edition(self):
+        from book_catalog import COVER, ROUTES, SOCIAL_IMAGE, load_snapshot
+
+        snapshot = load_snapshot()
+        reference = next((item for item in snapshot["editions"] if item["tag"] == snapshot["referenceEditionTag"]), None)
+        self.assertTrue((sync.ROOT / COVER.lstrip("/")).is_file())
+        self.assertTrue((sync.ROOT / SOCIAL_IMAGE.lstrip("/")).is_file())
+        for language, route in ROUTES.items():
+            with self.subTest(language=language):
+                html = (sync.ROOT / route.strip("/") / "index.html").read_text(encoding="utf-8")
+                payload = json.loads(sync.JSON_LD_PATTERN.search(html).group("payload"))
+                page, book = payload["@graph"]
+                self.assertEqual(page["inLanguage"], language)
+                self.assertEqual(page["mainEntity"], {"@id": book["@id"]})
+                self.assertEqual(page["url"], sync.SITE_URL.rstrip("/") + route)
+                self.assertEqual(book["@id"], sync.book_entity()["@id"])
+                self.assertEqual(book["inLanguage"], "pt-BR")
+                self.assertEqual(book["author"], {"@id": sync.PERSON_ID})
+                self.assertNotIn("datePublished", book)
+                if reference:
+                    self.assertEqual(book["workExample"]["datePublished"], reference["publishedAt"][:10])
+                    self.assertEqual({item["encodingFormat"] for item in book["workExample"]["encoding"]},
+                                     {"application/pdf", "application/epub+zip"})
+                else:
+                    self.assertNotIn("workExample", book)
+                self.assertIn(f'<meta property="og:image" content="{sync.SITE_URL.rstrip("/")}{SOCIAL_IMAGE}">', html)
 
     def test_profile_discovery_images_exist(self):
         for filename in sync.PERSON_IMAGE_FILES:

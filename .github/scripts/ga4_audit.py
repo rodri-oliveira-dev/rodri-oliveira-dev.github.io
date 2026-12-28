@@ -20,7 +20,7 @@ SCOPES = frozenset({"https://www.googleapis.com/auth/analytics.readonly",
 CANONICAL = "https://rodrioliveira.com"
 MEASUREMENT = "G-2FV9XXP4RE"
 CONTAINER = "GTM-N7BRSN67"
-EVENTS = ("page_view", "file_download", "professional_link_click",
+EVENTS = ("page_view", "file_download", "book_download_intent", "professional_link_click",
           "user_engagement", "session_start", "first_visit")
 PARAMETERS = {
     "page_language": ("page_view", {"pt-BR", "en", "es-419"}),

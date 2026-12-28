@@ -12,6 +12,7 @@ from pathlib import Path
 import xml.etree.ElementTree as ET
 from xml.sax.saxutils import escape
 
+from book_catalog import book_entity
 from editorial_catalog import article_language
 from editorial_content import ROUTES as AUTHORIAL_ROUTES, homepage_highlights, load_articles as load_authorial_articles
 from site_domain import load_domain_config
@@ -995,20 +996,7 @@ def normalize_case_study_structured_data(payload: dict) -> dict:
             for role in PROJECT_ROLES.get(repository, ()):
                 about[role] = {"@id": PERSON_ID}
             if repository == BOOK_REPOSITORY:
-                # A single Portuguese edition is described by all translations.
-                # Preserve the existing Article and SoftwareSourceCode entities.
-                book_url = f"{SITE_URL}case-studies/engenharia-dotnet/"
-                payload["mentions"] = {
-                    "@type": "Book",
-                    "@id": f"{book_url}#book",
-                    "name": "Engenharia .NET: Da linguagem à arquitetura de software",
-                    "url": book_url,
-                    "author": {"@id": PERSON_ID},
-                    "inLanguage": "pt-BR",
-                    "bookFormat": "https://schema.org/EBook",
-                    "license": "https://creativecommons.org/licenses/by-nc/4.0/deed.pt",
-                    "isAccessibleForFree": True,
-                }
+                payload["mentions"] = book_entity()
     elif isinstance(about, list):
         slug = page_url.rstrip("/").rsplit("/", 1)[-1]
         if slug in TOPICAL_CASE_PROJECTS:
@@ -1037,6 +1025,28 @@ def synchronize_case_study_structured_data(path: Path) -> None:
     write_utf8_lf_if_changed(
         path, f"{html[:match.start()]}{replacement}{html[match.end():]}"
     )
+
+
+def book_sitemap_blocks(today: str, existing_lastmods: dict[str, str]) -> str:
+    from book_catalog import HREFLANG, ROUTES
+
+    pages = {language: ROOT / route.strip("/") / "index.html" for language, route in ROUTES.items()}
+    if not any(path.is_file() for path in pages.values()):
+        return ""
+    if not all(path.is_file() for path in pages.values()):
+        raise SystemExit("The book requires all three localized pages")
+    urls = {language: SITE_URL.rstrip("/") + route for language, route in ROUTES.items()}
+    links = {HREFLANG[language]: url for language, url in urls.items()}
+    links["x-default"] = urls["pt-BR"]
+    alternates = "\n".join(
+        f'    <xhtml:link rel="alternate" hreflang="{language}" href="{escape(url)}"/>'
+        for language, url in links.items()
+    )
+    return "".join(f'''\n  <url>
+    <loc>{escape(url)}</loc>
+{alternates}
+    <lastmod>{page_lastmod(url, pages[language], today, existing_lastmods)}</lastmod>
+  </url>''' for language, url in urls.items())
 
 
 def write_sitemap(
@@ -1134,7 +1144,7 @@ def write_sitemap(
 {home_blocks}
 {resume_block}
 {authorial_block}{services_block}
-{case_blocks}{notifications_block}{privacy_block}
+{case_blocks}{book_sitemap_blocks(today, existing_lastmods)}{notifications_block}{privacy_block}
 </urlset>
 '''
     write_utf8_lf_if_changed(SITEMAP_PATH, sitemap)

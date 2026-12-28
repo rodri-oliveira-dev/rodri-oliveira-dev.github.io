@@ -169,6 +169,18 @@ class ReleaseWorkflowAuthorizationTests(unittest.TestCase):
         self.assertIn("X-Idempotency-Key", client)
         self.assertIn("prepare idempotent enqueue manifest", post_release.lower())
 
+    def test_book_csp_homologation_precedes_each_pages_deployment(self):
+        verifier = "node .github/scripts/book-edge-proof.cjs"
+        for name in ("deploy-pages.yml", "deploy-site.yml", "deploy-editorial.yml"):
+            with self.subTest(workflow=name):
+                blocks = jobs(read(name))
+                deploy = blocks["pages_deploy"]
+                self.assertLess(deploy.index(verifier), deploy.index("uses: actions/deploy-pages@"))
+                if name == "deploy-pages.yml":
+                    self.assertIn(verifier, blocks["preflight"])
+                    self.assertIn("${{ needs.preflight.outputs.book_edge_homologation }}", deploy)
+                    self.assertIn(verifier + " --attestation-only", deploy)
+
     def test_diagnostic_window_serializes_with_production_release_and_uses_distinct_identity(self):
         workflow = read("web-push-diagnostic-window.yml")
         sender = read("web-push-manual-test.yml")

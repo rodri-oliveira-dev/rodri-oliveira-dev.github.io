@@ -1,0 +1,552 @@
+{
+  "schemaVersion": 2,
+  "bookId": "engenharia-dotnet",
+  "bookLanguage": "pt-BR",
+  "title": "Engenharia .NET: Da linguagem à arquitetura de software",
+  "author": {
+    "name": "Rodrigo de Oliveira",
+    "id": "https://rodrioliveira.com/#person"
+  },
+  "licenses": {
+    "editorial": "https://creativecommons.org/licenses/by-nc/4.0/deed.pt",
+    "code": "https://github.com/rodri-oliveira-dev/engenharia-dotnet/blob/c8977f29699b9084f7f43c7a791b50c543c6e967/LICENSE-CODE"
+  },
+  "catalog": {
+    "sourceCommit": "c8977f29699b9084f7f43c7a791b50c543c6e967",
+    "indexPath": "docs/indice.md",
+    "areas": [
+      {
+        "id": "linguagem-e-runtime",
+        "title": "Linguagem e runtime",
+        "path": "docs/linguagem-e-runtime/indice.md",
+        "chapterIds": [
+          "C01",
+          "C02",
+          "C03",
+          "C05",
+          "C04"
+        ]
+      },
+      {
+        "id": "aplicacoes-e-dados",
+        "title": "Aplicações e dados",
+        "path": "docs/aplicacoes-e-dados/indice.md",
+        "chapterIds": [
+          "C06",
+          "C07",
+          "C10",
+          "C08",
+          "C09",
+          "C36"
+        ]
+      },
+      {
+        "id": "dominio-e-arquitetura",
+        "title": "Domínio e arquitetura",
+        "path": "docs/dominio-e-arquitetura/indice.md",
+        "chapterIds": [
+          "C11",
+          "C12",
+          "C13",
+          "C14",
+          "C19"
+        ]
+      },
+      {
+        "id": "sistemas-distribuidos",
+        "title": "Sistemas distribuídos",
+        "path": "docs/sistemas-distribuidos/indice.md",
+        "chapterIds": [
+          "C15",
+          "C16",
+          "C17",
+          "C18"
+        ]
+      },
+      {
+        "id": "qualidade-e-seguranca",
+        "title": "Qualidade e segurança",
+        "path": "docs/qualidade-e-seguranca/indice.md",
+        "chapterIds": [
+          "C23",
+          "C24",
+          "C26",
+          "C25"
+        ]
+      },
+      {
+        "id": "operacao-entrega-e-plataforma",
+        "title": "Operação, entrega e plataforma",
+        "path": "docs/operacao-entrega-e-plataforma/indice.md",
+        "chapterIds": [
+          "C27",
+          "C28",
+          "C29",
+          "C20"
+        ]
+      },
+      {
+        "id": "ia-e-pratica-profissional",
+        "title": "IA e prática profissional",
+        "path": "docs/ia-e-pratica-profissional/indice.md",
+        "chapterIds": [
+          "C21",
+          "C22",
+          "C30"
+        ]
+      },
+      {
+        "id": "estudos-de-caso",
+        "title": "Estudos de caso",
+        "path": "docs/estudos-de-caso/indice.md",
+        "chapterIds": [
+          "C31",
+          "C32",
+          "C33",
+          "C34",
+          "C35"
+        ]
+      }
+    ]
+  },
+  "chapters": [
+    {
+      "id": "C01",
+      "areaId": "linguagem-e-runtime",
+      "title": "Tipos, identidade e modelagem em C#",
+      "path": "docs/linguagem-e-runtime/c01-tipos-identidade-modelagem.md",
+      "revisionCommit": "c8977f29699b9084f7f43c7a791b50c543c6e967",
+      "status": "published",
+      "publishedOn": null,
+      "revisedOn": null,
+      "withdrawnOn": null
+    },
+    {
+      "id": "C02",
+      "areaId": "linguagem-e-runtime",
+      "title": "Nulabilidade, falhas e exceções",
+      "path": "docs/linguagem-e-runtime/c02-nulabilidade-falhas-excecoes.md",
+      "revisionCommit": "c8977f29699b9084f7f43c7a791b50c543c6e967",
+      "status": "published",
+      "publishedOn": null,
+      "revisedOn": null,
+      "withdrawnOn": null
+    },
+    {
+      "id": "C03",
+      "areaId": "linguagem-e-runtime",
+      "title": "Coleções, LINQ e execução diferida",
+      "path": "docs/linguagem-e-runtime/c03-colecoes-linq-execucao-diferida.md",
+      "revisionCommit": "c8977f29699b9084f7f43c7a791b50c543c6e967",
+      "status": "published",
+      "publishedOn": null,
+      "revisedOn": null,
+      "withdrawnOn": null
+    },
+    {
+      "id": "C04",
+      "areaId": "linguagem-e-runtime",
+      "title": "Memória, runtime e engenharia de performance",
+      "path": "docs/linguagem-e-runtime/c04-memoria-runtime-performance.md",
+      "revisionCommit": "c8977f29699b9084f7f43c7a791b50c543c6e967",
+      "status": "published",
+      "publishedOn": null,
+      "revisedOn": null,
+      "withdrawnOn": null
+    },
+    {
+      "id": "C05",
+      "areaId": "linguagem-e-runtime",
+      "title": "Assincronicidade e concorrência controlada",
+      "path": "docs/linguagem-e-runtime/c05-assincronicidade-concorrencia-controlada.md",
+      "revisionCommit": "c8977f29699b9084f7f43c7a791b50c543c6e967",
+      "status": "published",
+      "publishedOn": null,
+      "revisedOn": null,
+      "withdrawnOn": null
+    },
+    {
+      "id": "C06",
+      "areaId": "aplicacoes-e-dados",
+      "title": "Composição e pipeline no ASP.NET Core",
+      "path": "docs/aplicacoes-e-dados/c06-composicao-pipeline-aspnet-core.md",
+      "revisionCommit": "c8977f29699b9084f7f43c7a791b50c543c6e967",
+      "status": "published",
+      "publishedOn": null,
+      "revisedOn": null,
+      "withdrawnOn": null
+    },
+    {
+      "id": "C07",
+      "areaId": "aplicacoes-e-dados",
+      "title": "APIs HTTP e integrações resilientes",
+      "path": "docs/aplicacoes-e-dados/c07-apis-http-integracoes-resilientes.md",
+      "revisionCommit": "c8977f29699b9084f7f43c7a791b50c543c6e967",
+      "status": "published",
+      "publishedOn": null,
+      "revisedOn": null,
+      "withdrawnOn": null
+    },
+    {
+      "id": "C08",
+      "areaId": "aplicacoes-e-dados",
+      "title": "Consultas eficientes com EF Core",
+      "path": "docs/aplicacoes-e-dados/c08-consultas-ef-core.md",
+      "revisionCommit": "c8977f29699b9084f7f43c7a791b50c543c6e967",
+      "status": "published",
+      "publishedOn": null,
+      "revisedOn": null,
+      "withdrawnOn": null
+    },
+    {
+      "id": "C09",
+      "areaId": "aplicacoes-e-dados",
+      "title": "Fronteiras e concorrência no EF Core",
+      "path": "docs/aplicacoes-e-dados/c09-fronteiras-concorrencia-ef-core.md",
+      "revisionCommit": "c8977f29699b9084f7f43c7a791b50c543c6e967",
+      "status": "published",
+      "publishedOn": null,
+      "revisedOn": null,
+      "withdrawnOn": null
+    },
+    {
+      "id": "C10",
+      "areaId": "aplicacoes-e-dados",
+      "title": "Fundamentos de persistência SQL e NoSQL",
+      "path": "docs/aplicacoes-e-dados/c10-fundamentos-persistencia-sql-nosql.md",
+      "revisionCommit": "c8977f29699b9084f7f43c7a791b50c543c6e967",
+      "status": "published",
+      "publishedOn": null,
+      "revisedOn": null,
+      "withdrawnOn": null
+    },
+    {
+      "id": "C11",
+      "areaId": "dominio-e-arquitetura",
+      "title": "Entidades, value objects e agregados",
+      "path": "docs/dominio-e-arquitetura/c11-entidades-value-objects-agregados.md",
+      "revisionCommit": "c8977f29699b9084f7f43c7a791b50c543c6e967",
+      "status": "published",
+      "publishedOn": null,
+      "revisedOn": null,
+      "withdrawnOn": null
+    },
+    {
+      "id": "C12",
+      "areaId": "dominio-e-arquitetura",
+      "title": "Serviços de domínio e integração entre modelos",
+      "path": "docs/dominio-e-arquitetura/c12-servicos-dominio-integracao-modelos.md",
+      "revisionCommit": "c8977f29699b9084f7f43c7a791b50c543c6e967",
+      "status": "published",
+      "publishedOn": null,
+      "revisedOn": null,
+      "withdrawnOn": null
+    },
+    {
+      "id": "C13",
+      "areaId": "dominio-e-arquitetura",
+      "title": "Dependências, abstrações e padrões com propósito",
+      "path": "docs/dominio-e-arquitetura/c13-dependencias-abstracoes-padroes.md",
+      "revisionCommit": "c8977f29699b9084f7f43c7a791b50c543c6e967",
+      "status": "published",
+      "publishedOn": null,
+      "revisedOn": null,
+      "withdrawnOn": null
+    },
+    {
+      "id": "C14",
+      "areaId": "dominio-e-arquitetura",
+      "title": "CQRS e modelos orientados ao uso",
+      "path": "docs/dominio-e-arquitetura/c14-cqrs-modelos-orientados-uso.md",
+      "revisionCommit": "c8977f29699b9084f7f43c7a791b50c543c6e967",
+      "status": "published",
+      "publishedOn": null,
+      "revisedOn": null,
+      "withdrawnOn": null
+    },
+    {
+      "id": "C15",
+      "areaId": "sistemas-distribuidos",
+      "title": "Comunicação entre serviços e mensageria resiliente",
+      "path": "docs/sistemas-distribuidos/c15-comunicacao-mensageria-resiliente.md",
+      "revisionCommit": "c8977f29699b9084f7f43c7a791b50c543c6e967",
+      "status": "published",
+      "publishedOn": null,
+      "revisedOn": null,
+      "withdrawnOn": null
+    },
+    {
+      "id": "C16",
+      "areaId": "sistemas-distribuidos",
+      "title": "Idempotência e entrega confiável",
+      "path": "docs/sistemas-distribuidos/c16-idempotencia-entrega-confiavel.md",
+      "revisionCommit": "c8977f29699b9084f7f43c7a791b50c543c6e967",
+      "status": "published",
+      "publishedOn": null,
+      "revisedOn": null,
+      "withdrawnOn": null
+    },
+    {
+      "id": "C17",
+      "areaId": "sistemas-distribuidos",
+      "title": "Consistência eventual e sagas",
+      "path": "docs/sistemas-distribuidos/c17-consistencia-eventual-sagas.md",
+      "revisionCommit": "c8977f29699b9084f7f43c7a791b50c543c6e967",
+      "status": "published",
+      "publishedOn": null,
+      "revisedOn": null,
+      "withdrawnOn": null
+    },
+    {
+      "id": "C18",
+      "areaId": "sistemas-distribuidos",
+      "title": "Limites de microserviços e evolução de monólitos",
+      "path": "docs/sistemas-distribuidos/c18-limites-microservicos-evolucao-monolitos.md",
+      "revisionCommit": "c8977f29699b9084f7f43c7a791b50c543c6e967",
+      "status": "published",
+      "publishedOn": null,
+      "revisedOn": null,
+      "withdrawnOn": null
+    },
+    {
+      "id": "C19",
+      "areaId": "dominio-e-arquitetura",
+      "title": "Documentação arquitetural viva",
+      "path": "docs/dominio-e-arquitetura/c19-documentacao-arquitetural-viva.md",
+      "revisionCommit": "c8977f29699b9084f7f43c7a791b50c543c6e967",
+      "status": "published",
+      "publishedOn": null,
+      "revisedOn": null,
+      "withdrawnOn": null
+    },
+    {
+      "id": "C20",
+      "areaId": "operacao-entrega-e-plataforma",
+      "title": "Infraestrutura como código e controle de drift",
+      "path": "docs/operacao-entrega-e-plataforma/c20-infraestrutura-como-codigo-drift.md",
+      "revisionCommit": "c8977f29699b9084f7f43c7a791b50c543c6e967",
+      "status": "published",
+      "publishedOn": null,
+      "revisedOn": null,
+      "withdrawnOn": null
+    },
+    {
+      "id": "C21",
+      "areaId": "ia-e-pratica-profissional",
+      "title": "Fundamentos de LLM, MCP e RAG",
+      "path": "docs/ia-e-pratica-profissional/c21-fundamentos-llm-mcp-rag.md",
+      "revisionCommit": "c8977f29699b9084f7f43c7a791b50c543c6e967",
+      "status": "published",
+      "publishedOn": null,
+      "revisedOn": null,
+      "withdrawnOn": null
+    },
+    {
+      "id": "C22",
+      "areaId": "ia-e-pratica-profissional",
+      "title": "Agentes, orquestração e desenvolvimento orientado por especificações",
+      "path": "docs/ia-e-pratica-profissional/c22-agentes-orquestracao-sdd.md",
+      "revisionCommit": "c8977f29699b9084f7f43c7a791b50c543c6e967",
+      "status": "published",
+      "publishedOn": null,
+      "revisedOn": null,
+      "withdrawnOn": null
+    },
+    {
+      "id": "C23",
+      "areaId": "qualidade-e-seguranca",
+      "title": "Testes orientados a comportamento e risco",
+      "path": "docs/qualidade-e-seguranca/c23-testes-comportamento-risco.md",
+      "revisionCommit": "c8977f29699b9084f7f43c7a791b50c543c6e967",
+      "status": "published",
+      "publishedOn": null,
+      "revisedOn": null,
+      "withdrawnOn": null
+    },
+    {
+      "id": "C24",
+      "areaId": "qualidade-e-seguranca",
+      "title": "Integração real e testes incrementais de legado",
+      "path": "docs/qualidade-e-seguranca/c24-integracao-real-testes-legado.md",
+      "revisionCommit": "c8977f29699b9084f7f43c7a791b50c543c6e967",
+      "status": "published",
+      "publishedOn": null,
+      "revisedOn": null,
+      "withdrawnOn": null
+    },
+    {
+      "id": "C25",
+      "areaId": "qualidade-e-seguranca",
+      "title": "Cobertura, E2E e testes de carga",
+      "path": "docs/qualidade-e-seguranca/c25-cobertura-e2e-carga.md",
+      "revisionCommit": "c8977f29699b9084f7f43c7a791b50c543c6e967",
+      "status": "published",
+      "publishedOn": null,
+      "revisedOn": null,
+      "withdrawnOn": null
+    },
+    {
+      "id": "C26",
+      "areaId": "qualidade-e-seguranca",
+      "title": "Segurança nas fronteiras da aplicação",
+      "path": "docs/qualidade-e-seguranca/c26-seguranca-fronteiras-aplicacao.md",
+      "revisionCommit": "c8977f29699b9084f7f43c7a791b50c543c6e967",
+      "status": "published",
+      "publishedOn": null,
+      "revisedOn": null,
+      "withdrawnOn": null
+    },
+    {
+      "id": "C27",
+      "areaId": "operacao-entrega-e-plataforma",
+      "title": "Telemetria e diagnóstico distribuído",
+      "path": "docs/operacao-entrega-e-plataforma/c27-telemetria-diagnostico-distribuido.md",
+      "revisionCommit": "c8977f29699b9084f7f43c7a791b50c543c6e967",
+      "status": "published",
+      "publishedOn": null,
+      "revisedOn": null,
+      "withdrawnOn": null
+    },
+    {
+      "id": "C28",
+      "areaId": "operacao-entrega-e-plataforma",
+      "title": "Confiabilidade de serviço e resposta a incidentes",
+      "path": "docs/operacao-entrega-e-plataforma/c28-confiabilidade-resposta-incidentes.md",
+      "revisionCommit": "c8977f29699b9084f7f43c7a791b50c543c6e967",
+      "status": "published",
+      "publishedOn": null,
+      "revisedOn": null,
+      "withdrawnOn": null
+    },
+    {
+      "id": "C29",
+      "areaId": "operacao-entrega-e-plataforma",
+      "title": "Entrega compatível e gestão de risco no pipeline",
+      "path": "docs/operacao-entrega-e-plataforma/c29-entrega-compativel-risco-pipeline.md",
+      "revisionCommit": "c8977f29699b9084f7f43c7a791b50c543c6e967",
+      "status": "published",
+      "publishedOn": null,
+      "revisedOn": null,
+      "withdrawnOn": null
+    },
+    {
+      "id": "C30",
+      "areaId": "ia-e-pratica-profissional",
+      "title": "Decisão, revisão e maturidade técnica",
+      "path": "docs/ia-e-pratica-profissional/c30-decisao-revisao-maturidade-tecnica.md",
+      "revisionCommit": "c8977f29699b9084f7f43c7a791b50c543c6e967",
+      "status": "published",
+      "publishedOn": null,
+      "revisedOn": null,
+      "withdrawnOn": null
+    },
+    {
+      "id": "C31",
+      "areaId": "estudos-de-caso",
+      "title": "API de pagamentos com operações duplicadas",
+      "path": "docs/estudos-de-caso/c31-pagamentos-operacoes-duplicadas.md",
+      "revisionCommit": "c8977f29699b9084f7f43c7a791b50c543c6e967",
+      "status": "published",
+      "publishedOn": null,
+      "revisedOn": null,
+      "withdrawnOn": null
+    },
+    {
+      "id": "C32",
+      "areaId": "estudos-de-caso",
+      "title": "API com aumento de latência após deploy",
+      "path": "docs/estudos-de-caso/c32-latencia-apos-deploy.md",
+      "revisionCommit": "c8977f29699b9084f7f43c7a791b50c543c6e967",
+      "status": "published",
+      "publishedOn": null,
+      "revisedOn": null,
+      "withdrawnOn": null
+    },
+    {
+      "id": "C33",
+      "areaId": "estudos-de-caso",
+      "title": "Sistema legado com baixa testabilidade",
+      "path": "docs/estudos-de-caso/c33-legado-baixa-testabilidade.md",
+      "revisionCommit": "c8977f29699b9084f7f43c7a791b50c543c6e967",
+      "status": "published",
+      "publishedOn": null,
+      "revisedOn": null,
+      "withdrawnOn": null
+    },
+    {
+      "id": "C34",
+      "areaId": "estudos-de-caso",
+      "title": "Migração gradual de monólito",
+      "path": "docs/estudos-de-caso/c34-migracao-gradual-monolito.md",
+      "revisionCommit": "c8977f29699b9084f7f43c7a791b50c543c6e967",
+      "status": "published",
+      "publishedOn": null,
+      "revisedOn": null,
+      "withdrawnOn": null
+    },
+    {
+      "id": "C35",
+      "areaId": "estudos-de-caso",
+      "title": "Pipeline com dependência vulnerável",
+      "path": "docs/estudos-de-caso/c35-pipeline-dependencia-vulneravel.md",
+      "revisionCommit": "c8977f29699b9084f7f43c7a791b50c543c6e967",
+      "status": "published",
+      "publishedOn": null,
+      "revisedOn": null,
+      "withdrawnOn": null
+    },
+    {
+      "id": "C36",
+      "areaId": "aplicacoes-e-dados",
+      "title": "Arquitetura de cache e consistência de dados",
+      "path": "docs/aplicacoes-e-dados/c36-arquitetura-cache-consistencia.md",
+      "revisionCommit": "c8977f29699b9084f7f43c7a791b50c543c6e967",
+      "status": "published",
+      "publishedOn": null,
+      "revisedOn": null,
+      "withdrawnOn": null
+    }
+  ],
+  "editions": [
+    {
+      "tag": "livro-091c81bc3a62ab274b8b60828bd247be9ef9f5f2",
+      "sourceCommit": "091c81bc3a62ab274b8b60828bd247be9ef9f5f2",
+      "publishedAt": "2026-11-26T16:19:08Z",
+      "status": "available",
+      "assets": {
+        "pdf": {
+          "name": "engenharia-dotnet.pdf",
+          "sizeBytes": 3617360,
+          "sha256": "9346d6d4da1eb4862cc4bf6618cb6319da0b3e5278802cac7632056c6fbae128"
+        },
+        "epub": {
+          "name": "engenharia-dotnet.epub",
+          "sizeBytes": 1824363,
+          "sha256": "814a35dbf9c76c58fcc1e2c52cb7b552d9145ad8dea381304bd66236755d6e22"
+        }
+      },
+      "notesMarkdown": null
+    }
+  ],
+  "referenceEditionTag": "livro-091c81bc3a62ab274b8b60828bd247be9ef9f5f2",
+  "events": [
+    {
+      "eventId": "engenharia-dotnet-edition-published-livro-091c81bc3a62ab274b8b60828bd247be9ef9f5f2",
+      "kind": "edition-published",
+      "subjectId": "livro-091c81bc3a62ab274b8b60828bd247be9ef9f5f2",
+      "sourceCommit": "091c81bc3a62ab274b8b60828bd247be9ef9f5f2",
+      "sourcePath": "releases/tag/livro-091c81bc3a62ab274b8b60828bd247be9ef9f5f2",
+      "occurredOn": "2026-11-26",
+      "occurredAt": "2026-11-26T16:19:08Z"
+    },
+    {
+      "eventId": "engenharia-dotnet-chapter-published-c36-a24a2b07641e8c4299fc5d19293e52fb1959878a",
+      "kind": "chapter-published",
+      "subjectId": "C36",
+      "sourceCommit": "a24a2b07641e8c4299fc5d19293e52fb1959878a",
+      "sourcePath": "docs/aplicacoes-e-dados/c36-arquitetura-cache-consistencia.md",
+      "occurredOn": null,
+      "occurredAt": null
+    }
+  ]
+}

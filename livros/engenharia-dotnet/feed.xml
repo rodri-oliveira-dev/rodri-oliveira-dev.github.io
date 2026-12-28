@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<rss xmlns:atom="http://www.w3.org/2005/Atom" xmlns:dc="http://purl.org/dc/elements/1.1/" version="2.0">
+  <channel>
+    <title>Engenharia .NET: Da linguagem à arquitetura de software</title>
+    <link>https://rodrioliveira.com/livros/engenharia-dotnet/</link>
+    <description>Publicações, revisões e edições oficiais do livro Engenharia .NET.</description>
+    <language>pt-BR</language>
+    <copyright>Rodrigo de Oliveira · CC BY-NC 4.0</copyright>
+    <atom:link href="https://rodrioliveira.com/livros/engenharia-dotnet/feed.xml" rel="self" type="application/rss+xml" />
+    <image>
+      <url>https://rodrioliveira.com/assets/brand/apple-touch-icon-ipad-76x76.png</url>
+      <title>Engenharia .NET: Da linguagem à arquitetura de software</title>
+      <link>https://rodrioliveira.com/livros/engenharia-dotnet/</link>
+      <width>76</width>
+      <height>76</height>
+    </image>
+    <item>
+      <title>Edição oficial · livro-091c81bc3a62ab274b8b60828bd247be9ef9f5f2</title>
+      <link>https://rodrioliveira.com/livros/engenharia-dotnet/#engenharia-dotnet-edition-published-livro-091c81bc3a62ab274b8b60828bd247be9ef9f5f2</link>
+      <guid isPermaLink="false">urn:rodrioliveira:book:engenharia-dotnet-edition-published-livro-091c81bc3a62ab274b8b60828bd247be9ef9f5f2</guid>
+      <pubDate>Thu, 26 Nov 2026 16:19:08 GMT</pubDate>
+      <dc:creator>Rodrigo de Oliveira</dc:creator>
+    </item>
+    <item>
+      <title>Capítulo publicado · C36 · Arquitetura de cache e consistência de dados</title>
+      <link>https://rodrioliveira.com/livros/engenharia-dotnet/#engenharia-dotnet-chapter-published-c36-a24a2b07641e8c4299fc5d19293e52fb1959878a</link>
+      <guid isPermaLink="false">urn:rodrioliveira:book:engenharia-dotnet-chapter-published-c36-a24a2b07641e8c4299fc5d19293e52fb1959878a</guid>
+      <dc:creator>Rodrigo de Oliveira</dc:creator>
+    </item>
+  </channel>
+</rss>

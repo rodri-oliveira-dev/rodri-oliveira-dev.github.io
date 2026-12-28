@@ -26,6 +26,8 @@ Foram considerados o reuso do parecer de outra tentativa, o expurgo de cache ap�
 
 ## Consequences
 
+A proposta de homologação de borda do livro antecede a distribuição do artefato Pages. A evidência vincula a revisão da política CSP e o gate verifica os cabeçalhos públicos aplicáveis. A aprovação consolidada de release continua responsável por autorizar a operação. [ADR 0060](0060-propor-snapshot-editorial-engenharia-dotnet.md) · [Runbook de borda](../security/cloudflare-final-runbook.md#homologação-das-páginas-do-livro-antes-do-pages)
+
 O mantenedor precisa examinar os dois planos privados antes do único clique da release Full convencional. O GitHub e o Azure continuam produzindo registros separados. Não há atomicidade entre fornecedores. Uma interrupção ainda pode exigir reconciliação manual quando uma ação começou, a qualificação da evidência expirou ou a publicação foi substituída. A preparação em paralelo pressupõe os alvos já existentes da raiz diagnostics, em linha com a baseline do ambiente único. Bootstrap e mudanças de alvos que dependam de um Apply anterior exigem operação separada e plano próprio.
 
 A disponibilidade dos logs, jobs e artefatos originais limita a recuperação, inclusive para execuções históricas. A prova pública usa bytes canônicos e diferencia erro transitório de inconsistência persistente sem inferir a camada que serviu a resposta. A ativação da decisão depende de revisão humana da arquitetura e dos Environments existentes.

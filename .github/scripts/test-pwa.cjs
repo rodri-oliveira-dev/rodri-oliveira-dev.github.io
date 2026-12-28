@@ -185,6 +185,7 @@ function createWorker(origin = ORIGIN, articles = []) {
   let badShellDigest = false;
   let badShellMime = false;
   let privateShell = false;
+  let bookCsp = require("../security-edge-policy.json").htmlClasses.institutional.enforcementCsp;
   let preloadEnabled = false;
   let skippedWaiting = false;
   let badgeSet = 0;
@@ -323,7 +324,8 @@ function createWorker(origin = ORIGIN, articles = []) {
         return new Response(body, {
           status: 200, headers: {
             "content-type": badShellMime ? "application/octet-stream" : mime,
-            ...(privateShell ? { "cache-control": "private" } : {})
+            ...(privateShell ? { "cache-control": "private" } : {}),
+            ...(bookCsp && request.endsWith("/engenharia-dotnet/") ? { "content-security-policy": bookCsp } : {})
           }
         });
       }
@@ -419,6 +421,7 @@ function createWorker(origin = ORIGIN, articles = []) {
     setBadShellDigest(value) { badShellDigest = value; },
     setBadShellMime(value) { badShellMime = value; },
     setPrivateShell(value) { privateShell = value; },
+    setBookCsp(value) { bookCsp = value; },
     setBadgeFails(value) { badgeFails = value; },
     setQuotaFailure(value) { quotaFailure = value; },
     setOversizedImage(value) { oversizedImage = value; },
@@ -1810,6 +1813,21 @@ test("private shell responses cannot install", async () => {
   worker.setPrivateShell(true);
   await assert.rejects(worker.dispatch("install"), /Shell revision mismatch/);
   assert.ok(!(await worker.caches.keys()).includes(SHELL_CACHE));
+});
+
+test("book shell requires the homologated enforcement header at the canonical origin", async () => {
+  const worker = createWorker();
+  const previous = "rodrigo-portfolio-pwa-shell-older";
+  await (await worker.caches.open(previous)).put(ORIGIN + "/", new Response("previous"));
+  const enforced = require("../security-edge-policy.json").htmlClasses.institutional.enforcementCsp;
+  for (const value of ["", enforced.replace("; frame-ancestors 'none'", ""), enforced + ", " + enforced]) {
+    worker.setBookCsp(value);
+    await assert.rejects(worker.dispatch("install"), /Shell revision mismatch/);
+    assert.deepEqual(await worker.caches.keys(), [previous]);
+  }
+  worker.setBookCsp(enforced.split(";").reverse().join(";"));
+  await worker.dispatch("install");
+  assert.ok((await worker.caches.keys()).includes(SHELL_CACHE));
 });
 
 test("mutable navigation ignores a potentially stale preload and sends one no-store fetch", async () => {

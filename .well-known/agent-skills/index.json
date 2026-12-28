@@ -13,7 +13,7 @@
       "type": "skill-md",
       "description": "Discover Rodrigo de Oliveira's public open-source projects and case studies in pt-BR, English, or es-419. Use when a user asks what he has built or wants evidence from published project pages.",
       "url": "/.well-known/agent-skills/discover-projects/SKILL.md",
-      "digest": "sha256:1ead09bf064e24e735715f008791b4a6f45094e17ad63967f1d552d12ea9004a"
+      "digest": "sha256:823b1c623c31034b07571398568f323581cd96670644992cf7e491c9995b6325"
     },
     {
       "name": "discover-services",

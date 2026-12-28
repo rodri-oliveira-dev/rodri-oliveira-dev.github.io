@@ -380,6 +380,8 @@ const serviceUrls = [
   `${SITE_URL}/es/servicios/`,
 ];
 const resumeUrls = [`${SITE_URL}/curriculo/`, `${SITE_URL}/en/resume/`, `${SITE_URL}/es/curriculo/`];
+const bookUrls = ["/livros/engenharia-dotnet/", "/en/books/engenharia-dotnet/", "/es/libros/engenharia-dotnet/"]
+  .map((route) => SITE_URL + route);
 const authorialUrls = [`${SITE_URL}/artigos/`, `${SITE_URL}/en/articles/`, `${SITE_URL}/es/articulos/`];
 const authorialArticlePages = ["artigos", "en/articles", "es/articulos"].flatMap((directory) => {
   const folder = path.join(ROOT, directory);
@@ -416,7 +418,7 @@ for (const [oldRoute, newRoute] of [["en/publications", "/en/articles/"], ["es/p
 }
 const privacyUrl = `${SITE_URL}/privacidade-web-push/`;
 const notificationsUrl = `${SITE_URL}/notificacoes/`;
-expectedPages.push(...serviceUrls, ...resumeUrls, ...indexableAuthorialUrls,
+expectedPages.push(...serviceUrls, ...resumeUrls, ...bookUrls, ...indexableAuthorialUrls,
   ...authorialArticleUrls, notificationsUrl, privacyUrl);
 for (const [file, language, route] of [
   ["curriculo/index.html", "pt-BR", "/curriculo/"],
@@ -451,7 +453,7 @@ const discoveryUrls = {
     ...shellPolicy.excluded_redirects, ...shellPolicy.assets,
   ],
 };
-for (const file of ["artigos/feed.xml", "en/articles/feed.xml", "es/articulos/feed.xml", "newsletter/feed.xml"]) {
+for (const file of ["artigos/feed.xml", "en/articles/feed.xml", "es/articulos/feed.xml", "newsletter/feed.xml", "livros/engenharia-dotnet/feed.xml"]) {
   discoveryUrls[file] = [...read(file).matchAll(/<link>([^<]+)<\/link>|<(?:atom:)?link\b[^>]*\shref="([^"]+)"/g)]
     .map(([, link, href]) => link ?? href);
 }
@@ -488,6 +490,12 @@ for (const entry of sitemapEntries) {
   const isResume = resumeUrls.includes(entry.loc);
   const isServices = serviceUrls.includes(entry.loc);
   const isAuthorial = authorialUrls.includes(entry.loc);
+  if (bookUrls.includes(entry.loc)) {
+    assert.ok(head.includes(`rel="canonical" href="${entry.loc}"`));
+    assert.ok(feeds.includes(bookUrls[0] + "feed.xml"), `${entry.loc} book RSS discovery`);
+    assert.deepEqual(entry.alternates, { "pt-BR": bookUrls[0], en: bookUrls[1], es: bookUrls[2], "x-default": bookUrls[0] });
+    continue;
+  }
   if (authorialArticleIndex !== -1) {
     const markup = read(authorialArticlePages[authorialArticleIndex]);
     assert.ok(markup.includes(`rel="canonical" href="${entry.loc}"`), `${entry.loc} canonical`);
