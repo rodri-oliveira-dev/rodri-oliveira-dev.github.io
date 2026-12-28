@@ -10,6 +10,7 @@ const browsers = { chromium, firefox, webkit };
 const name = process.env.PWA_BROWSER;
 const origin = process.env.PWA_TEST_ORIGIN || "http://127.0.0.1:8765";
 const testRoot = process.env.PWA_TEST_ROOT || path.resolve(__dirname, "../..");
+const bookRoutes = ["/livros/engenharia-dotnet/", "/en/books/engenharia-dotnet/", "/es/libros/engenharia-dotnet/"];
 if (!browsers[name]) throw new Error("Set PWA_BROWSER to chromium, firefox, or webkit");
 
 // Playwright's emulated offline mode does not always block network fetches
@@ -61,10 +62,48 @@ const restartServer = async () => {
     // With progressive enhancement disabled, only the usable manual RSS
     // fallback is presented. Check the actual CSS, not just hidden attributes.
     const noScript = await browser.newContext({ javaScriptEnabled: false, serviceWorkers: "block" });
+    const attachments = http.createServer((request, response) => {
+      const name = path.posix.basename(request.url);
+      response.writeHead(200, {
+        "Content-Type": "application/octet-stream",
+        "Content-Disposition": `attachment; filename="${name}"`,
+      });
+      response.end("Local attachment fixture");
+    });
     try {
+      await new Promise((resolve, reject) => {
+        attachments.once("error", reject);
+        attachments.listen(0, "127.0.0.1", resolve);
+      });
+      await noScript.route("https://github.com/**", (route) => route.fulfill({ body: "Local GitHub fixture" }));
       const page = await noScript.newPage();
-      for (const route of ["/livros/engenharia-dotnet/", "/en/books/engenharia-dotnet/", "/es/libros/engenharia-dotnet/"]) {
+      for (const route of bookRoutes) {
         await page.goto(origin + route, { waitUntil: "load" });
+        assert.equal(await page.locator("#downloads noscript .book-connection").isVisible(), true);
+        assert.equal(await page.locator("#author, .book-author").count(), 0);
+        assert.equal(await page.locator("#license a").count(), 2);
+        assert.equal(await page.locator(".book-areas details[open], #history details[open]").count(), 0);
+        await page.emulateMedia({ media: "print" });
+        const chapterLists = await page.locator(".book-area").evaluateAll((areas) => areas.map((area) => ({
+          open: area.open,
+          printable: getComputedStyle(area, "::details-content").contentVisibility === "visible"
+            && area.querySelector(".book-area-content ul").getBoundingClientRect().height > 0,
+        })));
+        assert.ok(chapterLists.length > 0 && chapterLists.every(({ open, printable }) => !open && printable),
+          "closed study areas must show their chapters in print: " + route);
+        await page.emulateMedia({ media: "screen" });
+        assert.equal(await page.locator(".book-area[open]").count(), 0);
+        const areas = page.locator(".book-areas details > summary");
+        await areas.nth(0).press("Enter");
+        await areas.nth(1).press("Space");
+        assert.equal(await page.locator(".book-areas details[open]").count(), 2);
+        await areas.nth(0).press("Enter");
+        assert.equal(await areas.nth(1).locator("..").getAttribute("open"), "");
+        const provenance = page.locator('#history details:has(a[href$="/SHA256SUMS"])').first();
+        if (await provenance.count()) {
+          await provenance.locator("summary").press("Enter");
+          assert.equal(await provenance.locator('a[href$="/SHA256SUMS"]').isVisible(), true);
+        }
         assert.equal(await page.locator(".book-rss > button").isHidden(), true, "inert copy button: " + route);
         const fallback = page.locator(".book-rss > details[data-rss-fallback]");
         assert.equal(await fallback.isVisible(), true, "manual RSS fallback: " + route);
@@ -72,8 +111,31 @@ const restartServer = async () => {
         assert.equal(await fallback.locator("input").isVisible(), true);
         assert.equal(await fallback.locator("input").inputValue(), "https://rodrioliveira.com/livros/engenharia-dotnet/feed.xml");
       }
+      const github = page.locator(".book-history-actions > a");
+      const [popup] = await Promise.all([page.waitForEvent("popup"), github.click()]);
+      await popup.waitForLoadState();
+      assert.equal(popup.url(), await github.getAttribute("href"));
+      assert.equal(await popup.evaluate(() => window.opener === null), true);
+      await popup.close();
+      assert.equal(new URL(page.url()).pathname, bookRoutes.at(-1));
+      const assets = page.locator('[data-book-download], #history details[open] a[href$="/SHA256SUMS"]');
+      for (const asset of await assets.all()) {
+        const publishedUrl = new URL(await asset.getAttribute("href"));
+        assert.equal(publishedUrl.hostname, "github.com");
+        assert.match(publishedUrl.pathname, /\/releases\/download\//);
+        assert.equal(await asset.getAttribute("target"), null);
+        const filename = path.posix.basename(publishedUrl.pathname);
+        const fixtureUrl = `http://127.0.0.1:${attachments.address().port}/${filename}`;
+        // A real attachment response works across engines, including WebKit.
+        await asset.evaluate((link, url) => { link.href = url; }, fixtureUrl);
+        const [download] = await Promise.all([page.waitForEvent("download"), asset.click()]);
+        assert.equal(download.url(), fixtureUrl);
+        assert.equal(download.suggestedFilename(), filename);
+        assert.equal(await download.failure(), null);
+      }
     } finally {
       await noScript.close();
+      attachments.close();
     }
     // Fresh profile: only the home is loaded online. The server is stopped as
     // well as browser networking, so HTTP cache or residual network cannot
@@ -94,8 +156,7 @@ const restartServer = async () => {
         "/servicos/", "/en/services/", "/es/servicios/", "/biblioteca-offline/",
         "/en/offline-library/", "/es/biblioteca-offline/", "/artigos/", "/en/articles/", "/es/articulos/",
         "/artigos/rss/", "/en/articles/rss/", "/es/articulos/rss/",
-        "/notificacoes/", "/privacidade-web-push/",
-        "/livros/engenharia-dotnet/", "/en/books/engenharia-dotnet/", "/es/libros/engenharia-dotnet/"];
+        "/notificacoes/", "/privacidade-web-push/", ...bookRoutes];
       const shellRoutes = await first.evaluate(async () => {
         const name = (await caches.keys()).find((value) => value.startsWith("rodrigo-portfolio-pwa-shell-"));
         return name ? {
@@ -138,9 +199,10 @@ const restartServer = async () => {
             route.startsWith("/en/") ? "en" : route.startsWith("/es/") ? "es-419" : "pt-BR");
           if (route.endsWith("/engenharia-dotnet/")) {
             assert.ok(await first.locator("main.book-page h1").isVisible());
+            await first.locator("[data-book-connection]").waitFor({ state: "visible" });
             assert.equal(await first.locator('a[href^="https://github.com/"][type="application/pdf"]').count(), bookDownloadCount);
             assert.equal(await first.locator('a[href^="https://github.com/"][type="application/epub+zip"]').count(), bookDownloadCount);
-            assert.equal(await first.locator('#edition-changes .book-release-notes > a, .book-edition-notes .book-release-notes > a').count(), bookDownloadCount);
+            assert.equal(await first.locator('.book-badge-current + time + .book-release-notes > a, #edition-changes > .book-release-notes > a').count(), bookDownloadCount);
             assert.equal(await first.locator('#edition-changes [lang="pt-BR"]').count(), bookEdition?.notesMarkdown ? 1 : 0);
           }
         }

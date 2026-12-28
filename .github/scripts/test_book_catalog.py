@@ -2,6 +2,7 @@
 
 from copy import deepcopy
 import importlib.util
+from html.parser import HTMLParser
 import json
 from pathlib import Path
 import tempfile
@@ -133,7 +134,7 @@ class BookCatalogTests(unittest.TestCase):
             recent = html.split('id="recent"', 1)[1].split("</section>", 1)[0]
             self.assertIn(blob_url(AFTER, chapter_file("C02")), recent)
             self.assertNotIn("<time", recent)
-            self.assertIn(f'<h3>{render.COPY[language]["undated"]}</h3>', recent)
+            self.assertNotIn("<h3>", recent)
             self.assertLess(html.index('id="recent"'), html.index('id="chapters"'))
         self.assertEqual(sync.reconcile(result, source)[0], result)
 
@@ -158,19 +159,69 @@ class BookCatalogTests(unittest.TestCase):
 
     def test_editorial_ux_keeps_generated_navigation_and_download_contracts(self):
         snapshot = load_snapshot()
+        documents = []
+
+        class StartTags(HTMLParser):
+            def handle_starttag(self, tag, attributes):
+                documents.append((tag, dict(attributes)))
+
         for language in render.ROUTES:
             with self.subTest(language=language):
+                documents.clear()
                 page = render.render(snapshot, language)
+                StartTags().feed(page)
                 self.assertEqual(page.count('data-book-download'), 2)
                 self.assertIn('class="book-subtitle"', page)
                 self.assertIn('data-rss-feed', page)
                 self.assertIn('data-rss-fallback', page)
-                self.assertIn('/assets/profile/rodrigo-about.webp', page)
-                self.assertEqual(page.count('<details open><summary>'), len(snapshot["catalog"]["areas"]))
+                self.assertNotIn('/assets/profile/rodrigo-about.webp', page)
+                self.assertNotIn('id="author"', page)
+                self.assertNotIn('href="#author"', page)
+                self.assertIn('id="license" aria-labelledby="book-license-title"', page)
+                self.assertIn('>CC BY-NC 4.0</a>', page)
+                self.assertIn('>MIT</a>', page)
+                areas = [attrs for tag, attrs in documents if tag == "details" and attrs.get("class") == "book-area"]
+                self.assertEqual(len(areas), len(snapshot["catalog"]["areas"]))
+                self.assertFalse(any("open" in attrs for tag, attrs in documents if tag == "details"))
+                self.assertEqual(page.count("book-badge-current"), 2)
+                self.assertEqual(page.count('data-book-connection'), 1)
+                self.assertIn('<noscript>', page)
+                self.assertTrue(all(f'id="{event["eventId"]}"' in page for event in snapshot["events"]))
                 self.assertLess(page.index('class="container book-nav"'), page.index('id="recent"'))
                 if 'id="edition-changes"' in page:
-                    self.assertLess(page.index('class="container book-nav"'), page.index('id="edition-changes"'))
-                    self.assertIn('class="book-disclosure"', page)
+                    self.assertLess(page.index('id="history"'), page.index('id="edition-changes"'))
+                    self.assertLess(page.index('id="edition-changes"'), page.index('class="book-history-actions book-rss"'))
+                for tag, attrs in documents:
+                    if tag != "a":
+                        continue
+                    parts = urlsplit(attrs["href"])
+                    if parts.hostname != "github.com" or "/releases/download/" in parts.path:
+                        self.assertNotIn("target", attrs)
+                    else:
+                        self.assertEqual(attrs.get("target"), "_blank")
+                        self.assertEqual(attrs.get("rel"), "noopener noreferrer")
+                        self.assertEqual(attrs.get("aria-describedby"), "book-new-context")
+
+    def test_undated_chapters_do_not_acquire_the_edition_date(self):
+        source = BookSource(("C01", "C02", "C03"))
+        source.releases.append({**release(NEW_EDITION, "2026-12-28"), "body": release_body(NOTES)})
+        snapshot, _ = sync.reconcile(self.approved, source)
+        published = next(event for event in snapshot["events"] if event["subjectId"] == "C02")
+        next(event for event in snapshot["events"] if event["subjectId"] == "C03")["occurredOn"] = "2026-12-18"
+        snapshot["events"] = sync.sort_events(snapshot["events"])
+        for language in render.ROUTES:
+            with self.subTest(language=language):
+                copy = render.COPY[language]
+                recent = render.recent_markup(snapshot, language, copy)
+                self.assertEqual(recent.count('class="book-recent"'), 2)
+                self.assertEqual(recent.count("<time "), 1)
+                self.assertNotIn("<h3>", recent)
+                history = render.history_markup(snapshot, language, copy)
+                undated = history.split(f'id="{published["eventId"]}"', 1)[1].split("</li>", 1)[0]
+                self.assertNotIn("<time ", undated)
+                self.assertIn(copy["undated_event"], undated)
+                self.assertLess(history.index('datetime="2026-12-28"'), history.index('datetime="2026-12-18"'))
+                self.assertLess(history.index('datetime="2026-12-18"'), history.index('datetime="2026-11-26"'))
 
     def test_changed_chapter_without_new_revision_date_has_undated_history(self):
         class ChangedSource(BookSource):
@@ -246,7 +297,8 @@ class BookCatalogTests(unittest.TestCase):
                     page = render.render(snapshot, language)
                     self.assertNotIn('id="edition-changes"', page)
                     self.assertIn(release_url(snapshot["referenceEditionTag"]), page)
-                    self.assertIn('class="container book-edition-notes"', page)
+                    self.assertIn('class="book-history-list"', page)
+                    self.assertIn(render.COPY[language]["release_notes"] + "</a>", page)
                 self.assertIsNone(ET.fromstring(feed.build_feed(snapshot)).find("./channel/item/description"))
 
     def test_existing_release_notes_update_html_and_rss_without_new_event(self):
@@ -273,12 +325,13 @@ class BookCatalogTests(unittest.TestCase):
                 copy = render.COPY[language]
                 page = render.render(result, language)
                 self.assertLess(page.index('data-book-download'), page.index('id="edition-changes"'))
-                self.assertIn(f'<h2 id="edition-changes-title">{copy["edition_changes"]}</h2>', page)
-                self.assertIn('<div class="book-release-notes" lang="pt-BR">' + render_notes(NOTES), page)
+                self.assertIn(f'<summary id="edition-changes-title">{copy["edition_changes"]}</summary>', page)
+                self.assertIn('<div class="book-release-notes" lang="pt-BR">' +
+                              render_notes(NOTES, link_attributes=render.github_navigation), page)
                 if language != "pt-BR":
                     self.assertIn(copy["notes_language"], page)
-                self.assertIn(f'<a href="#edition-changes">{copy["edition_changes"]}</a>', page)
-                self.assertIn(f'<a href="{release_url(tag)}">{copy["release_notes"]}</a>', page)
+                self.assertNotIn('href="#edition-changes"', page)
+                self.assertIn(render.book_link(release_url(tag), copy["release_notes"]), page)
                 self.assertEqual(page.count("Capítulo revisado</strong>"), 1)
                 self.assertNotIn("Procedência técnica.", page)
 
@@ -320,7 +373,7 @@ class BookCatalogTests(unittest.TestCase):
         self.assertEqual(result["events"], approved["events"])
         html = render.render(result, "pt-BR")
         self.assertNotIn('id="edition-changes"', html)
-        self.assertIn("<details><summary>O que mudou nesta edição</summary>", html)
+        self.assertIn('<details class="book-disclosure"><summary>O que mudou nesta edição</summary>', html)
         items = ET.fromstring(feed.build_feed(result)).findall("./channel/item")
         self.assertIsNone(items[0].find("description"))
         self.assertIn(NOTES.split("**")[1], items[1].findtext("description"))
@@ -360,6 +413,16 @@ class BookCatalogTests(unittest.TestCase):
         result, _ = sync.reconcile(self.approved, source, edition_withdrawals={"livro-" + OLD_EDITION})
         self.assertIsNone(result["referenceEditionTag"])
         self.assertEqual(result["editions"][0]["status"], "withdrawn")
+        events = {event["kind"]: event["eventId"] for event in result["events"]}
+        for locale, language in enumerate(render.ROUTES):
+            with self.subTest(language=language):
+                history = render.history_markup(result, language, render.COPY[language])
+                publication = history.split(f'id="{events["edition-published"]}"', 1)[1].split("</li>", 1)[0]
+                withdrawal = history.split(f'id="{events["edition-withdrawn"]}"', 1)[1].split("</li>", 1)[0]
+                self.assertIn(render.EVENT_LABELS["edition-published"][locale], publication)
+                self.assertIn('<time datetime="2026-11-26">', publication)
+                self.assertIn(render.EVENT_LABELS["edition-withdrawn"][locale], withdrawal)
+                self.assertNotIn("<time", withdrawal)
 
     def test_chapter_withdrawal_requires_review_and_omits_active_link(self):
         first, _ = sync.reconcile(self.approved, BookSource(("C01", "C02")))
