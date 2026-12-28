@@ -40,12 +40,15 @@
     : language.startsWith("es")
       ? { online: "Conectado", offline: "Conexión no disponible. Las páginas institucionales preparadas y los estudios guardados pueden abrirse sin conexión. Los enlaces externos, PDF y notificaciones necesitan internet." }
       : { online: "Conectado", offline: "Conexão indisponível. Páginas institucionais preparadas e estudos salvos podem abrir offline. Links externos, PDFs e notificações precisam de internet." };
-  const connection = document.createElement("p");
-  connection.className = "pwa-connection";
-  connection.setAttribute("role", "status");
-  connection.setAttribute("aria-live", "polite");
-  connection.hidden = true;
-  document.querySelector("footer")?.before(connection);
+  const bookConnection = document.querySelector("[data-book-connection]");
+  const connection = bookConnection || document.createElement("p");
+  if (!bookConnection) {
+    connection.className = "pwa-connection";
+    connection.setAttribute("role", "status");
+    connection.setAttribute("aria-live", "polite");
+    connection.hidden = true;
+    document.querySelector("footer")?.before(connection);
+  }
   let connectionState = "";
   let onlineNoticeTimer;
   let probeSequence = 0;
@@ -74,9 +77,9 @@
       const wasOffline = connectionState === "offline";
       connectionState = state;
       clearTimeout(onlineNoticeTimer);
-      connection.hidden = state === "online" && !wasOffline;
-      connection.textContent = connection.hidden ? "" : connectionLabels[state];
-      if (state === "online" && wasOffline) {
+      connection.hidden = state === "online" && (!wasOffline || Boolean(bookConnection));
+      connection.textContent = connection.hidden ? "" : (bookConnection?.dataset.bookConnection || connectionLabels[state]);
+      if (state === "online" && !connection.hidden) {
         onlineNoticeTimer = setTimeout(() => { connection.hidden = true; connection.textContent = ""; }, 3500);
       }
     }

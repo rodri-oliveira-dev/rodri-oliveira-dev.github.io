@@ -94,7 +94,7 @@ def plain_text(text):
     return escape(text)
 
 
-def render_inline(text):
+def render_inline(text, link_attributes):
     parts = []
     start = 0
     for match in INLINE.finditer(text):
@@ -105,7 +105,8 @@ def render_inline(text):
         if match["link"]:
             if not match["label"].strip():
                 raise ValueError("Empty link label in book release notes")
-            parts.append(f'<a href="{public_https(match["url"])}">{plain_text(match["label"])}</a>')
+            url = match["url"]
+            parts.append(f'<a href="{public_https(url)}"{link_attributes(url)}>{plain_text(match["label"])}</a>')
         elif match["code"]:
             parts.append(f'<code>{escape(match["code"])}</code>')
         else:
@@ -116,7 +117,7 @@ def render_inline(text):
     return "".join(parts)
 
 
-def render_notes(markdown):
+def render_notes(markdown, *, link_attributes=lambda url: ""):
     if (not isinstance(markdown, str) or not markdown.strip() or len(markdown.encode("utf-8")) > MAX_NOTES_BYTES
             or markdown.count("\n") >= 80 or any(
                 c != "\n" and unicodedata.category(c).startswith("C") for c in markdown)):
@@ -129,7 +130,7 @@ def render_notes(markdown):
         kind = ("ol" if item[2] else "ul") if item else "p" if line else None
         if kind != block_type:
             if block_type == "p":
-                parts.append(f'<p>{render_inline(" ".join(paragraph))}</p>')
+                parts.append(f'<p>{render_inline(" ".join(paragraph), link_attributes)}</p>')
                 paragraph.clear()
             elif block_type:
                 parts.append(f"</{block_type}>")
@@ -138,7 +139,7 @@ def render_notes(markdown):
                 parts.append(f"<{kind}{start}>")
             block_type = kind
         if item:
-            parts.append(f"<li>{render_inline(item[3])}</li>")
+            parts.append(f"<li>{render_inline(item[3], link_attributes)}</li>")
         elif line:
             if line[0].isspace() or re.match(r"[#>|~]|(?:[-=_]\s*){3,}$|[-+]$|\d+\.$", line):
                 raise ValueError("Unsupported block in book release notes")
