@@ -25,6 +25,16 @@ builder.Services.AddSingleton<ISubscriptionDocumentStore, DastSubscriptionStore>
 builder.Services.AddSingleton<ISubscriptionRepository, CosmosSubscriptionRepository>();
 builder.Services.AddSingleton<IVapidKeyProvider, DastVapidKeys>();
 builder.Services.AddSingleton<IPublicWebPushConfigurationProvider, PublicWebPushConfigurationProvider>();
+// The test assembly links the real validator. Only fabricated identity
+// claims are configured; no Azure identity, credentials or production bypass.
+builder.Services.AddSingleton<IOptions<GatewayAuthenticationOptions>>(Options.Create(new GatewayAuthenticationOptions
+{
+    Audience = "dast-local-audience",
+    Issuer = "https://login.microsoftonline.com/00000000-0000-0000-0000-000000000001/v2.0",
+    CallerObjectId = "00000000-0000-0000-0000-000000000002",
+    CallerClientId = "00000000-0000-0000-0000-000000000003",
+}));
+builder.Services.AddSingleton<IGatewayIdentityValidator, GatewayIdentityValidator>();
 builder.Services.AddSingleton<IAdministrativeIdentityValidator, EasyAuthAdministrativeIdentityValidator>();
 builder.Services.AddSingleton<IManualPushTestService, DeniedManualTestService>();
 builder.Build().Run();

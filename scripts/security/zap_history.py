@@ -19,8 +19,13 @@ def api(path):
         return json.load(response)
 
 
-def main(origin, mode):
+def main(origin, mode, direct_origin=None):
     expected = urllib.parse.urlsplit(origin)
+    direct = urllib.parse.urlsplit(direct_origin) if direct_origin else None
+    if direct and (mode != "backend" or direct.scheme != "https" or direct_origin == origin):
+        raise RuntimeError("Invalid history destination roles")
+    def origin_key(parsed):
+        return (parsed.scheme, parsed.hostname, parsed.port or (443 if parsed.scheme == "https" else 80))
     output = []
     blocked_external_attempts = 0
     for start in range(0, 20000, 500):
@@ -40,8 +45,9 @@ def main(origin, mode):
                 url = urllib.parse.urlsplit(f"{expected.scheme}://{host.group(1)}{target}")
             status_line = message.get("responseHeader", "").splitlines()
             status = int(status_line[0].split()[1]) if status_line and len(status_line[0].split()) > 1 else 0
-            default_port = 443 if expected.scheme == "https" else 80
-            if (url.scheme, url.hostname, url.port or default_port) != (expected.scheme, expected.hostname, expected.port or default_port):
+            role = ("gateway" if direct and origin_key(url) == origin_key(expected) else
+                    "origin" if direct and origin_key(url) == origin_key(direct) else None)
+            if origin_key(url) != origin_key(expected) and role != "origin":
                 if mode == "active" and status == 0:
                     # ZAP records unresponded off-target probes while its internal
                     # network prevents their packets from reaching public services.
@@ -50,7 +56,9 @@ def main(origin, mode):
                 raise RuntimeError(f"Out-of-scope origin in ZAP history (response status {status})")
             if mode == "frontend" and method not in {"GET", "HEAD"}:
                 raise RuntimeError("Forbidden frontend method in ZAP history")
-            if mode == "backend" and (method not in {"GET", "OPTIONS"} or (status > 0 and url.path not in {"/api/health", "/api/web-push/config"})):
+            backend_paths = {"/api/web-push/config"} if role == "gateway" else {"/api/health", "/api/web-push/config"}
+            if mode == "backend" and (method not in {"GET", "OPTIONS"} or url.query or url.fragment or
+                                      (status > 0 and url.path not in backend_paths)):
                 raise RuntimeError("Forbidden backend method or path in ZAP history")
             path = url.path
             if mode == "active":
@@ -58,7 +66,7 @@ def main(origin, mode):
                     raise RuntimeError("Active scanner touched the administrative test route")
                 path = next((route for route in ("/api/health", "/api/web-push/config", "/api/subscriptions")
                              if path == route or path.startswith(route + "/")), "/scanner-probe")
-            output.append({"method": method, "path": path, "status": status})
+            output.append({"method": method, "path": path, "status": status, **({"destinationRole": role} if role else {})})
         if len(messages) < 500:
             break
     else:
@@ -71,7 +79,7 @@ def main(origin, mode):
 
 if __name__ == "__main__":
     try:
-        main(sys.argv[1], sys.argv[2])
-    except Exception as error:
-        print(str(error), file=sys.stderr)
+        main(sys.argv[1], sys.argv[2], sys.argv[3] if len(sys.argv) > 3 else None)
+    except Exception:
+        print("ZAP history inspection failed", file=sys.stderr)
         sys.exit(1)

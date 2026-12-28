@@ -24,11 +24,11 @@ class HelperTests(unittest.TestCase):
         self.assertTrue(json.loads(output.getvalue())["complete"])
         fetch.assert_called_once_with(inventory[0], public_probe.frontend_origin(), "http://dast-zap:8080", "frontend", 0, None)
         with mock.patch.object(public_probe, "backend_inventory", return_value=inventory), \
-             mock.patch.object(public_probe, "backend_origin", return_value="https://backend.example"), \
+             mock.patch.object(public_probe, "backend_gateway", return_value="https://backend.example"), \
              mock.patch.object(public_probe, "guarded_fetch", side_effect=RuntimeError("synthetic failure")), \
              mock.patch("sys.argv", ["public_probe.py", "backend"]), contextlib.redirect_stdout(io.StringIO()) as output:
             self.assertEqual(1, public_probe.main())
-        self.assertEqual({"records": [], "complete": False}, json.loads(output.getvalue()))
+        self.assertEqual({"records": [], "complete": False, "reason": "OPERATIONAL_FAILURE"}, json.loads(output.getvalue()))
 
     def test_zap_control_requires_api_success_and_valid_certificate(self):
         response = mock.MagicMock()
@@ -95,7 +95,7 @@ class HelperTests(unittest.TestCase):
                      self.assertRaisesRegex(RuntimeError, "public egress"):
                     active_probe.main()
                 calls = []
-                def fake_call(method, path, status, body=None, *, origin, allowed_origin):
+                def fake_call(method, path, status, body=None, *, origin, allowed_origin, identity="valid"):
                     calls.append((method, path, status, origin, allowed_origin))
                     if path == "/api/web-push/config":
                         return {"enabled": True, "vapidPublicKey": "synthetic"}
@@ -105,7 +105,7 @@ class HelperTests(unittest.TestCase):
                 with mock.patch.object(active_probe.socket, "create_connection", side_effect=OSError("blocked")), \
                      mock.patch.object(active_probe, "call", side_effect=fake_call), contextlib.redirect_stdout(io.StringIO()) as output:
                     active_probe.main()
-                self.assertEqual(12, len(calls))
+                self.assertEqual(15, len(calls))
                 self.assertTrue(json.loads(output.getvalue())["egressBlocked"])
                 self.assertIn(("DELETE", "/api/subscriptions", 202, origin, origin), calls)
                 self.assertIn(("POST", "/api/subscriptions", 403, "https://unauthorized.invalid", origin), calls)
@@ -139,7 +139,7 @@ class HelperTests(unittest.TestCase):
             self.assertEqual({"subscriptionId": "secret"}, active_probe.call("POST", "/api/subscriptions", 201,
                 {"synthetic": True}, origin="https://rodrioliveira.com", allowed_origin="https://rodrioliveira.com"))
         self.assertEqual([{"method": "POST", "path": "/api/subscriptions", "status": 201,
-                           "phase": "preflight", "case": "allowed"}], active_probe.RECORDS)
+                           "phase": "preflight", "case": "allowed", "identityCase": "valid"}], active_probe.RECORDS)
         error = urllib.error.HTTPError(active_probe.BASE, 403, "denied", {}, io.BytesIO(b"{}"))
         with mock.patch.object(active_probe.OPENER, "open", side_effect=error):
             active_probe.call("POST", "/api/subscriptions", 403, b"{}",

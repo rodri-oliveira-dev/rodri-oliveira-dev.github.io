@@ -60,9 +60,15 @@ class RunnerTests(unittest.TestCase):
             (work / "raw-report.html").write_text("synthetic", encoding="utf-8")
             origin = dast.backend_origin()
             inventory = dast.backend_inventory()
-            records = [{"method": item["method"], "path": dast.urllib.parse.urlsplit(item["url"]).path,
-                        "status": 200 if item["method"] == "GET" else 204} for item in inventory]
-            observed = [{"method": item["method"], "path": item["path"], "status": item["status"]} for item in records]
+            records = []
+            for item in inventory:
+                parsed = dast.urllib.parse.urlsplit(item["url"])
+                role = dast.backend_role(f"{parsed.scheme}://{parsed.netloc}")
+                allowed = item["headers"]["Origin"] == dast.frontend_origin()
+                records.append({"method": item["method"], "path": parsed.path, "destinationRole": role,
+                                "originCase": "allowed" if allowed else "denied",
+                                "status": dast.backend_expected_status(role, parsed.path, item["method"], allowed)})
+            observed = [{k: item[k] for k in ("method", "path", "status", "destinationRole")} for item in records]
             calls = []
             pending_count = 0
             def fake_run(args, **kwargs):
@@ -79,13 +85,14 @@ class RunnerTests(unittest.TestCase):
                 self.assertEqual(0, dast.passive("backend", out, "synthetic-sha", False))
                 self.assertTrue((work / "probe-complete.signal").is_file())
                 self.assertEqual("PASS", json.loads((out / "manifest.json").read_text())["status"])
-                self.assertEqual(8, len(json.loads((out / "requests.json").read_text())))
+                self.assertEqual(12, len(json.loads((out / "requests.json").read_text())))
                 self.assertFalse(any("-p" in command or "--publish" in command for command in calls))
                 pending_count = 1
                 (work / "probe-complete.signal").unlink()
                 self.assertEqual(1, dast.passive("backend", out, "synthetic-sha", False))
                 self.assertEqual("ERROR", json.loads((out / "manifest.json").read_text())["status"])
                 self.assertEqual("COVERAGE_FAILURE", json.loads((out / "manifest.json").read_text())["statusReason"])
+                self.assertEqual("report", json.loads((out / "manifest.json").read_text())["failurePhase"])
 
     def test_active_enforces_internal_network_and_records_scanner_registration(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -95,7 +102,11 @@ class RunnerTests(unittest.TestCase):
             (work / "raw-report.json").write_text('{"site":[{"alerts":[]}]}', encoding="utf-8")
             (work / "raw-report.html").write_text("synthetic", encoding="utf-8")
             preflight = [
-                {"method": "POST", "path": "/api/subscriptions", "status": 201, "phase": "preflight"},
+                {"method": "GET", "path": "/api/web-push/config", "status": 401, "phase": "preflight", "identityCase": "absent"},
+                {"method": "GET", "path": "/api/web-push/config", "status": 401, "phase": "preflight", "identityCase": "invalid"},
+                {"method": "GET", "path": "/api/web-push/config", "status": 200, "phase": "preflight", "identityCase": "valid"},
+                {"method": "POST", "path": "/api/subscriptions", "status": 401, "phase": "preflight", "identityCase": "absent"},
+                {"method": "POST", "path": "/api/subscriptions", "status": 201, "phase": "preflight", "identityCase": "valid"},
                 {"method": "DELETE", "path": "/api/subscriptions", "status": 202, "phase": "preflight"},
                 {"method": "GET", "path": "/api/web-push/test/synthetic", "status": 401, "phase": "preflight"},
             ]
@@ -172,6 +183,24 @@ class RunnerTests(unittest.TestCase):
                 network_internal = "false"
                 self.assertEqual(1, dast.active(out, "synthetic-sha", False))
                 self.assertEqual("ISOLATION_FAILURE", json.loads((out / "manifest.json").read_text())["statusReason"])
+
+    def test_restore_timeout_is_sanitized_and_consolidated(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = pathlib.Path(temporary)
+            out = root / "dast-active"
+            work = root / "work"
+            work.mkdir()
+            with mock.patch.object(dast, "DockerWork", return_value=contextlib.nullcontext(work)), \
+                 mock.patch.object(dast, "run", side_effect=subprocess.TimeoutExpired(["synthetic-secret"], 1)):
+                self.assertEqual(1, dast.active(out, "sha", False))
+            manifest = json.loads((out / "manifest.json").read_text())
+            self.assertEqual("restore", manifest["failurePhase"])
+            self.assertEqual("PHASE_TIMEOUT", manifest["failureCode"])
+            self.assertEqual(1, dast.consolidate(root, ["active"], "sha"))
+            consolidated = json.loads((root / "consolidated.json").read_text())
+            self.assertEqual({"phase": "restore", "code": "PHASE_TIMEOUT"}, consolidated["failures"]["active"])
+            for file in out.iterdir():
+                self.assertNotIn("synthetic-secret", file.read_text())
 
     def test_active_rejects_missing_or_unreviewed_canonical_before_docker(self):
         with tempfile.TemporaryDirectory() as temporary:
