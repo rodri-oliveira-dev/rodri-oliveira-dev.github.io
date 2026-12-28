@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using Notifications.Functions.Configuration;
 using Notifications.Functions.Push;
@@ -76,6 +77,7 @@ internal sealed partial class PublicationCampaignCoordinator : IPublicationCampa
     private readonly IArticleCatalogReader _catalogReader;
     private readonly INotificationEligibilityPolicy _eligibility;
     private readonly IPublicationBaselineStore _baselineStore;
+    private readonly IPublicationBaselineStore? _bookStore;
     private readonly ICampaignRepository _campaigns;
     private readonly string _portfolioOrigin;
 
@@ -84,11 +86,13 @@ internal sealed partial class PublicationCampaignCoordinator : IPublicationCampa
         INotificationEligibilityPolicy eligibility,
         IPublicationBaselineStore baselineStore,
         ICampaignRepository campaigns,
-        IOptions<PublicApiOptions> publicApiOptions)
+        IOptions<PublicApiOptions> publicApiOptions,
+        [FromKeyedServices(BookPublicationHistory.StoreKey)] IPublicationBaselineStore? bookStore = null)
     {
         _catalogReader = catalogReader;
         _eligibility = eligibility;
         _baselineStore = baselineStore;
+        _bookStore = bookStore;
         _campaigns = campaigns;
         _portfolioOrigin = publicApiOptions.Value.GetAllowedOrigins()[0];
     }
@@ -98,16 +102,34 @@ internal sealed partial class PublicationCampaignCoordinator : IPublicationCampa
         CancellationToken cancellationToken = default)
     {
         ValidateEvidence(revision);
+        var book = BookEdition.Validate(revision.Book, revision.PublishedAtUtc);
+        if (book is not null && _bookStore is null)
+            throw new InvalidOperationException("O armazenamento da baseline do livro não está configurado.");
+        var articles = await ProcessArticlesAsync(revision, cancellationToken);
+        if (_bookStore is null || articles.Status == PublicationProcessingStatus.Superseded)
+            return articles;
+
+        var editions = await ProcessBookAsync(_bookStore, revision, book, cancellationToken);
+        return editions.Status == PublicationProcessingStatus.Superseded ? editions : articles with
+        {
+            EligibleCampaigns = articles.EligibleCampaigns + editions.EligibleCampaigns,
+            DeduplicatedCampaigns = articles.DeduplicatedCampaigns + editions.DeduplicatedCampaigns,
+            CampaignIds = articles.CampaignIds.Concat(editions.CampaignIds).ToArray(),
+        };
+    }
+
+    private async Task<PublicationProcessingResult> ProcessArticlesAsync(
+        PublishedRevision revision, CancellationToken cancellationToken)
+    {
         var articles = _catalogReader.Read(revision.Catalogs)
             .Where(article => article.WasPublishedBy(revision.PublishedAtUtc)).ToArray();
-        var book = BookEdition.Validate(revision.Book, revision.PublishedAtUtc);
 
         for (var retry = 0; retry < MaximumConcurrencyRetries; retry++)
         {
             var baseline = await _baselineStore.ReadAsync(cancellationToken);
             if (baseline is null)
             {
-                var seed = CreateBaseline(revision, KnownIds(articles), string.Empty, book?.Observe(revision.PublishedAtUtc, null));
+                var seed = CreateBaseline(revision, KnownIds(articles), string.Empty);
                 var created = await _baselineStore.CreateAsync(seed, cancellationToken);
                 if (created.Status == BaselineWriteStatus.Created)
                 {
@@ -124,12 +146,6 @@ internal sealed partial class PublicationCampaignCoordinator : IPublicationCampa
 
             if (revision.Sequence == baseline.Sequence)
             {
-                if (revision.Sha == baseline.Sha && book is not null && baseline.Book is null)
-                {
-                    var seed = baseline with { Book = book.Observe(revision.PublishedAtUtc, null) };
-                    if ((await _baselineStore.ReplaceAsync(seed, baseline.ETag, cancellationToken)).Status != BaselineWriteStatus.Updated)
-                        continue;
-                }
                 return new(
                     string.Equals(revision.Sha, baseline.Sha, StringComparison.Ordinal)
                         ? PublicationProcessingStatus.Replayed
@@ -173,7 +189,53 @@ internal sealed partial class PublicationCampaignCoordinator : IPublicationCampa
                 }
             }
 
-            if (book?.EligibleAfterUtc is { } enabledAfter && baseline.Book is { } before)
+            var known = new HashSet<string>(baseline.KnownArticleIds, StringComparer.Ordinal);
+            known.UnionWith(KnownIds(articles));
+            var next = CreateBaseline(revision, known, baseline.ETag);
+            var replaced = await _baselineStore.ReplaceAsync(next, baseline.ETag, cancellationToken);
+            if (replaced.Status == BaselineWriteStatus.Updated)
+            {
+                return new(
+                    PublicationProcessingStatus.Processed,
+                    newArticles.Length,
+                    eligible.Length,
+                    deduplicated,
+                    campaignIds);
+            }
+        }
+
+        throw new InvalidOperationException("A baseline editorial permaneceu em conflito após tentativas limitadas.");
+    }
+
+    private async Task<PublicationProcessingResult> ProcessBookAsync(
+        IPublicationBaselineStore store, PublishedRevision revision, BookPublicationEvidence? book,
+        CancellationToken cancellationToken)
+    {
+        for (var retry = 0; retry < MaximumConcurrencyRetries; retry++)
+        {
+            var baseline = await store.ReadAsync(cancellationToken);
+            if (baseline is null)
+            {
+                if (book is null) return new(PublicationProcessingStatus.Replayed, 0, 0, 0, []);
+                var seed = CreateBaseline(revision, [], string.Empty) with
+                {
+                    Book = book.Observe(revision.PublishedAtUtc, null),
+                };
+                if ((await store.CreateAsync(seed, cancellationToken)).Status == BaselineWriteStatus.Created)
+                    return new(PublicationProcessingStatus.Seeded, 0, 0, 0, []);
+                continue;
+            }
+
+            if (revision.Sequence <= baseline.Sequence)
+            {
+                var status = revision.Sequence == baseline.Sequence && revision.Sha == baseline.Sha
+                    ? PublicationProcessingStatus.Replayed : PublicationProcessingStatus.Superseded;
+                return new(status, 0, 0, 0, []);
+            }
+            var before = baseline.Book ?? throw new InvalidOperationException("A baseline de edições está incompleta.");
+            var deduplicated = 0;
+            var campaignIds = new List<string>();
+            if (book?.EligibleAfterUtc is { } enabledAfter)
             {
                 foreach (var edition in book.Editions.Where(edition => edition.Available &&
                     edition.PublishedAtUtc > enabledAfter && edition.PublishedAtUtc > before.SeededAtUtc &&
@@ -187,26 +249,15 @@ internal sealed partial class PublicationCampaignCoordinator : IPublicationCampa
                 }
             }
 
-            var known = new HashSet<string>(baseline.KnownArticleIds, StringComparer.Ordinal);
-            known.UnionWith(KnownIds(articles));
-            var nextBook = book?.Observe(revision.PublishedAtUtc, baseline.Book);
-            if (nextBook is null && baseline.Book is { } previousBook)
-                nextBook = previousBook with { AvailableEditions = [] };
-            var next = CreateBaseline(revision, known, baseline.ETag,
-                nextBook);
-            var replaced = await _baselineStore.ReplaceAsync(next, baseline.ETag, cancellationToken);
-            if (replaced.Status == BaselineWriteStatus.Updated)
+            var next = CreateBaseline(revision, [], baseline.ETag) with
             {
-                return new(
-                    PublicationProcessingStatus.Processed,
-                    newArticles.Length,
-                    campaignIds.Count,
-                    deduplicated,
-                    campaignIds);
-            }
+                Book = book?.Observe(revision.PublishedAtUtc, before) ?? before with { AvailableEditions = [] },
+            };
+            if ((await store.ReplaceAsync(next, baseline.ETag, cancellationToken)).Status == BaselineWriteStatus.Updated)
+                return new(PublicationProcessingStatus.Processed, 0, campaignIds.Count, deduplicated, campaignIds);
         }
 
-        throw new InvalidOperationException("A baseline editorial permaneceu em conflito após tentativas limitadas.");
+        throw new InvalidOperationException("A baseline de edições permaneceu em conflito após tentativas limitadas.");
     }
 
     private static IEnumerable<string> KnownIds(IEnumerable<PublishedArticle> articles) =>
@@ -216,14 +267,12 @@ internal sealed partial class PublicationCampaignCoordinator : IPublicationCampa
     private static PublicationBaseline CreateBaseline(
         PublishedRevision revision,
         IEnumerable<string> knownArticleIds,
-        string etag,
-        BookPublicationBaseline? book) => new(
+        string etag) => new(
             revision.Sha,
             revision.Sequence,
             revision.PublishedAtUtc,
             new HashSet<string>(knownArticleIds, StringComparer.Ordinal),
-            etag,
-            book);
+            etag);
 
     private static void ValidateEvidence(PublishedRevision revision)
     {

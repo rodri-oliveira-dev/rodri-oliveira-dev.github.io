@@ -139,6 +139,7 @@ export class WebPushLifecycle {
   #operation = null;
   #recoveryBundle = null;
   #preferences = null;
+  #updatingPreferences = false;
 
   constructor({
     config,
@@ -331,6 +332,7 @@ export class WebPushLifecycle {
     if (action.startsWith("enable") && this.#state.name !== STATES.ACTIVE) return;
     const record = this.#state.detail;
     return this.#runOnce("preference", async () => {
+      this.#updatingPreferences = true;
       this.view.setPreferencesBusy?.(true);
       try {
         if (action === "enableBook" && (!this.config.bookClickEnabled || transferGranted !== true ||
@@ -342,8 +344,11 @@ export class WebPushLifecycle {
         this.#render();
         this.view.preferenceFeedback?.(action === "read" ? "" : "Preferências salvas.");
       } catch {
+        this.#preferences = null;
+        this.#render();
         this.view.preferenceFeedback?.("Não foi possível confirmar as preferências. Tente novamente.");
       } finally {
+        this.#updatingPreferences = false;
         this.view.setPreferencesBusy?.(false);
       }
     });
@@ -360,6 +365,7 @@ export class WebPushLifecycle {
   }
 
   async cancel() {
+    if (this.#updatingPreferences) await this.#operation;
     if (![STATES.ACTIVE, STATES.CAPABILITY_LOST, STATES.EXPIRED, STATES.CANCEL_PENDING_REMOTE].includes(this.#state.name)) return this.#state;
     return this.#runOnce("cancel", async () => {
       let record;

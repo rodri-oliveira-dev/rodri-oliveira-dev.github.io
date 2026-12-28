@@ -205,6 +205,7 @@ export class WebPushView {
     this.activateButton.hidden = !inactive;
     if (!inactive) {
       this.consentInput.checked = false;
+      if (this.bookConsentInput) this.bookConsentInput.checked = false;
       this.transferConsentInput.checked = false;
       this.challenge?.invalidate();
     }

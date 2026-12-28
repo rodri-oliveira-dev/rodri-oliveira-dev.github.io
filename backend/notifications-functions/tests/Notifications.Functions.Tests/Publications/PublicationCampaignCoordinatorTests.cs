@@ -37,9 +37,9 @@ public sealed class PublicationCampaignCoordinatorTests
         Assert.NotNull(revision);
         await context.Coordinator.ProcessAsync(revision);
         if (includesBook)
-            Assert.Equal(tag, Assert.Single(context.Baseline.Current!.Book!.KnownTags));
+            Assert.Equal(tag, Assert.Single(context.BookBaseline.Current!.Book!.KnownTags));
         else
-            Assert.Null(context.Baseline.Current!.Book);
+            Assert.Null(context.BookBaseline.Current);
         Assert.Empty(context.CampaignStore.Campaigns);
     }
 
@@ -82,7 +82,10 @@ public sealed class PublicationCampaignCoordinatorTests
         await context.Coordinator.ProcessAsync(Revision(6, catalogs) with { Book = current.Book });
         await context.Coordinator.ProcessAsync(current);
         Assert.Single(context.CampaignStore.Campaigns);
-        Assert.Equal(2, context.Baseline.Current!.Book!.KnownTags.Length);
+        var legacyWriter = CreateCoordinator(context.Baseline, new CampaignRepository(context.CampaignStore));
+        await legacyWriter.ProcessAsync(Revision(7, catalogs));
+        Assert.Null(context.Baseline.Current!.Book);
+        Assert.Equal(2, context.BookBaseline.Current!.Book!.KnownTags.Length);
     }
 
     [Fact]
@@ -354,14 +357,15 @@ public sealed class PublicationCampaignCoordinatorTests
     private static TestContext CreateContext()
     {
         var baseline = new InMemoryBaselineStore();
+        var bookBaseline = new InMemoryBaselineStore();
         var campaignStore = new InMemoryCampaignDocumentStore();
         var repository = new CampaignRepository(campaignStore);
-        return new(CreateCoordinator(baseline, repository), baseline, campaignStore);
+        return new(CreateCoordinator(baseline, repository, bookBaseline), baseline, bookBaseline, campaignStore);
     }
 
     private static PublicationCampaignCoordinator CreateCoordinator(
         IPublicationBaselineStore baseline,
-        ICampaignRepository campaigns) => new(
+        ICampaignRepository campaigns, IPublicationBaselineStore? bookBaseline = null) => new(
             new JsonArticleCatalogReader(),
             new PtBrNotificationEligibilityPolicy(),
             baseline,
@@ -369,7 +373,7 @@ public sealed class PublicationCampaignCoordinatorTests
             Microsoft.Extensions.Options.Options.Create(new Notifications.Functions.Configuration.PublicApiOptions
             {
                 AllowedOriginsJson = "[\"https://rodrioliveira.com\"]",
-            }));
+            }), bookBaseline);
 
     private static PublishedRevision Revision(long sequence, PublicationCatalogSnapshot snapshot) => new(
         new string((char)('0' + sequence), 40),
@@ -395,6 +399,7 @@ public sealed class PublicationCampaignCoordinatorTests
     private sealed record TestContext(
         PublicationCampaignCoordinator Coordinator,
         InMemoryBaselineStore Baseline,
+        InMemoryBaselineStore BookBaseline,
         InMemoryCampaignDocumentStore CampaignStore);
 
     private sealed class InMemoryBaselineStore : IPublicationBaselineStore

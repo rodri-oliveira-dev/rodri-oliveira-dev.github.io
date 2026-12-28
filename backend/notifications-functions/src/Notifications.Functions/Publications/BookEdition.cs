@@ -39,6 +39,8 @@ internal sealed record BookEditionStamp(
 
 internal static class BookPublicationHistory
 {
+    internal const string StoreKey = "book-edition-baseline";
+
     internal static BookPublicationBaseline Observe(
         this BookPublicationEvidence book, DateTimeOffset publishedAt, BookPublicationBaseline? baseline)
     {

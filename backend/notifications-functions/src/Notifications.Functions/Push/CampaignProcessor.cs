@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Notifications.Functions.Configuration;
@@ -39,7 +40,7 @@ internal sealed partial class CampaignProcessor : ICampaignProcessor
         ILogger<CampaignProcessor> logger,
         IOptions<WebPushOptions> options,
         TimeProvider timeProvider,
-        IPublicationBaselineStore? publications = null)
+        [FromKeyedServices(BookPublicationHistory.StoreKey)] IPublicationBaselineStore? publications = null)
     {
         _catalog = catalog;
         _campaigns = campaigns;
@@ -143,16 +144,6 @@ internal sealed partial class CampaignProcessor : ICampaignProcessor
                 continue;
             }
 
-            var sending = await _campaigns.BeginTransportAsync(
-                claim,
-                _timeProvider.GetUtcNow(),
-                cancellationToken);
-            if (sending is null)
-            {
-                duplicates++;
-                continue;
-            }
-
             SubscriptionRecord? eligible;
             try
             {
@@ -162,7 +153,7 @@ internal sealed partial class CampaignProcessor : ICampaignProcessor
             }
             catch when (!cancellationToken.IsCancellationRequested)
             {
-                await RequirePersistedOutcomeAsync(sending, DeliveryStatus.TransientFailure,
+                await RequirePersistedOutcomeAsync(claim, DeliveryStatus.TransientFailure,
                     _timeProvider.GetUtcNow(), cancellationToken);
                 transientFailures++;
                 continue;
@@ -171,7 +162,7 @@ internal sealed partial class CampaignProcessor : ICampaignProcessor
                 (!eligible.AllowsArticles(campaign.AudienceCutoffUtc) ||
                  authorial && eligible.Subscription.AuthorialClickVersion != 1))
             {
-                await RequirePersistedOutcomeAsync(sending, DeliveryStatus.Cancelled,
+                await RequirePersistedOutcomeAsync(claim, DeliveryStatus.Cancelled,
                     _timeProvider.GetUtcNow(), cancellationToken);
                 continue;
             }
@@ -182,7 +173,7 @@ internal sealed partial class CampaignProcessor : ICampaignProcessor
                 deadline = campaign.AudienceCutoffUtc + BookEdition.CampaignLifetime;
             if (book && (deadline <= now || eligible.ExpiresAtUtc <= now))
             {
-                await RequirePersistedOutcomeAsync(sending, DeliveryStatus.Cancelled, now, cancellationToken);
+                await RequirePersistedOutcomeAsync(claim, DeliveryStatus.Cancelled, now, cancellationToken);
                 continue;
             }
             var payload = JsonSerializer.Serialize(new
@@ -195,6 +186,13 @@ internal sealed partial class CampaignProcessor : ICampaignProcessor
                 lang = WebPushSubscriptionValidator.SupportedLocale,
                 expiresAtUtc = deadline.UtcDateTime,
             }, PayloadJson);
+            cancellationToken.ThrowIfCancellationRequested();
+            var sending = await _campaigns.BeginTransportAsync(claim, _timeProvider.GetUtcNow(), cancellationToken);
+            if (sending is null)
+            {
+                duplicates++;
+                continue;
+            }
             var status = await _transport.SendAsync(
                 eligible,
                 payload,

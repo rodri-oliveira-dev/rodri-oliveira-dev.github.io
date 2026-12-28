@@ -47,6 +47,7 @@ const createHarness = ({
   authorialClickVersion = null,
   bookClickVersion = null,
   editorialPreferences = { articles: true, book: false },
+  waitForPreference,
 } = {}) => {
   const calls = { permission: 0, subscribe: 0, unsubscribe: 0, register: 0, revoke: 0, waits: [], writes: [], clears: 0, renders: [], downloads: [] };
   calls.preferences = [];
@@ -90,6 +91,7 @@ const createHarness = ({
     },
     preferences: async (payload) => {
       calls.preferences.push(payload);
+      await waitForPreference?.(payload.action);
       if (payload.action === "enableArticles" || payload.action === "disableArticles") {
         preferences.articles = payload.action === "enableArticles";
       } else if (payload.action === "enableBook" || payload.action === "disableBook") {
@@ -170,6 +172,39 @@ test("an existing inscription adds the book without accepting articles again and
   assert.equal(existing.calls.permission, 0);
   assert.equal(existing.calls.subscribe, 0);
   assert.equal(existing.calls.revoke, 0);
+});
+
+test("global cancellation waits for the pending preference request without discarding the click", async () => {
+  let release;
+  const pending = new Promise((resolve) => { release = resolve; });
+  const existing = createHarness({
+    config: BOOK_UI_CONFIG, record: ACTIVE_RECORD, subscription: { synthetic: true }, bookClickVersion: 1,
+    waitForPreference: (action) => action === "enableBook" ? pending : null,
+  });
+  await existing.lifecycle.initialize();
+  const preference = existing.lifecycle.preference("enableBook", true);
+  const cancellation = existing.lifecycle.cancel();
+  assert.equal(existing.calls.revoke, 0);
+  release();
+  await Promise.all([preference, cancellation]);
+  assert.equal(existing.calls.revoke, 1);
+  assert.equal(existing.getStored(), null);
+  assert.equal(existing.lifecycle.state.name, STATES.INACTIVE);
+});
+
+test("an uncertain preference clears the displayed state and permits a fresh authenticated read", async () => {
+  const existing = createHarness({
+    config: BOOK_UI_CONFIG, record: ACTIVE_RECORD, subscription: { synthetic: true }, bookClickVersion: 1,
+    waitForPreference: (action) => {
+      if (action === "enableBook") throw new Error("Synthetic lost response");
+    },
+  });
+  await existing.lifecycle.initialize();
+  await existing.lifecycle.preference("enableBook", true);
+  assert.equal(existing.calls.renders.at(-1).options.preferences, null);
+  assert.match(existing.calls.preferenceFeedback.at(-1), /Não foi possível confirmar/);
+  await existing.lifecycle.preference("read");
+  assert.deepEqual(existing.calls.renders.at(-1).options.preferences, { articles: true, book: false });
 });
 
 test("authorial click capability needs the released API gate and the currently active canonical worker", async () => {
@@ -864,7 +899,9 @@ test("editorial controls stay gated, disclose independent actions, and disable t
     documentLike: fixture.documentLike, urlLike: fixture.urlLike, config: BOOK_UI_CONFIG,
   });
   view.bind({ preference: (...args) => calls.push(args) });
+  element("book-consent").checked = true;
   view.render({ name: "active" }, { preferences: { articles: true, book: false } });
+  assert.equal(element("book-consent").checked, false);
   assert.equal(element("preferences").hidden, false);
   assert.equal(element("preferences-reload").hidden, true);
   assert.equal(element("book-preference").disabled, true);

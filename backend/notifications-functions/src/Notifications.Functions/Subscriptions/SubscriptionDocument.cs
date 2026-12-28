@@ -4,9 +4,13 @@ namespace Notifications.Functions.Subscriptions;
 
 internal sealed record SubscriptionDocument
 {
+    internal const string ArticleSubscriptionType = "subscription";
+    // The legacy audience query filters the type. Global revocation still recognizes the active status.
+    internal const string BookPreferencesType = "subscription-book-preferences";
+
     [JsonProperty("id")] public required string Id { get; init; }
     [JsonProperty("partitionKey")] public required string PartitionKey { get; init; }
-    [JsonProperty("type")] public string Type { get; init; } = "subscription";
+    [JsonProperty("type")] public string Type { get; init; } = ArticleSubscriptionType;
     [JsonProperty("endpoint")] public required string Endpoint { get; init; }
     [JsonProperty("keys")] public required SubscriptionKeysDocument Keys { get; init; }
     [JsonProperty("locale")] public required string Locale { get; init; }

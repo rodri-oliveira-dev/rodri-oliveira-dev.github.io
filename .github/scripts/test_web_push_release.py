@@ -16,6 +16,7 @@ from io import BytesIO, StringIO
 from unittest.mock import patch
 
 import release_http
+from book_catalog import AUTHOR, BOOK_ID, EDITORIAL_LICENSE, ROUTES, SITE_ORIGIN, SNAPSHOT, TITLE, blob_url, event_id
 
 spec = importlib.util.spec_from_file_location("web_push_release", Path(__file__).with_name("web-push-release.py"))
 release = importlib.util.module_from_spec(spec)
@@ -25,6 +26,49 @@ SHA = "a" * 40
 
 
 class BookPublicationTests(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.root = Path(directory.name)
+        sha = "b" * 40
+        tag = "livro-" + sha
+        self.edition_at = "2026-12-27T12:00:00Z"
+        self.cutoff = "2026-12-27T00:00:00Z"
+        self.published_at = datetime(2026, 12, 28, 18, tzinfo=timezone.utc)
+        self.route = ROUTES["pt-BR"]
+        self.snapshot = {
+            "schemaVersion": 2, "bookId": BOOK_ID, "bookLanguage": "pt-BR", "title": TITLE, "author": AUTHOR,
+            "licenses": {"editorial": EDITORIAL_LICENSE, "code": blob_url(sha, "LICENSE-CODE")},
+            "catalog": {"sourceCommit": sha, "indexPath": "docs/indice.md", "areas": [
+                {"id": "fundamentos", "title": "Fundamentos", "path": "docs/fundamentos/indice.md", "chapterIds": ["C01"]},
+            ]},
+            "chapters": [{"id": "C01", "areaId": "fundamentos", "title": "Fundamentos",
+                          "path": "docs/fundamentos/c01-fundamentos.md", "revisionCommit": sha,
+                          "status": "published", "publishedOn": None, "revisedOn": None, "withdrawnOn": None}],
+            "editions": [{"tag": tag, "sourceCommit": sha, "publishedAt": self.edition_at, "status": "available",
+                          "notesMarkdown": None, "assets": {
+                              fmt: {"name": f"{BOOK_ID}.{fmt}", "sizeBytes": 100, "sha256": "c" * 64}
+                              for fmt in ("pdf", "epub")
+                          }}],
+            "referenceEditionTag": tag,
+            "events": [{"eventId": event_id("edition-published", tag, sha), "kind": "edition-published",
+                        "subjectId": tag, "sourceCommit": sha, "sourcePath": f"releases/tag/{tag}",
+                        "occurredOn": self.edition_at[:10], "occurredAt": self.edition_at}],
+        }
+        self.write_snapshot()
+        page = self.root / self.route.lstrip("/") / "index.html"
+        page.parent.mkdir(parents=True)
+        page.write_text("<!doctype html><title>Engenharia .NET</title>", encoding="utf-8")
+        (self.root / "sw.js").write_text(
+            f'const book = ["WEB_PUSH_BOOK_CLICK_VERSION", "{SITE_ORIGIN}{self.route}"];', encoding="utf-8")
+        self.enterContext(patch.object(release, "canonical_origin", return_value=SITE_ORIGIN))
+        self.enterContext(patch.object(release, "tracked_bytes", side_effect=lambda root, sha, name: (root / name).read_bytes()))
+
+    def write_snapshot(self):
+        path = self.root / SNAPSHOT
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(self.snapshot, ensure_ascii=False), encoding="utf-8")
+
     def test_book_requires_an_explicit_utc_boundary_and_paired_switch(self):
         self.assertIsNone(release.book_cutoff({}))
         cutoff = "2026-12-28T12:43:08Z"
@@ -38,15 +82,11 @@ class BookPublicationTests(unittest.TestCase):
                 release.book_cutoff(invalid)
 
     def test_book_uses_only_verified_release_snapshot_and_canonical_worker_and_route(self):
-        root = Path(__file__).resolve().parents[2]
-        cutoff = "2026-12-28T00:00:00Z"
-        published = datetime(2026, 12, 28, 18, tzinfo=timezone.utc)
-        with patch.object(release, "tracked_bytes", side_effect=lambda root, sha, name: (root / name).read_bytes()), \
-                patch.object(release, "require_public_bytes") as public, \
+        with patch.object(release, "require_public_bytes") as public, \
                 patch.object(release, "require_click_gateway") as gateway:
-            evidence = release.book_evidence(root, SHA, published, cutoff=cutoff, verify_public=True)
+            evidence = release.book_evidence(self.root, SHA, self.published_at, cutoff=self.cutoff, verify_public=True)
             self.assertEqual("engenharia-dotnet", evidence["bookId"])
-            self.assertEqual(cutoff, evidence["eligibleAfterUtc"])
+            self.assertEqual(self.cutoff, evidence["eligibleAfterUtc"])
             self.assertTrue(evidence["editions"])
             self.assertTrue(all(set(edition) == {"tag", "publishedAtUtc", "available"} for edition in evidence["editions"]))
             self.assertEqual(
@@ -57,25 +97,33 @@ class BookPublicationTests(unittest.TestCase):
                              [call.args[1] for call in gateway.call_args_list])
             gateway.side_effect = release.ProbeError("header missing")
             with self.assertRaises(release.ProbeError):
-                release.book_evidence(root, SHA, published, cutoff=cutoff, verify_public=True)
+                release.book_evidence(self.root, SHA, self.published_at, cutoff=self.cutoff, verify_public=True)
+
+    def test_completion_preserves_book_evidence_without_repeating_asset_downloads(self):
+        with patch.object(release, "require_public_bytes") as public, \
+                patch.object(release, "require_click_gateway") as gateway:
+            initial = release.book_evidence(self.root, SHA, self.published_at, cutoff=self.cutoff, verify_public=True)
+            public.reset_mock(side_effect=True)
+            public.side_effect = AssertionError("completion must not fetch assets")
+            gateway.reset_mock()
+            completion = release.book_evidence(self.root, SHA, self.published_at, cutoff=self.cutoff)
+            self.assertEqual(initial, completion)
+            public.assert_not_called()
+            self.assertEqual(2, gateway.call_count)
 
     def test_book_checkout_mismatch_fails_before_public_probe(self):
-        root = Path(__file__).resolve().parents[2]
         with patch.object(release, "tracked_bytes", side_effect=RuntimeError("SHA mismatch")), \
                 patch.object(release, "require_public_bytes") as public:
             with self.assertRaisesRegex(RuntimeError, "SHA mismatch"):
-                release.book_evidence(root, SHA, datetime(2026, 12, 28, tzinfo=timezone.utc), verify_public=True)
+                release.book_evidence(self.root, SHA, self.published_at, verify_public=True)
             public.assert_not_called()
 
     def test_book_without_official_publication_event_fails_closed(self):
-        root = Path(__file__).resolve().parents[2]
-        snapshot = release.load_snapshot(root)
-        snapshot["events"] = [event for event in snapshot["events"] if event["kind"] != "edition-published"]
-        with patch.object(release, "load_snapshot", return_value=snapshot), \
-                patch.object(release, "tracked_bytes", return_value=b"snapshot"), \
-                patch.object(release, "require_public_bytes") as public:
+        self.snapshot["events"] = []
+        self.write_snapshot()
+        with patch.object(release, "require_public_bytes") as public:
             with self.assertRaisesRegex(RuntimeError, "histórico não comprova"):
-                release.book_evidence(root, SHA, datetime(2026, 12, 28, tzinfo=timezone.utc), verify_public=True)
+                release.book_evidence(self.root, SHA, self.published_at, verify_public=True)
             public.assert_not_called()
 
 

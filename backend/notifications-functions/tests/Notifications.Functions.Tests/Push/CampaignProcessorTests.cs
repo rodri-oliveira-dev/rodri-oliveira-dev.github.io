@@ -12,10 +12,11 @@ namespace Notifications.Functions.Tests.Push;
 public sealed class CampaignProcessorTests
 {
     [Theory]
-    [InlineData(false, false)]
-    [InlineData(true, false)]
-    [InlineData(true, true)]
-    public async Task BookCampaignRechecksConsentBeforeTransport(bool enabled, bool revokedDuringClaim)
+    [InlineData(false, false, false)]
+    [InlineData(true, false, false)]
+    [InlineData(true, true, false)]
+    [InlineData(true, false, true)]
+    public async Task BookCampaignRechecksConsentBeforeTransport(bool enabled, bool revokedDuringClaim, bool interrupted)
     {
         var cutoff = new DateTimeOffset(2026, 12, 27, 12, 0, 0, TimeSpan.Zero);
         var edition = new BookEdition("livro-" + new string('b', 40), cutoff, true);
@@ -36,16 +37,29 @@ public sealed class CampaignProcessorTests
             campaign with { Url = campaign.Url + "?next=/" }, CancellationToken.None));
         await campaigns.CreateAsync(campaign, CancellationToken.None);
         var transport = new FakeTransport(PushDeliveryStatus.Succeeded);
+        var clock = new AdvancingTimeProvider(revision.PublishedAtUtc);
         var processor = new CampaignProcessor(new FakeCampaignCatalog(), campaigns, subscriptions,
             new FakeVapidKeyProvider(), transport, new CollectingLogger<CampaignProcessor>(),
             Options.Create(new WebPushOptions { PublicLaunchEnabled = true, BookEditionsEnabled = enabled }),
-            new AdvancingTimeProvider(revision.PublishedAtUtc), new ReadOnlyBaseline(baseline));
+            clock, new ReadOnlyBaseline(baseline));
 
         if (!enabled)
         {
             await Assert.ThrowsAsync<InvalidOperationException>(() => processor.ProcessAsync(new(campaign.CampaignId), CancellationToken.None));
             Assert.Empty(transport.Deliveries);
             return;
+        }
+        if (interrupted)
+        {
+            using var cancellation = new CancellationTokenSource();
+            subscriptions.CancelBookConfirmation = cancellation;
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+                processor.ProcessAsync(new(campaign.CampaignId), cancellation.Token));
+            var pending = Assert.Single(store.Deliveries);
+            Assert.Equal(DeliveryStatus.Claimed, pending.Status);
+            Assert.Equal(0, pending.AttemptCount);
+            Assert.Empty(transport.Deliveries);
+            clock.Advance(TimeSpan.FromMinutes(6));
         }
         await processor.ProcessAsync(new(campaign.CampaignId), CancellationToken.None);
         await processor.ProcessAsync(new(campaign.CampaignId), CancellationToken.None);
@@ -383,6 +397,8 @@ public sealed class CampaignProcessorTests
     {
         private DateTimeOffset _current = current;
 
+        public void Advance(TimeSpan duration) => _current += duration;
+
         public override DateTimeOffset GetUtcNow()
         {
             var result = _current;
@@ -399,10 +415,20 @@ public sealed class CampaignProcessorTests
         public string? ReceivedContinuationToken { get; private set; }
         public bool Eligible { get; init; } = true;
         public bool BookRevoked { get; init; }
+        public CancellationTokenSource? CancelBookConfirmation { get; set; }
 
         public Task<SubscriptionRecord?> ConfirmBookDeliveryAsync(string id, string generation, DateTimeOffset cutoff,
-            CancellationToken cancellationToken) => Task.FromResult(BookRevoked ? null :
+            CancellationToken cancellationToken)
+        {
+            if (CancelBookConfirmation is { } cancellation)
+            {
+                CancelBookConfirmation = null;
+                cancellation.Cancel();
+                cancellationToken.ThrowIfCancellationRequested();
+            }
+            return Task.FromResult(BookRevoked ? null :
                 records.FirstOrDefault(record => record.Id == id && record.Generation == generation && record.AllowsBook(cutoff)));
+        }
 
         public Task<SubscriptionPage> ListActivePageAsync(
             string locale,

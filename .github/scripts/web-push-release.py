@@ -210,18 +210,16 @@ def book_evidence(root: Path, sha: str, published_at: datetime, *, cutoff: str |
         raise RuntimeError("O histórico não comprova a publicação de todas as edições do snapshot")
     route = ROUTES["pt-BR"]
     page = tracked_bytes(root, sha, route.lstrip("/") + "index.html")
-    if verify_public or cutoff:
-        origin = canonical_origin(root)
+    origin = canonical_origin(root) if verify_public or cutoff else None
+    if verify_public:
         require_public_bytes(f"{origin}/{snapshot_path.as_posix()}", source, {"application/json"})
         require_public_bytes(origin + route, page, {"text/html"})
-        if cutoff:
-            worker = tracked_bytes(root, sha, "sw.js")
-            if b"WEB_PUSH_BOOK_CLICK_VERSION" not in worker or (origin + route).encode("ascii") not in worker:
-                raise RuntimeError("O Service Worker do SHA publicado não declara o destino do livro")
-            if not verify_public:
-                verify_worker(root, sha, origin)
-            require_click_gateway(origin, "X-Web-Push-Book-Click", enabled=True)
-            require_click_gateway(origin, "X-Web-Push-Book-Preferences", enabled=True)
+    if cutoff:
+        worker = tracked_bytes(root, sha, "sw.js")
+        if b"WEB_PUSH_BOOK_CLICK_VERSION" not in worker or (origin + route).encode("ascii") not in worker:
+            raise RuntimeError("O Service Worker do SHA publicado não declara o destino do livro")
+        require_click_gateway(origin, "X-Web-Push-Book-Click", enabled=True)
+        require_click_gateway(origin, "X-Web-Push-Book-Preferences", enabled=True)
     editions = []
     for edition in snapshot["editions"]:
         if datetime.fromisoformat(edition["publishedAt"].replace("Z", "+00:00")) > published_at:

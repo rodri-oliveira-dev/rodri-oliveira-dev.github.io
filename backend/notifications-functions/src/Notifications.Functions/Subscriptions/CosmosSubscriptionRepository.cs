@@ -26,8 +26,7 @@ public sealed record RegistrationResult(bool Created, string? SubscriptionId, st
 
 internal sealed class CosmosSubscriptionRepository : ISubscriptionRepository
 {
-    private const string ArticleActive = "active";
-    private const string OtherActive = "active-without-articles";
+    private const string Active = "active";
     private const int MutationAttempts = 4;
     private const int QueryPageSize = 10;
     private const int ValidityDays = 365;
@@ -75,7 +74,9 @@ internal sealed class CosmosSubscriptionRepository : ISubscriptionRepository
             RecoveryEpoch = _recoveryEpoch,
             ConsentGrantedAtUtc = now,
             ExpiresAtUtc = expiresAt,
-            Status = normalized.PurposeId == WebPushSubscriptionValidator.SupportedPurposeId ? ArticleActive : OtherActive,
+            Status = Active,
+            Type = normalized.PurposeId == WebPushSubscriptionValidator.SupportedPurposeId
+                ? SubscriptionDocument.ArticleSubscriptionType : SubscriptionDocument.BookPreferencesType,
             BookConsent = normalized.BookConsent is null ? null : BookPushConsent.Grant(now),
             CancellationCapabilityHash = HashCapability("cancel", cancellationCapability),
             RecoveryCapabilityHash = HashCapability("recover", recoveryCapability),
@@ -135,32 +136,35 @@ internal sealed class CosmosSubscriptionRepository : ISubscriptionRepository
             var current = stored.Document;
             var articles = Map(stored).AllowsArticles(now);
             var books = current.BookConsent is { IsCurrent: true };
+            if (action == "read")
+                return new(articles, books);
+
             var next = action switch
             {
-                "read" => current,
                 "enableBook" when !books => current with { BookConsent = BookPushConsent.Grant(now) },
                 "disableBook" when current.BookConsent is not null => current with { BookConsent = null },
                 "enableArticles" when !articles => current with
                 {
-                    Status = ArticleActive,
+                    Type = SubscriptionDocument.ArticleSubscriptionType,
                     PurposeId = WebPushSubscriptionValidator.SupportedPurposeId,
                     ConsentVersion = WebPushSubscriptionValidator.SupportedConsentVersion,
                     PrivacyNoticeVersion = BookPushChoice.Notice,
                     ConsentId = GenerateOpaqueId("consent"),
                     ConsentGrantedAtUtc = now,
                 },
-                "disableArticles" when current.Status == ArticleActive => current with { Status = OtherActive },
+                "disableArticles" when current.Type == SubscriptionDocument.ArticleSubscriptionType => current with
+                {
+                    Type = SubscriptionDocument.BookPreferencesType,
+                    PurposeId = BookPushChoice.Purpose,
+                },
                 _ => current,
             };
-            if (ReferenceEquals(current, next))
-                return new(articles, books);
-
             var result = await _store.ReplaceAsync(next with
             {
                 UpdatedAtUtc = now, TimeToLiveSeconds = RemainingTtl(next.ExpiresAtUtc, now),
             }, stored.ETag, cancellationToken);
             if (result.Status == SubscriptionMutationStatus.Updated)
-                return new(next.Status == ArticleActive, next.BookConsent is { IsCurrent: true });
+                return new(next.Type == SubscriptionDocument.ArticleSubscriptionType, next.BookConsent is { IsCurrent: true });
             if (action is "enableArticles" or "enableBook")
                 break;
         }
@@ -193,7 +197,8 @@ internal sealed class CosmosSubscriptionRepository : ISubscriptionRepository
     }
 
     private static bool IsActive(SubscriptionDocument document) =>
-        document.Status is ArticleActive or OtherActive && document.RevokedAtUtc is null;
+        document.Type is SubscriptionDocument.ArticleSubscriptionType or SubscriptionDocument.BookPreferencesType &&
+        document.Status == Active && document.RevokedAtUtc is null;
 
     private bool IsEligible(SubscriptionDocument document, DateTimeOffset now) =>
         IsActive(document) && document.ExpiresAtUtc > now && document.RecoveryEpoch == _recoveryEpoch;
@@ -295,7 +300,7 @@ internal sealed class CosmosSubscriptionRepository : ISubscriptionRepository
         var document = stored.Document;
         return new(document.Id, document.PartitionKey,
             new(document.Endpoint, document.Keys.P256Dh, document.Keys.Auth, document.Locale,
-                document.Status == OtherActive ? BookPushChoice.Purpose : document.PurposeId,
+                document.Type == SubscriptionDocument.BookPreferencesType ? BookPushChoice.Purpose : document.PurposeId,
                 document.ConsentVersion, document.PrivacyNoticeVersion, true, document.ConsentMethod,
                 document.InternationalTransferConsentGranted, document.AuthorialClickVersion),
             document.ConsentGrantedAtUtc, document.ExpiresAtUtc, document.Generation,

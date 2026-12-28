@@ -386,8 +386,9 @@ internal sealed class CampaignRepository : ICampaignRepository
         DateTimeOffset now,
         CancellationToken cancellationToken)
     {
-        var cancelsBeforeTransport = claim.Status == DeliveryStatus.Claimed && outcome == DeliveryStatus.Cancelled;
-        if ((!cancelsBeforeTransport && claim.Status != DeliveryStatus.Sending) ||
+        var completesBeforeTransport = claim.Status == DeliveryStatus.Claimed &&
+            outcome is DeliveryStatus.Cancelled or DeliveryStatus.TransientFailure;
+        if ((!completesBeforeTransport && claim.Status != DeliveryStatus.Sending) ||
             outcome is DeliveryStatus.Claimed or DeliveryStatus.Sending)
         {
             throw new ArgumentException("A transição de entrega é inválida.", nameof(outcome));
