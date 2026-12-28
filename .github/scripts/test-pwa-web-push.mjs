@@ -45,8 +45,13 @@ const createHarness = ({
   now = Date.parse("2026-11-27T12:00:00Z"),
   challengeToken = "synthetic-token",
   authorialClickVersion = null,
+  bookClickVersion = null,
+  editorialPreferences = { articles: true, book: false },
 } = {}) => {
   const calls = { permission: 0, subscribe: 0, unsubscribe: 0, register: 0, revoke: 0, waits: [], writes: [], clears: 0, renders: [], downloads: [] };
+  calls.preferences = [];
+  calls.preferenceFeedback = [];
+  let preferences = { ...editorialPreferences };
   let stored = record;
   let currentSubscription = subscription;
   let actions;
@@ -60,6 +65,7 @@ const createHarness = ({
       return currentSubscription;
     },
     getAuthorialClickVersion: async () => authorialClickVersion,
+    getBookClickVersion: async () => bookClickVersion,
     unsubscribe: async () => {
       calls.unsubscribe += 1;
       const result = unsubscribeResults[Math.min(calls.unsubscribe - 1, unsubscribeResults.length - 1)];
@@ -82,6 +88,15 @@ const createHarness = ({
       if (result instanceof Error) throw result;
       return result;
     },
+    preferences: async (payload) => {
+      calls.preferences.push(payload);
+      if (payload.action === "enableArticles" || payload.action === "disableArticles") {
+        preferences.articles = payload.action === "enableArticles";
+      } else if (payload.action === "enableBook" || payload.action === "disableBook") {
+        preferences.book = payload.action === "enableBook";
+      }
+      return { ...preferences };
+    },
   };
   const storage = {
     read: async () => stored,
@@ -92,6 +107,7 @@ const createHarness = ({
     bind: (boundActions) => { actions = boundActions; },
     render: (state, options) => calls.renders.push({ state: structuredClone(state), options }),
     downloadRecovery: (bundle) => calls.downloads.push(structuredClone(bundle)),
+    preferenceFeedback: (message) => calls.preferenceFeedback.push(message),
   };
   const lifecycle = new WebPushLifecycle({
     config, browser, api, storage, view,
@@ -102,6 +118,59 @@ const createHarness = ({
   });
   return { lifecycle, calls, actions: () => actions, getStored: () => stored, setStored: (value) => { stored = value; } };
 };
+
+const BOOK_UI_CONFIG = { ...CONFIG, bookPreferencesSupported: true, bookClickEnabled: true };
+
+test("book-only registration requires an explicit choice, transfer consent and the active worker", async () => {
+  const compatible = createHarness({ config: BOOK_UI_CONFIG, bookClickVersion: 1 });
+  await compatible.lifecycle.initialize();
+  await compatible.lifecycle.activate(false, true, false);
+  await compatible.lifecycle.activate(false, false, true);
+  assert.equal(compatible.calls.permission, 0);
+  await compatible.lifecycle.activate(false, true, true);
+  assert.equal(compatible.calls.register, 1);
+  assert.equal(compatible.calls.registrationPayload.purposeId, "new-book-editions-pt-br");
+  assert.equal(compatible.calls.registrationPayload.bookConsent.clickVersion, 1);
+  assert.equal(compatible.calls.registrationPayload.bookConsent.internationalTransferConsentGranted, true);
+  assert.deepEqual(compatible.calls.renders.at(-1).options.preferences, { articles: false, book: true });
+
+  const incompatible = createHarness({ config: BOOK_UI_CONFIG });
+  await incompatible.lifecycle.initialize();
+  await incompatible.lifecycle.activate(true, true, true);
+  assert.equal(incompatible.calls.register, 0);
+  assert.equal(incompatible.getStored(), null);
+  assert.equal(incompatible.lifecycle.state.detail, "book-worker-incompatible");
+
+  const older = createHarness({ config: CONFIG });
+  await older.lifecycle.initialize();
+  await older.lifecycle.activate(true, true, true);
+  assert.equal(older.calls.registrationPayload.purposeId, "new-articles-pt-br");
+  assert.equal("bookConsent" in older.calls.registrationPayload, false);
+});
+
+test("an existing inscription adds the book without accepting articles again and revokes channels independently", async () => {
+  const existing = createHarness({
+    config: BOOK_UI_CONFIG, record: ACTIVE_RECORD, subscription: { synthetic: true }, bookClickVersion: 1,
+  });
+  await existing.lifecycle.initialize();
+  await existing.lifecycle.preference("enableBook", false);
+  assert.equal(existing.calls.preferences.length, 1);
+  await existing.lifecycle.preference("enableBook", true);
+  const grant = existing.calls.preferences.at(-1);
+  assert.equal(grant.capability, ACTIVE_RECORD.cancellationCapability);
+  assert.equal(grant.bookConsent.purposeId, "new-book-editions-pt-br");
+  assert.equal("articleConsentVersion" in grant, false);
+  await existing.lifecycle.preference("disableArticles");
+  assert.deepEqual(existing.calls.renders.at(-1).options.preferences, { articles: false, book: true });
+  await existing.lifecycle.preference("enableArticles");
+  assert.equal(existing.calls.preferences.at(-1).articleConsentVersion, "1.3.0");
+  await existing.lifecycle.preference("disableBook");
+  assert.deepEqual(existing.calls.renders.at(-1).options.preferences, { articles: true, book: false });
+  assert.equal(existing.calls.preferenceFeedback.at(-1), "Preferências salvas.");
+  assert.equal(existing.calls.permission, 0);
+  assert.equal(existing.calls.subscribe, 0);
+  assert.equal(existing.calls.revoke, 0);
+});
 
 test("authorial click capability needs the released API gate and the currently active canonical worker", async () => {
   const origin = "https://rodrioliveira.com";
@@ -505,6 +574,28 @@ test("VAPID conversion validates bounded base64url input", () => {
   assert.equal(validConfig(CONFIG), true);
 });
 
+test("preference transport uses the existing same-origin resource and validates boolean results", async () => {
+  const requests = [];
+  let data = { articles: true, book: false };
+  const client = new WebPushApiClient({
+    baseUrl: CONFIG.apiBaseUrl,
+    fetchLike: async (url, options) => {
+      requests.push({ url, options });
+      return { status: 200, json: async () => data };
+    },
+  });
+  const request = { subscriptionId: ACTIVE_RECORD.subscriptionId, capability: ACTIVE_RECORD.cancellationCapability, action: "read" };
+  assert.deepEqual(await client.preferences(request), data);
+  assert.equal(requests[0].url, CONFIG.apiBaseUrl + "subscriptions");
+  assert.equal(requests[0].options.method, "PATCH");
+  assert.deepEqual(requests[0].options.headers, { "Content-Type": "application/json" });
+  assert.deepEqual(JSON.parse(requests[0].options.body), request);
+  data = { articles: true, book: false, extra: true };
+  await assert.rejects(client.preferences(request), /Unconfirmed push preferences/);
+  data = { articles: true, book: 1 };
+  await assert.rejects(client.preferences(request), /Unconfirmed push preferences/);
+});
+
 test("frontend implementation contains no logging, subscription route, or VAPID key literals", () => {
   const sources = [
     "assets/js/web-push-bootstrap.mjs", "assets/js/web-push-config.mjs", "assets/js/web-push-lifecycle.mjs",
@@ -733,12 +824,12 @@ test("concurrent bootstrap calls share one pending lifecycle creation", async ()
   assert.equal(lifecycleCreations, 1);
 });
 
-const createViewFixture = () => {
+const createViewFixture = (additionalSelectors = []) => {
   const selectors = [
     "status", "description", "consent", "consent-input", "transfer-consent-input", "consent-text", "privacy", "activate",
     "cancel", "copy-id", "copy-fallback", "copy-value", "copy-note", "copy-feedback",
     "retry", "export", "recovery", "recovery-id", "recovery-capability", "recover", "expiration",
-    "install-help", "recovery-disclosure",
+    "install-help", "recovery-disclosure", ...additionalSelectors,
   ];
   const elements = new Map(selectors.map((name) => [`[data-web-push-${name}]`, {
     hidden: false, disabled: false, checked: false, value: "", textContent: "", href: "", dataset: {},
@@ -747,6 +838,7 @@ const createViewFixture = () => {
     dispatch(type) { this.listeners.get(type)?.(); },
     focus() { this.focused = true; },
     select() { this.selected = true; },
+    setAttribute(name, value) { this[name] = value; },
   }]));
   const root = {
     dataset: {}, attributes: new Map(),
@@ -762,6 +854,41 @@ const createViewFixture = () => {
   };
   return { root, elements, documentLike, urlLike, download, urls };
 };
+
+test("editorial controls stay gated, disclose independent actions, and disable the book action without transfer consent", () => {
+  const fixture = createViewFixture(["book-choice", "book-consent", "preferences", "article-preference",
+    "book-preference", "book-transfer", "book-transfer-input", "preferences-reload", "preferences-output"]);
+  const element = (name) => fixture.elements.get(`[data-web-push-${name}]`);
+  const calls = [];
+  const view = new WebPushView(fixture.root, {
+    documentLike: fixture.documentLike, urlLike: fixture.urlLike, config: BOOK_UI_CONFIG,
+  });
+  view.bind({ preference: (...args) => calls.push(args) });
+  view.render({ name: "active" }, { preferences: { articles: true, book: false } });
+  assert.equal(element("preferences").hidden, false);
+  assert.equal(element("preferences-reload").hidden, true);
+  assert.equal(element("book-preference").disabled, true);
+  element("book-transfer-input").checked = true;
+  element("book-transfer-input").dispatch("change");
+  assert.equal(element("book-preference").disabled, false);
+  element("book-preference").dispatch("click");
+  element("article-preference").dispatch("click");
+  assert.deepEqual(calls, [["enableBook", true], ["disableArticles"]]);
+  view.preferenceFeedback("Preferências salvas.");
+  assert.equal(element("preferences-output").textContent, "Preferências salvas.");
+  view.setPreferencesBusy(true);
+  assert.equal(element("preferences")["aria-busy"], "true");
+  assert.equal(element("book-preference").disabled, true);
+  view.setPreferencesBusy(false);
+  view.render({ name: "capability-lost" }, { preferences: { articles: false, book: true } });
+  assert.equal(element("article-preference").hidden, true);
+  assert.equal(element("book-preference").dataset.action, "disableBook");
+  assert.equal(element("book-transfer-input").checked, false);
+  view.render({ name: "active" });
+  assert.equal(element("preferences-reload").hidden, false);
+  element("preferences-reload").dispatch("click");
+  assert.deepEqual(calls.at(-1), ["read"]);
+});
 
 test("view binds explicit actions and renders accessible lifecycle states", () => {
   const fixture = createViewFixture();

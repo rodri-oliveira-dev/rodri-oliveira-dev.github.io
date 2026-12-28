@@ -274,7 +274,7 @@ function validInput(method: Route["method"], value: unknown): boolean {
       typeof keys.auth === "string" && keys.auth.length === 22 && base64Url.test(keys.auth) &&
       value.locale === "pt-BR" &&
       (value.purposeId === "new-articles-pt-br" &&
-        ((value.consentVersion === "1.3.0" && value.privacyNoticeVersion === "1.3.0") ||
+        ((value.consentVersion === "1.3.0" && ["1.3.0", "1.4.0"].some(notice => notice === value.privacyNoticeVersion)) ||
          (value.consentVersion === "1.2.0" && value.privacyNoticeVersion === "1.2.0")) ||
        value.purposeId === "new-book-editions-pt-br" && value.consentVersion === "1.0.0" &&
          value.privacyNoticeVersion === "1.4.0" && validBookConsent(value.bookConsent)) &&

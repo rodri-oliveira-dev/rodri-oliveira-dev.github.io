@@ -14,7 +14,7 @@ internal static class CampaignIdentity
         $"campaign_{Digest($"article\n{articleId}")}";
 
     public static string ForBook(string tag) =>
-        $"bookpush_{Digest($"book\nengenharia-dotnet\n{tag}")}";
+        $"campaign_{Digest($"book\nengenharia-dotnet\n{tag}")}";
 
     public static string DeliveryId(string subscriptionId, string generation) =>
         $"delivery_{Digest($"subscription\n{subscriptionId}\ngeneration\n{generation}")}";
@@ -22,8 +22,7 @@ internal static class CampaignIdentity
     public static string PartitionKey(string campaignId) => $"campaign:{campaignId}";
 
     public static bool IsValidCampaignId(string value) =>
-        value.Length == 52 && (value.StartsWith("campaign_", StringComparison.Ordinal) ||
-        value.StartsWith("bookpush_", StringComparison.Ordinal)) &&
+        value.StartsWith("campaign_", StringComparison.Ordinal) && value.Length == 52 &&
         value[9..].All(character => char.IsAsciiLetterOrDigit(character) || character is '-' or '_');
 
     private static string Digest(string value) => Convert.ToBase64String(
@@ -436,8 +435,7 @@ internal sealed class CampaignRepository : ICampaignRepository
         };
         if (!CampaignIdentity.IsValidCampaignId(campaign.CampaignId) ||
             (campaign.Origin != Publications.ArticleOrigin.BookEdition &&
-             (!campaign.CampaignId.StartsWith("campaign_", StringComparison.Ordinal) ||
-              !campaign.ArticleId.StartsWith("article_", StringComparison.Ordinal))) ||
+             !campaign.ArticleId.StartsWith("article_", StringComparison.Ordinal)) ||
             campaign.Locale != "pt-BR" || !validDestination ||
             campaign.PublicationSha.Length != 40 || !campaign.PublicationSha.All(char.IsAsciiHexDigit) ||
             campaign.PublicationSequence <= 0 ||

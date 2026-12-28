@@ -49,20 +49,7 @@ switch (args[0])
 
 async Task PrepareAsync(string evidencePath, string manifestPath, string summaryPath)
 {
-    var evidence = await ReadAsync<PublicationEvidence>(evidencePath);
-    var revision = new PublishedRevision(
-        evidence.Sha,
-        evidence.Sequence,
-        evidence.PublishedAtUtc,
-        evidence.SourceRef,
-        evidence.Conclusion,
-        evidence.IsLatestSuccessfulDeployment,
-        new PublicationCatalogSnapshot(
-            evidence.Catalogs.LinkedInPtBrJson,
-            evidence.Catalogs.DevCommunityEnglishJson,
-            evidence.Catalogs.HashnodeSpanishJson,
-            evidence.Catalogs.AuthorialJson),
-        evidence.AuthorialDestinationsVerified);
+    var revision = await ReadAsync<PublishedRevision>(evidencePath);
     var result = await provider.GetRequiredService<ICampaignReconciliationService>().PrepareAsync(
         revision,
         new CampaignReconciliationOptions(),
@@ -146,19 +133,3 @@ async Task<T> ReadAsync<T>(string path) =>
 
 Task WriteAsync<T>(string path, T value) =>
     File.WriteAllTextAsync(path, JsonSerializer.Serialize(value, jsonOptions) + Environment.NewLine);
-
-internal sealed record PublicationEvidence(
-    string Sha,
-    long Sequence,
-    DateTimeOffset PublishedAtUtc,
-    string SourceRef,
-    PublicationConclusion Conclusion,
-    bool IsLatestSuccessfulDeployment,
-    PublicationCatalogEvidence Catalogs,
-    bool AuthorialDestinationsVerified = false);
-
-internal sealed record PublicationCatalogEvidence(
-    string LinkedInPtBrJson,
-    string DevCommunityEnglishJson,
-    string HashnodeSpanishJson,
-    string? AuthorialJson = null);

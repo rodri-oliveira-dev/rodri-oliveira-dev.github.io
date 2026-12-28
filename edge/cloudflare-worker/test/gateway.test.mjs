@@ -242,6 +242,39 @@ test("book preferences require the specific choice and use the existing authenti
   }));
 });
 
+test("the direct gateway applies the book contract and never forwards unrecognized capability versions", async () => {
+  const originalFetch = globalThis.fetch;
+  const current = { articles: true, book: true };
+  const bookConsent = { purposeId: "new-book-editions-pt-br", consentVersion: "1.0.0", privacyNoticeVersion: "1.4.0",
+    internationalTransferConsentGranted: true, clickVersion: 1 };
+  globalThis.fetch = async (url, options) => {
+    const address = new URL(url);
+    if (address.hostname === "login.microsoftonline.com")
+      return Response.json({ token_type: "Bearer", access_token: token, expires_in: 3600 });
+    assert.equal(address.origin, upstream);
+    if (options.method === "PATCH") return Response.json(current);
+    return Response.json({ enabled: true, vapidPublicKey: "B".repeat(87) }, {
+      headers: { "X-Web-Push-Book-Preferences": "1", "X-Web-Push-Book-Click": "9" },
+    });
+  };
+  const request = async (payload) => handler.fetch(new Request(site + "/api/subscriptions", {
+    method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...revoke, ...payload }),
+  }), directEnvironment);
+  try {
+    const config = await handler.fetch(new Request(site + "/api/web-push/config"), directEnvironment);
+    assert.equal(config.headers.get("X-Web-Push-Book-Preferences"), "1");
+    assert.equal(config.headers.get("X-Web-Push-Book-Click"), null);
+    for (const payload of [{ action: "read" }, { action: "disableBook" }, { action: "disableArticles" },
+      { action: "enableBook", bookConsent }, { action: "enableArticles", articleConsentVersion: "1.3.0" }]) {
+      const response = await request(payload);
+      assert.equal(response.status, 200);
+      assert.deepEqual(await response.json(), current);
+    }
+    assert.equal((await request({ action: "enableBook", bookConsent: { ...bookConsent, clickVersion: 2 } })).status, 400);
+    assert.equal((await request({ action: "enableArticles", articleConsentVersion: "1.2.0" })).status, 400);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
 test("revocation is idempotent and strips upstream response metadata", async () => {
   await worker(async dispatch => {
     const response = await dispatch("/api/subscriptions", { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify(revoke) });

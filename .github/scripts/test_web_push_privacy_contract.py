@@ -27,8 +27,20 @@ class WebPushPrivacyContractTests(unittest.TestCase):
         self.assertEqual(VERSION, fixture["privacyNoticeVersion"])
         self.assertIn(f'"consentVersion": "{VERSION}"', api_contract)
         self.assertIn(f'"privacyNoticeVersion": "{VERSION}"', api_contract)
-        self.assertIn(f"Versão {VERSION}", notice)
+        self.assertIn("Versão 1.4.0", notice)
         self.assertTrue((ROOT / f"docs/privacy/web-push/consent/{VERSION}.md").is_file())
+
+    def test_book_consent_has_an_independent_purpose_and_public_notice(self):
+        page = self.read("notificacoes/index.html")
+        config = self.read("assets/js/web-push-config.mjs")
+        notice = self.read("privacidade-web-push/index.html")
+        contract = self.read("docs/privacy/web-push/consent/book-1.0.0.md")
+        self.assertIn('purposeId: "new-book-editions-pt-br"', config)
+        self.assertIn('privacyNoticeVersion: "1.4.0"', config)
+        self.assertIn("new-book-editions-pt-br", contract)
+        self.assertIn("Você pode revogar cada finalidade", notice)
+        self.assertIn('type="checkbox" data-web-push-book-consent>', page)
+        self.assertIn('type="checkbox" data-web-push-book-transfer-input>', page)
 
     def test_manual_test_is_separate_from_editorial_consent(self):
         consent = self.read(f"docs/privacy/web-push/consent/{VERSION}.md")

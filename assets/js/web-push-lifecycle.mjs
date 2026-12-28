@@ -280,7 +280,7 @@ export class WebPushLifecycle {
           locale: this.config.locale,
           purposeId: choice.purposeId,
           consentVersion: choice.consentVersion,
-          privacyNoticeVersion: choice.privacyNoticeVersion,
+          privacyNoticeVersion: this.config.bookPreferencesSupported ? BOOK_PUSH_CONSENT.privacyNoticeVersion : choice.privacyNoticeVersion,
           ...(bookSelected ? { bookConsent: BOOK_PUSH_CONSENT } : {}),
           internationalTransferConsentGranted: transferConsentGranted,
           ...(clickVersion === 1 ? { authorialClickVersion: 1 } : {}),

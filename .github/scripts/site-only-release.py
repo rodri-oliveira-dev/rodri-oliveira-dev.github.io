@@ -123,6 +123,7 @@ PROTECTED_FILES = {
     ".github/scripts/web-push-release.py", ".github/scripts/web-push-authorization.py",
     ".github/scripts/release_http.py", ".github/scripts/verify-web-push-smoke.py",
     ".github/scripts/release-config.py", ".github/scripts/release-authorization.py",
+    ".github/scripts/test_release_workflow_authorization.py",
     ".github/scripts/prepare-web-push-manual-fixture.py",
     ".github/scripts/fixtures/web-push-manual.html",
     ".github/scripts/fixtures/web-push-manual.mjs",

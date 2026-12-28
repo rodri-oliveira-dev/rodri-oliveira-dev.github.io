@@ -2,12 +2,46 @@ using Notifications.Functions.Publications;
 using Notifications.Functions.Push;
 using Notifications.Functions.Subscriptions;
 using Notifications.Functions.Tests.Push;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace Notifications.Functions.Tests.Publications;
 
 public sealed class PublicationCampaignCoordinatorTests
 {
     private static readonly DateTimeOffset PublishedAt = new(2026, 11, 27, 15, 0, 0, TimeSpan.Zero);
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task PublishedEvidenceJsonSupportsOldAndNewEvidenceContracts(bool includesBook)
+    {
+        var context = CreateContext();
+        var sha = new string('a', 40);
+        var tag = "livro-" + new string('b', 40);
+        var book = includesBook
+            ? $$""","book":{"bookId":"engenharia-dotnet","editions":[{"tag":"{{tag}}","publishedAtUtc":"2026-11-27T13:00:00Z","available":true}],"eligibleAfterUtc":null}"""
+            : "";
+        var json = $$"""
+            {"sha":"{{sha}}","sequence":1,"publishedAtUtc":"2026-11-27T15:00:00Z","sourceRef":"refs/heads/main",
+             "conclusion":"succeeded","isLatestSuccessfulDeployment":true,
+             "catalogs":{"linkedInPtBrJson":"[]","devCommunityEnglishJson":"[]","hashnodeSpanishJson":"[]"}
+             {{book}}}
+            """;
+        var revision = JsonSerializer.Deserialize<PublishedRevision>(json, new JsonSerializerOptions
+        {
+            PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+            PropertyNameCaseInsensitive = true,
+            Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase) },
+        });
+        Assert.NotNull(revision);
+        await context.Coordinator.ProcessAsync(revision);
+        if (includesBook)
+            Assert.Equal(tag, Assert.Single(context.Baseline.Current!.Book!.KnownTags));
+        else
+            Assert.Null(context.Baseline.Current!.Book);
+        Assert.Empty(context.CampaignStore.Campaigns);
+    }
 
     [Fact]
     public async Task BookHistorySeedsLegacyBaselineAndDeduplicatesAnOfficialEditionAcrossReplays()
@@ -31,6 +65,7 @@ public sealed class PublicationCampaignCoordinatorTests
         await Task.WhenAll(context.Coordinator.ProcessAsync(current), context.Coordinator.ProcessAsync(current));
         var campaign = Assert.Single(context.CampaignStore.Campaigns);
         Assert.Equal(CampaignIdentity.ForBook(edition.Tag), campaign.Id);
+        Assert.NotEqual(CampaignIdentity.ForArticle(edition.Tag), campaign.Id);
         Assert.Equal("book-campaign", campaign.Type);
         Assert.Equal(edition.PublishedAtUtc, campaign.AudienceCutoffUtc);
         Assert.Equal(PortfolioClickTargetPolicy.BookUrl, campaign.Url);

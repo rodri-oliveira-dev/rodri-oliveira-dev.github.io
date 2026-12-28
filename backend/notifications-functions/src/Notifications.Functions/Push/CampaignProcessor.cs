@@ -65,8 +65,7 @@ internal sealed partial class CampaignProcessor : ICampaignProcessor
 
         var storedCampaign = await _campaigns.GetAsync(requestedCampaignId, cancellationToken);
         var campaign = storedCampaign?.Definition;
-        if (campaign is null && !requestedCampaignId.StartsWith("bookpush_", StringComparison.Ordinal) &&
-            _catalog.TryGet(requestedCampaignId, out var configured) && configured is not null)
+        if (campaign is null && _catalog.TryGet(requestedCampaignId, out var configured) && configured is not null)
         {
             campaign = CreateLegacyCampaign(requestedCampaignId, configured, _timeProvider.GetUtcNow());
             await _campaigns.CreateAsync(campaign, cancellationToken);
@@ -327,7 +326,7 @@ internal sealed partial class CampaignProcessor : ICampaignProcessor
         };
     }
 
-    [GeneratedRegex("^(?:(?:campaign_|bookpush_)[A-Za-z0-9_-]{43}|[a-z0-9][a-z0-9-]{0,63})$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex("^(?:campaign_[A-Za-z0-9_-]{43}|[a-z0-9][a-z0-9-]{0,63})$", RegexOptions.CultureInvariant)]
     private static partial Regex CampaignIdPattern();
 }
 

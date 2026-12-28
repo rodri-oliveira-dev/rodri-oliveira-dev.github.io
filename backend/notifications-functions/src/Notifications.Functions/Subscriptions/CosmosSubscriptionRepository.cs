@@ -145,7 +145,7 @@ internal sealed class CosmosSubscriptionRepository : ISubscriptionRepository
                     Status = ArticleActive,
                     PurposeId = WebPushSubscriptionValidator.SupportedPurposeId,
                     ConsentVersion = WebPushSubscriptionValidator.SupportedConsentVersion,
-                    PrivacyNoticeVersion = WebPushSubscriptionValidator.SupportedPrivacyNoticeVersion,
+                    PrivacyNoticeVersion = BookPushChoice.Notice,
                     ConsentId = GenerateOpaqueId("consent"),
                     ConsentGrantedAtUtc = now,
                 },

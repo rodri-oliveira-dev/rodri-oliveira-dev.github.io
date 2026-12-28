@@ -102,7 +102,7 @@ public static partial class WebPushSubscriptionValidator
     }
 
     internal static bool IsArticleVersion(string consent, string notice) =>
-        consent == SupportedConsentVersion && notice == SupportedPrivacyNoticeVersion ||
+        consent == SupportedConsentVersion && notice is SupportedPrivacyNoticeVersion or BookPushChoice.Notice ||
         consent == LegacyConsentVersion && notice == LegacyPrivacyNoticeVersion;
 
     public static (string Id, string PartitionKey) DeriveIdentity(string normalizedEndpoint)
