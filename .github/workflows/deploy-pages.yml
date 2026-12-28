@@ -369,7 +369,7 @@ jobs:
           test "$WEB_PUSH_AUTHORIAL_APP_ENABLED" = "$TF_VAR_enable_authorial_web_push"
           test "$MANUAL_WEB_PUSH_TEST_ENABLED" = "${{ needs.preflight.outputs.manual_test_enabled }}"
           if [ "$WEB_PUSH_PUBLIC_ENABLED" = true ]; then python3 .github/scripts/web-push-authorization.py; fi
-      - uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
+      - uses: azure/login@dd104cccd42cbd608de2c6d3d0c5822097a29b4e # v3.1.1
         with:
           client-id: ${{ vars.AZURE_TERRAFORM_PLAN_CLIENT_ID }}
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
@@ -508,7 +508,7 @@ jobs:
           test "$WEB_PUSH_AUTHORIAL_APP_ENABLED" = "$TF_VAR_enable_authorial_web_push"
           test "$MANUAL_WEB_PUSH_TEST_ENABLED" = "${{ needs.preflight.outputs.manual_test_enabled }}"
           if [ "$WEB_PUSH_PUBLIC_ENABLED" = true ]; then python3 .github/scripts/web-push-authorization.py; fi
-      - uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
+      - uses: azure/login@dd104cccd42cbd608de2c6d3d0c5822097a29b4e # v3.1.1
         with:
           client-id: ${{ vars.AZURE_CLIENT_ID }}
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
@@ -697,7 +697,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 .github/scripts/release-authorization.py verify --revision "${{ needs.preflight.outputs.sha }}"
-      - uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
+      - uses: azure/login@dd104cccd42cbd608de2c6d3d0c5822097a29b4e # v3.1.1
         with:
           client-id: ${{ vars.AZURE_FUNCTIONS_CLIENT_ID }}
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
@@ -826,7 +826,7 @@ jobs:
         with:
           persist-credentials: false
           ref: ${{ needs.preflight.outputs.sha }}
-      - uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
+      - uses: azure/login@dd104cccd42cbd608de2c6d3d0c5822097a29b4e # v3.1.1
         with:
           client-id: ${{ vars.AZURE_CLIENT_ID }}
           tenant-id: ${{ vars.AZURE_TENANT_ID }}

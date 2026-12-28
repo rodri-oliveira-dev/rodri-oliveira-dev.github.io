@@ -23,7 +23,13 @@ def build_feed(snapshot):
         item = ET.SubElement(channel, "item")
         subject = event["subjectId"]
         label = EVENT_LABELS[event["kind"]][0]
-        title = f"{label} · {subject} · {chapters[subject]}" if subject in chapters else f"{label} · {subject}"
+        if event["kind"] == "edition-published" and subject == snapshot["referenceEditionTag"]:
+            title = "Edição atual"
+        elif event["kind"].startswith("edition-"):
+            day = event["occurredOn"]
+            title = f"{label} · {datetime.fromisoformat(day):%d/%m/%Y}" if day else label
+        else:
+            title = f"{label} · {subject} · {chapters[subject]}"
         ET.SubElement(item, "title").text = title
         ET.SubElement(item, "link").text = f'{landing}#{event["eventId"]}'
         ET.SubElement(item, "guid", {"isPermaLink": "false"}).text = "urn:rodrioliveira:book:" + event["eventId"]

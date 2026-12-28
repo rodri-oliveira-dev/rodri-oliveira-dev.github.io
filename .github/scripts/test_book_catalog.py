@@ -405,6 +405,19 @@ class BookCatalogTests(unittest.TestCase):
             fragment = urlsplit(item.findtext("link")).fragment
             self.assertIn(f'id="{fragment}"', render.render(snapshot, "pt-BR"))
 
+    def test_feed_names_only_the_reference_edition_as_current_and_preserves_identity(self):
+        previous = ET.fromstring(feed.build_feed(self.approved)).find("./channel/item")
+        self.assertEqual(previous.findtext("title"), "Edição atual")
+        source = BookSource()
+        source.releases.append(release(NEW_EDITION, "2026-12-26"))
+        snapshot, _ = sync.reconcile(self.approved, source)
+        current, historical = ET.fromstring(feed.build_feed(snapshot)).findall("./channel/item")
+        self.assertEqual(current.findtext("title"), "Edição atual")
+        self.assertEqual(historical.findtext("title"), "Edição oficial · 26/11/2026")
+        for field in ("guid", "link", "pubDate"):
+            self.assertEqual(previous.findtext(field), historical.findtext(field))
+        self.assertNotEqual(current.findtext("guid"), historical.findtext("guid"))
+
     def test_edition_withdrawal_preserves_published_feed_anchor_without_download(self):
         source = BookSource()
         source.releases.clear()
@@ -412,6 +425,7 @@ class BookCatalogTests(unittest.TestCase):
         items = ET.fromstring(feed.build_feed(snapshot)).findall("./channel/item")
         html = render.render(snapshot, "pt-BR")
         self.assertNotIn("/releases/download/", html)
+        self.assertNotIn("Edição atual", [item.findtext("title") for item in items])
         self.assertTrue(all(f'id="{urlsplit(item.findtext("link")).fragment}"' in html for item in items))
 
     def test_rolling_back_a_candidate_restores_the_approved_html_and_feed_bytes(self):
