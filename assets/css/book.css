@@ -62,11 +62,165 @@
 
 .book-areas section {
   padding: 1rem;
-  border: 1px solid var(--border);
+  border: 1px solid var(--line);
 }
 
 @media (min-width: 48rem) {
   .book-intro {
     grid-template-columns: minmax(0, 1fr) minmax(12rem, 19rem);
+  }
+}
+
+/* Editorial rhythm is local to the generated book pages. */
+.book-page > .section {
+  padding-block: clamp(2rem, 4vw, 4rem);
+}
+
+.book-page > .section + .section {
+  padding-block-start: 0;
+}
+
+.book-page h1 {
+  font-size: clamp(2rem, 4vw, 3.5rem);
+}
+
+.book-subtitle {
+  display: block;
+  font-size: 0.57em;
+  line-height: 1.25;
+  margin-block-start: var(--space-2);
+  font-weight: 650;
+}
+
+.book-meta,
+.book-edition {
+  font-weight: 650;
+}
+
+.book-downloads {
+  gap: var(--space-4);
+}
+
+.book-downloads li {
+  flex: 1 1 12rem;
+}
+
+.book-downloads p {
+  margin-block: var(--space-2) 0;
+}
+
+.book-nav .book-actions {
+  border-block: 1px solid var(--line);
+  padding-block: var(--space-3);
+  margin: 0;
+}
+
+.book-page summary {
+  display: list-item;
+  min-height: var(--control-size);
+  padding-block: var(--space-2);
+  cursor: pointer;
+}
+
+.book-nav a {
+  display: inline-flex;
+  min-height: var(--control-size);
+  align-items: center;
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+}
+
+.book-areas {
+  gap: var(--space-4);
+  align-items: start;
+}
+
+.book-page .book-areas section,
+.book-disclosure,
+.book-recent li {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  padding: var(--space-4);
+  min-width: 0;
+}
+
+.book-areas h3 {
+  margin-block: 0 var(--space-2);
+}
+
+.book-areas ul {
+  padding-inline-start: 1.25rem;
+  margin-block: var(--space-2) 0;
+}
+
+.book-page .book-areas a {
+  overflow-wrap: anywhere;
+}
+
+.book-recent,
+.book-history-list {
+  list-style: none;
+  padding: 0;
+}
+
+.book-history-list > li {
+  border-inline-start: 2px solid var(--line-strong);
+  padding: var(--space-3) var(--space-4);
+}
+
+.book-history-list > li + li {
+  margin-block-start: var(--space-3);
+}
+
+.book-history-list > li > ul {
+  margin-block: var(--space-2);
+}
+
+.book-rss {
+  margin-block-start: var(--space-4);
+}
+
+.book-rss input {
+  display: block;
+  width: min(100%, 35rem);
+  max-width: 100%;
+  padding: var(--space-2);
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--a11y-control-border);
+  border-radius: var(--radius-small);
+}
+
+.book-rss [role="status"]:empty {
+  margin: 0;
+}
+
+.book-author {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+.book-author img {
+  width: min(100%, 7rem);
+  height: auto;
+  border-radius: var(--radius-control);
+}
+
+.book-author > div {
+  flex: 1 1 16rem;
+  min-width: 0;
+}
+
+@media (max-width: 47.99rem) {
+  .book-cover {
+    width: min(55%, 12rem);
+    justify-self: center;
+  }
+
+  .book-intro {
+    gap: var(--space-4);
   }
 }
