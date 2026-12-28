@@ -413,6 +413,16 @@ class BookCatalogTests(unittest.TestCase):
         result, _ = sync.reconcile(self.approved, source, edition_withdrawals={"livro-" + OLD_EDITION})
         self.assertIsNone(result["referenceEditionTag"])
         self.assertEqual(result["editions"][0]["status"], "withdrawn")
+        events = {event["kind"]: event["eventId"] for event in result["events"]}
+        for locale, language in enumerate(render.ROUTES):
+            with self.subTest(language=language):
+                history = render.history_markup(result, language, render.COPY[language])
+                publication = history.split(f'id="{events["edition-published"]}"', 1)[1].split("</li>", 1)[0]
+                withdrawal = history.split(f'id="{events["edition-withdrawn"]}"', 1)[1].split("</li>", 1)[0]
+                self.assertIn(render.EVENT_LABELS["edition-published"][locale], publication)
+                self.assertIn('<time datetime="2026-11-26">', publication)
+                self.assertIn(render.EVENT_LABELS["edition-withdrawn"][locale], withdrawal)
+                self.assertNotIn("<time", withdrawal)
 
     def test_chapter_withdrawal_requires_review_and_omits_active_link(self):
         first, _ = sync.reconcile(self.approved, BookSource(("C01", "C02")))

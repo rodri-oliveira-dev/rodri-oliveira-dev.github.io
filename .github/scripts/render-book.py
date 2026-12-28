@@ -272,11 +272,11 @@ def timeline_item(marker, anchor, content):
 def edition_history(edition, current, previous, language, copy):
     tag = edition["tag"]
     day = time_markup(edition["publishedAt"][:10], language)
-    locale = tuple(ROUTES).index(language)
+    official = EVENT_LABELS["edition-published"][tuple(ROUTES).index(language)]
     if edition["status"] == "withdrawn":
-        return f'<strong>{EVENT_LABELS["edition-withdrawn"][locale]}</strong>{day}'
+        return f'<strong>{official}</strong>{day}'
     release = release_url(tag)
-    label = copy["previous"] if previous else EVENT_LABELS["edition-published"][locale]
+    label = copy["previous"] if previous else official
     heading = edition_badge(copy) if current else f'<strong>{book_link(release, label)}</strong>'
     notes_link = f'<p class="book-release-notes">{book_link(release, copy["release_notes"])}</p>'
     notes = notes_link if current else ""
