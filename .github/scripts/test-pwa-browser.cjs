@@ -58,6 +58,23 @@ const restartServer = async () => {
     ...(name === "chromium" ? { args: ["--no-sandbox"] } : {})
   });
   try {
+    // With progressive enhancement disabled, only the usable manual RSS
+    // fallback is presented. Check the actual CSS, not just hidden attributes.
+    const noScript = await browser.newContext({ javaScriptEnabled: false, serviceWorkers: "block" });
+    try {
+      const page = await noScript.newPage();
+      for (const route of ["/livros/engenharia-dotnet/", "/en/books/engenharia-dotnet/", "/es/libros/engenharia-dotnet/"]) {
+        await page.goto(origin + route, { waitUntil: "load" });
+        assert.equal(await page.locator(".book-rss > button").isHidden(), true, "inert copy button: " + route);
+        const fallback = page.locator(".book-rss > details[data-rss-fallback]");
+        assert.equal(await fallback.isVisible(), true, "manual RSS fallback: " + route);
+        await fallback.locator("summary").click();
+        assert.equal(await fallback.locator("input").isVisible(), true);
+        assert.equal(await fallback.locator("input").inputValue(), "https://rodrioliveira.com/livros/engenharia-dotnet/feed.xml");
+      }
+    } finally {
+      await noScript.close();
+    }
     // Fresh profile: only the home is loaded online. The server is stopped as
     // well as browser networking, so HTTP cache or residual network cannot
     // satisfy the other, never-visited institutional navigations.
@@ -123,7 +140,7 @@ const restartServer = async () => {
             assert.ok(await first.locator("main.book-page h1").isVisible());
             assert.equal(await first.locator('a[href^="https://github.com/"][type="application/pdf"]').count(), bookDownloadCount);
             assert.equal(await first.locator('a[href^="https://github.com/"][type="application/epub+zip"]').count(), bookDownloadCount);
-            assert.equal(await first.locator('#downloads .book-release-notes > a').count(), bookDownloadCount);
+            assert.equal(await first.locator('#edition-changes .book-release-notes > a, .book-edition-notes .book-release-notes > a').count(), bookDownloadCount);
             assert.equal(await first.locator('#edition-changes [lang="pt-BR"]').count(), bookEdition?.notesMarkdown ? 1 : 0);
           }
         }

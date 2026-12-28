@@ -133,6 +133,7 @@ class BookCatalogTests(unittest.TestCase):
             recent = html.split('id="recent"', 1)[1].split("</section>", 1)[0]
             self.assertIn(blob_url(AFTER, chapter_file("C02")), recent)
             self.assertNotIn("<time", recent)
+            self.assertIn(f'<h3>{render.COPY[language]["undated"]}</h3>', recent)
             self.assertLess(html.index('id="recent"'), html.index('id="chapters"'))
         self.assertEqual(sync.reconcile(result, source)[0], result)
 
@@ -154,6 +155,22 @@ class BookCatalogTests(unittest.TestCase):
             self.assertIn(blob_url(AFTER, chapter_file("C02")), recent)
             self.assertIn(blob_url(BEFORE, chapter_file("C02")), history)
             self.assertNotIn(blob_url(AFTER, chapter_file("C02")), history)
+
+    def test_editorial_ux_keeps_generated_navigation_and_download_contracts(self):
+        snapshot = load_snapshot()
+        for language in render.ROUTES:
+            with self.subTest(language=language):
+                page = render.render(snapshot, language)
+                self.assertEqual(page.count('data-book-download'), 2)
+                self.assertIn('class="book-subtitle"', page)
+                self.assertIn('data-rss-feed', page)
+                self.assertIn('data-rss-fallback', page)
+                self.assertIn('/assets/profile/rodrigo-about.webp', page)
+                self.assertEqual(page.count('<details open><summary>'), len(snapshot["catalog"]["areas"]))
+                self.assertLess(page.index('class="container book-nav"'), page.index('id="recent"'))
+                if 'id="edition-changes"' in page:
+                    self.assertLess(page.index('class="container book-nav"'), page.index('id="edition-changes"'))
+                    self.assertIn('class="book-disclosure"', page)
 
     def test_changed_chapter_without_new_revision_date_has_undated_history(self):
         class ChangedSource(BookSource):
@@ -229,6 +246,7 @@ class BookCatalogTests(unittest.TestCase):
                     page = render.render(snapshot, language)
                     self.assertNotIn('id="edition-changes"', page)
                     self.assertIn(release_url(snapshot["referenceEditionTag"]), page)
+                    self.assertIn('class="container book-edition-notes"', page)
                 self.assertIsNone(ET.fromstring(feed.build_feed(snapshot)).find("./channel/item/description"))
 
     def test_existing_release_notes_update_html_and_rss_without_new_event(self):
@@ -276,6 +294,20 @@ class BookCatalogTests(unittest.TestCase):
 
         source.releases[0]["body"] = release_body("")
         self.assertEqual(sync.reconcile(result, source)[0], self.approved)
+
+    def test_display_repair_preserves_valid_markdown_and_limits(self):
+        first = "Revisão das abordagens de concorrência, cancelamento e tratamento de falhas."
+        second = "Aprimoramento dos exemplos de consultas com Entity Framework Core e PostgreSQL."
+        merged = f"{first} - {second}"
+        copy = render.COPY["pt-BR"]
+
+        def display(markdown):
+            return render.edition_notes({"notesMarkdown": markdown}, copy)
+
+        self.assertIn(f"<li>{first}</li><li>{second}</li>", display(f"- {merged}"))
+        for markdown in (f"- **{merged}**", f"- `{merged}`", merged, "\n".join([f"- {merged}"] + ["- Texto"] * 79)):
+            with self.subTest(markdown=markdown[:60]):
+                self.assertIn(render_notes(markdown), display(markdown))
 
     def test_notes_for_an_older_edition_are_verified_and_render_in_the_history(self):
         source = BookSource()

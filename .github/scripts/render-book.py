@@ -28,11 +28,11 @@ COPY = {
         "index": "Abrir índice oficial", "roadmap": "Ver trilha de estudos", "chapter_language": "Capítulos em português brasileiro",
         "history": "Histórico editorial", "history_intro": "O índice acompanha os capítulos do repositório. Cada edição em PDF e EPUB consolida o conteúdo de uma revisão específica.",
         "integrity": "Verificar autenticidade", "sums": "Somas SHA-256", "releases": "Consultar edições no GitHub",
-        "author": "Sobre o autor", "author_text": "Rodrigo de Oliveira é arquiteto de software, com atuação em .NET, modernização de sistemas e arquitetura de soluções.",
+        "author": "Sobre o autor", "author_text": "Rodrigo de Oliveira é arquiteto de software com mais de 20 anos de experiência, com atuação em .NET, modernização de sistemas e arquitetura de soluções.",
         "profile": "Conhecer o autor", "case_study": "Ler o estudo de caso do livro", "back": "Voltar ao portfólio", "projects": "Ver em Projetos",
         "license": "Licenciamento", "editorial_license": "Conteúdo editorial e livro", "code_license": "Exemplos de código",
-        "cover_credit": "Capa representativa da obra, adaptada de uma edição oficial e convertida para WebP.",
-        "recent": "Últimos capítulos publicados", "undated": "Publicações sem data confirmada",
+        "cover_credit": "Capa adaptada de uma edição oficial.",
+        "recent": "Últimos capítulos publicados", "undated": "Capítulos sem data de publicação confirmada",
         "no_recent": "O histórico ainda não registra novas publicações de capítulos. Consulte o catálogo completo abaixo.",
         "connection": "Os links para o GitHub, o feed e os downloads exigem conexão.", "rss": "Acompanhar novidades por RSS", "withdrawn": "Retirada",
     },
@@ -50,11 +50,11 @@ COPY = {
         "index": "Open the official index", "roadmap": "View the study guide", "chapter_language": "Chapters in Brazilian Portuguese",
         "history": "Publication history", "history_intro": "The index follows the chapters in the repository. Each PDF and EPUB edition brings together content from a specific revision.",
         "integrity": "Verify authenticity", "sums": "SHA-256 checksums", "releases": "Browse editions on GitHub",
-        "author": "About the author", "author_text": "Rodrigo de Oliveira is a software architect whose work includes .NET, systems modernization, and solution architecture.",
+        "author": "About the author", "author_text": "Rodrigo de Oliveira is a software architect with over 20 years of experience whose work includes .NET, systems modernization, and solution architecture.",
         "profile": "Meet the author", "case_study": "Read the book case study", "back": "Back to the portfolio", "projects": "View in Projects",
         "license": "Licensing", "editorial_license": "Editorial content and the book", "code_license": "Code examples",
-        "cover_credit": "Representative cover of the book, adapted from an official edition and converted to WebP.",
-        "recent": "Latest published chapters", "undated": "Publications with no confirmed date",
+        "cover_credit": "Cover adapted from an official edition.",
+        "recent": "Latest published chapters", "undated": "Chapters without a confirmed publication date",
         "no_recent": "The history does not yet record any new chapter publications. Browse the full catalog below.",
         "connection": "GitHub links, the feed, and downloads require an internet connection.", "rss": "Follow updates via RSS (Brazilian Portuguese)", "withdrawn": "Withdrawn",
     },
@@ -72,15 +72,22 @@ COPY = {
         "index": "Abrir el índice oficial", "roadmap": "Ver la guía de estudio", "chapter_language": "Capítulos en portugués de Brasil",
         "history": "Historial editorial", "history_intro": "El índice refleja los capítulos del repositorio. Cada edición en PDF y EPUB reúne el contenido de una revisión específica.",
         "integrity": "Verificar autenticidad", "sums": "Sumas SHA-256", "releases": "Consultar ediciones en GitHub",
-        "author": "Sobre el autor", "author_text": "Rodrigo de Oliveira es arquitecto de software y trabaja con .NET, modernización de sistemas y arquitectura de soluciones.",
+        "author": "Sobre el autor", "author_text": "Rodrigo de Oliveira es arquitecto de software con más de 20 años de experiencia y trabaja con .NET, modernización de sistemas y arquitectura de soluciones.",
         "profile": "Conocer al autor", "case_study": "Leer el estudio de caso del libro", "back": "Volver al portafolio", "projects": "Ver en Proyectos",
         "license": "Licencias", "editorial_license": "Contenido editorial y libro", "code_license": "Ejemplos de código",
-        "cover_credit": "Portada representativa de la obra, adaptada a partir de una edición oficial y convertida a WebP.",
-        "recent": "Últimos capítulos publicados", "undated": "Publicaciones sin fecha confirmada",
+        "cover_credit": "Portada adaptada de una edición oficial.",
+        "recent": "Últimos capítulos publicados", "undated": "Capítulos sin fecha de publicación confirmada",
         "no_recent": "El historial aún no registra nuevas publicaciones de capítulos. Consulta el catálogo completo a continuación.",
         "connection": "Los enlaces a GitHub, el feed y las descargas requieren conexión a internet.", "rss": "Seguir las novedades por RSS (portugués de Brasil)", "withdrawn": "Retirada",
     },
 }
+
+UX_COPY = {
+    "pt-BR": {"current": "Edição atual", "expand": "Ver alterações", "area_count": "{count} capítulos", "one_chapter": "1 capítulo", "rss_copy": "Copiar endereço RSS", "rss_address": "Endereço RSS", "copied": "Endereço copiado.", "copy_failed": "Copie o endereço selecionado.", "portrait": "Retrato de Rodrigo de Oliveira", "github": "Os capítulos e as trilhas de estudo abrem no GitHub."},
+    "en": {"current": "Current edition", "expand": "View changes", "area_count": "{count} chapters", "one_chapter": "1 chapter", "rss_copy": "Copy RSS address", "rss_address": "RSS address", "copied": "Address copied.", "copy_failed": "Copy the selected address.", "portrait": "Portrait of Rodrigo de Oliveira", "github": "Chapters and study paths open on GitHub."},
+    "es-419": {"current": "Edición actual", "expand": "Ver cambios", "area_count": "{count} capítulos", "one_chapter": "1 capítulo", "rss_copy": "Copiar dirección RSS", "rss_address": "Dirección RSS", "copied": "Dirección copiada.", "copy_failed": "Copia la dirección seleccionada.", "portrait": "Retrato de Rodrigo de Oliveira", "github": "Los capítulos y las rutas de estudio se abren en GitHub."},
+}
+
 
 AREA_LABELS = {
     "linguagem-e-runtime": ("Language and runtime", "Lenguaje y entorno de ejecución"),
@@ -116,25 +123,38 @@ def edition_links(edition, copy, language):
             f'<p>{size} MB · {copy[ext]}</p></li>'
         )
     return (
-        f'<p>{copy["edition"]} · <time datetime="{published}">{calendar_label(published, language)}</time></p>\n'
+        f'<p class="book-edition">{UX_COPY[language]["current"]} · <time datetime="{published}">{calendar_label(published, language)}</time></p>\n'
         f'          <ul class="book-downloads">{"".join(formats)}</ul>'
     )
 
 
 def edition_notes(edition, copy):
-    notes = render_notes(edition["notesMarkdown"])
+    markdown = edition["notesMarkdown"]
+    notes = render_notes(markdown)
+    # Only repair the known complete plain-text bullet, never inline Markdown.
+    merged = "- Revisão das abordagens de concorrência, cancelamento e tratamento de falhas. - Aprimoramento dos exemplos de consultas com Entity Framework Core e PostgreSQL."
+    corrected = "- Revisão das abordagens de concorrência, cancelamento e tratamento de falhas.\n- Aprimoramento dos exemplos de consultas com Entity Framework Core e PostgreSQL."
+    candidate = "\n".join(corrected if line == merged else line for line in markdown.split("\n"))
+    if candidate != markdown:
+        try:
+            notes = render_notes(candidate)
+        except ValueError:
+            # Keep the original valid rendering if the extra line exceeds a limit.
+            pass
     language = f'<p>{copy["notes_language"]}</p>' if copy["notes_language"] else ""
     return f'{language}<div class="book-release-notes" lang="pt-BR">{notes}</div>'
 
 
-def edition_notes_markup(edition, copy):
+def edition_notes_markup(edition, copy, language):
     if edition is None:
         return ""
     link = f'<p class="book-release-notes"><a href="{release_url(edition["tag"])}">{copy["release_notes"]}</a></p>'
     if not edition.get("notesMarkdown"):
-        return link
-    return (f'<section id="edition-changes" aria-labelledby="edition-changes-title">'
-            f'<h2 id="edition-changes-title">{copy["edition_changes"]}</h2>{edition_notes(edition, copy)}{link}</section>')
+        return f'<div class="container book-edition-notes">{link}</div>'
+    return (f'<section class="section" id="edition-changes" aria-labelledby="edition-changes-title">'
+            f'<div class="container"><h2 id="edition-changes-title">{copy["edition_changes"]}</h2>'
+            f'<details class="book-disclosure"><summary>{UX_COPY[language]["expand"]}</summary>'
+            f'{edition_notes(edition, copy)}{link}</details></div></section>')
 
 
 def catalog_sections(snapshot, language):
@@ -151,9 +171,10 @@ def catalog_sections(snapshot, language):
             chapter = chapters[chapter_id]
             url = escape(blob_url(catalog["sourceCommit"], chapter["path"]), quote=True)
             items.append(f'<li><a href="{url}" lang="pt-BR">{chapter_id} · {escape(chapter["title"])}</a></li>')
+        count = UX_COPY[language]["one_chapter"] if len(items) == 1 else UX_COPY[language]["area_count"].format(count=len(items))
         sections.append(
             f'          <section><h3><a href="{area_url}"{label_lang}>{escape(title)}</a></h3>'
-            f'<ul>{"".join(items)}</ul></section>'
+            f'<details open><summary>{count}</summary><ul>{"".join(items)}</ul></details></section>'
         )
     return "\n".join(sections), len(chapters)
 
@@ -183,7 +204,7 @@ def recent_markup(snapshot, language, copy):
             for item in items:
                 chapter = chapters[item["subjectId"]]
                 links.append(chapter_event_markup(item, chapter, language, blob_url(source_commit, chapter["path"])))
-            groups.append(heading + "<ul>" + "".join(f"<li>{link}</li>" for link in links) + "</ul>")
+            groups.append(heading + "<ul class=\"book-recent\">" + "".join(f"<li>{link}</li>" for link in links) + "</ul>")
     return "".join(groups)
 
 
@@ -207,7 +228,8 @@ def history_markup(snapshot, language, copy):
         day = edition["publishedAt"][:10]
         guide = blob_url(commit, "docs/livro.md#autenticidade-e-proced%C3%AAncia")
         anchor = f' id="{events[tag]}"' if tag in events else ""
-        label = f'{copy["edition"]} · <time datetime="{day}">{calendar_label(day, language)}</time>'
+        edition_label = UX_COPY[language]["current"] if tag == snapshot["referenceEditionTag"] and edition["status"] == "available" else copy["edition"]
+        label = f'{edition_label} · <time datetime="{day}">{calendar_label(day, language)}</time>'
         if edition["status"] == "withdrawn":
             editions.append(f'<li{anchor}>{label} · {copy["withdrawn"]}</li>')
             continue
@@ -220,7 +242,7 @@ def history_markup(snapshot, language, copy):
         editions.append(f'''<li{anchor}><a href="{release_url(tag)}">{label}</a>
             <ul><li><a href="{guide}">{copy["integrity"]}</a></li>
             <li><a href="{asset_url(tag, "SHA256SUMS")}">{copy["sums"]}</a></li></ul>{notes}</li>''')
-    return f'<ul>{"".join(items + editions)}</ul>' if items or editions else ""
+    return f'<ul class="book-history-list">{"".join(items + editions)}</ul>' if items or editions else ""
 
 
 def structured_data(language, description, edition):
@@ -247,6 +269,7 @@ def structured_data(language, description, edition):
 
 def render(snapshot, language):
     copy = COPY[language]
+    ux = UX_COPY[language]
     title = escape(snapshot["title"], quote=True)
     route = ROUTES[language]
     home = HOMES[language]
@@ -267,6 +290,8 @@ def render(snapshot, language):
     navigation = "".join(f'<li><a href="#{key}">{copy[key]}</a></li>' for key in ("recent", "chapters", "history", "author"))
     sections, chapter_count = catalog_sections(snapshot, language)
     count = copy["chapter_count"].format(chapters=chapter_count, areas=len(snapshot["catalog"]["areas"]))
+    title_parts = title.split(": ", 1)
+    heading = title_parts[0] + (f': <span class="book-subtitle">{title_parts[1]}</span>' if len(title_parts) == 2 else "")
     cover = f'<img class="book-cover" src="{COVER}" width="600" height="900" alt="{copy["cover"]}">'
     social_url = SITE_ORIGIN + SOCIAL_IMAGE
     other_locales = "\n".join(f'  <meta property="og:locale:alternate" content="{other["locale"]}">'
@@ -327,17 +352,17 @@ def render(snapshot, language):
     <section class="section" id="downloads" data-public-anchor>
       <div class="container book-intro">
         <div>
-          <h1 lang="pt-BR">{title}</h1>
+          <h1 lang="pt-BR">{heading}</h1>
           <p>{copy['intro']}</p>
-          <p>{copy['language']}</p>
+          <p class="book-meta">{count} · {copy['language']}</p>
           {edition_links(edition, copy, language)}
           <p>{copy['connection']}</p>
-          {edition_notes_markup(edition, copy)}
         </div>
         {cover}
       </div>
     </section>
-    <nav class="container" aria-label="{copy['nav']}"><ul class="book-actions">{navigation}</ul></nav>
+    <nav class="container book-nav" aria-label="{copy['nav']}"><ul class="book-actions">{navigation}</ul></nav>
+    {edition_notes_markup(edition, copy, language)}
     <section class="section" id="recent" data-public-anchor>
       <div class="container">
         <h2>{copy['recent']}</h2>
@@ -347,8 +372,8 @@ def render(snapshot, language):
     <section class="section" id="chapters" data-public-anchor>
       <div class="container">
         <h2>{copy['chapters']}</h2>
-        <p>{count}. {copy['catalog_intro']}</p>
-        <p>{copy['chapter_language']}.</p>
+        <p>{copy['catalog_intro']}</p>
+        <p>{copy['chapter_language']}. {ux['github']}</p>
         <ul class="book-actions"><li><a href="{blob_url(source, snapshot['catalog']['indexPath'])}">{copy['index']}</a></li>
           <li><a href="{blob_url(source, 'docs/roadmap-de-estudos.md')}">{copy['roadmap']}</a></li></ul>
         <div class="book-areas">
@@ -361,16 +386,24 @@ def render(snapshot, language):
         <h2>{copy['history']}</h2>
         <p>{copy['history_intro']}</p>
         {history_markup(snapshot, language, copy)}
-        <ul class="book-actions"><li><a href="{RSS_ROUTE}" type="application/rss+xml">{copy['rss']}</a></li>
-          <li><a href="{UPSTREAM}/releases">{copy['releases']}</a></li></ul>
+        <div class="book-rss" data-rss-feed>
+          <p>{copy['rss']}</p>
+          <button class="button secondary" type="button" hidden>{ux['rss_copy']}</button>
+          <details data-rss-fallback><summary>{ux['rss_address']}</summary><input type="text" aria-label="{ux['rss_address']}" value="{SITE_ORIGIN}{RSS_ROUTE}" readonly><a href="{RSS_ROUTE}" type="application/rss+xml">{ux['rss_address']}</a></details>
+          <p role="status" data-copied="{ux['copied']}" data-copy-failed="{ux['copy_failed']}"></p>
+        </div>
+        <p><a href="{UPSTREAM}/releases">{copy['releases']}</a></p>
       </div>
     </section>
     <section class="section" id="author" data-public-anchor>
       <div class="container">
         <h2>{copy['author']}</h2>
-        <p>{copy['author_text']}</p>
-        <ul class="book-actions"><li><a href="{home}#about">{copy['profile']}</a></li>
-          <li><a href="{home}case-studies/engenharia-dotnet/">{copy['case_study']}</a></li></ul>
+        <div class="book-author">
+          <img src="/assets/profile/rodrigo-about.webp" alt="{ux['portrait']}" width="320" height="428" loading="lazy" decoding="async">
+          <div><p>{copy['author_text']}</p>
+          <ul class="book-actions"><li><a href="{home}#about">{copy['profile']}</a></li>
+            <li><a href="{home}case-studies/engenharia-dotnet/">{copy['case_study']}</a></li></ul></div>
+        </div>
         <h3>{copy['license']}</h3>
         <ul><li>{copy['editorial_license']} · <a href="{escape(snapshot['licenses']['editorial'], quote=True)}">CC BY-NC 4.0</a></li>
           <li>{copy['code_license']} · <a href="{escape(snapshot['licenses']['code'], quote=True)}">MIT</a></li></ul>
