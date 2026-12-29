@@ -27,9 +27,20 @@ function expectedHeadingSize(route, width) {
 
 async function inspect(page, route, width) {
   await page.setViewportSize({ width, height: 900 });
-  await page.waitForFunction((expectedWidth) => window.innerWidth === expectedWidth, width);
-  // Viewport units can still reflect the previous layout in the resize frame.
-  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  const expectedSize = expectedHeadingSize(route, width);
+  const label = route + " at " + width + "px";
+  // Window dimensions update before viewport units in some resize frames.
+  await page.waitForFunction(({ width, expectedSize }) => {
+    const heading = document.querySelector("main h1");
+    return window.innerWidth === width && heading &&
+      Math.abs(parseFloat(getComputedStyle(heading).fontSize) - expectedSize) <= .5;
+  }, { width, expectedSize }, { timeout: 3000 }).catch(async error => {
+    const heading = await page.evaluate(() => {
+      const h1 = document.querySelector("main h1");
+      return h1 ? getComputedStyle(h1).fontSize : "missing";
+    });
+    throw new Error(`${label} expected H1 near ${expectedSize}px, measured ${heading}`, { cause: error });
+  });
   const result = await page.evaluate(() => {
     const h1 = document.querySelector("main h1");
     const headings = [...document.querySelectorAll("main h1, main h2, main h3, main h4")].filter(el => el.getClientRects().length && !el.closest(".visually-hidden"));
@@ -44,9 +55,8 @@ async function inspect(page, route, width) {
       overflow: document.documentElement.scrollWidth > innerWidth + 1,
     };
   });
-  const label = route + " at " + width + "px";
   assert.equal(result.root, 16, label + " default root");
-  assert.ok(result.h1 > 0 && Math.abs(result.h1 - expectedHeadingSize(route, width)) <= .5, label + " H1: " + result.h1);
+  assert.ok(result.h1 > 0 && Math.abs(result.h1 - expectedSize) <= .5, label + " H1: " + result.h1);
   const h2Oversize = result.headings.filter(h => h.tag === "H2" && h.size > 32.1);
   assert.deepEqual(h2Oversize, [], label + " H2 scale");
   assert.deepEqual(result.headings.filter(h => h.overflow), [], label + " heading geometry");

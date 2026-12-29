@@ -345,8 +345,9 @@ async function checkIndex(page, language, width) {
   assert.equal(await page.locator(`.site-footer a[href="${language.folder}"]`).count(), 0, context);
   assert.equal(await page.locator(".authorial-thumbnail").first().getAttribute("aria-hidden"), "true", context);
   assert.equal(await page.locator(".authorial-thumbnail[data-lazy] img").first().getAttribute("loading"), "lazy", context);
+  const utilityHeading = Math.min(40, Math.max(28, 24 + width * .0125));
+  assert.ok(Math.abs(trace.heading - utilityHeading) <= .5, `${context}: H1 ${trace.heading}px`);
   if (width >= 901) {
-    assert.ok(trace.heading >= 48 && trace.heading <= 56, JSON.stringify(trace));
     assert.ok(trace.padding >= 40 && trace.padding <= 48, JSON.stringify(trace));
   }
   if (width === 1363 && language.lang === "pt-BR") {
