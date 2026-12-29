@@ -14,6 +14,9 @@ import zap_control
 import zap_history
 
 
+FIXTURE_KEYS = {name: chr(65 + index) * 43 for index, name in enumerate(active_probe.FUNCTION_NAMES.values())}
+
+
 class HelperTests(unittest.TestCase):
     def test_public_probe_accounts_for_every_request_and_fails_closed(self):
         inventory = [{"method": "GET", "url": public_probe.frontend_origin() + "/", "headers": {}}]
@@ -108,7 +111,7 @@ class HelperTests(unittest.TestCase):
                      self.assertRaisesRegex(RuntimeError, "public egress"):
                     active_probe.main()
                 calls = []
-                def fake_call(method, path, status, body=None, *, origin, allowed_origin, identity="valid"):
+                def fake_call(method, path, status, body=None, *, origin, allowed_origin, identity="valid", function_keys=None, include_function_key=True):
                     calls.append((method, path, status, origin, allowed_origin))
                     if path == "/api/web-push/config":
                         return {"enabled": True, "vapidPublicKey": "synthetic"}
@@ -116,13 +119,15 @@ class HelperTests(unittest.TestCase):
                         return {"subscriptionId": "synthetic", "cancellationCapability": "synthetic"}
                     return {}
                 with mock.patch.object(active_probe.socket, "create_connection", side_effect=OSError("blocked")), \
+                     mock.patch.object(active_probe, "FIXTURE_KEYS_PATH", mock.Mock(read_text=mock.Mock(return_value=json.dumps(FIXTURE_KEYS)))), \
                      mock.patch.object(active_probe, "call", side_effect=fake_call), contextlib.redirect_stdout(io.StringIO()) as output:
                     active_probe.main()
-                self.assertEqual(15, len(calls))
+                self.assertEqual(16, len(calls))
                 self.assertTrue(json.loads(output.getvalue())["egressBlocked"])
                 self.assertIn(("DELETE", "/api/subscriptions", 202, origin, origin), calls)
                 self.assertIn(("POST", "/api/subscriptions", 403, "https://unauthorized.invalid", origin), calls)
                 with mock.patch.object(active_probe.socket, "create_connection", side_effect=OSError("blocked")), \
+                     mock.patch.object(active_probe, "FIXTURE_KEYS_PATH", mock.Mock(read_text=mock.Mock(return_value=json.dumps(FIXTURE_KEYS)))), \
                      mock.patch.object(active_probe, "call", return_value={}), self.assertRaisesRegex(RuntimeError, "enabled path"):
                     active_probe.main()
 
@@ -149,7 +154,7 @@ class HelperTests(unittest.TestCase):
                                        io.BytesIO(b"synthetic non JSON denial"))
         with mock.patch.object(active_probe.OPENER, "open", side_effect=error):
             self.assertEqual({}, active_probe.call("GET", "/api/web-push/config", 401,
-                             origin=origin, allowed_origin=origin, identity="absent"))
+                             origin=origin, allowed_origin=origin, identity="absent", function_keys=FIXTURE_KEYS))
         self.assertEqual(401, active_probe.RECORDS[-1]["status"])
         response = mock.MagicMock()
         response.status = 200
@@ -157,9 +162,30 @@ class HelperTests(unittest.TestCase):
         response.__enter__.return_value = response
         with mock.patch.object(active_probe.OPENER, "open", return_value=response), \
              self.assertRaises(active_probe.PreflightError) as failure:
-            active_probe.call("GET", "/api/web-push/config", 200, origin=origin, allowed_origin=origin)
+            active_probe.call("GET", "/api/web-push/config", 200, origin=origin, allowed_origin=origin, function_keys=FIXTURE_KEYS)
         self.assertEqual("PREFLIGHT_RESPONSE_SCHEMA", failure.exception.detail)
         active_probe.RECORDS.clear()
+
+    def test_function_keys_are_separate_from_identity_and_not_used_for_admin(self):
+        self.assertEqual({"x-functions-key": FIXTURE_KEYS["get-web-push-configuration"]},
+                         active_probe.function_key_headers("GET", "/api/web-push/config", FIXTURE_KEYS))
+        self.assertEqual({}, active_probe.function_key_headers("GET", "/api/web-push/config", FIXTURE_KEYS, include=False))
+        self.assertEqual({}, active_probe.function_key_headers("POST", "/api/web-push/test", FIXTURE_KEYS))
+        self.assertEqual({}, active_probe.function_key_headers("GET", "/api/health", FIXTURE_KEYS))
+        for invalid in ({}, {**FIXTURE_KEYS, "master": "X" * 43},
+                        dict.fromkeys(FIXTURE_KEYS, "A" * 43)):
+            with self.assertRaises(active_probe.PreflightError):
+                active_probe.validate_function_keys(invalid)
+
+    def test_history_marks_only_temporary_frontend_records(self):
+        def message(kind, path):
+            return {"requestHeader": f"GET https://site.example{path} HTTP/1.1\r\n",
+                    "responseHeader": "", "type": kind}
+        messages = [message("0", "/parent"), message(1, "/parent/")]
+        with mock.patch.object(zap_history, "api", side_effect=lambda p: {"messages": messages}
+                              if "messages" in p else {"version": "2.17.1"}), contextlib.redirect_stdout(io.StringIO()) as output:
+            zap_history.main("https://site.example", "frontend")
+        self.assertEqual([True, False], [r["siteTreePlaceholder"] for r in json.loads(output.getvalue())["requests"]])
 
     def test_active_probe_call_keeps_response_data_out_of_records(self):
         active_probe.RECORDS.clear()
@@ -169,13 +195,14 @@ class HelperTests(unittest.TestCase):
         response.__enter__.return_value = response
         with mock.patch.object(active_probe.OPENER, "open", return_value=response):
             self.assertEqual({"subscriptionId": "secret"}, active_probe.call("POST", "/api/subscriptions", 201,
-                {"synthetic": True}, origin="https://rodrioliveira.com", allowed_origin="https://rodrioliveira.com"))
+                {"synthetic": True}, origin="https://rodrioliveira.com", allowed_origin="https://rodrioliveira.com",
+                function_keys=FIXTURE_KEYS))
         self.assertEqual([{"method": "POST", "path": "/api/subscriptions", "status": 201,
-                           "phase": "preflight", "case": "allowed", "identityCase": "valid"}], active_probe.RECORDS)
+                           "phase": "preflight", "case": "allowed", "identityCase": "valid", "functionKeyCase": "present"}], active_probe.RECORDS)
         error = urllib.error.HTTPError(active_probe.BASE, 403, "denied", {}, io.BytesIO(b"{}"))
         with mock.patch.object(active_probe.OPENER, "open", side_effect=error):
             active_probe.call("POST", "/api/subscriptions", 403, b"{}",
-                origin="https://unauthorized.invalid", allowed_origin="https://rodrioliveira.com")
+                origin="https://unauthorized.invalid", allowed_origin="https://rodrioliveira.com", function_keys=FIXTURE_KEYS)
         self.assertEqual("denied", active_probe.RECORDS[-1]["case"])
         with mock.patch.object(active_probe.OPENER, "open", return_value=response), self.assertRaisesRegex(RuntimeError, "Unexpected status"):
             active_probe.call("GET", "/api/health", 200,

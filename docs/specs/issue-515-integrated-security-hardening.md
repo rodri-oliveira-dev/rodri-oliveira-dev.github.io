@@ -71,3 +71,15 @@ Validação local: 43 testes Python de segurança passaram; diff sem erros de wh
 | Backend isolado | ERROR na fase preflight, zero registros preservados | Confirmar identidade, registro, cancelamento, isolamento e cobertura do scanner |
 
 O complemento preserva as falhas parciais e a classificação fechada no schema 3, corrige a interpretação de controles negativos sem JSON e restringe releituras do histórico e novas tentativas de readiness. A causa exata das falhas anteriores é indeterminada com os artifacts existentes. O aceite RF-02/03/04 ainda requer CI integral, nova execução manual autorizada e disposição dos alertas; a issue segue aberta.
+
+
+### Complemento após a execução 52490975128 (29/12/2026)
+
+| Requisito | Evidência da execução | Aceite restante |
+| --- | --- | --- |
+| RF-02, backend passivo | PASS; 12 requisições, cobertura completa; dois Low e dois Informational | Regressão no próximo run e disposição dos alertas |
+| RF-02, frontend passivo | 55 respostas HTTP 200; 59 placeholders ultrapassaram o limite anterior de 56 | Validar tipo temporário e árvore de nós derivados do inventário, com multiplicidade real exata |
+| RF-03 | 401 no caso de identidade válida antes do registro; trigger exige Function Key | Provar chave descartável por função e controle negativo sem chave, além de todos os controles de negócio e scan isolado |
+| RF-04 | Diagnóstico do complemento anterior identificou as fases e contadores exatos | Correlacionar nova evidência incluindo categorias da Function Key, sem material sensível |
+
+A correção mantém os gates e o contrato produtivo íntegros. A árvore deriva do inventário; as chaves são geradas por execução apenas no host descartável e nas duas sementes fixas de scanner. A ausência de uma captura do tipo de histórico e da camada do 401 impede atribuir uma causa única comprovada antes do novo run. CI completa e homologação real permanecem obrigatórias; não fechar #515 automaticamente.

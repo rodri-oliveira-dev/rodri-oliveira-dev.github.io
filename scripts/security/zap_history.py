@@ -54,8 +54,8 @@ def main(origin, mode, direct_origin=None):
                     blocked_external_attempts += 1
                     continue
                 raise RuntimeError(f"Out-of-scope origin in ZAP history (response status {status})")
-            if mode == "frontend" and method not in {"GET", "HEAD"}:
-                raise RuntimeError("Forbidden frontend method in ZAP history")
+            if mode == "frontend" and (method not in {"GET", "HEAD"} or url.query or url.fragment):
+                raise RuntimeError("Forbidden frontend method or URL in ZAP history")
             backend_paths = {"/api/web-push/config"} if role == "gateway" else {"/api/health", "/api/web-push/config"}
             if mode == "backend" and (method not in {"GET", "OPTIONS"} or url.query or url.fragment or
                                       (status > 0 and url.path not in backend_paths)):
@@ -66,7 +66,13 @@ def main(origin, mode, direct_origin=None):
                     raise RuntimeError("Active scanner touched the administrative test route")
                 path = next((route for route in ("/api/health", "/api/web-push/config", "/api/subscriptions")
                              if path == route or path.startswith(route + "/")), "/scanner-probe")
-            output.append({"method": method, "path": path, "status": status, **({"destinationRole": role} if role else {})})
+            entry = {"method": method, "path": path, "status": status,
+                     **({"destinationRole": role} if role else {})}
+            if mode == "frontend" and status == 0:
+                # Core API exposes the HistoryReference type. Only TYPE_TEMPORARY
+                # (0) is a synthetic site-tree placeholder, not a proxied failure.
+                entry["siteTreePlaceholder"] = str(message.get("type")) == "0"
+            output.append(entry)
         if len(messages) < 500:
             break
     else:
