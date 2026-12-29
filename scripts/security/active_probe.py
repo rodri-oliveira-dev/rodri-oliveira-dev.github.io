@@ -4,6 +4,7 @@
 import base64
 import json
 import os
+import pathlib
 import re
 import socket
 import sys
@@ -18,6 +19,12 @@ Y = bytes.fromhex("4fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf5
 KEY = base64.urlsafe_b64encode(b"\x04" + X + Y).decode().rstrip("=")
 AUTH = base64.urlsafe_b64encode(b"0123456789abcdef").decode().rstrip("=")
 RECORDS = []
+FIXTURE_KEYS_PATH = pathlib.Path("/zap/dast-function-keys.json")
+FUNCTION_NAMES = {
+    ("GET", "/api/web-push/config"): "get-web-push-configuration",
+    ("POST", "/api/subscriptions"): "registersubscription",
+    ("DELETE", "/api/subscriptions"): "revokesubscription",
+}
 
 
 class PreflightError(RuntimeError):
@@ -48,6 +55,21 @@ def identity_headers(valid=True):
             "X-MS-CLIENT-PRINCIPAL": base64.b64encode(json.dumps(principal).encode()).decode()}
 
 
+def validate_function_keys(keys):
+    if (not isinstance(keys, dict) or set(keys) != set(FUNCTION_NAMES.values())
+            or any(not isinstance(value, str) or not re.fullmatch(r"[A-Za-z0-9_-]{43}", value)
+                   for value in keys.values()) or len(set(keys.values())) != len(keys)):
+        raise PreflightError("Invalid isolated function-key fixture", "PREFLIGHT_UNEXPECTED")
+    return keys
+
+
+def function_key_headers(method, path, keys, *, include=True):
+    name = FUNCTION_NAMES.get((method, path))
+    if not name or not include:
+        return {}
+    return {"x-functions-key": validate_function_keys(keys)[name]}
+
+
 def probe_origin():
     origin = os.environ.get("DAST_PROBE_ORIGIN", "")
     allowed = os.environ.get("DAST_ALLOWED_ORIGIN", "")
@@ -56,12 +78,14 @@ def probe_origin():
     return origin
 
 
-def call(method, path, expected, body=None, *, origin, allowed_origin, identity="valid"):
+def call(method, path, expected, body=None, *, origin, allowed_origin, identity="valid", function_keys=None, include_function_key=True):
     headers = {"Origin": origin}
     if identity in {"valid", "invalid"}:
         headers.update(identity_headers(identity == "valid"))
     elif identity != "absent":
         raise ValueError("Invalid synthetic identity case")
+    headers.update(function_key_headers(method, path, function_keys, include=include_function_key))
+    key_case = ("present" if include_function_key else "absent") if (method, path) in FUNCTION_NAMES else "not_applicable"
     if body is not None:
         headers["Content-Type"] = "application/json"
     request = urllib.request.Request(BASE + path, method=method, headers=headers,
@@ -76,7 +100,8 @@ def call(method, path, expected, body=None, *, origin, allowed_origin, identity=
         status = response.status
         data = response.read(8192)
     RECORDS.append({"method": method, "path": path, "status": status, "phase": "preflight",
-                    "case": "allowed" if origin == allowed_origin else "denied", "identityCase": identity})
+                    "case": "allowed" if origin == allowed_origin else "denied", "identityCase": identity,
+                    "functionKeyCase": key_case})
     if status != expected:
         detail = ("PREFLIGHT_NOT_READY" if path == "/api/health" and status in {404, 502, 503, 504}
                   else "PREFLIGHT_HTTP_STATUS")
@@ -100,8 +125,9 @@ def call(method, path, expected, body=None, *, origin, allowed_origin, identity=
 def main():
     RECORDS.clear()
     origin = probe_origin()
-    def request(method, path, expected, body=None, request_origin=origin, identity="valid"):
-        return call(method, path, expected, body, origin=request_origin, allowed_origin=origin, identity=identity)
+    def request(method, path, expected, body=None, request_origin=origin, identity="valid", include_function_key=True):
+        return call(method, path, expected, body, origin=request_origin, allowed_origin=origin, identity=identity,
+                    function_keys=function_keys, include_function_key=include_function_key)
 
     # IP literal proves the network has no direct public egress regardless of DNS.
     try:
@@ -110,7 +136,9 @@ def main():
         pass
     else:
         raise PreflightError("Internal network has public egress", "PREFLIGHT_EGRESS")
+    function_keys = validate_function_keys(json.loads(FIXTURE_KEYS_PATH.read_text(encoding="utf-8")))
     request("GET", "/api/health", 200)
+    request("GET", "/api/web-push/config", 401, include_function_key=False)
     request("GET", "/api/web-push/config", 401, identity="absent")
     request("GET", "/api/web-push/config", 401, identity="invalid")
     config = request("GET", "/api/web-push/config", 200)

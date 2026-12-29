@@ -121,13 +121,26 @@ class RunnerTests(unittest.TestCase):
             (work / "raw-report.json").write_text('{"site":[{"alerts":[]}]}', encoding="utf-8")
             (work / "raw-report.html").write_text("synthetic", encoding="utf-8")
             preflight = [
-                {"method": "GET", "path": "/api/web-push/config", "status": 401, "phase": "preflight", "identityCase": "absent"},
-                {"method": "GET", "path": "/api/web-push/config", "status": 401, "phase": "preflight", "identityCase": "invalid"},
-                {"method": "GET", "path": "/api/web-push/config", "status": 200, "phase": "preflight", "identityCase": "valid"},
-                {"method": "POST", "path": "/api/subscriptions", "status": 401, "phase": "preflight", "identityCase": "absent"},
-                {"method": "POST", "path": "/api/subscriptions", "status": 201, "phase": "preflight", "identityCase": "valid"},
-                {"method": "DELETE", "path": "/api/subscriptions", "status": 202, "phase": "preflight"},
-                {"method": "GET", "path": "/api/web-push/test/synthetic", "status": 401, "phase": "preflight"},
+                {"method": method, "path": path, "status": status, "phase": "preflight",
+                 "identityCase": identity, "functionKeyCase": key}
+                for method, path, status, identity, key in (
+                    ("GET", "/api/health", 200, "valid", "not_applicable"),
+                    ("GET", "/api/web-push/config", 401, "valid", "absent"),
+                    ("GET", "/api/web-push/config", 401, "absent", "present"),
+                    ("GET", "/api/web-push/config", 401, "invalid", "present"),
+                    ("GET", "/api/web-push/config", 200, "valid", "present"),
+                    ("POST", "/api/subscriptions", 401, "absent", "present"),
+                    ("POST", "/api/subscriptions", 201, "valid", "present"),
+                    ("POST", "/api/subscriptions", 202, "valid", "present"),
+                    ("POST", "/api/subscriptions", 403, "valid", "present"),
+                    ("POST", "/api/subscriptions", 400, "valid", "present"),
+                    ("DELETE", "/api/subscriptions", 400, "valid", "present"),
+                    ("DELETE", "/api/subscriptions", 202, "valid", "present"),
+                    ("DELETE", "/api/subscriptions", 202, "valid", "present"),
+                    ("POST", "/api/subscriptions", 201, "valid", "present"),
+                    ("POST", "/api/web-push/test", 401, "valid", "not_applicable"),
+                    ("GET", "/api/web-push/test/synthetic", 401, "valid", "not_applicable"),
+                )
             ]
             scanned = [
                 {"method": "GET", "path": "/api/health", "status": 200},
@@ -178,14 +191,24 @@ class RunnerTests(unittest.TestCase):
                 coverage = json.loads((out / "coverage.json").read_text())
                 self.assertTrue(coverage["scannerRegistration"])
                 self.assertTrue(coverage["businessRevocation"])
+                self.assertEqual(["absent", "not_applicable", "present"], coverage["functionKeyCases"])
                 self.assertEqual(2, coverage["blockedExternalAttempts"])
                 self.assertIn(["docker", "network", "create", "--internal", "--driver", "bridge", "dast-net-synthetic"], calls)
                 self.assertFalse(any("--publish" in command or "-p" in command for command in calls))
-                function_run = next(command for command in calls if command[:3] == ["docker", "run", "-d"] and
+                function_run = next(command for command in calls if command[:2] == ["docker", "create"] and
                                     any(item.startswith("Notifications__AllowedOriginsJson=") for item in command))
                 probe_run = next(command for command in calls if "/zap/wrk/active_probe.py" in command)
                 canonical = dast.frontend_origin()
                 self.assertIn(f"Notifications__AllowedOriginsJson={json.dumps([canonical])}", function_run)
+                self.assertIn("AzureWebJobsSecretStorageType=files", function_run)
+                self.assertIn("FUNCTIONS_SECRETS_PATH=/dast-function-secrets", function_run)
+                self.assertTrue(any(command[:2] == ["docker", "cp"] for command in calls))
+                self.assertTrue(any(command[:2] == ["docker", "start"] for command in calls))
+                self.assertTrue(any("target=/zap/dast-function-keys.json,readonly" in arg for arg in probe_run))
+                self.assertFalse((work / "dast-function-keys.json").exists())
+                self.assertFalse((work / "dast-function-secrets").exists())
+                self.assertEqual(2, (work / "plan.yaml").read_text().count("x-functions-key:"))
+                self.assertNotIn("x-functions-key", json.dumps(manifest))
                 self.assertIn(f"DAST_PROBE_ORIGIN={canonical}", probe_run)
                 self.assertIn(f"DAST_ALLOWED_ORIGIN={canonical}", probe_run)
                 self.assertIn("--network", probe_run)
@@ -197,7 +220,7 @@ class RunnerTests(unittest.TestCase):
                 calls.clear()
                 with mock.patch.object(dast, "load_domain_config", return_value={"canonicalOrigin": legacy}):
                     self.assertEqual(0, dast.active(out, "synthetic-sha", False))
-                function_run = next(command for command in calls if command[:3] == ["docker", "run", "-d"] and
+                function_run = next(command for command in calls if command[:2] == ["docker", "create"] and
                                     any(item.startswith("Notifications__AllowedOriginsJson=") for item in command))
                 probe_run = next(command for command in calls if "/zap/wrk/active_probe.py" in command)
                 self.assertIn(f"Notifications__AllowedOriginsJson={json.dumps([legacy])}", function_run)
@@ -220,6 +243,31 @@ class RunnerTests(unittest.TestCase):
                 network_internal = "false"
                 self.assertEqual(1, dast.active(out, "synthetic-sha", False))
                 self.assertEqual("ISOLATION_FAILURE", json.loads((out / "manifest.json").read_text())["statusReason"])
+
+    def test_fixture_keys_are_ephemeral_function_scoped_and_not_in_artifacts(self):
+        from active_probe import FUNCTION_NAMES
+        with tempfile.TemporaryDirectory() as temporary:
+            work = pathlib.Path(temporary)
+            keys, folder, probe_file = dast.prepare_fixture_keys(work)
+            self.assertEqual(set(FUNCTION_NAMES.values()), set(keys))
+            self.assertEqual(3, len(set(keys.values())))
+            self.assertEqual({f"{name}.json" for name in keys}, {p.name for p in folder.iterdir()})
+            for name, value in keys.items():
+                data = json.loads((folder / f"{name}.json").read_text())
+                self.assertEqual([{"name": "dast-fixture", "value": value, "encrypted": False}], data["keys"])
+                self.assertEqual(0o600, (folder / f"{name}.json").stat().st_mode & 0o777)
+            self.assertEqual(keys, json.loads(probe_file.read_text()))
+            self.assertEqual(0o600, probe_file.stat().st_mode & 0o777)
+            plan = dast.plan_text("http://dast-stack", True, site_origin=dast.frontend_origin(), function_keys=keys)
+            self.assertIn(keys["get-web-push-configuration"], plan)
+            self.assertIn(keys["registersubscription"], plan)
+            self.assertNotIn(keys["revokesubscription"], plan)
+            self.assertEqual(2, plan.count("x-functions-key:"))
+            out = work / "dast-active"
+            dast.write_report(out, "active", "ERROR", [], [], "sha", "active-isolated", 0)
+            for artifact in out.iterdir():
+                for value in keys.values():
+                    self.assertNotIn(value, artifact.read_text())
 
     def test_restore_timeout_is_sanitized_and_consolidated(self):
         with tempfile.TemporaryDirectory() as temporary:

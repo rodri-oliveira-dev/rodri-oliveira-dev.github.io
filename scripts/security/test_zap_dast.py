@@ -237,13 +237,34 @@ class InventoryTests(unittest.TestCase):
 
     def test_history_ignores_only_matching_request_only_site_entries(self):
         expected = [{"method": "GET", "path": "/en/", "status": 200}]
-        dast.verify_history(expected, expected + [{"method": "GET", "path": "/en", "status": 0}])
+        dast.verify_history(expected, expected + [{"method": "GET", "path": "/en", "status": 0, "siteTreePlaceholder": True}])
         nested = [{"method": "GET", "path": "/case-studies/example/", "status": 200}]
-        dast.verify_history(nested, nested + [{"method": "GET", "path": "/case-studies", "status": 0}])
+        dast.verify_history(nested, nested + [{"method": "GET", "path": "/case-studies", "status": 0, "siteTreePlaceholder": True}])
         with self.assertRaises(dast.DastError):
-            dast.verify_history(expected, expected + [{"method": "GET", "path": "/api/subscriptions", "status": 0}])
+            dast.verify_history(expected, expected + [{"method": "GET", "path": "/api/subscriptions", "status": 0, "siteTreePlaceholder": True}])
         with self.assertRaises(dast.DastError):
             dast.verify_history(expected, [{"method": "GET", "path": "/en/", "status": 0}])
+
+    def test_frontend_tree_uses_ancestor_nodes_not_http_request_count(self):
+        # 55 actual responses, 59 legitimate typed tree nodes (the failed run shape).
+        # Use synthetic paths so future sitemap changes do not change this regression.
+        paths = [f"/section{i % 6}/page{i}/" for i in range(55)]
+        expected = [{"method": "GET", "path": path, "status": 200} for path in paths]
+        placeholders = [{"method": "GET", "path": path.rstrip("/"), "status": 0,
+                         "siteTreePlaceholder": True} for path in paths]
+        placeholders.extend({"method": "GET", "path": f"/section{i}", "status": 0,
+                             "siteTreePlaceholder": True} for i in range(4))
+        self.assertEqual(59, len(placeholders))
+        dast.verify_history(expected, expected + placeholders)
+        for rogue in ({**placeholders[0], "siteTreePlaceholder": False},
+                      {**placeholders[0], "path": "/section0/unreviewed"},
+                      {**placeholders[0], "method": "HEAD"},
+                      placeholders[0]):
+            with self.subTest(rogue=rogue), self.assertRaises(dast.DastError):
+                dast.verify_history(expected, expected + placeholders + [rogue])
+        # A temporary record must never replace a real response.
+        with self.assertRaises(dast.DastError):
+            dast.verify_history(expected, expected[:-1] + placeholders)
 
     def test_passive_plan_waits_for_probe_signal_before_reports(self):
         plan = dast.plan_text(dast.FRONTEND_ORIGIN, False)
