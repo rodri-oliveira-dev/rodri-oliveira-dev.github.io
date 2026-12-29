@@ -81,6 +81,14 @@ jobs:
           retention-days: 7
           if-no-files-found: error
 
+      - name: Select Terraform initialization scope
+        id: pr_scope
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: python3 -B .github/scripts/terraform-validation-scope.py
+
       - name: Set up Terraform
         if: steps.scope.outputs.mode != 'reuse'
         uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
@@ -116,8 +124,20 @@ jobs:
       - name: Initialize and validate without remote backend
         if: steps.scope.outputs.mode != 'reuse'
         shell: bash
+        env:
+          PR_INIT_MODE: ${{ steps.pr_scope.outputs.mode }}
         run: |
           set -euo pipefail
+
+          if [[ "$PR_INIT_MODE" == 'isolated-cache' ]]; then
+            if cache="$(mktemp -d "$RUNNER_TEMP/terraform-providers.XXXXXXXX")"; then
+              # Share only downloads made by this step, after signed lock verification.
+              export TF_PLUGIN_CACHE_DIR="$cache"
+              unset TF_PLUGIN_CACHE_MAY_BREAK_DEPENDENCY_LOCK_FILE
+            else
+              echo "Ephemeral provider cache unavailable; using ordinary initialization." >> "$GITHUB_STEP_SUMMARY"
+            fi
+          fi
 
           for directory in infra/terraform infra/terraform/identity-reconciliation infra/terraform/runtime-iam infra/terraform/diagnostics infra/terraform/notification-iam; do
             terraform -chdir="$directory" init \

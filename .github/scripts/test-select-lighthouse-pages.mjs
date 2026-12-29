@@ -86,6 +86,29 @@ test("PR #461 equivalent selects zero pages for documentation and disclosure che
   assert.equal(select([{ status: "A", paths: [".github/scripts/unknown.py"] }]).mode, "full");
 });
 
+test("reviewed standalone CI inputs do not widen a PR audit", () => {
+  const changes = [
+    { status: "M", paths: ["scripts/security/zap_dast.py"] },
+    { status: "M", paths: [".github/workflows/owasp-zap.yml"] },
+    { status: "A", paths: [".github/scripts/measure-workflows.py"] },
+  ];
+  const internal = select(changes);
+  assert.equal(internal.mode, "none");
+  assert.equal(internal.runs, 0);
+  assert.deepEqual(
+    select([...changes, { status: "M", paths: ["en/index.html"] }]).pages, [pages[1]],
+  );
+  for (const path of ["scripts/security/unknown.py", ".github/scripts/assemble-site.py", "assets/css/site.css"]) {
+    assert.equal(select([...changes, { status: "M", paths: [path] }]).mode, "full");
+  }
+  assert.equal(select([{ status: "T", paths: ["scripts/security/zap_dast.py"] }]).mode, "full");
+  assert.equal(select([{ status: "R100", paths: ["scripts/security/zap_dast.py", "assets/zap_dast.py"] }]).mode, "full");
+  assert.equal(selectAffectedPages({
+    eventName: "workflow_dispatch", changes, pages,
+    headReader: reader(head), baseReader: reader(head),
+  }).mode, "full");
+});
+
 test("an unmapped published resource falls back to a full audit", () => {
   const result = select([{ status: "A", paths: ["assets/new-runtime-input"] }]);
   assert.equal(result.mode, "full");

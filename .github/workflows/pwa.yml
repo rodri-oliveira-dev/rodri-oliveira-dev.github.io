@@ -84,6 +84,8 @@ jobs:
           package-manager-cache: false
 
       - name: Check PWA unit and source contracts
+        # The contracts use the same checkout and Node version across the matrix.
+        if: matrix.browser == 'chromium'
         run: |
           python3 .github/scripts/pwa_revision.py
           python3 -m unittest discover -s .github/scripts -p 'test_pwa_revision.py'
@@ -94,7 +96,12 @@ jobs:
       - name: Install pinned browser test runner
         run: |
           npm install --no-save --no-package-lock --ignore-scripts playwright@1.65.0
-          npx --no-install playwright install --with-deps "$PWA_BROWSER"
+          if [[ "$PWA_BROWSER" == chromium ]]; then
+            # This workflow launches Playwright's default Chromium headless shell.
+            npx --no-install playwright install --with-deps --only-shell chromium
+          else
+            npx --no-install playwright install --with-deps "$PWA_BROWSER"
+          fi
 
       - name: Prepare local HTTP fixture
         run: |
