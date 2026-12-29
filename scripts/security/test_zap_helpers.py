@@ -181,11 +181,13 @@ class HelperTests(unittest.TestCase):
         def message(kind, path):
             return {"requestHeader": f"GET https://site.example{path} HTTP/1.1\r\n",
                     "responseHeader": "", "type": kind}
-        messages = [message("0", "/parent"), message(1, "/parent/")]
+        messages = [message("0", "/parent"), message(1, "/parent/"), message("0", "")]
         with mock.patch.object(zap_history, "api", side_effect=lambda p: {"messages": messages}
                               if "messages" in p else {"version": "2.17.1"}), contextlib.redirect_stdout(io.StringIO()) as output:
             zap_history.main("https://site.example", "frontend")
-        self.assertEqual([True, False], [r["siteTreePlaceholder"] for r in json.loads(output.getvalue())["requests"]])
+        requests = json.loads(output.getvalue())["requests"]
+        self.assertEqual([True, False, True], [r["siteTreePlaceholder"] for r in requests])
+        self.assertEqual({"method": "GET", "path": "", "status": 0, "siteTreePlaceholder": True}, requests[-1])
 
     def test_active_probe_call_keeps_response_data_out_of_records(self):
         active_probe.RECORDS.clear()
