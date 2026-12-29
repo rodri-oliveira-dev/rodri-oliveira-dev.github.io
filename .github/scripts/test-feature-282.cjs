@@ -5,15 +5,15 @@ const path = require("node:path");
 
 const root = path.resolve(__dirname, "../..");
 const locales = [
-  { home: "index.html", services: "servicos/index.html", resume: "/curriculo/", serviceRoute: "/servicos/" },
-  { home: "en/index.html", services: "en/services/index.html", resume: "/en/resume/", serviceRoute: "/en/services/" },
-  { home: "es/index.html", services: "es/servicios/index.html", resume: "/es/curriculo/", serviceRoute: "/es/servicios/" },
+  { home: "index.html", services: "servicos/index.html", resume: "/curriculo/", serviceRoute: "/servicos/", articles: "/artigos/" },
+  { home: "en/index.html", services: "en/services/index.html", resume: "/en/resume/", serviceRoute: "/en/services/", articles: "/en/articles/" },
+  { home: "es/index.html", services: "es/servicios/index.html", resume: "/es/curriculo/", serviceRoute: "/es/servicios/", articles: "/es/articulos/" },
 ];
 const read = (file) => fs.readFileSync(path.join(root, file), "utf8");
 const hrefs = (html) => [...html.matchAll(/<a\b[^>]*href="([^"]+)"/g)].map((match) => match[1]);
 
 test("homepages prioritize evidence and keep existing deep links", () => {
-  for (const { home, resume, serviceRoute } of locales) {
+  for (const { home, resume, serviceRoute, articles } of locales) {
     const html = read(home);
     const hero = html.match(/<section class="hero"[\s\S]*?<\/section>/)?.[0];
     assert.ok(hero, `${home}: hero`);
@@ -26,9 +26,10 @@ test("homepages prioritize evidence and keep existing deep links", () => {
     }
     const nav = html.match(/<nav class="nav"[\s\S]*?<\/nav>/)?.[0];
     assert.ok(nav, `${home}: navigation`);
-    assert.deepEqual(hrefs(nav).slice(0, 6), ["#top", resume, "#projects", "#writing", serviceRoute, "#contact"]);
-    assert.ok(hrefs(nav).includes("/notificacoes/"), `${home}: notifications`);
-    assert.ok(hrefs(html).includes("#career") && hrefs(html).includes("#contributions"), `${home}: secondary destinations`);
+    assert.deepEqual(hrefs(nav), ["#top", resume, "#projects", articles, serviceRoute, "#contact"]);
+    assert.match(html, /class="nav-notifications header-control" href="\/notificacoes\//);
+    assert.match(html, /id="projects"[\s\S]*?<h2 id="contributions" data-public-anchor>/,
+      `${home}: historical fragment resolves in the projects section`);
   }
 });
 
@@ -50,7 +51,8 @@ test("collaboration and contact give each audience a clear next step", () => {
     const contact = html.match(/<div class="contact-block"[\s\S]*?<\/div>/)?.[0];
     assert.ok(preview && contact, `${home}: collaboration and contact`);
     assert.ok(hrefs(preview).includes(serviceRoute), `${home}: services discovery`);
-    assert.ok(hrefs(preview).includes("#contact"), `${home}: direct contact`);
+    const actions = html.match(/<div class="hero-actions">[\s\S]*?<\/div>/)?.[0] ?? "";
+    assert.ok(hrefs(actions).includes("#contact"), `${home}: direct contact in hero`);
     assert.ok(contact.includes('class="contact-primary" href="mailto:'), `${home}: primary contact`);
     assert.ok(hrefs(contact).includes(resume), `${home}: recruiter path`);
     assert.ok(hrefs(contact).some((link) => link.endsWith(".vcf")), `${home}: vCard preserved`);

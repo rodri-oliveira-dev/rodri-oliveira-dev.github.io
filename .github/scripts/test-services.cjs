@@ -156,8 +156,9 @@ test("service pages are discoverable from all three homepages and the mobile men
     const nav = capture(home, /<nav class="nav"[^>]*>([\s\S]*?)<\/nav>/, "homepage navigation");
     assert.ok(nav.includes('href="' + variant.route + '">' + variant.label + "</a>"),
       variant.code + " main navigation");
-    assert.ok(home.includes('class="freelance-services-link"'), variant.code + " contextual link");
-    assert.ok(home.includes('href="' + variant.route + '"'), variant.code + " services link");
+    const collaboration = capture(home, /<section[^>]+id="collaboration"([\s\S]*?)<\/section>/,
+      "professional collaboration section");
+    assert.ok(collaboration.includes('href="' + variant.route + '"'), variant.code + " contextual services link");
   }
   const siteScript = read("assets/js/site.js");
   assert.match(siteScript, /\["services", "M[^"]+"\]/, "services is one of the shared destinations");

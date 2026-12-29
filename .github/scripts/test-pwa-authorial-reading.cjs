@@ -175,7 +175,10 @@ async function checkContinuity(page, edition) {
 }
 
 async function checkMenu(page, language, width, current) {
-  const compact = await page.locator("html").evaluate((root) => root.classList.contains("compact-header"));
+  const { compact, installed } = await page.locator("html").evaluate((root) => ({
+    compact: root.classList.contains("compact-header"),
+    installed: root.classList.contains("pwa-standalone"),
+  }));
   if (width === 390) assert.ok(compact);
   if (width === 1440) assert.equal(compact, false);
   const installedNav = page.locator(".installed-nav");
@@ -189,7 +192,15 @@ async function checkMenu(page, language, width, current) {
   const local = (bottom ? installedNav : menu).getByRole("link", { name: language.index, exact: true });
   assert.equal(await local.getAttribute("aria-current"), current);
   assert.ok(await local.isVisible());
-  assert.equal(await local.evaluate((link) => getComputedStyle(link).textDecorationLine), bottom ? "none" : "underline");
+  const presentation = await local.evaluate((link) => {
+    const { backgroundColor, borderRadius, textDecorationLine } = getComputedStyle(link);
+    return { backgroundColor, borderRadius, textDecorationLine };
+  });
+  assert.equal(presentation.textDecorationLine, installed && !bottom ? "underline" : "none");
+  if (!installed) {
+    assert.notEqual(presentation.backgroundColor, "rgba(0, 0, 0, 0)");
+    assert.ok(parseFloat(presentation.borderRadius) > 0);
+  }
   assert.equal(await menu.locator('a[href="/publicacoes/"]').count(), 0);
   assert.equal(await menu.locator('a[href="/notificacoes/"]').count(), 0);
   assert.equal(await page.locator(".nav-notifications").getAttribute("href"),
@@ -334,8 +345,9 @@ async function checkIndex(page, language, width) {
   assert.equal(await page.locator(`.site-footer a[href="${language.folder}"]`).count(), 0, context);
   assert.equal(await page.locator(".authorial-thumbnail").first().getAttribute("aria-hidden"), "true", context);
   assert.equal(await page.locator(".authorial-thumbnail[data-lazy] img").first().getAttribute("loading"), "lazy", context);
+  const utilityHeading = Math.min(40, Math.max(28, 24 + width * .0125));
+  assert.ok(Math.abs(trace.heading - utilityHeading) <= .5, `${context}: H1 ${trace.heading}px`);
   if (width >= 901) {
-    assert.ok(trace.heading >= 48 && trace.heading <= 56, JSON.stringify(trace));
     assert.ok(trace.padding >= 40 && trace.padding <= 48, JSON.stringify(trace));
   }
   if (width === 1363 && language.lang === "pt-BR") {

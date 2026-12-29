@@ -25,6 +25,18 @@
   --focus-ring: 3px solid var(--accent);
   --focus-offset: 2px;
   --font-ui: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  /* Shared screen type scale (relative to the user's root font size). */
+  --type-display: clamp(2.25rem, 1.75rem + 2vw, 3.5rem);
+  --type-page: clamp(2rem, 1.5rem + 2vw, 3rem);
+  --type-utility: clamp(1.75rem, 1.5rem + 1.25vw, 2.5rem);
+  --type-section: clamp(1.625rem, 1.45rem + .7vw, 2rem);
+  --type-card: clamp(1.25rem, 1.125rem + .5vw, 1.5rem);
+  --type-subheading: clamp(1.125rem, 1.05rem + .3vw, 1.25rem);
+  --type-lead: 1.125rem;
+  --type-body: 1rem;
+  --type-secondary: .875rem;
+  --type-meta: .75rem;
+  --type-error-code: clamp(3rem, 2rem + 4vw, 4rem);
   --font-control: .8rem;
   --font-nav: .875rem;
   --font-nav-small: .75rem;

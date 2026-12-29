@@ -13,58 +13,58 @@
   }
 
   .eyebrow {
-    font-size: 13px;
+    font-size: var(--type-secondary);
     letter-spacing: .11em;
     line-height: 1.45;
   }
 
   .hero-grid > div:first-child > .hero-proof {
-    font-size: 12px;
+    font-size: var(--type-meta);
     line-height: 1.5;
   }
 
   .hero-metrics span {
-    font-size: 11px;
+    font-size: var(--type-meta);
     line-height: 1.35;
   }
 
   .card-topline {
     gap: 12px;
-    font-size: 12px;
+    font-size: var(--type-meta);
     line-height: 1.4;
   }
 
   .tags span,
   .architecture-lab-meta span {
-    font-size: 12px;
+    font-size: var(--type-meta);
   }
 
   .focus-list span {
-    font-size: 13px;
+    font-size: var(--type-secondary);
   }
 
   .signal-kicker {
-    font-size: 12px;
+    font-size: var(--type-meta);
     line-height: 1.4;
   }
 
   .signal-line span {
-    font-size: 13px;
+    font-size: var(--type-secondary);
   }
 
   .trajectory-grid article > span,
   .writing-cards span,
   .practice-card > span,
   .impact-result strong {
-    font-size: 12px;
+    font-size: var(--type-meta);
     line-height: 1.45;
   }
 
   .principles article > span {
-    font-size: 13px;
+    font-size: var(--type-secondary);
   }
 
   .site-footer {
-    font-size: 13px;
+    font-size: var(--type-secondary);
   }
 }

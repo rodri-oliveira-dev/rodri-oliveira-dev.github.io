@@ -1,7 +1,7 @@
 /* Página de serviços. Complementa os componentes compartilhados do portfólio. */
 
 .services-hero {
-  padding: clamp(76px, 10vw, 124px) 0 clamp(72px, 8vw, 102px);
+  padding: clamp(3rem, 6vw, 5rem) 0 clamp(3rem, 5vw, 4rem);
   border-bottom: 1px solid var(--line);
   background: var(--bg-elevated);
 }
@@ -9,14 +9,14 @@
 .services-hero h1 {
   max-width: 980px;
   margin-bottom: 24px;
-  font-size: clamp(42px, 6.7vw, 76px);
+  font-size: var(--type-page);
 }
 
 .services-hero__lead {
   max-width: 800px;
   margin-bottom: 18px;
   color: var(--text);
-  font-size: clamp(19px, 2.3vw, 23px);
+  font-size: var(--type-lead);
   line-height: 1.52;
 }
 
@@ -24,13 +24,13 @@
   max-width: 760px;
   margin-bottom: 30px;
   color: var(--muted);
-  font-size: 16px;
+  font-size: var(--type-body);
 }
 
 .services-hero__note {
   margin: 26px 0 0;
   color: var(--muted);
-  font-size: 13px;
+  font-size: var(--type-secondary);
 }
 
 .services-section--subtle {
@@ -62,7 +62,7 @@
   margin-bottom: 20px;
   color: var(--accent);
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 12px;
+  font-size: var(--type-meta);
   letter-spacing: .07em;
 }
 
@@ -70,7 +70,7 @@
 .services-process__item h3,
 .services-proof__item h3 {
   margin-bottom: 12px;
-  font-size: clamp(21px, 2.6vw, 26px);
+  font-size: var(--type-card);
   line-height: 1.24;
   letter-spacing: -.025em;
 }
@@ -80,7 +80,7 @@
 .services-proof__item p {
   margin-bottom: 0;
   color: var(--muted);
-  font-size: 15px;
+  font-size: var(--type-body);
 }
 
 .services-process {
@@ -112,19 +112,19 @@
 
 .services-history__list h3 {
   margin-bottom: 8px;
-  font-size: 21px;
+  font-size: var(--type-subheading);
 }
 
 .services-history__list p {
   margin-bottom: 0;
   color: var(--muted);
-  font-size: 15px;
+  font-size: var(--type-body);
 }
 
 .services-history__disclaimer {
   margin-top: 24px;
   color: var(--muted);
-  font-size: 13px;
+  font-size: var(--type-secondary);
 }
 
 .services-proof__item {
@@ -140,7 +140,7 @@
   color: var(--accent);
   text-decoration-thickness: 1px;
   text-underline-offset: 4px;
-  font-size: 14px;
+  font-size: var(--type-secondary);
   font-weight: 750;
 }
 
@@ -152,11 +152,11 @@
   margin: 26px 0 0;
   max-width: 780px;
   color: var(--muted);
-  font-size: 13px;
+  font-size: var(--type-secondary);
 }
 
 .services-cta {
-  padding: clamp(76px, 9vw, 118px) 0;
+  padding: clamp(3rem, 6vw, 5rem) 0;
   border-top: 1px solid var(--line);
   background: var(--bg-elevated);
 }
@@ -164,16 +164,16 @@
 .services-cta h2 {
   max-width: 850px;
   margin-bottom: 20px;
-  font-size: clamp(36px, 5vw, 60px);
+  font-size: var(--type-section);
   letter-spacing: -.04em;
-  line-height: 1.06;
+  line-height: 1.2;
 }
 
 .services-cta p:not(.eyebrow) {
   max-width: 740px;
   margin-bottom: 28px;
   color: var(--muted);
-  font-size: 17px;
+  font-size: var(--type-lead);
 }
 
 @media (max-width: 900px) {
@@ -189,7 +189,7 @@
 
 @media (max-width: 640px) {
   .services-hero {
-    padding: 66px 0 70px;
+    padding: 3rem 0;
   }
 
   .services-grid,

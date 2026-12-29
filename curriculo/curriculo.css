@@ -423,6 +423,16 @@ h2 {
 /* The screen follows the portfolio palette; the approved print rules above
    intentionally keep their original light tokens and typography. */
 @media screen {
+  body { font-size: var(--type-body); }
+  h1 { font-size: var(--type-utility); }
+  .position { font-size: var(--type-subheading); }
+  .positioning { font-size: var(--type-body); }
+  h2 { font-size: var(--type-body); }
+  .entry-heading h3, .compact .entry-heading h3 { font-size: var(--type-subheading); }
+  .role-heading h4 { font-size: var(--type-body); }
+  .role > p, .role-highlights, .role p:last-child, .compact > p, .additional,
+  .plain-list li, .tech-list dd, .independent p, .projects p { font-size: var(--type-body); }
+  .eyebrow, .date, .contact ul, .tech-list dt, .resume-footer { font-size: var(--type-secondary); }
   body {
     --ink: var(--text);
     --soft: var(--muted);

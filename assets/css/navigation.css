@@ -547,6 +547,52 @@ main[data-pwa-offline] .header-options { inset-inline: 0 auto; inset-block: auto
   outline-offset: var(--focus-offset);
 }
 
+/* The same links and icons also serve the installed header and More panel. */
+@media not (display-mode: standalone) {
+  html:not(.pwa-standalone) .site-header .nav {
+    column-gap: var(--space-3);
+  }
+
+  html:not(.pwa-standalone) .site-header :is(.nav, .mobile-primary-nav) a > .action-icon {
+    display: none;
+  }
+
+  html:not(.pwa-standalone) .site-header :is(.nav > a, .desktop-nav-list > li > a) {
+    min-block-size: max(24px, 2rem);
+    padding-inline: var(--space-3);
+    border-radius: var(--radius-small);
+  }
+
+  html:not(.pwa-standalone) .site-header .mobile-nav-panel a {
+    padding-inline: var(--space-3);
+    border-radius: var(--radius-small);
+  }
+
+  html:not(.pwa-standalone) .site-header :is(.nav, .mobile-nav-panel, .header-context) a:hover {
+    color: var(--text);
+    background: var(--interactive-hover);
+  }
+
+  html:not(.pwa-standalone) .site-header :is(.nav, .mobile-nav-panel, .header-context) a[aria-current] {
+    border-radius: var(--radius-small);
+    background: var(--interactive-current);
+    box-shadow: inset 0 0 0 1px var(--accent);
+    text-decoration: none;
+  }
+
+  @media (forced-colors: active) {
+    html:not(.pwa-standalone) .site-header :is(.nav, .mobile-nav-panel, .header-context) a[aria-current] {
+      forced-color-adjust: none;
+      color: HighlightText;
+      background: Highlight;
+    }
+
+    html:not(.pwa-standalone) .site-header :is(.nav, .mobile-nav-panel, .header-context) a:hover:not([aria-current]) {
+      text-decoration: underline;
+    }
+  }
+}
+
 @media (max-width: 640px) {
   .brand-symbol { width: 38px; height: 38px; }
 }
