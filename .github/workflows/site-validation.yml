@@ -149,6 +149,9 @@ jobs:
       - name: Test Terraform release plan
         run: python3 -m unittest discover -s .github/scripts -p 'test_terraform_release_plan.py'
 
+      - name: Test workflow measurement offline
+        run: python3 -B -m unittest discover -s .github/scripts -p 'test_measure_workflows.py'
+
       - name: Test Sonar diagnostics
         run: python3 -m unittest discover -s .github/scripts -p 'test_sonar_file_diagnostics.py'
 
@@ -194,6 +197,9 @@ jobs:
 
       - name: Validate Node domain reader
         run: node --test .github/scripts/test-site-domain.cjs
+
+      - name: Test responsive browser context cleanup
+        run: node --test .github/scripts/test-accessibility-browser-context.cjs
 
       - name: Test incremental Lighthouse page selection
         run: node --test .github/scripts/test-select-lighthouse-pages.mjs

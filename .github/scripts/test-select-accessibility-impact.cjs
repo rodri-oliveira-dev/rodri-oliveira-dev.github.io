@@ -158,7 +158,8 @@ test("Pa11y keeps virtual 404 routes, offline libraries, fallbacks and the noind
 test("global, unknown, functional worker and accessibility tooling changes retain the full inventory", () => {
   const pages = auditPages();
   for (const file of ["assets/css/site.css", "assets/js/site.js", "assets/unknown.bin", "sw.js",
-    ".github/scripts/site-audit-impact.cjs", ".github/scripts/test-contrast-preference.cjs"]) {
+    ".github/scripts/site-audit-impact.cjs", ".github/scripts/test-contrast-preference.cjs",
+    ".github/scripts/accessibility-browser-context.cjs", ".github/scripts/test-accessibility-browser-context.cjs"]) {
     const result = selectAffectedPages({ changes: modify(file), pages, headReader: () => null,
       baseReader: () => null, verifyWorker: () => false });
     assert.equal(result.mode, "full", file);
