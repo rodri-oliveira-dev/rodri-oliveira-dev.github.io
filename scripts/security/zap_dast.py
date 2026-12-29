@@ -70,7 +70,10 @@ FAILURE_DETAILS = frozenset({
 })
 FAILURE_METRICS = frozenset({"expectedStatus", "observedStatus", "expectedCount",
                              "observedCount", "missingCount", "unexpectedCount",
-                             "placeholderCount", "unmatchedCount", "requestIndex"})
+                             "placeholderCount", "unmatchedCount", "requestIndex",
+                             "placeholderLimit", "placeholderTypeCount", "placeholderRoleCount",
+                             "placeholderMethodCount", "placeholderPathCount",
+                             "placeholderDuplicateCount", "placeholderRootAliasCount"})
 
 
 def sanitized_diagnostic(detail, metrics=None):
@@ -371,6 +374,7 @@ def verify_history(records: list[dict], observed: list[dict]) -> None:
                         metrics={"expectedCount": sum(expected.values()), "observedCount": sum(actual.values()),
                                  "missingCount": missing, "unexpectedCount": unexpected})
     placeholders = [item for item in observed if item["status"] == 0]
+    diagnostics = {}
     if records and all(item.get("destinationRole") is None for item in records):
         # The site tree can contain temporary entries for intermediate directory
         # nodes as well as requested pages. Derive the exact finite node set from
@@ -382,18 +386,38 @@ def verify_history(records: list[dict], observed: list[dict]) -> None:
             for depth in range(1, len(segments) + 1):
                 nodes.add((method, "/" + "/".join(segments[:depth])))
         seen = set()
+        methods = {method for method, _ in nodes}
         unmatched = []
+        diagnostics = collections.Counter({name: 0 for name in (
+            "placeholderTypeCount", "placeholderRoleCount", "placeholderMethodCount",
+            "placeholderPathCount", "placeholderDuplicateCount", "placeholderRootAliasCount")})
         for item in placeholders:
             path = item["path"]
-            node = (item["method"], path.rstrip("/") or "/")
-            # Only actual temporary records are permitted. Distinct exact
-            # spellings /folder and /folder/ may exist; no duplicate spelling.
-            spelling = (item["method"], path)
-            if (item.get("siteTreePlaceholder") is not True or item.get("destinationRole") is not None
-                    or node not in nodes or path not in {node[1], node[1].rstrip("/") + "/"}
-                    or spelling in seen):
-                unmatched.append(item)
-            seen.add(spelling)
+            method = item["method"]
+            # ZAP 2.17.1 SiteMap.createReference constructs the host node
+            # from the origin alone, with GET and TYPE_TEMPORARY. The API
+            # request line may therefore contain https://host (empty path).
+            # Only this typed root alias shares the existing "/" slot.
+            if item.get("siteTreePlaceholder") is not True:
+                reason = "placeholderTypeCount"
+            elif item.get("destinationRole") is not None:
+                reason = "placeholderRoleCount"
+            elif method not in methods or (path == "" and method != "GET"):
+                reason = "placeholderMethodCount"
+            else:
+                spelling = (method, "/" if path == "" else path)
+                node = (method, spelling[1].rstrip("/") or "/")
+                if node not in nodes or spelling[1] not in {node[1], node[1].rstrip("/") + "/"}:
+                    reason = "placeholderPathCount"
+                elif spelling in seen:
+                    reason = "placeholderDuplicateCount"
+                else:
+                    seen.add(spelling)
+                    if path == "":
+                        diagnostics["placeholderRootAliasCount"] += 1
+                    continue
+            diagnostics[reason] += 1
+            unmatched.append(item)
         limit = sum(1 if path == "/" else 2 for _, path in nodes)
     else:
         # Preserve the validated backend contract; the gateway/origin multiplicity
@@ -407,7 +431,8 @@ def verify_history(records: list[dict], observed: list[dict]) -> None:
         limit = len(records) + 1
     if len(placeholders) > limit or unmatched:
         raise DastError("Unmatched request-only entry in ZAP history", detail="HISTORY_PLACEHOLDERS",
-                        metrics={"placeholderCount": len(placeholders), "unmatchedCount": len(unmatched)})
+                        metrics={"placeholderCount": len(placeholders), "unmatchedCount": len(unmatched),
+                                 "placeholderLimit": limit, **diagnostics})
 
 
 def verify_active_history(observed: list[dict]) -> None:
