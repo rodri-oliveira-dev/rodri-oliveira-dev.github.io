@@ -39,6 +39,9 @@ Minhas [bibliotecas e ferramentas públicas](https://github.com/rodri-oliveira-d
 [![Classificação de segurança no SonarQube Cloud](https://sonarcloud.io/api/project_badges/measure?project=rodri-oliveira-dev_rodri-oliveira-dev.github.io&metric=security_rating)](https://sonarcloud.io/summary/new_code?id=rodri-oliveira-dev_rodri-oliveira-dev.github.io)
 [![Auditoria de segurança do GitHub Actions com zizmor](https://github.com/rodri-oliveira-dev/rodri-oliveira-dev.github.io/actions/workflows/actions-security.yml/badge.svg?branch=main)](https://github.com/rodri-oliveira-dev/rodri-oliveira-dev.github.io/actions/workflows/actions-security.yml)
 [![Validação do Terraform](https://github.com/rodri-oliveira-dev/rodri-oliveira-dev.github.io/actions/workflows/terraform-validation.yml/badge.svg?branch=main)](https://github.com/rodri-oliveira-dev/rodri-oliveira-dev.github.io/actions/workflows/terraform-validation.yml)
+[![Execução do workflow ZAP DAST](https://github.com/rodri-oliveira-dev/rodri-oliveira-dev.github.io/actions/workflows/owasp-zap.yml/badge.svg?branch=main)](https://github.com/rodri-oliveira-dev/rodri-oliveira-dev.github.io/actions/workflows/owasp-zap.yml)
+
+O badge ZAP DAST indica o estado da execução do workflow, não a ausência de vulnerabilidades. Consulte o resultado consolidado nos relatórios da execução.
 
 ### Experiência web
 
