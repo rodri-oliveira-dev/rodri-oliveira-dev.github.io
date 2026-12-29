@@ -370,16 +370,42 @@ def verify_history(records: list[dict], observed: list[dict]) -> None:
                         detail="HISTORY_UNEXPECTED" if unexpected else "HISTORY_MISSING",
                         metrics={"expectedCount": sum(expected.values()), "observedCount": sum(actual.values()),
                                  "missingCount": missing, "unexpectedCount": unexpected})
-    # ZAP's site tree includes request-only entries with no HTTP response. They
-    # are accepted only when their normalized path matches a requested URL.
     placeholders = [item for item in observed if item["status"] == 0]
-    normalized = {(role, method, path.rstrip("/") or "/") for role, method, path, _ in expected}
-    def known_or_parent(item: dict) -> bool:
-        entry = (item.get("destinationRole"), item["method"], item["path"].rstrip("/") or "/")
-        return entry in normalized or any(role == entry[0] and method == entry[1] and
-                                             path.startswith(entry[2].rstrip("/") + "/") for role, method, path in normalized)
-    unmatched = [item for item in placeholders if not known_or_parent(item)]
-    if len(placeholders) > len(records) + 1 or unmatched:
+    if records and all(item.get("destinationRole") is None for item in records):
+        # The site tree can contain temporary entries for intermediate directory
+        # nodes as well as requested pages. Derive the exact finite node set from
+        # the reviewed inventory, not from the number of HTTP requests.
+        nodes = set()
+        for _, method, path, _ in expected:
+            segments = path.strip("/").split("/") if path != "/" else []
+            nodes.add((method, "/"))
+            for depth in range(1, len(segments) + 1):
+                nodes.add((method, "/" + "/".join(segments[:depth])))
+        seen = set()
+        unmatched = []
+        for item in placeholders:
+            path = item["path"]
+            node = (item["method"], path.rstrip("/") or "/")
+            # Only actual temporary records are permitted. Distinct exact
+            # spellings /folder and /folder/ may exist; no duplicate spelling.
+            spelling = (item["method"], path)
+            if (item.get("siteTreePlaceholder") is not True or item.get("destinationRole") is not None
+                    or node not in nodes or path not in {node[1], node[1].rstrip("/") + "/"}
+                    or spelling in seen):
+                unmatched.append(item)
+            seen.add(spelling)
+        limit = sum(1 if path == "/" else 2 for _, path in nodes)
+    else:
+        # Preserve the validated backend contract; the gateway/origin multiplicity
+        # checks above remain unchanged.
+        normalized = {(role, method, path.rstrip("/") or "/") for role, method, path, _ in expected}
+        def known_or_parent(item: dict) -> bool:
+            entry = (item.get("destinationRole"), item["method"], item["path"].rstrip("/") or "/")
+            return entry in normalized or any(role == entry[0] and method == entry[1] and
+                                                path.startswith(entry[2].rstrip("/") + "/") for role, method, path in normalized)
+        unmatched = [item for item in placeholders if not known_or_parent(item)]
+        limit = len(records) + 1
+    if len(placeholders) > limit or unmatched:
         raise DastError("Unmatched request-only entry in ZAP history", detail="HISTORY_PLACEHOLDERS",
                         metrics={"placeholderCount": len(placeholders), "unmatchedCount": len(unmatched)})
 
@@ -392,14 +418,14 @@ def verify_active_history(observed: list[dict]) -> None:
         raise DastError("Active ZAP did not reach a successful synthetic registration")
 
 
-def plan_text(origin: str, active: bool, *, site_origin: str | None = None, backend: bool = False) -> str:
+def plan_text(origin: str, active: bool, *, site_origin: str | None = None, backend: bool = False, function_keys=None) -> str:
     # Paths and contexts are fixed by target. No user-provided URL reaches a plan.
     if active:
         if backend or origin != "http://dast-stack":
             raise DastError("Active ZAP target must be the isolated Functions host")
         if site_origin != frontend_origin():
             raise DastError("Active ZAP Origin differs from the canonical contract")
-        from active_probe import AUTH, KEY, identity_headers
+        from active_probe import AUTH, KEY, identity_headers, function_key_headers, validate_function_keys
         seed = json.dumps({"endpoint": "https://fcm.googleapis.com/fcm/send/dast-zap-seed",
                            "keys": {"p256Dh": KEY, "auth": AUTH}, "locale": "pt-BR",
                            "purposeId": "new-articles-pt-br", "consentVersion": "1.2.0",
@@ -407,7 +433,15 @@ def plan_text(origin: str, active: bool, *, site_origin: str | None = None, back
                            "consentMethod": "explicit-button", "internationalTransferConsentGranted": True},
                           separators=(",", ":"))
         paths = "^http://dast-stack(?::80)?/api/(?:health|web-push/config|subscriptions)(?:[/?].*)?$"
-        synthetic_headers = "\n".join(f"          - '{name}: {value}'" for name, value in identity_headers().items())
+        try:
+            validate_function_keys(function_keys)
+        except RuntimeError as exc:
+            raise DastError("Invalid isolated function-key fixture") from exc
+        def seed_headers(method, path):
+            headers = {**identity_headers(), **function_key_headers(method, path, function_keys)}
+            return "\n".join(f"          - '{name}: {value}'" for name, value in headers.items())
+        config_headers = seed_headers("GET", "/api/web-push/config")
+        register_headers = seed_headers("POST", "/api/subscriptions")
         jobs = f"""  - type: requestor
     requests:
       - url: http://dast-stack/api/health
@@ -416,13 +450,13 @@ def plan_text(origin: str, active: bool, *, site_origin: str | None = None, back
         method: GET
         headers:
           - 'Origin: {site_origin}'
-{synthetic_headers}
+{config_headers}
       - url: http://dast-stack/api/subscriptions
         method: POST
         headers:
           - 'Content-Type: application/json'
           - 'Origin: {site_origin}'
-{synthetic_headers}
+{register_headers}
         data: '{seed}'
   - type: activeScan
     parameters:
@@ -715,6 +749,8 @@ def write_report(out: pathlib.Path, target: str, status: str, records: list[dict
         coverage["excluded"] = ["real Easy Auth", "real Azure dependencies", "Web Push transport", "public backend"]
         coverage["blockedExternalAttempts"] = blocked_external_attempts
         coverage["identityCases"] = sorted({r["identityCase"] for r in records if r.get("identityCase") in {"valid", "invalid", "absent"}})
+        coverage["functionKeyCases"] = sorted({r["functionKeyCase"] for r in records
+                                               if r.get("functionKeyCase") in {"present", "absent", "not_applicable"}})
         coverage["adminDenied"] = any(r["path"].startswith("/api/web-push/test") and r["status"] == 401 for r in records)
         coverage["businessRegistration"] = any(r["path"] == "/api/subscriptions" and r["method"] == "POST" and r["status"] == 201 for r in records)
         coverage["businessRevocation"] = any(r["path"] == "/api/subscriptions" and r["method"] == "DELETE" and r["status"] == 202 for r in records)
@@ -907,10 +943,31 @@ def passive(target: str, out: pathlib.Path, sha: str, strict: bool,
     return 0 if status == "PASS" or (status == "ALERTS" and not strict) else 1
 
 
+def prepare_fixture_keys(work):
+    """Generate function-scoped keys in ephemeral storage, never a master key."""
+    from active_probe import FUNCTION_NAMES, validate_function_keys
+    try:
+        keys = validate_function_keys({name: secrets.token_urlsafe(32) for name in FUNCTION_NAMES.values()})
+    except RuntimeError as exc:
+        raise DastError("Invalid isolated function-key fixture") from exc
+    folder = work / "dast-function-secrets"
+    folder.mkdir(mode=0o700)
+    for name, value in keys.items():
+        path = folder / f"{name}.json"
+        path.write_text(json.dumps({"keys": [{"name": "dast-fixture", "value": value, "encrypted": False}]}),
+                        encoding="utf-8")
+        path.chmod(0o600)
+    probe_file = work / "dast-function-keys.json"
+    probe_file.write_text(json.dumps(keys), encoding="utf-8")
+    probe_file.chmod(0o600)
+    return keys, folder, probe_file
+
+
 def preflight_records(probe):
     """Retain only the fixed fixture's method/route/status/case evidence."""
+    from active_probe import FUNCTION_NAMES
     entries = probe.get("requests")
-    if not isinstance(entries, list) or len(entries) > 15:
+    if not isinstance(entries, list) or len(entries) > 16:
         raise DastError("Isolated preflight coverage metadata invalid")
     routes = {("GET", "/api/health"), ("GET", "/api/web-push/config"),
               ("POST", "/api/subscriptions"), ("DELETE", "/api/subscriptions"),
@@ -921,9 +978,13 @@ def preflight_records(probe):
                 or type(record.get("status")) is not int or not 100 <= record["status"] <= 599
                 or record.get("phase") != "preflight"
                 or record.get("identityCase") not in {None, "valid", "invalid", "absent"}
-                or record.get("case") not in {None, "allowed", "denied"}):
+                or record.get("case") not in {None, "allowed", "denied"}
+                or record.get("functionKeyCase") not in {"present", "absent", "not_applicable"}):
             raise DastError("Isolated preflight coverage metadata invalid")
-        result.append({key: record[key] for key in ("method", "path", "status", "phase", "identityCase", "case")
+        protected = (record["method"], record["path"]) in FUNCTION_NAMES
+        if protected != (record["functionKeyCase"] in {"present", "absent"}):
+            raise DastError("Isolated preflight key scope invalid")
+        result.append({key: record[key] for key in ("method", "path", "status", "phase", "identityCase", "case", "functionKeyCase")
                        if key in record})
     return result
 
@@ -960,8 +1021,11 @@ def active(out: pathlib.Path, sha: str, strict: bool) -> int:
             phase = "startup"
             run(["docker", "run", "-d", "--name", stack_name, "--network", network, "--network-alias", "dast-stack",
                  AZURITE, "azurite", "--silent", "--location", "/data", "--blobHost", "0.0.0.0", "--queueHost", "0.0.0.0", "--tableHost", "0.0.0.0"], timeout=60)
+            function_keys, key_folder, probe_key_file = prepare_fixture_keys(work)
             envs = {
                 "AzureWebJobsStorage": "UseDevelopmentStorage=true",
+                "AzureWebJobsSecretStorageType": "files",
+                "FUNCTIONS_SECRETS_PATH": "/dast-function-secrets",
                 "FUNCTIONS_WORKER_RUNTIME": "dotnet-isolated",
                 "AzureWebJobs.ProcessWebPushCampaign.Disabled": "true",
                 "AzureWebJobs.RegisterSubscription.Disabled": "false",
@@ -982,12 +1046,17 @@ def active(out: pathlib.Path, sha: str, strict: bool) -> int:
                 "Notifications__MaximumConcurrentRequestsPerInstance": "2",
                 "Notifications__ManualTestEnabled": "false",
             }
-            command = ["docker", "run", "-d", "--name", functions_name, "--network", "container:" + stack_name,
+            command = ["docker", "create", "--name", functions_name, "--network", "container:" + stack_name,
                        "--mount", f"type=bind,source={publish},target=/home/site/wwwroot,readonly"]
             for key, value in envs.items():
                 command.extend(["--env", f"{key}={value}"])
             command.append(FUNCTIONS)
             run(command, timeout=60)
+            # Copy into the stopped disposable container: no secret values in
+            # command arguments, no host bind of the runtime's writable vault.
+            run(["docker", "cp", str(key_folder), functions_name + ":/dast-function-secrets"], timeout=30)
+            shutil.rmtree(key_folder)
+            run(["docker", "start", functions_name], timeout=60)
             # No host ports, public interface or Docker socket may be exposed.
             phase = "isolation"
             stack_networks = json.loads(run(["docker", "inspect", stack_name, "--format", "{{json .NetworkSettings.Networks}}"], timeout=30).stdout)
@@ -1004,6 +1073,7 @@ def active(out: pathlib.Path, sha: str, strict: bool) -> int:
             probe_mount = f"type=bind,source={probe_script.parent},target=/zap/wrk,readonly"
             for _ in range(60):
                 result = run(["docker", "run", "--rm", "--network", network, *zap_user_args(), "--mount", probe_mount,
+                              "--mount", f"type=bind,source={probe_key_file},target=/zap/dast-function-keys.json,readonly",
                               "--env", f"DAST_PROBE_ORIGIN={origin}", "--env", f"DAST_ALLOWED_ORIGIN={origin}",
                               ZAP, "python3", "/zap/wrk/active_probe.py"], timeout=35, check=False)
                 # Even a failed helper emits bounded metadata. Do not discard
@@ -1016,13 +1086,15 @@ def active(out: pathlib.Path, sha: str, strict: bool) -> int:
                 if result.returncode == 0:
                     if not probe.get("egressBlocked") or not probe.get("businessHandlersReached"):
                         raise DastError("Isolation or business-route preflight incomplete")
-                    identity_cases = {(r["method"], r["path"], r["status"], r.get("identityCase")) for r in records}
-                    required_cases = {("GET", "/api/web-push/config", 401, "absent"),
-                                      ("GET", "/api/web-push/config", 401, "invalid"),
-                                      ("GET", "/api/web-push/config", 200, "valid"),
-                                      ("POST", "/api/subscriptions", 401, "absent"),
-                                      ("POST", "/api/subscriptions", 201, "valid")}
-                    if not required_cases <= identity_cases:
+                    identity_cases = {(r["method"], r["path"], r["status"], r.get("identityCase"), r["functionKeyCase"]) for r in records}
+                    required_cases = {("GET", "/api/web-push/config", 401, "valid", "absent"),
+                                      ("GET", "/api/web-push/config", 401, "absent", "present"),
+                                      ("GET", "/api/web-push/config", 401, "invalid", "present"),
+                                      ("GET", "/api/web-push/config", 200, "valid", "present"),
+                                      ("POST", "/api/subscriptions", 401, "absent", "present"),
+                                      ("POST", "/api/subscriptions", 201, "valid", "present"),
+                                      ("DELETE", "/api/subscriptions", 202, "valid", "present")}
+                    if len(records) != 16 or not required_cases <= identity_cases:
                         raise DastError("Isolated identity preflight coverage incomplete")
                     break
                 detail = probe.get("failureDetail")
@@ -1038,7 +1110,10 @@ def active(out: pathlib.Path, sha: str, strict: bool) -> int:
                 raise DastError("Ephemeral Functions host did not pass isolated business-route preflight",
                                 detail=detail, metrics=metrics)
             phase = "startup"
-            (work / "plan.yaml").write_text(plan_text("http://dast-stack", True, site_origin=origin), encoding="utf-8")
+            probe_key_file.unlink()
+            (work / "plan.yaml").write_text(plan_text("http://dast-stack", True, site_origin=origin,
+                                                     function_keys=function_keys), encoding="utf-8")
+            (work / "plan.yaml").chmod(0o600)
             shutil.copyfile(pathlib.Path(__file__).with_name("zap_history.py"), work / "zap_history.py")
             run(["docker", "run", "-d", "--name", zap_name, "--network", network, *zap_user_args(),
                  "--mount", f"type=bind,source={work},target=/zap/wrk", ZAP,
