@@ -53,7 +53,37 @@ SAFE_DIAGNOSTIC_TOKENS = frozenset({
 
 
 class DastError(Exception):
-    pass
+    def __init__(self, message, *, detail=None, metrics=None):
+        super().__init__(message)
+        self.detail = detail
+        self.metrics = metrics
+
+
+FAILURE_DETAILS = frozenset({
+    "HTTP_STATUS_MISMATCH", "CORS_MISSING", "CORS_UNAUTHORIZED",
+    "CACHE_CONTROL_MISMATCH", "NOSNIFF_MISMATCH", "REFERRER_POLICY_MISMATCH",
+    "PREFLIGHT_METHOD_MISMATCH", "HISTORY_MISSING", "HISTORY_UNEXPECTED",
+    "HISTORY_PLACEHOLDERS", "PREFLIGHT_NOT_READY", "PREFLIGHT_HTTP_STATUS",
+    "PREFLIGHT_RESPONSE_SCHEMA", "PREFLIGHT_CONFIG_DISABLED",
+    "PREFLIGHT_REGISTRATION_MISSING", "PREFLIGHT_EGRESS",
+    "PREFLIGHT_TRANSPORT", "PREFLIGHT_UNEXPECTED", "PROBE_TRANSPORT",
+})
+FAILURE_METRICS = frozenset({"expectedStatus", "observedStatus", "expectedCount",
+                             "observedCount", "missingCount", "unexpectedCount",
+                             "placeholderCount", "unmatchedCount", "requestIndex"})
+
+
+def sanitized_diagnostic(detail, metrics=None):
+    """Closed metadata only; never serialize exception text, URLs or headers."""
+    output = {}
+    if isinstance(detail, str) and detail in FAILURE_DETAILS:
+        output["failureDetail"] = detail
+        if isinstance(metrics, dict):
+            safe = {k: v for k, v in metrics.items() if k in FAILURE_METRICS
+                    and type(v) is int and 0 <= v <= 20000}
+            if safe:
+                output["failureMetrics"] = safe
+    return output
 
 
 def frontend_origin(role: str = "canonical") -> str:
@@ -216,23 +246,29 @@ def backend_expected_status(role: str, path: str, method: str, allowed: bool) ->
 def check_backend_response(role: str, path: str, method: str, request_origin: str,
                            permitted: tuple[str, ...], status: int, headers) -> None:
     allowed = request_origin in permitted
+    expected_status = backend_expected_status(role, path, method, allowed)
+    if status != expected_status:
+        raise DastError("Backend coverage contract failed", detail="HTTP_STATUS_MISMATCH",
+                        metrics={"expectedStatus": expected_status, "observedStatus": status})
     cors = headers.get("Access-Control-Allow-Origin")
     if allowed and cors != request_origin:
-        raise DastError("Expected CORS headers missing")
+        raise DastError("Expected CORS headers missing", detail="CORS_MISSING")
     if not allowed and cors:
-        raise DastError("Unauthorized CORS origin reflected")
-    if status != backend_expected_status(role, path, method, allowed):
-        raise DastError("Backend coverage contract failed")
+        raise DastError("Unauthorized CORS origin reflected", detail="CORS_UNAUTHORIZED")
     # The gateway's final public headers include the reviewed Cloudflare baseline.
     # The Worker itself sets no-referrer; the direct health handler does too.
     if role == "gateway" or (path == "/api/health" and method == "GET"):
         referrer = "strict-origin-when-cross-origin" if role == "gateway" else "no-referrer"
-        if (headers.get("Cache-Control") != "no-store" or headers.get("X-Content-Type-Options") != "nosniff"
-                or headers.get("Referrer-Policy") != referrer):
-            raise DastError("Backend security headers differ from reviewed layer contract")
+        for name, expected, detail in (
+            ("Cache-Control", "no-store", "CACHE_CONTROL_MISMATCH"),
+            ("X-Content-Type-Options", "nosniff", "NOSNIFF_MISMATCH"),
+            ("Referrer-Policy", referrer, "REFERRER_POLICY_MISMATCH"),
+        ):
+            if headers.get(name) != expected:
+                raise DastError("Backend security headers differ from reviewed layer contract", detail=detail)
     if role == "gateway" and method == "OPTIONS" and allowed:
         if headers.get("Access-Control-Allow-Methods") != "GET":
-            raise DastError("Gateway preflight method contract failed")
+            raise DastError("Gateway preflight method contract failed", detail="PREFLIGHT_METHOD_MISMATCH")
 
 
 def validate_redirect(source_url: str, location: str, destination_origin: str) -> str:
@@ -286,7 +322,8 @@ def guarded_fetch(request: dict, origin: str, proxy: str, target: str, used: int
         NoRedirect(),
     )
     headers = dict(request["headers"])
-    if target == "frontend":
+    if target == "frontend" or (target == "backend" and origin == backend_gateway()):
+        # Both canonical public surfaces use the same fixed, identifiable probe UA.
         headers["User-Agent"] = "Mozilla/5.0 (compatible; PortfolioDAST/1.0)"
     req = urllib.request.Request(request["url"], method=request["method"], headers=headers)
     try:
@@ -327,7 +364,12 @@ def verify_history(records: list[dict], observed: list[dict]) -> None:
     expected = collections.Counter(key(item) for item in records)
     actual = collections.Counter(key(item) for item in observed if item["status"] > 0)
     if actual != expected:
-        raise DastError(f"Responded ZAP traffic differs from the bounded inventory: expected={sum(expected.values())} observed={sum(actual.values())}")
+        missing = sum((expected - actual).values())
+        unexpected = sum((actual - expected).values())
+        raise DastError("Responded ZAP traffic differs from the bounded inventory",
+                        detail="HISTORY_UNEXPECTED" if unexpected else "HISTORY_MISSING",
+                        metrics={"expectedCount": sum(expected.values()), "observedCount": sum(actual.values()),
+                                 "missingCount": missing, "unexpectedCount": unexpected})
     # ZAP's site tree includes request-only entries with no HTTP response. They
     # are accepted only when their normalized path matches a requested URL.
     placeholders = [item for item in observed if item["status"] == 0]
@@ -338,7 +380,8 @@ def verify_history(records: list[dict], observed: list[dict]) -> None:
                                              path.startswith(entry[2].rstrip("/") + "/") for role, method, path in normalized)
     unmatched = [item for item in placeholders if not known_or_parent(item)]
     if len(placeholders) > len(records) + 1 or unmatched:
-        raise DastError(f"Unmatched request-only entry in ZAP history: count={len(placeholders)} unmatchedCount={len(unmatched)}")
+        raise DastError("Unmatched request-only entry in ZAP history", detail="HISTORY_PLACEHOLDERS",
+                        metrics={"placeholderCount": len(placeholders), "unmatchedCount": len(unmatched)})
 
 
 def verify_active_history(observed: list[dict]) -> None:
@@ -610,7 +653,8 @@ def operational_error_code(error: Exception) -> str:
     if isinstance(error, ET.ParseError):
         return "COVERAGE_FAILURE"
     message = str(error).lower() if isinstance(error, DastError) else ""
-    if "not internal" in message or "isolation" in message or "egress" in message:
+    if ("not internal" in message or "isolation" in message or "egress" in message
+            or getattr(error, "detail", None) == "PREFLIGHT_EGRESS"):
         return "ISOLATION_FAILURE"
     if "report" in message or "schema" in message or "alert uri" in message:
         return "INVALID_REPORT"
@@ -626,7 +670,7 @@ FAILURE_PHASES = {"inventory", "restore", "publish", "network", "startup", "isol
 FAILURE_CODES = {"PHASE_FAILED", "PHASE_TIMEOUT"}
 
 
-def write_report(out: pathlib.Path, target: str, status: str, records: list[dict], alerts: list[dict], sha: str, mode: str, duration: float, error: str = "", zap_version: str = "unavailable", strict: bool = False, blocked_external_attempts: int = 0, error_code: str = "", site_role: str = "canonical", backend_second_role: str = "none", http_upgrade: dict | None = None, failure_phase: str = "runner", failure_code: str = "PHASE_FAILED") -> None:
+def write_report(out: pathlib.Path, target: str, status: str, records: list[dict], alerts: list[dict], sha: str, mode: str, duration: float, error: str = "", zap_version: str = "unavailable", strict: bool = False, blocked_external_attempts: int = 0, error_code: str = "", site_role: str = "canonical", backend_second_role: str = "none", http_upgrade: dict | None = None, failure_phase: str = "runner", failure_code: str = "PHASE_FAILED", failure_detail=None, failure_metrics=None) -> None:
     out = checked_artifact_dir(out)
     out.mkdir(parents=True, exist_ok=True)
     manifest = {"target": target, "status": status, "sha": sha, "zapImage": ZAP, "zapVersion": zap_version,
@@ -652,6 +696,7 @@ def write_report(out: pathlib.Path, target: str, status: str, records: list[dict
     if status == "ERROR":
         manifest["failurePhase"] = failure_phase if failure_phase in FAILURE_PHASES else "runner"
         manifest["failureCode"] = failure_code if failure_code in FAILURE_CODES else "PHASE_FAILED"
+        manifest.update(sanitized_diagnostic(failure_detail, failure_metrics))
     if error:
         manifest["error"] = "Scanner operation failed; inspect the status reason and coverage"
     (out / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
@@ -680,6 +725,8 @@ def write_report(out: pathlib.Path, target: str, status: str, records: list[dict
              f"Requests: {len(records)}; alert instances: {len(alerts)}; mode: {mode}."]
     if status == "ERROR":
         lines.append(f"Operational failure: {manifest['failurePhase']} / {manifest['failureCode']}.")
+        if "failureDetail" in manifest:
+            lines.append(f"Detail: {manifest['failureDetail']}; counters: {json.dumps(manifest.get('failureMetrics', {}), sort_keys=True)}.")
     if alerts:
         lines.extend(["", "| Rule | Ref | Name | Severity | Destination | Route | Parameter | Evidence | Disposition | Coverage |",
                       "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |"])
@@ -752,6 +799,7 @@ def passive(target: str, out: pathlib.Path, sha: str, strict: bool,
     status, error, error_code, version = "ERROR", "", "", "unavailable"
     http_upgrade = None
     phase, failure_code = "inventory", "PHASE_FAILED"
+    failure_detail, failure_metrics = None, None
     try:
         if (target == "frontend" and backend_second_role != "none") or (target == "backend" and site_role != "canonical"):
             raise DastError("Domain role option does not apply to the selected target")
@@ -798,7 +846,8 @@ def passive(target: str, out: pathlib.Path, sha: str, strict: bool,
             except (ValueError, KeyError) as exc:
                 raise DastError("Public probe did not produce valid coverage metadata") from exc
             if probe.returncode or not probe_data.get("complete") or len(records) != len(inventory):
-                raise DastError("Public probe did not complete the bounded inventory")
+                raise DastError("Public probe did not complete the bounded inventory",
+                                detail=probe_data.get("failureDetail"), metrics=probe_data.get("failureMetrics"))
             if target == "backend":
                 expected_records = []
                 for request in inventory:
@@ -826,11 +875,20 @@ def passive(target: str, out: pathlib.Path, sha: str, strict: bool,
                 raise DastError("ZAP passive scan queue did not drain")
             phase = "history"
             history_args = [backend_origin()] if target == "backend" else []
-            history = run(["docker", "exec", name, "python3", "/zap/wrk/zap_history.py", origin, target, *history_args], timeout=45)
-            observed_data = json.loads(history.stdout)
-            version = observed_data["zapVersion"]
-            observed = observed_data["requests"]
-            verify_history(records, observed)
+            # A drained passive queue is not necessarily a settled history snapshot.
+            # Retry only a missing subset, never extra traffic or a status mismatch,
+            # and never send another public request.
+            for attempt in range(3):
+                history = run(["docker", "exec", name, "python3", "/zap/wrk/zap_history.py", origin, target, *history_args], timeout=45)
+                observed_data = json.loads(history.stdout)
+                version = observed_data["zapVersion"]
+                try:
+                    verify_history(records, observed_data["requests"])
+                    break
+                except DastError as exc:
+                    if exc.detail != "HISTORY_MISSING" or attempt == 2:
+                        raise
+                    time.sleep(2)
             phase = "parse"
             alerts = parse_alerts(work / "raw-report.json", target, origin)
             status, alerts = evaluate(alerts, strict)
@@ -840,12 +898,34 @@ def passive(target: str, out: pathlib.Path, sha: str, strict: bool,
         if isinstance(exc, DastError) and "cleanup failed" in str(exc):
             phase = "cleanup"
         error, error_code = "Operational scanner failure", operational_error_code(exc)
+        failure_detail, failure_metrics = getattr(exc, "detail", None), getattr(exc, "metrics", None)
         failure_code = ("PHASE_TIMEOUT" if isinstance(exc, subprocess.TimeoutExpired) or
                         (isinstance(exc, DastError) and any(token in str(exc) for token in
                          ("timed out", "did not become ready", "reports missing"))) else "PHASE_FAILED")
     write_report(out, target, status, records, alerts, sha, "passive", time.monotonic() - start, error, version, strict,
-                 error_code=error_code, site_role=site_role, backend_second_role=backend_second_role, http_upgrade=http_upgrade, failure_phase=phase, failure_code=failure_code)
+                 error_code=error_code, site_role=site_role, backend_second_role=backend_second_role, http_upgrade=http_upgrade, failure_phase=phase, failure_code=failure_code, failure_detail=failure_detail, failure_metrics=failure_metrics)
     return 0 if status == "PASS" or (status == "ALERTS" and not strict) else 1
+
+
+def preflight_records(probe):
+    """Retain only the fixed fixture's method/route/status/case evidence."""
+    entries = probe.get("requests")
+    if not isinstance(entries, list) or len(entries) > 15:
+        raise DastError("Isolated preflight coverage metadata invalid")
+    routes = {("GET", "/api/health"), ("GET", "/api/web-push/config"),
+              ("POST", "/api/subscriptions"), ("DELETE", "/api/subscriptions"),
+              ("POST", "/api/web-push/test"), ("GET", "/api/web-push/test/synthetic")}
+    result = []
+    for record in entries:
+        if (not isinstance(record, dict) or (record.get("method"), record.get("path")) not in routes
+                or type(record.get("status")) is not int or not 100 <= record["status"] <= 599
+                or record.get("phase") != "preflight"
+                or record.get("identityCase") not in {None, "valid", "invalid", "absent"}
+                or record.get("case") not in {None, "allowed", "denied"}):
+            raise DastError("Isolated preflight coverage metadata invalid")
+        result.append({key: record[key] for key in ("method", "path", "status", "phase", "identityCase", "case")
+                       if key in record})
+    return result
 
 
 def active(out: pathlib.Path, sha: str, strict: bool) -> int:
@@ -860,6 +940,7 @@ def active(out: pathlib.Path, sha: str, strict: bool) -> int:
                                             "dast-zap-active-" + suffix)
     containers = [stack_name, functions_name, zap_name]
     phase, failure_code = "inventory", "PHASE_FAILED"
+    failure_detail, failure_metrics = None, None
     try:
         origin = frontend_origin()
         with DockerWork("portfolio-zap-active-", containers, network) as work:
@@ -925,11 +1006,16 @@ def active(out: pathlib.Path, sha: str, strict: bool) -> int:
                 result = run(["docker", "run", "--rm", "--network", network, *zap_user_args(), "--mount", probe_mount,
                               "--env", f"DAST_PROBE_ORIGIN={origin}", "--env", f"DAST_ALLOWED_ORIGIN={origin}",
                               ZAP, "python3", "/zap/wrk/active_probe.py"], timeout=35, check=False)
-                if result.returncode == 0:
+                # Even a failed helper emits bounded metadata. Do not discard
+                # the exact failing step or repeat a partly completed write sequence.
+                try:
                     probe = json.loads(result.stdout)
+                except (ValueError, TypeError) as exc:
+                    raise DastError("Isolated preflight metadata invalid") from exc
+                records = preflight_records(probe)
+                if result.returncode == 0:
                     if not probe.get("egressBlocked") or not probe.get("businessHandlersReached"):
                         raise DastError("Isolation or business-route preflight incomplete")
-                    records = probe["requests"]
                     identity_cases = {(r["method"], r["path"], r["status"], r.get("identityCase")) for r in records}
                     required_cases = {("GET", "/api/web-push/config", 401, "absent"),
                                       ("GET", "/api/web-push/config", 401, "invalid"),
@@ -939,9 +1025,18 @@ def active(out: pathlib.Path, sha: str, strict: bool) -> int:
                     if not required_cases <= identity_cases:
                         raise DastError("Isolated identity preflight coverage incomplete")
                     break
+                detail = probe.get("failureDetail")
+                metrics = probe.get("failureMetrics")
+                # Only startup transport or explicit health-not-ready can retry.
+                # A business/identity/egress failure is terminal and retained.
+                if not ((detail == "PREFLIGHT_TRANSPORT" and not records)
+                        or (detail == "PREFLIGHT_NOT_READY" and len(records) == 1
+                            and records[0]["path"] == "/api/health")):
+                    raise DastError("Isolated business-route preflight failed", detail=detail, metrics=metrics)
                 time.sleep(2)
             else:
-                raise DastError("Ephemeral Functions host did not pass isolated business-route preflight")
+                raise DastError("Ephemeral Functions host did not pass isolated business-route preflight",
+                                detail=detail, metrics=metrics)
             phase = "startup"
             (work / "plan.yaml").write_text(plan_text("http://dast-stack", True, site_origin=origin), encoding="utf-8")
             shutil.copyfile(pathlib.Path(__file__).with_name("zap_history.py"), work / "zap_history.py")
@@ -984,11 +1079,12 @@ def active(out: pathlib.Path, sha: str, strict: bool) -> int:
         if isinstance(exc, DastError) and "cleanup failed" in str(exc):
             phase = "cleanup"
         error, error_code = "Operational scanner failure", operational_error_code(exc)
+        failure_detail, failure_metrics = getattr(exc, "detail", None), getattr(exc, "metrics", None)
         failure_code = ("PHASE_TIMEOUT" if isinstance(exc, subprocess.TimeoutExpired) or
                         (isinstance(exc, DastError) and any(token in str(exc) for token in
                          ("timed out", "did not become ready", "reports missing"))) else "PHASE_FAILED")
     write_report(out, "active", status, records, alerts, sha, "active-isolated", time.monotonic() - start, error, version, strict, blocked_external_attempts,
-                 error_code=error_code, failure_phase=phase, failure_code=failure_code)
+                 error_code=error_code, failure_phase=phase, failure_code=failure_code, failure_detail=failure_detail, failure_metrics=failure_metrics)
     return 0 if status == "PASS" or (status == "ALERTS" and not strict) else 1
 
 
@@ -1042,7 +1138,8 @@ def consolidate(root: pathlib.Path, selected: list[str], sha: str, strict: bool 
                          and coverage["alertInstances"] == len(alerts)
                          and coverage["complete"] == (manifest["status"] != "ERROR"))
                 if valid and manifest["status"] == "ERROR":
-                    failures[target] = {"phase": manifest["failurePhase"], "code": manifest["failureCode"]}
+                    failures[target] = {"phase": manifest["failurePhase"], "code": manifest["failureCode"],
+                                        **sanitized_diagnostic(manifest.get("failureDetail"), manifest.get("failureMetrics"))}
                 statuses[target] = manifest["status"] if valid else "ERROR"
                 reasons[target] = manifest.get("statusReason", "ARTIFACT_INVALID") if valid else "ARTIFACT_INVALID"
             except (OSError, ValueError, KeyError, TypeError, AttributeError):

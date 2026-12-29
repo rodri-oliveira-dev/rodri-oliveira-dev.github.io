@@ -18,6 +18,15 @@ Y = bytes.fromhex("4fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf5
 KEY = base64.urlsafe_b64encode(b"\x04" + X + Y).decode().rstrip("=")
 AUTH = base64.urlsafe_b64encode(b"0123456789abcdef").decode().rstrip("=")
 RECORDS = []
+
+
+class PreflightError(RuntimeError):
+    def __init__(self, message, detail, metrics=None):
+        super().__init__(message)
+        self.detail = detail
+        self.metrics = metrics or {}
+
+
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, request, fp, code, msg, headers, newurl):
         return None
@@ -61,14 +70,31 @@ def call(method, path, expected, body=None, *, origin, allowed_origin, identity=
         response = OPENER.open(request, timeout=8)
     except urllib.error.HTTPError as error:
         response = error
+    except OSError as error:
+        raise PreflightError("Isolated probe transport failed", "PREFLIGHT_TRANSPORT") from error
     with response:
         status = response.status
         data = response.read(8192)
     RECORDS.append({"method": method, "path": path, "status": status, "phase": "preflight",
                     "case": "allowed" if origin == allowed_origin else "denied", "identityCase": identity})
     if status != expected:
-        raise RuntimeError(f"Unexpected status for {method} {path}: {status}, expected {expected}")
-    return json.loads(data) if data else {}
+        detail = ("PREFLIGHT_NOT_READY" if path == "/api/health" and status in {404, 502, 503, 504}
+                  else "PREFLIGHT_HTTP_STATUS")
+        raise PreflightError("Unexpected status in isolated probe", detail,
+                             {"expectedStatus": expected, "observedStatus": status})
+    # Denials and no-content responses are status-only contracts. In particular,
+    # host-level 401/403 can have a non-JSON body. Only successful business
+    # responses consumed below must supply JSON objects.
+    if (method, path, expected) not in {("GET", "/api/web-push/config", 200),
+                                        ("POST", "/api/subscriptions", 201)}:
+        return {}
+    try:
+        result = json.loads(data)
+    except (ValueError, UnicodeError) as error:
+        raise PreflightError("Invalid business response schema", "PREFLIGHT_RESPONSE_SCHEMA") from error
+    if not isinstance(result, dict):
+        raise PreflightError("Invalid business response schema", "PREFLIGHT_RESPONSE_SCHEMA")
+    return result
 
 
 def main():
@@ -83,13 +109,13 @@ def main():
     except OSError:
         pass
     else:
-        raise RuntimeError("Internal network has public egress")
+        raise PreflightError("Internal network has public egress", "PREFLIGHT_EGRESS")
     request("GET", "/api/health", 200)
     request("GET", "/api/web-push/config", 401, identity="absent")
     request("GET", "/api/web-push/config", 401, identity="invalid")
     config = request("GET", "/api/web-push/config", 200)
     if config.get("enabled") is not True or not config.get("vapidPublicKey"):
-        raise RuntimeError("Configuration handler did not exercise the enabled path")
+        raise PreflightError("Configuration handler did not exercise the enabled path", "PREFLIGHT_CONFIG_DISABLED")
     payload = {"endpoint": "https://fcm.googleapis.com/fcm/send/dast-" + uuid.uuid4().hex,
                "keys": {"p256Dh": KEY, "auth": AUTH}, "locale": "pt-BR", "purposeId": "new-articles-pt-br",
                "consentVersion": "1.2.0", "privacyNoticeVersion": "1.2.0", "consentGranted": True,
@@ -97,7 +123,7 @@ def main():
     request("POST", "/api/subscriptions", 401, payload, identity="absent")
     created = request("POST", "/api/subscriptions", 201, payload)
     if not created.get("subscriptionId") or not created.get("cancellationCapability"):
-        raise RuntimeError("Registration did not reach persistence")
+        raise PreflightError("Registration did not reach persistence", "PREFLIGHT_REGISTRATION_MISSING")
     request("POST", "/api/subscriptions", 202, payload)
     request("POST", "/api/subscriptions", 403, payload, "https://unauthorized.invalid")
     request("POST", "/api/subscriptions", 400, {"unexpected": True})
@@ -115,6 +141,13 @@ def main():
 if __name__ == "__main__":
     try:
         main()
-    except Exception:
-        print(json.dumps({"error": "PREFLIGHT_FAILED", "requests": RECORDS}))
+    except Exception as error:
+        detail = error.detail if isinstance(error, PreflightError) else "PREFLIGHT_UNEXPECTED"
+        metrics = dict(error.metrics) if isinstance(error, PreflightError) else {}
+        if detail == "PREFLIGHT_TRANSPORT":
+            metrics["requestIndex"] = len(RECORDS)
+        elif RECORDS:
+            metrics["requestIndex"] = len(RECORDS) - 1
+        print(json.dumps({"error": "PREFLIGHT_FAILED", "requests": RECORDS,
+                          "failureDetail": detail, "failureMetrics": metrics}))
         sys.exit(1)

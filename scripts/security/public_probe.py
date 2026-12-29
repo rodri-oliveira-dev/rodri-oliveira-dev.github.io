@@ -6,7 +6,7 @@ import json
 import sys
 import urllib.parse
 
-from zap_dast import backend_allowed_origins, backend_inventory, backend_gateway, operational_error_code, frontend_inventory, frontend_origin, guarded_fetch
+from zap_dast import backend_allowed_origins, backend_inventory, backend_gateway, operational_error_code, sanitized_diagnostic, frontend_inventory, frontend_origin, guarded_fetch
 
 
 def main():
@@ -25,7 +25,12 @@ def main():
                            if args.target == "backend" else origin)
             records.append(guarded_fetch(request, destination, "http://dast-zap:8080", args.target, len(records), allowed_origins))
     except Exception as error:
-        print(json.dumps({"records": records, "complete": False, "reason": operational_error_code(error)}))
+        detail = getattr(error, "detail", None)
+        if detail is None and isinstance(error, OSError):
+            detail = "PROBE_TRANSPORT"
+        metrics = getattr(error, "metrics", None) or {}
+        print(json.dumps({"records": records, "complete": False, "reason": operational_error_code(error),
+                          **sanitized_diagnostic(detail, {**metrics, "requestIndex": len(records)})}))
         return 1
     print(json.dumps({"records": records, "complete": True}))
     return 0
