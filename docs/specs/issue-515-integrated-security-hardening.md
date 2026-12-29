@@ -48,3 +48,15 @@ Para reverter a borda após aplicação autorizada, restaurar as expressões, op
 - Cloudflare, regras de resposta e limites de expressão. [Transform Rules, revisão de 18/12/2026](https://developers.cloudflare.com/rules/transform/) · [Response Header Transform Rules, revisão de 18/12/2026](https://developers.cloudflare.com/rules/transform/response-header-modification/) · [Expressões, revisão de 01/10/2026](https://developers.cloudflare.com/ruleset-engine/rules-language/expressions/#maximum-rule-expression-length)
 - npm CLI v11, nível de saída, formato JSON e dependências de desenvolvimento. [npm audit](https://docs.npmjs.com/cli/v11/commands/npm-audit/)
 - Segurança de workflows, governança da origem e significado dos achados. [GitHub Actions](https://docs.github.com/en/actions/reference/security/secure-use) · [Azure Functions](https://learn.microsoft.com/en-us/azure/azure-functions/functions-how-to-use-azure-function-app-settings) · [ZAP 10098](https://www.zaproxy.org/docs/alerts/10098/)
+
+## Complemento de implementação — 28/12/2026
+
+A [matriz HTTP pós-ajuste Cloudflare](https://github.com/rodri-oliveira-dev/rodri-oliveira-dev.github.io/issues/515#issuecomment-8167513299) registrou 288/288 respostas em 144 caminhos, 121/121 HTML navegáveis com CSP/baseline e ausência de ACAO e 18/18 controles positivos intactos. RF-01 ainda exige disposição do 10098 no DAST final. RF-05 permanece sustentado pela evidência histórica de CI já registrada.
+
+| Requisito | Implementação complementar | Evidência / aceite restante |
+| --- | --- | --- |
+| RF-02 | Inventário por papel, contrato 200/403 gateway e 401 direto, orçamento máximo 16, histórico por papel/método/rota/status | Suite offline; nova execução passiva autorizada na main |
+| RF-03 | Registro do validador real no fixture, identidade fabricada válida/inválida/ausente, sementes sintéticas, isolamento preservado | Suite offline; restore/publish e ZAP ativo somente na rede interna ainda não executados |
+| RF-04 | Schema 3, fases e códigos fechados, falha de cleanup sem PASS, controles de consolidação e testes negativos | Suite offline; correlacionar novo run com a triagem histórica sem alterar aceites/severidades |
+
+Validação local: 43 testes Python de segurança passaram; diff sem erros de whitespace. Ambiente de revisão parcial sem Docker/.NET/coverage.py: build .NET, CI completo, cobertura e execução real não foram comprovados. Não foi realizado deploy, mudança de infraestrutura, scan ativo público ou envio real. Rollback: reverter o complemento em PR, sem mudar o gateway, Easy Auth, regras Cloudflare ou gates. Manter a issue aberta até CI, execução autorizada e disposição de alertas.

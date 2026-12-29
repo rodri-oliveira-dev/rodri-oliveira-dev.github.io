@@ -93,7 +93,7 @@ class InventoryTests(unittest.TestCase):
         self.assertEqual(dast.frontend_inventory(), inventory)
         self.assertTrue(all(item["url"].startswith(destination + "/") for item in inventory))
         allowed = dast.backend_allowed_origins("legacy")
-        self.assertEqual(12, len(dast.backend_inventory(allowed)))
+        self.assertEqual(16, len(dast.backend_inventory(allowed)))
         with self.assertRaises(dast.DastError):
             dast.backend_allowed_origins("destination")
         with self.assertRaises(dast.DastError):
@@ -168,7 +168,34 @@ class InventoryTests(unittest.TestCase):
             with self.subTest(changed=changed), self.assertRaises(dast.DastError):
                 dast.validate_request("backend", changed, 0, origin)
         with self.assertRaises(dast.DastError):
-            dast.validate_request("backend", good, 12, origin)
+            dast.validate_request("backend", good, 16, origin)
+
+    def test_role_matrix_does_not_treat_direct_200_as_success(self):
+        origin = dast.frontend_origin()
+        headers = {"Access-Control-Allow-Origin": origin}
+        dast.check_backend_response("origin", "/api/web-push/config", "GET", origin, (origin,), 401, headers)
+        with self.assertRaises(dast.DastError):
+            dast.check_backend_response("origin", "/api/web-push/config", "GET", origin, (origin,), 200, headers)
+        gateway_headers = {**headers, "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff",
+                           "Referrer-Policy": "strict-origin-when-cross-origin", "Access-Control-Allow-Methods": "GET"}
+        dast.check_backend_response("gateway", "/api/web-push/config", "OPTIONS", origin, (origin,), 204, gateway_headers)
+        denied = {k: v for k, v in gateway_headers.items() if k != "Access-Control-Allow-Origin"}
+        dast.check_backend_response("gateway", "/api/web-push/config", "GET", dast.DENIED_ORIGIN, (origin,), 403, denied)
+        with self.assertRaises(dast.DastError):
+            dast.check_backend_response("gateway", "/api/web-push/config", "OPTIONS", dast.DENIED_ORIGIN, (origin,), 403, gateway_headers)
+        for path, request_headers in (("/api/health", {"Origin": origin}),
+                                      ("/api/web-push/config", {"Origin": origin, "Cookie": "synthetic"}),
+                                      ("/api/web-push/config", {"Origin": origin, "Authorization": "synthetic"})):
+            with self.assertRaises(dast.DastError):
+                dast.validate_request("backend", {"method": "GET", "url": dast.backend_gateway() + path,
+                                      "headers": request_headers}, 0, dast.backend_gateway())
+
+    def test_history_matches_role_and_status(self):
+        record = {"method": "GET", "path": "/api/web-push/config", "status": 401, "destinationRole": "origin"}
+        dast.verify_history([record], [record])
+        for changed in ({**record, "destinationRole": "gateway"}, {**record, "status": 200}):
+            with self.assertRaises(dast.DastError):
+                dast.verify_history([record], [changed])
 
     def test_frontend_request_budget_covers_full_inventory(self):
         origin = dast.frontend_origin()
@@ -201,14 +228,14 @@ class InventoryTests(unittest.TestCase):
         self.assertLess(plan.index("type: passiveScan-wait"), plan.index("type: report"))
 
     def test_backend_config_get_requires_cors_header(self):
-        origin = dast.backend_origin()
+        origin = dast.backend_gateway()
         request = {"method": "GET", "url": origin + "/api/web-push/config",
                    "headers": {"Origin": dast.FRONTEND_ORIGIN}}
         def response(cors):
             value = io.BytesIO(b"{}")
             value.status = 200
             value.headers = {"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff",
-                             "Referrer-Policy": "no-referrer"}
+                             "Referrer-Policy": "strict-origin-when-cross-origin"}
             if cors:
                 value.headers["Access-Control-Allow-Origin"] = dast.FRONTEND_ORIGIN
             return value
@@ -225,9 +252,8 @@ class InventoryTests(unittest.TestCase):
         request = {"method": "GET", "url": origin + "/api/web-push/config", "headers": {"Origin": allowed[1]}}
         def response(cors):
             value = io.BytesIO(b"{}")
-            value.status = 200
-            value.headers = {"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff",
-                             "Referrer-Policy": "no-referrer", "Access-Control-Allow-Origin": cors}
+            value.status = 401
+            value.headers = {"Access-Control-Allow-Origin": cors}
             return value
         opener = mock.MagicMock()
         opener.open.side_effect = [response(allowed[0]), response(allowed[1])]
