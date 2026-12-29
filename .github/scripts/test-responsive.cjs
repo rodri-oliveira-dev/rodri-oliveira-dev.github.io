@@ -363,54 +363,71 @@ const assertMobileLinkNavigation = async (page, url, profileName) => {
   }
 };
 
-(async () => {
-  for (const width of keyboardOnly || navigationOnly ? [] : widths) {
-    for (const url of urls) {
-      await results.run(`${url} | layout | ${width}px`, async () => {
-      let result;
-      let loadError;
-      let studyViolations;
-      for (let attempt = 1; attempt <= 3 && !result; attempt += 1) {
-        const browser = await launchBrowser();
-        try {
-          const page = await browser.newPage();
-          await page.setViewport({ width, height: 900, deviceScaleFactor: 1 });
-          await page.goto(`${ORIGIN}${url}`, { waitUntil: "load" });
-          if (width === 390 && await page.$("main :is(.case-study-code, .case-study-table-wrap)")) {
-            await page.evaluate(axe.source);
-            studyViolations = await page.evaluate(async () => {
-              const audit = await window.axe.run("main", {
-                runOnly: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"],
-              });
-              return audit.violations.map(({ id, nodes }) => ({ id, targets: nodes.map(node => node.target) }));
-            });
-          }
-          result = await page.evaluate(inspectLayout);
-        } catch (error) {
-          loadError = error;
-        } finally {
-          await browser.close();
-        }
-      }
-      if (!result) throw new Error(`Failed to load ${url} at ${width}px after 3 attempts`, { cause: loadError });
-      assert.equal(result.horizontalScroll, 0, `${url} scrolls horizontally at ${width}px (${result.documentWidth}px document): ${result.overflowElements.join(", ")}`);
-      assert.ok(result.switcherVisible, `${url} hides the language switcher at ${width}px`);
-      assert.ok(result.switcherInsideViewport, `${url} clips the language switcher at ${width}px`);
-      if (url === "/notificacoes/") {
-        assert.deepEqual(result.languageTargets, ["/notificacoes/", "/notificacoes/?lang=en", "/notificacoes/?lang=es"],
-          "The notification page changes language within the same route");
-      }
-      assert.deepEqual(result.uncontainedOverflowElements, [], `${url} has uncontained overflow at ${width}px`);
-      assert.deepEqual(result.brokenImages, [], `${url} has broken images at ${width}px`);
-      if (studyViolations) assert.deepEqual(studyViolations, [], `${url} has axe violations at ${width}px`);
-      if (width <= 640 && homes.includes(url)) {
-        assert.ok(result.heroArtworkWidth, `${url} shows the hero artwork at ${width}px`);
-        assert.ok(result.heroActionsWidth, `${url} shows the hero actions at ${width}px`);
-        assert.ok(Math.abs(result.heroArtworkWidth - result.heroActionsWidth) <= 1,
-          `${url} aligns hero artwork (${result.heroArtworkWidth}px) and actions (${result.heroActionsWidth}px) at ${width}px`);
-      }
+async function inspectLayoutInContext(browser, url, width) {
+  const context = await browser.createBrowserContext();
+  try {
+    const page = await context.newPage();
+    await page.setViewport({ width, height: 900, deviceScaleFactor: 1 });
+    await page.goto(`${ORIGIN}${url}`, { waitUntil: "load" });
+    let studyViolations;
+    if (width === 390 && await page.$("main :is(.case-study-code, .case-study-table-wrap)")) {
+      await page.evaluate(axe.source);
+      studyViolations = await page.evaluate(async () => {
+        const audit = await window.axe.run("main", {
+          runOnly: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"],
+        });
+        return audit.violations.map(({ id, nodes }) => ({ id, targets: nodes.map(node => node.target) }));
       });
     }
+    return { result: await page.evaluate(inspectLayout), studyViolations };
+  } finally {
+    await context.close();
+  }
+}
+
+(async () => {
+  let layoutBrowser;
+  try {
+    for (const width of keyboardOnly || navigationOnly ? [] : widths) {
+      for (const url of urls) {
+        await results.run(`${url} | layout | ${width}px`, async () => {
+          let measurement;
+          let loadError;
+          for (let attempt = 1; attempt <= 3 && !measurement; attempt += 1) {
+            try {
+              layoutBrowser ??= await launchBrowser();
+              measurement = await inspectLayoutInContext(layoutBrowser, url, width);
+            } catch (error) {
+              loadError = error;
+              // Recreate the process as well as the context after a failed attempt.
+              const failedBrowser = layoutBrowser;
+              layoutBrowser = undefined;
+              await failedBrowser?.close();
+            }
+          }
+          if (!measurement) throw new Error(`Failed to load ${url} at ${width}px after 3 attempts`, { cause: loadError });
+          const { result, studyViolations } = measurement;
+          assert.equal(result.horizontalScroll, 0, `${url} scrolls horizontally at ${width}px (${result.documentWidth}px document): ${result.overflowElements.join(", ")}`);
+          assert.ok(result.switcherVisible, `${url} hides the language switcher at ${width}px`);
+          assert.ok(result.switcherInsideViewport, `${url} clips the language switcher at ${width}px`);
+          if (url === "/notificacoes/") {
+            assert.deepEqual(result.languageTargets, ["/notificacoes/", "/notificacoes/?lang=en", "/notificacoes/?lang=es"],
+              "The notification page changes language within the same route");
+          }
+          assert.deepEqual(result.uncontainedOverflowElements, [], `${url} has uncontained overflow at ${width}px`);
+          assert.deepEqual(result.brokenImages, [], `${url} has broken images at ${width}px`);
+          if (studyViolations) assert.deepEqual(studyViolations, [], `${url} has axe violations at ${width}px`);
+          if (width <= 640 && homes.includes(url)) {
+            assert.ok(result.heroArtworkWidth, `${url} shows the hero artwork at ${width}px`);
+            assert.ok(result.heroActionsWidth, `${url} shows the hero actions at ${width}px`);
+            assert.ok(Math.abs(result.heroArtworkWidth - result.heroActionsWidth) <= 1,
+              `${url} aligns hero artwork (${result.heroArtworkWidth}px) and actions (${result.heroActionsWidth}px) at ${width}px`);
+          }
+        });
+      }
+    }
+  } finally {
+    await layoutBrowser?.close();
   }
 
   for (const url of navigationOnly ? [] : homes) {
