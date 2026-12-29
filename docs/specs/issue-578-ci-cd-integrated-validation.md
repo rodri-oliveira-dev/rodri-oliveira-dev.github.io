@@ -17,7 +17,7 @@ Branch `perf/ci-cd-workflow-optimization`, baseada na `main` em `27f3a5e5e418f22
 
 ## Comparativo
 
-Na janela histórica, a ferramenta encontrou 1.806 runs concluídos, com 122 cancelamentos, 129 falhas e 39 skips. A amostra de 217 runs e 1.266 registros de job projetou 4.284,3 min combinados para os três maiores, com lacunas explicitadas por evento. Os P50/P95 do censo de wall-clock e da amostra de runner por evento continuam no relatório anterior. Os pares hospedados abaixo tiveram tentativa única, sucesso de todas as verificações pertinentes e fila inicial observada de 0 s. Não há amostra pós-alteração de volume equivalente para tendência de cancelamentos, falhas ou P95 hospedado.
+Na janela histórica, a ferramenta encontrou 1.806 runs concluídos, com 122 cancelamentos, 129 falhas e 39 skips. A amostra de 217 runs e 1.260 registros de job projetou 4.284,3 min combinados para os três maiores, com lacunas explicitadas por evento. Os P50/P95 do censo de wall-clock e da amostra de runner por evento continuam no relatório anterior. Os pares hospedados abaixo tiveram tentativa única, sucesso de todas as verificações pertinentes e fila inicial observada de 0 s. Não há amostra pós-alteração de volume equivalente para tendência de cancelamentos, falhas ou P95 hospedado.
 
 | Escopo equivalente | Antes | Depois | Leitura da evidência |
 | --- | --- | --- | --- |
@@ -42,10 +42,12 @@ Nos dois pares hospedados comparáveis de PWA e Accessibility, o recorte somado 
 
 A descoberta ampla no Windows encontrou incompatibilidades das fixtures de Bash, checkout e symlink. Em Linux, o teste novo de modo de arquivo também expôs uma falha da fixture, pois o bit executável mudava no índice sem corresponder ao arquivo de trabalho. O teste foi corrigido para alterar os dois e preservar a evidência no merge sintético. O seletor do Terraform permaneceu igual. Depois da correção passaram os 790 testes Linux e os 7 testes Windows da seleção Terraform. O PowerShell, Git, Docker e as ferramentas fixadas foram executados nos ambientes descritos em cada etapa.
 
+A revisão do PR #579 identificou que reruns parciais podem reapresentar um job já executado com outro ID. A ferramenta passou a reconhecer esses registros pelo intervalo original e a excluir a duplicação de runner, job e step. O teste de regressão cobre reapresentação com ID igual e diferente, além de um job efetivamente reexecutado. A suíte Linux passou com 791 casos após o ajuste.
+
 ## Manutenção e rollback
 
-- A lista Lighthouse é nominal. Caminhos novos precisam de prova de independência do Pages e das entradas de auditoria nos dois snapshots. Diante de escopo incerto, usar o fallback integral. Um revert do seletor restaura o plano anterior sem afetar thresholds, artefatos ou marcador protegido.
+- A lista Lighthouse é nominal. Caminhos novos precisam de prova de independência do Pages e das entradas de auditoria nos dois snapshots. Diante de escopo incerto, usar o fallback integral. O revert de `64aad17` restaura o seletor e seus testes juntos, preservando thresholds, artefatos e marcador protegido.
 - Quando um cenário PWA passar a exigir o Chrome completo, restaurar a instalação Chromium anterior para esse workflow e verificar os três engines. Os contratos de origem permanecem no check Chromium. Os artefatos existentes permitem comparar as execuções.
 - Se surgir regressão no compartilhamento do processo do responsivo, reverter somente o teste responsivo e executar as mesmas verificações completas. Conferir igualdade de rótulos e contagens, erros de contexto e diagnósticos axe.
-- Para regressão na inicialização Terraform, reverter o seletor e o bloco de cache ou usar a validação integral manual. Manter a verificação assinada de cada lockfile. O cache deste workflow é descartável e a reversão não requer operação de State.
+- Para regressão na inicialização Terraform, reverter em conjunto o seletor, suas fixtures e o bloco de cache no workflow, ou usar a validação integral manual. Manter a verificação assinada de cada lockfile. O cache deste workflow é descartável e a reversão não requer operação de State.
 - Após eventual merge autorizado, coletar sete dias UTC com a mesma amostragem estratificada da #573. Distinguir PR sem impacto, PR incremental, escopo global e execuções agendadas/manuais. Vincular dados aos SHAs, tentativas e versão do runner. Comparar P50/P95, tempos por passo, ocupação somada, falhas, cancelamentos e cobertura. Atribuir redução à mudança só com insumos equivalentes e investigar regressão material ou aumento de flakiness antes de declarar o resultado.

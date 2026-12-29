@@ -208,19 +208,45 @@ def job_details(job, names):
     }
 
 
+def job_execution(job):
+    started = timestamp(job.get("started_at"))
+    finished = timestamp(job.get("completed_at"))
+    if started and finished and finished >= started and job.get("conclusion") != "skipped":
+        return job["name"], started, finished, job.get("conclusion")
+    return None
+
+
 def get_attempts(get, run, names):
     latest = run["run_attempt"]
     result = []
+    prior_ids = set()
+    prior_executions = set()
     for number in range(1, latest + 1):
         path = f"runs/{run['id']}/attempts/{number}"
         attempt = get(path) if number < latest else run
         if attempt["run_attempt"] != number or attempt["status"] != "completed":
             raise CollectionError("Inconsistent run attempt; collect again after completion")
         jobs = pages(get, f"{path}/jobs", "jobs", {})
+        attempt_start = timestamp(attempt.get("run_started_at"))
+        executions = [(job, job_execution(job)) for job in jobs]
+        current = []
+        for job, execution in executions:
+            # Partial reruns can give a carried job a new ID while preserving
+            # its execution interval. Uncertain zero-second records stay visible.
+            if job["id"] in prior_ids:
+                continue
+            if execution in prior_executions:
+                _, started, finished, _ = execution
+                if started < finished or (attempt_start and finished < attempt_start):
+                    continue
+            current.append(job)
+        prior_ids.update(job["id"] for job in jobs)
+        prior_executions.update(execution for _, execution in executions if execution is not None)
         result.append({
             "elapsed": elapsed(attempt.get("run_started_at"), attempt.get("updated_at")),
             "outcome": attempt.get("conclusion") or "unknown",
-            "jobs": [job_details(job, names) for job in jobs],
+            "carried_jobs": len(jobs) - len(current),
+            "jobs": [job_details(job, names) for job in current],
         })
     return result
 
@@ -281,6 +307,7 @@ def summarize_stratum(runs, sample):
         ]),
         "attempt_elapsed": stats([attempt["elapsed"] for attempt in attempts]),
         "attempt_outcomes": outcomes(attempts),
+        "carried_jobs": sum(attempt.get("carried_jobs", 0) for attempt in attempts),
         "known_attempts_completed_runs": sum(row["run_attempt"] for row in completed),
         "runner_elapsed_per_run": stats([value for totals in run_totals.values() for value in totals]),
         "runner_observed_s": sum(job["runner_time"] for job in jobs if job["runner_time"] is not None)

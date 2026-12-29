@@ -67,6 +67,30 @@ class MeasurementTest(unittest.TestCase):
             "runs/123/attempts/1", "runs/123/attempts/1/jobs", "runs/123/attempts/2/jobs",
         ])
 
+    def test_partial_rerun_does_not_count_carried_jobs_with_new_ids(self):
+        current = {**run(2), "run_started_at": mark(30)}
+        first = {**job(1, 5, 25), "name": "preserved"}
+        failed = job(2, 20, 25, "failure")
+        carried_new_id = {**first, "id": 3}
+        carried_same_id = {**job(5, 25, 25, "skipped"), "name": "unused"}
+        fresh = job(4, 30, 40)
+
+        def get(path, **params):
+            if path.endswith("attempts/1"):
+                return run(conclusion="failure")
+            rows = (
+                [first, failed, carried_same_id] if "attempts/1" in path else
+                [carried_new_id, carried_same_id, fresh]
+            )
+            return {"total_count": len(rows), "jobs": rows}
+
+        report = measure.measure(get, [current], {"example.yml"}, {"job", "test", "preserved"}, 5)
+        metrics = report["example.yml"]["pull_request"]
+        self.assertEqual(metrics["runner_estimated_s"], 35)
+        self.assertEqual(metrics["carried_jobs"], 2)
+        self.assertEqual(metrics["jobs"]["preserved"]["steps"]["test"]["elapsed"]["n"], 1)
+        self.assertEqual(metrics["jobs"]["job"]["runner_elapsed"]["n"], 2)
+
     def test_cancellation_with_unavailable_end_does_not_project_zero(self):
         current = run(conclusion="cancelled")
         jobs = [job(1, 5, 10, "cancelled"), job(2, 5, None, "cancelled")]
