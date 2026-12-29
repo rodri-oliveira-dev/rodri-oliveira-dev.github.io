@@ -256,7 +256,6 @@ for (const [index, variant] of variants.entries()) {
   ][index];
   assert.ok(home.includes(`</svg>${rssLabel}</a>`), `${variant.key} identifies the newsletter RSS link`);
   const nav = home.match(/<nav class="nav"[^>]*>([\s\S]*?)<\/nav>/)?.[1] ?? "";
-  const freelancer = home.match(/<section class="freelance-projects"[\s\S]*?<\/section>/)?.[0] ?? "";
   assert.ok(nav.includes(`href="${route}">${label}</a>`),
     `${variant.key} services link missing from desktop/mobile source nav`);
   assert.ok(nav.includes(`href="${articleRoute}">${articleLabel}</a>`),
@@ -272,10 +271,21 @@ for (const [index, variant] of variants.entries()) {
   assert.ok(!nav.includes('/notificacoes/'), `${variant.key} notifications outside navigation`);
   assert.ok(home.includes(`class="nav-notifications header-control" href="/notificacoes/${["", "?lang=en", "?lang=es"][index]}"`));
   assert.equal((home.match(/href="\/notificacoes\/[^"]*"/g) || []).length, 1);
-  assert.ok(freelancer.includes(`class="freelance-services-link"><a href="${route}"`),
-    `${variant.key} freelancer section must link to services`);
-  assert.equal((freelancer.match(/<li>/g) ?? []).length, 3,
-    `${variant.key} three historical freelance projects remain`);
+  const [resume, book, bookLabel] = [
+    ["/curriculo/", "/livros/engenharia-dotnet/", "Conheça o livro"],
+    ["/en/resume/", "/en/books/engenharia-dotnet/", "Explore the book"],
+    ["/es/curriculo/", "/es/libros/engenharia-dotnet/", "Conoce el libro"],
+  ][index];
+  const heroActions = home.match(/<div class="hero-actions">([\s\S]*?)<\/div>/)?.[1] ?? "";
+  const actions = [...heroActions.matchAll(/<a class="button primary" href="([^"]+)">([^<]+)<\/a>/g)];
+  assert.deepEqual(actions.map(([, href]) => href), ["#projects", resume, "#contact", book],
+    `${variant.key} hero action order and localized destinations`);
+  assert.equal(actions[3][2], bookLabel);
+  assert.doesNotMatch(home, /book-feature-title|contributions-section|freelance-(?:projects|title)/,
+    `${variant.key} removes the three redundant homepage blocks`);
+  const projects = home.match(/<section class="section projects-section"[\s\S]*?<\/section>/)?.[0] ?? "";
+  assert.match(projects, /<h2 id="contributions" data-public-anchor>/,
+    `${variant.key} public #contributions fragment now points to open-source projects`);
   assert.equal(serviceHtml.match(/<html lang="([^"]+)"/)?.[1], variant.htmlLang,
     `${variant.key} linked service page language`);
   assert.ok(serviceHtml.includes(`href="${localHref(variant)}"`),
@@ -308,18 +318,8 @@ for (const [index, section] of careerSections.entries()) {
     assert.ok(!section.includes(indicator), `${variants[index].key} removes career indicator ${indicator}`);
   }
   for (const project of ["Bosch América Latina", "Nestlé Brasil", "Novo Nordisk"]) {
-    assert.ok(section.includes(project), `${variants[index].key} freelance project ${project}`);
+    assert.ok(!section.includes(project), `${variants[index].key} removes freelance project ${project}`);
   }
-  assert.ok(section.includes('class="freelance-projects"'),
-    `${variants[index].key} identifies freelance projects independently`);
-  const freelance = section.match(/<section class="freelance-projects"[\s\S]*?<\/section>/)?.[0] ?? "";
-  assert.ok(freelance, `${variants[index].key} freelance section`);
-  assert.ok(!freelance.includes("<time"), `${variants[index].key} removes freelance dates`);
-  assert.ok(!freelance.includes('class="eyebrow"'), `${variants[index].key} removes freelance label`);
-  assert.equal((freelance.match(/<li>/g) ?? []).length, 3,
-    `${variants[index].key} keeps three freelance companies`);
-  assert.equal((freelance.match(/<li><strong>[^<]+<\/strong><p>[^<]+<\/p><\/li>/g) ?? []).length, 3,
-    `${variants[index].key} describes each freelance project`);
 }
 assert.ok(careerSections[0].includes("<h4>Engenheiro de Software Pleno</h4>"),
   "pt-BR official CI&T role title");

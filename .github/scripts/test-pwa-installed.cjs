@@ -11,6 +11,18 @@ const { chromium, firefox, webkit } = require("playwright");
 const root = path.resolve(__dirname, "../..");
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
+async function verifyWebCurrent(link) {
+  const state = await link.evaluate((item) => {
+    const style = getComputedStyle(item);
+    return {
+      filled: style.backgroundColor !== "rgba(0, 0, 0, 0)" && style.backgroundColor !== "transparent",
+      rounded: parseFloat(style.borderRadius) > 0,
+      decoration: style.textDecorationLine,
+    };
+  });
+  assert.deepEqual(state, { filled: true, rounded: true, decoration: "none" });
+}
+
 async function verifyIntegratedHeader(browser, origin, engineName) {
   const evidence = process.env.PWA_EVIDENCE_DIR;
   if (evidence) fs.mkdirSync(evidence, { recursive: true });
@@ -57,8 +69,24 @@ async function verifyIntegratedHeader(browser, origin, engineName) {
         services, home + "#contact"];
       const desktopLinks = desktop.locator(".desktop-nav-list > li > a");
       assert.deepEqual(await desktopLinks.evaluateAll((links) => links.map((link) => link.getAttribute("href"))), destinations);
-      assert.equal(await desktop.locator('[aria-current="page"]').getAttribute("href"), resume);
-      assert.equal(await desktopLinks.locator("svg").count(), 6);
+      const current = desktop.locator('.desktop-nav-list > li > a[aria-current="page"]');
+      assert.equal(await current.getAttribute("href"), resume);
+      assert.equal(await desktopLinks.locator("svg:visible").count(), 0);
+      assert.ok(await desktopLinks.evaluateAll((links) => links.every((link) => {
+        const { width, height } = link.getBoundingClientRect();
+        return width >= 24 && height >= 24;
+      })));
+      await verifyWebCurrent(current);
+      const other = desktopLinks.first();
+      const background = (link) => link.evaluate((item) => getComputedStyle(item).backgroundColor);
+      const idle = await background(other);
+      await other.hover();
+      assert.notEqual(await background(other), idle);
+      assert.notEqual(await background(other), await background(current));
+      await page.keyboard.press("Tab");
+      await current.focus();
+      assert.ok(await current.evaluate((link) =>
+        link.matches(":focus-visible") && getComputedStyle(link).outlineStyle === "solid"));
       const submenuToggle = desktop.locator(".desktop-submenu-toggle");
       assert.equal(await submenuToggle.locator("..").locator(":scope > a").getAttribute("href"), resume);
       const submenu = desktop.getByRole("list", { name: pageNavigation, exact: true });
@@ -98,7 +126,10 @@ async function verifyIntegratedHeader(browser, origin, engineName) {
       const contextual = menu.getByRole("navigation", { name: pageNavigation, exact: true });
       await primary.waitFor({ state: "visible" });
       assert.deepEqual(await primary.locator("a").evaluateAll((links) => links.map((link) => link.getAttribute("href"))), destinations);
-      assert.equal(await primary.locator('[aria-current="page"]').getAttribute("href"), services);
+      const compactCurrent = primary.locator('[aria-current="page"]');
+      assert.equal(await compactCurrent.getAttribute("href"), services);
+      assert.equal(await primary.locator("a svg:visible").count(), 0);
+      await verifyWebCurrent(compactCurrent);
       assert.equal(await page.locator(".resume-download").count(), 0);
       if (evidence) await page.screenshot({ path: path.join(evidence, `ux-navigation-${locale}.png`) });
       const compactAnchor = contextual.locator("a").first();
@@ -121,8 +152,9 @@ async function verifyIntegratedHeader(browser, origin, engineName) {
       await primary.locator("a").first().click();
       await page.waitForURL(origin + home);
       const actions = page.locator(".hero-content .hero-actions > a");
+      const bookRoute = { pt: "/livros/", en: "/en/books/", es: "/es/libros/" }[locale] + "engenharia-dotnet/";
       assert.deepEqual(await actions.evaluateAll((links) => links.map((link) => link.getAttribute("href"))),
-        ["#projects", resume, "#contact"]);
+        ["#projects", resume, "#contact", bookRoute]);
       for (const width of [320, 360, 390, 768, 1024, 1440]) {
         await page.setViewportSize({ width, height: 844 });
         const geometry = await actions.evaluateAll((links) => links.map((link) => {
@@ -133,12 +165,14 @@ async function verifyIntegratedHeader(browser, origin, engineName) {
         const styles = new Set(geometry.map(({ x, y, width, ...style }) => JSON.stringify(style)));
         assert.equal(styles.size, 1, `${locale} CTA styling at ${width}px`);
         assert.ok(geometry.every((box) => box.x >= 0 && box.x + box.width <= width + 1 && box.height >= 44));
-        if (width === 1440) assert.equal(new Set(geometry.map(({ y }) => y)).size, 1, `${locale} desktop CTA alignment`);
+        const rows = new Set(geometry.map(({ y }) => y)).size;
+        assert.ok(rows <= 2, `${locale} CTA rows at ${width}px`);
+        if (width <= 390) assert.equal(rows, 2, `${locale} mobile CTA alignment`);
         if (evidence && [390, 1440].includes(width)) {
           await page.locator(".hero-content").screenshot({ path: path.join(evidence, `ux-home-${locale}-${width}.png`) });
         }
       }
-      const contact = actions.last();
+      const contact = actions.nth(2);
       if (engineName === "webkit") {
         // The WebKit fixture skips links during Tab navigation with its default preferences.
         await contact.focus();
@@ -150,6 +184,15 @@ async function verifyIntegratedHeader(browser, origin, engineName) {
       assert.ok(await contact.evaluate((link) => document.activeElement === link));
       await page.keyboard.press("Enter");
       await page.waitForURL(origin + home + "#contact");
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.locator(".mobile-nav-toggle").press("Enter");
+      const compactContact = primary.locator('[aria-current="location"]');
+      assert.equal(await compactContact.getAttribute("href"), home + "#contact");
+      await verifyWebCurrent(compactContact);
+      await page.goto(origin + home);
+      await actions.last().press("Enter");
+      await page.waitForURL(origin + bookRoute);
+      await page.setViewportSize({ width: 1440, height: 844 });
       await page.goto(origin + home);
       const privacy = page.locator(".analytics-notice");
       await privacy.locator("[data-analytics]").waitFor({ state: "attached" });
@@ -481,6 +524,10 @@ async function verifyMotion(page) {
         }
         assert.equal(await page.locator('.installed-nav a[data-destination="resume"]').getAttribute("href"), resume);
         await page.locator(".installed-nav button").click();
+        const installedPrimary = page.locator("#mobile-navigation .mobile-primary-nav");
+        assert.equal(await installedPrimary.locator("a svg:visible").count(), 6);
+        assert.equal(await installedPrimary.locator("a[aria-current]").evaluate((link) =>
+          getComputedStyle(link).textDecorationLine), "underline");
         assert.equal(await page.locator("#mobile-navigation").getAttribute("aria-hidden"), "false");
         await page.locator(`#mobile-navigation a[href="${offline}"]`).waitFor({ state: "visible" });
         assert.doesNotMatch(await page.locator("#mobile-navigation").textContent(), /Publicações|Publications|Publicaciones/);
@@ -566,6 +613,10 @@ async function verifyMotion(page) {
             true, `${resume} ${width}px no horizontal overflow`);
         }
         await page.locator(".header-context summary").waitFor({ state: "visible" });
+        const installedDesktop = page.locator(".desktop-nav-list > li > a");
+        assert.equal(await installedDesktop.locator("svg:visible").count(), 6);
+        const installedCurrent = page.locator(".desktop-nav-list > li > a[aria-current]");
+        assert.equal(await installedCurrent.evaluate((link) => getComputedStyle(link).textDecorationLine), "underline");
         assert.equal(await page.locator(".desktop-submenu-toggle").isVisible(), false);
         await page.locator(".header-context summary").press("Enter");
         assert.ok(await page.locator(".header-context a").first().isVisible());

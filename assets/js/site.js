@@ -706,21 +706,24 @@ if (typeof document !== "undefined" && typeof window !== "undefined") (() => {
   if (desktopDisclosure) desktopContext.classList.add("installed-header-context");
 
   const onHome = canonicalPagePath(window.location.pathname) === homePath;
-  const syncDesktopLocation = () => {
+  const syncHomeNavigationLocation = () => {
     if (!onHome) return;
     const hash = isInstalledContext() ? "" : window.location.hash;
-    const current = [...siteLinks.values()].find((link) => hash && link.hash === hash) || siteLinks.get("home");
-    for (const link of siteLinks.values()) {
-      if (link === current) link.setAttribute("aria-current", link.hash ? "location" : "page");
-      else link.removeAttribute("aria-current");
+    const links = [...siteLinks.values()];
+    const current = links.find((link) => hash && link.hash === hash) || siteLinks.get("home");
+    for (const [index, link] of links.entries()) {
+      for (const item of [link, mobilePrimary.children[index]]) {
+        if (link === current) item.setAttribute("aria-current", link.hash ? "location" : "page");
+        else item.removeAttribute("aria-current");
+      }
     }
   };
   if (onHome) {
-    syncDesktopLocation();
-    window.addEventListener("hashchange", syncDesktopLocation);
-    window.addEventListener("pageshow", syncDesktopLocation);
-    if (installedMedia.addEventListener) installedMedia.addEventListener("change", syncDesktopLocation);
-    else installedMedia.addListener?.(syncDesktopLocation);
+    syncHomeNavigationLocation();
+    window.addEventListener("hashchange", syncHomeNavigationLocation);
+    window.addEventListener("pageshow", syncHomeNavigationLocation);
+    if (installedMedia.addEventListener) installedMedia.addEventListener("change", syncHomeNavigationLocation);
+    else installedMedia.addListener?.(syncHomeNavigationLocation);
   }
   const moreOffline = document.createElement("a");
   moreOffline.href = paths.offline;
@@ -793,7 +796,7 @@ if (typeof document !== "undefined" && typeof window !== "undefined") (() => {
       if (window.location.hash !== link.hash) {
         window.history.pushState(backLink ? { siteBackDepth: ++backDepth } : null, "", link.hash);
         syncActive();
-        syncDesktopLocation();
+        syncHomeNavigationLocation();
       }
       updateContext();
 

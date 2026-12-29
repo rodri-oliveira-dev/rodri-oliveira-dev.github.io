@@ -37,12 +37,16 @@ Para novos componentes, usar os tokens existentes antes de criar uma variante. E
 
 ## Navegação
 
-- [site.js](../../assets/js/site.js) fornece a ordem, os rótulos, os ícones e os destinos da navegação principal. Início, Currículo, Projetos, Artigos, Serviços e Contato aparecem na mesma ordem nos três idiomas.
+- [site.js](../../assets/js/site.js) fornece a ordem, os rótulos, os destinos e os ícones usados na navegação instalada. Início, Currículo, Projetos, Artigos, Serviços e Contato aparecem na mesma ordem nos três idiomas. Na Web, os destinos usam apenas seu rótulo e a seta funcional continua disponível nos itens com submenu.
 - No desktop web, a navegação fica junto à marca e os controles utilitários ficam à direita. **Nesta página** identifica as âncoras no submenu do destino correspondente. Currículo usa os títulos de suas seções, Serviços usa as âncoras do cabeçalho e Projetos reúne as âncoras do estudo de caso aberto. O texto do item pai abre seu destino e a seta adjacente abre ou recolhe o submenu. Artigos mantêm seu sumário de leitura. Os links HTML conservam os caminhos de navegação quando JavaScript está indisponível.
 - O menu compacto inclui **Nesta página** como região identificada. Na janela ampla do PWA instalado, o rótulo identifica o seletor nativo do cabeçalho.
 - O cabeçalho mantém a navegação e os controles em uma linha enquanto todos couberem na largura útil. Se faltarem espaço ou condições de leitura, um único botão abre os destinos globais e a seção contextual localizada. O PWA instalado mostra atalhos e Mais na barra inferior quando a janela tem até 700 px de largura e pelo menos 480 px de altura útil. Mais abre a navegação principal completa e oferece acesso à biblioteca offline.
-- A rota atual usa `aria-current="page"`. As seções e as páginas subordinadas usam `location`. A cor de destaque e o sublinhado indicam a seleção. Tab percorre o botão e os links do submenu aberto. Escape fecha o submenu e devolve o foco à seta. Um clique externo ou a saída do foco fecham o submenu. O redimensionamento transfere o foco para o controle visível e a escolha de uma âncora move o foco para o conteúdo.
+- A rota atual usa `aria-current="page"`. As seções e as páginas subordinadas usam `location`. Nos menus Web, uma superfície arredondada com contorno de destaque indica a seleção. Hover nos outros destinos usa a superfície interativa e o foco de teclado mantém o contorno externo. O modo de cores forçadas segue as cores de seleção do sistema. A navegação instalada conserva seu tratamento de seleção e seus ícones. Tab percorre o botão e os links do submenu aberto. Escape fecha o submenu e devolve o foco à seta. Um clique externo ou a saída do foco fecham o submenu. O redimensionamento transfere o foco para o controle visível e a escolha de uma âncora move o foco para o conteúdo.
 - O currículo tem um ícone de download antes do seletor de idioma. Ele aponta para o PDF gerado e comunica quando a conexão é necessária. O sino é o acesso principal aos controles de notificação. Impressão oculta a navegação e as ações do cabeçalho.
+
+## Ações da home
+
+Os quatro links da apresentação usam o botão primário na ordem Projetos open source, Currículo, Contato e Livro. A grade estreita forma duas linhas e permite quebra dos rótulos dentro dos botões. Projetos e Contato apontam para seções da home. Currículo e Livro abrem as páginas do idioma atual. O fragmento histórico `#contributions` leva ao título da seção Projetos open source.
 
 ## Motion
 

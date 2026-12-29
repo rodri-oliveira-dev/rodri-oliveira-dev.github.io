@@ -27,6 +27,7 @@ function expectedHeadingSize(route, width) {
 
 async function inspect(page, route, width) {
   await page.setViewportSize({ width, height: 900 });
+  await page.waitForFunction((expectedWidth) => window.innerWidth === expectedWidth, width);
   const result = await page.evaluate(() => {
     const h1 = document.querySelector("main h1");
     const headings = [...document.querySelectorAll("main h1, main h2, main h3, main h4")].filter(el => el.getClientRects().length && !el.closest(".visually-hidden"));
