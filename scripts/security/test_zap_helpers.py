@@ -30,6 +30,19 @@ class HelperTests(unittest.TestCase):
             self.assertEqual(1, public_probe.main())
         self.assertEqual({"records": [], "complete": False, "reason": "OPERATIONAL_FAILURE"}, json.loads(output.getvalue()))
 
+    def test_public_probe_keeps_closed_failure_code_without_raw_headers(self):
+        from zap_dast import DastError
+        inventory = public_probe.backend_inventory()
+        failure = DastError("private-header-value", detail="HTTP_STATUS_MISMATCH",
+                            metrics={"expectedStatus": 200, "observedStatus": 403, "secret": 42})
+        with mock.patch.object(public_probe, "backend_inventory", return_value=inventory), \
+             mock.patch.object(public_probe, "guarded_fetch", side_effect=failure), \
+             mock.patch("sys.argv", ["public_probe.py", "backend"]), contextlib.redirect_stdout(io.StringIO()) as output:
+            self.assertEqual(1, public_probe.main())
+        self.assertNotIn("private-header-value", output.getvalue())
+        self.assertEqual({"expectedStatus": 200, "observedStatus": 403, "requestIndex": 0},
+                         json.loads(output.getvalue())["failureMetrics"])
+
     def test_zap_control_requires_api_success_and_valid_certificate(self):
         response = mock.MagicMock()
         response.__enter__.return_value = io.BytesIO(b'{"version":"2.17.0"}')
@@ -128,6 +141,25 @@ class HelperTests(unittest.TestCase):
                  self.assertRaisesRegex(ValueError, "Invalid isolated probe origin contract"):
                 active_probe.main()
             network.assert_not_called()
+
+    def test_active_probe_accepts_non_json_denial_but_requires_business_object(self):
+        origin = "https://rodrioliveira.com"
+        active_probe.RECORDS.clear()
+        error = urllib.error.HTTPError(active_probe.BASE, 401, "denied", {},
+                                       io.BytesIO(b"synthetic non JSON denial"))
+        with mock.patch.object(active_probe.OPENER, "open", side_effect=error):
+            self.assertEqual({}, active_probe.call("GET", "/api/web-push/config", 401,
+                             origin=origin, allowed_origin=origin, identity="absent"))
+        self.assertEqual(401, active_probe.RECORDS[-1]["status"])
+        response = mock.MagicMock()
+        response.status = 200
+        response.read.return_value = b"not json"
+        response.__enter__.return_value = response
+        with mock.patch.object(active_probe.OPENER, "open", return_value=response), \
+             self.assertRaises(active_probe.PreflightError) as failure:
+            active_probe.call("GET", "/api/web-push/config", 200, origin=origin, allowed_origin=origin)
+        self.assertEqual("PREFLIGHT_RESPONSE_SCHEMA", failure.exception.detail)
+        active_probe.RECORDS.clear()
 
     def test_active_probe_call_keeps_response_data_out_of_records(self):
         active_probe.RECORDS.clear()

@@ -60,3 +60,14 @@ A [matriz HTTP pós-ajuste Cloudflare](https://github.com/rodri-oliveira-dev/rod
 | RF-04 | Schema 3, fases e códigos fechados, falha de cleanup sem PASS, controles de consolidação e testes negativos | Suite offline; correlacionar novo run com a triagem histórica sem alterar aceites/severidades |
 
 Validação local: 43 testes Python de segurança passaram; diff sem erros de whitespace. Ambiente de revisão parcial sem Docker/.NET/coverage.py: build .NET, CI completo, cobertura e execução real não foram comprovados. Não foi realizado deploy, mudança de infraestrutura, scan ativo público ou envio real. Rollback: reverter o complemento em PR, sem mudar o gateway, Easy Auth, regras Cloudflare ou gates. Manter a issue aberta até CI, execução autorizada e disposição de alertas.
+
+
+### Recuperação após o run 52414909052
+
+| Superfície | Evidência sanitizada | Aceite restante |
+| --- | --- | --- |
+| Frontend | 55 respostas 200; ERROR na fase history | Confirmar reconciliação integral, incluindo status e multiplicidade |
+| Backend público | ERROR na fase probe, zero registros validados | Confirmar contrato HTTP/CORS/headers para todos os 12 casos padrão |
+| Backend isolado | ERROR na fase preflight, zero registros preservados | Confirmar identidade, registro, cancelamento, isolamento e cobertura do scanner |
+
+O complemento preserva as falhas parciais e a classificação fechada no schema 3, corrige a interpretação de controles negativos sem JSON e restringe releituras do histórico e novas tentativas de readiness. A causa exata das falhas anteriores é indeterminada com os artifacts existentes. O aceite RF-02/03/04 ainda requer CI integral, nova execução manual autorizada e disposição dos alertas; a issue segue aberta.
