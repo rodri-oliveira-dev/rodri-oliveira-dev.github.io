@@ -2,6 +2,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { discoverLighthousePages } = require("./lighthouse-pages.cjs");
 const { planEvidence } = require("./lighthouse-batches.cjs");
+const { internal } = require("./lighthouse-impact.cjs");
 const { SHA, git, assertCleanCheckout, compareRevisions, comparePullRequest, parseNameStatus, selectSiteImpact } = require("./site-audit-impact.cjs");
 
 const FORCE_FULL = new Set([
@@ -16,10 +17,28 @@ const FORCE_FULL = new Set([
   ".github/scripts/lighthouse-baseline.py",
 ]);
 
+// These named CI inputs are outside the Pages assembly and Lighthouse fixture
+// preparation. Keep unknown paths and changes to publication tooling conservative.
+const INTERNAL_PR_INPUTS = new Set([
+  ".github/scripts/measure-workflows.py",
+  ".github/workflows/owasp-zap.yml",
+  "scripts/security/active_probe.py",
+  "scripts/security/public_probe.py",
+  "scripts/security/test_zap_dast.py",
+  "scripts/security/test_zap_helpers.py",
+  "scripts/security/test_zap_runner.py",
+  "scripts/security/zap_dast.py",
+  "scripts/security/zap_history.py",
+]);
 
-function selectAffectedPages(options) {
+function selectAffectedPages({ eventName = "pull_request", ...options }) {
   const pages = options.pages ?? discoverLighthousePages(options.root);
-  const result = selectSiteImpact({ ...options, pages, forceFull: FORCE_FULL });
+  const result = selectSiteImpact({
+    ...options,
+    pages,
+    forceFull: FORCE_FULL,
+    isInternal: (file) => internal(file) || (eventName === "pull_request" && INTERNAL_PR_INPUTS.has(file)),
+  });
   return { ...result, runs: result.mode === "none" ? 0 : 2 };
 }
 
@@ -51,7 +70,7 @@ function planForEvent({ eventName, root = process.cwd(), base, head, mode = "ful
   }
   try {
     const { baseSha, headSha, changes } = comparison;
-    const result = selectAffectedPages({ changes, root, baseRevision: baseSha, pages });
+    const result = selectAffectedPages({ changes, root, baseRevision: baseSha, pages, eventName });
     return { ...result, runs: incremental && result.mode === "full" ? 3 : result.runs, baseSha, headSha };
   } catch {
     return full("Invalid comparison or dependency graph; complete audit required", incremental ? 3 : 2);
