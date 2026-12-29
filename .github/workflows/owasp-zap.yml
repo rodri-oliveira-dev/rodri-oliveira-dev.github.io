@@ -1,4 +1,4 @@
-name: OWASP ZAP
+name: ZAP DAST
 
 on:
   schedule:
