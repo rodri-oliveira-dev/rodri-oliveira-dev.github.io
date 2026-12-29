@@ -10,7 +10,7 @@
 
 .book-page h1 {
   margin-block: 0 var(--space-4);
-  font-size: clamp(2rem, 4vw, 3.5rem);
+  font-size: var(--type-page);
   line-height: 1.08;
   overflow-wrap: anywhere;
 }
@@ -18,7 +18,7 @@
 .book-subtitle {
   display: block;
   margin-block-start: var(--space-2);
-  font-size: 0.57em;
+  font-size: var(--type-card);
   line-height: 1.25;
   font-weight: 650;
 }

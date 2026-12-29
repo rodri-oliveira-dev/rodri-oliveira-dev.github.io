@@ -7,17 +7,16 @@
 .authorial-index h1 {
   max-width: 28ch;
   margin-block: .55rem;
-  font-size: clamp(2rem, 1.65rem + 2vw, 3.5rem);
+  font-size: var(--type-utility);
   line-height: 1.12;
   overflow-wrap: anywhere;
 }
 @media (min-width: 901px) {
   .section.authorial-index { padding-block-start: clamp(2.5rem, 3.2vw, 3rem); }
-  .authorial-index h1 { font-size: clamp(3rem, 1.65rem + 2vw, 3.5rem); }
 }
-.authorial-lead { max-width: 68ch; font-size: clamp(1.05rem, 1.5vw, 1.2rem); line-height: 1.7; }
+.authorial-lead { max-width: 68ch; font-size: var(--type-lead); line-height: 1.7; }
 .authorial-index .authorial-lead { margin-block-end: 1rem; color: var(--muted); line-height: 1.5; }
-.authorial-breadcrumbs { color: var(--muted); font-size: .8125rem; line-height: 1.25; }
+.authorial-breadcrumbs { color: var(--muted); font-size: var(--type-secondary); line-height: 1.25; }
 .authorial-breadcrumbs ol { display: flex; align-items: center; gap: .5rem; margin: 0; padding: 0; list-style: none; }
 .authorial-breadcrumbs li { display: flex; align-items: center; gap: .5rem; min-inline-size: 0; }
 .authorial-breadcrumbs li + li::before {
@@ -34,7 +33,7 @@
 .authorial-breadcrumbs svg { width: 17px; height: 17px; }
 .authorial-breadcrumbs a:hover, .authorial-breadcrumbs a:focus-visible { text-decoration: underline; text-underline-offset: .18em; }
 .authorial-controls { display: grid; grid-template-columns: minmax(0, 1fr) minmax(8rem, 12rem) minmax(8rem, 12rem); gap: .25rem 1rem; margin-block: .75rem; }
-.authorial-controls label { font-size: .9rem; font-weight: 700; }
+.authorial-controls label { font-size: var(--type-secondary); font-weight: 700; }
 .authorial-controls input,
 .authorial-controls select,
 .authorial-personal select,
@@ -63,7 +62,7 @@
   gap: .25rem 1rem;
   min-block-size: 2rem;
   color: var(--muted);
-  font-size: .9rem;
+  font-size: var(--type-secondary);
 }
 .authorial-result-tools p { margin: 0; }
 .authorial-result-tools button {
@@ -99,7 +98,7 @@
   overflow-wrap: anywhere;
 }
 .authorial-card-content { flex: 1; min-inline-size: 0; }
-.authorial-card h2 { margin-block: 0 .4rem; font-size: clamp(1.25rem, 2vw, 1.65rem); line-height: 1.35; }
+.authorial-card h2 { margin-block: 0 .4rem; font-size: var(--type-card); line-height: 1.35; }
 .authorial-card p { max-width: 72ch; margin-block: 0 .5rem; line-height: 1.55; }
 .authorial-card .authorial-meta { color: var(--muted); }
 .authorial-thumbnail {
@@ -143,7 +142,7 @@
 @media (forced-colors: active) {
   .authorial-card mark { color: HighlightText; background: Highlight; forced-color-adjust: none; }
 }
-.authorial-meta { color: var(--text); font-size: .92rem; line-height: 1.6; }
+.authorial-meta { color: var(--text); font-size: var(--type-body); line-height: 1.6; }
 .authorial-tags { display: flex; flex-wrap: wrap; gap: .45rem; }
 .authorial-tag {
   display: inline-block;
@@ -153,7 +152,7 @@
   border: 1px solid var(--muted);
   border-radius: 1rem;
   color: var(--text);
-  font-size: .85rem;
+  font-size: var(--type-secondary);
   overflow-wrap: anywhere;
 }
 .authorial-tag:is(:hover, [aria-current]) { background: var(--surface); color: var(--accent); }
@@ -204,7 +203,7 @@ html[data-contrast="high"] main a:not(.button.primary):is(.authorial-card h2 a, 
 .authorial-reading h1 {
   max-inline-size: 100%;
   margin-block: 0 .75rem;
-  font-size: clamp(1.75rem, 1.38rem + 1.6vw, 3rem);
+  font-size: var(--type-utility);
   line-height: 1.12;
   letter-spacing: -.035em;
   overflow-wrap: anywhere;
@@ -249,7 +248,7 @@ html[data-contrast="high"] main a:not(.button.primary):is(.authorial-card h2 a, 
 .authorial-body { min-inline-size: 0; display: flow-root; line-height: 1.75; overflow-wrap: anywhere; }
 .authorial-toc {
   margin-block: .85rem 1rem;
-  font-size: .9rem;
+  font-size: var(--type-secondary);
   overflow-wrap: anywhere;
   border: 1px solid var(--line-strong);
   border-radius: .5rem;
@@ -281,13 +280,13 @@ html[data-contrast="high"] main a:not(.button.primary):is(.authorial-card h2 a, 
   html:not(.pwa-standalone) .authorial-body { grid-area: 1 / 1; }
 }
 .authorial-body h2, .authorial-body h3, .authorial-body h4 { margin-block: 2rem .75rem; line-height: 1.3; }
-.authorial-body h2 { font-size: clamp(1.35rem, 1.15rem + .9vw, 1.85rem); }
-.authorial-body h3 { font-size: clamp(1.15rem, 1.02rem + .55vw, 1.4rem); }
-.authorial-body h4 { font-size: 1.05rem; }
+.authorial-body h2 { font-size: var(--type-card); }
+.authorial-body h3 { font-size: var(--type-subheading); }
+.authorial-body h4 { font-size: var(--type-body); }
 .authorial-body p, .authorial-body ul, .authorial-body ol, .authorial-body blockquote { margin-block: 0 1.2rem; }
 .authorial-body ul, .authorial-body ol { padding-left: 1.5rem; }
 .authorial-body blockquote { padding: .2rem 1.2rem; border-left: 3px solid var(--accent); color: var(--text); }
-.authorial-body pre { max-width: 100%; overflow-x: auto; padding: 1rem; border: 1px solid var(--line-strong); border-radius: .5rem; background: var(--surface-soft); font-size: .875rem; line-height: 1.6; tab-size: 4; }
+.authorial-body pre { max-width: 100%; overflow-x: auto; padding: 1rem; border: 1px solid var(--line-strong); border-radius: .5rem; background: var(--surface-soft); font-size: var(--type-secondary); line-height: 1.6; tab-size: 4; }
 .authorial-body code { font-family: ui-monospace, "Cascadia Code", Consolas, "Liberation Mono", monospace; overflow-wrap: anywhere; }
 .authorial-body pre code { display: block; overflow-wrap: normal; white-space: pre; }
 .authorial-body table { display: block; width: max-content; max-width: 100%; margin: 1.5rem auto; overflow-x: auto; border-collapse: collapse; }
@@ -316,11 +315,11 @@ html[data-contrast="high"] main a:not(.button.primary):is(.authorial-card h2 a, 
 html.authorial-figure-open { overflow: hidden; }
 .authorial-body > .pwa-save-action { margin-inline-start: max(0px, calc((100% - var(--article-measure)) / 2)); }
 .authorial-code { margin-block: 1.5rem; border: 1px solid var(--line-strong); border-radius: .75rem; background: var(--surface-soft); }
-.authorial-code-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .35rem 1rem; min-block-size: 3rem; padding: .25rem .7rem .25rem .9rem; border-block-end: 1px solid var(--line-strong); border-radius: .7rem .7rem 0 0; background: var(--surface); color: var(--text); font-size: .875rem; font-weight: 650; }
+.authorial-code-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .35rem 1rem; min-block-size: 3rem; padding: .25rem .7rem .25rem .9rem; border-block-end: 1px solid var(--line-strong); border-radius: .7rem .7rem 0 0; background: var(--surface); color: var(--text); font-size: var(--type-secondary); font-weight: 650; }
 .authorial-code-header button { min-block-size: 2.75rem; max-inline-size: 100%; padding: .3rem .65rem; border: 1px solid var(--muted); border-radius: .35rem; background: var(--surface-soft); color: var(--text); font: inherit; cursor: pointer; }
 .authorial-code-header button:hover { border-color: var(--accent); color: var(--accent); }
 .authorial-code-header button[hidden] { display: none; }
-.authorial-code .authorial-code-status { margin: 0; padding-inline: .9rem; color: var(--muted); font-size: .875rem; }
+.authorial-code .authorial-code-status { margin: 0; padding-inline: .9rem; color: var(--muted); font-size: var(--type-secondary); }
 .authorial-code-status:not(:empty) { padding-block-start: .5rem; }
 .authorial-code pre { margin: 0; border: 0; border-radius: 0 0 .7rem .7rem; }
 .authorial-code pre:focus-visible { outline-offset: -3px; }
@@ -358,7 +357,7 @@ main[data-pwa-library] button {
 }
 .authorial-share button[aria-disabled="true"] { cursor: wait; }
 .authorial-share textarea { flex: 1 1 15rem; overflow-wrap: anywhere; resize: vertical; }
-.authorial-share :is(p, output) { flex-basis: 100%; margin: 0; color: var(--muted); font-size: .9rem; }
+.authorial-share :is(p, output) { flex-basis: 100%; margin: 0; color: var(--muted); font-size: var(--type-secondary); }
 .authorial-narration { margin-block-start: .5rem; }
 .authorial-narration:not([open]) > :not(summary) { display: none; }
 .authorial-narration summary {
@@ -387,7 +386,7 @@ main[data-pwa-library] button {
 }
 .narration-controls button[aria-disabled="true"] { color: var(--muted); cursor: default; }
 .narration-controls :is(button, select):focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
-.authorial-narration [role="status"] { margin-block: .25rem 0; color: var(--muted); font-size: .9rem; }
+.authorial-narration [role="status"] { margin-block: .25rem 0; color: var(--muted); font-size: var(--type-secondary); }
 .authorial-related { margin-block: 2rem; padding-top: 1rem; border-top: 1px solid var(--line-strong); }
 .authorial-related ul { display: grid; gap: 1rem; list-style: none; padding: 0; }
 .authorial-related li { min-inline-size: 0; padding: .75rem 1rem; border: 1px solid var(--line-strong); border-radius: .5rem; }
@@ -436,18 +435,18 @@ html[data-contrast="high"] {
   text-decoration: none;
 }
 .authorial-share :is([data-copy], [data-share], [data-favorite], [data-clear-progress], .pwa-save-action) .action-label { display: none; }
-.authorial-share button[data-resume] { padding-inline: .65rem; font-size: .9rem; }
+.authorial-share button[data-resume] { padding-inline: .65rem; font-size: var(--type-secondary); }
 .authorial-saved-percent { color: var(--muted); }
 .authorial-action:focus-visible,
 main[data-pwa-library] :is(a, button, select, summary):focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 
 main[data-pwa-library] > .container { max-inline-size: 58rem; }
 main.section[data-pwa-library] { padding-block: clamp(1.5rem, 4vw, 3rem) clamp(2rem, 6vw, 4rem); }
-main[data-pwa-library] h1 { margin-block: .25rem .75rem; font-size: clamp(2rem, 1.65rem + 2vw, 3.5rem); }
-main[data-pwa-library] h2 { font-size: 1.35rem; margin-block: 0 .75rem; }
+main[data-pwa-library] h1 { margin-block: .25rem .75rem; font-size: var(--type-utility); }
+main[data-pwa-library] h2 { font-size: var(--type-card); margin-block: 0 .75rem; }
 main[data-pwa-library] [hidden] { display: none; }
 .authorial-personal .authorial-reading-filter { max-inline-size: 100%; }
-.authorial-personal .authorial-reading-filter label { color: var(--muted); font-size: .9rem; }
+.authorial-personal .authorial-reading-filter label { color: var(--muted); font-size: var(--type-secondary); }
 .authorial-personal .authorial-reading-filter select { min-block-size: 44px; }
 [data-personal-empty]:empty { margin: 0; }
 .authorial-library-counts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; margin: 0 0 1rem; }
@@ -460,9 +459,9 @@ main[data-pwa-library] :is([data-personal-items], [data-pwa-saved]) > li {
   overflow-wrap: anywhere;
 }
 .authorial-library-counts > div { display: flex; flex-direction: column-reverse; }
-.authorial-library-counts dt { color: var(--muted); font-size: .85rem; }
-.authorial-library-counts dd { margin: 0; font-size: 1.4rem; font-weight: 700; }
-.authorial-library-counts dd[data-unverified] { font-size: .85rem; overflow-wrap: anywhere; }
+.authorial-library-counts dt { color: var(--muted); font-size: var(--type-secondary); }
+.authorial-library-counts dd { margin: 0; font-size: var(--type-card); font-weight: 700; }
+.authorial-library-counts dd[data-unverified] { font-size: var(--type-secondary); overflow-wrap: anywhere; }
 main[data-pwa-library] :is([data-personal-items], [data-pwa-saved]) {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
@@ -478,7 +477,7 @@ main[data-pwa-library] :is([data-personal-items], [data-pwa-saved]) > li:not([hi
   gap: .5rem;
 }
 [data-personal-items] h3, main[data-pwa-library] li p { margin: 0; }
-[data-personal-items] h3 { font-size: 1.1rem; line-height: 1.35; }
+[data-personal-items] h3 { font-size: var(--type-subheading); line-height: 1.35; }
 [data-personal-items] progress { inline-size: 100%; block-size: .65rem; accent-color: var(--accent); }
 [data-personal-items] .authorial-card-actions { margin-block-start: auto; }
 .authorial-library-availability {
@@ -486,7 +485,7 @@ main[data-pwa-library] :is([data-personal-items], [data-pwa-saved]) > li:not([hi
   border: 1px solid var(--muted);
   border-radius: .4rem;
   color: var(--muted);
-  font-size: .85rem;
+  font-size: var(--type-secondary);
 }
 .authorial-library-availability.is-available { border-color: currentColor; color: var(--accent); }
 

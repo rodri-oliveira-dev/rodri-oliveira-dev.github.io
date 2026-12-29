@@ -7,7 +7,7 @@
 }
 
 .web-push-hero {
-  padding: clamp(72px, 10vw, 120px) 0 clamp(40px, 6vw, 68px);
+  padding: clamp(3rem, 6vw, 5rem) 0 clamp(2.5rem, 5vw, 4rem);
   border-bottom: 1px solid var(--line);
   background: var(--surface-soft);
 }
@@ -15,14 +15,14 @@
 .web-push-hero h1 {
   max-width: 900px;
   margin-bottom: 22px;
-  font-size: clamp(42px, 7vw, 78px);
+  font-size: var(--type-utility);
 }
 
 .web-push-hero p:last-child {
   max-width: 68ch;
   margin-bottom: 0;
   color: var(--muted);
-  font-size: clamp(17px, 2vw, 20px);
+  font-size: var(--type-lead);
 }
 
 .web-push-card {
@@ -56,7 +56,7 @@
   margin-bottom: 1em;
   color: var(--text);
   font-weight: 700;
-  font-size: 1.1rem;
+  font-size: var(--type-lead);
 }
 
 .web-push-actions {
@@ -204,7 +204,7 @@
 .web-push-contact {
   margin-bottom: 0;
   color: var(--muted);
-  font-size: .94rem;
+  font-size: var(--type-body);
 }
 
 .web-push-privacy-link {
@@ -246,7 +246,7 @@
 }
 
 .web-push-guidance h2 {
-  font-size: clamp(30px, 4vw, 48px);
+  font-size: var(--type-section);
   line-height: 1.1;
 }
 
@@ -271,7 +271,7 @@
 
 .web-push-privacy-heading h1 {
   margin-bottom: 12px;
-  font-size: clamp(28px, 4vw, 42px);
+  font-size: var(--type-utility);
   line-height: 1.2;
   letter-spacing: -.025em;
 }
@@ -287,7 +287,7 @@
 
 .web-push-privacy-content h2 {
   margin: 28px 0 8px;
-  font-size: 1.25rem;
+  font-size: var(--type-subheading);
   line-height: 1.4;
 }
 

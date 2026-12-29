@@ -13,6 +13,28 @@ O portfólio e o currículo compartilham os tokens de tela de [design-tokens.css
 
 Use os tokens semânticos para cor, tipo, espaços, dimensões dos controles, raio, borda e sombra. O tema claro e o alto contraste redefinem a mesma paleta em tela. O tema e o contraste continuam usando `portfolio-theme` e `portfolio-contrast`.
 
+## Tipografia de tela
+
+Escala semântica compartilhada por web e PWA instalado, sem uma segunda fonte de verdade. Os limites abaixo são equivalentes em CSS px com raiz de 16 px; as definições em rem e clamp estão em [design-tokens.css](../../assets/css/design-tokens.css).
+
+| Token | Faixa ou valor | Finalidade |
+| --- | --- | --- |
+| `--type-display` | 36–56 px | Nome na apresentação da home |
+| `--type-page` | 32–48 px | Serviços, estudo de caso e livro |
+| `--type-utility` | 28–40 px | Catálogo, artigo, biblioteca, RSS, notificações, privacidade e currículo |
+| `--type-section` | 26–32 px | Seções institucionais e mensagem sem conexão |
+| `--type-card` | 20–24 px | Cards, seções editoriais e títulos de grupos |
+| `--type-subheading` | 18–20 px | Subseções, cargos e destaque secundário |
+| `--type-lead` | 18 px | Introdução e resumo em destaque |
+| `--type-body` | 16 px | Texto principal |
+| `--type-secondary` | 14 px | Texto de apoio, rótulos e ações |
+| `--type-meta` | 12 px | Metadados curtos |
+| `--type-error-code` | 48–64 px | Número decorativo de erro 404, não o título textual |
+
+A hierarquia HTML continua semântica: H1, H2, H3 e H4 não devem ser trocados para obter outro tamanho. Use o token pelo papel visual, não pelo nível da tag. Preserve contraste, entrelinha sem unidade, quebras de texto, links e áreas de toque. Os tokens de cabeçalho/controles existentes conservam suas dimensões por compatibilidade; o currículo mantém regras de impressão A4 e usa a escala compartilhada somente em tela. Não aplicar limites rígidos que impeçam ampliação de texto.
+
+Para novos componentes, usar os tokens existentes antes de criar uma variante. Exceções devem registrar finalidade e evidência de leitura, reflow e compatibilidade. Validar PT-BR, EN e ES-419 em 320, 360, 390, 768, 1024 e 1440 px; web, PWA, temas, alto contraste, ampliação de texto e impressão quando pertinente. A verificação dimensional usa `node .github/scripts/test-typography.cjs` com a dependência Playwright fixada no workflow PWA e um servidor local (`SITE_ORIGIN`).
+
 ## Navegação
 
 - [site.js](../../assets/js/site.js) fornece a ordem, os rótulos, os ícones e os destinos da navegação principal. Início, Currículo, Projetos, Artigos, Serviços e Contato aparecem na mesma ordem nos três idiomas.

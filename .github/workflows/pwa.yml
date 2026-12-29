@@ -13,6 +13,7 @@ on:
       - '.github/scripts/assemble-site.py'
       - 'assets/**'
       - '.github/scripts/test-pwa*.cjs'
+      - '.github/scripts/test-typography.cjs'
       - '.github/scripts/test-pwa-web-push.mjs'
       - '.github/scripts/test-analytics.cjs'
       - '.github/scripts/test-analytics-unit.cjs'
@@ -38,6 +39,7 @@ on:
       - '.github/scripts/assemble-site.py'
       - 'assets/**'
       - '.github/scripts/test-pwa*.cjs'
+      - '.github/scripts/test-typography.cjs'
       - '.github/scripts/test-pwa-web-push.mjs'
       - '.github/scripts/test-analytics.cjs'
       - '.github/scripts/test-analytics-unit.cjs'
@@ -146,6 +148,12 @@ jobs:
           PWA_TEST_ENGINE: ${{ matrix.browser }}
           PWA_EVIDENCE_DIR: ${{ matrix.browser == 'chromium' && format('{0}/design-system', runner.temp) || '' }}
         run: node .github/scripts/test-pwa-installed.cjs
+
+      - name: Verify shared screen typography and responsive heading geometry
+        if: matrix.browser == 'chromium'
+        env:
+          SITE_ORIGIN: http://127.0.0.1:8765
+        run: node .github/scripts/test-typography.cjs
 
       - name: Verify installation invitation, scrollable studies and library states
         run: node .github/scripts/test-pwa-ux-regressions.cjs
