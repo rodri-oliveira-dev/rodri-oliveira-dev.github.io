@@ -10,3 +10,10 @@ Amostra PT-BR capturada em 29/12/2026 no servidor local do repositório, com Chr
 | Menu Web móvel aberto pelo teclado | 390 × 844 | [Antes](menu-web-mobile-light-before.jpg) · [Depois](menu-web-mobile-light-after.jpg) | [Antes](menu-web-mobile-dark-before.jpg) · [Depois](menu-web-mobile-dark-after.jpg) |
 | Home em standalone simulado | 390 × 844 | [Antes](home-pwa-mobile-light-before.jpg) · [Depois](home-pwa-mobile-light-after.jpg) | [Antes](home-pwa-mobile-dark-before.jpg) · [Depois](home-pwa-mobile-dark-after.jpg) |
 | Painel Mais aberto pelo teclado em standalone simulado | 390 × 844 | [Antes](menu-pwa-mobile-light-before.jpg) · [Depois](menu-pwa-mobile-light-after.jpg) | [Antes](menu-pwa-mobile-dark-before.jpg) · [Depois](menu-pwa-mobile-dark-after.jpg) |
+
+Medições renderizadas na home Web PT-BR, no tema escuro, com `getBoundingClientRect()` e `getComputedStyle()`.
+
+| Largura | Destino Início antes → depois | Ações antes → depois | H1 antes → depois |
+| --- | --- | --- | --- |
+| 1440 px | 53 × 29 → 57 × 32 px, raio final 6 px | 3 → 4 em uma linha, 48 px de altura | 56 → 56 px |
+| 390 px | 362 × 48 → 362 × 48 px, raio final 6 px | 3 linhas → 2 linhas, 177 × 46 px por botão após a revisão | 36 → 36 px |

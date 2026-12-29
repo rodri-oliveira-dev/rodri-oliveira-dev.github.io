@@ -184,8 +184,12 @@ async function verifyIntegratedHeader(browser, origin, engineName) {
       assert.ok(await contact.evaluate((link) => document.activeElement === link));
       await page.keyboard.press("Enter");
       await page.waitForURL(origin + home + "#contact");
+      await page.waitForFunction(() =>
+        document.querySelector('.desktop-nav-list a[aria-current="location"]')?.hash === "#contact");
       await page.setViewportSize({ width: 390, height: 844 });
-      await page.locator(".mobile-nav-toggle").press("Enter");
+      const homeToggle = page.locator(".mobile-nav-toggle");
+      await homeToggle.waitFor({ state: "visible" });
+      await homeToggle.press("Enter");
       const compactContact = primary.locator('[aria-current="location"]');
       assert.equal(await compactContact.getAttribute("href"), home + "#contact");
       await verifyWebCurrent(compactContact);
@@ -258,7 +262,7 @@ async function verifyIntegratedHeader(browser, origin, engineName) {
       await page.waitForURL(origin + resume);
       assert.equal(await page.locator(".resume-download").getAttribute("download"), "rodrigo-de-oliveira.pdf");
       await page.locator(".skip-link").press("Enter");
-      await page.waitForFunction(() => location.hash.length > 1);
+      await page.waitForFunction(() => location.hash.length > 1 && history.state?.siteBackDepth === 1);
       await page.locator("[data-site-back]").press("Enter");
       await page.waitForURL(homeUrl);
       await page.locator(".nav-notifications").click();
@@ -903,6 +907,11 @@ async function verifyMotion(page) {
         await offlinePage.goto(origin + "/");
         await offlinePage.waitForURL(origin + "/en/");
         assert.equal(await offlinePage.locator("html").getAttribute("lang"), "en", "offline launch uses cached preferred language");
+        await offlinePage.locator('.hero-actions a[href="/en/books/engenharia-dotnet/"]').click();
+        await offlinePage.waitForURL(origin + "/en/books/engenharia-dotnet/");
+        assert.equal(await offlinePage.locator("html").getAttribute("lang"), "en",
+          "the localized book action remains usable offline from the installed home");
+        await offlinePage.goto(origin + "/en/");
         await offlinePage.locator(".installed-nav button").click();
         await offlinePage.locator('#mobile-navigation a[href="/en/offline-library/"]').click();
         await offlinePage.waitForURL(origin + "/en/offline-library/");

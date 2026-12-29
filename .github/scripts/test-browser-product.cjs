@@ -965,6 +965,29 @@ test("mobile navigation keeps notifications outside the menu and has a language 
   }
 });
 
+test("home anchors select the same Web destination in desktop and compact navigation", () => {
+  for (const installed of [false, true]) {
+    const app = headerFixture({ pathname: "/en/", lang: "en", resume: installed });
+    execute("site.js", app.context);
+    const desktop = app.nav.querySelectorAll("a");
+    const compact = app.nodes.find((node) => node.className === "mobile-primary-nav").querySelectorAll("a");
+    for (const link of desktop) {
+      link.hash = new URL(link.getAttribute("href"), "https://example.test").hash;
+    }
+    for (const hash of ["", "#projects", "#contact", ""]) {
+      app.context.window.location.hash = hash;
+      app.fireWindow("hashchange");
+      const location = Boolean(hash) && !installed;
+      const destination = "/en/" + (location ? hash : "");
+      for (const links of [desktop, compact]) {
+        const selected = links.filter((link) => link.hasAttribute("aria-current"));
+        assert.deepEqual(selected.map((link) => [link.getAttribute("href"), link.getAttribute("aria-current")]),
+          [[destination, location ? "location" : "page"]]);
+      }
+    }
+  }
+});
+
 test("case study scrollers enter and leave tab order as their content and viewport change", () => {
   for (const withResizeObserver of [true, false]) {
     const scroller = (clientWidth, scrollWidth) => ({
