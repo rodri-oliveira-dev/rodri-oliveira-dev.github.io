@@ -3,6 +3,7 @@ const puppeteer = require("puppeteer");
 const axe = require("axe-core");
 
 const { selectedUrls, responsiveScope } = require("./accessibility-urls.cjs");
+const { withBrowserContext } = require("./accessibility-browser-context.cjs");
 const ORIGIN = process.env.SITE_ORIGIN || "http://127.0.0.1:8080";
 const results = require("./accessibility-results.cjs").createResults("Responsive layout and keyboard navigation");
 const keyboardOnly = process.env.RESPONSIVE_KEYBOARD_ONLY === "1";
@@ -364,8 +365,7 @@ const assertMobileLinkNavigation = async (page, url, profileName) => {
 };
 
 async function inspectLayoutInContext(browser, url, width) {
-  const context = await browser.createBrowserContext();
-  try {
+  return withBrowserContext(browser, async (context) => {
     const page = await context.newPage();
     await page.setViewport({ width, height: 900, deviceScaleFactor: 1 });
     await page.goto(`${ORIGIN}${url}`, { waitUntil: "load" });
@@ -380,9 +380,7 @@ async function inspectLayoutInContext(browser, url, width) {
       });
     }
     return { result: await page.evaluate(inspectLayout), studyViolations };
-  } finally {
-    await context.close();
-  }
+  });
 }
 
 (async () => {
@@ -402,7 +400,14 @@ async function inspectLayoutInContext(browser, url, width) {
               // Recreate the process as well as the context after a failed attempt.
               const failedBrowser = layoutBrowser;
               layoutBrowser = undefined;
-              await failedBrowser?.close();
+              // A disconnected process may also reject close; retain the primary error.
+              if (failedBrowser) {
+                try {
+                  await failedBrowser.close();
+                } catch {
+                  // The failed process is discarded; the next attempt starts a new one.
+                }
+              }
             }
           }
           if (!measurement) throw new Error(`Failed to load ${url} at ${width}px after 3 attempts`, { cause: loadError });

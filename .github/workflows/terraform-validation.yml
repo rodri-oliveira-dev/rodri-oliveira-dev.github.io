@@ -155,6 +155,7 @@ jobs:
       - name: Test release fingerprint and sanitized comparison
         if: steps.scope.outputs.mode != 'reuse'
         run: |
+          python3 -B -m unittest discover -s .github/scripts -p 'test_terraform_validation_scope.py'
           python3 .github/scripts/test_terraform_release_plan.py
           python3 .github/scripts/test_terraform_plan_custody.py
           python3 .github/scripts/test_terraform_fingerprint_diagnostics.py

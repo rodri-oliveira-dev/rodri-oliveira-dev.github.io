@@ -21,6 +21,8 @@ const FORCE_FULL = new Set([
   ".github/scripts/serve-test-site.py",
   ".github/scripts/diagnose-rendered-contrast.cjs",
   ".github/scripts/test-responsive.cjs",
+  ".github/scripts/accessibility-browser-context.cjs",
+  ".github/scripts/test-accessibility-browser-context.cjs",
   ".github/scripts/test-authorial-browser.cjs",
   ".github/scripts/test-accessibility-adaptations.cjs",
   ".github/scripts/test-contrast-preference.cjs",

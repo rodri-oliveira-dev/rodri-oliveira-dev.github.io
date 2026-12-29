@@ -51,3 +51,13 @@ A revisão do PR #579 identificou que reruns parciais podem reapresentar um job 
 - Se surgir regressão no compartilhamento do processo do responsivo, reverter somente o teste responsivo e executar as mesmas verificações completas. Conferir igualdade de rótulos e contagens, erros de contexto e diagnósticos axe.
 - Para regressão na inicialização Terraform, reverter em conjunto o seletor, suas fixtures e o bloco de cache no workflow, ou usar a validação integral manual. Manter a verificação assinada de cada lockfile. O cache deste workflow é descartável e a reversão não requer operação de State.
 - Após eventual merge autorizado, coletar sete dias UTC com a mesma amostragem estratificada da #573. Distinguir PR sem impacto, PR incremental, escopo global e execuções agendadas/manuais. Vincular dados aos SHAs, tentativas e versão do runner. Comparar P50/P95, tempos por passo, ocupação somada, falhas, cancelamentos e cobertura. Atribuir redução à mudança só com insumos equivalentes e investigar regressão material ou aumento de flakiness antes de declarar o resultado.
+
+## Ajustes complementares após o merge do PR #579
+
+O quality gate Site validation passa a executar os testes unitários offline da medição de workflows e do ciclo de vida do contexto Chromium. O gate Terraform fmt and validate executa as fixtures do seletor de inicialização no passo existente de testes de fingerprint e comparação, mantendo a reutilização editorial comprovada e o caminho integral em caso de incerteza. Nenhum novo job, dependência ou operação remota foi introduzido.
+
+O teste responsivo preserva a falha primária de navegação/medição caso o fechamento do contexto também falhe; uma falha isolada de fechamento continua sendo tratada como erro. A recriação do processo e as três tentativas permanecem. Os caminhos do helper e de suas fixtures exigem auditoria integral de acessibilidade quando alterados. O rollback do teste responsivo deve restaurar juntos o script, o helper, a suíte unitária, sua integração ao Site validation e as entradas correspondentes no seletor.
+
+A validação hospedada pertence aos checks do PR complementar. Não se infere novo ganho de performance destes ajustes de confiabilidade; a comparação de sete dias permanece necessária. Nenhum conteúdo publicado ou sitemap é alterado.
+
+Validação local isolada do complemento: 10 testes da ferramenta de medição, 7 do seletor Terraform e 4 do contexto Chromium passaram (21 no total), além da sintaxe Node dos scripts afetados, parse YAML de ambos os workflows e diff check dos arquivos materializados. Actionlint, zizmor, suíte integral de seleção e auditoria em Chromium real não foram executados nesse recorte; permanecem sujeitos aos gates hospedados e à homologação do PR.
