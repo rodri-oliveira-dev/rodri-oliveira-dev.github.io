@@ -197,6 +197,30 @@ class InventoryTests(unittest.TestCase):
             with self.assertRaises(dast.DastError):
                 dast.verify_history([record], [changed])
 
+    def test_history_diagnostic_distinguishes_missing_from_unexpected_status(self):
+        expected = [{"method": "GET", "path": "/", "status": 200}]
+        for observed, detail, unexpected in (
+            ([], "HISTORY_MISSING", 0),
+            ([{**expected[0], "status": 304}], "HISTORY_UNEXPECTED", 1),
+        ):
+            with self.subTest(detail=detail), self.assertRaises(dast.DastError) as failure:
+                dast.verify_history(expected, observed)
+            self.assertEqual(detail, failure.exception.detail)
+            self.assertEqual(1, failure.exception.metrics["missingCount"])
+            self.assertEqual(unexpected, failure.exception.metrics["unexpectedCount"])
+
+    def test_backend_reports_status_before_cors_and_never_exposes_header_values(self):
+        origin = dast.frontend_origin()
+        with self.assertRaises(dast.DastError) as failure:
+            dast.check_backend_response("gateway", "/api/web-push/config", "GET", origin, (origin,), 503, {})
+        self.assertEqual("HTTP_STATUS_MISMATCH", failure.exception.detail)
+        self.assertEqual({"expectedStatus": 200, "observedStatus": 503}, failure.exception.metrics)
+        with self.assertRaises(dast.DastError) as failure:
+            dast.check_backend_response("gateway", "/api/web-push/config", "GET", origin, (origin,), 200,
+                                        {"Access-Control-Allow-Origin": origin, "Cache-Control": "private-canary"})
+        self.assertEqual("CACHE_CONTROL_MISMATCH", failure.exception.detail)
+        self.assertNotIn("private-canary", str(failure.exception))
+
     def test_frontend_request_budget_covers_full_inventory(self):
         origin = dast.frontend_origin()
         request = {"method": "GET", "url": origin + "/case-studies/portfolio/", "headers": {}}

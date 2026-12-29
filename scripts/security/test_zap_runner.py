@@ -71,12 +71,16 @@ class RunnerTests(unittest.TestCase):
             observed = [{k: item[k] for k in ("method", "path", "status", "destinationRole")} for item in records]
             calls = []
             pending_count = 0
+            history_reads = []
+            history_snapshots = []
             def fake_run(args, **kwargs):
                 calls.append(args)
                 if "/work/scripts/security/public_probe.py" in args:
                     return completed(args, json.dumps({"records": records, "complete": True}))
                 if "/zap/wrk/zap_history.py" in args:
-                    return completed(args, json.dumps({"zapVersion": "2.17.0", "requests": observed}))
+                    history_reads.append(args)
+                    snapshot = history_snapshots.pop(0) if history_snapshots else observed
+                    return completed(args, json.dumps({"zapVersion": "2.17.0", "requests": snapshot}))
                 if "pending" in args:
                     return completed(args, json.dumps({"recordsToScan": pending_count}))
                 return completed(args)
@@ -87,6 +91,21 @@ class RunnerTests(unittest.TestCase):
                 self.assertEqual("PASS", json.loads((out / "manifest.json").read_text())["status"])
                 self.assertEqual(12, len(json.loads((out / "requests.json").read_text())))
                 self.assertFalse(any("-p" in command or "--publish" in command for command in calls))
+                # Missing entries can settle without any new public traffic.
+                history_snapshots.extend([observed[:-1], observed])
+                history_reads.clear()
+                (work / "probe-complete.signal").unlink()
+                with mock.patch.object(dast.time, "sleep"):
+                    self.assertEqual(0, dast.passive("backend", out, "synthetic-sha", False))
+                self.assertEqual(2, len(history_reads))
+                # Wrong status is never retried or accepted.
+                history_snapshots.append([{**observed[0], "status": 418}, *observed[1:]])
+                history_reads.clear()
+                (work / "probe-complete.signal").unlink()
+                self.assertEqual(1, dast.passive("backend", out, "synthetic-sha", False))
+                self.assertEqual(1, len(history_reads))
+                manifest = json.loads((out / "manifest.json").read_text())
+                self.assertEqual("HISTORY_UNEXPECTED", manifest["failureDetail"])
                 pending_count = 1
                 (work / "probe-complete.signal").unlink()
                 self.assertEqual(1, dast.passive("backend", out, "synthetic-sha", False))
@@ -117,6 +136,7 @@ class RunnerTests(unittest.TestCase):
                 {"method": "GET", "path": "/scanner-probe", "status": 404},
             ]
             network_internal = "true"
+            preflight_failure = False
             calls = []
             def fake_run(args, **kwargs):
                 calls.append(args)
@@ -139,6 +159,11 @@ class RunnerTests(unittest.TestCase):
                     if format_value == "{{.State.Running}}":
                         return completed(args, "true")
                 if "/zap/wrk/active_probe.py" in args:
+                    if preflight_failure:
+                        return completed(args, json.dumps({"requests": preflight[:2], "error": "PREFLIGHT_FAILED",
+                            "failureDetail": "PREFLIGHT_HTTP_STATUS",
+                            "failureMetrics": {"expectedStatus": 200, "observedStatus": 401, "requestIndex": 2,
+                                               "private": "canary"}}), 1)
                     return completed(args, json.dumps({"egressBlocked": True, "businessHandlersReached": True, "requests": preflight}))
                 if "/zap/wrk/zap_history.py" in args:
                     return completed(args, json.dumps({"zapVersion": "2.17.0", "blockedExternalAttempts": 2, "requests": scanned}))
@@ -180,6 +205,18 @@ class RunnerTests(unittest.TestCase):
                 self.assertIn(f"DAST_ALLOWED_ORIGIN={legacy}", probe_run)
                 self.assertIn(f"Origin: {legacy}", (work / "plan.yaml").read_text(encoding="utf-8"))
 
+                calls.clear()
+                preflight_failure = True
+                self.assertEqual(1, dast.active(out, "synthetic-sha", False))
+                self.assertEqual(1, sum("/zap/wrk/active_probe.py" in command for command in calls))
+                manifest = json.loads((out / "manifest.json").read_text())
+                self.assertEqual("PREFLIGHT_HTTP_STATUS", manifest["failureDetail"])
+                self.assertEqual(2, manifest["requestCount"])
+                self.assertEqual(preflight[:2], json.loads((out / "requests.json").read_text()))
+                self.assertNotIn("private", json.dumps(manifest))
+                self.assertEqual(1, dast.consolidate(root, ["active"], "synthetic-sha"))
+                self.assertEqual("PREFLIGHT_HTTP_STATUS",
+                    json.loads((root / "consolidated.json").read_text())["failures"]["active"]["failureDetail"])
                 network_internal = "false"
                 self.assertEqual(1, dast.active(out, "synthetic-sha", False))
                 self.assertEqual("ISOLATION_FAILURE", json.loads((out / "manifest.json").read_text())["statusReason"])
