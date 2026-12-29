@@ -445,6 +445,12 @@ Os workflows seguem algumas regras comuns:
 - automações de conteúdo devem preferir branch + Pull Request em vez de push direto para a `main` protegida;
 - relatórios são publicados antes do enforcement final quando isso é necessário para preservar o diagnóstico de uma falha.
 
+### Medição de tempo e recursos da CI
+
+[A SDD do roadmap #572](../docs/specs/issue-572-ci-cd-performance.md) descreve o protocolo de medição com `.github/scripts/measure-workflows.py`. A ferramenta consulta metadados de runs, tentativas, jobs e steps em modo somente leitura. As comparações devem fixar evento, escopo, revisão, runner, cache e cobertura. A [homologação integrada](../docs/specs/issue-578-ci-cd-integrated-validation.md) registra os checkpoints, as condições de equivalência e o rollback.
+
+Em PR, o Lighthouse reconhece a lista nominal de manutenção de CI do seu seletor. O PWA instala o headless shell no job Chromium, conserva Firefox e WebKit e verifica os contratos independentes de engine uma vez. A suíte responsiva reutiliza o processo Chromium com contexto novo por caso de layout. Em PR de escopo comprovado, a inicialização Terraform compartilha downloads verificados apenas dentro do job e segue validando todos os roots. A prova editorial e os modos manuais integrais têm os mesmos contratos de cobertura anteriores.
+
 ## Arquivos relacionados
 
 Além dos workflows, a automação depende destes arquivos:

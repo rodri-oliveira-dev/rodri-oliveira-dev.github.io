@@ -45,8 +45,8 @@ class TerraformValidationScopeTest(unittest.TestCase):
         self.git("commit", "-q", "--no-gpg-sign", "-m", message)
         return self.git("rev-parse", "HEAD")
 
-    def merge(self):
-        source = self.commit("change")
+    def merge(self, source=None):
+        source = source or self.commit("change")
         self.git("checkout", "-q", "main")
         base = self.git("rev-parse", "HEAD")
         self.git("merge", "-q", "--no-ff", "--no-gpg-sign", "-m", "merge", source)
@@ -88,10 +88,14 @@ class TerraformValidationScopeTest(unittest.TestCase):
         self.assertEqual(selector.scope(self.merge(), self.root)[0], "full")
 
     def test_file_with_changed_mode_is_not_evidence_of_site_only_change(self):
+        (self.root / "index.html").chmod(0o755)
         self.git("update-index", "--chmod=+x", "index.html")
         self.git("commit", "-q", "--no-gpg-sign", "-m", "Changed file mode")
-        self.write("docs/specs/decision.md", "Changed")
-        self.assertEqual(selector.scope(self.merge(), self.root)[0], "full")
+        source = self.git("rev-parse", "HEAD")
+        context = self.merge(source)
+        self.assertEqual(selector.scope(context, self.root), (
+            "full", "Terraform, indirect or unclassified inputs may have changed", 1,
+        ))
 
     def test_dirty_checkout_wrong_parents_and_git_failure_keep_full(self):
         self.write("index.html", "Changed home")
