@@ -83,3 +83,14 @@ O complemento preserva as falhas parciais e a classificação fechada no schema 
 | RF-04 | Diagnóstico do complemento anterior identificou as fases e contadores exatos | Correlacionar nova evidência incluindo categorias da Function Key, sem material sensível |
 
 A correção mantém os gates e o contrato produtivo íntegros. A árvore deriva do inventário; as chaves são geradas por execução apenas no host descartável e nas duas sementes fixas de scanner. A ausência de uma captura do tipo de histórico e da camada do 401 impede atribuir uma causa única comprovada antes do novo run. CI completa e homologação real permanecem obrigatórias; não fechar #515 automaticamente.
+
+### Complemento após a execução 52503276922 (29/12/2026)
+
+| Requisito | Evidência da execução | Aceite restante |
+| --- | --- | --- |
+| RF-02, backend passivo | PASS, 12 requisições, dois Low e dois Informational já conhecidos | Preservar regressão e disposição documental. |
+| RF-02, frontend passivo | 55 HTTP 200, 59 placeholders, um não reconciliado | Aceitar somente a representação de raiz vazia comprovada no código ZAP 2.17.1, no mesmo slot da raiz, e revalidar. |
+| RF-03 | ALERTS, 1.954 requisições, cobertura completa, isolamento e controles de identidade/chave/negócio demonstrados | 10106 Medium permanece não aceito no scanner; mantenedor reconfirmou a dispensa exclusivamente documental, sem mudança do gate. |
+| RF-04 | Consolidado ERROR por falha no histórico do frontend | Preservar diagnóstico sanitizado e distinguir tipo, papel, método, caminho e duplicata; comprovar novo consolidado. |
+
+A correção da raiz vazia não prova a causa exata do registro rejeitado no run anterior. Nenhuma exceção de scanner, política de produção, regra de isolamento, orçamento de tráfego ou gate de severidade é alterado. Exigir CI e nova execução manual autorizada; não fechar #515 automaticamente. O resultado estrito deve continuar ALERTS (ou ERROR se houver falha) enquanto existir 10106 sem exceção.

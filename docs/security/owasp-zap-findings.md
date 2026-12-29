@@ -200,3 +200,17 @@ Fonte: decisão final do mantenedor na #311 e run 48139307118, tentativa 2, SHA 
 ## Complemento da #515 — 28/12/2026
 
 A [revalidação HTTP pós-ajuste](https://github.com/rodri-oliveira-dev/rodri-oliveira-dev.github.io/issues/515#issuecomment-8167513299) confirmou ausência de ACAO nos cinco HTML do 10098 histórico e manteve os controles positivos. O novo DAST ainda não foi executado: não declarar o 10098 eliminado no relatório ZAP. As 15 ocorrências Info do run 51448102282 continuam vinculadas à triagem de 24/12: 10027 (2) com evidência retida, 10109 (3) de classificação, 10015 (5) e 10050-2 (5) em documentos públicos. A revisão histórica de cache/offline e a disposição de 08/12 são contexto, não novo aceite automático; não alterar TTL ou suprimir regras sem risco real demonstrado. A cobertura passiva do backend agora exige gateway e origem direta; o ativo exige identidade sintética na fixture e sucesso de registro pelo próprio scanner. Schema 3 identifica a fase de falhas operacionais. Confirmar tudo no próximo run autorizado e registrar SHA, tentativa, cobertura e disposição de cada achado novo ou recorrente. Nenhum scan real foi executado para esta atualização.
+
+### Revalidação de 29/12/2026 — run 52503276922
+
+Evidência sanitizada: [run 52503276922](https://github.com/rodri-oliveira-dev/rodri-oliveira-dev.github.io/actions/runs/52503276922), após #569.
+
+| Superfície | Resultado | Disposição |
+| --- | --- | --- |
+| Frontend passivo | ERROR; 55 HTTP 200, 59 placeholders, um não reconciliado | Corrigir a representação de raiz temporária identificada no código ZAP; exigir nova homologação. O artifact não comprova que esse foi o item rejeitado. |
+| Backend público | PASS; 12 requisições, cobertura completa; 10035-1 (2 Low) e 10015 (2 Informational) | Mesmas regras já dispensadas por #311; nenhuma elevação observada. Preservar severidades e monitoramento. |
+| Backend isolado | ALERTS; 1.954 requisições, cobertura completa; 10106 (1 Medium) e 10104 (3 Informational), em `/api/subscriptions` | Mesma disposição documental de #311; nenhum aceite automatizado, alteração de severidade ou TLS artificial. |
+
+O ativo confirmou rede Docker interna, três tentativas externas bloqueadas, cenários de identidade ausente/inválida/válida, chave ausente/presente/não aplicável, administração negada, registro e revogação de negócio e registro do scanner. O alerta [10106](https://www.zaproxy.org/docs/alerts/10106/) refere-se ao transporte HTTP do host descartável, não à comprovação de uma falha de TLS público. A dispensa documental fica condicionada ao isolamento comprovado, ausência de portas publicadas, egress bloqueado e dados sintéticos; se qualquer condição falhar, não aplicar a disposição.
+
+**Decisão do mantenedor em 29/12/2026:** manter a dispensa documental de 10106 exclusivamente neste contexto, sem entrada na allowlist. O Medium continua aparecendo como não aceito; o consolidado não deve ser reportado como PASS integral caso ele persista. O modo estrito continua bloqueante e novos achados requerem avaliação própria. A decisão não dispensa a revalidação do frontend nem constitui autorização para executar um novo scan.

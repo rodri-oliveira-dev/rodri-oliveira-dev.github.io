@@ -253,7 +253,8 @@ class InventoryTests(unittest.TestCase):
         placeholders = [{"method": "GET", "path": path.rstrip("/"), "status": 0,
                          "siteTreePlaceholder": True} for path in paths]
         placeholders.extend({"method": "GET", "path": f"/section{i}", "status": 0,
-                             "siteTreePlaceholder": True} for i in range(4))
+                             "siteTreePlaceholder": True} for i in range(3))
+        placeholders.append({"method": "GET", "path": "", "status": 0, "siteTreePlaceholder": True})
         self.assertEqual(59, len(placeholders))
         dast.verify_history(expected, expected + placeholders)
         for rogue in ({**placeholders[0], "siteTreePlaceholder": False},
@@ -265,6 +266,32 @@ class InventoryTests(unittest.TestCase):
         # A temporary record must never replace a real response.
         with self.assertRaises(dast.DastError):
             dast.verify_history(expected, expected[:-1] + placeholders)
+
+    def test_temporary_root_alias_is_one_slot_and_never_replaces_traffic(self):
+        expected = [{"method": "GET", "path": "/", "status": 200}]
+        alias = {"method": "GET", "path": "", "status": 0, "siteTreePlaceholder": True}
+        dast.verify_history(expected, expected + [alias])
+        cases = (
+            ({**alias, "siteTreePlaceholder": False}, "placeholderTypeCount"),
+            ({**alias, "destinationRole": "origin"}, "placeholderRoleCount"),
+            ({**alias, "method": "HEAD"}, "placeholderMethodCount"),
+            ({**alias, "path": "//"}, "placeholderPathCount"),
+            ({**alias, "path": "/unexpected"}, "placeholderPathCount"),
+            ({**alias, "path": "/"}, "placeholderDuplicateCount"),
+            (alias, "placeholderDuplicateCount"),
+        )
+        for rogue, reason in cases:
+            with self.subTest(reason=reason, rogue=rogue), self.assertRaises(dast.DastError) as failure:
+                dast.verify_history(expected, expected + [alias, rogue])
+            metrics = failure.exception.metrics
+            self.assertEqual(1, metrics["unmatchedCount"])
+            self.assertEqual(1, metrics[reason])
+            self.assertEqual(1, metrics["placeholderRootAliasCount"])
+            self.assertEqual(1, metrics["placeholderLimit"])
+            self.assertEqual(metrics, dast.sanitized_diagnostic("HISTORY_PLACEHOLDERS", metrics)["failureMetrics"])
+        for observed in ([alias], [{**alias, "status": 200}]):
+            with self.assertRaises(dast.DastError):
+                dast.verify_history(expected, observed)
 
     def test_passive_plan_waits_for_probe_signal_before_reports(self):
         plan = dast.plan_text(dast.FRONTEND_ORIGIN, False)
