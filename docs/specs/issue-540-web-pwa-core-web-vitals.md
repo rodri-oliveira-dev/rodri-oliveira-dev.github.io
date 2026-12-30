@@ -130,3 +130,29 @@ O waterfall confirma que `design-tokens.css` e `navigation.css` foram requisitad
 O `lhci assert` passou nas cinco rotas e nos 15 relatórios. Passaram 177 testes Node de SW, Web Push simulado, consentimento, idiomas e WebMCP, incluindo invalidação de cópia obsoleta e recuperação após falha de substituição. A revisão do PWA, a validação de HTML autoral, sitemap, RSS e `llms.txt` e os 38 testes de sincronização SEO passaram. O sitemap ficou sem diff. `portfolio-editorial-ux`, `technical-article-localization`, `portfolio-seo-content-strategy` e `portfolio-geo-visibility` orientaram a revisão trilíngue e dos contratos de geração. A intenção, o texto e os links das páginas permanecem os da revisão de referência.
 
 Em Chromium local, passaram 24 verificações nas três homes e nos três artigos, em claro/escuro com contraste normal/alto. Foi conferido o estado no aviso de primeira pintura de conteúdo e a aplicação de CSP/Trusted Types em contexto com movimento reduzido. Três verificações sem JavaScript confirmaram títulos, imagens, links e capa nas edições da referência. O processamento do aviso de pintura é uma observação do navegador em laboratório.
+
+## #543 — Estabilidade visual, responsividade e acessibilidade
+
+Os relatórios históricos da revisão `c2bf421` confirmam mediana móvel 0,00072 em PT-BR e 0,13194 em EN/ES-419. Os traces antigos associavam a maior parcela ao nó `main` e marcavam a imagem da hero como possível fonte. A baseline atual registra o deslocamento maior em PT-BR. A associação do Lighthouse foi testada com atrasos isolados no Chromium, a 390 × 823 CSS px, com UA Android, rede de loopback e movimentos reduzidos.
+
+| Recurso atrasado em 500 ms | Soma dos shifts, três amostras por idioma com convite inédito | Geometria observada |
+| --- | ---: | --- |
+| `site.js` | 0,12947 em PT-BR, EN e ES-419 | Cabeçalho de 179 para 65 px. `main` deslocado de y=179 para y=65 quando o menu compactou. |
+| Imagem da hero | 0,00643 nos três idiomas | Imagem com 362 px de altura e `main` em y=65 inclusive durante o atraso. |
+| Script de instalação | 0,00869 nos três idiomas | Convite ganhou de 175 a 196 px abaixo da hero. `main` permaneceu em y=65. |
+
+Foram 54 traces dirigidos, incluindo a condição em que o visitante já viu o convite. A transição do cabeçalho responsivo explica o deslocamento grande reproduzido nas três traduções. A imagem já reserva espaço em HTML e o atraso isolado não mudou a geometria nessa amostra. A diferença de idioma do histórico não estabelece causalidade. Nenhuma fonte web foi requisitada na matriz. [Amostras e geometria por quadro](../evidence/issue-540/543-shift-sources.json)
+
+O ensaio seguinte manteve `defer` e antecipou apenas o ponto de descoberta de `site.js`, movendo a referência para o `head` nas três homes descartáveis. Três amostras Lighthouse móveis por rota, com o controle existente da #541. [Medições e waterfall do candidato](../evidence/issue-540/543-head-script-mobile.json)
+
+| Home | CLS controle → candidato | LCP mediano controle → candidato |
+| --- | ---: | ---: |
+| PT-BR | 0,13923 → 0,13923 | 2.889,5 → 2.974,3 ms |
+| EN | 0,00072 → 0,00072 | 2.974,9 → 3.018,5 ms |
+| ES-419 | 0,00072 → 0,00072 | 2.970,1 → 3.028,1 ms |
+
+**Decisão.** O candidato ficou restrito à fixture. O CLS permaneceu igual e as diferenças de LCP ficaram abaixo da tolerância material. O `lhci assert` passou nos nove relatórios. Reservar altura fixa para o estado anterior deixaria espaço após a compactação e poderia recortar navegação sob reflow. Ocultar o cabeçalho até o script rodar comprometeria o fallback sem JavaScript. Um cabeçalho compacto com navegação nativa desde o primeiro HTML requer revisão do componente e do contrato de foco, além de prova equivalente. O CLS de laboratório da home PT-BR permanece acima de 0,10. As bibliotecas e o currículo têm shifts próprios na baseline, sem correção inferida a partir do ensaio da hero.
+
+A matriz visual da versão mantida cobriu três idiomas, seis larguras (320, 360, 390, 768, 1024 e 1440 px), estados claro, escuro e escuro de alto contraste, movimento reduzido e teclado desde o primeiro Tab. Três estados adicionais em 320 px dobraram o tamanho raiz do texto. Nos 57 cenários, a geometria registrada não excedeu a largura de `html` ou `main` e o primeiro foco chegou ao skip link. Ampliação por tamanho raiz cobre reflow de texto na fixture. Zoom nativo, tecnologias assistivas e launchers físicos permanecem pendentes. Como o candidato foi descartado, a matriz da versão mantida continua a da referência. Sitemap e bytes do site ficaram sem diff.
+
+Pa11y com axe e HTML_CodeSniffer passou nas três homes. O teste responsivo executou 43 verificações de layout e teclado e a suíte de adaptações de texto e árvore executou 51. Passaram 20 testes Node de seleção, contexto de navegador, serviços e idiomas. `check-contrast.mjs` e `git diff --check` passaram. Em seis fixtures locais de preferência Analytics (`granted` e `denied`, por idioma), o cabeçalho final teve 65 px e a soma dos shifts foi 0,00265. O roteamento da fixture bloqueava saídas externas e não observou tentativas. A prova completa do consentimento com mocks fica na homologação integrada.
