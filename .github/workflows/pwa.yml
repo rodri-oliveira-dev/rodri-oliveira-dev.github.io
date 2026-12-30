@@ -2,55 +2,9 @@ name: PWA cross-browser
 
 on:
   pull_request:
-    paths:
-      - '**/*.html'
-      - '.gitattributes'
-      - 'sw.js'
-      - 'site.webmanifest'
-      - '.github/pwa-shell-policy.json'
-      - '.github/scripts/pwa_revision.py'
-      - '.github/scripts/test_pwa_revision.py'
-      - '.github/scripts/assemble-site.py'
-      - 'assets/**'
-      - '.github/scripts/test-pwa*.cjs'
-      - '.github/scripts/test-typography.cjs'
-      - '.github/scripts/test-pwa-web-push.mjs'
-      - '.github/scripts/test-analytics.cjs'
-      - '.github/scripts/test-analytics-unit.cjs'
-      - '.github/scripts/test-notification-experience.cjs'
-      - '.github/security-edge-policy.json'
-      - '.github/scripts/test-security-edge-policy.cjs'
-      - '.github/scripts/book-edge-proof.cjs'
-      - '.github/scripts/test-security-edge-browser.cjs'
-      - '.github/scripts/fixtures/web-push-manual.*'
-      - '.github/scripts/serve-test-site.py'
-      - '.github/workflows/pwa.yml'
   push:
     branches:
       - main
-    paths:
-      - '**/*.html'
-      - '.gitattributes'
-      - 'sw.js'
-      - 'site.webmanifest'
-      - '.github/pwa-shell-policy.json'
-      - '.github/scripts/pwa_revision.py'
-      - '.github/scripts/test_pwa_revision.py'
-      - '.github/scripts/assemble-site.py'
-      - 'assets/**'
-      - '.github/scripts/test-pwa*.cjs'
-      - '.github/scripts/test-typography.cjs'
-      - '.github/scripts/test-pwa-web-push.mjs'
-      - '.github/scripts/test-analytics.cjs'
-      - '.github/scripts/test-analytics-unit.cjs'
-      - '.github/scripts/test-notification-experience.cjs'
-      - '.github/security-edge-policy.json'
-      - '.github/scripts/test-security-edge-policy.cjs'
-      - '.github/scripts/book-edge-proof.cjs'
-      - '.github/scripts/test-security-edge-browser.cjs'
-      - '.github/scripts/fixtures/web-push-manual.*'
-      - '.github/scripts/serve-test-site.py'
-      - '.github/workflows/pwa.yml'
   workflow_dispatch:
 
 permissions:
@@ -61,8 +15,27 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  impact:
+    name: Select PWA validation scope
+    runs-on: ${{ vars.RUNNER_OS || 'ubuntu-26.04' }}
+    timeout-minutes: 5
+    outputs:
+      mode: ${{ steps.select.outputs.mode }}
+      sha: ${{ steps.select.outputs.sha }}
+      attempt: ${{ steps.select.outputs.attempt }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Prove the PWA comparison scope
+        id: select
+        run: python3 .github/scripts/required-impact.py select
+
   browsers:
     name: Offline scenarios (${{ matrix.browser }})
+    needs: impact
+    if: needs.impact.outputs.mode == 'full'
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     strategy:
@@ -76,6 +49,9 @@ jobs:
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           persist-credentials: false
+
+      - name: Verify tested revision
+        run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
 
       - name: Set up Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -212,3 +188,27 @@ jobs:
           if [[ -f /tmp/pwa-http.pid ]]; then
             kill "$(cat /tmp/pwa-http.pid)" 2>/dev/null || true
           fi
+
+  required:
+    name: PWA Quality Gate
+    needs: [impact, browsers]
+    if: always()
+    runs-on: ${{ vars.RUNNER_OS || 'ubuntu-26.04' }}
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - name: Require PWA matrix or verified no-op
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CHECK_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          SELECTOR_RESULT: ${{ needs.impact.result }}
+          VALIDATION_MODE: ${{ needs.impact.outputs.mode }}
+          PROOF_SHA: ${{ needs.impact.outputs.sha }}
+          PROOF_ATTEMPT: ${{ needs.impact.outputs.attempt }}
+          WORK_RESULT: ${{ needs.browsers.result }}
+        run: python3 .github/scripts/required-impact.py pwa

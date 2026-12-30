@@ -34,6 +34,6 @@ A seleção pós-merge preserva as [validações proporcionais #349](issue-349-p
 | --- | --- | --- |
 | SDD | Inventário concluído | Consulta somente leitura à proteção, aos rulesets e aos checks da baseline. |
 | RF-01 | Implementado | `test_sonar*.py` (7), `test_editorial_validation.py`, Actionlint 1.7.12, zizmor 1.30.1 offline no limiar de CI, classificação e `git diff --check`. Os fixtures cobrem tarefa, revisão, tentativa, cancelamento, erro de API, origem editorial e arquivos fora de escopo. A análise hospedada, os eventos reais de forks/Dependabot e os dois caminhos editoriais ainda exigem comprovação. |
-| RF-02 | Pendente | A preencher após testes. |
+| RF-02 | Implementado | Seletor com Git local, pais do merge sintético ou intervalo de push e validação integral no despacho ou em caso de incerteza. Os 4 testes de seleção/consolidação, 11 testes de revisão PWA, 163 testes Node, Actionlint e zizmor offline passaram. A matriz exige os três engines e steps de contrato da tentativa, com SHA e identidade obtidos pela API. Matriz hospedada e execução Windows isolada fazem parte da homologação. |
 | RF-03 | Pendente | A preencher após testes. |
 | RF-04 | Pendente | A preencher após testes. |

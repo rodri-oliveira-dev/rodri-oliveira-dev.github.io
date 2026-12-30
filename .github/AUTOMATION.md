@@ -59,7 +59,7 @@ Para manutenção, edite as três traduções no mesmo PR e execute `python3 .gi
 | Cloudflare Edge private Route plan and Apply | [`cloudflare-edge-route-plan.yml`](workflows/cloudflare-edge-route-plan.yml) | Manual, revisão exata da `main`, após aprovação pública da Route, inventário protegido na mesma revisão e dois Environments protegidos | Exigir State vazio, criar plano binário privado com allowlist de uma Route e prazo de duas horas; após inspeção privada e nova aprovação humana, aplicar exatamente o mesmo binário. Não despachar sem autorização específica de custo e cutover; a aprovação da ADR não autoriza execução |
 | Azure OIDC Validation | [`azure-oidc-validation.yml`](workflows/azure-oidc-validation.yml) | Manual, somente `main` | Validar autenticação OIDC, acesso ao Resource Group, backend remoto e Blob Lease descartável |
 | Site validation | [`site-validation.yml`](workflows/site-validation.yml) | Pull Request, push em `main` e manual | Validar HTML, links, ortografia e workflows |
-| PWA cross-browser | [`pwa.yml`](workflows/pwa.yml) | PR/push quando o shell, worker, fixture ou política de headers mudar; manual | Validar offline, consentimento de Analytics e candidatos de headers em Chromium, Firefox e WebKit |
+| PWA cross-browser | [`pwa.yml`](workflows/pwa.yml) | PR, push em `main` e manual | Emitir `PWA Quality Gate`. Em mudanças com impacto ou classificação incerta, validar offline, consentimento de Analytics e headers em Chromium, Firefox e WebKit. |
 | Secret Scanning - Workflow Logs | [`secret-scanning-logs.yml`](workflows/secret-scanning-logs.yml) | Conclusão dos workflows operacionais cadastrados | Inspecionar logs com `actions: read` e scanner central fixado pelo SHA do [PR #102](https://github.com/rodri-oliveira-dev/.github/pull/102) |
 | Release and Deploy | [`deploy-pages.yml`](workflows/deploy-pages.yml) | CI em PR/push; release manual em `main` | Coordenar workload, Function, Pages, tag, release e pós-release no mesmo SHA |
 | Backend rollback diagnostics | [`backend-rollback-diagnostics.yml`](workflows/backend-rollback-diagnostics.yml) | Despacho manual | Homologar o resolvedor do preflight, a integridade do pacote ancestral e a recuperação das evidências históricas com permissões somente de leitura |
@@ -109,6 +109,10 @@ As quatro variables operacionais de repositório e a autorização versionada es
 A [matriz de resiliência](../docs/specs/release-operational-resilience.md) descreve quando repetir uma leitura, recuperar uma etapa, interromper por estado ambíguo ou solicitar nova aprovação. Publicação e recuperação exigem despacho novo para obter comprovação da autorização. Os workflows de recuperação usam o lock da release e vinculam o plano à publicação original.
 
 ## Quality gates
+
+### PWA
+
+`PWA Quality Gate` aceita um no-op quando a comparação Git integral demonstra mudanças apenas na documentação interna permitida ou uma árvore idêntica. O seletor compara os pais do merge sintético no PR e o intervalo `before`/`after` no push. Em mudanças relevantes, diffs incertos e despachos manuais, o gate exige os três navegadores e confirma os steps de teste na revisão e tentativa correspondentes. A otimização de #572 mantém os contratos comuns no Chromium e o Chromium headless shell.
 
 ### SonarQube Cloud
 
