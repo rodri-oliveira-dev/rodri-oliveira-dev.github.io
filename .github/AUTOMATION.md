@@ -52,7 +52,7 @@ Para manutenção, edite as três traduções no mesmo PR e execute `python3 .gi
 | --- | --- | --- | --- |
 | ADR Guard | [`adr-guard.yml`](workflows/adr-guard.yml) | Pull Request para `main`, push em `main` e manual | Validar ADRs versionadas sem gerar ou aprovar decisões |
 | Terraform validation | [`terraform-validation.yml`](workflows/terraform-validation.yml) | Todo Pull Request, push em `main` e manual; operações autenticadas somente na `main` | Validar IaC sem credenciais e manter apenas OIDC/plano diagnóstico fora da release |
-| Cloudflare Worker validation and publication | [`edge-worker.yml`](workflows/edge-worker.yml) | PR/push relevantes: validação isolada; manual: `validate` ou `production` na `main` | Validar gateway/contratos e publicar somente `portfolio-web-push-gateway-production` após aprovação em `edge-worker-production`, sem acionar releases Pages/Azure ou rota Terraform; ver [ADR 0040](../docs/adr/0040-propor-gateway-edge-para-web-push.md) |
+| Cloudflare Worker validation and publication | [`edge-worker.yml`](workflows/edge-worker.yml) | PR para `main`, push em `main` e manual | Emitir `Cloudflare Edge Quality Gate`. A publicação do Worker exige despacho de produção na `main` protegida e aprovação no Environment. [ADR 0040](../docs/adr/0040-propor-gateway-edge-para-web-push.md) |
 | Cloudflare Edge State OIDC proof | [`cloudflare-edge-state-oidc.yml`](workflows/cloudflare-edge-state-oidc.yml) | Manual, somente revisão exata da `main`, com Environment protegido | Validar federação OIDC; `state_read=true` consulta o contêiner; `backend_init=true` exige State ausente, inicializa e confere o State vazio criado. Cada modo exige confirmação própria; a inicialização escreve State e pode cobrar. Sem plan/apply, Cloudflare ou deploy |
 | Cloudflare Edge resource-free baseline plan | [`cloudflare-edge-baseline-plan.yml`](workflows/cloudflare-edge-baseline-plan.yml) | Manual, somente revisão exata da `main`, com Environment protegido | Diagnosticar State vazio e `activate_route=false` com zero mudanças em recursos; somente as duas saídas declaradas podem ser inicializadas. Sem token Cloudflare ou binário de Apply. Não executar sem autorização de custo |
 | Cloudflare Edge Route inventory | [`cloudflare-edge-route-inventory.yml`](workflows/cloudflare-edge-route-inventory.yml) | Manual, revisão exata da `main`, com Environment protegido | Consultar Routes da zona com token separado, sem publicar resposta bruta; exigir revisão privada se existir qualquer Route. Sem State, Terraform, Route ou deploy |
@@ -113,6 +113,10 @@ A [matriz de resiliência](../docs/specs/release-operational-resilience.md) desc
 ### PWA
 
 `PWA Quality Gate` aceita um no-op quando a comparação Git integral demonstra mudanças apenas na documentação interna permitida ou uma árvore idêntica. O seletor compara os pais do merge sintético no PR e o intervalo `before`/`after` no push. Em mudanças relevantes, diffs incertos e despachos manuais, o gate exige os três navegadores e confirma os steps de teste na revisão e tentativa correspondentes. A otimização de #572 mantém os contratos comuns no Chromium e o Chromium headless shell.
+
+### Cloudflare Edge
+
+`Cloudflare Edge Quality Gate` usa a mesma comparação integral. Mudanças no Worker, lockfiles, políticas, infraestrutura, contratos compartilhados ou em caminhos sem classificação exigem a validação completa da borda. O job exige auditoria de dependências, testes do Worker, dry-run, contratos Azure sem credenciais e Terraform com backend desabilitado e providers simulados. A autorização de publicação manual exige esse resultado na própria tentativa, além da política versionada e da aprovação no Environment.
 
 ### SonarQube Cloud
 

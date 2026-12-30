@@ -32,7 +32,9 @@ class RequiredImpactTests(unittest.TestCase):
         self.assertTrue(impact.docs_only(b""))
         for path in ("sw.js", "site.webmanifest", "es/index.html", "artigos/source.md", "assets/icon.png",
                      ".github/scripts/shared.py", ".github/workflows/pwa.yml", "docs/security/headers.md",
-                     "package-lock.json", "unknown", "docs/pwa.md"):
+                     "package-lock.json", "unknown", "docs/pwa.md", "edge/cloudflare-worker/package-lock.json",
+                     "edge/cloudflare-worker/wrangler.jsonc", "infra/terraform/cloudflare-edge/main.tf",
+                     "backend/notifications-functions/Notifications.Functions.slnx"):
             with self.subTest(path=path):
                 self.assertFalse(impact.docs_only(docs + raw(path)))
         self.assertFalse(impact.docs_only(raw("docs/specs/symlink.md", "A", "000000", "120000")))
@@ -101,6 +103,15 @@ class RequiredImpactTests(unittest.TestCase):
         ):
             with self.assertRaises(ValueError):
                 impact.verify_jobs(partial, impact.PWA_JOBS, SHA, 7, 2)
+
+    def test_edge_requires_worker_audit_origin_and_terraform_steps(self):
+        payload = complete_jobs(impact.EDGE_JOBS)
+        impact.verify_jobs(payload, impact.EDGE_JOBS, SHA, 7, 2)
+        job = payload["jobs"][0]
+        for skipped in job["steps"]:
+            altered = [step | {"conclusion": "skipped"} if step is skipped else step for step in job["steps"]]
+            with self.subTest(step=skipped["name"]), self.assertRaises(ValueError):
+                impact.verify_jobs(payload | {"jobs": [job | {"steps": altered}]}, impact.EDGE_JOBS, SHA, 7, 2)
 
 
 if __name__ == "__main__":

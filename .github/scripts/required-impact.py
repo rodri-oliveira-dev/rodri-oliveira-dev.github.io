@@ -31,6 +31,16 @@ PWA_CONTRACTS = (
 )
 PWA_JOBS = {f"Offline scenarios ({browser})": PWA_STEPS + (PWA_CONTRACTS if browser == "chromium" else ())
             for browser in ("chromium", "firefox", "webkit")}
+EDGE_JOBS = {"Edge gateway integration and contract validation": (
+    "Verify tested revision",
+    "Validate deployment authorization and PWA contracts",
+    "Install Worker dependencies from lockfile",
+    "Audit Worker dependencies, including build tools",
+    "Build and test the isolated Worker",
+    "Verify Azure origin contracts without Azure credentials",
+    "Validate isolated route configuration without state access",
+)}
+REQUIRED_JOBS = {"pwa": PWA_JOBS, "edge": EDGE_JOBS}
 
 
 def git(*args):
@@ -132,7 +142,7 @@ def main(command):
     if mode == "full":
         repo, head, run = (os.environ[name] for name in ("GITHUB_REPOSITORY", "CHECK_HEAD_SHA", "GITHUB_RUN_ID"))
         response = subprocess.check_output(["gh", "api", f"repos/{repo}/actions/runs/{run}/attempts/{attempt}/jobs?per_page=100"], timeout=60)
-        verify_jobs(json.loads(response), PWA_JOBS, head, int(run), int(attempt))
+        verify_jobs(json.loads(response), REQUIRED_JOBS[command], head, int(run), int(attempt))
     append("GITHUB_STEP_SUMMARY", f"{command.upper()} validation `{mode}` verified for `{sha}` in attempt {attempt}.")
 
 
