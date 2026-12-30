@@ -156,3 +156,25 @@ O ensaio seguinte manteve `defer` e antecipou apenas o ponto de descoberta de `s
 A matriz visual da versão mantida cobriu três idiomas, seis larguras (320, 360, 390, 768, 1024 e 1440 px), estados claro, escuro e escuro de alto contraste, movimento reduzido e teclado desde o primeiro Tab. Três estados adicionais em 320 px dobraram o tamanho raiz do texto. Nos 57 cenários, a geometria registrada não excedeu a largura de `html` ou `main` e o primeiro foco chegou ao skip link. Ampliação por tamanho raiz cobre reflow de texto na fixture. Zoom nativo, tecnologias assistivas e launchers físicos permanecem pendentes. Como o candidato foi descartado, a matriz da versão mantida continua a da referência. Sitemap e bytes do site ficaram sem diff.
 
 Pa11y com axe e HTML_CodeSniffer passou nas três homes. O teste responsivo executou 43 verificações de layout e teclado e a suíte de adaptações de texto e árvore executou 51. Passaram 20 testes Node de seleção, contexto de navegador, serviços e idiomas. `check-contrast.mjs` e `git diff --check` passaram. Em seis fixtures locais de preferência Analytics (`granted` e `denied`, por idioma), o cabeçalho final teve 65 px e a soma dos shifts foi 0,00265. O roteamento da fixture bloqueava saídas externas e não observou tentativas. A prova completa do consentimento com mocks fica na homologação integrada.
+
+## #544 — Navegação, interatividade e cache
+
+O diagnóstico mantém a jornada local limpa da #541 e acrescenta dois perfis ao mesmo script. `slow` usa CPU 4× e emulação CDP no alvo da página com latência 150 ms, 1.500 kbit/s de download e 750 kbit/s de upload. A emulação pode não alcançar os fetches internos do worker. `standalone` força o sinal `navigator.standalone` na fixture de viewport 390 × 844, com rede local. Em ambos houve três contextos independentes por idioma. A troca de tema foi confirmada no DOM, e a troca de idioma confirmou a resposta HTTP do catálogo localizado. [Condições de emulação](https://developer.chrome.com/docs/devtools/settings/throttling)
+
+| Medianas no perfil `slow` (ms) | PT-BR | EN | ES-419 |
+| --- | ---: | ---: | ---: |
+| Primeira home / home controlada | 3.410 / 684 | 3.844 / 681 | 3.626 / 523 |
+| Catálogo inicial / quente | 1.028 / 396 | 1.098 / 571 | 598 / 458 |
+| Artigo inicial / quente | 1.041 / 517 | 970 / 494 | 870 / 342 |
+| Voltar ao catálogo filtrado | 451 | 662 | 410 |
+| Artigo salvo / biblioteca / fallback offline | 525 / 192 / 242 | 529 / 292 / 239 | 475 / 203 / 113 |
+| Catálogo após reconexão | 394 | 557 | 330 |
+| Troca de tema / idioma | 636 / 554 | 596 / 657 | 498 / 463 |
+
+Os tempos por ação incluem automação e espera pelo DOM. A amostra guarda TTFB, `DOMContentLoaded`, FCP, recursos, indicação de resposta do SW, tarefas longas e Event Timing. Em `slow`, a maior duração registrada para busca, filtro ou favorito foi 104 ms. Isso descreve interações locais sob a emulação. A amostra é insuficiente para avaliar INP de campo. O fluxo verificou nove cópias de artigo, favoritos, retorno à URL filtrada, biblioteca e fallback offline, além da retomada do catálogo na reconexão. A matriz hospedada verifica separadamente a resposta com HTML novo do servidor após a reconexão.
+
+**Decisão sobre prefetch.** A hipótese foi aquecer o catálogo a partir da home com `fetch` da mesma origem para testar a abertura seguinte. A primeira tentativa em rede limitada abortou por CSP. Na prova dirigida, três tentativas por idioma retornaram uma violação `connect-src` antes de obter resposta. A preparação de Lighthouse remove essa diretiva em rotas selecionadas apenas na fixture de auditoria. A fixture desta etapa manteve a diretiva. Não houve comparativo válido do candidato para sustentar ganho. O prefetch foi descartado. A política `network-first` com busca de navegação `no-store` e Navigation Preload desativado seguem a ADR 0029.
+
+A matriz hospedada em `74daa323f7523f786e45c6c25609450aa436653b` passou em Chromium, Firefox e WebKit. Exercitou instalação, revisões, 404, histórico e idioma no modo instalado emulado, leitura, biblioteca, cache e reconexão, Web Push e Analytics com fixtures. Os 17 testes Node de estado, cliente de artigos e animação passaram, assim como revisão PWA e sintaxe do script de medição. O produto e os workflows têm os mesmos bytes sob teste no checkpoint. [PWA cross-browser, run 52750963052, tentativa 1](https://github.com/rodri-oliveira-dev/rodri-oliveira-dev.github.io/actions/runs/52750963052/attempts/1)
+
+Em `standalone`, as medianas de abertura do catálogo inicial e quente foram 211/57 ms, 182/91 ms e 199/89 ms em PT-BR, EN e ES-419. A abertura offline do artigo salvo foi 83/81/81 ms, e a retomada do catálogo após reconexão foi 41/56/41 ms. O ensaio começa pela navegação em janela emulada e usa a barra instalada para abrir o catálogo. Instalação e tempo de abertura pelo launcher permanecem pendentes em Windows, Android, iOS e iPadOS. Para reproduzir, executar o comando da #541 com o último argumento `slow` ou `standalone`. [Rede limitada](../evidence/issue-540/544-slow.json) · [Standalone emulado](../evidence/issue-540/544-standalone.json)

@@ -5,6 +5,10 @@ const { chromium } = require("playwright");
 const { performance } = require("node:perf_hooks");
 
 const origin = process.argv[2];
+const profile = process.argv[3] || process.env.PERF_NAV_PROFILE || "loopback";
+const slow = profile === "slow";
+const standalone = profile === "standalone";
+assert.ok(["loopback", "slow", "standalone"].includes(profile));
 const languages = [
   ["/", "/artigos/", "/artigos/eventos-de-dominio-perspectiva-arquitetural/", "/biblioteca-offline/"],
   ["/en/", "/en/articles/", "/en/articles/domain-events-architectural-perspective/", "/en/offline-library/"],
@@ -68,6 +72,17 @@ async function measure(browser, routes) {
   const context = await browser.newContext({viewport: {width: 390, height: 844}});
   const page = await context.newPage();
   await page.addInitScript(observer);
+  if (standalone) await page.addInitScript(() => Object.defineProperty(navigator, "standalone", {value: true}));
+  let throttle;
+  if (slow) {
+    const cdp = await context.newCDPSession(page);
+    await cdp.send("Network.enable");
+    throttle = () => cdp.send("Network.emulateNetworkConditions", {
+      offline: false, latency: 150, downloadThroughput: 187500, uploadThroughput: 93750, connectionType: "cellular3g",
+    });
+    await throttle();
+    await cdp.send("Emulation.setCPUThrottlingRate", {rate: 4});
+  }
   const goto = (route) => page.goto(origin + route, {waitUntil: "domcontentloaded"});
   const follow = async (link, route) => {
     const [response] = await Promise.all([
@@ -84,8 +99,9 @@ async function measure(browser, routes) {
     await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller), null, {timeout: 20000});
     result.controlledHome = await snapshot(page, () => goto(home));
     const menu = page.locator(".mobile-nav-toggle:visible");
-    if (await menu.count()) await menu.press("Enter");
-    const toCatalog = page.locator(`header a[href="${catalog}"]:visible`).first();
+    if (!standalone && await menu.count()) await menu.press("Enter");
+    const navigation = standalone ? ".installed-nav" : "header";
+    const toCatalog = page.locator(`${navigation} a[href="${catalog}"]:visible`).first();
     result.firstCatalog = await snapshot(page, () => follow(toCatalog, catalog));
     const search = page.locator("#article-search");
     await search.fill("DDD");
@@ -126,8 +142,21 @@ async function measure(browser, routes) {
     result.offlineFallback = await snapshot(page, () => goto(home + "case-studies/never-visited-540/"));
     assert.equal(await page.locator("[data-pwa-offline]").count(), 1);
     await context.setOffline(false);
+    await throttle?.();
     result.reconnectedCatalog = await snapshot(page, () => goto(catalog));
     assert.equal(await search.count(), 1);
+    const themeBefore = performance.now();
+    await page.locator("#appearance-toggle").press("Enter");
+    await page.locator('input[name="portfolio-theme"][value="light"]').check();
+    await page.waitForFunction(() => document.documentElement.dataset.theme === "light");
+    result.theme = {ms: Math.round(performance.now() - themeBefore)};
+    await page.keyboard.press("Escape");
+    const currentLanguage = languages.indexOf(routes);
+    const destination = languages[(currentLanguage + 1) % languages.length][1];
+    await page.locator("#language-toggle").press("Enter");
+    result.languageChange = await snapshot(page, () => follow(
+      page.locator(`#header-language-options a[href="${destination}"]`), destination,
+    ));
     return result;
   } finally {
     await context.close();
@@ -142,7 +171,7 @@ async function measure(browser, routes) {
       const samples = result[routes[0]] = [];
       for (let i = 0; i < 3; i += 1) samples.push(await measure(browser, routes));
     }
-    console.log(JSON.stringify({browser: browser.version(), width: 390, height: 844, result}));
+    console.log(JSON.stringify({browser: browser.version(), profile, width: 390, height: 844, result}));
   } finally {
     await browser.close();
   }
