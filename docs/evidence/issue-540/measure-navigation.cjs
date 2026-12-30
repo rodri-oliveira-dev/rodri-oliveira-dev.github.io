@@ -1,14 +1,8 @@
 "use strict";
 
 const assert = require("node:assert/strict");
-const { chromium } = require("playwright");
 const { performance } = require("node:perf_hooks");
 
-const origin = process.argv[2];
-const profile = process.argv[3] || process.env.PERF_NAV_PROFILE || "loopback";
-const slow = profile === "slow";
-const standalone = profile === "standalone";
-assert.ok(["loopback", "slow", "standalone"].includes(profile));
 const languages = [
   ["/", "/artigos/", "/artigos/eventos-de-dominio-perspectiva-arquitetural/", "/biblioteca-offline/"],
   ["/en/", "/en/articles/", "/en/articles/domain-events-architectural-perspective/", "/en/offline-library/"],
@@ -18,7 +12,9 @@ const observer = () => {
   const collected = window.roadmap540 = { shifts: [], tasks: [], events: [] };
   const observe = (type, callback, options = {}) => {
     if (!PerformanceObserver.supportedEntryTypes.includes(type)) return;
-    new PerformanceObserver((list) => list.getEntries().forEach(callback)).observe({ type, buffered: true, ...options });
+    new PerformanceObserver((list) => {
+      for (const entry of list.getEntries()) callback(entry);
+    }).observe({ type, buffered: true, ...options });
   };
   observe("largest-contentful-paint", (entry) => {
     const element = entry.element;
@@ -67,8 +63,10 @@ async function snapshot(page, action) {
   }, {readyMs, status: response?.status() ?? null, fromServiceWorker: response?.fromServiceWorker() ?? null});
 }
 
-async function measure(browser, routes) {
+async function measure(browser, routes, origin, profile) {
   const [home, catalog, article, library] = routes;
+  const slow = profile === "slow";
+  const standalone = profile === "standalone";
   const context = await browser.newContext({viewport: {width: 390, height: 844}});
   const page = await context.newPage();
   await page.addInitScript(observer);
@@ -163,16 +161,28 @@ async function measure(browser, routes) {
   }
 }
 
-(async () => {
+async function measureNavigation(chromium, origin, profile) {
+  assert.ok(["loopback", "slow", "standalone"].includes(profile));
   const browser = await chromium.launch({headless: true, channel: "chromium"});
   try {
     const result = {};
     for (const routes of languages) {
       const samples = result[routes[0]] = [];
-      for (let i = 0; i < 3; i += 1) samples.push(await measure(browser, routes));
+      for (let i = 0; i < 3; i += 1) samples.push(await measure(browser, routes, origin, profile));
     }
-    console.log(JSON.stringify({browser: browser.version(), profile, width: 390, height: 844, result}));
+    return {browser: browser.version(), profile, width: 390, height: 844, result};
   } finally {
     await browser.close();
   }
-})().catch((error) => { console.error(error); process.exitCode = 1; });
+}
+
+if (require.main === module) {
+  const { chromium } = require("playwright");
+  const origin = process.argv[2];
+  const profile = process.argv[3] || process.env.PERF_NAV_PROFILE || "loopback";
+  measureNavigation(chromium, origin, profile).then((result) => {
+    console.log(JSON.stringify(result));
+  }).catch((error) => { console.error(error); process.exitCode = 1; });
+}
+
+module.exports = { measureNavigation };

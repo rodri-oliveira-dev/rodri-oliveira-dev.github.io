@@ -251,6 +251,14 @@ Nove jornadas Chromium finais em loopback confirmaram cache quente, histórico, 
 
 Resumo local da #546: 216 testes Node e 147 Python aprovados (incluindo a reexecução Linux), 61 documentos HTML, classificação da informação e `git diff --check`. Os resultados remotos do PR complementam os ensaios locais e permanecem vinculados ao SHA do PR. As validações de Site, PDF, WebMCP e Agent Readiness seguiram `portfolio-resume-pages`, `portfolio-webmcp` e `portfolio-agent-readiness`.
 
+### Revisão dos utilitários de evidência
+
+O SonarQube identificou atribuições dentro de expressões (S1121), passagem direta de callback a `forEach` (S7727) e um erro genérico na validação de tipo (S7786). O extrator agora inicializa as coleções separadamente e usa `TypeError` para métricas obrigatórias inválidas. O observador de navegação entrega uma entrada por chamada. As regras de coleta, o formato dos relatórios e as amostras históricas foram preservados.
+
+Os testes executam o CLI de extração com relatórios válidos e inválidos e usam um navegador simulado para verificar os perfis, o histórico, a sequência offline e a liberação de recursos. O job existente de testes publica a cobertura dos dois utilitários no mesmo `coverage/lcov.info` consumido pelo SonarQube. A exigência de confiabilidade A e o mínimo de 80% de cobertura de código novo seguem vigentes.
+
+O roadmap concluiu a investigação de desempenho. Nenhum ganho funcional comprovado foi incorporado ao produto.
+
 ### Matriz física pendente
 
 | Plataforma | Cobertura de laboratório | Prova física a registrar após alteração publicada e autorizada |

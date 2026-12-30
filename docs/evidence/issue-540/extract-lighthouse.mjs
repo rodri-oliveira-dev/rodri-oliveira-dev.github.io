@@ -28,7 +28,7 @@ for (const file of records) {
   for (const [name, id] of Object.entries(metrics)) {
     const value = a?.[id]?.numericValue;
     if (!Number.isFinite(value)) {
-      throw new Error(`${file}: missing or invalid numericValue for audit ${id}`);
+      throw new TypeError(`${file}: missing or invalid numericValue for audit ${id}`);
     }
     sample[name] = round(value, name === "cls" ? 5 : 1);
   }
@@ -37,8 +37,10 @@ for (const file of records) {
   sample.lcpPhasesObservedMs = Object.fromEntries((a["lcp-phases-insight"].details?.items[0]?.items ?? []).map(({phase, duration}) => [phase, round(duration)]));
   sample.longTasksMs = (a["long-tasks"]?.details?.items ?? []).map(({duration}) => round(duration));
   sample.scores = Object.fromEntries(Object.entries(r.categories).map(([name, category]) => [name, category.score]));
-  (runs[route] ??= []).push(sample);
-  (diagnostics[route] ??= []).push({
+  runs[route] ??= [];
+  runs[route].push(sample);
+  diagnostics[route] ??= [];
+  diagnostics[route].push({
     lcpNode: a["lcp-phases-insight"].details?.items[1]?.selector ?? null,
     shiftSources: (a["cls-culprits-insight"].details?.items[0]?.items ?? []).filter(({node}) => node?.selector).map(({node, score, subItems}) => ({
       selector: node.selector,
