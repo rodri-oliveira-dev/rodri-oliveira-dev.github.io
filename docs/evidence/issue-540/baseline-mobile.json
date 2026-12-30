@@ -1,0 +1,6296 @@
+{
+  "environment": {
+    "lighthouse": "12.6.1",
+    "browser": "158.0.0.0",
+    "profile": "mobile",
+    "throttlingMethod": "simulate",
+    "throttling": {
+      "rttMs": 150,
+      "throughputKbps": 1638.4,
+      "requestLatencyMs": 562.5,
+      "downloadThroughputKbps": 1474.5600000000002,
+      "uploadThroughputKbps": 675,
+      "cpuSlowdownMultiplier": 4
+    },
+    "screen": {
+      "mobile": true,
+      "width": 412,
+      "height": 823,
+      "deviceScaleFactor": 1.75,
+      "disabled": false
+    }
+  },
+  "routes": {
+    "/": {
+      "samples": [
+        {
+          "lcpMs": 2889.5,
+          "cls": 0.13923,
+          "fcpMs": 2195.5,
+          "tbtMs": 0,
+          "transferBytes": 313246,
+          "mainThreadMs": 1310.7,
+          "requests": 22,
+          "lcpPhasesObservedMs": {
+            "timeToFirstByte": 10.6,
+            "elementRenderDelay": 306.6
+          },
+          "longTasksMs": [
+            325,
+            90
+          ],
+          "scores": {
+            "performance": 0.88,
+            "accessibility": 1,
+            "best-practices": 0.96,
+            "seo": 1
+          }
+        },
+        {
+          "lcpMs": 2888.7,
+          "cls": 0.13923,
+          "fcpMs": 2195.1,
+          "tbtMs": 0,
+          "transferBytes": 313246,
+          "mainThreadMs": 1009,
+          "requests": 22,
+          "lcpPhasesObservedMs": {
+            "timeToFirstByte": 14.4,
+            "elementRenderDelay": 245.4
+          },
+          "longTasksMs": [
+            250
+          ],
+          "scores": {
+            "performance": 0.88,
+            "accessibility": 1,
+            "best-practices": 0.96,
+            "seo": 1
+          }
+        },
+        {
+          "lcpMs": 2901.2,
+          "cls": 0.13923,
+          "fcpMs": 2201.4,
+          "tbtMs": 0,
+          "transferBytes": 313246,
+          "mainThreadMs": 1394.1,
+          "requests": 22,
+          "lcpPhasesObservedMs": {
+            "timeToFirstByte": 13.6,
+            "elementRenderDelay": 339.5
+          },
+          "longTasksMs": [
+            364,
+            61
+          ],
+          "scores": {
+            "performance": 0.87,
+            "accessibility": 1,
+            "best-practices": 0.96,
+            "seo": 1
+          }
+        }
+      ],
+      "summary": {
+        "lcpMs": {
+          "median": 2889.5,
+          "min": 2888.7,
+          "max": 2901.2,
+          "mad": 0.8
+        },
+        "cls": {
+          "median": 0.13923,
+          "min": 0.13923,
+          "max": 0.13923,
+          "mad": 0
+        },
+        "fcpMs": {
+          "median": 2195.5,
+          "min": 2195.1,
+          "max": 2201.4,
+          "mad": 0.4
+        },
+        "tbtMs": {
+          "median": 0,
+          "min": 0,
+          "max": 0,
+          "mad": 0
+        },
+        "transferBytes": {
+          "median": 313246,
+          "min": 313246,
+          "max": 313246,
+          "mad": 0
+        },
+        "mainThreadMs": {
+          "median": 1310.7,
+          "min": 1009,
+          "max": 1394.1,
+          "mad": 83.4
+        },
+        "requests": {
+          "median": 22,
+          "min": 22,
+          "max": 22,
+          "mad": 0
+        }
+      },
+      "traceSample": 1,
+      "trace": {
+        "lcpNode": "section#top > div.container > div.hero-content > p.hero-copy",
+        "shiftSources": [
+          {
+            "selector": "body > main#main",
+            "score": 0.13851,
+            "possibleCauses": [
+              {
+                "selector": "main#main > section#top > div.container > img.hero-artwork",
+                "cause": "Unsized Images"
+              }
+            ]
+          },
+          {
+            "selector": "body > header.site-header > div.container > div.header-language",
+            "score": 0.00072,
+            "possibleCauses": []
+          }
+        ],
+        "blockers": [
+          {
+            "path": "/assets/css/navigation.css",
+            "estimatedMs": 452
+          },
+          {
+            "path": "/assets/css/home-screen-install.css",
+            "estimatedMs": 302
+          },
+          {
+            "path": "/assets/js/contrast.js",
+            "estimatedMs": 452
+          },
+          {
+            "path": "/assets/css/design-tokens.css",
+            "estimatedMs": 152
+          },
+          {
+            "path": "/assets/css/mobile-enhancements.css",
+            "estimatedMs": 302
+          },
+          {
+            "path": "/assets/css/contrast.css",
+            "estimatedMs": 302
+          },
+          {
+            "path": "/assets/css/site.css",
+            "estimatedMs": 902
+          }
+        ],
+        "cssCoverage": [
+          {
+            "path": "/assets/css/site.css",
+            "totalBytes": 38292,
+            "unusedBytes": 22577
+          },
+          {
+            "path": "/assets/css/navigation.css",
+            "totalBytes": 18405,
+            "unusedBytes": 14281
+          }
+        ],
+        "waterfall": [
+          {
+            "path": "/",
+            "resourceType": "Document",
+            "startMs": 1.3,
+            "endMs": 10,
+            "transferBytes": 44136,
+            "priority": "VeryHigh"
+          },
+          {
+            "path": "/assets/js/contrast.js",
+            "resourceType": "Script",
+            "startMs": 59.4,
+            "endMs": 69.8,
+            "transferBytes": 7618,
+            "priority": "High"
+          },
+          {
+            "path": "/site.webmanifest",
+            "resourceType": "Manifest",
+            "startMs": 60.4,
+            "endMs": 71.5,
+            "transferBytes": 2189,
+            "priority": "Medium"
+          },
+          {
+            "path": "/assets/css/site.css",
+            "resourceType": "Stylesheet",
+            "startMs": 76,
+            "endMs": 86.9,
+            "transferBytes": 38479,
+            "priority": "VeryHigh"
+          },
+          {
+            "path": "/assets/css/mobile-enhancements.css",
+            "resourceType": "Stylesheet",
+            "startMs": 76.2,
+            "endMs": 91.3,
+            "transferBytes": 1394,
+            "priority": "VeryHigh"
+          },
+          {
+            "path": "/assets/css/home-screen-install.css",
+            "resourceType": "Stylesheet",
+            "startMs": 76.3,
+            "endMs": 96.2,
+            "transferBytes": 3800,
+            "priority": "VeryHigh"
+          },
+          {
+            "path": "/assets/css/contrast.css",
+            "resourceType": "Stylesheet",
+            "startMs": 76.5,
+            "endMs": 88.7,
+            "transferBytes": 5681,
+            "priority": "VeryHigh"
+          },
+          {
+            "path": "/assets/brand/ro-architect-brand.webp",
+            "resourceType": "Image",
+            "startMs": 79.2,
+            "endMs": 100.4,
+            "transferBytes": 12959,
+            "priority": "High"
+          },
+          {
+            "path": "/assets/brand/android-icon-192x192.png",
+            "resourceType": "Image",
+            "startMs": 79.6,
+            "endMs": 104.7,
+            "transferBytes": 29767,
+            "priority": "Low"
+          },
+          {
+            "path": "/assets/js/site.js",
+            "resourceType": "Script",
+            "startMs": 88.9,
+            "endMs": 101.3,
+            "transferBytes": 41696,
+            "priority": "Low"
+          },
+          {
+            "path": "/assets/js/home-screen-install.js",
+            "resourceType": "Script",
+            "startMs": 91.6,
+            "endMs": 125.3,
+            "transferBytes": 7612,
+            "priority": "Low"
+          },
+          {
+            "path": "/assets/js/webmcp.js",
+            "resourceType": "Script",
+            "startMs": 80.3,
+            "endMs": 110.7,
+            "transferBytes": 7031,
+            "priority": "High"
+          },
+          {
+            "path": "/assets/js/pwa-register.js",
+            "resourceType": "Script",
+            "startMs": 101.8,
+            "endMs": 142,
+            "transferBytes": 12893,
+            "priority": "Low"
+          },
+          {
+            "path": "/assets/js/pwa-startup.js",
+            "resourceType": "Script",
+            "startMs": 105.4,
+            "endMs": 118.1,
+            "transferBytes": 1441,
+            "priority": "Low"
+          },
+          {
+            "path": "/assets/js/offline-reading.js",
+            "resourceType": "Script",
+            "startMs": 108.3,
+            "endMs": 124.1,
+            "transferBytes": 28115,
+            "priority": "Low"
+          },
+          {
+            "path": "/assets/css/design-tokens.css",
+            "resourceType": "Stylesheet",
+            "startMs": 92.1,
+            "endMs": 108,
+            "transferBytes": 3992,
+            "priority": "VeryHigh"
+          },
+          {
+            "path": "/assets/css/navigation.css",
+            "resourceType": "Stylesheet",
+            "startMs": 92.4,
+            "endMs": 127.5,
+            "transferBytes": 18592,
+            "priority": "VeryHigh"
+          },
+          {
+            "path": "/assets/js/webmcp-i18n.mjs",
+            "resourceType": "Script",
+            "startMs": 112.9,
+            "endMs": 155.9,
+            "transferBytes": 8385,
+            "priority": "High"
+          },
+          {
+            "path": "/assets/js/analytics.mjs",
+            "resourceType": "Script",
+            "startMs": 296.6,
+            "endMs": 306.8,
+            "transferBytes": 33076,
+            "priority": "High"
+          },
+          {
+            "path": "/favicon.svg",
+            "resourceType": "Image",
+            "startMs": 347.9,
+            "endMs": 358.8,
+            "transferBytes": 2195,
+            "priority": "Low"
+          },
+          {
+            "path": "/favicon.svg",
+            "resourceType": "Other",
+            "startMs": 354,
+            "endMs": 378.4,
+            "transferBytes": 2195,
+            "priority": "High"
+          },
+          {
+            "path": "/assets/brand/android-icon-192x192.png",
+            "resourceType": "Other",
+            "startMs": 356,
+            "endMs": 367.3,
+            "transferBytes": 0,
+            "priority": "High"
+          }
+        ]
+      }
+    },
+    "/en/": {
+      "samples": [
+        {
+          "lcpMs": 2751.6,
+          "cls": 0.13923,
+          "fcpMs": 2051.7,
+          "tbtMs": 0,
+          "transferBytes": 309875,
+          "mainThreadMs": 1213.2,
+          "requests": 22,
+          "lcpPhasesObservedMs": {
+            "timeToFirstByte": 12.6,
+            "elementRenderDelay": 302.2
+          },
+          "longTasksMs": [
+            310
+          ],
+          "scores": {
+            "performance": 0.89,
+            "accessibility": 1,
+            "best-practices": 0.96,
+            "seo": 1
+          }
+        },
+        {
+          "lcpMs": 2982.8,
+          "cls": 0.00072,
+          "fcpMs": 2327.5,
+          "tbtMs": 162.2,
+          "transferBytes": 309875,
+          "mainThreadMs": 1055,
+          "requests": 22,
+          "lcpPhasesObservedMs": {
+            "timeToFirstByte": 12.1,
+            "elementRenderDelay": 277.4
+          },
+          "longTasksMs": [
+            272
+          ],
+          "scores": {
+            "performance": 0.9,
+            "accessibility": 1,
+            "best-practices": 0.96,
+            "seo": 1
+          }
+        },
+        {
+          "lcpMs": 2974.9,
+          "cls": 0.00072,
+          "fcpMs": 2323.6,
+          "tbtMs": 158.2,
+          "transferBytes": 309875,
+          "mainThreadMs": 1087.9,
+          "requests": 22,
+          "lcpPhasesObservedMs": {
+            "timeToFirstByte": 11.6,
+            "elementRenderDelay": 287.2
+          },
+          "longTasksMs": [
+            264
+          ],
+          "scores": {
+            "performance": 0.9,
+            "accessibility": 1,
+            "best-practices": 0.96,
+            "seo": 1
+          }
+        }
+      ],
+      "summary": {
+        "lcpMs": {
+          "median": 2974.9,
+          "min": 2751.6,
+          "max": 2982.8,
+          "mad": 7.9
+        },
+        "cls": {
+          "median": 0.00072,
+          "min": 0.00072,
+          "max": 0.13923,
+          "mad": 0
+        },
+        "fcpMs": {
+          "median": 2323.6,
+          "min": 2051.7,
+          "max": 2327.5,
+          "mad": 3.9
+        },
+        "tbtMs": {
+          "median": 158.2,
+          "min": 0,
+          "max": 162.2,
+          "mad": 4
+        },
+        "transferBytes": {
+          "median": 309875,
+          "min": 309875,
+          "max": 309875,
+          "mad": 0
+        },
+        "mainThreadMs": {
+          "median": 1087.9,
+          "min": 1055,
+          "max": 1213.2,
+          "mad": 32.9
+        },
+        "requests": {
+          "median": 22,
+          "min": 22,
+          "max": 22,
+          "mad": 0
+        }
+      },
+      "traceSample": 3,
+      "trace": {
+        "lcpNode": "section#top > div.container > div.hero-content > p.hero-copy",
+        "shiftSources": [
+          {
+            "selector": "body > header.site-header > div.container > div.header-language",
+            "score": 0.00072,
+            "possibleCauses": []
+          }
+        ],
+        "blockers": [
+          {
+            "path": "/assets/css/navigation.css",
+            "estimatedMs": 452
+          },
+          {
+            "path": "/assets/css/home-screen-install.css",
+            "estimatedMs": 302
+          },
+          {
+            "path": "/assets/js/contrast.js",
+            "estimatedMs": 302
+          },
+          {
+            "path": "/assets/css/design-tokens.css",
+            "estimatedMs": 152
+          },
+          {
+            "path": "/assets/css/mobile-enhancements.css",
+            "estimatedMs": 302
+          },
+          {
+            "path": "/assets/css/contrast.css",
+            "estimatedMs": 452
+          },
+          {
+            "path": "/assets/css/site.css",
+            "estimatedMs": 1052
+          }
+        ],
+        "cssCoverage": [
+          {
+            "path": "/assets/css/site.css",
+            "totalBytes": 38292,
+            "unusedBytes": 22577
+          },
+          {
+            "path": "/assets/css/navigation.css",
+            "totalBytes": 18405,
+            "unusedBytes": 14281
+          }
+        ],
+        "waterfall": [
+          {
+            "path": "/en/",
+            "resourceType": "Document",
+            "startMs": 1.5,
+            "endMs": 10.5,
+            "transferBytes": 40765,
+            "priority": "VeryHigh"
+          },
+          {
+            "path": "/assets/js/contrast.js",
+            "resourceType": "Script",
+            "startMs": 42.4,
+            "endMs": 51.3,
+            "transferBytes": 7618,
+            "priority": "High"
+          },
+          {
+            "path": "/site.webmanifest",
+            "resourceType": "Manifest",
+            "startMs": 43.2,
+            "endMs": 52.8,
+            "transferBytes": 2189,
+            "priority": "Medium"
+          },
+          {
+            "path": "/assets/css/site.css",
+            "resourceType": "Stylesheet",
+            "startMs": 57,
+            "endMs": 68.4,
+            "transferBytes": 38479,
+            "priority": "VeryHigh"
+          },
+          {
+            "path": "/assets/css/mobile-enhancements.css",
+            "resourceType": "Stylesheet",
+            "startMs": 57.3,
+            "endMs": 71.6,
+            "transferBytes": 1394,
+            "priority": "VeryHigh"
+          },
+          {
+            "path": "/assets/css/home-screen-install.css",
+            "resourceType": "Stylesheet",
+            "startMs": 57.5,
+            "endMs": 79,
+            "transferBytes": 3800,
+            "priority": "VeryHigh"
+          },
+          {
+            "path": "/assets/css/contrast.css",
+            "resourceType": "Stylesheet",
+            "startMs": 57.8,
+            "endMs": 69.8,
+            "transferBytes": 5681,
+            "priority": "VeryHigh"
+          },
+          {
+            "path": "/assets/brand/ro-architect-brand.webp",
+            "resourceType": "Image",
+            "startMs": 60.4,
+            "endMs": 81.7,
+            "transferBytes": 12959,
+            "priority": "High"
+          },
+          {
+            "path": "/assets/brand/android-icon-192x192.png",
+            "resourceType": "Image",
+            "startMs": 60.7,
+            "endMs": 86.8,
+            "transferBytes": 29767,
+            "priority": "Low"
+          },
+          {
+            "path": "/assets/js/site.js",
+            "resourceType": "Script",
+            "startMs": 70.3,
+            "endMs": 82.9,
+            "transferBytes": 41696,
+            "priority": "Low"
+          },
+          {
+            "path": "/assets/js/home-screen-install.js",
+            "resourceType": "Script",
+            "startMs": 71.9,
+            "endMs": 103,
+            "transferBytes": 7612,
+            "priority": "Low"
+          },
+          {
+            "path": "/assets/js/webmcp.js",
+            "resourceType": "Script",
+            "startMs": 61.6,
+            "endMs": 92.6,
+            "transferBytes": 7031,
+            "priority": "High"
+          },
+          {
+            "path": "/assets/js/pwa-register.js",
+            "resourceType": "Script",
+            "startMs": 83.3,
+            "endMs": 124.8,
+            "transferBytes": 12893,
+            "priority": "Low"
+          },
+          {
+            "path": "/assets/js/pwa-startup.js",
+            "resourceType": "Script",
+            "startMs": 87,
+            "endMs": 101.9,
+            "transferBytes": 1441,
+            "priority": "Low"
+          },
+          {
+            "path": "/assets/js/offline-reading.js",
+            "resourceType": "Script",
+            "startMs": 90.6,
+            "endMs": 106.8,
+            "transferBytes": 28115,
+            "priority": "Low"
+          },
+          {
+            "path": "/assets/css/design-tokens.css",
+            "resourceType": "Stylesheet",
+            "startMs": 74.6,
+            "endMs": 90.3,
+            "transferBytes": 3992,
+            "priority": "VeryHigh"
+          },
+          {
+            "path": "/assets/css/navigation.css",
+            "resourceType": "Stylesheet",
+            "startMs": 74.9,
+            "endMs": 122.5,
+            "transferBytes": 18592,
+            "priority": "VeryHigh"
+          },
+          {
+            "path": "/assets/js/webmcp-i18n.mjs",
+            "resourceType": "Script",
+            "startMs": 95.7,
+            "endMs": 138.5,
+            "transferBytes": 8385,
+            "priority": "High"
+          },
+          {
+            "path": "/assets/js/analytics.mjs",
+            "resourceType": "Script",
+            "startMs": 127.2,
+            "endMs": 154.5,
+            "transferBytes": 33076,
+            "priority": "High"
+          },
+          {
+            "path": "/favicon.svg",
+            "resourceType": "Image",
+            "startMs": 290,
+            "endMs": 322.2,
+            "transferBytes": 2195,
+            "priority": "Low"
+          },
+          {
+            "path": "/favicon.svg",
+            "resourceType": "Other",
+            "startMs": 297.1,
+            "endMs": 318.9,
+            "transferBytes": 2195,
+            "priority": "High"
+          },
+          {
+            "path": "/assets/brand/android-icon-192x192.png",
+            "resourceType": "Other",
+            "startMs": 330.8,
+            "endMs": 332.3,
+            "transferBytes": 0,
+            "priority": "High"
+          }
+        ]
+      }
+    },
+    "/es/": {
+      "samples": [
+        {
+          "lcpMs": 2970.1,
+          "cls": 0.00072,
+          "fcpMs": 2160.7,
+          "tbtMs": 155.3,
+          "transferBytes": 312074,
+          "mainThreadMs": 983.4,
+          "requests": 22,
+          "lcpPhasesObservedMs": {
+            "timeToFirstByte": 11.9,
+            "elementRenderDelay": 273.4
+          },
+          "longTasksMs": [
+            258
+          ],
+          "scores": {
+            "performance": 0.91,
+            "accessibility": 1,
+            "best-practices": 0.96,
+            "seo": 1
+          }
+        },
+        {
+          "lcpMs": 2745.8,
+          "cls": 0.13923,
+          "fcpMs": 2048.8,
+          "tbtMs": 0,
+          "transferBytes": 312074,
+          "mainThreadMs": 1049.6,
+          "requests": 22,
+          "lcpPhasesObservedMs": {
+            "timeToFirstByte": 15.1,
+            "elementRenderDelay": 261.5
+          },
+          "longTasksMs": [
+            211,
+            90
+          ],
+          "scores": {
+            "performance": 0.89,
+            "accessibility": 1,
+            "best-practices": 0.96,
+            "seo": 1
+          }
+        },
+        {
+          "lcpMs": 3092.2,
+          "cls": 0.00072,
+          "fcpMs": 2222.4,
+          "tbtMs": 212.1,
+          "transferBytes": 312074,
+          "mainThreadMs": 1386.7,
+          "requests": 22,
+          "lcpPhasesObservedMs": {
+            "timeToFirstByte": 12.4,
+            "elementRenderDelay": 353.8
+          },
+          "longTasksMs": [
+            369,
+            51
+          ],
+          "scores": {
+            "performance": 0.88,
+            "accessibility": 1,
+            "best-practices": 0.96,
+            "seo": 1
+          }
+        }
+      ],
+      "summary": {
+        "lcpMs": {
+          "median": 2970.1,
+          "min": 2745.8,
+          "max": 3092.2,
+          "mad": 122.1
+        },
+        "cls": {
+          "median": 0.00072,
+          "min": 0.00072,
+          "max": 0.13923,
+          "mad": 0
+        },
+        "fcpMs": {
+          "median": 2160.7,
+          "min": 2048.8,
+          "max": 2222.4,
+          "mad": 61.7
+        },
+        "tbtMs": {
+          "median": 155.3,
+          "min": 0,
+          "max": 212.1,
+          "mad": 56.8
+        },
+        "transferBytes": {
+          "median": 312074,
+          "min": 312074,
+          "max": 312074,
+          "mad": 0
+        },
+        "mainThreadMs": {
+          "median": 1049.6,
+          "min": 983.4,
+          "max": 1386.7,
+          "mad": 66.2
+        },
+        "requests": {
+          "median": 22,
+          "min": 22,
+          "max": 22,
+          "mad": 0
+        }
+      },
+      "traceSample": 1,
+      "trace": {
+        "lcpNode": "section#top > div.container > div.hero-content > p.hero-copy",
+        "shiftSources": [
+          {
+            "selector": "body > header.site-header > div.container > div.header-language",
+            "score": 0.00072,
+            "possibleCauses": []
+          }
+        ],
+        "blockers": [
+          {
+            "path": "/assets/css/navigation.css",
+            "estimatedMs": 452
+          },
+          {
+            "path": "/assets/css/home-screen-install.css",
+            "estimatedMs": 302
+          },
+          {
+            "path": "/assets/css/design-tokens.css",
+            "estimatedMs": 152
+          },
+          {
+            "path": "/assets/js/contrast.js",
+            "estimatedMs": 452
+          },
+          {
+            "path": "/assets/css/mobile-enhancements.css",
+            "estimatedMs": 302
+          },
+          {
+            "path": "/assets/css/contrast.css",
+            "estimatedMs": 302
+          },
+          {
+            "path": "/assets/css/site.css",
+            "estimatedMs": 902
+          }
+        ],
+        "cssCoverage": [
+          {
+            "path": "/assets/css/site.css",
+            "totalBytes": 38292,
+            "unusedBytes": 22577
+          },
+          {
+            "path": "/assets/css/navigation.css",
+            "totalBytes": 18405,
+            "unusedBytes": 14281
+          }
+        ],
+        "waterfall": [
+          {
+            "path": "/es/",
+            "resourceType": "Document",
+            "startMs": 2.3,
+            "endMs": 10.8,
+            "transferBytes": 42964,
+            "priority": "VeryHigh"
+          },
+          {
+            "path": "/assets/js/contrast.js",
+            "resourceType": "Script",
+            "startMs": 36.5,
+            "endMs": 44.4,
+            "transferBytes": 7618,
+            "priority": "High"
+          },
+          {
+            "path": "/site.webmanifest",
+            "resourceType": "Manifest",
+            "startMs": 37.4,
+            "endMs": 46.9,
+            "transferBytes": 2189,
+            "priority": "Medium"
+          },
+          {
+            "path": "/assets/css/site.css",
+            "resourceType": "Stylesheet",
+            "startMs": 51.9,
+            "endMs": 62.1,
+            "transferBytes": 38479,
+            "priority": "VeryHigh"
+          },
+          {
+            "path": "/assets/css/mobile-enhancements.css",
+            "resourceType": "Stylesheet",
+            "startMs": 52.2,
+            "endMs": 67.1,
+            "transferBytes": 1394,
+            "priority": "VeryHigh"
+          },
+          {
+            "path": "/assets/css/home-screen-install.css",
+            "resourceType": "Stylesheet",
+            "startMs": 52.4,
+            "endMs": 73.8,
+            "transferBytes": 3800,
+            "priority": "VeryHigh"
+          },
+          {
+            "path": "/assets/css/contrast.css",
+            "resourceType": "Stylesheet",
+            "startMs": 52.7,
+            "endMs": 63.5,
+            "transferBytes": 5681,
+            "priority": "VeryHigh"
+          },
+          {
+            "path": "/assets/brand/ro-architect-brand.webp",
+            "resourceType": "Image",
+            "startMs": 54.7,
+            "endMs": 74.9,
+            "transferBytes": 12959,
+            "priority": "High"
+          },
+          {
+            "path": "/assets/brand/android-icon-192x192.png",
+            "resourceType": "Image",
+            "startMs": 55,
+            "endMs": 86.3,
+            "transferBytes": 29767,
+            "priority": "Low"
+          },
+          {
+            "path": "/assets/js/site.js",
+            "resourceType": "Script",
+            "startMs": 63.7,
+            "endMs": 76.3,
+            "transferBytes": 41696,
+            "priority": "Low"
+          },
+          {
+            "path": "/assets/js/home-screen-install.js",
+            "resourceType": "Script",
+            "startMs": 67.6,
+            "endMs": 100.6,
+            "transferBytes": 7612,
+            "priority": "Low"
+          },
+          {
+            "path": "/assets/js/webmcp.js",
+            "resourceType": "Script",
+            "startMs": 55.6,
+            "endMs": 85.1,
+            "transferBytes": 7031,
+            "priority": "High"
+          },
+          {
+            "path": "/assets/js/pwa-register.js",
+            "resourceType": "Script",
+            "startMs": 76.6,
+            "endMs": 124.6,
+            "transferBytes": 12893,
+            "priority": "Low"
+          },
+          {
+            "path": "/assets/js/pwa-startup.js",
+            "resourceType": "Script",
+            "startMs": 84.9,
+            "endMs": 95.9,
+            "transferBytes": 1441,
+            "priority": "Low"
+          },
+          {
+            "path": "/assets/js/offline-reading.js",
+            "resourceType": "Script",
+            "startMs": 85.4,
+            "endMs": 122.2,
+            "transferBytes": 28115,
+            "priority": "Low"
+          },
+          {
+            "path": "/assets/css/design-tokens.css",
+            "resourceType": "Stylesheet",
+            "startMs": 68.2,
+            "endMs": 84.1,
+            "transferBytes": 3992,
+            "priority": "VeryHigh"
+          },
+          {
+            "path": "/assets/css/navigation.css",
+            "resourceType": "Stylesheet",
+            "startMs": 68.5,
+            "endMs": 117.6,
+            "transferBytes": 18592,
+            "priority": "VeryHigh"
+          },
+          {
+            "path": "/assets/js/webmcp-i18n.mjs",
+            "resourceType": "Script",
+            "startMs": 88.7,
+            "endMs": 141.5,
+            "transferBytes": 8385,
+            "priority": "High"
+          },
+          {
+            "path": "/assets/js/analytics.mjs",
+            "resourceType": "Script",
+            "startMs": 122.7,
+            "endMs": 154.7,
+            "transferBytes": 33076,
+            "priority": "High"
+          },
+          {
+            "path": "/favicon.svg",
+            "resourceType": "Image",
+            "startMs": 279.5,
+            "endMs": 290.3,
+            "transferBytes": 2195,
+            "priority": "Low"
+          },
+          {
+            "path": "/favicon.svg",
+            "resourceType": "Other",
+            "startMs": 287.6,
+            "endMs": 310.1,
+            "transferBytes": 2195,
+            "priority": "High"
+          },
+          {
+            "path": "/assets/brand/android-icon-192x192.png",
+            "resourceType": "Other",
+            "startMs": 311,
+            "endMs": 317.6,
+            "transferBytes": 0,
+            "priority": "High"
+          }
+        ]
+      }
+    },
+    "/artigos/eventos-de-dominio-perspectiva-arquitetural/": {
+      "samples": [
+        {
+          "lcpMs": 3863.5,
+          "cls": 0.09198,
+          "fcpMs": 2304.2,
+          "tbtMs": 0,
+          "transferBytes": 651484,
+          "mainThreadMs": 1676.1,
+          "requests": 25,
+          "lcpPhasesObservedMs": {
+            "timeToFirstByte": 17.5,
+            "resourceLoadDelay": 108.6,
+            "resourceLoadDuration": 40.8,
+            "elementRenderDelay": 228.9
+          },
+          "longTasksMs": [
+            311,
+            158,
+            54
+          ],
+          "scores": {
+            "performance": 0.83,
+            "accessibility": 1,
+            "best-practices": 0.96,
+            "seo": 1
+          }
+        },
+        {
+          "lcpMs": 3813.4,
+          "cls": 0.09198,
+          "fcpMs": 2281,
+          "tbtMs": 0,
+          "transferBytes": 651484,
+          "mainThreadMs": 1003.6,
+          "requests": 25,
+          "lcpPhasesObservedMs": {
+            "timeToFirstByte": 11.6,
+            "resourceLoadDelay": 44,
+            "resourceLoadDuration": 31,
+            "elementRenderDelay": 173.6
+          },
+          "longTasksMs": [
+            158
+          ],
+          "scores": {
+            "performance": 0.84,
+            "accessibility": 1,
+            "best-practices": 0.96,
+            "seo": 1
+          }
+        },
+        {
+          "lcpMs": 3832.8,
+          "cls": 0,
+          "fcpMs": 1908.2,
+          "tbtMs": 4,
+          "transferBytes": 636068,
+          "mainThreadMs": 2044.7,
+          "requests": 24,
+          "lcpPhasesObservedMs": {
+            "timeToFirstByte": 24.1,
+            "resourceLoadDelay": 126.9,
+            "resourceLoadDuration": 78.9,
+            "elementRenderDelay": 487
+          },
+          "longTasksMs": [
+            407,
+            174,
+            70,
+            56,
+            52
+          ],
+          "scores": {
+            "performance": 0.87,
+            "accessibility": 1,
+            "best-practices": 0.96,
+            "seo": 1
+          }
+        }
+      ],
+      "summary": {
+        "lcpMs": {
+          "median": 3832.8,
+          "min": 3813.4,
+          "max": 3863.5,
+          "mad": 19.4
+        },
+        "cls": {
+          "median": 0.09198,
+          "min": 0,
+          "max": 0.09198,
+          "mad": 0
+        },
+        "fcpMs": {
+          "median": 2281,
+          "min": 1908.2,
+          "max": 2304.2,
+          "mad": 23.2
+        },
+        "tbtMs": {
+          "median": 0,
+          "min": 0,
+          "max": 4,
+          "mad": 0
+        },
+        "transferBytes": {
+          "median": 651484,
+          "min": 636068,
+          "max": 651484,
+          "mad": 0
+        },
+        "mainThreadMs": {
+          "median": 1676.1,
+          "min": 1003.6,
+          "max": 2044.7,
+          "mad": 368.6
+        },
+        "requests": {
+          "median": 25,
+          "min": 24,
+          "max": 25,
+          "mad": 0
+        }
+      },
+      "traceSample": 3,
+      "trace": {
+        "lcpNode": "main#main > div.container > article > img.authorial-cover",
+        "shiftSources": [],
+        "blockers": [
+          {
+            "path": "/assets/css/navigation.css",
+            "estimatedMs": 456
+          },
+          {
+            "path": "/assets/css/mobile-enhancements.css",
+            "estimatedMs": 306
+          },
+          {
+            "path": "/assets/css/contrast.css",
+            "estimatedMs": 306
+          },
+          {
+            "path": "/assets/css/authorial.css",
+            "estimatedMs": 756
+          },
+          {
+            "path": "/assets/css/design-tokens.css",
+            "estimatedMs": 156
+          },
+          {
+            "path": "/assets/css/site.css",
+            "estimatedMs": 906
+          },
+          {
+            "path": "/assets/js/contrast.js",
+            "estimatedMs": 456
+          }
+        ],
+        "cssCoverage": [
+          {
+            "path": "/assets/css/site.css",
+            "totalBytes": 38292,
+            "unusedBytes": 36937
+          },
+          {
+            "path": "/assets/css/authorial.css",
+            "totalBytes": 25586,
+            "unusedBytes": 16176
+          },
+          {
+            "path": "/assets/css/navigation.css",
+            "totalBytes": 18405,
+            "unusedBytes": 14429
+          }
+        ],
+        "waterfall": [
+          {
+            "path": "/artigos/eventos-de-dominio-perspectiva-arquitetural/",
+            "resourceType": "Document",
+            "startMs": 2.2,
+            "endMs": 23.4,
+            "transferBytes": 45369,
+            "priority": "VeryHigh"
+          },
+          {
+            "path": "/assets/js/contrast.js",
+            "resourceType": "Script",
+            "startMs": 112.9,
+            "endMs": 127.2,
+            "transferBytes": 7618,
+            "priority": "High"
+          },
+          {
+            "path": "/site.webmanifest",
+            "resourceType": "Manifest",
+            "startMs": 114,
+            "endMs": 191.8,
+            "transferBytes": 2189,
+            "priority": "Medium"
+          },
+          {
+            "path": "/assets/css/site.css",
+            "resourceType": "Stylesheet",
+            "startMs": 150.4,
+            "endMs": 193.8,
+            "transferBytes": 38479,
+            "priority": "VeryHigh"
+          },
+          {
+            "path": "/assets/css/mobile-enhancements.css",
+            "resourceType": "Stylesheet",
+            "startMs": 150.9,
+            "endMs": 224.2,
+            "transferBytes": 1394,
+            "priority": "VeryHigh"
+          },
+          {
+            "path": "/assets/css/contrast.css",
+            "resourceType": "Stylesheet",
+            "startMs": 151.2,
+            "endMs": 221.7,
+            "transferBytes": 5681,
+            "priority": "VeryHigh"
+          },
+          {
+            "path": "/assets/css/authorial.css",
+            "resourceType": "Stylesheet",
+            "startMs": 151.6,
+            "endMs": 214.1,
+            "transferBytes": 25773,
+            "priority": "VeryHigh"
+          },
+          {
+            "path": "/assets/images/articles/domain-events-architectural-perspective/cover-pt.webp",
+            "resourceType": "Image",
+            "startMs": 152,
+            "endMs": 228,
+            "transferBytes": 108478,
+            "priority": "Low"
+          },
+          {
+            "path": "/assets/images/articles/domain-events-architectural-perspective/01-evento-de-negocio-pt.webp",
+            "resourceType": "Image",
+            "startMs": 192.2,
+            "endMs": 252.3,
+            "transferBytes": 33737,
+            "priority": "Low"
+          },
+          {
+            "path": "/assets/images/articles/domain-events-architectural-perspective/02-domain-integration-events-pt.webp",
+            "resourceType": "Image",
+            "startMs": 194.1,
+            "endMs": 268.4,
+            "transferBytes": 37445,
+            "priority": "Low"
+          },
+          {
+            "path": "/assets/images/articles/domain-events-architectural-perspective/03-transactional-outbox-pt.webp",
+            "resourceType": "Image",
+            "startMs": 214.5,
+            "endMs": 279.9,
+            "transferBytes": 40747,
+            "priority": "Low"
+          },
+          {
+            "path": "/assets/images/articles/domain-events-architectural-perspective/04-coreografia-orquestracao-pt.webp",
+            "resourceType": "Image",
+            "startMs": 222.1,
+            "endMs": 362,
+            "transferBytes": 38643,
+            "priority": "Low"
+          },
+          {
+            "path": "/assets/js/site.js",
+            "resourceType": "Script",
+            "startMs": 224.6,
+            "endMs": 343,
+            "transferBytes": 41696,
+            "priority": "Low"
+          },
+          {
+            "path": "/assets/js/pwa-register.js",
+            "resourceType": "Script",
+            "startMs": 268.8,
+            "endMs": 440.3,
+            "transferBytes": 12893,
+            "priority": "Low"
+          },
+          {
+            "path": "/assets/js/authorial.js",
+            "resourceType": "Script",
+            "startMs": 280.3,
+            "endMs": 370.9,
+            "transferBytes": 65035,
+            "priority": "Low"
+          },
+          {
+            "path": "/assets/js/offline-reading.js",
+            "resourceType": "Script",
+            "startMs": 283.1,
+            "endMs": 374.6,
+            "transferBytes": 28115,
+            "priority": "Low"
+          },
+          {
+            "path": "/assets/js/webmcp.js",
+            "resourceType": "Script",
+            "startMs": 151.2,
+            "endMs": 179.8,
+            "transferBytes": 0,
+            "priority": "High"
+          },
+          {
+            "path": "/assets/css/design-tokens.css",
+            "resourceType": "Stylesheet",
+            "startMs": 225.5,
+            "endMs": 282.8,
+            "transferBytes": 3992,
+            "priority": "VeryHigh"
+          },
+          {
+            "path": "/assets/css/navigation.css",
+            "resourceType": "Stylesheet",
+            "startMs": 226.4,
+            "endMs": 389.2,
+            "transferBytes": 18592,
+            "priority": "VeryHigh"
+          },
+          {
+            "path": "/assets/brand/ro-architect-brand.webp",
+            "resourceType": "Image",
+            "startMs": 395.4,
+            "endMs": 458.5,
+            "transferBytes": 12959,
+            "priority": "High"
+          },
+          {
+            "path": "/assets/js/analytics.mjs",
+            "resourceType": "Script",
+            "startMs": 609.9,
+            "endMs": 741.8,
+            "transferBytes": 33076,
+            "priority": "High"
+          },
+          {
+            "path": "/favicon.svg",
+            "resourceType": "Image",
+            "startMs": 691.6,
+            "endMs": 763.4,
+            "transferBytes": 2195,
+            "priority": "Low"
+          },
+          {
+            "path": "/favicon.svg",
+            "resourceType": "Other",
+            "startMs": 697.5,
+            "endMs": 806.1,
+            "transferBytes": 2195,
+            "priority": "High"
+          },
+          {
+            "path": "/assets/brand/android-icon-192x192.png",
+            "resourceType": "Other",
+            "startMs": 698,
+            "endMs": 798.9,
+            "transferBytes": 29767,
+            "priority": "High"
+          }
+        ]
+      }
+    },
+    "/en/articles/domain-events-architectural-perspective/": {
+      "samples": [
+        {
+          "lcpMs": 3875.2,
+          "cls": 0.09198,
+          "fcpMs": 2126.8,
+          "tbtMs": 0,
+          "transferBytes": 707079,
+          "mainThreadMs": 1097.4,
+          "requests": 25,
+          "lcpPhasesObservedMs": {
+            "timeToFirstByte": 14.5,
+            "resourceLoadDelay": 54.1,
+            "resourceLoadDuration": 27.5,
+            "elementRenderDelay": 187.3
+          },
+          "longTasksMs": [
+            179
+          ],
+          "scores": {
+            "performance": 0.84,
+            "accessibility": 1,
+            "best-practices": 0.96,
+            "seo": 1
+          }
+        },
+        {
+          "lcpMs": 3868.5,
+          "cls": 0.09198,
+          "fcpMs": 2123.5,
+          "tbtMs": 0,
+          "transferBytes": 707079,
+          "mainThreadMs": 1097.9,
+          "requests": 25,
+          "lcpPhasesObservedMs": {
+            "timeToFirstByte": 12.4,
+            "resourceLoadDelay": 60.7,
+            "resourceLoadDuration": 21.1,
+            "elementRenderDelay": 170.8
+          },
+          "longTasksMs": [
+            178,
+            65
+          ],
+          "scores": {
+            "performance": 0.84,
+            "accessibility": 1,
+            "best-practices": 0.96,
+            "seo": 1
+          }
+        },
+        {
+          "lcpMs": 3867.9,
+          "cls": 0.09198,
+          "fcpMs": 2123,
+          "tbtMs": 0,
+          "transferBytes": 707079,
+          "mainThreadMs": 925.1,
+          "requests": 25,
+          "lcpPhasesObservedMs": {
+            "timeToFirstByte": 11.5,
+            "resourceLoadDelay": 54.4,
+            "resourceLoadDuration": 20.1,
+            "elementRenderDelay": 136.7
+          },
+          "longTasksMs": [
+            128,
+            50
+          ],
+          "scores": {
+            "performance": 0.84,
+            "accessibility": 1,
+            "best-practices": 0.96,
+            "seo": 1
+          }
+        }
+      ],
+      "summary": {
+        "lcpMs": {
+          "median": 3868.5,
+          "min": 3867.9,
+          "max": 3875.2,
+          "mad": 0.6
+        },
+        "cls": {
+          "median": 0.09198,
+          "min": 0.09198,
+          "max": 0.09198,
+          "mad": 0
+        },
+        "fcpMs": {
+          "median": 2123.5,
+          "min": 2123,
+          "max": 2126.8,
+          "mad": 0.5
+        },
+        "tbtMs": {
+          "median": 0,
+          "min": 0,
+          "max": 0,
+          "mad": 0
+        },
+        "transferBytes": {
+          "median": 707079,
+          "min": 707079,
+          "max": 707079,
+          "mad": 0
+        },
+        "mainThreadMs": {
+          "median": 1097.4,
+          "min": 925.1,
+          "max": 1097.9,
+          "mad": 0.5
+        },
+        "requests": {
+          "median": 25,
+          "min": 25,
+          "max": 25,
+          "mad": 0
+        }
+      },
+      "traceSample": 2,
+      "trace": {
+        "lcpNode": "main#main > div.container > article > img.authorial-cover",
+        "shiftSources": [
+          {
+            "selector": "body > main#main",
+            "score": 0.08991,
+            "possibleCauses": []
+          },
+          {
+            "selector": "article > header > fieldset.authorial-share > button",
+            "score": 0.00135,
+            "possibleCauses": []
+          },
+          {
+            "selector": "body > header.site-header > div.container > div.header-language",
+            "score": 0.00072,
+            "possibleCauses": []
+          }
+        ],
+        "blockers": [
+          {
+            "path": "/assets/css/navigation.css",
+            "estimatedMs": 452
+          },
+          {
+            "path": "/assets/css/design-tokens.css",
+            "estimatedMs": 152
+          },
+          {
+            "path": "/assets/css/mobile-enhancements.css",
+            "estimatedMs": 302
+          },
+          {
+            "path": "/assets/css/contrast.css",
+            "estimatedMs": 302
+          },
+          {
+            "path": "/assets/js/contrast.js",
+            "estimatedMs": 452
+          },
+          {
+            "path": "/assets/css/authorial.css",
+            "estimatedMs": 902
+          },
+          {
+            "path": "/assets/css/site.css",
+            "estimatedMs": 1052
+          }
+        ],
+        "cssCoverage": [
+          {
+            "path": "/assets/css/site.css",
+            "totalBytes": 38292,
+            "unusedBytes": 36937
+          },
+          {
+            "path": "/assets/css/authorial.css",
+            "totalBytes": 25586,
+            "unusedBytes": 16176
+          },
+          {
+            "path": "/assets/css/navigation.css",
+            "totalBytes": 18405,
+            "unusedBytes": 14429
+          }
+        ],
+        "waterfall": [
+          {
+            "path": "/en/articles/domain-events-architectural-perspective/",
+            "resourceType": "Document",
+            "startMs": 2,
+            "endMs": 10.6,
+            "transferBytes": 40942,
+            "priority": "VeryHigh"
+          },
+          {
+            "path": "/assets/js/contrast.js",
+            "resourceType": "Script",
+            "startMs": 52.8,
+            "endMs": 60.7,
+            "transferBytes": 7618,
+            "priority": "High"
+          },
+          {
+            "path": "/site.webmanifest",
+            "resourceType": "Manifest",
+            "startMs": 53.7,
+            "endMs": 64,
+            "transferBytes": 2189,
+            "priority": "Medium"
+          },
+          {
+            "path": "/assets/css/site.css",
+            "resourceType": "Stylesheet",
+            "startMs": 68.3,
+            "endMs": 78.7,
+            "transferBytes": 38479,
+            "priority": "VeryHigh"
+          },
+          {
+            "path": "/assets/css/mobile-enhancements.css",
+            "resourceType": "Stylesheet",
+            "startMs": 68.5,
+            "endMs": 85,
+            "transferBytes": 1394,
+            "priority": "VeryHigh"
+          },
+          {
+            "path": "/assets/css/contrast.css",
+            "resourceType": "Stylesheet",
+            "startMs": 68.8,
+            "endMs": 82.8,
+            "transferBytes": 5681,
+            "priority": "VeryHigh"
+          },
+          {
+            "path": "/assets/css/authorial.css",
+            "resourceType": "Stylesheet",
+            "startMs": 69,
+            "endMs": 80,
+            "transferBytes": 25773,
+            "priority": "VeryHigh"
+          },
+          {
+            "path": "/assets/images/articles/domain-events-architectural-perspective/cover-en.webp",
+            "resourceType": "Image",
+            "startMs": 71.3,
+            "endMs": 91.8,
+            "transferBytes": 108668,
+            "priority": "Low"
+          },
+          {
+            "path": "/assets/images/articles/domain-events-architectural-perspective/01-evento-de-negocio-en.webp",
+            "resourceType": "Image",
+            "startMs": 71.5,
+            "endMs": 94.1,
+            "transferBytes": 38391,
+            "priority": "Low"
+          },
+          {
+            "path": "/assets/images/articles/domain-events-architectural-perspective/02-domain-integration-events-en.webp",
+            "resourceType": "Image",
+            "startMs": 80.2,
+            "endMs": 109.6,
+            "transferBytes": 57677,
+            "priority": "Low"
+          },
+          {
+            "path": "/assets/images/articles/domain-events-architectural-perspective/03-transactional-outbox-en.webp",
+            "resourceType": "Image",
+            "startMs": 83.1,
+            "endMs": 127.9,
+            "transferBytes": 52479,
+            "priority": "Low"
+          },
+          {
+            "path": "/assets/images/articles/domain-events-architectural-perspective/04-coreografia-orquestracao-en.webp",
+            "resourceType": "Image",
+            "startMs": 85.4,
+            "endMs": 101.3,
+            "transferBytes": 61857,
+            "priority": "Low"
+          },
+          {
+            "path": "/assets/js/site.js",
+            "resourceType": "Script",
+            "startMs": 98.2,
+            "endMs": 126,
+            "transferBytes": 41696,
+            "priority": "Low"
+          },
+          {
+            "path": "/assets/js/pwa-register.js",
+            "resourceType": "Script",
+            "startMs": 101.6,
+            "endMs": 160.7,
+            "transferBytes": 12893,
+            "priority": "Low"
+          },
+          {
+            "path": "/assets/js/authorial.js",
+            "resourceType": "Script",
+            "startMs": 109.9,
+            "endMs": 130.3,
+            "transferBytes": 65035,
+            "priority": "Low"
+          },
+          {
+            "path": "/assets/js/offline-reading.js",
+            "resourceType": "Script",
+            "startMs": 126.4,
+            "endMs": 147.3,
+            "transferBytes": 28115,
+            "priority": "Low"
+          },
+          {
+            "path": "/assets/js/webmcp.js",
+            "resourceType": "Script",
+            "startMs": 72.9,
+            "endMs": 97.9,
+            "transferBytes": 7031,
+            "priority": "High"
+          },
+          {
+            "path": "/assets/css/design-tokens.css",
+            "resourceType": "Stylesheet",
+            "startMs": 88.3,
+            "endMs": 106.1,
+            "transferBytes": 3992,
+            "priority": "VeryHigh"
+          },
+          {
+            "path": "/assets/css/navigation.css",
+            "resourceType": "Stylesheet",
+            "startMs": 88.5,
+            "endMs": 132.7,
+            "transferBytes": 18592,
+            "priority": "VeryHigh"
+          },
+          {
+            "path": "/assets/js/webmcp-i18n.mjs",
+            "resourceType": "Script",
+            "startMs": 101.9,
+            "endMs": 166.2,
+            "transferBytes": 8385,
+            "priority": "High"
+          },
+          {
+            "path": "/assets/brand/ro-architect-brand.webp",
+            "resourceType": "Image",
+            "startMs": 136.7,
+            "endMs": 188.4,
+            "transferBytes": 12959,
+            "priority": "High"
+          },
+          {
+            "path": "/assets/js/analytics.mjs",
+            "resourceType": "Script",
+            "startMs": 228.3,
+            "endMs": 239.2,
+            "transferBytes": 33076,
+            "priority": "High"
+          },
+          {
+            "path": "/favicon.svg",
+            "resourceType": "Image",
+            "startMs": 284.8,
+            "endMs": 321.8,
+            "transferBytes": 2195,
+            "priority": "Low"
+          },
+          {
+            "path": "/favicon.svg",
+            "resourceType": "Other",
+            "startMs": 295.2,
+            "endMs": 317.8,
+            "transferBytes": 2195,
+            "priority": "High"
+          },
+          {
+            "path": "/assets/brand/android-icon-192x192.png",
+            "resourceType": "Other",
+            "startMs": 329.6,
+            "endMs": 340,
+            "transferBytes": 29767,
+            "priority": "High"
+          }
+        ]
+      }
+    },
+    "/es/articulos/eventos-de-dominio-perspectiva-de-la-arquitectura/": {
+      "samples": [
+        {
+          "lcpMs": 4095.1,
+          "cls": 0.09198,
+          "fcpMs": 2274,
+          "tbtMs": 0,
+          "transferBytes": 737956,
+          "mainThreadMs": 928.7,
+          "requests": 25,
+          "lcpPhasesObservedMs": {
+            "timeToFirstByte": 11.5,
+            "resourceLoadDelay": 45.9,
+            "resourceLoadDuration": 17.3,
+            "elementRenderDelay": 149.9
+          },
+          "longTasksMs": [
+            146
+          ],
+          "scores": {
+            "performance": 0.82,
+            "accessibility": 1,
+            "best-practices": 0.96,
+            "seo": 1
+          }
+        },
+        {
+          "lcpMs": 4093.8,
+          "cls": 0.09198,
+          "fcpMs": 2271.1,
+          "tbtMs": 0,
+          "transferBytes": 737956,
+          "mainThreadMs": 1057.5,
+          "requests": 25,
+          "lcpPhasesObservedMs": {
+            "timeToFirstByte": 15.9,
+            "resourceLoadDelay": 68.3,
+            "resourceLoadDuration": 27.1,
+            "elementRenderDelay": 139.3
+          },
+          "longTasksMs": [
+            151,
+            78
+          ],
+          "scores": {
+            "performance": 0.82,
+            "accessibility": 1,
+            "best-practices": 0.96,
+            "seo": 1
+          }
+        },
+        {
+          "lcpMs": 4179.5,
+          "cls": 0.03721,
+          "fcpMs": 2551.8,
+          "tbtMs": 96.5,
+          "transferBytes": 737956,
+          "mainThreadMs": 1316,
+          "requests": 25,
+          "lcpPhasesObservedMs": {
+            "timeToFirstByte": 12.6,
+            "resourceLoadDelay": 61,
+            "resourceLoadDuration": 22.7,
+            "elementRenderDelay": 338.2
+          },
+          "longTasksMs": [
+            243,
+            54
+          ],
+          "scores": {
+            "performance": 0.82,
+            "accessibility": 1,
+            "best-practices": 0.96,
+            "seo": 1
+          }
+        }
+      ],
+      "summary": {
+        "lcpMs": {
+          "median": 4095.1,
+          "min": 4093.8,
+          "max": 4179.5,
+          "mad": 1.3
+        },
+        "cls": {
+          "median": 0.09198,
+          "min": 0.03721,
+          "max": 0.09198,
+          "mad": 0
+        },
+        "fcpMs": {
+          "median": 2274,
+          "min": 2271.1,
+          "max": 2551.8,
+          "mad": 2.9
+        },
+        "tbtMs": {
+          "median": 0,
+          "min": 0,
+          "max": 96.5,
+          "mad": 0
+        },
+        "transferBytes": {
+          "median": 737956,
+          "min": 737956,
+          "max": 737956,
+          "mad": 0
+        },
+        "mainThreadMs": {
+          "median": 1057.5,
+          "min": 928.7,
+          "max": 1316,
+          "mad": 128.8
+        },
+        "requests": {
+          "median": 25,
+          "min": 25,
+          "max": 25,
+          "mad": 0
+        }
+      },
+      "traceSample": 1,
+      "trace": {
+        "lcpNode": "main#main > div.container > article > img.authorial-cover",
+        "shiftSources": [
+          {
+            "selector": "body > main#main",
+            "score": 0.08991,
+            "possibleCauses": []
+          },
+          {
+            "selector": "article > header > fieldset.authorial-share > button",
+            "score": 0.00135,
+            "possibleCauses": []
+          },
+          {
+            "selector": "body > header.site-header > div.container > div.header-language",
+            "score": 0.00072,
+            "possibleCauses": []
+          }
+        ],
+        "blockers": [
+          {
+            "path": "/assets/css/navigation.css",
+            "estimatedMs": 453
+          },
+          {
+            "path": "/assets/css/contrast.css",
+            "estimatedMs": 303
+          },
+          {
+            "path": "/assets/css/design-tokens.css",
+            "estimatedMs": 153
+          },
+          {
+            "path": "/assets/js/contrast.js",
+            "estimatedMs": 453
+          },
+          {
+            "path": "/assets/css/mobile-enhancements.css",
+            "estimatedMs": 303
+          },
+          {
+            "path": "/assets/css/authorial.css",
+            "estimatedMs": 903
+          },
+          {
+            "path": "/assets/css/site.css",
+            "estimatedMs": 1053
+          }
+        ],
+        "cssCoverage": [
+          {
+            "path": "/assets/css/site.css",
+            "totalBytes": 38292,
+            "unusedBytes": 36937
+          },
+          {
+            "path": "/assets/css/authorial.css",
+            "totalBytes": 25586,
+            "unusedBytes": 16176
+          },
+          {
+            "path": "/assets/css/navigation.css",
+            "totalBytes": 18405,
+            "unusedBytes": 14429
+          }
+        ],
+        "waterfall": [
+          {
+            "path": "/es/articulos/eventos-de-dominio-perspectiva-de-la-arquitectura/",
+            "resourceType": "Document",
+            "startMs": 1.7,
+            "endMs": 10.6,
+            "transferBytes": 44289,
+            "priority": "VeryHigh"
+          },
+          {
+            "path": "/assets/js/contrast.js",
+            "resourceType": "Script",
+            "startMs": 36.6,
+            "endMs": 46.3,
+            "transferBytes": 7618,
+            "priority": "High"
+          },
+          {
+            "path": "/site.webmanifest",
+            "resourceType": "Manifest",
+            "startMs": 37.9,
+            "endMs": 49.1,
+            "transferBytes": 2189,
+            "priority": "Medium"
+          },
+          {
+            "path": "/assets/css/site.css",
+            "resourceType": "Stylesheet",
+            "startMs": 53.1,
+            "endMs": 65.2,
+            "transferBytes": 38479,
+            "priority": "VeryHigh"
+          },
+          {
+            "path": "/assets/css/mobile-enhancements.css",
+            "resourceType": "Stylesheet",
+            "startMs": 53.4,
+            "endMs": 67.4,
+            "transferBytes": 1394,
+            "priority": "VeryHigh"
+          },
+          {
+            "path": "/assets/css/contrast.css",
+            "resourceType": "Stylesheet",
+            "startMs": 53.5,
+            "endMs": 70.9,
+            "transferBytes": 5681,
+            "priority": "VeryHigh"
+          },
+          {
+            "path": "/assets/css/authorial.css",
+            "resourceType": "Stylesheet",
+            "startMs": 53.6,
+            "endMs": 66.1,
+            "transferBytes": 25773,
+            "priority": "VeryHigh"
+          },
+          {
+            "path": "/assets/images/articles/domain-events-architectural-perspective/cover-es.webp",
+            "resourceType": "Image",
+            "startMs": 55.9,
+            "endMs": 72.6,
+            "transferBytes": 109582,
+            "priority": "Low"
+          },
+          {
+            "path": "/assets/images/articles/domain-events-architectural-perspective/01-evento-de-negocio-es.webp",
+            "resourceType": "Image",
+            "startMs": 56.2,
+            "endMs": 80.7,
+            "transferBytes": 42325,
+            "priority": "Low"
+          },
+          {
+            "path": "/assets/images/articles/domain-events-architectural-perspective/02-domain-integration-events-es.webp",
+            "resourceType": "Image",
+            "startMs": 67.6,
+            "endMs": 84.5,
+            "transferBytes": 67187,
+            "priority": "Low"
+          },
+          {
+            "path": "/assets/images/articles/domain-events-architectural-perspective/03-transactional-outbox-es.webp",
+            "resourceType": "Image",
+            "startMs": 68,
+            "endMs": 106.9,
+            "transferBytes": 59621,
+            "priority": "Low"
+          },
+          {
+            "path": "/assets/images/articles/domain-events-architectural-perspective/04-coreografia-orquestracao-es.webp",
+            "resourceType": "Image",
+            "startMs": 71.9,
+            "endMs": 111,
+            "transferBytes": 67887,
+            "priority": "Low"
+          },
+          {
+            "path": "/assets/js/site.js",
+            "resourceType": "Script",
+            "startMs": 73.2,
+            "endMs": 112.9,
+            "transferBytes": 41696,
+            "priority": "Low"
+          },
+          {
+            "path": "/assets/js/pwa-register.js",
+            "resourceType": "Script",
+            "startMs": 90.5,
+            "endMs": 124.5,
+            "transferBytes": 12893,
+            "priority": "Low"
+          },
+          {
+            "path": "/assets/js/authorial.js",
+            "resourceType": "Script",
+            "startMs": 107.4,
+            "endMs": 121.3,
+            "transferBytes": 65035,
+            "priority": "Low"
+          },
+          {
+            "path": "/assets/js/offline-reading.js",
+            "resourceType": "Script",
+            "startMs": 112.1,
+            "endMs": 127.9,
+            "transferBytes": 28115,
+            "priority": "Low"
+          },
+          {
+            "path": "/assets/js/webmcp.js",
+            "resourceType": "Script",
+            "startMs": 57.3,
+            "endMs": 79.1,
+            "transferBytes": 7031,
+            "priority": "High"
+          },
+          {
+            "path": "/assets/css/design-tokens.css",
+            "resourceType": "Stylesheet",
+            "startMs": 77.6,
+            "endMs": 89.9,
+            "transferBytes": 3992,
+            "priority": "VeryHigh"
+          },
+          {
+            "path": "/assets/css/navigation.css",
+            "resourceType": "Stylesheet",
+            "startMs": 77.9,
+            "endMs": 111.7,
+            "transferBytes": 18592,
+            "priority": "VeryHigh"
+          },
+          {
+            "path": "/assets/js/webmcp-i18n.mjs",
+            "resourceType": "Script",
+            "startMs": 81.8,
+            "endMs": 120.1,
+            "transferBytes": 8385,
+            "priority": "High"
+          },
+          {
+            "path": "/assets/brand/ro-architect-brand.webp",
+            "resourceType": "Image",
+            "startMs": 117.9,
+            "endMs": 144.2,
+            "transferBytes": 12959,
+            "priority": "High"
+          },
+          {
+            "path": "/assets/js/analytics.mjs",
+            "resourceType": "Script",
+            "startMs": 192.8,
+            "endMs": 200.2,
+            "transferBytes": 33076,
+            "priority": "High"
+          },
+          {
+            "path": "/favicon.svg",
+            "resourceType": "Image",
+            "startMs": 240.4,
+            "endMs": 252.9,
+            "transferBytes": 2195,
+            "priority": "Low"
+          },
+          {
+            "path": "/favicon.svg",
+            "resourceType": "Other",
+            "startMs": 250.1,
+            "endMs": 273.6,
+            "transferBytes": 2195,
+            "priority": "High"
+          },
+          {
+            "path": "/assets/brand/android-icon-192x192.png",
+            "resourceType": "Other",
+            "startMs": 281.1,
+            "endMs": 299.6,
+            "transferBytes": 29767,
+            "priority": "High"
+          }
+        ]
+      }
+    },
+    "/artigos/": {
+      "samples": [
+        {
+          "lcpMs": 2340.2,
+          "cls": 0.09063,
+          "fcpMs": 1825.4,
+          "tbtMs": 29.5,
+          "transferBytes": 757162,
+          "mainThreadMs": 1228.9,
+          "requests": 25,
+          "lcpPhasesObservedMs": {
+            "timeToFirstByte": 12.8,
+            "elementRenderDelay": 242.7
+          },
+          "longTasksMs": [
+            145,
+            81,
+            62,
+            52
+          ],
+          "scores": {
+            "performance": 0.95,
+            "accessibility": 1,
+            "best-practices": 0.96,
+            "seo": 1
+          }
+        },
+        {
+          "lcpMs": 2939.1,
+          "cls": 0.09063,
+          "fcpMs": 2123.1,
+          "tbtMs": 8.5,
+          "transferBytes": 757162,
+          "mainThreadMs": 928.4,
+          "requests": 25,
+          "lcpPhasesObservedMs": {
+            "timeToFirstByte": 10.5,
+            "elementRenderDelay": 180.8
+          },
+          "longTasksMs": [
+            102,
+            102,
+            67
+          ],
+          "scores": {
+            "performance": 0.91,
+            "accessibility": 1,
+            "best-practices": 0.96,
+            "seo": 1
+          }
+        },
+        {
+          "lcpMs": 3236.6,
+          "cls": 0.00072,
+          "fcpMs": 2242.9,
+          "tbtMs": 174.5,
+          "transferBytes": 741746,
+          "mainThreadMs": 1174.1,
+          "requests": 24,
+          "lcpPhasesObservedMs": {
+            "timeToFirstByte": 14.2,
+            "elementRenderDelay": 364.4
+          },
+          "longTasksMs": [
+            190,
+            119,
+            58
+          ],
+          "scores": {
+            "performance": 0.88,
+            "accessibility": 1,
+            "best-practices": 0.96,
+            "seo": 1
+          }
+        }
+      ],
+      "summary": {
+        "lcpMs": {
+          "median": 2939.1,
+          "min": 2340.2,
+          "max": 3236.6,
+          "mad": 297.5
+        },
+        "cls": {
+          "median": 0.09063,
+          "min": 0.00072,
+          "max": 0.09063,
+          "mad": 0
+        },
+        "fcpMs": {
+          "median": 2123.1,
+          "min": 1825.4,
+          "max": 2242.9,
+          "mad": 119.8
+        },
+        "tbtMs": {
+          "median": 29.5,
+          "min": 8.5,
+          "max": 174.5,
+          "mad": 21
+        },
+        "transferBytes": {
+          "median": 757162,
+          "min": 741746,
+          "max": 757162,
+          "mad": 0
+        },
+        "mainThreadMs": {
+          "median": 1174.1,
+          "min": 928.4,
+          "max": 1228.9,
+          "mad": 54.8
+        },
+        "requests": {
+          "median": 25,
+          "min": 24,
+          "max": 25,
+          "mad": 0
+        }
+      },
+      "traceSample": 2,
+      "trace": {
+        "lcpNode": "body > main#main > div.container > p.authorial-lead",
+        "shiftSources": [
+          {
+            "selector": "body > main#main",
+            "score": 0.08991,
+            "possibleCauses": []
+          },
+          {
+            "selector": "body > header.site-header > div.container > div.header-language",
+            "score": 0.00072,
+            "possibleCauses": []
+          }
+        ],
+        "blockers": [
+          {
+            "path": "/assets/css/navigation.css",
+            "estimatedMs": 452
+          },
+          {
+            "path": "/assets/css/mobile-enhancements.css",
+            "estimatedMs": 302
+          },
+          {
+            "path": "/assets/css/design-tokens.css",
+            "estimatedMs": 152
+          },
+          {
+            "path": "/assets/js/contrast.js",
+            "estimatedMs": 452
+          },
+          {
+            "path": "/assets/css/authorial.css",
+            "estimatedMs": 902
+          },
+          {
+            "path": "/assets/css/site.css",
+            "estimatedMs": 902
+          },
+          {
+            "path": "/assets/css/contrast.css",
+            "estimatedMs": 302
+          }
+        ],
+        "cssCoverage": [
+          {
+            "path": "/assets/css/site.css",
+            "totalBytes": 38292,
+            "unusedBytes": 37119
+          },
+          {
+            "path": "/assets/css/authorial.css",
+            "totalBytes": 25586,
+            "unusedBytes": 18676
+          },
+          {
+            "path": "/assets/css/navigation.css",
+            "totalBytes": 18405,
+            "unusedBytes": 14429
+          }
+        ],
+        "waterfall": [
+          {
+            "path": "/artigos/",
+            "resourceType": "Document",
+            "startMs": 2.1,
+            "endMs": 9.6,
+            "transferBytes": 23741,
+            "priority": "VeryHigh"
+          },
+          {
+            "path": "/assets/js/contrast.js",
+            "resourceType": "Script",
+            "startMs": 61.5,
+            "endMs": 70.2,
+            "transferBytes": 7618,
+            "priority": "High"
+          },
+          {
+            "path": "/site.webmanifest",
+            "resourceType": "Manifest",
+            "startMs": 65.1,
+            "endMs": 75.1,
+            "transferBytes": 2189,
+            "priority": "Medium"
+          },
+          {
+            "path": "/assets/css/site.css",
+            "resourceType": "Stylesheet",
+            "startMs": 80.5,
+            "endMs": 90.6,
+            "transferBytes": 38479,
+            "priority": "VeryHigh"
+          },
+          {
+            "path": "/assets/css/mobile-enhancements.css",
+            "resourceType": "Stylesheet",
+            "startMs": 80.8,
+            "endMs": 99.5,
+            "transferBytes": 1394,
+            "priority": "VeryHigh"
+          },
+          {
+            "path": "/assets/css/contrast.css",
+            "resourceType": "Stylesheet",
+            "startMs": 81,
+            "endMs": 89.6,
+            "transferBytes": 5681,
+            "priority": "VeryHigh"
+          },
+          {
+            "path": "/assets/css/authorial.css",
+            "resourceType": "Stylesheet",
+            "startMs": 81.2,
+            "endMs": 91.6,
+            "transferBytes": 25773,
+            "priority": "VeryHigh"
+          },
+          {
+            "path": "/assets/js/site.js",
+            "resourceType": "Script",
+            "startMs": 82.3,
+            "endMs": 102.3,
+            "transferBytes": 41696,
+            "priority": "Low"
+          },
+          {
+            "path": "/assets/js/pwa-register.js",
+            "resourceType": "Script",
+            "startMs": 82.6,
+            "endMs": 109.7,
+            "transferBytes": 12893,
+            "priority": "Low"
+          },
+          {
+            "path": "/assets/js/authorial.js",
+            "resourceType": "Script",
+            "startMs": 91.8,
+            "endMs": 113.3,
+            "transferBytes": 65035,
+            "priority": "Low"
+          },
+          {
+            "path": "/assets/js/offline-reading.js",
+            "resourceType": "Script",
+            "startMs": 92.1,
+            "endMs": 123,
+            "transferBytes": 28115,
+            "priority": "Low"
+          },
+          {
+            "path": "/assets/js/webmcp.js",
+            "resourceType": "Script",
+            "startMs": 83.6,
+            "endMs": 108.4,
+            "transferBytes": 7031,
+            "priority": "High"
+          },
+          {
+            "path": "/assets/css/design-tokens.css",
+            "resourceType": "Stylesheet",
+            "startMs": 96.8,
+            "endMs": 112.3,
+            "transferBytes": 3992,
+            "priority": "VeryHigh"
+          },
+          {
+            "path": "/assets/css/navigation.css",
+            "resourceType": "Stylesheet",
+            "startMs": 97.6,
+            "endMs": 116.7,
+            "transferBytes": 18592,
+            "priority": "VeryHigh"
+          },
+          {
+            "path": "/assets/js/webmcp-i18n.mjs",
+            "resourceType": "Script",
+            "startMs": 118.1,
+            "endMs": 138.3,
+            "transferBytes": 8385,
+            "priority": "High"
+          },
+          {
+            "path": "/assets/brand/ro-architect-brand.webp",
+            "resourceType": "Image",
+            "startMs": 123.4,
+            "endMs": 142.9,
+            "transferBytes": 12959,
+            "priority": "High"
+          },
+          {
+            "path": "/assets/js/analytics.mjs",
+            "resourceType": "Script",
+            "startMs": 175.1,
+            "endMs": 183,
+            "transferBytes": 33076,
+            "priority": "High"
+          },
+          {
+            "path": "/assets/images/articles/domain-events-architectural-perspective/cover-pt.webp",
+            "resourceType": "Image",
+            "startMs": 201.4,
+            "endMs": 212.7,
+            "transferBytes": 108478,
+            "priority": "High"
+          },
+          {
+            "path": "/assets/images/articles/software-developer-age-of-ai/cover.webp",
+            "resourceType": "Image",
+            "startMs": 218.2,
+            "endMs": 241.5,
+            "transferBytes": 74869,
+            "priority": "Low"
+          },
+          {
+            "path": "/assets/images/articles/dev-containers-dotnet/cover.webp",
+            "resourceType": "Image",
+            "startMs": 218.5,
+            "endMs": 250.1,
+            "transferBytes": 52597,
+            "priority": "Low"
+          },
+          {
+            "path": "/assets/images/articles/domain-events/cover.webp",
+            "resourceType": "Image",
+            "startMs": 218.6,
+            "endMs": 269.2,
+            "transferBytes": 64071,
+            "priority": "Low"
+          },
+          {
+            "path": "/assets/images/articles/ef-core-11-complex-types/cover.webp",
+            "resourceType": "Image",
+            "startMs": 218.8,
+            "endMs": 249.4,
+            "transferBytes": 86341,
+            "priority": "Low"
+          },
+          {
+            "path": "/favicon.svg",
+            "resourceType": "Image",
+            "startMs": 237.7,
+            "endMs": 273.5,
+            "transferBytes": 2195,
+            "priority": "Low"
+          },
+          {
+            "path": "/favicon.svg",
+            "resourceType": "Other",
+            "startMs": 250.6,
+            "endMs": 280.2,
+            "transferBytes": 2195,
+            "priority": "High"
+          },
+          {
+            "path": "/assets/brand/android-icon-192x192.png",
+            "resourceType": "Other",
+            "startMs": 250.8,
+            "endMs": 282,
+            "transferBytes": 29767,
+            "priority": "High"
+          }
+        ]
+      }
+    },
+    "/en/articles/": {
+      "samples": [
+        {
+          "lcpMs": 2985.8,
+          "cls": 0.00072,
+          "fcpMs": 2329.4,
+          "tbtMs": 37,
+          "transferBytes": 756908,
+          "mainThreadMs": 936.7,
+          "requests": 25,
+          "lcpPhasesObservedMs": {
+            "timeToFirstByte": 11.9,
+            "elementRenderDelay": 196.1
+          },
+          "longTasksMs": [
+            124,
+            61
+          ],
+          "scores": {
+            "performance": 0.92,
+            "accessibility": 1,
+            "best-practices": 0.96,
+            "seo": 1
+          }
+        },
+        {
+          "lcpMs": 2350.1,
+          "cls": 0.09063,
+          "fcpMs": 1832.8,
+          "tbtMs": 22.5,
+          "transferBytes": 756908,
+          "mainThreadMs": 1298.6,
+          "requests": 25,
+          "lcpPhasesObservedMs": {
+            "timeToFirstByte": 19.5,
+            "elementRenderDelay": 274.4
+          },
+          "longTasksMs": [
+            202,
+            93,
+            54,
+            51
+          ],
+          "scores": {
+            "performance": 0.95,
+            "accessibility": 1,
+            "best-practices": 0.96,
+            "seo": 1
+          }
+        },
+        {
+          "lcpMs": 2999,
+          "cls": 0.00072,
+          "fcpMs": 2336.9,
+          "tbtMs": 42,
+          "transferBytes": 756908,
+          "mainThreadMs": 896.3,
+          "requests": 25,
+          "lcpPhasesObservedMs": {
+            "timeToFirstByte": 12.5,
+            "elementRenderDelay": 184.1
+          },
+          "longTasksMs": [
+            134
+          ],
+          "scores": {
+            "performance": 0.92,
+            "accessibility": 1,
+            "best-practices": 0.96,
+            "seo": 1
+          }
+        }
+      ],
+      "summary": {
+        "lcpMs": {
+          "median": 2985.8,
+          "min": 2350.1,
+          "max": 2999,
+          "mad": 13.2
+        },
+        "cls": {
+          "median": 0.00072,
+          "min": 0.00072,
+          "max": 0.09063,
+          "mad": 0
+        },
+        "fcpMs": {
+          "median": 2329.4,
+          "min": 1832.8,
+          "max": 2336.9,
+          "mad": 7.5
+        },
+        "tbtMs": {
+          "median": 37,
+          "min": 22.5,
+          "max": 42,
+          "mad": 5
+        },
+        "transferBytes": {
+          "median": 756908,
+          "min": 756908,
+          "max": 756908,
+          "mad": 0
+        },
+        "mainThreadMs": {
+          "median": 936.7,
+          "min": 896.3,
+          "max": 1298.6,
+          "mad": 40.4
+        },
+        "requests": {
+          "median": 25,
+          "min": 25,
+          "max": 25,
+          "mad": 0
+        }
+      },
+      "traceSample": 1,
+      "trace": {
+        "lcpNode": "body > main#main > div.container > p.authorial-lead",
+        "shiftSources": [
+          {
+            "selector": "body > header.site-header > div.container > div.header-language",
+            "score": 0.00072,
+            "possibleCauses": []
+          }
+        ],
+        "blockers": [
+          {
+            "path": "/assets/css/navigation.css",
+            "estimatedMs": 602
+          },
+          {
+            "path": "/assets/css/mobile-enhancements.css",
+            "estimatedMs": 302
+          },
+          {
+            "path": "/assets/css/contrast.css",
+            "estimatedMs": 452
+          },
+          {
+            "path": "/assets/js/contrast.js",
+            "estimatedMs": 302
+          },
+          {
+            "path": "/assets/css/site.css",
+            "estimatedMs": 1202
+          },
+          {
+            "path": "/assets/css/design-tokens.css",
+            "estimatedMs": 152
+          },
+          {
+            "path": "/assets/css/authorial.css",
+            "estimatedMs": 1052
+          }
+        ],
+        "cssCoverage": [
+          {
+            "path": "/assets/css/site.css",
+            "totalBytes": 38292,
+            "unusedBytes": 37119
+          },
+          {
+            "path": "/assets/css/authorial.css",
+            "totalBytes": 25586,
+            "unusedBytes": 18676
+          },
+          {
+            "path": "/assets/css/navigation.css",
+            "totalBytes": 18405,
+            "unusedBytes": 14429
+          }
+        ],
+        "waterfall": [
+          {
+            "path": "/en/articles/",
+            "resourceType": "Document",
+            "startMs": 2,
+            "endMs": 10.7,
+            "transferBytes": 23297,
+            "priority": "VeryHigh"
+          },
+          {
+            "path": "/assets/js/contrast.js",
+            "resourceType": "Script",
+            "startMs": 53.7,
+            "endMs": 62.4,
+            "transferBytes": 7618,
+            "priority": "High"
+          },
+          {
+            "path": "/site.webmanifest",
+            "resourceType": "Manifest",
+            "startMs": 54.5,
+            "endMs": 65.7,
+            "transferBytes": 2189,
+            "priority": "Medium"
+          },
+          {
+            "path": "/assets/css/site.css",
+            "resourceType": "Stylesheet",
+            "startMs": 69.5,
+            "endMs": 81,
+            "transferBytes": 38479,
+            "priority": "VeryHigh"
+          },
+          {
+            "path": "/assets/css/mobile-enhancements.css",
+            "resourceType": "Stylesheet",
+            "startMs": 69.7,
+            "endMs": 88.6,
+            "transferBytes": 1394,
+            "priority": "VeryHigh"
+          },
+          {
+            "path": "/assets/css/contrast.css",
+            "resourceType": "Stylesheet",
+            "startMs": 69.9,
+            "endMs": 84.9,
+            "transferBytes": 5681,
+            "priority": "VeryHigh"
+          },
+          {
+            "path": "/assets/css/authorial.css",
+            "resourceType": "Stylesheet",
+            "startMs": 70.1,
+            "endMs": 79.3,
+            "transferBytes": 25773,
+            "priority": "VeryHigh"
+          },
+          {
+            "path": "/assets/js/site.js",
+            "resourceType": "Script",
+            "startMs": 71.6,
+            "endMs": 89.8,
+            "transferBytes": 41696,
+            "priority": "Low"
+          },
+          {
+            "path": "/assets/js/pwa-register.js",
+            "resourceType": "Script",
+            "startMs": 71.9,
+            "endMs": 97.6,
+            "transferBytes": 12893,
+            "priority": "Low"
+          },
+          {
+            "path": "/assets/js/authorial.js",
+            "resourceType": "Script",
+            "startMs": 81.8,
+            "endMs": 103.3,
+            "transferBytes": 65035,
+            "priority": "Low"
+          },
+          {
+            "path": "/assets/js/offline-reading.js",
+            "resourceType": "Script",
+            "startMs": 85.2,
+            "endMs": 102.3,
+            "transferBytes": 28115,
+            "priority": "Low"
+          },
+          {
+            "path": "/assets/js/webmcp.js",
+            "resourceType": "Script",
+            "startMs": 72.5,
+            "endMs": 92,
+            "transferBytes": 7031,
+            "priority": "High"
+          },
+          {
+            "path": "/assets/css/design-tokens.css",
+            "resourceType": "Stylesheet",
+            "startMs": 92.8,
+            "endMs": 104.2,
+            "transferBytes": 3992,
+            "priority": "VeryHigh"
+          },
+          {
+            "path": "/assets/css/navigation.css",
+            "resourceType": "Stylesheet",
+            "startMs": 93,
+            "endMs": 116,
+            "transferBytes": 18592,
+            "priority": "VeryHigh"
+          },
+          {
+            "path": "/assets/js/webmcp-i18n.mjs",
+            "resourceType": "Script",
+            "startMs": 98,
+            "endMs": 127.3,
+            "transferBytes": 8385,
+            "priority": "High"
+          },
+          {
+            "path": "/assets/js/analytics.mjs",
+            "resourceType": "Script",
+            "startMs": 120.8,
+            "endMs": 142.2,
+            "transferBytes": 33076,
+            "priority": "High"
+          },
+          {
+            "path": "/assets/brand/ro-architect-brand.webp",
+            "resourceType": "Image",
+            "startMs": 132.2,
+            "endMs": 150.2,
+            "transferBytes": 12959,
+            "priority": "High"
+          },
+          {
+            "path": "/assets/images/articles/domain-events-architectural-perspective/cover-en.webp",
+            "resourceType": "Image",
+            "startMs": 203.7,
+            "endMs": 216.7,
+            "transferBytes": 108668,
+            "priority": "High"
+          },
+          {
+            "path": "/assets/images/articles/software-developer-age-of-ai/cover.webp",
+            "resourceType": "Image",
+            "startMs": 216.1,
+            "endMs": 236.2,
+            "transferBytes": 74869,
+            "priority": "Low"
+          },
+          {
+            "path": "/assets/images/articles/dev-containers-dotnet/cover.webp",
+            "resourceType": "Image",
+            "startMs": 217.5,
+            "endMs": 236.8,
+            "transferBytes": 52597,
+            "priority": "Low"
+          },
+          {
+            "path": "/assets/images/articles/domain-events/cover.webp",
+            "resourceType": "Image",
+            "startMs": 217.8,
+            "endMs": 262.5,
+            "transferBytes": 64071,
+            "priority": "Low"
+          },
+          {
+            "path": "/assets/images/articles/ef-core-11-complex-types/cover.webp",
+            "resourceType": "Image",
+            "startMs": 218,
+            "endMs": 256.9,
+            "transferBytes": 86341,
+            "priority": "Low"
+          },
+          {
+            "path": "/favicon.svg",
+            "resourceType": "Image",
+            "startMs": 233.5,
+            "endMs": 275.4,
+            "transferBytes": 2195,
+            "priority": "Low"
+          },
+          {
+            "path": "/favicon.svg",
+            "resourceType": "Other",
+            "startMs": 257.5,
+            "endMs": 278,
+            "transferBytes": 2195,
+            "priority": "High"
+          },
+          {
+            "path": "/assets/brand/android-icon-192x192.png",
+            "resourceType": "Other",
+            "startMs": 263.8,
+            "endMs": 283.2,
+            "transferBytes": 29767,
+            "priority": "High"
+          }
+        ]
+      }
+    },
+    "/es/articulos/": {
+      "samples": [
+        {
+          "lcpMs": 3617.7,
+          "cls": 0.00072,
+          "fcpMs": 2087.9,
+          "tbtMs": 61,
+          "transferBytes": 758830,
+          "mainThreadMs": 779.9,
+          "requests": 25,
+          "lcpPhasesObservedMs": {
+            "timeToFirstByte": 11.4,
+            "elementRenderDelay": 172.6
+          },
+          "longTasksMs": [
+            111
+          ],
+          "scores": {
+            "performance": 0.88,
+            "accessibility": 1,
+            "best-practices": 0.96,
+            "seo": 1
+          }
+        },
+        {
+          "lcpMs": 2929.7,
+          "cls": 0.09063,
+          "fcpMs": 2124.9,
+          "tbtMs": 3.5,
+          "transferBytes": 758830,
+          "mainThreadMs": 958.9,
+          "requests": 25,
+          "lcpPhasesObservedMs": {
+            "timeToFirstByte": 13.1,
+            "elementRenderDelay": 193.8
+          },
+          "longTasksMs": [
+            109,
+            82,
+            57
+          ],
+          "scores": {
+            "performance": 0.91,
+            "accessibility": 1,
+            "best-practices": 0.96,
+            "seo": 1
+          }
+        },
+        {
+          "lcpMs": 2287.6,
+          "cls": 0.09063,
+          "fcpMs": 1730.7,
+          "tbtMs": 0,
+          "transferBytes": 758830,
+          "mainThreadMs": 946.4,
+          "requests": 25,
+          "lcpPhasesObservedMs": {
+            "timeToFirstByte": 12.6,
+            "elementRenderDelay": 161.6
+          },
+          "longTasksMs": [
+            96,
+            78
+          ],
+          "scores": {
+            "performance": 0.95,
+            "accessibility": 1,
+            "best-practices": 0.96,
+            "seo": 1
+          }
+        }
+      ],
+      "summary": {
+        "lcpMs": {
+          "median": 2929.7,
+          "min": 2287.6,
+          "max": 3617.7,
+          "mad": 642.1
+        },
+        "cls": {
+          "median": 0.09063,
+          "min": 0.00072,
+          "max": 0.09063,
+          "mad": 0
+        },
+        "fcpMs": {
+          "median": 2087.9,
+          "min": 1730.7,
+          "max": 2124.9,
+          "mad": 37
+        },
+        "tbtMs": {
+          "median": 3.5,
+          "min": 0,
+          "max": 61,
+          "mad": 3.5
+        },
+        "transferBytes": {
+          "median": 758830,
+          "min": 758830,
+          "max": 758830,
+          "mad": 0
+        },
+        "mainThreadMs": {
+          "median": 946.4,
+          "min": 779.9,
+          "max": 958.9,
+          "mad": 12.5
+        },
+        "requests": {
+          "median": 25,
+          "min": 25,
+          "max": 25,
+          "mad": 0
+        }
+      },
+      "traceSample": 2,
+      "trace": {
+        "lcpNode": "body > main#main > div.container > p.authorial-lead",
+        "shiftSources": [
+          {
+            "selector": "body > main#main",
+            "score": 0.08991,
+            "possibleCauses": []
+          },
+          {
+            "selector": "body > header.site-header > div.container > div.header-language",
+            "score": 0.00072,
+            "possibleCauses": []
+          }
+        ],
+        "blockers": [
+          {
+            "path": "/assets/css/navigation.css",
+            "estimatedMs": 452
+          },
+          {
+            "path": "/assets/css/design-tokens.css",
+            "estimatedMs": 152
+          },
+          {
+            "path": "/assets/css/mobile-enhancements.css",
+            "estimatedMs": 302
+          },
+          {
+            "path": "/assets/css/authorial.css",
+            "estimatedMs": 902
+          },
+          {
+            "path": "/assets/css/contrast.css",
+            "estimatedMs": 302
+          },
+          {
+            "path": "/assets/js/contrast.js",
+            "estimatedMs": 452
+          },
+          {
+            "path": "/assets/css/site.css",
+            "estimatedMs": 1052
+          }
+        ],
+        "cssCoverage": [
+          {
+            "path": "/assets/css/site.css",
+            "totalBytes": 38292,
+            "unusedBytes": 37119
+          },
+          {
+            "path": "/assets/css/authorial.css",
+            "totalBytes": 25586,
+            "unusedBytes": 18676
+          },
+          {
+            "path": "/assets/css/navigation.css",
+            "totalBytes": 18405,
+            "unusedBytes": 14429
+          }
+        ],
+        "waterfall": [
+          {
+            "path": "/es/articulos/",
+            "resourceType": "Document",
+            "startMs": 1.7,
+            "endMs": 12.5,
+            "transferBytes": 24305,
+            "priority": "VeryHigh"
+          },
+          {
+            "path": "/assets/js/contrast.js",
+            "resourceType": "Script",
+            "startMs": 62.4,
+            "endMs": 71.7,
+            "transferBytes": 7618,
+            "priority": "High"
+          },
+          {
+            "path": "/site.webmanifest",
+            "resourceType": "Manifest",
+            "startMs": 63.3,
+            "endMs": 72.7,
+            "transferBytes": 2189,
+            "priority": "Medium"
+          },
+          {
+            "path": "/assets/css/site.css",
+            "resourceType": "Stylesheet",
+            "startMs": 77.3,
+            "endMs": 90.9,
+            "transferBytes": 38479,
+            "priority": "VeryHigh"
+          },
+          {
+            "path": "/assets/css/mobile-enhancements.css",
+            "resourceType": "Stylesheet",
+            "startMs": 77.6,
+            "endMs": 95.2,
+            "transferBytes": 1394,
+            "priority": "VeryHigh"
+          },
+          {
+            "path": "/assets/css/contrast.css",
+            "resourceType": "Stylesheet",
+            "startMs": 77.8,
+            "endMs": 92.7,
+            "transferBytes": 5681,
+            "priority": "VeryHigh"
+          },
+          {
+            "path": "/assets/css/authorial.css",
+            "resourceType": "Stylesheet",
+            "startMs": 78,
+            "endMs": 94.2,
+            "transferBytes": 25773,
+            "priority": "VeryHigh"
+          },
+          {
+            "path": "/assets/js/site.js",
+            "resourceType": "Script",
+            "startMs": 79.7,
+            "endMs": 102.6,
+            "transferBytes": 41696,
+            "priority": "Low"
+          },
+          {
+            "path": "/assets/js/pwa-register.js",
+            "resourceType": "Script",
+            "startMs": 80,
+            "endMs": 108.8,
+            "transferBytes": 12893,
+            "priority": "Low"
+          },
+          {
+            "path": "/assets/js/authorial.js",
+            "resourceType": "Script",
+            "startMs": 94.5,
+            "endMs": 114.4,
+            "transferBytes": 65035,
+            "priority": "Low"
+          },
+          {
+            "path": "/assets/js/offline-reading.js",
+            "resourceType": "Script",
+            "startMs": 94.6,
+            "endMs": 122.7,
+            "transferBytes": 28115,
+            "priority": "Low"
+          },
+          {
+            "path": "/assets/js/webmcp.js",
+            "resourceType": "Script",
+            "startMs": 80.6,
+            "endMs": 109.9,
+            "transferBytes": 7031,
+            "priority": "High"
+          },
+          {
+            "path": "/assets/css/design-tokens.css",
+            "resourceType": "Stylesheet",
+            "startMs": 99.2,
+            "endMs": 120,
+            "transferBytes": 3992,
+            "priority": "VeryHigh"
+          },
+          {
+            "path": "/assets/css/navigation.css",
+            "resourceType": "Stylesheet",
+            "startMs": 99.6,
+            "endMs": 125.1,
+            "transferBytes": 18592,
+            "priority": "VeryHigh"
+          },
+          {
+            "path": "/assets/js/webmcp-i18n.mjs",
+            "resourceType": "Script",
+            "startMs": 113.9,
+            "endMs": 142.2,
+            "transferBytes": 8385,
+            "priority": "High"
+          },
+          {
+            "path": "/assets/brand/ro-architect-brand.webp",
+            "resourceType": "Image",
+            "startMs": 130.2,
+            "endMs": 152.4,
+            "transferBytes": 12959,
+            "priority": "High"
+          },
+          {
+            "path": "/assets/js/analytics.mjs",
+            "resourceType": "Script",
+            "startMs": 187,
+            "endMs": 196,
+            "transferBytes": 33076,
+            "priority": "High"
+          },
+          {
+            "path": "/assets/images/articles/domain-events-architectural-perspective/cover-es.webp",
+            "resourceType": "Image",
+            "startMs": 211.4,
+            "endMs": 221.9,
+            "transferBytes": 109582,
+            "priority": "High"
+          },
+          {
+            "path": "/assets/images/articles/software-developer-age-of-ai/cover.webp",
+            "resourceType": "Image",
+            "startMs": 229.5,
+            "endMs": 257.4,
+            "transferBytes": 74869,
+            "priority": "Low"
+          },
+          {
+            "path": "/assets/images/articles/dev-containers-dotnet/cover.webp",
+            "resourceType": "Image",
+            "startMs": 230.2,
+            "endMs": 268.8,
+            "transferBytes": 52597,
+            "priority": "Low"
+          },
+          {
+            "path": "/assets/images/articles/domain-events/cover.webp",
+            "resourceType": "Image",
+            "startMs": 230.4,
+            "endMs": 270,
+            "transferBytes": 64071,
+            "priority": "Low"
+          },
+          {
+            "path": "/assets/images/articles/ef-core-11-complex-types/cover.webp",
+            "resourceType": "Image",
+            "startMs": 230.6,
+            "endMs": 322.2,
+            "transferBytes": 86341,
+            "priority": "Low"
+          },
+          {
+            "path": "/favicon.svg",
+            "resourceType": "Image",
+            "startMs": 255.5,
+            "endMs": 328.7,
+            "transferBytes": 2195,
+            "priority": "Low"
+          },
+          {
+            "path": "/favicon.svg",
+            "resourceType": "Other",
+            "startMs": 324.7,
+            "endMs": 340.1,
+            "transferBytes": 2195,
+            "priority": "High"
+          },
+          {
+            "path": "/assets/brand/android-icon-192x192.png",
+            "resourceType": "Other",
+            "startMs": 336.3,
+            "endMs": 354.1,
+            "transferBytes": 29767,
+            "priority": "High"
+          }
+        ]
+      }
+    },
+    "/curriculo/": {
+      "samples": [
+        {
+          "lcpMs": 2441.4,
+          "cls": 0.1458,
+          "fcpMs": 1824.4,
+          "tbtMs": 0,
+          "transferBytes": 249651,
+          "mainThreadMs": 860.7,
+          "requests": 17,
+          "lcpPhasesObservedMs": {
+            "timeToFirstByte": 12.2,
+            "elementRenderDelay": 198.7
+          },
+          "longTasksMs": [
+            157,
+            56
+          ],
+          "scores": {
+            "performance": 0.91,
+            "accessibility": 1,
+            "best-practices": 0.96,
+            "seo": 1
+          }
+        },
+        {
+          "lcpMs": 2443.9,
+          "cls": 0.1458,
+          "fcpMs": 1750.9,
+          "tbtMs": 0,
+          "transferBytes": 249651,
+          "mainThreadMs": 815.4,
+          "requests": 17,
+          "lcpPhasesObservedMs": {
+            "timeToFirstByte": 12.4,
+            "elementRenderDelay": 194.3
+          },
+          "longTasksMs": [
+            171
+          ],
+          "scores": {
+            "performance": 0.91,
+            "accessibility": 1,
+            "best-practices": 0.96,
+            "seo": 1
+          }
+        },
+        {
+          "lcpMs": 2456.6,
+          "cls": 0.1458,
+          "fcpMs": 1833.1,
+          "tbtMs": 0,
+          "transferBytes": 249651,
+          "mainThreadMs": 914.5,
+          "requests": 17,
+          "lcpPhasesObservedMs": {
+            "timeToFirstByte": 11.4,
+            "elementRenderDelay": 217.9
+          },
+          "longTasksMs": [
+            198
+          ],
+          "scores": {
+            "performance": 0.91,
+            "accessibility": 1,
+            "best-practices": 0.96,
+            "seo": 1
+          }
+        }
+      ],
+      "summary": {
+        "lcpMs": {
+          "median": 2443.9,
+          "min": 2441.4,
+          "max": 2456.6,
+          "mad": 2.5
+        },
+        "cls": {
+          "median": 0.1458,
+          "min": 0.1458,
+          "max": 0.1458,
+          "mad": 0
+        },
+        "fcpMs": {
+          "median": 1824.4,
+          "min": 1750.9,
+          "max": 1833.1,
+          "mad": 8.7
+        },
+        "tbtMs": {
+          "median": 0,
+          "min": 0,
+          "max": 0,
+          "mad": 0
+        },
+        "transferBytes": {
+          "median": 249651,
+          "min": 249651,
+          "max": 249651,
+          "mad": 0
+        },
+        "mainThreadMs": {
+          "median": 860.7,
+          "min": 815.4,
+          "max": 914.5,
+          "mad": 45.3
+        },
+        "requests": {
+          "median": 17,
+          "min": 17,
+          "max": 17,
+          "mad": 0
+        }
+      },
+      "traceSample": 2,
+      "trace": {
+        "lcpNode": "body > main#conteudo > section.profile > p",
+        "shiftSources": [
+          {
+            "selector": "body > main#conteudo",
+            "score": 0.1458,
+            "possibleCauses": []
+          }
+        ],
+        "blockers": [
+          {
+            "path": "/assets/css/design-tokens.css",
+            "estimatedMs": 302
+          },
+          {
+            "path": "/assets/css/navigation.css",
+            "estimatedMs": 452
+          },
+          {
+            "path": "/assets/js/contrast.js",
+            "estimatedMs": 452
+          },
+          {
+            "path": "/assets/css/contrast.css",
+            "estimatedMs": 302
+          },
+          {
+            "path": "/curriculo/curriculo.css",
+            "estimatedMs": 302
+          }
+        ],
+        "cssCoverage": [
+          {
+            "path": "/assets/css/navigation.css",
+            "totalBytes": 18405,
+            "unusedBytes": 14057
+          }
+        ],
+        "waterfall": [
+          {
+            "path": "/curriculo/",
+            "resourceType": "Document",
+            "startMs": 2,
+            "endMs": 11.9,
+            "transferBytes": 20915,
+            "priority": "VeryHigh"
+          },
+          {
+            "path": "/assets/js/contrast.js",
+            "resourceType": "Script",
+            "startMs": 36.5,
+            "endMs": 45,
+            "transferBytes": 7618,
+            "priority": "High"
+          },
+          {
+            "path": "/curriculo/curriculo.css",
+            "resourceType": "Stylesheet",
+            "startMs": 50.9,
+            "endMs": 62.5,
+            "transferBytes": 12352,
+            "priority": "VeryHigh"
+          },
+          {
+            "path": "/assets/css/contrast.css",
+            "resourceType": "Stylesheet",
+            "startMs": 51.3,
+            "endMs": 61.8,
+            "transferBytes": 5681,
+            "priority": "VeryHigh"
+          },
+          {
+            "path": "/assets/js/webmcp.js",
+            "resourceType": "Script",
+            "startMs": 52.6,
+            "endMs": 64.7,
+            "transferBytes": 7031,
+            "priority": "High"
+          },
+          {
+            "path": "/assets/js/site.js",
+            "resourceType": "Script",
+            "startMs": 52.8,
+            "endMs": 68.4,
+            "transferBytes": 41696,
+            "priority": "Low"
+          },
+          {
+            "path": "/assets/js/pwa-register.js",
+            "resourceType": "Script",
+            "startMs": 53.1,
+            "endMs": 79.9,
+            "transferBytes": 12893,
+            "priority": "Low"
+          },
+          {
+            "path": "/assets/js/offline-reading.js",
+            "resourceType": "Script",
+            "startMs": 53.3,
+            "endMs": 76.5,
+            "transferBytes": 28115,
+            "priority": "Low"
+          },
+          {
+            "path": "/site.webmanifest",
+            "resourceType": "Manifest",
+            "startMs": 63,
+            "endMs": 89.3,
+            "transferBytes": 2189,
+            "priority": "Medium"
+          },
+          {
+            "path": "/assets/css/design-tokens.css",
+            "resourceType": "Stylesheet",
+            "startMs": 69.4,
+            "endMs": 95.2,
+            "transferBytes": 3992,
+            "priority": "VeryHigh"
+          },
+          {
+            "path": "/assets/css/navigation.css",
+            "resourceType": "Stylesheet",
+            "startMs": 69.6,
+            "endMs": 87.9,
+            "transferBytes": 18592,
+            "priority": "VeryHigh"
+          },
+          {
+            "path": "/assets/js/webmcp-i18n.mjs",
+            "resourceType": "Script",
+            "startMs": 69.8,
+            "endMs": 96.3,
+            "transferBytes": 8385,
+            "priority": "High"
+          },
+          {
+            "path": "/assets/brand/ro-architect-brand.webp",
+            "resourceType": "Image",
+            "startMs": 101.1,
+            "endMs": 112.1,
+            "transferBytes": 12959,
+            "priority": "High"
+          },
+          {
+            "path": "/assets/js/analytics.mjs",
+            "resourceType": "Script",
+            "startMs": 189.3,
+            "endMs": 197.9,
+            "transferBytes": 33076,
+            "priority": "High"
+          },
+          {
+            "path": "/favicon.svg",
+            "resourceType": "Image",
+            "startMs": 221.5,
+            "endMs": 234.5,
+            "transferBytes": 2195,
+            "priority": "Low"
+          },
+          {
+            "path": "/favicon.svg",
+            "resourceType": "Other",
+            "startMs": 229,
+            "endMs": 250.7,
+            "transferBytes": 2195,
+            "priority": "High"
+          },
+          {
+            "path": "/assets/brand/android-icon-192x192.png",
+            "resourceType": "Other",
+            "startMs": 229.7,
+            "endMs": 251.5,
+            "transferBytes": 29767,
+            "priority": "High"
+          }
+        ]
+      }
+    },
+    "/en/services/": {
+      "samples": [
+        {
+          "lcpMs": 2874.1,
+          "cls": 0.00072,
+          "fcpMs": 2274.7,
+          "tbtMs": 108.6,
+          "transferBytes": 278482,
+          "mainThreadMs": 858.4,
+          "requests": 19,
+          "lcpPhasesObservedMs": {
+            "timeToFirstByte": 11.7,
+            "elementRenderDelay": 212.4
+          },
+          "longTasksMs": [
+            165,
+            56
+          ],
+          "scores": {
+            "performance": 0.92,
+            "accessibility": 1,
+            "best-practices": 0.96,
+            "seo": 1
+          }
+        },
+        {
+          "lcpMs": 2875.3,
+          "cls": 0.00072,
+          "fcpMs": 2278.1,
+          "tbtMs": 109.9,
+          "transferBytes": 278482,
+          "mainThreadMs": 762.6,
+          "requests": 19,
+          "lcpPhasesObservedMs": {
+            "timeToFirstByte": 13,
+            "elementRenderDelay": 196.5
+          },
+          "longTasksMs": [
+            168
+          ],
+          "scores": {
+            "performance": 0.92,
+            "accessibility": 1,
+            "best-practices": 0.96,
+            "seo": 1
+          }
+        },
+        {
+          "lcpMs": 2870.8,
+          "cls": 0.00072,
+          "fcpMs": 2278.9,
+          "tbtMs": 107.5,
+          "transferBytes": 278482,
+          "mainThreadMs": 934.8,
+          "requests": 19,
+          "lcpPhasesObservedMs": {
+            "timeToFirstByte": 11.8,
+            "elementRenderDelay": 229.9
+          },
+          "longTasksMs": [
+            163,
+            110
+          ],
+          "scores": {
+            "performance": 0.92,
+            "accessibility": 1,
+            "best-practices": 0.96,
+            "seo": 1
+          }
+        }
+      ],
+      "summary": {
+        "lcpMs": {
+          "median": 2874.1,
+          "min": 2870.8,
+          "max": 2875.3,
+          "mad": 1.2
+        },
+        "cls": {
+          "median": 0.00072,
+          "min": 0.00072,
+          "max": 0.00072,
+          "mad": 0
+        },
+        "fcpMs": {
+          "median": 2278.1,
+          "min": 2274.7,
+          "max": 2278.9,
+          "mad": 0.8
+        },
+        "tbtMs": {
+          "median": 108.6,
+          "min": 107.5,
+          "max": 109.9,
+          "mad": 1.1
+        },
+        "transferBytes": {
+          "median": 278482,
+          "min": 278482,
+          "max": 278482,
+          "mad": 0
+        },
+        "mainThreadMs": {
+          "median": 858.4,
+          "min": 762.6,
+          "max": 934.8,
+          "mad": 76.4
+        },
+        "requests": {
+          "median": 19,
+          "min": 19,
+          "max": 19,
+          "mad": 0
+        }
+      },
+      "traceSample": 1,
+      "trace": {
+        "lcpNode": "main#main > section.services-hero > div.container > p.services-hero__context",
+        "shiftSources": [
+          {
+            "selector": "body > header.site-header > div.container > div.header-language",
+            "score": 0.00072,
+            "possibleCauses": []
+          }
+        ],
+        "blockers": [
+          {
+            "path": "/assets/css/navigation.css",
+            "estimatedMs": 452
+          },
+          {
+            "path": "/assets/css/servicos.css",
+            "estimatedMs": 302
+          },
+          {
+            "path": "/assets/css/mobile-enhancements.css",
+            "estimatedMs": 302
+          },
+          {
+            "path": "/assets/js/contrast.js",
+            "estimatedMs": 302
+          },
+          {
+            "path": "/assets/css/design-tokens.css",
+            "estimatedMs": 152
+          },
+          {
+            "path": "/assets/css/contrast.css",
+            "estimatedMs": 452
+          },
+          {
+            "path": "/assets/css/site.css",
+            "estimatedMs": 1052
+          }
+        ],
+        "cssCoverage": [
+          {
+            "path": "/assets/css/site.css",
+            "totalBytes": 38292,
+            "unusedBytes": 35689
+          },
+          {
+            "path": "/assets/css/navigation.css",
+            "totalBytes": 18405,
+            "unusedBytes": 14280
+          }
+        ],
+        "waterfall": [
+          {
+            "path": "/en/services/",
+            "resourceType": "Document",
+            "startMs": 1.7,
+            "endMs": 10.1,
+            "transferBytes": 17972,
+            "priority": "VeryHigh"
+          },
+          {
+            "path": "/assets/js/contrast.js",
+            "resourceType": "Script",
+            "startMs": 50.5,
+            "endMs": 58.8,
+            "transferBytes": 7618,
+            "priority": "High"
+          },
+          {
+            "path": "/site.webmanifest",
+            "resourceType": "Manifest",
+            "startMs": 51.2,
+            "endMs": 60.4,
+            "transferBytes": 2189,
+            "priority": "Medium"
+          },
+          {
+            "path": "/assets/css/site.css",
+            "resourceType": "Stylesheet",
+            "startMs": 64.4,
+            "endMs": 74.4,
+            "transferBytes": 38479,
+            "priority": "VeryHigh"
+          },
+          {
+            "path": "/assets/css/mobile-enhancements.css",
+            "resourceType": "Stylesheet",
+            "startMs": 64.7,
+            "endMs": 80.1,
+            "transferBytes": 1394,
+            "priority": "VeryHigh"
+          },
+          {
+            "path": "/assets/css/servicos.css",
+            "resourceType": "Stylesheet",
+            "startMs": 65,
+            "endMs": 88.7,
+            "transferBytes": 4253,
+            "priority": "VeryHigh"
+          },
+          {
+            "path": "/assets/css/contrast.css",
+            "resourceType": "Stylesheet",
+            "startMs": 65.2,
+            "endMs": 74.9,
+            "transferBytes": 5681,
+            "priority": "VeryHigh"
+          },
+          {
+            "path": "/assets/js/site.js",
+            "resourceType": "Script",
+            "startMs": 65.7,
+            "endMs": 76.8,
+            "transferBytes": 41696,
+            "priority": "Low"
+          },
+          {
+            "path": "/assets/js/webmcp.js",
+            "resourceType": "Script",
+            "startMs": 66,
+            "endMs": 91.8,
+            "transferBytes": 7031,
+            "priority": "High"
+          },
+          {
+            "path": "/assets/js/pwa-register.js",
+            "resourceType": "Script",
+            "startMs": 75.1,
+            "endMs": 100.7,
+            "transferBytes": 12893,
+            "priority": "Low"
+          },
+          {
+            "path": "/assets/js/offline-reading.js",
+            "resourceType": "Script",
+            "startMs": 75.2,
+            "endMs": 92.9,
+            "transferBytes": 28115,
+            "priority": "Low"
+          },
+          {
+            "path": "/assets/css/design-tokens.css",
+            "resourceType": "Stylesheet",
+            "startMs": 81.2,
+            "endMs": 93.4,
+            "transferBytes": 3992,
+            "priority": "VeryHigh"
+          },
+          {
+            "path": "/assets/css/navigation.css",
+            "resourceType": "Stylesheet",
+            "startMs": 81.4,
+            "endMs": 107.1,
+            "transferBytes": 18592,
+            "priority": "VeryHigh"
+          },
+          {
+            "path": "/assets/js/webmcp-i18n.mjs",
+            "resourceType": "Script",
+            "startMs": 97.1,
+            "endMs": 120.7,
+            "transferBytes": 8385,
+            "priority": "High"
+          },
+          {
+            "path": "/assets/js/analytics.mjs",
+            "resourceType": "Script",
+            "startMs": 111,
+            "endMs": 134.6,
+            "transferBytes": 33076,
+            "priority": "High"
+          },
+          {
+            "path": "/assets/brand/ro-architect-brand.webp",
+            "resourceType": "Image",
+            "startMs": 121.4,
+            "endMs": 141.4,
+            "transferBytes": 12959,
+            "priority": "High"
+          },
+          {
+            "path": "/favicon.svg",
+            "resourceType": "Image",
+            "startMs": 225.4,
+            "endMs": 257.6,
+            "transferBytes": 2195,
+            "priority": "Low"
+          },
+          {
+            "path": "/favicon.svg",
+            "resourceType": "Other",
+            "startMs": 232.6,
+            "endMs": 254.3,
+            "transferBytes": 2195,
+            "priority": "High"
+          },
+          {
+            "path": "/assets/brand/android-icon-192x192.png",
+            "resourceType": "Other",
+            "startMs": 265.8,
+            "endMs": 278.5,
+            "transferBytes": 29767,
+            "priority": "High"
+          }
+        ]
+      }
+    },
+    "/es/case-studies/portfolio/": {
+      "samples": [
+        {
+          "lcpMs": 2873.8,
+          "cls": 0.01236,
+          "fcpMs": 2281.3,
+          "tbtMs": 107.9,
+          "transferBytes": 292984,
+          "mainThreadMs": 945.5,
+          "requests": 21,
+          "lcpPhasesObservedMs": {
+            "timeToFirstByte": 11.4,
+            "elementRenderDelay": 208.6
+          },
+          "longTasksMs": [
+            163
+          ],
+          "scores": {
+            "performance": 0.92,
+            "accessibility": 1,
+            "best-practices": 0.96,
+            "seo": 1
+          }
+        },
+        {
+          "lcpMs": 2875.4,
+          "cls": 0.01236,
+          "fcpMs": 2280.8,
+          "tbtMs": 105,
+          "transferBytes": 292984,
+          "mainThreadMs": 1098.2,
+          "requests": 21,
+          "lcpPhasesObservedMs": {
+            "timeToFirstByte": 10.9,
+            "elementRenderDelay": 291.8
+          },
+          "longTasksMs": [
+            155,
+            99,
+            52
+          ],
+          "scores": {
+            "performance": 0.92,
+            "accessibility": 1,
+            "best-practices": 0.96,
+            "seo": 1
+          }
+        },
+        {
+          "lcpMs": 2765.8,
+          "cls": 0.19947,
+          "fcpMs": 2059.1,
+          "tbtMs": 6,
+          "transferBytes": 292984,
+          "mainThreadMs": 1164.9,
+          "requests": 21,
+          "lcpPhasesObservedMs": {
+            "timeToFirstByte": 12.3,
+            "elementRenderDelay": 234.2
+          },
+          "longTasksMs": [
+            195,
+            65,
+            56
+          ],
+          "scores": {
+            "performance": 0.85,
+            "accessibility": 1,
+            "best-practices": 0.96,
+            "seo": 1
+          }
+        }
+      ],
+      "summary": {
+        "lcpMs": {
+          "median": 2873.8,
+          "min": 2765.8,
+          "max": 2875.4,
+          "mad": 1.6
+        },
+        "cls": {
+          "median": 0.01236,
+          "min": 0.01236,
+          "max": 0.19947,
+          "mad": 0
+        },
+        "fcpMs": {
+          "median": 2280.8,
+          "min": 2059.1,
+          "max": 2281.3,
+          "mad": 0.5
+        },
+        "tbtMs": {
+          "median": 105,
+          "min": 6,
+          "max": 107.9,
+          "mad": 2.9
+        },
+        "transferBytes": {
+          "median": 292984,
+          "min": 292984,
+          "max": 292984,
+          "mad": 0
+        },
+        "mainThreadMs": {
+          "median": 1098.2,
+          "min": 945.5,
+          "max": 1164.9,
+          "mad": 66.7
+        },
+        "requests": {
+          "median": 21,
+          "min": 21,
+          "max": 21,
+          "mad": 0
+        }
+      },
+      "traceSample": 1,
+      "trace": {
+        "lcpNode": "main#main > section.case-study-hero > div.container > p.case-study-lead",
+        "shiftSources": [
+          {
+            "selector": "body > main#main > nav.case-study-toc",
+            "score": 0.01236,
+            "possibleCauses": [
+              {
+                "selector": "div.container > div.case-study-copy > figure.case-study-figure > img",
+                "cause": "Unsized Images"
+              }
+            ]
+          }
+        ],
+        "blockers": [
+          {
+            "path": "/assets/css/navigation.css",
+            "estimatedMs": 453
+          },
+          {
+            "path": "/assets/css/editorial.css",
+            "estimatedMs": 303
+          },
+          {
+            "path": "/assets/js/contrast.js",
+            "estimatedMs": 303
+          },
+          {
+            "path": "/assets/css/mobile-enhancements.css",
+            "estimatedMs": 303
+          },
+          {
+            "path": "/assets/css/design-tokens.css",
+            "estimatedMs": 153
+          },
+          {
+            "path": "/assets/css/contrast.css",
+            "estimatedMs": 453
+          },
+          {
+            "path": "/assets/css/site.css",
+            "estimatedMs": 1053
+          }
+        ],
+        "cssCoverage": [
+          {
+            "path": "/assets/css/site.css",
+            "totalBytes": 38292,
+            "unusedBytes": 34394
+          },
+          {
+            "path": "/assets/css/navigation.css",
+            "totalBytes": 18405,
+            "unusedBytes": 14280
+          }
+        ],
+        "waterfall": [
+          {
+            "path": "/es/case-studies/portfolio/",
+            "resourceType": "Document",
+            "startMs": 1.9,
+            "endMs": 10.5,
+            "transferBytes": 25610,
+            "priority": "VeryHigh"
+          },
+          {
+            "path": "/assets/js/contrast.js",
+            "resourceType": "Script",
+            "startMs": 41.1,
+            "endMs": 49.8,
+            "transferBytes": 7618,
+            "priority": "High"
+          },
+          {
+            "path": "/site.webmanifest",
+            "resourceType": "Manifest",
+            "startMs": 41.9,
+            "endMs": 53,
+            "transferBytes": 2189,
+            "priority": "Medium"
+          },
+          {
+            "path": "/assets/css/site.css",
+            "resourceType": "Stylesheet",
+            "startMs": 56.2,
+            "endMs": 67,
+            "transferBytes": 38479,
+            "priority": "VeryHigh"
+          },
+          {
+            "path": "/assets/css/mobile-enhancements.css",
+            "resourceType": "Stylesheet",
+            "startMs": 56.4,
+            "endMs": 70.1,
+            "transferBytes": 1394,
+            "priority": "VeryHigh"
+          },
+          {
+            "path": "/assets/css/contrast.css",
+            "resourceType": "Stylesheet",
+            "startMs": 56.6,
+            "endMs": 68.3,
+            "transferBytes": 5681,
+            "priority": "VeryHigh"
+          },
+          {
+            "path": "/assets/css/editorial.css",
+            "resourceType": "Stylesheet",
+            "startMs": 56.8,
+            "endMs": 77.3,
+            "transferBytes": 772,
+            "priority": "VeryHigh"
+          },
+          {
+            "path": "/assets/js/site.js",
+            "resourceType": "Script",
+            "startMs": 57.8,
+            "endMs": 75.2,
+            "transferBytes": 41696,
+            "priority": "Low"
+          },
+          {
+            "path": "/assets/js/webmcp.js",
+            "resourceType": "Script",
+            "startMs": 58,
+            "endMs": 81.6,
+            "transferBytes": 7031,
+            "priority": "High"
+          },
+          {
+            "path": "/assets/js/pwa-register.js",
+            "resourceType": "Script",
+            "startMs": 67.4,
+            "endMs": 92.2,
+            "transferBytes": 12893,
+            "priority": "Low"
+          },
+          {
+            "path": "/assets/js/offline-reading.js",
+            "resourceType": "Script",
+            "startMs": 68.5,
+            "endMs": 86.6,
+            "transferBytes": 28115,
+            "priority": "Low"
+          },
+          {
+            "path": "/assets/css/design-tokens.css",
+            "resourceType": "Stylesheet",
+            "startMs": 73.6,
+            "endMs": 85.3,
+            "transferBytes": 3992,
+            "priority": "VeryHigh"
+          },
+          {
+            "path": "/assets/css/navigation.css",
+            "resourceType": "Stylesheet",
+            "startMs": 73.8,
+            "endMs": 99.5,
+            "transferBytes": 18592,
+            "priority": "VeryHigh"
+          },
+          {
+            "path": "/assets/js/webmcp-i18n.mjs",
+            "resourceType": "Script",
+            "startMs": 86.3,
+            "endMs": 109.7,
+            "transferBytes": 8385,
+            "priority": "High"
+          },
+          {
+            "path": "/assets/js/analytics.mjs",
+            "resourceType": "Script",
+            "startMs": 103.1,
+            "endMs": 125.2,
+            "transferBytes": 33076,
+            "priority": "High"
+          },
+          {
+            "path": "/assets/brand/ro-architect-brand.webp",
+            "resourceType": "Image",
+            "startMs": 110.7,
+            "endMs": 132.1,
+            "transferBytes": 12959,
+            "priority": "High"
+          },
+          {
+            "path": "/assets/case-studies/portfolio/context-es-419.svg",
+            "resourceType": "Image",
+            "startMs": 201.4,
+            "endMs": 213.5,
+            "transferBytes": 4242,
+            "priority": "Low"
+          },
+          {
+            "path": "/assets/case-studies/portfolio/containers-es-419.svg",
+            "resourceType": "Image",
+            "startMs": 201.8,
+            "endMs": 216,
+            "transferBytes": 6103,
+            "priority": "Low"
+          },
+          {
+            "path": "/favicon.svg",
+            "resourceType": "Image",
+            "startMs": 251.4,
+            "endMs": 267.2,
+            "transferBytes": 2195,
+            "priority": "Low"
+          },
+          {
+            "path": "/favicon.svg",
+            "resourceType": "Other",
+            "startMs": 271.6,
+            "endMs": 287.9,
+            "transferBytes": 2195,
+            "priority": "High"
+          },
+          {
+            "path": "/assets/brand/android-icon-192x192.png",
+            "resourceType": "Other",
+            "startMs": 272.7,
+            "endMs": 289,
+            "transferBytes": 29767,
+            "priority": "High"
+          }
+        ]
+      }
+    },
+    "/biblioteca-offline/": {
+      "samples": [
+        {
+          "lcpMs": 2638.7,
+          "cls": 0.32468,
+          "fcpMs": 1846.3,
+          "tbtMs": 33,
+          "transferBytes": 340952,
+          "mainThreadMs": 633.5,
+          "requests": 18,
+          "lcpPhasesObservedMs": {
+            "timeToFirstByte": 14.4,
+            "elementRenderDelay": 140.7
+          },
+          "longTasksMs": [
+            83
+          ],
+          "scores": {
+            "performance": 0.79,
+            "accessibility": 1,
+            "best-practices": 0.96,
+            "seo": 0.63
+          }
+        },
+        {
+          "lcpMs": 2630.1,
+          "cls": 0.32468,
+          "fcpMs": 1842.1,
+          "tbtMs": 24,
+          "transferBytes": 340952,
+          "mainThreadMs": 766.9,
+          "requests": 18,
+          "lcpPhasesObservedMs": {
+            "timeToFirstByte": 16.6,
+            "elementRenderDelay": 176
+          },
+          "longTasksMs": [
+            114,
+            74
+          ],
+          "scores": {
+            "performance": 0.79,
+            "accessibility": 1,
+            "best-practices": 0.96,
+            "seo": 0.63
+          }
+        },
+        {
+          "lcpMs": 2655.5,
+          "cls": 0.32468,
+          "fcpMs": 1857.9,
+          "tbtMs": 40,
+          "transferBytes": 340952,
+          "mainThreadMs": 671.9,
+          "requests": 18,
+          "lcpPhasesObservedMs": {
+            "timeToFirstByte": 12.4,
+            "elementRenderDelay": 158.5
+          },
+          "longTasksMs": [
+            90
+          ],
+          "scores": {
+            "performance": 0.79,
+            "accessibility": 1,
+            "best-practices": 0.96,
+            "seo": 0.63
+          }
+        }
+      ],
+      "summary": {
+        "lcpMs": {
+          "median": 2638.7,
+          "min": 2630.1,
+          "max": 2655.5,
+          "mad": 8.6
+        },
+        "cls": {
+          "median": 0.32468,
+          "min": 0.32468,
+          "max": 0.32468,
+          "mad": 0
+        },
+        "fcpMs": {
+          "median": 1846.3,
+          "min": 1842.1,
+          "max": 1857.9,
+          "mad": 4.2
+        },
+        "tbtMs": {
+          "median": 33,
+          "min": 24,
+          "max": 40,
+          "mad": 7
+        },
+        "transferBytes": {
+          "median": 340952,
+          "min": 340952,
+          "max": 340952,
+          "mad": 0
+        },
+        "mainThreadMs": {
+          "median": 671.9,
+          "min": 633.5,
+          "max": 766.9,
+          "mad": 38.4
+        },
+        "requests": {
+          "median": 18,
+          "min": 18,
+          "max": 18,
+          "mad": 0
+        }
+      },
+      "traceSample": 1,
+      "trace": {
+        "lcpNode": "body > main#main > div.container > p",
+        "shiftSources": [
+          {
+            "selector": "body > main#main > div.container > section",
+            "score": 0.31774,
+            "possibleCauses": []
+          },
+          {
+            "selector": "body > main#main > div.container > p",
+            "score": 0.00693,
+            "possibleCauses": []
+          }
+        ],
+        "blockers": [
+          {
+            "path": "/assets/css/mobile-enhancements.css",
+            "estimatedMs": 302
+          },
+          {
+            "path": "/assets/css/navigation.css",
+            "estimatedMs": 452
+          },
+          {
+            "path": "/assets/js/contrast.js",
+            "estimatedMs": 452
+          },
+          {
+            "path": "/assets/css/design-tokens.css",
+            "estimatedMs": 302
+          },
+          {
+            "path": "/assets/css/contrast.css",
+            "estimatedMs": 302
+          },
+          {
+            "path": "/assets/css/authorial.css",
+            "estimatedMs": 752
+          },
+          {
+            "path": "/assets/css/site.css",
+            "estimatedMs": 902
+          }
+        ],
+        "cssCoverage": [
+          {
+            "path": "/assets/css/site.css",
+            "totalBytes": 38292,
+            "unusedBytes": 37119
+          },
+          {
+            "path": "/assets/css/authorial.css",
+            "totalBytes": 25586,
+            "unusedBytes": 22718
+          },
+          {
+            "path": "/assets/css/navigation.css",
+            "totalBytes": 18405,
+            "unusedBytes": 14429
+          }
+        ],
+        "waterfall": [
+          {
+            "path": "/biblioteca-offline/",
+            "resourceType": "Document",
+            "startMs": 1.8,
+            "endMs": 13.3,
+            "transferBytes": 9303,
+            "priority": "VeryHigh"
+          },
+          {
+            "path": "/assets/js/contrast.js",
+            "resourceType": "Script",
+            "startMs": 41.5,
+            "endMs": 50.7,
+            "transferBytes": 7618,
+            "priority": "High"
+          },
+          {
+            "path": "/site.webmanifest",
+            "resourceType": "Manifest",
+            "startMs": 42.2,
+            "endMs": 53,
+            "transferBytes": 2189,
+            "priority": "Medium"
+          },
+          {
+            "path": "/assets/css/site.css",
+            "resourceType": "Stylesheet",
+            "startMs": 57.2,
+            "endMs": 66.2,
+            "transferBytes": 38479,
+            "priority": "VeryHigh"
+          },
+          {
+            "path": "/assets/css/mobile-enhancements.css",
+            "resourceType": "Stylesheet",
+            "startMs": 57.5,
+            "endMs": 75.2,
+            "transferBytes": 1394,
+            "priority": "VeryHigh"
+          },
+          {
+            "path": "/assets/css/contrast.css",
+            "resourceType": "Stylesheet",
+            "startMs": 57.8,
+            "endMs": 71.7,
+            "transferBytes": 5681,
+            "priority": "VeryHigh"
+          },
+          {
+            "path": "/assets/css/authorial.css",
+            "resourceType": "Stylesheet",
+            "startMs": 57.9,
+            "endMs": 68.6,
+            "transferBytes": 25773,
+            "priority": "VeryHigh"
+          },
+          {
+            "path": "/assets/js/site.js",
+            "resourceType": "Script",
+            "startMs": 58.7,
+            "endMs": 77.3,
+            "transferBytes": 41696,
+            "priority": "Low"
+          },
+          {
+            "path": "/assets/js/pwa-register.js",
+            "resourceType": "Script",
+            "startMs": 58.9,
+            "endMs": 79.7,
+            "transferBytes": 12893,
+            "priority": "Low"
+          },
+          {
+            "path": "/assets/js/authorial.js",
+            "resourceType": "Script",
+            "startMs": 66.5,
+            "endMs": 80.9,
+            "transferBytes": 65035,
+            "priority": "Low"
+          },
+          {
+            "path": "/assets/js/offline-reading.js",
+            "resourceType": "Script",
+            "startMs": 69.1,
+            "endMs": 95.5,
+            "transferBytes": 28115,
+            "priority": "Low"
+          },
+          {
+            "path": "/assets/css/design-tokens.css",
+            "resourceType": "Stylesheet",
+            "startMs": 78.1,
+            "endMs": 89,
+            "transferBytes": 3992,
+            "priority": "VeryHigh"
+          },
+          {
+            "path": "/assets/css/navigation.css",
+            "resourceType": "Stylesheet",
+            "startMs": 78.3,
+            "endMs": 92.1,
+            "transferBytes": 18592,
+            "priority": "VeryHigh"
+          },
+          {
+            "path": "/assets/js/analytics.mjs",
+            "resourceType": "Script",
+            "startMs": 97.8,
+            "endMs": 107,
+            "transferBytes": 33076,
+            "priority": "High"
+          },
+          {
+            "path": "/assets/brand/ro-architect-brand.webp",
+            "resourceType": "Image",
+            "startMs": 103.9,
+            "endMs": 112.9,
+            "transferBytes": 12959,
+            "priority": "High"
+          },
+          {
+            "path": "/favicon.svg",
+            "resourceType": "Image",
+            "startMs": 167.3,
+            "endMs": 180.1,
+            "transferBytes": 2195,
+            "priority": "Low"
+          },
+          {
+            "path": "/favicon.svg",
+            "resourceType": "Other",
+            "startMs": 176.8,
+            "endMs": 195.3,
+            "transferBytes": 2195,
+            "priority": "High"
+          },
+          {
+            "path": "/assets/brand/android-icon-192x192.png",
+            "resourceType": "Other",
+            "startMs": 177.3,
+            "endMs": 196.3,
+            "transferBytes": 29767,
+            "priority": "High"
+          }
+        ]
+      }
+    },
+    "/en/offline-library/": {
+      "samples": [
+        {
+          "lcpMs": 2634.8,
+          "cls": 0.32415,
+          "fcpMs": 1844.4,
+          "tbtMs": 29,
+          "transferBytes": 344574,
+          "mainThreadMs": 708.1,
+          "requests": 19,
+          "lcpPhasesObservedMs": {
+            "timeToFirstByte": 11,
+            "elementRenderDelay": 155.9
+          },
+          "longTasksMs": [
+            80,
+            79
+          ],
+          "scores": {
+            "performance": 0.79,
+            "accessibility": 1,
+            "best-practices": 0.96,
+            "seo": 0.63
+          }
+        },
+        {
+          "lcpMs": 2708.7,
+          "cls": 0.32415,
+          "fcpMs": 1846.4,
+          "tbtMs": 32,
+          "transferBytes": 344574,
+          "mainThreadMs": 604.5,
+          "requests": 19,
+          "lcpPhasesObservedMs": {
+            "timeToFirstByte": 13.5,
+            "elementRenderDelay": 146.1
+          },
+          "longTasksMs": [
+            82
+          ],
+          "scores": {
+            "performance": 0.79,
+            "accessibility": 1,
+            "best-practices": 0.96,
+            "seo": 0.63
+          }
+        },
+        {
+          "lcpMs": 2711.9,
+          "cls": 0.32415,
+          "fcpMs": 2012.9,
+          "tbtMs": 40,
+          "transferBytes": 344574,
+          "mainThreadMs": 743.9,
+          "requests": 19,
+          "lcpPhasesObservedMs": {
+            "timeToFirstByte": 12.2,
+            "elementRenderDelay": 176.5
+          },
+          "longTasksMs": [
+            90,
+            62
+          ],
+          "scores": {
+            "performance": 0.78,
+            "accessibility": 1,
+            "best-practices": 0.96,
+            "seo": 0.63
+          }
+        }
+      ],
+      "summary": {
+        "lcpMs": {
+          "median": 2708.7,
+          "min": 2634.8,
+          "max": 2711.9,
+          "mad": 3.2
+        },
+        "cls": {
+          "median": 0.32415,
+          "min": 0.32415,
+          "max": 0.32415,
+          "mad": 0
+        },
+        "fcpMs": {
+          "median": 1846.4,
+          "min": 1844.4,
+          "max": 2012.9,
+          "mad": 2
+        },
+        "tbtMs": {
+          "median": 32,
+          "min": 29,
+          "max": 40,
+          "mad": 3
+        },
+        "transferBytes": {
+          "median": 344574,
+          "min": 344574,
+          "max": 344574,
+          "mad": 0
+        },
+        "mainThreadMs": {
+          "median": 708.1,
+          "min": 604.5,
+          "max": 743.9,
+          "mad": 35.8
+        },
+        "requests": {
+          "median": 19,
+          "min": 19,
+          "max": 19,
+          "mad": 0
+        }
+      },
+      "traceSample": 2,
+      "trace": {
+        "lcpNode": "body > main#main > div.container > p",
+        "shiftSources": [
+          {
+            "selector": "body > main#main > div.container > section",
+            "score": 0.31724,
+            "possibleCauses": []
+          },
+          {
+            "selector": "body > main#main > div.container > p",
+            "score": 0.00691,
+            "possibleCauses": []
+          }
+        ],
+        "blockers": [
+          {
+            "path": "/assets/css/navigation.css",
+            "estimatedMs": 452
+          },
+          {
+            "path": "/assets/css/mobile-enhancements.css",
+            "estimatedMs": 302
+          },
+          {
+            "path": "/assets/css/authorial.css",
+            "estimatedMs": 752
+          },
+          {
+            "path": "/assets/css/contrast.css",
+            "estimatedMs": 302
+          },
+          {
+            "path": "/assets/js/contrast.js",
+            "estimatedMs": 452
+          },
+          {
+            "path": "/assets/css/design-tokens.css",
+            "estimatedMs": 302
+          },
+          {
+            "path": "/assets/css/site.css",
+            "estimatedMs": 902
+          }
+        ],
+        "cssCoverage": [
+          {
+            "path": "/assets/css/site.css",
+            "totalBytes": 38292,
+            "unusedBytes": 37119
+          },
+          {
+            "path": "/assets/css/authorial.css",
+            "totalBytes": 25586,
+            "unusedBytes": 22718
+          },
+          {
+            "path": "/assets/css/navigation.css",
+            "totalBytes": 18405,
+            "unusedBytes": 14429
+          }
+        ],
+        "waterfall": [
+          {
+            "path": "/en/offline-library/",
+            "resourceType": "Document",
+            "startMs": 1.9,
+            "endMs": 12.8,
+            "transferBytes": 9212,
+            "priority": "VeryHigh"
+          },
+          {
+            "path": "/assets/js/contrast.js",
+            "resourceType": "Script",
+            "startMs": 36.9,
+            "endMs": 46.5,
+            "transferBytes": 7618,
+            "priority": "High"
+          },
+          {
+            "path": "/site.webmanifest",
+            "resourceType": "Manifest",
+            "startMs": 38.2,
+            "endMs": 49.7,
+            "transferBytes": 2189,
+            "priority": "Medium"
+          },
+          {
+            "path": "/assets/css/site.css",
+            "resourceType": "Stylesheet",
+            "startMs": 53.6,
+            "endMs": 63.5,
+            "transferBytes": 38479,
+            "priority": "VeryHigh"
+          },
+          {
+            "path": "/assets/css/mobile-enhancements.css",
+            "resourceType": "Stylesheet",
+            "startMs": 53.8,
+            "endMs": 75,
+            "transferBytes": 1394,
+            "priority": "VeryHigh"
+          },
+          {
+            "path": "/assets/css/contrast.css",
+            "resourceType": "Stylesheet",
+            "startMs": 54,
+            "endMs": 66.7,
+            "transferBytes": 5681,
+            "priority": "VeryHigh"
+          },
+          {
+            "path": "/assets/css/authorial.css",
+            "resourceType": "Stylesheet",
+            "startMs": 54.2,
+            "endMs": 70,
+            "transferBytes": 25773,
+            "priority": "VeryHigh"
+          },
+          {
+            "path": "/assets/js/site.js",
+            "resourceType": "Script",
+            "startMs": 54.9,
+            "endMs": 77.4,
+            "transferBytes": 41696,
+            "priority": "Low"
+          },
+          {
+            "path": "/assets/js/pwa-register.js",
+            "resourceType": "Script",
+            "startMs": 55.2,
+            "endMs": 81.6,
+            "transferBytes": 12893,
+            "priority": "Low"
+          },
+          {
+            "path": "/assets/js/offline-availability.js",
+            "resourceType": "Script",
+            "startMs": 64,
+            "endMs": 93.5,
+            "transferBytes": 3713,
+            "priority": "Low"
+          },
+          {
+            "path": "/assets/js/authorial.js",
+            "resourceType": "Script",
+            "startMs": 67,
+            "endMs": 87.8,
+            "transferBytes": 65035,
+            "priority": "Low"
+          },
+          {
+            "path": "/assets/js/offline-reading.js",
+            "resourceType": "Script",
+            "startMs": 70.6,
+            "endMs": 92.9,
+            "transferBytes": 28115,
+            "priority": "Low"
+          },
+          {
+            "path": "/assets/css/design-tokens.css",
+            "resourceType": "Stylesheet",
+            "startMs": 78.3,
+            "endMs": 89.3,
+            "transferBytes": 3992,
+            "priority": "VeryHigh"
+          },
+          {
+            "path": "/assets/css/navigation.css",
+            "resourceType": "Stylesheet",
+            "startMs": 80.1,
+            "endMs": 100.5,
+            "transferBytes": 18592,
+            "priority": "VeryHigh"
+          },
+          {
+            "path": "/assets/js/analytics.mjs",
+            "resourceType": "Script",
+            "startMs": 105.8,
+            "endMs": 120.9,
+            "transferBytes": 33076,
+            "priority": "High"
+          },
+          {
+            "path": "/assets/brand/ro-architect-brand.webp",
+            "resourceType": "Image",
+            "startMs": 113.1,
+            "endMs": 125.1,
+            "transferBytes": 12959,
+            "priority": "High"
+          },
+          {
+            "path": "/favicon.svg",
+            "resourceType": "Image",
+            "startMs": 171.7,
+            "endMs": 208.7,
+            "transferBytes": 2195,
+            "priority": "Low"
+          },
+          {
+            "path": "/favicon.svg",
+            "resourceType": "Other",
+            "startMs": 180.1,
+            "endMs": 201.5,
+            "transferBytes": 2195,
+            "priority": "High"
+          },
+          {
+            "path": "/assets/brand/android-icon-192x192.png",
+            "resourceType": "Other",
+            "startMs": 197,
+            "endMs": 217.8,
+            "transferBytes": 29767,
+            "priority": "High"
+          }
+        ]
+      }
+    },
+    "/es/biblioteca-offline/": {
+      "samples": [
+        {
+          "lcpMs": 2703.7,
+          "cls": 0.32442,
+          "fcpMs": 2053.9,
+          "tbtMs": 66,
+          "transferBytes": 344927,
+          "mainThreadMs": 838.5,
+          "requests": 19,
+          "lcpPhasesObservedMs": {
+            "timeToFirstByte": 12.9,
+            "elementRenderDelay": 202.6
+          },
+          "longTasksMs": [
+            116,
+            50
+          ],
+          "scores": {
+            "performance": 0.78,
+            "accessibility": 1,
+            "best-practices": 0.96,
+            "seo": 0.63
+          }
+        },
+        {
+          "lcpMs": 2586.1,
+          "cls": 0.41496,
+          "fcpMs": 1819.7,
+          "tbtMs": 0,
+          "transferBytes": 344927,
+          "mainThreadMs": 710.4,
+          "requests": 19,
+          "lcpPhasesObservedMs": {
+            "timeToFirstByte": 12,
+            "elementRenderDelay": 157.8
+          },
+          "longTasksMs": [
+            69,
+            62
+          ],
+          "scores": {
+            "performance": 0.77,
+            "accessibility": 1,
+            "best-practices": 0.96,
+            "seo": 0.63
+          }
+        },
+        {
+          "lcpMs": 2707.9,
+          "cls": 0.32442,
+          "fcpMs": 2006,
+          "tbtMs": 30,
+          "transferBytes": 344927,
+          "mainThreadMs": 654.6,
+          "requests": 19,
+          "lcpPhasesObservedMs": {
+            "timeToFirstByte": 11,
+            "elementRenderDelay": 150.7
+          },
+          "longTasksMs": [
+            80
+          ],
+          "scores": {
+            "performance": 0.78,
+            "accessibility": 1,
+            "best-practices": 0.96,
+            "seo": 0.63
+          }
+        }
+      ],
+      "summary": {
+        "lcpMs": {
+          "median": 2703.7,
+          "min": 2586.1,
+          "max": 2707.9,
+          "mad": 4.2
+        },
+        "cls": {
+          "median": 0.32442,
+          "min": 0.32442,
+          "max": 0.41496,
+          "mad": 0
+        },
+        "fcpMs": {
+          "median": 2006,
+          "min": 1819.7,
+          "max": 2053.9,
+          "mad": 47.9
+        },
+        "tbtMs": {
+          "median": 30,
+          "min": 0,
+          "max": 66,
+          "mad": 30
+        },
+        "transferBytes": {
+          "median": 344927,
+          "min": 344927,
+          "max": 344927,
+          "mad": 0
+        },
+        "mainThreadMs": {
+          "median": 710.4,
+          "min": 654.6,
+          "max": 838.5,
+          "mad": 55.8
+        },
+        "requests": {
+          "median": 19,
+          "min": 19,
+          "max": 19,
+          "mad": 0
+        }
+      },
+      "traceSample": 1,
+      "trace": {
+        "lcpNode": "body > main#main > div.container > p",
+        "shiftSources": [
+          {
+            "selector": "body > main#main > div.container > section",
+            "score": 0.31751,
+            "possibleCauses": []
+          },
+          {
+            "selector": "body > main#main > div.container > p",
+            "score": 0.00691,
+            "possibleCauses": []
+          }
+        ],
+        "blockers": [
+          {
+            "path": "/assets/css/navigation.css",
+            "estimatedMs": 602
+          },
+          {
+            "path": "/assets/css/design-tokens.css",
+            "estimatedMs": 152
+          },
+          {
+            "path": "/assets/css/mobile-enhancements.css",
+            "estimatedMs": 302
+          },
+          {
+            "path": "/assets/css/authorial.css",
+            "estimatedMs": 902
+          },
+          {
+            "path": "/assets/js/contrast.js",
+            "estimatedMs": 452
+          },
+          {
+            "path": "/assets/css/contrast.css",
+            "estimatedMs": 302
+          },
+          {
+            "path": "/assets/css/site.css",
+            "estimatedMs": 1052
+          }
+        ],
+        "cssCoverage": [
+          {
+            "path": "/assets/css/site.css",
+            "totalBytes": 38292,
+            "unusedBytes": 37119
+          },
+          {
+            "path": "/assets/css/authorial.css",
+            "totalBytes": 25586,
+            "unusedBytes": 22718
+          },
+          {
+            "path": "/assets/css/navigation.css",
+            "totalBytes": 18405,
+            "unusedBytes": 14429
+          }
+        ],
+        "waterfall": [
+          {
+            "path": "/es/biblioteca-offline/",
+            "resourceType": "Document",
+            "startMs": 2.4,
+            "endMs": 12.1,
+            "transferBytes": 9565,
+            "priority": "VeryHigh"
+          },
+          {
+            "path": "/assets/js/contrast.js",
+            "resourceType": "Script",
+            "startMs": 47.6,
+            "endMs": 57.1,
+            "transferBytes": 7618,
+            "priority": "High"
+          },
+          {
+            "path": "/site.webmanifest",
+            "resourceType": "Manifest",
+            "startMs": 49.6,
+            "endMs": 60.4,
+            "transferBytes": 2189,
+            "priority": "Medium"
+          },
+          {
+            "path": "/assets/css/site.css",
+            "resourceType": "Stylesheet",
+            "startMs": 64.5,
+            "endMs": 76.2,
+            "transferBytes": 38479,
+            "priority": "VeryHigh"
+          },
+          {
+            "path": "/assets/css/mobile-enhancements.css",
+            "resourceType": "Stylesheet",
+            "startMs": 64.8,
+            "endMs": 94,
+            "transferBytes": 1394,
+            "priority": "VeryHigh"
+          },
+          {
+            "path": "/assets/css/contrast.css",
+            "resourceType": "Stylesheet",
+            "startMs": 65,
+            "endMs": 77.3,
+            "transferBytes": 5681,
+            "priority": "VeryHigh"
+          },
+          {
+            "path": "/assets/css/authorial.css",
+            "resourceType": "Stylesheet",
+            "startMs": 65.2,
+            "endMs": 82.9,
+            "transferBytes": 25773,
+            "priority": "VeryHigh"
+          },
+          {
+            "path": "/assets/js/site.js",
+            "resourceType": "Script",
+            "startMs": 66.4,
+            "endMs": 103.7,
+            "transferBytes": 41696,
+            "priority": "Low"
+          },
+          {
+            "path": "/assets/js/pwa-register.js",
+            "resourceType": "Script",
+            "startMs": 66.9,
+            "endMs": 109.7,
+            "transferBytes": 12893,
+            "priority": "Low"
+          },
+          {
+            "path": "/assets/js/offline-availability.js",
+            "resourceType": "Script",
+            "startMs": 76.8,
+            "endMs": 122.4,
+            "transferBytes": 3713,
+            "priority": "Low"
+          },
+          {
+            "path": "/assets/js/authorial.js",
+            "resourceType": "Script",
+            "startMs": 78,
+            "endMs": 113.2,
+            "transferBytes": 65035,
+            "priority": "Low"
+          },
+          {
+            "path": "/assets/js/offline-reading.js",
+            "resourceType": "Script",
+            "startMs": 83.5,
+            "endMs": 129.5,
+            "transferBytes": 28115,
+            "priority": "Low"
+          },
+          {
+            "path": "/assets/css/design-tokens.css",
+            "resourceType": "Stylesheet",
+            "startMs": 84.9,
+            "endMs": 119.7,
+            "transferBytes": 3992,
+            "priority": "VeryHigh"
+          },
+          {
+            "path": "/assets/css/navigation.css",
+            "resourceType": "Stylesheet",
+            "startMs": 85.5,
+            "endMs": 125.7,
+            "transferBytes": 18592,
+            "priority": "VeryHigh"
+          },
+          {
+            "path": "/assets/js/analytics.mjs",
+            "resourceType": "Script",
+            "startMs": 130.9,
+            "endMs": 149.2,
+            "transferBytes": 33076,
+            "priority": "High"
+          },
+          {
+            "path": "/assets/brand/ro-architect-brand.webp",
+            "resourceType": "Image",
+            "startMs": 138.5,
+            "endMs": 153.3,
+            "transferBytes": 12959,
+            "priority": "High"
+          },
+          {
+            "path": "/favicon.svg",
+            "resourceType": "Image",
+            "startMs": 236.5,
+            "endMs": 288.9,
+            "transferBytes": 2195,
+            "priority": "Low"
+          },
+          {
+            "path": "/favicon.svg",
+            "resourceType": "Other",
+            "startMs": 246.2,
+            "endMs": 278.5,
+            "transferBytes": 2195,
+            "priority": "High"
+          },
+          {
+            "path": "/assets/brand/android-icon-192x192.png",
+            "resourceType": "Other",
+            "startMs": 270.1,
+            "endMs": 301.5,
+            "transferBytes": 29767,
+            "priority": "High"
+          }
+        ]
+      }
+    },
+    "/notificacoes/": {
+      "samples": [
+        {
+          "lcpMs": 2335.6,
+          "cls": 0.00072,
+          "fcpMs": 1805.6,
+          "tbtMs": 15,
+          "transferBytes": 275989,
+          "mainThreadMs": 621.9,
+          "requests": 18,
+          "lcpPhasesObservedMs": {
+            "timeToFirstByte": 10.4,
+            "elementRenderDelay": 163.7
+          },
+          "longTasksMs": [
+            80
+          ],
+          "scores": {
+            "performance": 0.97,
+            "accessibility": 1,
+            "best-practices": 0.96,
+            "seo": 1
+          }
+        },
+        {
+          "lcpMs": 2276.7,
+          "cls": 0.08019,
+          "fcpMs": 1805.7,
+          "tbtMs": 0,
+          "transferBytes": 275989,
+          "mainThreadMs": 696.1,
+          "requests": 18,
+          "lcpPhasesObservedMs": {
+            "timeToFirstByte": 10.8,
+            "elementRenderDelay": 174.8
+          },
+          "longTasksMs": [
+            74,
+            73
+          ],
+          "scores": {
+            "performance": 0.96,
+            "accessibility": 1,
+            "best-practices": 0.96,
+            "seo": 1
+          }
+        },
+        {
+          "lcpMs": 2281.2,
+          "cls": 0.08019,
+          "fcpMs": 1807.2,
+          "tbtMs": 0,
+          "transferBytes": 275989,
+          "mainThreadMs": 685.6,
+          "requests": 18,
+          "lcpPhasesObservedMs": {
+            "timeToFirstByte": 13.3,
+            "elementRenderDelay": 175.3
+          },
+          "longTasksMs": [
+            94
+          ],
+          "scores": {
+            "performance": 0.96,
+            "accessibility": 1,
+            "best-practices": 0.96,
+            "seo": 1
+          }
+        }
+      ],
+      "summary": {
+        "lcpMs": {
+          "median": 2281.2,
+          "min": 2276.7,
+          "max": 2335.6,
+          "mad": 4.5
+        },
+        "cls": {
+          "median": 0.08019,
+          "min": 0.00072,
+          "max": 0.08019,
+          "mad": 0
+        },
+        "fcpMs": {
+          "median": 1805.7,
+          "min": 1805.6,
+          "max": 1807.2,
+          "mad": 0.1
+        },
+        "tbtMs": {
+          "median": 0,
+          "min": 0,
+          "max": 15,
+          "mad": 0
+        },
+        "transferBytes": {
+          "median": 275989,
+          "min": 275989,
+          "max": 275989,
+          "mad": 0
+        },
+        "mainThreadMs": {
+          "median": 685.6,
+          "min": 621.9,
+          "max": 696.1,
+          "mad": 10.5
+        },
+        "requests": {
+          "median": 18,
+          "min": 18,
+          "max": 18,
+          "mad": 0
+        }
+      },
+      "traceSample": 3,
+      "trace": {
+        "lcpNode": "main#main > section.web-push-hero > div.container > p",
+        "shiftSources": [
+          {
+            "selector": "body > main#main",
+            "score": 0.08019,
+            "possibleCauses": []
+          }
+        ],
+        "blockers": [
+          {
+            "path": "/assets/css/mobile-enhancements.css",
+            "estimatedMs": 302
+          },
+          {
+            "path": "/assets/css/design-tokens.css",
+            "estimatedMs": 152
+          },
+          {
+            "path": "/assets/css/contrast.css",
+            "estimatedMs": 452
+          },
+          {
+            "path": "/assets/css/navigation.css",
+            "estimatedMs": 452
+          },
+          {
+            "path": "/assets/css/web-push.css",
+            "estimatedMs": 452
+          },
+          {
+            "path": "/assets/css/site.css",
+            "estimatedMs": 1052
+          },
+          {
+            "path": "/assets/js/web-push-language.js",
+            "estimatedMs": 902
+          },
+          {
+            "path": "/assets/js/contrast.js",
+            "estimatedMs": 452
+          }
+        ],
+        "cssCoverage": [
+          {
+            "path": "/assets/css/site.css",
+            "totalBytes": 38292,
+            "unusedBytes": 37041
+          },
+          {
+            "path": "/assets/css/navigation.css",
+            "totalBytes": 18405,
+            "unusedBytes": 14280
+          }
+        ],
+        "waterfall": [
+          {
+            "path": "/notificacoes/",
+            "resourceType": "Document",
+            "startMs": 2.2,
+            "endMs": 12.6,
+            "transferBytes": 13371,
+            "priority": "VeryHigh"
+          },
+          {
+            "path": "/assets/js/web-push-language.js",
+            "resourceType": "Script",
+            "startMs": 43.5,
+            "endMs": 53.1,
+            "transferBytes": 48063,
+            "priority": "High"
+          },
+          {
+            "path": "/site.webmanifest",
+            "resourceType": "Manifest",
+            "startMs": 44.8,
+            "endMs": 55.5,
+            "transferBytes": 2189,
+            "priority": "Medium"
+          },
+          {
+            "path": "/assets/js/contrast.js",
+            "resourceType": "Script",
+            "startMs": 60.3,
+            "endMs": 69.1,
+            "transferBytes": 7618,
+            "priority": "High"
+          },
+          {
+            "path": "/assets/css/site.css",
+            "resourceType": "Stylesheet",
+            "startMs": 74.1,
+            "endMs": 85.4,
+            "transferBytes": 38479,
+            "priority": "VeryHigh"
+          },
+          {
+            "path": "/assets/css/mobile-enhancements.css",
+            "resourceType": "Stylesheet",
+            "startMs": 74.4,
+            "endMs": 94.9,
+            "transferBytes": 1394,
+            "priority": "VeryHigh"
+          },
+          {
+            "path": "/assets/css/web-push.css",
+            "resourceType": "Stylesheet",
+            "startMs": 74.6,
+            "endMs": 88.6,
+            "transferBytes": 6199,
+            "priority": "VeryHigh"
+          },
+          {
+            "path": "/assets/css/contrast.css",
+            "resourceType": "Stylesheet",
+            "startMs": 74.9,
+            "endMs": 90,
+            "transferBytes": 5681,
+            "priority": "VeryHigh"
+          },
+          {
+            "path": "/assets/js/site.js",
+            "resourceType": "Script",
+            "startMs": 77.5,
+            "endMs": 96.5,
+            "transferBytes": 41696,
+            "priority": "Low"
+          },
+          {
+            "path": "/assets/js/pwa-register.js",
+            "resourceType": "Script",
+            "startMs": 77.8,
+            "endMs": 108.3,
+            "transferBytes": 12893,
+            "priority": "Low"
+          },
+          {
+            "path": "/assets/js/offline-reading.js",
+            "resourceType": "Script",
+            "startMs": 90.5,
+            "endMs": 108.8,
+            "transferBytes": 28115,
+            "priority": "Low"
+          },
+          {
+            "path": "/assets/js/web-push.mjs",
+            "resourceType": "Script",
+            "startMs": 78.2,
+            "endMs": 99.9,
+            "transferBytes": 591,
+            "priority": "High"
+          },
+          {
+            "path": "/assets/css/design-tokens.css",
+            "resourceType": "Stylesheet",
+            "startMs": 98.6,
+            "endMs": 118.4,
+            "transferBytes": 3992,
+            "priority": "VeryHigh"
+          },
+          {
+            "path": "/assets/css/navigation.css",
+            "resourceType": "Stylesheet",
+            "startMs": 98.9,
+            "endMs": 114.8,
+            "transferBytes": 18592,
+            "priority": "VeryHigh"
+          },
+          {
+            "path": "/assets/brand/ro-architect-brand.webp",
+            "resourceType": "Image",
+            "startMs": 123.4,
+            "endMs": 137.9,
+            "transferBytes": 12959,
+            "priority": "High"
+          },
+          {
+            "path": "/favicon.svg",
+            "resourceType": "Image",
+            "startMs": 201.7,
+            "endMs": 214.8,
+            "transferBytes": 2195,
+            "priority": "Low"
+          },
+          {
+            "path": "/favicon.svg",
+            "resourceType": "Other",
+            "startMs": 210.2,
+            "endMs": 224.8,
+            "transferBytes": 2195,
+            "priority": "High"
+          },
+          {
+            "path": "/assets/brand/android-icon-192x192.png",
+            "resourceType": "Other",
+            "startMs": 211,
+            "endMs": 226.8,
+            "transferBytes": 29767,
+            "priority": "High"
+          }
+        ]
+      }
+    },
+    "/offline.html": {
+      "samples": [
+        {
+          "lcpMs": 1506.2,
+          "cls": 0,
+          "fcpMs": 1506.2,
+          "tbtMs": 0,
+          "transferBytes": 75674,
+          "mainThreadMs": 295.2,
+          "requests": 8,
+          "lcpPhasesObservedMs": {
+            "timeToFirstByte": 13.8,
+            "elementRenderDelay": 126.8
+          },
+          "longTasksMs": [],
+          "scores": {
+            "performance": 1,
+            "accessibility": 1,
+            "best-practices": 0.96,
+            "seo": 0.5
+          }
+        },
+        {
+          "lcpMs": 1504,
+          "cls": 0,
+          "fcpMs": 1504,
+          "tbtMs": 0,
+          "transferBytes": 75674,
+          "mainThreadMs": 288.8,
+          "requests": 8,
+          "lcpPhasesObservedMs": {
+            "timeToFirstByte": 11.2,
+            "elementRenderDelay": 125
+          },
+          "longTasksMs": [],
+          "scores": {
+            "performance": 1,
+            "accessibility": 1,
+            "best-practices": 0.96,
+            "seo": 0.5
+          }
+        },
+        {
+          "lcpMs": 1504.7,
+          "cls": 0.02164,
+          "fcpMs": 1504.7,
+          "tbtMs": 0,
+          "transferBytes": 75674,
+          "mainThreadMs": 362.2,
+          "requests": 8,
+          "lcpPhasesObservedMs": {
+            "timeToFirstByte": 31.1,
+            "elementRenderDelay": 116.5
+          },
+          "longTasksMs": [
+            51
+          ],
+          "scores": {
+            "performance": 1,
+            "accessibility": 1,
+            "best-practices": 0.96,
+            "seo": 0.5
+          }
+        }
+      ],
+      "summary": {
+        "lcpMs": {
+          "median": 1504.7,
+          "min": 1504,
+          "max": 1506.2,
+          "mad": 0.7
+        },
+        "cls": {
+          "median": 0,
+          "min": 0,
+          "max": 0.02164,
+          "mad": 0
+        },
+        "fcpMs": {
+          "median": 1504.7,
+          "min": 1504,
+          "max": 1506.2,
+          "mad": 0.7
+        },
+        "tbtMs": {
+          "median": 0,
+          "min": 0,
+          "max": 0,
+          "mad": 0
+        },
+        "transferBytes": {
+          "median": 75674,
+          "min": 75674,
+          "max": 75674,
+          "mad": 0
+        },
+        "mainThreadMs": {
+          "median": 295.2,
+          "min": 288.8,
+          "max": 362.2,
+          "mad": 6.4
+        },
+        "requests": {
+          "median": 8,
+          "min": 8,
+          "max": 8,
+          "mad": 0
+        }
+      },
+      "traceSample": 3,
+      "trace": {
+        "lcpNode": "body > main > p",
+        "shiftSources": [
+          {
+            "selector": "body > main",
+            "score": 0.02164,
+            "possibleCauses": []
+          }
+        ],
+        "blockers": [
+          {
+            "path": "/assets/js/contrast.js",
+            "estimatedMs": 452
+          },
+          {
+            "path": "/assets/css/navigation.css",
+            "estimatedMs": 602
+          },
+          {
+            "path": "/assets/css/contrast.css",
+            "estimatedMs": 302
+          },
+          {
+            "path": "/assets/css/design-tokens.css",
+            "estimatedMs": 302
+          },
+          {
+            "path": "/assets/css/offline.css",
+            "estimatedMs": 152
+          }
+        ],
+        "cssCoverage": [
+          {
+            "path": "/assets/css/navigation.css",
+            "totalBytes": 18405,
+            "unusedBytes": 16808
+          }
+        ],
+        "waterfall": [
+          {
+            "path": "/offline.html",
+            "resourceType": "Document",
+            "startMs": 1.4,
+            "endMs": 30.3,
+            "transferBytes": 1563,
+            "priority": "VeryHigh"
+          },
+          {
+            "path": "/assets/js/contrast.js",
+            "resourceType": "Script",
+            "startMs": 68.8,
+            "endMs": 78.2,
+            "transferBytes": 7618,
+            "priority": "High"
+          },
+          {
+            "path": "/assets/css/offline.css",
+            "resourceType": "Stylesheet",
+            "startMs": 83.8,
+            "endMs": 92.4,
+            "transferBytes": 1439,
+            "priority": "VeryHigh"
+          },
+          {
+            "path": "/assets/css/contrast.css",
+            "resourceType": "Stylesheet",
+            "startMs": 84.1,
+            "endMs": 97.2,
+            "transferBytes": 5681,
+            "priority": "VeryHigh"
+          },
+          {
+            "path": "/assets/js/analytics.mjs",
+            "resourceType": "Script",
+            "startMs": 84.4,
+            "endMs": 94.7,
+            "transferBytes": 33076,
+            "priority": "High"
+          },
+          {
+            "path": "/assets/js/offline-availability.js",
+            "resourceType": "Script",
+            "startMs": 84.6,
+            "endMs": 100.8,
+            "transferBytes": 3713,
+            "priority": "Low"
+          },
+          {
+            "path": "/assets/css/design-tokens.css",
+            "resourceType": "Stylesheet",
+            "startMs": 99.9,
+            "endMs": 112.2,
+            "transferBytes": 3992,
+            "priority": "VeryHigh"
+          },
+          {
+            "path": "/assets/css/navigation.css",
+            "resourceType": "Stylesheet",
+            "startMs": 101.5,
+            "endMs": 115.7,
+            "transferBytes": 18592,
+            "priority": "VeryHigh"
+          }
+        ]
+      }
+    },
+    "/en/offline.html": {
+      "samples": [
+        {
+          "lcpMs": 1505.3,
+          "cls": 0.02942,
+          "fcpMs": 1505.3,
+          "tbtMs": 0,
+          "transferBytes": 75607,
+          "mainThreadMs": 389.8,
+          "requests": 8,
+          "lcpPhasesObservedMs": {
+            "timeToFirstByte": 13.1,
+            "elementRenderDelay": 123.5
+          },
+          "longTasksMs": [
+            103
+          ],
+          "scores": {
+            "performance": 1,
+            "accessibility": 1,
+            "best-practices": 0.96,
+            "seo": 0.5
+          }
+        },
+        {
+          "lcpMs": 1507.6,
+          "cls": 0,
+          "fcpMs": 1507.6,
+          "tbtMs": 0,
+          "transferBytes": 75607,
+          "mainThreadMs": 302.7,
+          "requests": 8,
+          "lcpPhasesObservedMs": {
+            "timeToFirstByte": 12.8,
+            "elementRenderDelay": 127.3
+          },
+          "longTasksMs": [],
+          "scores": {
+            "performance": 1,
+            "accessibility": 1,
+            "best-practices": 0.96,
+            "seo": 0.5
+          }
+        },
+        {
+          "lcpMs": 1504.3,
+          "cls": 0,
+          "fcpMs": 1504.3,
+          "tbtMs": 0,
+          "transferBytes": 75607,
+          "mainThreadMs": 256.7,
+          "requests": 8,
+          "lcpPhasesObservedMs": {
+            "timeToFirstByte": 11.3,
+            "elementRenderDelay": 118.6
+          },
+          "longTasksMs": [],
+          "scores": {
+            "performance": 1,
+            "accessibility": 1,
+            "best-practices": 0.96,
+            "seo": 0.5
+          }
+        }
+      ],
+      "summary": {
+        "lcpMs": {
+          "median": 1505.3,
+          "min": 1504.3,
+          "max": 1507.6,
+          "mad": 1
+        },
+        "cls": {
+          "median": 0,
+          "min": 0,
+          "max": 0.02942,
+          "mad": 0
+        },
+        "fcpMs": {
+          "median": 1505.3,
+          "min": 1504.3,
+          "max": 1507.6,
+          "mad": 1
+        },
+        "tbtMs": {
+          "median": 0,
+          "min": 0,
+          "max": 0,
+          "mad": 0
+        },
+        "transferBytes": {
+          "median": 75607,
+          "min": 75607,
+          "max": 75607,
+          "mad": 0
+        },
+        "mainThreadMs": {
+          "median": 302.7,
+          "min": 256.7,
+          "max": 389.8,
+          "mad": 46
+        },
+        "requests": {
+          "median": 8,
+          "min": 8,
+          "max": 8,
+          "mad": 0
+        }
+      },
+      "traceSample": 1,
+      "trace": {
+        "lcpNode": "body > main > p",
+        "shiftSources": [
+          {
+            "selector": "body > main",
+            "score": 0.02942,
+            "possibleCauses": []
+          }
+        ],
+        "blockers": [
+          {
+            "path": "/assets/js/contrast.js",
+            "estimatedMs": 452
+          },
+          {
+            "path": "/assets/css/navigation.css",
+            "estimatedMs": 602
+          },
+          {
+            "path": "/assets/css/contrast.css",
+            "estimatedMs": 302
+          },
+          {
+            "path": "/assets/css/offline.css",
+            "estimatedMs": 152
+          },
+          {
+            "path": "/assets/css/design-tokens.css",
+            "estimatedMs": 302
+          }
+        ],
+        "cssCoverage": [
+          {
+            "path": "/assets/css/navigation.css",
+            "totalBytes": 18405,
+            "unusedBytes": 16808
+          }
+        ],
+        "waterfall": [
+          {
+            "path": "/en/offline.html",
+            "resourceType": "Document",
+            "startMs": 2.1,
+            "endMs": 12.3,
+            "transferBytes": 1496,
+            "priority": "VeryHigh"
+          },
+          {
+            "path": "/assets/js/contrast.js",
+            "resourceType": "Script",
+            "startMs": 65.6,
+            "endMs": 75,
+            "transferBytes": 7618,
+            "priority": "High"
+          },
+          {
+            "path": "/assets/css/offline.css",
+            "resourceType": "Stylesheet",
+            "startMs": 80.5,
+            "endMs": 91,
+            "transferBytes": 1439,
+            "priority": "VeryHigh"
+          },
+          {
+            "path": "/assets/css/contrast.css",
+            "resourceType": "Stylesheet",
+            "startMs": 80.9,
+            "endMs": 92.2,
+            "transferBytes": 5681,
+            "priority": "VeryHigh"
+          },
+          {
+            "path": "/assets/js/analytics.mjs",
+            "resourceType": "Script",
+            "startMs": 81.3,
+            "endMs": 91.6,
+            "transferBytes": 33076,
+            "priority": "High"
+          },
+          {
+            "path": "/assets/js/offline-availability.js",
+            "resourceType": "Script",
+            "startMs": 81.6,
+            "endMs": 95.5,
+            "transferBytes": 3713,
+            "priority": "Low"
+          },
+          {
+            "path": "/assets/css/design-tokens.css",
+            "resourceType": "Stylesheet",
+            "startMs": 95.2,
+            "endMs": 106.9,
+            "transferBytes": 3992,
+            "priority": "VeryHigh"
+          },
+          {
+            "path": "/assets/css/navigation.css",
+            "resourceType": "Stylesheet",
+            "startMs": 95.9,
+            "endMs": 110.1,
+            "transferBytes": 18592,
+            "priority": "VeryHigh"
+          }
+        ]
+      }
+    },
+    "/es/offline.html": {
+      "samples": [
+        {
+          "lcpMs": 1516.2,
+          "cls": 0.02062,
+          "fcpMs": 1516.2,
+          "tbtMs": 0,
+          "transferBytes": 75677,
+          "mainThreadMs": 371.5,
+          "requests": 8,
+          "lcpPhasesObservedMs": {
+            "timeToFirstByte": 13.5,
+            "elementRenderDelay": 157.8
+          },
+          "longTasksMs": [
+            71
+          ],
+          "scores": {
+            "performance": 1,
+            "accessibility": 1,
+            "best-practices": 0.96,
+            "seo": 0.5
+          }
+        },
+        {
+          "lcpMs": 1505.4,
+          "cls": 0,
+          "fcpMs": 1505.4,
+          "tbtMs": 0,
+          "transferBytes": 75677,
+          "mainThreadMs": 362.1,
+          "requests": 8,
+          "lcpPhasesObservedMs": {
+            "timeToFirstByte": 12.5,
+            "elementRenderDelay": 127.9
+          },
+          "longTasksMs": [
+            76
+          ],
+          "scores": {
+            "performance": 1,
+            "accessibility": 1,
+            "best-practices": 0.96,
+            "seo": 0.5
+          }
+        },
+        {
+          "lcpMs": 1509.4,
+          "cls": 0.02062,
+          "fcpMs": 1509.4,
+          "tbtMs": 0,
+          "transferBytes": 75677,
+          "mainThreadMs": 376.2,
+          "requests": 8,
+          "lcpPhasesObservedMs": {
+            "timeToFirstByte": 12,
+            "elementRenderDelay": 317.5
+          },
+          "longTasksMs": [],
+          "scores": {
+            "performance": 1,
+            "accessibility": 1,
+            "best-practices": 0.96,
+            "seo": 0.5
+          }
+        }
+      ],
+      "summary": {
+        "lcpMs": {
+          "median": 1509.4,
+          "min": 1505.4,
+          "max": 1516.2,
+          "mad": 4
+        },
+        "cls": {
+          "median": 0.02062,
+          "min": 0,
+          "max": 0.02062,
+          "mad": 0
+        },
+        "fcpMs": {
+          "median": 1509.4,
+          "min": 1505.4,
+          "max": 1516.2,
+          "mad": 4
+        },
+        "tbtMs": {
+          "median": 0,
+          "min": 0,
+          "max": 0,
+          "mad": 0
+        },
+        "transferBytes": {
+          "median": 75677,
+          "min": 75677,
+          "max": 75677,
+          "mad": 0
+        },
+        "mainThreadMs": {
+          "median": 371.5,
+          "min": 362.1,
+          "max": 376.2,
+          "mad": 4.7
+        },
+        "requests": {
+          "median": 8,
+          "min": 8,
+          "max": 8,
+          "mad": 0
+        }
+      },
+      "traceSample": 3,
+      "trace": {
+        "lcpNode": "body > main > p",
+        "shiftSources": [
+          {
+            "selector": "body > main",
+            "score": 0.02062,
+            "possibleCauses": []
+          }
+        ],
+        "blockers": [
+          {
+            "path": "/assets/js/contrast.js",
+            "estimatedMs": 453
+          },
+          {
+            "path": "/assets/css/contrast.css",
+            "estimatedMs": 303
+          },
+          {
+            "path": "/assets/css/navigation.css",
+            "estimatedMs": 603
+          },
+          {
+            "path": "/assets/css/design-tokens.css",
+            "estimatedMs": 303
+          },
+          {
+            "path": "/assets/css/offline.css",
+            "estimatedMs": 153
+          }
+        ],
+        "cssCoverage": [
+          {
+            "path": "/assets/css/navigation.css",
+            "totalBytes": 18405,
+            "unusedBytes": 16808
+          }
+        ],
+        "waterfall": [
+          {
+            "path": "/es/offline.html",
+            "resourceType": "Document",
+            "startMs": 1.3,
+            "endMs": 12.7,
+            "transferBytes": 1566,
+            "priority": "VeryHigh"
+          },
+          {
+            "path": "/assets/js/contrast.js",
+            "resourceType": "Script",
+            "startMs": 44.1,
+            "endMs": 192.5,
+            "transferBytes": 7618,
+            "priority": "High"
+          },
+          {
+            "path": "/assets/css/offline.css",
+            "resourceType": "Stylesheet",
+            "startMs": 203.8,
+            "endMs": 222.8,
+            "transferBytes": 1439,
+            "priority": "VeryHigh"
+          },
+          {
+            "path": "/assets/css/contrast.css",
+            "resourceType": "Stylesheet",
+            "startMs": 204.3,
+            "endMs": 235.6,
+            "transferBytes": 5681,
+            "priority": "VeryHigh"
+          },
+          {
+            "path": "/assets/js/analytics.mjs",
+            "resourceType": "Script",
+            "startMs": 205,
+            "endMs": 232.2,
+            "transferBytes": 33076,
+            "priority": "High"
+          },
+          {
+            "path": "/assets/js/offline-availability.js",
+            "resourceType": "Script",
+            "startMs": 205.8,
+            "endMs": 239.5,
+            "transferBytes": 3713,
+            "priority": "Low"
+          },
+          {
+            "path": "/assets/css/design-tokens.css",
+            "resourceType": "Stylesheet",
+            "startMs": 244,
+            "endMs": 269.9,
+            "transferBytes": 3992,
+            "priority": "VeryHigh"
+          },
+          {
+            "path": "/assets/css/navigation.css",
+            "resourceType": "Stylesheet",
+            "startMs": 244.5,
+            "endMs": 273.8,
+            "transferBytes": 18592,
+            "priority": "VeryHigh"
+          }
+        ]
+      }
+    }
+  }
+}

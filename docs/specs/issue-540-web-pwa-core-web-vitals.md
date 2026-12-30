@@ -1,0 +1,110 @@
+# #540 — Desempenho Web e PWA e Core Web Vitals
+
+## Base e decisões
+
+- Revisão de referência `6c8427c289893dc366ce0a278e27a6707ece92f1`, sincronizada com `origin/main` em 2026-12-30 UTC. Branch única `perf/web-pwa-core-web-vitals`. Última release `1.22.3`, SHA `4bb6709f782f54b2fe8ebf87db63ca5fa007873b`.
+- A base incorpora #579 e #580. Preservar seleção de impacto, agrupamento Lighthouse, matriz PWA e diagnóstico de acessibilidade. #515 está encerrada e suas políticas de borda seguem como invariantes. #530 segue aberta. O escopo editorial dessa iniciativa permanece independente. A consulta inicial não encontrou PR aberto para `main`.
+- A [ADR 0029](../adr/0029-propor-integridade-e-leitura-offline-do-pwa.md) rege integridade, revisão, frescor e leitura offline. Navigation Preload permanece desativado conforme decisão do mantenedor. As ADRs 0030 e 0055 seguem propostas. Preservar os contratos de release, de identidade do PWA e de consentimento referenciados no [índice de ADRs](../adr/README.md).
+- O [histórico #538](seo-geo-governanca-desempenho.md) registra CLS 0,132 nas homes EN e ES, 0,001 em PT e LCP de 3,800–3,967 s nos artigos. O `fetchpriority="high"` nas capas piorou LCP no ensaio anterior. A revisão, o navegador e o ruído de cada execução entram na interpretação.
+- O Lighthouse hospedado concluiu a auditoria integral de 53 URLs × 3 na revisão de referência. Plano, sete lotes e consolidação conferidos pelo evento e pela tentativa. Esse resultado identifica a cobertura de CI na base. As comparações abaixo usam as amostras locais do mesmo protocolo. [Run 52643265052, tentativa 1](https://github.com/rodri-oliveira-dev/rodri-oliveira-dev.github.io/actions/runs/52643265052/attempts/1)
+
+## Protocolo e critérios definidos antes dos experimentos
+
+1. Usar cópia descartável em loopback da revisão testada. Aplicar às rotas medidas os ajustes HTTP da fixture Lighthouse já versionada e recalcular a revisão PWA nessa cópia. Navegar com consentimento inicial ausente, sem coleta ou chamadas à API real. Testar os demais estados por fixture e mocks. Usar a mesma árvore, porta, navegador e política de servidor em cada par, variando uma hipótese de cada vez.
+2. Coletar com `@lhci/cli@0.15.1`, `lighthouserc.cjs`, Chrome for Testing do Playwright 1.65.0 e perfis frios. Móvel usa os padrões simulados da configuração versionada. Desktop usa o preset Lighthouse `desktop` como controle explícito. Registrar modos, dimensões, perfis de CPU/rede e revisões a partir dos relatórios. Homologar instalação e comportamento do launcher na matriz física.
+3. Medir três amostras por rota e condição. Manter a ordem das rotas nos pares e alternar a ordem das revisões se forem necessárias novas amostras. Registrar todas as amostras, mediana e mínimo/máximo. Usar pelo menos cinco amostras por condição se a dispersão esconder um efeito plausível e próximo da tolerância. Isolar CPU durante coleta e descartar amostra somente por falha registrada de fixture, navegador ou ferramenta.
+4. Considerar ganho material quando a mediana melhorar mais que 100 ms **e** 5% em LCP/FCP, 0,02 em CLS, 50 ms **e** 10% em TBT/interação, ou 10 KiB e 5% em transferência. Usar os mesmos limites para piora em controles. Exigir que a maioria das amostras sustente a direção e que a diferença supere a dispersão típica de cada série, medida pelo desvio absoluto mediano. Aumento material isolado, falha funcional ou dados inconclusivos impedem manter o candidato. Mudanças em contagem de requests seriam explicadas pelo waterfall. Limiares de laboratório complementam os checks existentes e CLS ≤0,10 é objetivo nos casos reproduzíveis.
+5. Medir LCP, fases, FCP, CLS e fontes, TBT, long tasks, bytes e requests. Usar waterfall e nós de shift do Lighthouse e observadores de navegação/interação locais. Registrar amostras sanitizadas e resumo dos traces. Usar visita quente com o mesmo perfil, nova navegação controlada pelo worker, rota offline salva/fallback e reconexão em condições distintas. Cobrir instalação quando disponível e documentar dispositivos indisponíveis.
+6. Campo p75 tem referências LCP ≤2,5 s, CLS ≤0,10 e INP ≤200 ms. TBT, Event Timing em fixtures e tempos de ações são diagnósticos de laboratório. Registrar cobertura de CrUX, PageSpeed Insights e Search Console somente com acesso e amostra identificáveis. Sem instrumentação ou telemetria adicional.
+
+### Matriz de cobertura
+
+| Requisito | Verificação | Evidência e aceite |
+| --- | --- | --- |
+| RF-01 / #541 | Homes e artigo de eventos de domínio na perspectiva da arquitetura nos três idiomas em mobile e desktop. Amostra móvel inclui catálogos, currículo, serviços, estudo de caso, biblioteca, notificações e fallbacks. | Baseline, perfil de coleta, amostras e limitações. |
+| RF-02 / #542 | Waterfall, fases LCP, cobertura CSS/JS e experimento isolado. | Ganho reproduzível com controles, ou rejeição, primeira pintura, tema, CSP e offline. |
+| RF-03 / #543 | Homes nos três idiomas, larguras 320/360/390/768/1024/1440 CSS px, claro/escuro/alto contraste, reflow, teclado e movimento reduzido. | Fontes de CLS confirmadas ou inconclusivas, comparação de estabilidade e acessibilidade. |
+| RF-04 / #544 | Home → catálogo → artigo → voltar, pesquisa/filtros, favorito, troca de idioma/tema, offline e reconexão. | Matriz de tempos, Chromium/Firefox/WebKit e integridade do cache, progresso, leitura e biblioteca. |
+| RF-05 / #545 | Seletores, fixtures positivas e negativas, orçamentos, comparabilidade, evidência e gates. | Orçamentos demonstrados, limiares e cobertura existentes preservados. |
+| RF-06 / #546 | Comparativo final, gates integrados, classificação de release, rollback e revisão. | PR único e resultados vinculados ao SHA. |
+| NFR-01 | LCP/CLS/INP de campo e comparação laboratorial por superfície. | Tolerâncias e critérios deste protocolo. |
+| NFR-02 | WCAG 2.2 AA como objetivo, temas, teclado, conteúdo, leitores de tela e PDFs. | Gates e avaliação proporcional, com limites físicos declarados. |
+| NFR-03 | CSP, Trusted Types, Analytics com consentimento, Web Push, WebMCP e Agent Readiness. | Contratos estáticos e fixtures, sem efeitos produtivos. |
+| NFR-04 | SEO/GEO, idiomas, sitemap, canonical/hreflang, RSS e JSON-LD. | Gate de SEO e `lastmod` apenas para superfícies publicadas realmente afetadas. |
+| NFR-05 | Contratos PWA, revisão, atualização, operação offline e compatibilidade. | Matriz cross-browser e evidência por cenário. |
+| NFR-06 | Proteção da `main`, qualidade e custos de CI, classificação da informação. | Uma branch, checkpoints remotos sequenciais e um PR para revisão. |
+
+### Rollback
+
+Antes do merge, reverter seletivamente o commit funcional que introduzir regressão e retestar o conjunto. Para mudança publicada, reconciliar os artefatos com o checkout revertido, validar a revisão determinística do PWA, determinar o perfil de release pelo diff desde a última publicação comprovada e seguir a aprovação correspondente. Confirmar conteúdo, frescor, condições de cache e leitura salva com a revisão corrigida.
+
+### Referências de trabalho
+
+Consulta em 2026-12-30. Aplicar as sugestões de prioridade e renderização apenas após medir a competição real por recursos. As recomendações de CSS/JS inline, carregamento assíncrono e priorização da imagem de LCP continuam subordinadas à CSP, ao fallback e ao resultado do experimento controlado. [Catálogo Modern Web Guidance](https://developer.chrome.com/docs/modern-web-guidance/guides) · [Guia de desempenho na revisão fixada pelo repositório](https://github.com/GoogleChrome/modern-web-guidance/blob/9eb7c2884b645e85d6da1731fcaa96f5146f01a6/skills/modern-web-guidance/guides/performance/performance.md) · [Prioridade de imagens na mesma revisão](https://github.com/GoogleChrome/modern-web-guidance/blob/9eb7c2884b645e85d6da1731fcaa96f5146f01a6/skills/modern-web-guidance/guides/performance/optimize-image-priority.md) · [LCP](https://web.dev/articles/optimize-lcp) · [CLS](https://web.dev/articles/optimize-cls) · [INP](https://web.dev/articles/optimize-inp)
+
+## #541 — Fundação e baseline
+
+Execução em Windows 11 Pro, Node 24.24.0, Python 3.14.5, Playwright 1.65.0, Google Chrome for Testing 158.0.8127.18, LHCI 0.15.1 e Lighthouse 12.6.1. Artefatos locais vêm de `git archive` da revisão de referência. Na coleta Lighthouse, o servidor HTTP escutou em `127.0.0.1:8840`. A tentativa inicial em 8080 terminou com intersticial de conexão e foi descartada sem amostras válidas. A repetição verificou HTTP 200 do servidor da fixture antes da coleta.
+
+### Lighthouse móvel
+
+19 rotas × 3 amostras. Emulação 412 × 823 CSS px, DPR 1,75, CPU 4×, modelo `simulate` com RTT 150 ms e 1.638,4 kbps. Transferência da fixture HTTP sem compressão. O diagnóstico por fases usa tempos observados do trace local, enquanto LCP/FCP/TBT principais usam o modelo simulado do Lighthouse. [Amostras, medianas, amplitude, MAD, cobertura e extratos de waterfall](../evidence/issue-540/baseline-mobile.json)
+
+| Superfície | PT-BR mediana LCP / CLS | EN mediana LCP / CLS | ES-419 mediana LCP / CLS |
+| --- | ---: | ---: | ---: |
+| Home | 2.889,5 ms / 0,13923 | 2.974,9 ms / 0,00072 | 2.970,1 ms / 0,00072 |
+| Artigo arquitetural | 3.832,8 ms / 0,09198 | 3.868,5 ms / 0,09198 | 4.095,1 ms / 0,09198 |
+| Catálogo | 2.939,1 ms / 0,09063 | 2.985,8 ms / 0,00072 | 2.929,7 ms / 0,09063 |
+| Biblioteca | 2.638,7 ms / 0,32468 | 2.708,7 ms / 0,32415 | 2.703,7 ms / 0,32442 |
+
+O `lhci assert` aplicado ao inventário normal passou em 13 rotas, 39 relatórios, com a configuração versionada. Nas seis rotas diagnósticas fora do inventário, as bibliotecas e fallbacks usam `noindex` intencional e acumulam escores SEO de 0,63 e 0,50. Rodar a asserção também nessas rotas resultou no erro de indexabilidade esperado. As três bibliotecas tiveram aviso de desempenho. A cobertura complementar é diagnóstica e a configuração do gate continua vigente.
+
+O padrão histórico de CLS por idioma mudou. Nesta revisão, PT-BR apresentou `0,13923` na home e EN/ES-419 ficaram em `0,00072`. O trace atribui `0,13851` ao deslocamento de `main` e propõe associação com a imagem da hero, que já tem dimensões HTML. A geometria renderizada e a ordem de mudanças ainda precisam isolar o gatilho. Currículo PT-BR teve `0,14580` e os três artigos arquiteturais ficaram em `0,09198`.
+
+### Lighthouse desktop
+
+6 rotas × 3 amostras. Emulação 1350 × 940 CSS px, DPR 1, CPU 1×, RTT 40 ms, 10.240 kbps, `simulate` e `--settings.preset=desktop`. O `lhci assert` passou em todas as rotas da amostra. [Amostras e extratos dos traces](../evidence/issue-540/baseline-desktop.json)
+
+| Superfície | PT-BR mediana LCP / CLS | EN mediana LCP / CLS | ES-419 mediana LCP / CLS |
+| --- | ---: | ---: | ---: |
+| Home | 732,7 ms / 0,03803 | 642,8 ms / 0,05115 | 700,9 ms / 0,03426 |
+| Artigo arquitetural | 932,0 ms / 0,03403 | 784,0 ms / 0,03403 | 842,7 ms / 0,03403 |
+
+Para repetir o Lighthouse, aplicar a preparação local de `lighthouse.yml` na cópia da revisão identificada. Passar os caminhos do objeto `routes` do JSON selecionado em `LHCI_URLS`, como uma lista de URLs de loopback, e `LHCI_NUMBER_OF_RUNS=3`. Executar `lhci collect --config=lighthouserc.cjs` e resumir os relatórios com `node docs/evidence/issue-540/extract-lighthouse.mjs DIRETORIO_RELATORIOS SAIDA.json`. O extrator retém métricas, seletores e caminhos locais e omite HTML, screenshots, conteúdo textual dos nós e URLs externas. Aplicar `lhci assert --config=lighthouserc.cjs` com os relatórios das rotas do inventário versionado.
+
+### Navegação Chromium
+
+Três perfis novos por idioma, viewport 390 × 844 CSS px, rede local sem throttling. A fixture de `pwa.yml` preservou os bytes dos artigos salvos e foi servida com `serve-test-site.py` em `127.0.0.1:8841`. Executar `node docs/evidence/issue-540/measure-navigation.cjs http://127.0.0.1:8841`. Os números a seguir são medianas desde o início da ação até a navegação confirmada, em ms. Event Timing captura apenas eventos registrados acima do limiar de 16 ms. A maior duração registrada foi 32 ms entre as interações locais de busca, filtro e favorito. [Amostras com TTFB, SW, FCP, transferência, shifts e tarefas](../evidence/issue-540/baseline-navigation.json)
+
+| Jornada | PT-BR | EN | ES-419 |
+| --- | ---: | ---: | ---: |
+| Home fria → home controlada | 229 → 139 | 264 → 137 | 238 → 133 |
+| Catálogo inicial → acesso quente | 111 → 64 | 96 → 66 | 117 → 96 |
+| Artigo inicial → acesso quente | 108 → 72 | 108 → 73 | 157 → 111 |
+| Voltar ao catálogo com filtros | 88 | 72 | 64 |
+| Artigo salvo / biblioteca / fallback offline | 86 / 46 / 45 | 80 / 52 / 40 | 76 / 47 / 39 |
+| Catálogo após reconexão | 46 | 46 | 41 |
+
+A primeira home recebeu HTTP 200 da rede e as navegações offline do artigo e da biblioteca receberam HTTP 200 via worker. Os nove perfis confirmaram cópia salva, favorito, restauração da URL com filtros e fallback para caminho inédito. Esses tempos descrevem o Chromium de laboratório. Os cenários de conexão lenta, outras engines e modo instalado ficam na #544. CrUX, Search Console e Analytics de produção ficaram sem avaliação.
+
+### Verificações da #541
+
+- Lighthouse móvel, 57 amostras completas e asserções nas 13 rotas do inventário. Lighthouse desktop, 18 amostras e asserções nas seis rotas. Navegação Chromium, nove jornadas.
+- `pwa_revision.py` e 11 testes de revisão PWA aprovados. `test_assemble_site.py` teve quatro aprovações e dois skips de symlink no Windows. `test_sync_seo.py` teve 38 aprovações.
+- Seleção Lighthouse, serviços, idiomas e WebMCP tiveram 57 aprovações em `node --test`. Scripts da evidência passaram em `node --check`. Classificação da informação e `git diff --check` passaram. O sitemap ficou sem diff porque a etapa documenta a revisão publicada e seus testes.
+- Skills consultadas nesta etapa `portfolio-ci-automation`, `portfolio-design-governance`, `portfolio-accessibility`, `portfolio-seo-sitemap`, `portfolio-seo-audit` e `portfolio-localization`.
+
+### Estado do checkpoint
+
+Baseline e verificações locais concluídas. O commit da #541 aguarda o desbloqueio da assinatura GPG configurada no checkout. A tentativa foi interrompida enquanto aguardava o Pinentry. O SHA de referência continua em `6c8427c289893dc366ce0a278e27a6707ece92f1`. A branch de trabalho existe localmente. A confirmação remota e o início da #542 dependem da conclusão deste checkpoint.
+
+### Hipóteses priorizadas
+
+| Ordem | Hipótese e evidência inicial | Custo e risco |
+| --- | --- | --- |
+| 1 | Os diagramas editoriais disputam rede com a capa. Os quatro diagramas do artigo arquitetural foram baixados na navegação inicial, enquanto a capa mediu cerca de 108–109 kB. Avaliar uma intervenção nas imagens fora da primeira dobra e medir capa e transferência. | Moderado. Validar reserva de espaço, navegação sem JS, leitura salva e geração editorial. |
+| 2 | A descoberta das folhas importadas por `contrast.css` aumenta a cadeia crítica. Nos relatórios da home, `navigation.css` e `design-tokens.css` estão entre os bloqueadores após a folha principal. Cobertura CSS por rota é diagnóstico de execução inicial. | Alto para alterar folhas compartilhadas. Ensaiar somente o encadeamento e verificar cascata, primeira pintura, tema, impressão e custo. |
+| 3 | A inicialização do cabeçalho ou do conteúdo da biblioteca contribui para shifts. `main` cruza home, catálogo e currículo. O maior deslocamento nas bibliotecas envolve a sua seção interna. | Moderado. Isolar por trace e mutação controlada, sem inferir causa a partir do nó deslocado. |
+| 4 | O custo da primeira abertura do catálogo pode estar nos recursos e na inicialização da página. Medianas de rede e interações serão separadas de instalação/revisão do worker. | Alto se houver mudança de estratégia de cache ou prefetch. Começar pela medição com cache e reconexão. |
+
+Adiar o script de contraste tem risco direto na primeira pintura e exige demonstração de equivalência. O experimento de prioridade alta da capa já foi rejeitado em #538. Nenhum desses itens entra na baseline como alteração do site.
