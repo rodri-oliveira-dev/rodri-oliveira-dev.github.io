@@ -90,7 +90,7 @@ def select(event, sha, payload):
         base = comparison(event, sha, payload)
         if base is None:
             return "full", "Manual validation requests always run the full suite."
-        delta = git("diff", "--raw", "-z", "--no-renames", "--no-ext-diff", base, sha, "--")
+        delta = git("diff", "--raw", "-z", "--no-renames", "--no-ext-diff", "--ignore-submodules=none", base, sha, "--")
         mode = "noop" if docs_only(delta) else "full"
         scope = "Only verified internal documentation or an unchanged tree" if mode == "noop" else "Relevant or unclassified paths"
         return mode, f"{scope} in the full Git comparison `{base}` → `{sha}`."

@@ -10,6 +10,8 @@ import sys
 import time
 from pathlib import Path
 
+import quality_checks
+
 SHA = re.compile(r"[0-9a-f]{40}")
 FIXED_BRANCHES = {
     "automation/sync-devto-articles", "automation/sync-hashnode-articles",
@@ -20,11 +22,7 @@ EDITORIAL_FILES = {
     "assets/data/hashnode-articles.json", "newsletter/feed.xml",
     "index.html", "en/index.html", "es/index.html",
 }
-VALIDATION_WORKFLOWS = (
-    "site-validation.yml", "seo-validation.yml", "accessibility.yml",
-    "lighthouse.yml", "actions-security.yml", "adr-guard.yml",
-    "terraform-validation.yml", "deploy-pages.yml",
-)
+VALIDATION_WORKFLOWS = tuple(quality_checks.WORKFLOW_CHECKS)
 ACTIVE = {"queued", "requested", "waiting", "pending", "in_progress"}
 VALIDATION_WAIT_SECONDS = 55 * 60
 LIGHTHOUSE_WAIT_SECONDS = 120 * 60
@@ -106,15 +104,16 @@ def merged_editorial_pr(repo, base, head):
 
 
 def runs(repo, workflow, sha):
-    result = api(repo, f"actions/workflows/{workflow}/runs?branch=main&head_sha={sha}&per_page=100")
-    return [item for item in result["workflow_runs"] if item.get("head_sha") == sha]
+    return quality_checks.inventory(lambda path: api(repo, path),
+                                    f"actions/workflows/{workflow}/runs?branch=main&head_sha={sha}", "workflow_runs")
 
 
-def chosen_validation(repo, workflow, sha):
-    options = [item for item in runs(repo, workflow, sha)
-               if item.get("event") in ("push", "workflow_dispatch")]
-    push = [item for item in options if item["event"] == "push"]
-    return max(push or options, key=lambda item: item["id"]) if options else None
+def validation_snapshot(repo, sha, workflows):
+    if not workflows:
+        return {}
+    candidates = quality_checks.inventory(lambda path: api(repo, path),
+                                          f"actions/runs?branch=main&head_sha={sha}", "workflow_runs")
+    return {workflow: quality_checks.latest_main_validation(candidates, workflow, repo, sha) for workflow in workflows}
 
 
 def dispatch_validation(repo, workflow, base=None, sha=None):
@@ -126,6 +125,8 @@ def dispatch_validation(repo, workflow, base=None, sha=None):
         args += ["-f", "validation_only=true"]
     elif workflow == "terraform-validation.yml":
         args += ["-f", "operation=validate"]
+    elif workflow == "edge-worker.yml":
+        args += ["-f", "target=validate"]
     elif workflow == "lighthouse.yml" and base is not None and sha is not None:
         if not SHA.fullmatch(base) or not SHA.fullmatch(sha) or base == sha:
             raise RuntimeError("Invalid Lighthouse editorial comparison")
@@ -137,8 +138,7 @@ def dispatch_validation(repo, workflow, base=None, sha=None):
 
 def missing_validations(repo, sha, workflows):
     missing = []
-    for workflow in workflows:
-        run = chosen_validation(repo, workflow, sha)
+    for workflow, run in validation_snapshot(repo, sha, workflows).items():
         if run is None:
             missing.append(workflow)
         elif run["status"] == "completed" and run["conclusion"] != "success":
@@ -149,7 +149,7 @@ def missing_validations(repo, sha, workflows):
 def dispatch_missing_validations(repo, sha, base):
     missing = missing_validations(repo, sha, VALIDATION_WORKFLOWS)
     # Lighthouse has no push trigger. Start it immediately, but give the
-    # seven automatic push workflows time to become visible before dispatching.
+    # automatic push workflows time to become visible before dispatching.
     if "lighthouse.yml" in missing:
         dispatch_validation(repo, "lighthouse.yml", base, sha)
         missing.remove("lighthouse.yml")
@@ -168,8 +168,7 @@ def await_validations(repo, sha, base=None):
     while True:
         pending = set()
         lighthouse_active = False
-        for workflow in VALIDATION_WORKFLOWS:
-            run = chosen_validation(repo, workflow, sha)
+        for workflow, run in validation_snapshot(repo, sha, VALIDATION_WORKFLOWS).items():
             if run is None or run["status"] != "completed":
                 pending.add(workflow)
                 if workflow == "lighthouse.yml":

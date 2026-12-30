@@ -12,6 +12,8 @@ O import editorial atualmente atravessa os mesmos gates de CI e a release Site O
 
 Propõe-se um terceiro perfil, Editorial Only, estritamente subordinado à elegibilidade Site Only e ao diff editorial comprovado, usando componentes e contratos comuns em vez de duplicar controles. Full permanece manual; Site Only atende demais mudanças estáticas elegíveis. Escopo indeterminado bloqueia publicação; impacto de teste indeterminado amplia a cobertura. Checks obrigatórios mantêm nomes, thresholds e prova por SHA; aprovação humana, concorrência, montagem completa, integridade PWA, smoke, tag/release e pós-release autorizado permanecem. RSS consolidado, PDFs por fingerprint e seleção incremental de testes/IndexNow são propostas sujeitas aos testes e critérios da [spec](../specs/issue-346-editorial-deployment-optimization.md). Nenhuma aprovação anterior é reinterpretada como aprovação desta decisão.
 
+Na [#584](../specs/issue-584-required-quality-gates.md), a evidência de CI passa a ser selecionada pelo workflow, evento, SHA e tentativa. O inventário é comum ao merge editorial e aos perfis de publicação. Push da `main` tem precedência. Lighthouse pode usar cobertura oficial do cron ou despacho da revisão exata, inclusive incremental quando a baseline publicada e o diff forem verificados. PWA e Edge admitem no-op com prova de impacto. O Sonar exige análise da revisão candidata. As validações por despacho são exclusivamente as modalidades de CI.
+
 Alternativas: manter dois perfis e executar todo trabalho preserva simplicidade mas repete etapas; pipeline independente duplicando aprovação e publicação amplia divergência; relaxar checks ou publicar somente arquivos alterados viola os contratos vigentes e é rejeitado.
 
 ## Consequences

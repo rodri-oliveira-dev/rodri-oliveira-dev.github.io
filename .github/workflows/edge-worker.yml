@@ -1,4 +1,7 @@
 name: Cloudflare Worker validation and publication
+run-name: >-
+  Cloudflare Edge ${{ github.event_name == 'workflow_dispatch' && inputs.target || 'validate' }}
+  on ${{ github.ref_name }}
 
 on:
   pull_request:

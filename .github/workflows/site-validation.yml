@@ -175,7 +175,9 @@ jobs:
         run: python3 -m unittest discover -s .github/scripts -p 'test_wait_newsletter_checks.py'
 
       - name: Test required validation impact and evidence
-        run: python3 -m unittest discover -s .github/scripts -p 'test_required_impact.py'
+        run: |
+          python3 -m unittest discover -s .github/scripts -p 'test_required_impact.py'
+          python3 -m unittest discover -s .github/scripts -p 'test_quality_checks.py'
 
       - name: Test editorial publication contracts
         run: |

@@ -152,6 +152,12 @@ Os três perfis chamam `web-push-post-release.yml` depois do Pages, tag e GitHub
 
 O reconciliador despacha `lighthouse.yml` na main com `mode=incremental`, `base_sha` da última release publicada e `head_sha` exato. O workflow confere a base pelo histórico de releases e evidência do run/job Lighthouse da tentativa correspondente e compara a árvore da revisão efetiva. Sem base comprovada, full; head divergente bloqueia. O modo manual padrão e o cron continuam full. O relatório do plano informa base, head, URLs, modo e medições; os budgets e o check `Lighthouse quality` permanecem. Consulte [spec #348](specs/issue-348-lighthouse-incremental.md).
 
+### Evidência dos 12 gates na `main` (#584)
+
+Full, Site Only e Editorial Only consultam [o mesmo inventário de workflows e jobs](../.github/scripts/quality_checks.py). A validação exige todos os checks no SHA candidato e na tentativa selecionada. O push tem precedência sobre despacho, inclusive quando falha. Full, Edge e Terraform aceitam somente seus despachos explícitos de validação quando não há push. PWA e Edge aceitam a prova de ausência de impacto do próprio push. Os despachos manuais de PWA e Edge exercitam os testes completos.
+
+Para uma release manual sem evidência Lighthouse, confira em Actions se existe execução do cron ou do reconciliador para o SHA atual. Aguarde esse run se estiver em andamento. Na ausência de ambos, um operador pode despachar `Lighthouse CI` em `main` com `mode=full` e verificar `Lighthouse quality` e o marcador `Record trusted main audit coverage` antes de iniciar a release. O reconciliador editorial reutiliza um run elegível do cron ou despacha o modo incremental já verificado. O [procedimento da #584](specs/issue-584-required-quality-gates.md) trata da homologação e ativação dos checks.
+
 ### Quality gates proporcionais (#349)
 
 Os gates preservam nomes e execução no candidato. Em push editorial comprovado da main ou dispatch CI explícito com editorial_sha, build/test do backend e Terraform reutilizam evidência integral recente (restore locked e advisory audit do backend continuam atuais) e WCAG restringe somente Pa11y ao impacto provado. PR, validation_only padrão e release continuam com seus contratos; fallback full se qualquer insumo ou evidência divergir. O [contrato #349](specs/issue-349-proportional-editorial-gates.md) registra política, retenção, matriz e limites.

@@ -103,6 +103,8 @@ PROTECTED_FILES = {
     ".github/scripts/site-only-release.py", ".github/scripts/site-release.py",
     ".github/scripts/site-only-smoke.py", ".github/scripts/assemble-site.py",
     ".github/scripts/pwa_revision.py", ".github/scripts/wait-newsletter-checks.py",
+    ".github/scripts/quality_checks.py", ".github/scripts/required-impact.py",
+    ".github/scripts/sonar-required.py", ".github/rulesets/main-required-quality-gates.json",
     ".github/scripts/print-security-edge-rules.cjs",
     ".github/scripts/site_domain.py", ".github/scripts/site-domain.cjs",
     ".github/scripts/homologate-domain-edge.ps1",

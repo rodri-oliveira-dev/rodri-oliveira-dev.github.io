@@ -144,7 +144,7 @@ class ReleaseTests(unittest.TestCase):
             release.next_version([], "invalid")
 
     def test_missing_required_gate_fails_closed(self):
-        with patch.object(release, "api", return_value='{"workflow_runs": []}'):
+        with patch.object(release, "api", return_value='{"workflow_runs": [], "total_count": 0}'):
             with self.assertRaisesRegex(RuntimeError, "Missing validation"):
                 release.check_runs("owner/repo", "sha")
 

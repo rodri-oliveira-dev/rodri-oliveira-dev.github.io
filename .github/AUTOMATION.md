@@ -120,7 +120,7 @@ A [matriz de resiliência](../docs/specs/release-operational-resilience.md) desc
 
 ### SonarQube Cloud
 
-O [workflow SonarQube Cloud](workflows/sonar.yml) é chamado por [Site validation](workflows/site-validation.yml) em PRs para main, pushes em main e despacho manual em main, condicionado à ativação explícita, confiança do PR e sucesso dos testes de produto. O job de testes JavaScript gera LCOV uma vez e o scanner consome o artefato da mesma execução. Os demais checks continuam independentes; forks e Dependabot não recebem o token. O [workflow de sincronização](workflows/sonar-quality-issues.yml) é manual e opt-in. Consulte a [configuração, ativação e limites](../docs/sonarcloud-integration.md) e a [ADR 0013](../docs/adr/0013-sonarqube-cloud-no-ci.md). Não adicionar o check obrigatório antes da validação end-to-end.
+O [workflow SonarQube Cloud](workflows/sonar.yml) é chamado por [Site validation](workflows/site-validation.yml) em PRs internos para `main`, pushes em `main`, despacho manual em `main` e fallback editorial com origem e escopo verificados. A aprovação da tarefa Sonar, a revisão e a tentativa são exigidas pelo check `SonarQube required validation`. Os testes de produto produzem LCOV e Cobertura na mesma execução. Forks e Dependabot ficam fora do caminho com token e recebem o resultado bloqueante do consolidador. Consulte a [configuração e recuperação](../docs/sonarcloud-integration.md), a [ADR 0013](../docs/adr/0013-sonarqube-cloud-no-ci.md) e a [homologação e ativação](../docs/specs/issue-584-required-quality-gates.md).
 
 
 ### Terraform validation
