@@ -6,6 +6,22 @@ on:
       product_tests_result:
         required: true
         type: string
+      tested_tree:
+        required: true
+        type: string
+      candidate_sha:
+        required: true
+        type: string
+      editorial_pr:
+        required: true
+        type: string
+    outputs:
+      analyzed_sha:
+        value: ${{ jobs.analyze.outputs.analyzed_sha }}
+      attempt:
+        value: ${{ jobs.analyze.outputs.attempt }}
+      quality_gate:
+        value: ${{ jobs.analyze.outputs.quality_gate }}
     secrets:
       SONAR_TOKEN:
         required: false
@@ -22,15 +38,46 @@ jobs:
       (github.event_name != 'pull_request' ||
       (github.event.pull_request.head.repo.full_name == github.repository &&
       github.event.pull_request.user.login != 'dependabot[bot]')) &&
-      (github.event_name != 'workflow_dispatch' || github.ref == 'refs/heads/main')
+      (github.event_name != 'workflow_dispatch' || github.ref == 'refs/heads/main' ||
+      (github.actor_id == '41898282' && inputs.editorial_pr != '' &&
+      startsWith(github.ref, 'refs/heads/automation/')))
     runs-on: ${{ vars.RUNNER_OS || 'ubuntu-26.04' }}
     timeout-minutes: 20
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      analyzed_sha: ${{ steps.proof.outputs.sha }}
+      attempt: ${{ steps.proof.outputs.attempt }}
+      quality_gate: ${{ steps.proof.outputs.quality_gate }}
     steps:
       - name: Checkout analyzed revision
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
+          ref: ${{ inputs.candidate_sha }}
           fetch-depth: 0
           persist-credentials: false
+
+      - name: Verify the candidate and coverage tree
+        env:
+          CANDIDATE_SHA: ${{ inputs.candidate_sha }}
+          TESTED_TREE: ${{ inputs.tested_tree }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$CANDIDATE_SHA"
+          test "$(git rev-parse HEAD^{tree})" = "$TESTED_TREE" || {
+            echo '::error::Product coverage and candidate source differ. Update the PR against main.'
+            exit 1
+          }
+          test ! -e .scannerwork
+
+      - name: Verify editorial dispatch scope and origin
+        id: editorial
+        if: github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EDITORIAL_PR: ${{ inputs.editorial_pr }}
+        run: python3 .github/scripts/sonar-required.py editorial
 
       - name: Download coverage from the same workflow run
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -58,9 +105,20 @@ jobs:
       - name: Scan and wait for the Quality Gate
         id: sonar_scan
         uses: SonarSource/sonarqube-scan-action@df8fcbf68e4d0aa897a60b23717c13dec6bfe079 # v9.0.0
+        with:
+          args: >-
+            -Dsonar.scm.revision=${{ inputs.candidate_sha }}
+            ${{ steps.editorial.outputs.scanner_args }}
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
           SONAR_HOST_URL: https://sonarcloud.io
+
+      - name: Verify SonarCloud analysis evidence
+        id: proof
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+          CANDIDATE_SHA: ${{ inputs.candidate_sha }}
+        run: python3 .github/scripts/sonar-required.py analysis
 
       - name: Summarize Quality Gate result
         if: ${{ !cancelled() }}
@@ -69,12 +127,13 @@ jobs:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
           SCAN_OUTCOME: ${{ steps.sonar_scan.outcome }}
           JOB_STATUS: ${{ job.status }}
+          QUALITY_GATE: ${{ steps.proof.outputs.quality_gate }}
         run: |
           set -euo pipefail
           {
             echo '## SonarQube Cloud'
             case "$SCAN_OUTCOME" in
-              success) echo '**PASS — Quality Gate passed.**' ;;
+              success) if [[ "$QUALITY_GATE" == OK ]]; then echo '**PASS — Quality Gate verified.**'; else echo '**FAIL — analysis evidence unavailable or invalid.**'; fi ;;
               failure) echo '**FAIL — coverage preparation, scanner or Quality Gate failed.**' ;;
               *) if [[ "$JOB_STATUS" == failure ]]; then echo '**FAIL — analysis preparation failed.**'; else echo '**NOT RUN — scanner did not execute.**'; fi ;;
             esac
@@ -140,7 +199,9 @@ jobs:
       (github.event_name == 'pull_request' &&
       (github.event.pull_request.head.repo.full_name != github.repository ||
       github.event.pull_request.user.login == 'dependabot[bot]')) ||
-      (github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main')
+      (github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main' &&
+      (github.actor_id != '41898282' || inputs.editorial_pr == '' ||
+      !startsWith(github.ref, 'refs/heads/automation/')))
     runs-on: ${{ vars.RUNNER_OS || 'ubuntu-26.04' }}
     timeout-minutes: 2
     steps:

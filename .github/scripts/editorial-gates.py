@@ -62,7 +62,9 @@ def main():
         started = datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
         for workflow in WORKFLOWS:
             args = ["workflow", "run", workflow, "--repo", repo, "--ref", branch]
-            if workflow == "deploy-pages.yml":
+            if workflow == "site-validation.yml":
+                args += ["-f", f"editorial_pr={number}"]
+            elif workflow == "deploy-pages.yml":
                 args += ["-f", "validation_only=true"]
             elif workflow == "terraform-validation.yml":
                 args += ["-f", "operation=validate"]

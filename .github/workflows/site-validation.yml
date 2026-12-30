@@ -6,6 +6,11 @@ on:
     branches:
       - main
   workflow_dispatch:
+    inputs:
+      editorial_pr:
+        description: Editorial PR number for validation when the PR event was suppressed
+        type: string
+        required: false
 
 permissions:
   contents: read
@@ -19,11 +24,19 @@ jobs:
     name: Product tests and coverage
     runs-on: ${{ vars.RUNNER_OS || 'ubuntu-26.04' }}
     timeout-minutes: 10
+    outputs:
+      tested_tree: ${{ steps.revision.outputs.tree }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           persist-credentials: false
+
+      - name: Record the tested tree
+        id: revision
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          echo "tree=$(git rev-parse HEAD^{tree})" >> "$GITHUB_OUTPUT"
 
       - name: Set up Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -153,7 +166,7 @@ jobs:
         run: python3 -B -m unittest discover -s .github/scripts -p 'test_measure_workflows.py'
 
       - name: Test Sonar diagnostics
-        run: python3 -m unittest discover -s .github/scripts -p 'test_sonar_file_diagnostics.py'
+        run: python3 -m unittest discover -s .github/scripts -p 'test_sonar*.py'
 
       - name: Test newsletter metadata import
         run: python3 -m unittest discover -s .github/scripts -p 'test_import_newsletter.py'
@@ -354,12 +367,52 @@ jobs:
   sonar:
     name: SonarQube Cloud
     needs: product-tests
-    if: ${{ !cancelled() && (github.event_name != 'pull_request' || github.base_ref == 'main') }}
+    if: >-
+      ${{ !cancelled() &&
+      ((github.event_name == 'pull_request' && github.base_ref == 'main' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.user.login != 'dependabot[bot]') ||
+      (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'workflow_dispatch' && (github.ref == 'refs/heads/main' ||
+      (github.actor_id == '41898282' && inputs.editorial_pr != '' &&
+      startsWith(github.ref, 'refs/heads/automation/'))))) }}
     uses: ./.github/workflows/sonar.yml
     permissions:
       contents: read
       pull-requests: write
     with:
       product_tests_result: ${{ needs.product-tests.result }}
+      tested_tree: ${{ needs.product-tests.outputs.tested_tree }}
+      candidate_sha: ${{ github.event.pull_request.head.sha || github.sha }}
+      editorial_pr: ${{ inputs.editorial_pr || '' }}
     secrets:
       SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+
+  sonar-required:
+    name: SonarQube required validation
+    needs: [product-tests, sonar]
+    if: >-
+      ${{ always() && ((github.event_name == 'pull_request' && github.base_ref == 'main') ||
+      github.event_name == 'push' || (github.event_name == 'workflow_dispatch' &&
+      (github.ref == 'refs/heads/main' || inputs.editorial_pr != ''))) }}
+    runs-on: ${{ vars.RUNNER_OS || 'ubuntu-26.04' }}
+    timeout-minutes: 2
+    permissions: {}
+    steps:
+      - name: Require SonarCloud approval for the candidate
+        env:
+          PRODUCT_TESTS_RESULT: ${{ needs.product-tests.result }}
+          SONAR_RESULT: ${{ needs.sonar.result }}
+          ANALYZED_SHA: ${{ needs.sonar.outputs.analyzed_sha }}
+          ANALYSIS_ATTEMPT: ${{ needs.sonar.outputs.attempt }}
+          QUALITY_GATE: ${{ needs.sonar.outputs.quality_gate }}
+          CANDIDATE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          set -euo pipefail
+          if [[ "$PRODUCT_TESTS_RESULT" != success || "$SONAR_RESULT" != success ||
+                "$QUALITY_GATE" != OK || "$ANALYZED_SHA" != "$CANDIDATE_SHA" ||
+                "$ANALYSIS_ATTEMPT" != "$GITHUB_RUN_ATTEMPT" ]]; then
+            echo '::error::Required Sonar evidence is missing or unsuccessful. See the analysis job and Sonar CI policy.'
+            exit 1
+          fi
+          printf 'SonarQube Cloud approved `%s` in this attempt.\n' "$ANALYZED_SHA" >> "$GITHUB_STEP_SUMMARY"

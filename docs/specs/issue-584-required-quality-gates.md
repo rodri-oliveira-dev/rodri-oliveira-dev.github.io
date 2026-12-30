@@ -33,7 +33,7 @@ A seleção pós-merge preserva as [validações proporcionais #349](issue-349-p
 | Etapa | Estado | Evidência |
 | --- | --- | --- |
 | SDD | Inventário concluído | Consulta somente leitura à proteção, aos rulesets e aos checks da baseline. |
-| RF-01 | Pendente | A preencher após testes. |
+| RF-01 | Implementado | `test_sonar*.py` (7), `test_editorial_validation.py`, Actionlint 1.7.12, zizmor 1.30.1 offline no limiar de CI, classificação e `git diff --check`. Os fixtures cobrem tarefa, revisão, tentativa, cancelamento, erro de API, origem editorial e arquivos fora de escopo. A análise hospedada, os eventos reais de forks/Dependabot e os dois caminhos editoriais ainda exigem comprovação. |
 | RF-02 | Pendente | A preencher após testes. |
 | RF-03 | Pendente | A preencher após testes. |
 | RF-04 | Pendente | A preencher após testes. |
