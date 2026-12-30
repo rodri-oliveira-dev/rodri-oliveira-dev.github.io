@@ -200,3 +200,70 @@ O diff real foi executado no seletor Lighthouse e no relatório de `lastmod` e r
 ### Campo e acompanhamento
 
 Após eventual publicação autorizada, observar p75 de LCP/CLS/INP por janela, tipo de dispositivo e nível de agregação. Consultar CrUX ou a seção de campo do PageSpeed Insights e anotar quando o dado vem da origem, da URL ou não está disponível. Usar Search Console somente com acesso autorizado, guardando dados de propriedade e exportações em contexto privado. Comparar janelas completas equivalentes de 28 dias, registrar SHAs e datas de release e esperar cobertura posterior à publicação para interpretar tendências. O relatório de laboratório e TBT/Event Timing continuam diagnósticos. Métricas de campo, tráfego e posição de busca ficaram sem avaliação neste roadmap. [Metodologia CrUX](https://developer.chrome.com/docs/crux/methodology) · [Core Web Vitals no Search Console](https://support.google.com/webmasters/answer/9205520)
+
+## #546 — Homologação integrada
+
+A revisão `6c8427c289893dc366ce0a278e27a6707ece92f1` de `origin/main` foi conferida novamente e é ancestral da branch. Foram revisados os registros sequenciais, as ADRs 0029, 0030, 0037, 0053 e 0055 e o diff acumulado. As intervenções em HTML e comportamento ficaram nas fixtures. O diff candidato contém esta especificação, amostras sanitizadas e os utilitários locais de evidência. Não há alteração de arquitetura a registrar.
+
+| Checkpoint | Commit | Evidência pública |
+| --- | --- | --- |
+| #541 | `daf91fb2b4875fda82d2675872c5f99bc79ad725` | [Baseline](https://github.com/rodri-oliveira-dev/rodri-oliveira-dev.github.io/issues/541#issuecomment-8220625699) |
+| #542 | `b27f1d67855c112a40a5aff54911d60ed86e5bb8` | [Caminho crítico](https://github.com/rodri-oliveira-dev/rodri-oliveira-dev.github.io/issues/542#issuecomment-8220765525) |
+| #543 | `74daa323f7523f786e45c6c25609450aa436653b` | [Estabilidade e acessibilidade](https://github.com/rodri-oliveira-dev/rodri-oliveira-dev.github.io/issues/543#issuecomment-8220997281) |
+| #544 | `adf7304a9ecd534c12db2200aef5df07a4dcab33` | [Navegação e PWA](https://github.com/rodri-oliveira-dev/rodri-oliveira-dev.github.io/issues/544#issuecomment-8221171321) |
+| #545 | `b60ad30a28f70d17f3255778d5a27ca468fbf08f` | [Orçamentos e CI](https://github.com/rodri-oliveira-dev/rodri-oliveira-dev.github.io/issues/545#issuecomment-8221231680) |
+| #546 | Commit de homologação | Registro no PR único, na issue #546 e no roadmap #540 |
+
+### Comparação final de laboratório
+
+O checkout `b60ad30a28f70d17f3255778d5a27ca468fbf08f` foi exportado em cópia descartável. Repetição das seis rotas históricas, três amostras móveis por rota, com ambiente confirmado igual ao da #541. O `lhci assert` passou nos 18 relatórios. [Baseline](../evidence/issue-540/baseline-mobile.json) · [Candidato final](../evidence/issue-540/546-final-mobile.json)
+
+| Superfície | LCP mediano baseline → candidato | CLS mediano baseline → candidato |
+| --- | ---: | ---: |
+| Home PT-BR | 2.889,5 → 3.118,9 ms | 0,13923 → 0,00072 |
+| Home EN | 2.974,9 → 2.955,4 ms | 0,00072 → 0,00072 |
+| Home ES-419 | 2.970,1 → 3.000,6 ms | 0,00072 → 0,00072 |
+| Artigo PT-BR | 3.832,8 → 3.807,1 ms | 0,09198 → 0,09198 |
+| Artigo EN | 3.868,5 → 3.866,3 ms | 0,09198 → 0,09198 |
+| Artigo ES-419 | 4.095,1 → 4.098,1 ms | 0,09198 → 0,09198 |
+
+As seis rotas tiveram medianas idênticas de bytes e requests. Na home PT-BR, LCP aumentou 229,4 ms e TBT passou de 0 para 154,8 ms, enquanto CLS caiu de 0,13923 para 0,00072. Essas diferenças excedem o orçamento em direções distintas apesar da identidade do produto. A reprodução de #543 mostrou que o shift depende do momento da hidratação em relação à primeira pintura. Resultado final das otimizações publicáveis: nenhum ganho causal demonstrado e nenhuma alteração funcional mantida. A variação entre baterias continua documentada para orientar um experimento futuro. Os ganhos em transferência da fixture #542 não entram no comparativo final como resultado do produto.
+
+Nove jornadas Chromium finais em loopback confirmaram cache quente, histórico, artigo salvo, biblioteca, fallback e reconexão. A abertura inicial do catálogo passou de 111/96/117 ms para 105/104/112 ms em PT-BR/EN/ES-419. O artigo salvo offline passou de 86/80/76 ms para 86/82/77 ms. Reconexão passou de 46/46/41 ms para 46/42/44 ms. Os perfis `slow` e `standalone` da #544 também exercitam os mesmos bytes publicados. [Navegação final](../evidence/issue-540/546-final-navigation.json)
+
+### Prova do artefato e dos derivados
+
+`assemble-site.py` montou separadamente as revisões de referência e candidata antes de gerar PDFs. As allowlists produziram os mesmos 221 arquivos públicos e o mesmo SHA-256 de cada arquivo. O SHA-256 do manifesto ordenado `caminho<TAB>digest<LF>` foi `68b3f13a8d6a445c9d4b57a2027c6c298067fcc42df2dbc3aecb334ac0e2156e`. A montagem verificou a revisão PWA antes e depois da cópia. `.well-known` ficou presente e a SDD, as amostras e as skills internas ficaram fora da publicação. A sincronização de SEO deixou o sitemap e os documentos públicos sem diff.
+
+`generate-resume-pdf.mjs` gerou os três currículos em um artefato local descartável. `test_resume_pdf_order.py`, com Poppler, confirmou três páginas A4 etiquetadas por idioma, ordem de extração e margens. A prova de igualdade byte a byte dos 221 fontes públicos antecedeu a geração dos três derivados.
+
+### Matriz de regressões
+
+| Contrato | Resultado e evidência |
+| --- | --- |
+| Site, idiomas, serviços, HTML e SEO | `html-validate` em 61 documentos, `sync-seo.py` sem drift, `build-authorial-site.py --check`, sitemap/JSON-LD/RSS/llms.txt e testes Node/Python. |
+| Acessibilidade | Lighthouse final nas seis rotas e evidência Pa11y, responsiva, sem JS, temas, reflow e teclado das #542–#543. A matriz física e tecnologias assistivas seguem pendentes. |
+| Offline e PWA | Matriz hospedada #544 em três engines, revisões de shell e montagem, teste PWA e navegações finais. A identidade dos arquivos e dos workflows permite vincular a matriz à candidata documental. |
+| WebMCP/Agent Readiness | Testes Node WebMCP e de serviços, teste `test_agent_readiness.py`, geração `--check` e verificação da allowlist de Pages. |
+| Consentimento, Web Push e CSP | Testes Node e matriz PWA com mocks. Nenhum evento real de analytics ou push foi enviado por esta homologação. |
+| PDF e empacotamento | Três PDFs validados e 221 fontes públicos idênticos. A suíte de cache PDF encontrou falta de privilégio de symlink no Windows. Os 16 testes de cache e os seis de montagem passaram depois em container Linux existente, isolado de rede e com fonte somente leitura. |
+| Automação, segurança e decisões | `zizmor` 1.30.1 offline com os limites do gate passou. A execução exploratória sem filtro reportou somente níveis abaixo do gate e achados suprimidos. Checks hospedados, Sonar e ADR Guard ficam vinculados à revisão do PR. |
+
+Resumo local da #546: 216 testes Node e 147 Python aprovados (incluindo a reexecução Linux), 61 documentos HTML, classificação da informação e `git diff --check`. Os resultados remotos do PR complementam os ensaios locais e permanecem vinculados ao SHA do PR. As validações de Site, PDF, WebMCP e Agent Readiness seguiram `portfolio-resume-pages`, `portfolio-webmcp` e `portfolio-agent-readiness`.
+
+### Matriz física pendente
+
+| Plataforma | Cobertura de laboratório | Prova física a registrar após alteração publicada e autorizada |
+| --- | --- | --- |
+| Windows | Chrome for Testing em Windows 11 e modo instalado emulado | Edge/Chrome instalado pelo launcher, janela estreita e larga, teclado, NVDA, retomada após suspensão e PDF. |
+| Android | Viewports e UA emulados no Chromium | Chrome instalado, tema do sistema, retomada pelo launcher, navegação lenta, download e abertura offline. |
+| iOS | WebKit automatizado e viewport emulado | Safari e app adicionado à tela inicial, VoiceOver, retorno, idioma aplicado, safe areas, leitura offline e reconexão. |
+| iPadOS | WebKit automatizado e larguras tablet | Safari e app instalado, Split View, rotação, safe areas, teclado/VoiceOver e abertura/salvamento do PDF. |
+
+Nenhum launcher físico ou leitor de tela foi exercitado. As capturas e traces cobrem fixtures locais. A automação não comprova conformidade WCAG 2.2 AA ou métricas de campo.
+
+### Perfil de release e acompanhamento
+
+O PR é documental. O classificador `classify_changes` marcou os caminhos desta branch como elegíveis no diff contra `origin/main`. No diff acumulado contra a última release `1.22.3` (`4bb6709f782f54b2fe8ebf87db63ca5fa007873b`), há seis caminhos protegidos, incluindo workflows de CI e validação Terraform, e quatro ferramentas ainda sem classificação explícita. Essa herança vem de mudanças anteriores. Uma eventual release acumulada exige perfil Full, resolução da classificação pendente no fluxo próprio e autorizações da política vigente. Este checkpoint não iniciou release.
+
+Depois do merge documental, acompanhar conclusão dos checks e preservar a referência de baseline. Em uma publicação funcional posterior e aprovada, comparar a revisão efetivamente servida, status HTTP, redirecionamentos, cache, revisão ativa do worker e cópias salvas. Fazer a verificação física acima e acompanhar p75 quando houver cobertura. Se a evidência documental induzir interpretação errada, reverter seletivamente o commit correspondente. Como o site é idêntico na comparação, a reversão deste PR é documental. Para uma futura correção publicada, seguir a validação e a política de rollback no início da SDD.
