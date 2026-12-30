@@ -96,7 +96,7 @@ A primeira home recebeu HTTP 200 da rede e as navegações offline do artigo e d
 
 ### Estado do checkpoint
 
-Baseline e verificações locais concluídas. O commit da #541 aguarda o desbloqueio da assinatura GPG configurada no checkout. A tentativa foi interrompida enquanto aguardava o Pinentry. O SHA de referência continua em `6c8427c289893dc366ce0a278e27a6707ece92f1`. A branch de trabalho existe localmente. A confirmação remota e o início da #542 dependem da conclusão deste checkpoint.
+Checkpoint 01/06 concluído. A assinatura foi confirmada e o SHA `daf91fb2b4875fda82d2675872c5f99bc79ad725` corresponde à branch local e remota. A revisão de referência da medição é `6c8427c289893dc366ce0a278e27a6707ece92f1`. As amostras da #541 foram reaproveitadas no ensaio da #542. [Registro na #541](https://github.com/rodri-oliveira-dev/rodri-oliveira-dev.github.io/issues/541#issuecomment-8220625699) · [Registro no roadmap #540](https://github.com/rodri-oliveira-dev/rodri-oliveira-dev.github.io/issues/540#issuecomment-8220626321)
 
 ### Hipóteses priorizadas
 
@@ -108,3 +108,25 @@ Baseline e verificações locais concluídas. O commit da #541 aguarda o desbloq
 | 4 | O custo da primeira abertura do catálogo pode estar nos recursos e na inicialização da página. Medianas de rede e interações serão separadas de instalação/revisão do worker. | Alto se houver mudança de estratégia de cache ou prefetch. Começar pela medição com cache e reconexão. |
 
 Adiar o script de contraste tem risco direto na primeira pintura e exige demonstração de equivalência. O experimento de prioridade alta da capa já foi rejeitado em #538. Nenhum desses itens entra na baseline como alteração do site.
+
+## #542 — Caminho crítico e recursos
+
+Ensaio descartável com `loading="lazy"` nos quatro diagramas do corpo de cada edição do artigo arquitetural. A variável ficou restrita ao atributo das 12 imagens. As capas, a ordem do documento e os estilos permaneceram como na base. Foram três coletas móveis por rota sob o protocolo da #541, incluindo os controles PT-BR `/` e `/artigos/`. [Amostras e waterfall](../evidence/issue-540/542-lazy-diagrams-mobile.json) · [Carregamento nativo e dimensões de imagens](https://web.dev/articles/browser-level-image-lazy-loading)
+
+| Rota | LCP mediano (ms) | Transferência mediana (bytes) | Requests medianos | CLS mediano |
+| --- | ---: | ---: | ---: | ---: |
+| Artigo PT-BR | 3.832,8 → 3.416,7 | 651.484 → 534.709 | 25 → 22 | 0,09198 |
+| Artigo EN | 3.868,5 → 3.282,8 | 707.079 → 535.126 | 25 → 22 | 0,09198 |
+| Artigo ES-419 | 4.095,1 → 3.427,9 | 737.956 → 543.321 | 25 → 22 | 0,09198 |
+| Home PT-BR | 2.889,5 → 2.889,3 | 313.246 → 313.246 | 22 → 22 | 0,13923 |
+| Catálogo PT-BR | 2.939,1 → 2.632,1 | 757.162 → 757.162 | 25 → 25 | 0,09063 |
+
+O LCP dos artigos melhorou 10,9% a 16,3% e a transferência caiu 17,9% a 26,4% na janela da coleta. A capa permaneceu como LCP e três diagramas saíram da janela inicial em cada idioma. FCP variou até 12,9 ms e TBT ficou em 0 ms nos artigos. A queda de 307 ms no catálogo ocorreu sem alteração de HTML, bytes ou requisições dessa rota. É variação do controle entre baterias e limita a atribuição dos tempos absolutos. A redução de bytes e a retirada dos três diagramas sustentam o mecanismo proposto.
+
+**Decisão.** A variante fica apenas como evidência. Ao regenerar o HTML, o gerador mudaria o digest e a revisão de cópia das três edições. A ativação do worker revalida revisões contra o catálogo publicado e pode apagar as cópias baixadas na revisão anterior. Manter a alteração exigiria tratar essa transição offline e reservar o espaço dos diagramas antes de carregá-los ao navegar até uma seção. O CLS desta coleta cobre a navegação inicial e deixa essa transição de rolagem sem avaliação. A entrega preserva a cobertura offline atual e os ganhos observados ficam limitados à fixture. [Contrato de revisão offline](../adr/0029-propor-integridade-e-leitura-offline-do-pwa.md)
+
+O waterfall confirma que `design-tokens.css` e `navigation.css` foram requisitados depois de `contrast.css`. Em uma amostra da home PT-BR, o início observado foi 76,5 ms para `contrast.css`, 92,1 ms para tokens e 92,4 ms para navegação. `contrast.js` entrou antes e finalizou em 69,8 ms. Cobertura de primeira navegação sinaliza 22,6 kB de `site.css` e 14,3 kB de `navigation.css` sem uso no traço representativo da home. Preferências, outros breakpoints, navegação por teclado e modo instalado consomem regras fora daquela janela. Sem uma prova de que os recursos são dispensáveis nessas jornadas, a divisão e a remoção ficaram fora do candidato. Não foram identificados downloads de fonte no controle móvel da home.
+
+O `lhci assert` passou nas cinco rotas e nos 15 relatórios. Passaram 177 testes Node de SW, Web Push simulado, consentimento, idiomas e WebMCP, incluindo invalidação de cópia obsoleta e recuperação após falha de substituição. A revisão do PWA, a validação de HTML autoral, sitemap, RSS e `llms.txt` e os 38 testes de sincronização SEO passaram. O sitemap ficou sem diff. `portfolio-editorial-ux`, `technical-article-localization`, `portfolio-seo-content-strategy` e `portfolio-geo-visibility` orientaram a revisão trilíngue e dos contratos de geração. A intenção, o texto e os links das páginas permanecem os da revisão de referência.
+
+Em Chromium local, passaram 24 verificações nas três homes e nos três artigos, em claro/escuro com contraste normal/alto. Foi conferido o estado no aviso de primeira pintura de conteúdo e a aplicação de CSP/Trusted Types em contexto com movimento reduzido. Três verificações sem JavaScript confirmaram títulos, imagens, links e capa nas edições da referência. O processamento do aviso de pintura é uma observação do navegador em laboratório.
