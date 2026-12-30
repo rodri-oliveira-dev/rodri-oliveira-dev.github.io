@@ -1,0 +1,96 @@
+[
+  {
+    "case": "ganho",
+    "before": [
+      3200,
+      3300,
+      3400
+    ],
+    "after": [
+      2700,
+      2800,
+      2900
+    ],
+    "expected": "ganho demonstrado",
+    "beforeMedian": 3300,
+    "afterMedian": 2800,
+    "madBefore": 100,
+    "madAfter": 100,
+    "observed": "ganho demonstrado"
+  },
+  {
+    "case": "regressão",
+    "before": [
+      2110,
+      2180,
+      2190
+    ],
+    "after": [
+      2380,
+      2460,
+      2500
+    ],
+    "expected": "regressão demonstrada",
+    "beforeMedian": 2180,
+    "afterMedian": 2460,
+    "madBefore": 10,
+    "madAfter": 40,
+    "observed": "regressão demonstrada"
+  },
+  {
+    "case": "dispersão",
+    "before": [
+      2500,
+      3000,
+      3600
+    ],
+    "after": [
+      2100,
+      2750,
+      3600
+    ],
+    "expected": "inconclusivo",
+    "beforeMedian": 3000,
+    "afterMedian": 2750,
+    "madBefore": 500,
+    "madAfter": 650,
+    "observed": "inconclusivo"
+  },
+  {
+    "case": "variação inferior à tolerância",
+    "before": [
+      2850,
+      2889.5,
+      2930
+    ],
+    "after": [
+      2900,
+      2974.3,
+      3020
+    ],
+    "expected": "sem mudança material",
+    "beforeMedian": 2889.5,
+    "afterMedian": 2974.3,
+    "madBefore": 39.5,
+    "madAfter": 45.69999999999982,
+    "observed": "sem mudança material"
+  },
+  {
+    "case": "amostra incompleta",
+    "before": [
+      3000,
+      3200,
+      3400
+    ],
+    "after": [
+      2100,
+      2200
+    ],
+    "expected": "inconclusivo",
+    "beforeMedian": 3200,
+    "afterMedian": 2150,
+    "madBefore": 200,
+    "madAfter": 50,
+    "observed": "inconclusivo"
+  }
+]

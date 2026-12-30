@@ -1,0 +1,5734 @@
+{
+  "browser": "158.0.8127.18",
+  "width": 390,
+  "height": 844,
+  "result": {
+    "/": [
+      {
+        "coldHome": {
+          "readyMs": 297,
+          "fromServiceWorker": false,
+          "status": 200,
+          "ttfbMs": 4,
+          "dclMs": 290,
+          "loadMs": 302,
+          "fcpMs": 432,
+          "transferBytes": 313212,
+          "requests": 20,
+          "shifts": [
+            {
+              "at": 282.7000000476837,
+              "value": 0.13506288303013445,
+              "nodes": [
+                {
+                  "tag": "MAIN",
+                  "id": "main",
+                  "classes": "",
+                  "previous": [
+                    0,
+                    179,
+                    390,
+                    665
+                  ],
+                  "current": [
+                    0,
+                    65,
+                    390,
+                    779
+                  ]
+                },
+                {
+                  "tag": "DIV",
+                  "id": "",
+                  "classes": "container header-inner fit-header",
+                  "previous": [
+                    0,
+                    0,
+                    370,
+                    178
+                  ],
+                  "current": [
+                    0,
+                    0,
+                    390,
+                    64
+                  ]
+                }
+              ]
+            },
+            {
+              "at": 297.7000000476837,
+              "value": 0.0007247516153425724,
+              "nodes": [
+                {
+                  "tag": "DIV",
+                  "id": "",
+                  "classes": "header-language",
+                  "previous": [
+                    274,
+                    10,
+                    44,
+                    44
+                  ],
+                  "current": [
+                    222,
+                    10,
+                    44,
+                    44
+                  ]
+                }
+              ]
+            }
+          ],
+          "tasks": [],
+          "events": [],
+          "lcp": {
+            "ms": 432,
+            "tag": "P",
+            "id": "",
+            "classes": "hero-copy hero-bridge"
+          }
+        },
+        "controlledHome": {
+          "readyMs": 144,
+          "fromServiceWorker": true,
+          "status": 200,
+          "ttfbMs": 18,
+          "dclMs": 131,
+          "loadMs": 139,
+          "fcpMs": 152,
+          "transferBytes": 44248,
+          "requests": 20,
+          "shifts": [
+            {
+              "at": 136.70000004768372,
+              "value": 0.13506288303013445,
+              "nodes": [
+                {
+                  "tag": "MAIN",
+                  "id": "main",
+                  "classes": "",
+                  "previous": [
+                    0,
+                    179,
+                    390,
+                    665
+                  ],
+                  "current": [
+                    0,
+                    65,
+                    390,
+                    779
+                  ]
+                },
+                {
+                  "tag": "DIV",
+                  "id": "",
+                  "classes": "container header-inner fit-header",
+                  "previous": [
+                    0,
+                    0,
+                    370,
+                    178
+                  ],
+                  "current": [
+                    0,
+                    0,
+                    390,
+                    64
+                  ]
+                }
+              ]
+            }
+          ],
+          "tasks": [],
+          "events": [],
+          "lcp": {
+            "ms": 152,
+            "tag": "P",
+            "id": "",
+            "classes": "hero-copy hero-bridge"
+          }
+        },
+        "firstCatalog": {
+          "readyMs": 112,
+          "fromServiceWorker": true,
+          "status": 200,
+          "ttfbMs": 18,
+          "dclMs": 88,
+          "loadMs": 102,
+          "fcpMs": 112,
+          "transferBytes": 23853,
+          "requests": 22,
+          "shifts": [
+            {
+              "at": 97.59999990463257,
+              "value": 0.0007247516153425724,
+              "nodes": [
+                {
+                  "tag": "DIV",
+                  "id": "",
+                  "classes": "header-language",
+                  "previous": [
+                    274,
+                    10,
+                    44,
+                    44
+                  ],
+                  "current": [
+                    222,
+                    10,
+                    44,
+                    44
+                  ]
+                }
+              ]
+            }
+          ],
+          "tasks": [],
+          "events": [],
+          "lcp": {
+            "ms": 112,
+            "tag": "P",
+            "id": "",
+            "classes": "authorial-lead"
+          }
+        },
+        "catalogInteraction": [],
+        "firstArticle": {
+          "readyMs": 159,
+          "fromServiceWorker": true,
+          "status": 200,
+          "ttfbMs": 33,
+          "dclMs": 122,
+          "loadMs": 126,
+          "fcpMs": 176,
+          "transferBytes": 45508,
+          "requests": 23,
+          "shifts": [
+            {
+              "at": 132.59999990463257,
+              "value": 0.0007247516153425724,
+              "nodes": [
+                {
+                  "tag": "DIV",
+                  "id": "",
+                  "classes": "header-language",
+                  "previous": [
+                    274,
+                    10,
+                    44,
+                    44
+                  ],
+                  "current": [
+                    222,
+                    10,
+                    44,
+                    44
+                  ]
+                }
+              ]
+            },
+            {
+              "at": 144.29999995231628,
+              "value": 0.0013589092787673232,
+              "nodes": [
+                {
+                  "tag": "BUTTON",
+                  "id": "",
+                  "classes": "",
+                  "previous": [
+                    23.59375,
+                    486.125,
+                    44,
+                    44
+                  ],
+                  "current": [
+                    67.59375,
+                    486.125,
+                    44,
+                    44
+                  ]
+                },
+                {
+                  "tag": "BUTTON",
+                  "id": "",
+                  "classes": "",
+                  "previous": [
+                    77.1875,
+                    486.125,
+                    44,
+                    44
+                  ],
+                  "current": [
+                    121.1875,
+                    486.125,
+                    44,
+                    44
+                  ]
+                },
+                {
+                  "tag": "BUTTON",
+                  "id": "",
+                  "classes": "",
+                  "previous": [
+                    130.78125,
+                    486.125,
+                    44,
+                    44
+                  ],
+                  "current": [
+                    174.78125,
+                    486.125,
+                    44,
+                    44
+                  ]
+                }
+              ]
+            }
+          ],
+          "tasks": [],
+          "events": [],
+          "lcp": {
+            "ms": 176,
+            "tag": "IMG",
+            "id": "",
+            "classes": "authorial-cover"
+          }
+        },
+        "articleInteraction": [
+          {
+            "event": "pointerdown",
+            "ms": 24,
+            "input": 1.7999999523162842,
+            "processing": 0.7000000476837158,
+            "presentation": 21.5
+          },
+          {
+            "event": "pointerup",
+            "ms": 24,
+            "input": 2.8999998569488525,
+            "processing": 0.10000014305114746,
+            "presentation": 21
+          },
+          {
+            "event": "click",
+            "ms": 24,
+            "input": 3,
+            "processing": 0.39999985694885254,
+            "presentation": 20.600000143051147
+          },
+          {
+            "event": "pointerdown",
+            "ms": 24,
+            "input": 1.2999999523162842,
+            "processing": 0.7000000476837158,
+            "presentation": 22
+          },
+          {
+            "event": "pointerup",
+            "ms": 24,
+            "input": 2.6000001430511475,
+            "processing": 0,
+            "presentation": 21.399999856948853
+          },
+          {
+            "event": "click",
+            "ms": 24,
+            "input": 2.6000001430511475,
+            "processing": 2,
+            "presentation": 19.399999856948853
+          }
+        ],
+        "backToCatalog": {
+          "readyMs": 88,
+          "fromServiceWorker": true,
+          "status": 200,
+          "ttfbMs": 13,
+          "dclMs": 72,
+          "loadMs": 78,
+          "fcpMs": 120,
+          "transferBytes": 23853,
+          "requests": 24,
+          "shifts": [],
+          "tasks": [],
+          "events": [],
+          "lcp": {
+            "ms": 120,
+            "tag": "P",
+            "id": "",
+            "classes": "authorial-summary"
+          }
+        },
+        "warmCatalog": {
+          "readyMs": 108,
+          "fromServiceWorker": true,
+          "status": 200,
+          "ttfbMs": 15,
+          "dclMs": 96,
+          "loadMs": 101,
+          "fcpMs": 132,
+          "transferBytes": 23853,
+          "requests": 23,
+          "shifts": [],
+          "tasks": [],
+          "events": [],
+          "lcp": {
+            "ms": 132,
+            "tag": "P",
+            "id": "",
+            "classes": "authorial-lead"
+          }
+        },
+        "warmArticle": {
+          "readyMs": 86,
+          "fromServiceWorker": true,
+          "status": 200,
+          "ttfbMs": 16,
+          "dclMs": 73,
+          "loadMs": 77,
+          "fcpMs": 128,
+          "transferBytes": 45508,
+          "requests": 23,
+          "shifts": [
+            {
+              "at": 106.90000009536743,
+              "value": 0.0013589092787673232,
+              "nodes": [
+                {
+                  "tag": "BUTTON",
+                  "id": "",
+                  "classes": "",
+                  "previous": [
+                    23.59375,
+                    486.125,
+                    44,
+                    44
+                  ],
+                  "current": [
+                    67.59375,
+                    486.125,
+                    44,
+                    44
+                  ]
+                },
+                {
+                  "tag": "BUTTON",
+                  "id": "",
+                  "classes": "",
+                  "previous": [
+                    77.1875,
+                    486.125,
+                    44,
+                    44
+                  ],
+                  "current": [
+                    121.1875,
+                    486.125,
+                    44,
+                    44
+                  ]
+                },
+                {
+                  "tag": "BUTTON",
+                  "id": "",
+                  "classes": "",
+                  "previous": [
+                    130.78125,
+                    486.125,
+                    44,
+                    44
+                  ],
+                  "current": [
+                    174.78125,
+                    486.125,
+                    44,
+                    44
+                  ]
+                }
+              ]
+            }
+          ],
+          "tasks": [],
+          "events": [],
+          "lcp": {
+            "ms": 128,
+            "tag": "IMG",
+            "id": "",
+            "classes": "authorial-cover"
+          }
+        },
+        "offlineArticle": {
+          "readyMs": 89,
+          "fromServiceWorker": true,
+          "status": 200,
+          "ttfbMs": 32,
+          "dclMs": 76,
+          "loadMs": 79,
+          "fcpMs": 120,
+          "transferBytes": 0,
+          "requests": 23,
+          "shifts": [
+            {
+              "at": 107.29999995231628,
+              "value": 0.0013589092787673232,
+              "nodes": [
+                {
+                  "tag": "BUTTON",
+                  "id": "",
+                  "classes": "",
+                  "previous": [
+                    23.59375,
+                    486.125,
+                    44,
+                    44
+                  ],
+                  "current": [
+                    67.59375,
+                    486.125,
+                    44,
+                    44
+                  ]
+                },
+                {
+                  "tag": "BUTTON",
+                  "id": "",
+                  "classes": "",
+                  "previous": [
+                    77.1875,
+                    486.125,
+                    44,
+                    44
+                  ],
+                  "current": [
+                    121.1875,
+                    486.125,
+                    44,
+                    44
+                  ]
+                },
+                {
+                  "tag": "BUTTON",
+                  "id": "",
+                  "classes": "",
+                  "previous": [
+                    130.78125,
+                    486.125,
+                    44,
+                    44
+                  ],
+                  "current": [
+                    174.78125,
+                    486.125,
+                    44,
+                    44
+                  ]
+                }
+              ]
+            }
+          ],
+          "tasks": [],
+          "events": [],
+          "lcp": {
+            "ms": 120,
+            "tag": "IMG",
+            "id": "",
+            "classes": "authorial-cover"
+          }
+        },
+        "offlineLibrary": {
+          "readyMs": 46,
+          "fromServiceWorker": true,
+          "status": 200,
+          "ttfbMs": 7,
+          "dclMs": 39,
+          "loadMs": 42,
+          "fcpMs": 72,
+          "transferBytes": 0,
+          "requests": 16,
+          "shifts": [
+            {
+              "at": 70.90000009536743,
+              "value": 0.005517433607930052,
+              "nodes": [
+                {
+                  "tag": "UL",
+                  "id": "",
+                  "classes": "",
+                  "previous": [
+                    14,
+                    428.609375,
+                    362,
+                    233.25
+                  ],
+                  "current": [
+                    14,
+                    438.515625,
+                    362,
+                    233.25
+                  ]
+                },
+                {
+                  "tag": "SPAN",
+                  "id": "",
+                  "classes": "authorial-reading-filter",
+                  "previous": [
+                    14,
+                    372.609375,
+                    306.34375,
+                    44
+                  ],
+                  "current": [
+                    14,
+                    382.515625,
+                    306.34375,
+                    44
+                  ]
+                },
+                {
+                  "tag": "SECTION",
+                  "id": "",
+                  "classes": "",
+                  "previous": [
+                    13,
+                    807.25,
+                    363,
+                    36.75
+                  ],
+                  "current": [
+                    13,
+                    817.15625,
+                    363,
+                    26.84375
+                  ]
+                },
+                {
+                  "tag": "P",
+                  "id": "",
+                  "classes": "",
+                  "previous": [
+                    14,
+                    749.859375,
+                    362,
+                    26.390625
+                  ],
+                  "current": [
+                    14,
+                    759.765625,
+                    362,
+                    26.390625
+                  ]
+                },
+                {
+                  "tag": "BUTTON",
+                  "id": "",
+                  "classes": "",
+                  "previous": [
+                    23.59375,
+                    673.859375,
+                    235.5,
+                    44
+                  ],
+                  "current": [
+                    23.59375,
+                    683.765625,
+                    235.5,
+                    44
+                  ]
+                }
+              ]
+            }
+          ],
+          "tasks": [],
+          "events": [],
+          "lcp": {
+            "ms": 72,
+            "tag": "H3",
+            "id": "",
+            "classes": ""
+          }
+        },
+        "offlineFallback": {
+          "readyMs": 54,
+          "fromServiceWorker": true,
+          "status": 200,
+          "ttfbMs": 7,
+          "dclMs": 47,
+          "loadMs": 48,
+          "fcpMs": 60,
+          "transferBytes": 0,
+          "requests": 8,
+          "shifts": [
+            {
+              "at": 59.90000009536743,
+              "value": 0.022971441307732047,
+              "nodes": [
+                {
+                  "tag": "MAIN",
+                  "id": "",
+                  "classes": "",
+                  "previous": [
+                    24,
+                    141.4375,
+                    342,
+                    493.125
+                  ],
+                  "current": [
+                    24,
+                    111.4375,
+                    342,
+                    553.125
+                  ]
+                },
+                {
+                  "tag": "FOOTER",
+                  "id": "",
+                  "classes": "site-footer",
+                  "previous": [
+                    24,
+                    646.5625,
+                    342,
+                    56
+                  ],
+                  "current": [
+                    24,
+                    676.5625,
+                    342,
+                    56
+                  ]
+                }
+              ]
+            },
+            {
+              "at": 85.90000009536743,
+              "value": 0.0447881937575267,
+              "nodes": [
+                {
+                  "tag": "MAIN",
+                  "id": "",
+                  "classes": "",
+                  "previous": [
+                    24,
+                    111.4375,
+                    342,
+                    553.125
+                  ],
+                  "current": [
+                    24,
+                    61.046875,
+                    342,
+                    653.890625
+                  ]
+                },
+                {
+                  "tag": "FOOTER",
+                  "id": "",
+                  "classes": "site-footer",
+                  "previous": [
+                    24,
+                    676.5625,
+                    342,
+                    56
+                  ],
+                  "current": [
+                    24,
+                    726.9375,
+                    342,
+                    56
+                  ]
+                }
+              ]
+            }
+          ],
+          "tasks": [],
+          "events": [],
+          "lcp": {
+            "ms": 60,
+            "tag": "P",
+            "id": "",
+            "classes": ""
+          }
+        },
+        "reconnectedCatalog": {
+          "readyMs": 45,
+          "fromServiceWorker": true,
+          "status": 200,
+          "ttfbMs": 7,
+          "dclMs": 39,
+          "loadMs": 44,
+          "fcpMs": 76,
+          "transferBytes": 23853,
+          "requests": 23,
+          "shifts": [],
+          "tasks": [],
+          "events": [],
+          "lcp": {
+            "ms": 76,
+            "tag": "P",
+            "id": "",
+            "classes": "authorial-lead"
+          }
+        }
+      },
+      {
+        "coldHome": {
+          "readyMs": 229,
+          "fromServiceWorker": false,
+          "status": 200,
+          "ttfbMs": 3,
+          "dclMs": 223,
+          "loadMs": 233,
+          "fcpMs": 228,
+          "transferBytes": 313212,
+          "requests": 20,
+          "shifts": [
+            {
+              "at": 230.90000009536743,
+              "value": 0.0007247516153425724,
+              "nodes": [
+                {
+                  "tag": "DIV",
+                  "id": "",
+                  "classes": "header-language",
+                  "previous": [
+                    274,
+                    10,
+                    44,
+                    44
+                  ],
+                  "current": [
+                    222,
+                    10,
+                    44,
+                    44
+                  ]
+                }
+              ]
+            }
+          ],
+          "tasks": [
+            {
+              "at": 71.09999990463257,
+              "ms": 130
+            }
+          ],
+          "events": [],
+          "lcp": {
+            "ms": 228,
+            "tag": "P",
+            "id": "",
+            "classes": "hero-copy hero-bridge"
+          }
+        },
+        "controlledHome": {
+          "readyMs": 139,
+          "fromServiceWorker": true,
+          "status": 200,
+          "ttfbMs": 8,
+          "dclMs": 134,
+          "loadMs": 138,
+          "fcpMs": 164,
+          "transferBytes": 44248,
+          "requests": 20,
+          "shifts": [
+            {
+              "at": 147.79999995231628,
+              "value": 0.0007247516153425724,
+              "nodes": [
+                {
+                  "tag": "DIV",
+                  "id": "",
+                  "classes": "header-language",
+                  "previous": [
+                    274,
+                    10,
+                    44,
+                    44
+                  ],
+                  "current": [
+                    222,
+                    10,
+                    44,
+                    44
+                  ]
+                }
+              ]
+            }
+          ],
+          "tasks": [],
+          "events": [],
+          "lcp": {
+            "ms": 164,
+            "tag": "P",
+            "id": "",
+            "classes": "hero-copy hero-bridge"
+          }
+        },
+        "firstCatalog": {
+          "readyMs": 111,
+          "fromServiceWorker": true,
+          "status": 200,
+          "ttfbMs": 15,
+          "dclMs": 91,
+          "loadMs": 115,
+          "fcpMs": 120,
+          "transferBytes": 23853,
+          "requests": 22,
+          "shifts": [],
+          "tasks": [],
+          "events": [],
+          "lcp": {
+            "ms": 120,
+            "tag": "P",
+            "id": "",
+            "classes": "authorial-lead"
+          }
+        },
+        "catalogInteraction": [],
+        "firstArticle": {
+          "readyMs": 102,
+          "fromServiceWorker": true,
+          "status": 200,
+          "ttfbMs": 16,
+          "dclMs": 86,
+          "loadMs": 91,
+          "fcpMs": 144,
+          "transferBytes": 45508,
+          "requests": 23,
+          "shifts": [
+            {
+              "at": 108.59999990463257,
+              "value": 0.0013589092787673232,
+              "nodes": [
+                {
+                  "tag": "BUTTON",
+                  "id": "",
+                  "classes": "",
+                  "previous": [
+                    23.59375,
+                    486.125,
+                    44,
+                    44
+                  ],
+                  "current": [
+                    67.59375,
+                    486.125,
+                    44,
+                    44
+                  ]
+                },
+                {
+                  "tag": "BUTTON",
+                  "id": "",
+                  "classes": "",
+                  "previous": [
+                    77.1875,
+                    486.125,
+                    44,
+                    44
+                  ],
+                  "current": [
+                    121.1875,
+                    486.125,
+                    44,
+                    44
+                  ]
+                },
+                {
+                  "tag": "BUTTON",
+                  "id": "",
+                  "classes": "",
+                  "previous": [
+                    130.78125,
+                    486.125,
+                    44,
+                    44
+                  ],
+                  "current": [
+                    174.78125,
+                    486.125,
+                    44,
+                    44
+                  ]
+                }
+              ]
+            }
+          ],
+          "tasks": [],
+          "events": [],
+          "lcp": {
+            "ms": 144,
+            "tag": "IMG",
+            "id": "",
+            "classes": "authorial-cover"
+          }
+        },
+        "articleInteraction": [
+          {
+            "event": "pointerdown",
+            "ms": 24,
+            "input": 1.5,
+            "processing": 0.6999998092651367,
+            "presentation": 21.800000190734863
+          },
+          {
+            "event": "pointerup",
+            "ms": 24,
+            "input": 2.6000001430511475,
+            "processing": 0,
+            "presentation": 21.399999856948853
+          },
+          {
+            "event": "click",
+            "ms": 24,
+            "input": 2.6000001430511475,
+            "processing": 0.5,
+            "presentation": 20.899999856948853
+          }
+        ],
+        "backToCatalog": {
+          "readyMs": 92,
+          "fromServiceWorker": true,
+          "status": 200,
+          "ttfbMs": 11,
+          "dclMs": 84,
+          "loadMs": 89,
+          "fcpMs": 128,
+          "transferBytes": 23853,
+          "requests": 24,
+          "shifts": [],
+          "tasks": [],
+          "events": [],
+          "lcp": {
+            "ms": 128,
+            "tag": "P",
+            "id": "",
+            "classes": "authorial-summary"
+          }
+        },
+        "warmCatalog": {
+          "readyMs": 60,
+          "fromServiceWorker": true,
+          "status": 200,
+          "ttfbMs": 8,
+          "dclMs": 53,
+          "loadMs": 59,
+          "fcpMs": 88,
+          "transferBytes": 23853,
+          "requests": 23,
+          "shifts": [],
+          "tasks": [],
+          "events": [],
+          "lcp": {
+            "ms": 88,
+            "tag": "P",
+            "id": "",
+            "classes": "authorial-lead"
+          }
+        },
+        "warmArticle": {
+          "readyMs": 72,
+          "fromServiceWorker": true,
+          "status": 200,
+          "ttfbMs": 12,
+          "dclMs": 61,
+          "loadMs": 65,
+          "fcpMs": 108,
+          "transferBytes": 45508,
+          "requests": 23,
+          "shifts": [
+            {
+              "at": 94.10000014305115,
+              "value": 0.0013589092787673232,
+              "nodes": [
+                {
+                  "tag": "BUTTON",
+                  "id": "",
+                  "classes": "",
+                  "previous": [
+                    23.59375,
+                    486.125,
+                    44,
+                    44
+                  ],
+                  "current": [
+                    67.59375,
+                    486.125,
+                    44,
+                    44
+                  ]
+                },
+                {
+                  "tag": "BUTTON",
+                  "id": "",
+                  "classes": "",
+                  "previous": [
+                    77.1875,
+                    486.125,
+                    44,
+                    44
+                  ],
+                  "current": [
+                    121.1875,
+                    486.125,
+                    44,
+                    44
+                  ]
+                },
+                {
+                  "tag": "BUTTON",
+                  "id": "",
+                  "classes": "",
+                  "previous": [
+                    130.78125,
+                    486.125,
+                    44,
+                    44
+                  ],
+                  "current": [
+                    174.78125,
+                    486.125,
+                    44,
+                    44
+                  ]
+                }
+              ]
+            }
+          ],
+          "tasks": [],
+          "events": [],
+          "lcp": {
+            "ms": 108,
+            "tag": "IMG",
+            "id": "",
+            "classes": "authorial-cover"
+          }
+        },
+        "offlineArticle": {
+          "readyMs": 84,
+          "fromServiceWorker": true,
+          "status": 200,
+          "ttfbMs": 31,
+          "dclMs": 76,
+          "loadMs": 80,
+          "fcpMs": 120,
+          "transferBytes": 0,
+          "requests": 23,
+          "shifts": [
+            {
+              "at": 109.59999990463257,
+              "value": 0.0013589092787673232,
+              "nodes": [
+                {
+                  "tag": "BUTTON",
+                  "id": "",
+                  "classes": "",
+                  "previous": [
+                    23.59375,
+                    486.125,
+                    44,
+                    44
+                  ],
+                  "current": [
+                    67.59375,
+                    486.125,
+                    44,
+                    44
+                  ]
+                },
+                {
+                  "tag": "BUTTON",
+                  "id": "",
+                  "classes": "",
+                  "previous": [
+                    77.1875,
+                    486.125,
+                    44,
+                    44
+                  ],
+                  "current": [
+                    121.1875,
+                    486.125,
+                    44,
+                    44
+                  ]
+                },
+                {
+                  "tag": "BUTTON",
+                  "id": "",
+                  "classes": "",
+                  "previous": [
+                    130.78125,
+                    486.125,
+                    44,
+                    44
+                  ],
+                  "current": [
+                    174.78125,
+                    486.125,
+                    44,
+                    44
+                  ]
+                }
+              ]
+            }
+          ],
+          "tasks": [],
+          "events": [],
+          "lcp": {
+            "ms": 120,
+            "tag": "IMG",
+            "id": "",
+            "classes": "authorial-cover"
+          }
+        },
+        "offlineLibrary": {
+          "readyMs": 45,
+          "fromServiceWorker": true,
+          "status": 200,
+          "ttfbMs": 7,
+          "dclMs": 39,
+          "loadMs": 44,
+          "fcpMs": 72,
+          "transferBytes": 0,
+          "requests": 16,
+          "shifts": [
+            {
+              "at": 72,
+              "value": 0.005517433607930052,
+              "nodes": [
+                {
+                  "tag": "UL",
+                  "id": "",
+                  "classes": "",
+                  "previous": [
+                    14,
+                    428.609375,
+                    362,
+                    233.25
+                  ],
+                  "current": [
+                    14,
+                    438.515625,
+                    362,
+                    233.25
+                  ]
+                },
+                {
+                  "tag": "SPAN",
+                  "id": "",
+                  "classes": "authorial-reading-filter",
+                  "previous": [
+                    14,
+                    372.609375,
+                    306.34375,
+                    44
+                  ],
+                  "current": [
+                    14,
+                    382.515625,
+                    306.34375,
+                    44
+                  ]
+                },
+                {
+                  "tag": "SECTION",
+                  "id": "",
+                  "classes": "",
+                  "previous": [
+                    13,
+                    807.25,
+                    363,
+                    36.75
+                  ],
+                  "current": [
+                    13,
+                    817.15625,
+                    363,
+                    26.84375
+                  ]
+                },
+                {
+                  "tag": "P",
+                  "id": "",
+                  "classes": "",
+                  "previous": [
+                    14,
+                    749.859375,
+                    362,
+                    26.390625
+                  ],
+                  "current": [
+                    14,
+                    759.765625,
+                    362,
+                    26.390625
+                  ]
+                },
+                {
+                  "tag": "BUTTON",
+                  "id": "",
+                  "classes": "",
+                  "previous": [
+                    23.59375,
+                    673.859375,
+                    235.5,
+                    44
+                  ],
+                  "current": [
+                    23.59375,
+                    683.765625,
+                    235.5,
+                    44
+                  ]
+                }
+              ]
+            }
+          ],
+          "tasks": [],
+          "events": [],
+          "lcp": {
+            "ms": 72,
+            "tag": "H3",
+            "id": "",
+            "classes": ""
+          }
+        },
+        "offlineFallback": {
+          "readyMs": 42,
+          "fromServiceWorker": true,
+          "status": 200,
+          "ttfbMs": 6,
+          "dclMs": 35,
+          "loadMs": 36,
+          "fcpMs": 56,
+          "transferBytes": 0,
+          "requests": 8,
+          "shifts": [
+            {
+              "at": 38.799999952316284,
+              "value": 0.022971441307732047,
+              "nodes": [
+                {
+                  "tag": "MAIN",
+                  "id": "",
+                  "classes": "",
+                  "previous": [
+                    24,
+                    141.4375,
+                    342,
+                    493.125
+                  ],
+                  "current": [
+                    24,
+                    111.4375,
+                    342,
+                    553.125
+                  ]
+                },
+                {
+                  "tag": "FOOTER",
+                  "id": "",
+                  "classes": "site-footer",
+                  "previous": [
+                    24,
+                    646.5625,
+                    342,
+                    56
+                  ],
+                  "current": [
+                    24,
+                    676.5625,
+                    342,
+                    56
+                  ]
+                }
+              ]
+            },
+            {
+              "at": 62.799999952316284,
+              "value": 0.0447881937575267,
+              "nodes": [
+                {
+                  "tag": "MAIN",
+                  "id": "",
+                  "classes": "",
+                  "previous": [
+                    24,
+                    111.4375,
+                    342,
+                    553.125
+                  ],
+                  "current": [
+                    24,
+                    61.046875,
+                    342,
+                    653.890625
+                  ]
+                },
+                {
+                  "tag": "FOOTER",
+                  "id": "",
+                  "classes": "site-footer",
+                  "previous": [
+                    24,
+                    676.5625,
+                    342,
+                    56
+                  ],
+                  "current": [
+                    24,
+                    726.9375,
+                    342,
+                    56
+                  ]
+                }
+              ]
+            }
+          ],
+          "tasks": [],
+          "events": [],
+          "lcp": {
+            "ms": 56,
+            "tag": "P",
+            "id": "",
+            "classes": ""
+          }
+        },
+        "reconnectedCatalog": {
+          "readyMs": 46,
+          "fromServiceWorker": true,
+          "status": 200,
+          "ttfbMs": 7,
+          "dclMs": 40,
+          "loadMs": 45,
+          "fcpMs": 80,
+          "transferBytes": 23853,
+          "requests": 23,
+          "shifts": [],
+          "tasks": [],
+          "events": [],
+          "lcp": {
+            "ms": 80,
+            "tag": "P",
+            "id": "",
+            "classes": "authorial-lead"
+          }
+        }
+      },
+      {
+        "coldHome": {
+          "readyMs": 224,
+          "fromServiceWorker": false,
+          "status": 200,
+          "ttfbMs": 5,
+          "dclMs": 218,
+          "loadMs": 232,
+          "fcpMs": 236,
+          "transferBytes": 313212,
+          "requests": 20,
+          "shifts": [
+            {
+              "at": 228.70000004768372,
+              "value": 0.0007247516153425724,
+              "nodes": [
+                {
+                  "tag": "DIV",
+                  "id": "",
+                  "classes": "header-language",
+                  "previous": [
+                    274,
+                    10,
+                    44,
+                    44
+                  ],
+                  "current": [
+                    222,
+                    10,
+                    44,
+                    44
+                  ]
+                }
+              ]
+            }
+          ],
+          "tasks": [
+            {
+              "at": 80.5,
+              "ms": 124
+            }
+          ],
+          "events": [],
+          "lcp": {
+            "ms": 236,
+            "tag": "P",
+            "id": "",
+            "classes": "hero-copy hero-bridge"
+          }
+        },
+        "controlledHome": {
+          "readyMs": 132,
+          "fromServiceWorker": true,
+          "status": 200,
+          "ttfbMs": 8,
+          "dclMs": 125,
+          "loadMs": 134,
+          "fcpMs": 160,
+          "transferBytes": 44248,
+          "requests": 20,
+          "shifts": [
+            {
+              "at": 131.5,
+              "value": 0.0007247516153425724,
+              "nodes": [
+                {
+                  "tag": "DIV",
+                  "id": "",
+                  "classes": "header-language",
+                  "previous": [
+                    274,
+                    10,
+                    44,
+                    44
+                  ],
+                  "current": [
+                    222,
+                    10,
+                    44,
+                    44
+                  ]
+                }
+              ]
+            }
+          ],
+          "tasks": [],
+          "events": [],
+          "lcp": {
+            "ms": 160,
+            "tag": "P",
+            "id": "",
+            "classes": "hero-copy hero-bridge"
+          }
+        },
+        "firstCatalog": {
+          "readyMs": 110,
+          "fromServiceWorker": true,
+          "status": 200,
+          "ttfbMs": 19,
+          "dclMs": 87,
+          "loadMs": 110,
+          "fcpMs": 76,
+          "transferBytes": 23853,
+          "requests": 22,
+          "shifts": [
+            {
+              "at": 97.59999990463257,
+              "value": 0.08767239775640306,
+              "nodes": [
+                {
+                  "tag": "MAIN",
+                  "id": "main",
+                  "classes": "section authorial-index",
+                  "previous": [
+                    0,
+                    139,
+                    390,
+                    705
+                  ],
+                  "current": [
+                    0,
+                    65,
+                    390,
+                    779
+                  ]
+                },
+                {
+                  "tag": "DIV",
+                  "id": "",
+                  "classes": "container header-inner fit-header",
+                  "previous": [
+                    0,
+                    0,
+                    370,
+                    138
+                  ],
+                  "current": [
+                    0,
+                    0,
+                    390,
+                    64
+                  ]
+                }
+              ]
+            }
+          ],
+          "tasks": [],
+          "events": [],
+          "lcp": {
+            "ms": 76,
+            "tag": "P",
+            "id": "",
+            "classes": "authorial-lead"
+          }
+        },
+        "catalogInteraction": [],
+        "firstArticle": {
+          "readyMs": 108,
+          "fromServiceWorker": true,
+          "status": 200,
+          "ttfbMs": 15,
+          "dclMs": 94,
+          "loadMs": 97,
+          "fcpMs": 140,
+          "transferBytes": 45508,
+          "requests": 23,
+          "shifts": [
+            {
+              "at": 102.59999990463257,
+              "value": 0.0007247516153425724,
+              "nodes": [
+                {
+                  "tag": "DIV",
+                  "id": "",
+                  "classes": "header-language",
+                  "previous": [
+                    274,
+                    10,
+                    44,
+                    44
+                  ],
+                  "current": [
+                    222,
+                    10,
+                    44,
+                    44
+                  ]
+                }
+              ]
+            },
+            {
+              "at": 117.59999990463257,
+              "value": 0.0013589092787673232,
+              "nodes": [
+                {
+                  "tag": "BUTTON",
+                  "id": "",
+                  "classes": "",
+                  "previous": [
+                    23.59375,
+                    486.125,
+                    44,
+                    44
+                  ],
+                  "current": [
+                    67.59375,
+                    486.125,
+                    44,
+                    44
+                  ]
+                },
+                {
+                  "tag": "BUTTON",
+                  "id": "",
+                  "classes": "",
+                  "previous": [
+                    77.1875,
+                    486.125,
+                    44,
+                    44
+                  ],
+                  "current": [
+                    121.1875,
+                    486.125,
+                    44,
+                    44
+                  ]
+                },
+                {
+                  "tag": "BUTTON",
+                  "id": "",
+                  "classes": "",
+                  "previous": [
+                    130.78125,
+                    486.125,
+                    44,
+                    44
+                  ],
+                  "current": [
+                    174.78125,
+                    486.125,
+                    44,
+                    44
+                  ]
+                }
+              ]
+            }
+          ],
+          "tasks": [],
+          "events": [],
+          "lcp": {
+            "ms": 140,
+            "tag": "IMG",
+            "id": "",
+            "classes": "authorial-cover"
+          }
+        },
+        "articleInteraction": [
+          {
+            "event": "pointerdown",
+            "ms": 24,
+            "input": 1.6999998092651367,
+            "processing": 0.5,
+            "presentation": 21.800000190734863
+          },
+          {
+            "event": "pointerup",
+            "ms": 24,
+            "input": 2.3000001907348633,
+            "processing": 0.09999990463256836,
+            "presentation": 21.59999990463257
+          },
+          {
+            "event": "click",
+            "ms": 24,
+            "input": 2.4000000953674316,
+            "processing": 0.2999999523162842,
+            "presentation": 21.299999952316284
+          }
+        ],
+        "backToCatalog": {
+          "readyMs": 69,
+          "fromServiceWorker": true,
+          "status": 200,
+          "ttfbMs": 9,
+          "dclMs": 61,
+          "loadMs": 66,
+          "fcpMs": 108,
+          "transferBytes": 23853,
+          "requests": 24,
+          "shifts": [],
+          "tasks": [],
+          "events": [],
+          "lcp": {
+            "ms": 108,
+            "tag": "P",
+            "id": "",
+            "classes": "authorial-summary"
+          }
+        },
+        "warmCatalog": {
+          "readyMs": 64,
+          "fromServiceWorker": true,
+          "status": 200,
+          "ttfbMs": 9,
+          "dclMs": 56,
+          "loadMs": 60,
+          "fcpMs": 88,
+          "transferBytes": 23853,
+          "requests": 23,
+          "shifts": [],
+          "tasks": [],
+          "events": [],
+          "lcp": {
+            "ms": 88,
+            "tag": "P",
+            "id": "",
+            "classes": "authorial-lead"
+          }
+        },
+        "warmArticle": {
+          "readyMs": 72,
+          "fromServiceWorker": true,
+          "status": 200,
+          "ttfbMs": 9,
+          "dclMs": 64,
+          "loadMs": 70,
+          "fcpMs": 132,
+          "transferBytes": 45508,
+          "requests": 23,
+          "shifts": [
+            {
+              "at": 102.29999995231628,
+              "value": 0.0013589092787673232,
+              "nodes": [
+                {
+                  "tag": "BUTTON",
+                  "id": "",
+                  "classes": "",
+                  "previous": [
+                    23.59375,
+                    486.125,
+                    44,
+                    44
+                  ],
+                  "current": [
+                    67.59375,
+                    486.125,
+                    44,
+                    44
+                  ]
+                },
+                {
+                  "tag": "BUTTON",
+                  "id": "",
+                  "classes": "",
+                  "previous": [
+                    77.1875,
+                    486.125,
+                    44,
+                    44
+                  ],
+                  "current": [
+                    121.1875,
+                    486.125,
+                    44,
+                    44
+                  ]
+                },
+                {
+                  "tag": "BUTTON",
+                  "id": "",
+                  "classes": "",
+                  "previous": [
+                    130.78125,
+                    486.125,
+                    44,
+                    44
+                  ],
+                  "current": [
+                    174.78125,
+                    486.125,
+                    44,
+                    44
+                  ]
+                }
+              ]
+            }
+          ],
+          "tasks": [],
+          "events": [],
+          "lcp": {
+            "ms": 132,
+            "tag": "IMG",
+            "id": "",
+            "classes": "authorial-cover"
+          }
+        },
+        "offlineArticle": {
+          "readyMs": 86,
+          "fromServiceWorker": true,
+          "status": 200,
+          "ttfbMs": 32,
+          "dclMs": 78,
+          "loadMs": 83,
+          "fcpMs": 124,
+          "transferBytes": 0,
+          "requests": 23,
+          "shifts": [
+            {
+              "at": 115.40000009536743,
+              "value": 0.0013589092787673232,
+              "nodes": [
+                {
+                  "tag": "BUTTON",
+                  "id": "",
+                  "classes": "",
+                  "previous": [
+                    23.59375,
+                    486.125,
+                    44,
+                    44
+                  ],
+                  "current": [
+                    67.59375,
+                    486.125,
+                    44,
+                    44
+                  ]
+                },
+                {
+                  "tag": "BUTTON",
+                  "id": "",
+                  "classes": "",
+                  "previous": [
+                    77.1875,
+                    486.125,
+                    44,
+                    44
+                  ],
+                  "current": [
+                    121.1875,
+                    486.125,
+                    44,
+                    44
+                  ]
+                },
+                {
+                  "tag": "BUTTON",
+                  "id": "",
+                  "classes": "",
+                  "previous": [
+                    130.78125,
+                    486.125,
+                    44,
+                    44
+                  ],
+                  "current": [
+                    174.78125,
+                    486.125,
+                    44,
+                    44
+                  ]
+                }
+              ]
+            }
+          ],
+          "tasks": [],
+          "events": [],
+          "lcp": {
+            "ms": 124,
+            "tag": "IMG",
+            "id": "",
+            "classes": "authorial-cover"
+          }
+        },
+        "offlineLibrary": {
+          "readyMs": 49,
+          "fromServiceWorker": true,
+          "status": 200,
+          "ttfbMs": 5,
+          "dclMs": 41,
+          "loadMs": 45,
+          "fcpMs": 80,
+          "transferBytes": 0,
+          "requests": 16,
+          "shifts": [
+            {
+              "at": 79.29999995231628,
+              "value": 0.005517433607930052,
+              "nodes": [
+                {
+                  "tag": "UL",
+                  "id": "",
+                  "classes": "",
+                  "previous": [
+                    14,
+                    428.609375,
+                    362,
+                    233.25
+                  ],
+                  "current": [
+                    14,
+                    438.515625,
+                    362,
+                    233.25
+                  ]
+                },
+                {
+                  "tag": "SPAN",
+                  "id": "",
+                  "classes": "authorial-reading-filter",
+                  "previous": [
+                    14,
+                    372.609375,
+                    306.34375,
+                    44
+                  ],
+                  "current": [
+                    14,
+                    382.515625,
+                    306.34375,
+                    44
+                  ]
+                },
+                {
+                  "tag": "SECTION",
+                  "id": "",
+                  "classes": "",
+                  "previous": [
+                    13,
+                    807.25,
+                    363,
+                    36.75
+                  ],
+                  "current": [
+                    13,
+                    817.15625,
+                    363,
+                    26.84375
+                  ]
+                },
+                {
+                  "tag": "P",
+                  "id": "",
+                  "classes": "",
+                  "previous": [
+                    14,
+                    749.859375,
+                    362,
+                    26.390625
+                  ],
+                  "current": [
+                    14,
+                    759.765625,
+                    362,
+                    26.390625
+                  ]
+                },
+                {
+                  "tag": "BUTTON",
+                  "id": "",
+                  "classes": "",
+                  "previous": [
+                    23.59375,
+                    673.859375,
+                    235.5,
+                    44
+                  ],
+                  "current": [
+                    23.59375,
+                    683.765625,
+                    235.5,
+                    44
+                  ]
+                }
+              ]
+            }
+          ],
+          "tasks": [],
+          "events": [],
+          "lcp": {
+            "ms": 80,
+            "tag": "H3",
+            "id": "",
+            "classes": ""
+          }
+        },
+        "offlineFallback": {
+          "readyMs": 45,
+          "fromServiceWorker": true,
+          "status": 200,
+          "ttfbMs": 5,
+          "dclMs": 39,
+          "loadMs": 39,
+          "fcpMs": 48,
+          "transferBytes": 0,
+          "requests": 8,
+          "shifts": [
+            {
+              "at": 46.59999990463257,
+              "value": 0.022971441307732047,
+              "nodes": [
+                {
+                  "tag": "MAIN",
+                  "id": "",
+                  "classes": "",
+                  "previous": [
+                    24,
+                    141.4375,
+                    342,
+                    493.125
+                  ],
+                  "current": [
+                    24,
+                    111.4375,
+                    342,
+                    553.125
+                  ]
+                },
+                {
+                  "tag": "FOOTER",
+                  "id": "",
+                  "classes": "site-footer",
+                  "previous": [
+                    24,
+                    646.5625,
+                    342,
+                    56
+                  ],
+                  "current": [
+                    24,
+                    676.5625,
+                    342,
+                    56
+                  ]
+                }
+              ]
+            },
+            {
+              "at": 66.5,
+              "value": 0.0447881937575267,
+              "nodes": [
+                {
+                  "tag": "MAIN",
+                  "id": "",
+                  "classes": "",
+                  "previous": [
+                    24,
+                    111.4375,
+                    342,
+                    553.125
+                  ],
+                  "current": [
+                    24,
+                    61.046875,
+                    342,
+                    653.890625
+                  ]
+                },
+                {
+                  "tag": "FOOTER",
+                  "id": "",
+                  "classes": "site-footer",
+                  "previous": [
+                    24,
+                    676.5625,
+                    342,
+                    56
+                  ],
+                  "current": [
+                    24,
+                    726.9375,
+                    342,
+                    56
+                  ]
+                }
+              ]
+            }
+          ],
+          "tasks": [],
+          "events": [],
+          "lcp": {
+            "ms": 48,
+            "tag": "P",
+            "id": "",
+            "classes": ""
+          }
+        },
+        "reconnectedCatalog": {
+          "readyMs": 47,
+          "fromServiceWorker": true,
+          "status": 200,
+          "ttfbMs": 6,
+          "dclMs": 41,
+          "loadMs": 46,
+          "fcpMs": 76,
+          "transferBytes": 23853,
+          "requests": 23,
+          "shifts": [],
+          "tasks": [],
+          "events": [],
+          "lcp": {
+            "ms": 76,
+            "tag": "P",
+            "id": "",
+            "classes": "authorial-lead"
+          }
+        }
+      }
+    ],
+    "/en/": [
+      {
+        "coldHome": {
+          "readyMs": 262,
+          "fromServiceWorker": false,
+          "status": 200,
+          "ttfbMs": 3,
+          "dclMs": 256,
+          "loadMs": 273,
+          "fcpMs": 284,
+          "transferBytes": 309841,
+          "requests": 20,
+          "shifts": [
+            {
+              "at": 270.40000009536743,
+              "value": 0.0007247516153425724,
+              "nodes": [
+                {
+                  "tag": "DIV",
+                  "id": "",
+                  "classes": "header-language",
+                  "previous": [
+                    274,
+                    10,
+                    44,
+                    44
+                  ],
+                  "current": [
+                    222,
+                    10,
+                    44,
+                    44
+                  ]
+                }
+              ]
+            }
+          ],
+          "tasks": [
+            {
+              "at": 76.5,
+              "ms": 159
+            }
+          ],
+          "events": [],
+          "lcp": {
+            "ms": 284,
+            "tag": "P",
+            "id": "",
+            "classes": "hero-copy hero-bridge"
+          }
+        },
+        "controlledHome": {
+          "readyMs": 137,
+          "fromServiceWorker": true,
+          "status": 200,
+          "ttfbMs": 9,
+          "dclMs": 125,
+          "loadMs": 134,
+          "fcpMs": 160,
+          "transferBytes": 40877,
+          "requests": 20,
+          "shifts": [
+            {
+              "at": 132.80000019073486,
+              "value": 0.0007247516153425724,
+              "nodes": [
+                {
+                  "tag": "DIV",
+                  "id": "",
+                  "classes": "header-language",
+                  "previous": [
+                    274,
+                    10,
+                    44,
+                    44
+                  ],
+                  "current": [
+                    222,
+                    10,
+                    44,
+                    44
+                  ]
+                }
+              ]
+            }
+          ],
+          "tasks": [],
+          "events": [],
+          "lcp": {
+            "ms": 160,
+            "tag": "P",
+            "id": "",
+            "classes": "hero-copy hero-bridge"
+          }
+        },
+        "firstCatalog": {
+          "readyMs": 92,
+          "fromServiceWorker": true,
+          "status": 200,
+          "ttfbMs": 13,
+          "dclMs": 72,
+          "loadMs": 99,
+          "fcpMs": 76,
+          "transferBytes": 23409,
+          "requests": 23,
+          "shifts": [
+            {
+              "at": 82,
+              "value": 0.08767239775640306,
+              "nodes": [
+                {
+                  "tag": "MAIN",
+                  "id": "main",
+                  "classes": "section authorial-index",
+                  "previous": [
+                    0,
+                    139,
+                    390,
+                    705
+                  ],
+                  "current": [
+                    0,
+                    65,
+                    390,
+                    779
+                  ]
+                },
+                {
+                  "tag": "DIV",
+                  "id": "",
+                  "classes": "container header-inner fit-header",
+                  "previous": [
+                    0,
+                    0,
+                    370,
+                    138
+                  ],
+                  "current": [
+                    0,
+                    0,
+                    390,
+                    64
+                  ]
+                }
+              ]
+            }
+          ],
+          "tasks": [],
+          "events": [],
+          "lcp": {
+            "ms": 76,
+            "tag": "P",
+            "id": "",
+            "classes": "authorial-lead"
+          }
+        },
+        "catalogInteraction": [],
+        "firstArticle": {
+          "readyMs": 127,
+          "fromServiceWorker": true,
+          "status": 200,
+          "ttfbMs": 21,
+          "dclMs": 98,
+          "loadMs": 103,
+          "fcpMs": 156,
+          "transferBytes": 41081,
+          "requests": 23,
+          "shifts": [],
+          "tasks": [],
+          "events": [],
+          "lcp": {
+            "ms": 156,
+            "tag": "IMG",
+            "id": "",
+            "classes": "authorial-cover"
+          }
+        },
+        "articleInteraction": [
+          {
+            "event": "pointerdown",
+            "ms": 24,
+            "input": 1.4000000953674316,
+            "processing": 0.5999999046325684,
+            "presentation": 22
+          },
+          {
+            "event": "pointerup",
+            "ms": 24,
+            "input": 2.200000047683716,
+            "processing": 0,
+            "presentation": 21.799999952316284
+          },
+          {
+            "event": "click",
+            "ms": 24,
+            "input": 2.200000047683716,
+            "processing": 0.40000009536743164,
+            "presentation": 21.399999856948853
+          }
+        ],
+        "backToCatalog": {
+          "readyMs": 69,
+          "fromServiceWorker": true,
+          "status": 200,
+          "ttfbMs": 9,
+          "dclMs": 61,
+          "loadMs": 66,
+          "fcpMs": 96,
+          "transferBytes": 23409,
+          "requests": 24,
+          "shifts": [],
+          "tasks": [],
+          "events": [],
+          "lcp": {
+            "ms": 96,
+            "tag": "P",
+            "id": "",
+            "classes": "authorial-summary"
+          }
+        },
+        "warmCatalog": {
+          "readyMs": 54,
+          "fromServiceWorker": true,
+          "status": 200,
+          "ttfbMs": 9,
+          "dclMs": 46,
+          "loadMs": 51,
+          "fcpMs": 88,
+          "transferBytes": 23409,
+          "requests": 23,
+          "shifts": [],
+          "tasks": [],
+          "events": [],
+          "lcp": {
+            "ms": 88,
+            "tag": "P",
+            "id": "",
+            "classes": "authorial-lead"
+          }
+        },
+        "warmArticle": {
+          "readyMs": 57,
+          "fromServiceWorker": true,
+          "status": 200,
+          "ttfbMs": 9,
+          "dclMs": 51,
+          "loadMs": 55,
+          "fcpMs": 100,
+          "transferBytes": 41081,
+          "requests": 23,
+          "shifts": [
+            {
+              "at": 84.5,
+              "value": 0.0013589092787673232,
+              "nodes": [
+                {
+                  "tag": "BUTTON",
+                  "id": "",
+                  "classes": "",
+                  "previous": [
+                    23.59375,
+                    486.125,
+                    44,
+                    44
+                  ],
+                  "current": [
+                    67.59375,
+                    486.125,
+                    44,
+                    44
+                  ]
+                },
+                {
+                  "tag": "BUTTON",
+                  "id": "",
+                  "classes": "",
+                  "previous": [
+                    77.1875,
+                    486.125,
+                    44,
+                    44
+                  ],
+                  "current": [
+                    121.1875,
+                    486.125,
+                    44,
+                    44
+                  ]
+                },
+                {
+                  "tag": "BUTTON",
+                  "id": "",
+                  "classes": "",
+                  "previous": [
+                    130.78125,
+                    486.125,
+                    44,
+                    44
+                  ],
+                  "current": [
+                    174.78125,
+                    486.125,
+                    44,
+                    44
+                  ]
+                }
+              ]
+            }
+          ],
+          "tasks": [],
+          "events": [],
+          "lcp": {
+            "ms": 100,
+            "tag": "IMG",
+            "id": "",
+            "classes": "authorial-cover"
+          }
+        },
+        "offlineArticle": {
+          "readyMs": 79,
+          "fromServiceWorker": true,
+          "status": 200,
+          "ttfbMs": 33,
+          "dclMs": 71,
+          "loadMs": 76,
+          "fcpMs": 112,
+          "transferBytes": 0,
+          "requests": 23,
+          "shifts": [
+            {
+              "at": 103,
+              "value": 0.0013589092787673232,
+              "nodes": [
+                {
+                  "tag": "BUTTON",
+                  "id": "",
+                  "classes": "",
+                  "previous": [
+                    23.59375,
+                    486.125,
+                    44,
+                    44
+                  ],
+                  "current": [
+                    67.59375,
+                    486.125,
+                    44,
+                    44
+                  ]
+                },
+                {
+                  "tag": "BUTTON",
+                  "id": "",
+                  "classes": "",
+                  "previous": [
+                    77.1875,
+                    486.125,
+                    44,
+                    44
+                  ],
+                  "current": [
+                    121.1875,
+                    486.125,
+                    44,
+                    44
+                  ]
+                },
+                {
+                  "tag": "BUTTON",
+                  "id": "",
+                  "classes": "",
+                  "previous": [
+                    130.78125,
+                    486.125,
+                    44,
+                    44
+                  ],
+                  "current": [
+                    174.78125,
+                    486.125,
+                    44,
+                    44
+                  ]
+                }
+              ]
+            }
+          ],
+          "tasks": [],
+          "events": [],
+          "lcp": {
+            "ms": 112,
+            "tag": "IMG",
+            "id": "",
+            "classes": "authorial-cover"
+          }
+        },
+        "offlineLibrary": {
+          "readyMs": 46,
+          "fromServiceWorker": true,
+          "status": 200,
+          "ttfbMs": 7,
+          "dclMs": 40,
+          "loadMs": 43,
+          "fcpMs": 72,
+          "transferBytes": 0,
+          "requests": 17,
+          "shifts": [
+            {
+              "at": 69.5,
+              "value": 0.005512263164559624,
+              "nodes": [
+                {
+                  "tag": "UL",
+                  "id": "",
+                  "classes": "",
+                  "previous": [
+                    14,
+                    428.609375,
+                    362,
+                    233.25
+                  ],
+                  "current": [
+                    14,
+                    438.515625,
+                    362,
+                    233.25
+                  ]
+                },
+                {
+                  "tag": "SPAN",
+                  "id": "",
+                  "classes": "authorial-reading-filter",
+                  "previous": [
+                    14,
+                    372.609375,
+                    296.46875,
+                    44
+                  ],
+                  "current": [
+                    14,
+                    382.515625,
+                    296.46875,
+                    44
+                  ]
+                },
+                {
+                  "tag": "SECTION",
+                  "id": "",
+                  "classes": "",
+                  "previous": [
+                    14,
+                    807.25,
+                    362,
+                    36.75
+                  ],
+                  "current": [
+                    14,
+                    817.15625,
+                    362,
+                    26.84375
+                  ]
+                },
+                {
+                  "tag": "P",
+                  "id": "",
+                  "classes": "",
+                  "previous": [
+                    14,
+                    749.859375,
+                    362,
+                    26.390625
+                  ],
+                  "current": [
+                    14,
+                    759.765625,
+                    362,
+                    26.390625
+                  ]
+                },
+                {
+                  "tag": "BUTTON",
+                  "id": "",
+                  "classes": "",
+                  "previous": [
+                    23.59375,
+                    673.859375,
+                    243.140625,
+                    44
+                  ],
+                  "current": [
+                    23.59375,
+                    683.765625,
+                    243.140625,
+                    44
+                  ]
+                }
+              ]
+            }
+          ],
+          "tasks": [],
+          "events": [],
+          "lcp": {
+            "ms": 72,
+            "tag": "H3",
+            "id": "",
+            "classes": ""
+          }
+        },
+        "offlineFallback": {
+          "readyMs": 40,
+          "fromServiceWorker": true,
+          "status": 200,
+          "ttfbMs": 5,
+          "dclMs": 33,
+          "loadMs": 36,
+          "fcpMs": 48,
+          "transferBytes": 0,
+          "requests": 8,
+          "shifts": [
+            {
+              "at": 67.40000009536743,
+              "value": 0.0535953363300465,
+              "nodes": [
+                {
+                  "tag": "MAIN",
+                  "id": "",
+                  "classes": "",
+                  "previous": [
+                    24,
+                    137.03125,
+                    342,
+                    501.9375
+                  ],
+                  "current": [
+                    24,
+                    73.84375,
+                    342,
+                    628.296875
+                  ]
+                },
+                {
+                  "tag": "FOOTER",
+                  "id": "",
+                  "classes": "site-footer",
+                  "previous": [
+                    24,
+                    650.96875,
+                    342,
+                    56
+                  ],
+                  "current": [
+                    24,
+                    714.140625,
+                    342,
+                    56
+                  ]
+                }
+              ]
+            }
+          ],
+          "tasks": [],
+          "events": [],
+          "lcp": {
+            "ms": 48,
+            "tag": "P",
+            "id": "",
+            "classes": ""
+          }
+        },
+        "reconnectedCatalog": {
+          "readyMs": 48,
+          "fromServiceWorker": true,
+          "status": 200,
+          "ttfbMs": 7,
+          "dclMs": 42,
+          "loadMs": 47,
+          "fcpMs": 72,
+          "transferBytes": 23409,
+          "requests": 23,
+          "shifts": [],
+          "tasks": [],
+          "events": [],
+          "lcp": {
+            "ms": 72,
+            "tag": "P",
+            "id": "",
+            "classes": "authorial-lead"
+          }
+        }
+      },
+      {
+        "coldHome": {
+          "readyMs": 264,
+          "fromServiceWorker": false,
+          "status": 200,
+          "ttfbMs": 4,
+          "dclMs": 257,
+          "loadMs": 264,
+          "fcpMs": 272,
+          "transferBytes": 309841,
+          "requests": 20,
+          "shifts": [
+            {
+              "at": 262.59999990463257,
+              "value": 0.0007247516153425724,
+              "nodes": [
+                {
+                  "tag": "DIV",
+                  "id": "",
+                  "classes": "header-language",
+                  "previous": [
+                    274,
+                    10,
+                    44,
+                    44
+                  ],
+                  "current": [
+                    222,
+                    10,
+                    44,
+                    44
+                  ]
+                }
+              ]
+            }
+          ],
+          "tasks": [
+            {
+              "at": 72.29999995231628,
+              "ms": 162
+            }
+          ],
+          "events": [],
+          "lcp": {
+            "ms": 272,
+            "tag": "P",
+            "id": "",
+            "classes": "hero-copy hero-bridge"
+          }
+        },
+        "controlledHome": {
+          "readyMs": 137,
+          "fromServiceWorker": true,
+          "status": 200,
+          "ttfbMs": 9,
+          "dclMs": 129,
+          "loadMs": 133,
+          "fcpMs": 160,
+          "transferBytes": 40877,
+          "requests": 20,
+          "shifts": [
+            {
+              "at": 145.09999990463257,
+              "value": 0.0007247516153425724,
+              "nodes": [
+                {
+                  "tag": "DIV",
+                  "id": "",
+                  "classes": "header-language",
+                  "previous": [
+                    274,
+                    10,
+                    44,
+                    44
+                  ],
+                  "current": [
+                    222,
+                    10,
+                    44,
+                    44
+                  ]
+                }
+              ]
+            }
+          ],
+          "tasks": [],
+          "events": [],
+          "lcp": {
+            "ms": 160,
+            "tag": "P",
+            "id": "",
+            "classes": "hero-copy hero-bridge"
+          }
+        },
+        "firstCatalog": {
+          "readyMs": 98,
+          "fromServiceWorker": true,
+          "status": 200,
+          "ttfbMs": 16,
+          "dclMs": 80,
+          "loadMs": 104,
+          "fcpMs": 76,
+          "transferBytes": 23409,
+          "requests": 23,
+          "shifts": [
+            {
+              "at": 89.10000014305115,
+              "value": 0.08767239775640306,
+              "nodes": [
+                {
+                  "tag": "MAIN",
+                  "id": "main",
+                  "classes": "section authorial-index",
+                  "previous": [
+                    0,
+                    139,
+                    390,
+                    705
+                  ],
+                  "current": [
+                    0,
+                    65,
+                    390,
+                    779
+                  ]
+                },
+                {
+                  "tag": "DIV",
+                  "id": "",
+                  "classes": "container header-inner fit-header",
+                  "previous": [
+                    0,
+                    0,
+                    370,
+                    138
+                  ],
+                  "current": [
+                    0,
+                    0,
+                    390,
+                    64
+                  ]
+                }
+              ]
+            }
+          ],
+          "tasks": [],
+          "events": [],
+          "lcp": {
+            "ms": 76,
+            "tag": "P",
+            "id": "",
+            "classes": "authorial-lead"
+          }
+        },
+        "catalogInteraction": [],
+        "firstArticle": {
+          "readyMs": 104,
+          "fromServiceWorker": true,
+          "status": 200,
+          "ttfbMs": 16,
+          "dclMs": 86,
+          "loadMs": 91,
+          "fcpMs": 156,
+          "transferBytes": 41081,
+          "requests": 23,
+          "shifts": [
+            {
+              "at": 107.09999990463257,
+              "value": 0.0013589092787673232,
+              "nodes": [
+                {
+                  "tag": "BUTTON",
+                  "id": "",
+                  "classes": "",
+                  "previous": [
+                    23.59375,
+                    486.125,
+                    44,
+                    44
+                  ],
+                  "current": [
+                    67.59375,
+                    486.125,
+                    44,
+                    44
+                  ]
+                },
+                {
+                  "tag": "BUTTON",
+                  "id": "",
+                  "classes": "",
+                  "previous": [
+                    77.1875,
+                    486.125,
+                    44,
+                    44
+                  ],
+                  "current": [
+                    121.1875,
+                    486.125,
+                    44,
+                    44
+                  ]
+                },
+                {
+                  "tag": "BUTTON",
+                  "id": "",
+                  "classes": "",
+                  "previous": [
+                    130.78125,
+                    486.125,
+                    44,
+                    44
+                  ],
+                  "current": [
+                    174.78125,
+                    486.125,
+                    44,
+                    44
+                  ]
+                }
+              ]
+            }
+          ],
+          "tasks": [],
+          "events": [],
+          "lcp": {
+            "ms": 156,
+            "tag": "IMG",
+            "id": "",
+            "classes": "authorial-cover"
+          }
+        },
+        "articleInteraction": [
+          {
+            "event": "pointerdown",
+            "ms": 24,
+            "input": 1.4000000953674316,
+            "processing": 0.5999999046325684,
+            "presentation": 22
+          },
+          {
+            "event": "pointerup",
+            "ms": 24,
+            "input": 2.1999998092651367,
+            "processing": 0.10000014305114746,
+            "presentation": 21.700000047683716
+          },
+          {
+            "event": "click",
+            "ms": 24,
+            "input": 2.299999952316284,
+            "processing": 0.2999999523162842,
+            "presentation": 21.40000009536743
+          }
+        ],
+        "backToCatalog": {
+          "readyMs": 72,
+          "fromServiceWorker": true,
+          "status": 200,
+          "ttfbMs": 10,
+          "dclMs": 64,
+          "loadMs": 68,
+          "fcpMs": 96,
+          "transferBytes": 23409,
+          "requests": 24,
+          "shifts": [],
+          "tasks": [],
+          "events": [],
+          "lcp": {
+            "ms": 96,
+            "tag": "P",
+            "id": "",
+            "classes": "authorial-summary"
+          }
+        },
+        "warmCatalog": {
+          "readyMs": 100,
+          "fromServiceWorker": true,
+          "status": 200,
+          "ttfbMs": 14,
+          "dclMs": 89,
+          "loadMs": 95,
+          "fcpMs": 120,
+          "transferBytes": 23409,
+          "requests": 23,
+          "shifts": [],
+          "tasks": [],
+          "events": [],
+          "lcp": {
+            "ms": 120,
+            "tag": "P",
+            "id": "",
+            "classes": "authorial-lead"
+          }
+        },
+        "warmArticle": {
+          "readyMs": 114,
+          "fromServiceWorker": true,
+          "status": 200,
+          "ttfbMs": 17,
+          "dclMs": 105,
+          "loadMs": 108,
+          "fcpMs": 152,
+          "transferBytes": 41081,
+          "requests": 23,
+          "shifts": [
+            {
+              "at": 142.10000014305115,
+              "value": 0.0013589092787673232,
+              "nodes": [
+                {
+                  "tag": "BUTTON",
+                  "id": "",
+                  "classes": "",
+                  "previous": [
+                    23.59375,
+                    486.125,
+                    44,
+                    44
+                  ],
+                  "current": [
+                    67.59375,
+                    486.125,
+                    44,
+                    44
+                  ]
+                },
+                {
+                  "tag": "BUTTON",
+                  "id": "",
+                  "classes": "",
+                  "previous": [
+                    77.1875,
+                    486.125,
+                    44,
+                    44
+                  ],
+                  "current": [
+                    121.1875,
+                    486.125,
+                    44,
+                    44
+                  ]
+                },
+                {
+                  "tag": "BUTTON",
+                  "id": "",
+                  "classes": "",
+                  "previous": [
+                    130.78125,
+                    486.125,
+                    44,
+                    44
+                  ],
+                  "current": [
+                    174.78125,
+                    486.125,
+                    44,
+                    44
+                  ]
+                }
+              ]
+            }
+          ],
+          "tasks": [],
+          "events": [],
+          "lcp": {
+            "ms": 152,
+            "tag": "IMG",
+            "id": "",
+            "classes": "authorial-cover"
+          }
+        },
+        "offlineArticle": {
+          "readyMs": 80,
+          "fromServiceWorker": true,
+          "status": 200,
+          "ttfbMs": 34,
+          "dclMs": 72,
+          "loadMs": 75,
+          "fcpMs": 116,
+          "transferBytes": 0,
+          "requests": 23,
+          "shifts": [
+            {
+              "at": 99.29999995231628,
+              "value": 0.0013589092787673232,
+              "nodes": [
+                {
+                  "tag": "BUTTON",
+                  "id": "",
+                  "classes": "",
+                  "previous": [
+                    23.59375,
+                    486.125,
+                    44,
+                    44
+                  ],
+                  "current": [
+                    67.59375,
+                    486.125,
+                    44,
+                    44
+                  ]
+                },
+                {
+                  "tag": "BUTTON",
+                  "id": "",
+                  "classes": "",
+                  "previous": [
+                    77.1875,
+                    486.125,
+                    44,
+                    44
+                  ],
+                  "current": [
+                    121.1875,
+                    486.125,
+                    44,
+                    44
+                  ]
+                },
+                {
+                  "tag": "BUTTON",
+                  "id": "",
+                  "classes": "",
+                  "previous": [
+                    130.78125,
+                    486.125,
+                    44,
+                    44
+                  ],
+                  "current": [
+                    174.78125,
+                    486.125,
+                    44,
+                    44
+                  ]
+                }
+              ]
+            }
+          ],
+          "tasks": [],
+          "events": [],
+          "lcp": {
+            "ms": 116,
+            "tag": "IMG",
+            "id": "",
+            "classes": "authorial-cover"
+          }
+        },
+        "offlineLibrary": {
+          "readyMs": 74,
+          "fromServiceWorker": true,
+          "status": 200,
+          "ttfbMs": 6,
+          "dclMs": 65,
+          "loadMs": 73,
+          "fcpMs": 116,
+          "transferBytes": 0,
+          "requests": 17,
+          "shifts": [
+            {
+              "at": 114.19999980926514,
+              "value": 0.005512263164559624,
+              "nodes": [
+                {
+                  "tag": "UL",
+                  "id": "",
+                  "classes": "",
+                  "previous": [
+                    14,
+                    428.609375,
+                    362,
+                    233.25
+                  ],
+                  "current": [
+                    14,
+                    438.515625,
+                    362,
+                    233.25
+                  ]
+                },
+                {
+                  "tag": "SPAN",
+                  "id": "",
+                  "classes": "authorial-reading-filter",
+                  "previous": [
+                    14,
+                    372.609375,
+                    296.46875,
+                    44
+                  ],
+                  "current": [
+                    14,
+                    382.515625,
+                    296.46875,
+                    44
+                  ]
+                },
+                {
+                  "tag": "SECTION",
+                  "id": "",
+                  "classes": "",
+                  "previous": [
+                    14,
+                    807.25,
+                    362,
+                    36.75
+                  ],
+                  "current": [
+                    14,
+                    817.15625,
+                    362,
+                    26.84375
+                  ]
+                },
+                {
+                  "tag": "P",
+                  "id": "",
+                  "classes": "",
+                  "previous": [
+                    14,
+                    749.859375,
+                    362,
+                    26.390625
+                  ],
+                  "current": [
+                    14,
+                    759.765625,
+                    362,
+                    26.390625
+                  ]
+                },
+                {
+                  "tag": "BUTTON",
+                  "id": "",
+                  "classes": "",
+                  "previous": [
+                    23.59375,
+                    673.859375,
+                    243.140625,
+                    44
+                  ],
+                  "current": [
+                    23.59375,
+                    683.765625,
+                    243.140625,
+                    44
+                  ]
+                }
+              ]
+            }
+          ],
+          "tasks": [],
+          "events": [],
+          "lcp": {
+            "ms": 116,
+            "tag": "H3",
+            "id": "",
+            "classes": ""
+          }
+        },
+        "offlineFallback": {
+          "readyMs": 37,
+          "fromServiceWorker": true,
+          "status": 200,
+          "ttfbMs": 5,
+          "dclMs": 30,
+          "loadMs": 33,
+          "fcpMs": 48,
+          "transferBytes": 0,
+          "requests": 8,
+          "shifts": [
+            {
+              "at": 65.59999990463257,
+              "value": 0.0535953363300465,
+              "nodes": [
+                {
+                  "tag": "MAIN",
+                  "id": "",
+                  "classes": "",
+                  "previous": [
+                    24,
+                    137.03125,
+                    342,
+                    501.9375
+                  ],
+                  "current": [
+                    24,
+                    73.84375,
+                    342,
+                    628.296875
+                  ]
+                },
+                {
+                  "tag": "FOOTER",
+                  "id": "",
+                  "classes": "site-footer",
+                  "previous": [
+                    24,
+                    650.96875,
+                    342,
+                    56
+                  ],
+                  "current": [
+                    24,
+                    714.140625,
+                    342,
+                    56
+                  ]
+                }
+              ]
+            }
+          ],
+          "tasks": [],
+          "events": [],
+          "lcp": {
+            "ms": 48,
+            "tag": "P",
+            "id": "",
+            "classes": ""
+          }
+        },
+        "reconnectedCatalog": {
+          "readyMs": 42,
+          "fromServiceWorker": true,
+          "status": 200,
+          "ttfbMs": 6,
+          "dclMs": 36,
+          "loadMs": 40,
+          "fcpMs": 72,
+          "transferBytes": 23409,
+          "requests": 23,
+          "shifts": [],
+          "tasks": [],
+          "events": [],
+          "lcp": {
+            "ms": 72,
+            "tag": "P",
+            "id": "",
+            "classes": "authorial-lead"
+          }
+        }
+      },
+      {
+        "coldHome": {
+          "readyMs": 290,
+          "fromServiceWorker": false,
+          "status": 200,
+          "ttfbMs": 3,
+          "dclMs": 281,
+          "loadMs": 297,
+          "fcpMs": 292,
+          "transferBytes": 309841,
+          "requests": 20,
+          "shifts": [
+            {
+              "at": 293.69999980926514,
+              "value": 0.0007247516153425724,
+              "nodes": [
+                {
+                  "tag": "DIV",
+                  "id": "",
+                  "classes": "header-language",
+                  "previous": [
+                    274,
+                    10,
+                    44,
+                    44
+                  ],
+                  "current": [
+                    222,
+                    10,
+                    44,
+                    44
+                  ]
+                }
+              ]
+            }
+          ],
+          "tasks": [
+            {
+              "at": 66,
+              "ms": 175
+            }
+          ],
+          "events": [],
+          "lcp": {
+            "ms": 292,
+            "tag": "P",
+            "id": "",
+            "classes": "hero-copy hero-bridge"
+          }
+        },
+        "controlledHome": {
+          "readyMs": 144,
+          "fromServiceWorker": true,
+          "status": 200,
+          "ttfbMs": 13,
+          "dclMs": 137,
+          "loadMs": 140,
+          "fcpMs": 160,
+          "transferBytes": 40877,
+          "requests": 20,
+          "shifts": [
+            {
+              "at": 146.20000004768372,
+              "value": 0.0007247516153425724,
+              "nodes": [
+                {
+                  "tag": "DIV",
+                  "id": "",
+                  "classes": "header-language",
+                  "previous": [
+                    274,
+                    10,
+                    44,
+                    44
+                  ],
+                  "current": [
+                    222,
+                    10,
+                    44,
+                    44
+                  ]
+                }
+              ]
+            }
+          ],
+          "tasks": [],
+          "events": [],
+          "lcp": {
+            "ms": 160,
+            "tag": "P",
+            "id": "",
+            "classes": "hero-copy hero-bridge"
+          }
+        },
+        "firstCatalog": {
+          "readyMs": 96,
+          "fromServiceWorker": true,
+          "status": 200,
+          "ttfbMs": 15,
+          "dclMs": 76,
+          "loadMs": 90,
+          "fcpMs": 76,
+          "transferBytes": 23409,
+          "requests": 23,
+          "shifts": [
+            {
+              "at": 81.20000004768372,
+              "value": 0.0007247516153425724,
+              "nodes": [
+                {
+                  "tag": "DIV",
+                  "id": "",
+                  "classes": "header-language",
+                  "previous": [
+                    274,
+                    10,
+                    44,
+                    44
+                  ],
+                  "current": [
+                    222,
+                    10,
+                    44,
+                    44
+                  ]
+                }
+              ]
+            }
+          ],
+          "tasks": [],
+          "events": [],
+          "lcp": {
+            "ms": 76,
+            "tag": "P",
+            "id": "",
+            "classes": "authorial-lead"
+          }
+        },
+        "catalogInteraction": [],
+        "firstArticle": {
+          "readyMs": 108,
+          "fromServiceWorker": true,
+          "status": 200,
+          "ttfbMs": 18,
+          "dclMs": 93,
+          "loadMs": 97,
+          "fcpMs": 148,
+          "transferBytes": 41081,
+          "requests": 23,
+          "shifts": [
+            {
+              "at": 115.09999990463257,
+              "value": 0.0013589092787673232,
+              "nodes": [
+                {
+                  "tag": "BUTTON",
+                  "id": "",
+                  "classes": "",
+                  "previous": [
+                    23.59375,
+                    486.125,
+                    44,
+                    44
+                  ],
+                  "current": [
+                    67.59375,
+                    486.125,
+                    44,
+                    44
+                  ]
+                },
+                {
+                  "tag": "BUTTON",
+                  "id": "",
+                  "classes": "",
+                  "previous": [
+                    77.1875,
+                    486.125,
+                    44,
+                    44
+                  ],
+                  "current": [
+                    121.1875,
+                    486.125,
+                    44,
+                    44
+                  ]
+                },
+                {
+                  "tag": "BUTTON",
+                  "id": "",
+                  "classes": "",
+                  "previous": [
+                    130.78125,
+                    486.125,
+                    44,
+                    44
+                  ],
+                  "current": [
+                    174.78125,
+                    486.125,
+                    44,
+                    44
+                  ]
+                }
+              ]
+            }
+          ],
+          "tasks": [],
+          "events": [],
+          "lcp": {
+            "ms": 148,
+            "tag": "IMG",
+            "id": "",
+            "classes": "authorial-cover"
+          }
+        },
+        "articleInteraction": [
+          {
+            "event": "pointerdown",
+            "ms": 24,
+            "input": 1.6000001430511475,
+            "processing": 0.7999999523162842,
+            "presentation": 21.59999990463257
+          },
+          {
+            "event": "pointerup",
+            "ms": 24,
+            "input": 2.5999999046325684,
+            "processing": 0.20000004768371582,
+            "presentation": 21.200000047683716
+          },
+          {
+            "event": "click",
+            "ms": 24,
+            "input": 2.799999952316284,
+            "processing": 0.39999985694885254,
+            "presentation": 20.800000190734863
+          }
+        ],
+        "backToCatalog": {
+          "readyMs": 166,
+          "fromServiceWorker": true,
+          "status": 200,
+          "ttfbMs": 11,
+          "dclMs": 114,
+          "loadMs": 120,
+          "fcpMs": 164,
+          "transferBytes": 23409,
+          "requests": 24,
+          "shifts": [],
+          "tasks": [],
+          "events": [],
+          "lcp": {
+            "ms": 164,
+            "tag": "P",
+            "id": "",
+            "classes": "authorial-summary"
+          }
+        },
+        "warmCatalog": {
+          "readyMs": 66,
+          "fromServiceWorker": true,
+          "status": 200,
+          "ttfbMs": 9,
+          "dclMs": 53,
+          "loadMs": 59,
+          "fcpMs": 96,
+          "transferBytes": 23409,
+          "requests": 23,
+          "shifts": [],
+          "tasks": [],
+          "events": [],
+          "lcp": {
+            "ms": 96,
+            "tag": "P",
+            "id": "",
+            "classes": "authorial-lead"
+          }
+        },
+        "warmArticle": {
+          "readyMs": 73,
+          "fromServiceWorker": true,
+          "status": 200,
+          "ttfbMs": 10,
+          "dclMs": 65,
+          "loadMs": 71,
+          "fcpMs": 132,
+          "transferBytes": 41081,
+          "requests": 23,
+          "shifts": [
+            {
+              "at": 106.70000004768372,
+              "value": 0.0013589092787673232,
+              "nodes": [
+                {
+                  "tag": "BUTTON",
+                  "id": "",
+                  "classes": "",
+                  "previous": [
+                    23.59375,
+                    486.125,
+                    44,
+                    44
+                  ],
+                  "current": [
+                    67.59375,
+                    486.125,
+                    44,
+                    44
+                  ]
+                },
+                {
+                  "tag": "BUTTON",
+                  "id": "",
+                  "classes": "",
+                  "previous": [
+                    77.1875,
+                    486.125,
+                    44,
+                    44
+                  ],
+                  "current": [
+                    121.1875,
+                    486.125,
+                    44,
+                    44
+                  ]
+                },
+                {
+                  "tag": "BUTTON",
+                  "id": "",
+                  "classes": "",
+                  "previous": [
+                    130.78125,
+                    486.125,
+                    44,
+                    44
+                  ],
+                  "current": [
+                    174.78125,
+                    486.125,
+                    44,
+                    44
+                  ]
+                }
+              ]
+            }
+          ],
+          "tasks": [],
+          "events": [],
+          "lcp": {
+            "ms": 132,
+            "tag": "IMG",
+            "id": "",
+            "classes": "authorial-cover"
+          }
+        },
+        "offlineArticle": {
+          "readyMs": 93,
+          "fromServiceWorker": true,
+          "status": 200,
+          "ttfbMs": 36,
+          "dclMs": 86,
+          "loadMs": 89,
+          "fcpMs": 140,
+          "transferBytes": 0,
+          "requests": 23,
+          "shifts": [
+            {
+              "at": 117.20000004768372,
+              "value": 0.0013589092787673232,
+              "nodes": [
+                {
+                  "tag": "BUTTON",
+                  "id": "",
+                  "classes": "",
+                  "previous": [
+                    23.59375,
+                    486.125,
+                    44,
+                    44
+                  ],
+                  "current": [
+                    67.59375,
+                    486.125,
+                    44,
+                    44
+                  ]
+                },
+                {
+                  "tag": "BUTTON",
+                  "id": "",
+                  "classes": "",
+                  "previous": [
+                    77.1875,
+                    486.125,
+                    44,
+                    44
+                  ],
+                  "current": [
+                    121.1875,
+                    486.125,
+                    44,
+                    44
+                  ]
+                },
+                {
+                  "tag": "BUTTON",
+                  "id": "",
+                  "classes": "",
+                  "previous": [
+                    130.78125,
+                    486.125,
+                    44,
+                    44
+                  ],
+                  "current": [
+                    174.78125,
+                    486.125,
+                    44,
+                    44
+                  ]
+                }
+              ]
+            }
+          ],
+          "tasks": [],
+          "events": [],
+          "lcp": {
+            "ms": 140,
+            "tag": "IMG",
+            "id": "",
+            "classes": "authorial-cover"
+          }
+        },
+        "offlineLibrary": {
+          "readyMs": 52,
+          "fromServiceWorker": true,
+          "status": 200,
+          "ttfbMs": 7,
+          "dclMs": 44,
+          "loadMs": 48,
+          "fcpMs": 88,
+          "transferBytes": 0,
+          "requests": 17,
+          "shifts": [
+            {
+              "at": 86.70000004768372,
+              "value": 0.005512263164559624,
+              "nodes": [
+                {
+                  "tag": "UL",
+                  "id": "",
+                  "classes": "",
+                  "previous": [
+                    14,
+                    428.609375,
+                    362,
+                    233.25
+                  ],
+                  "current": [
+                    14,
+                    438.515625,
+                    362,
+                    233.25
+                  ]
+                },
+                {
+                  "tag": "SPAN",
+                  "id": "",
+                  "classes": "authorial-reading-filter",
+                  "previous": [
+                    14,
+                    372.609375,
+                    296.46875,
+                    44
+                  ],
+                  "current": [
+                    14,
+                    382.515625,
+                    296.46875,
+                    44
+                  ]
+                },
+                {
+                  "tag": "SECTION",
+                  "id": "",
+                  "classes": "",
+                  "previous": [
+                    14,
+                    807.25,
+                    362,
+                    36.75
+                  ],
+                  "current": [
+                    14,
+                    817.15625,
+                    362,
+                    26.84375
+                  ]
+                },
+                {
+                  "tag": "P",
+                  "id": "",
+                  "classes": "",
+                  "previous": [
+                    14,
+                    749.859375,
+                    362,
+                    26.390625
+                  ],
+                  "current": [
+                    14,
+                    759.765625,
+                    362,
+                    26.390625
+                  ]
+                },
+                {
+                  "tag": "BUTTON",
+                  "id": "",
+                  "classes": "",
+                  "previous": [
+                    23.59375,
+                    673.859375,
+                    243.140625,
+                    44
+                  ],
+                  "current": [
+                    23.59375,
+                    683.765625,
+                    243.140625,
+                    44
+                  ]
+                }
+              ]
+            }
+          ],
+          "tasks": [],
+          "events": [],
+          "lcp": {
+            "ms": 88,
+            "tag": "H3",
+            "id": "",
+            "classes": ""
+          }
+        },
+        "offlineFallback": {
+          "readyMs": 43,
+          "fromServiceWorker": true,
+          "status": 200,
+          "ttfbMs": 6,
+          "dclMs": 35,
+          "loadMs": 38,
+          "fcpMs": 56,
+          "transferBytes": 0,
+          "requests": 8,
+          "shifts": [
+            {
+              "at": 73.79999995231628,
+              "value": 0.0535953363300465,
+              "nodes": [
+                {
+                  "tag": "MAIN",
+                  "id": "",
+                  "classes": "",
+                  "previous": [
+                    24,
+                    137.03125,
+                    342,
+                    501.9375
+                  ],
+                  "current": [
+                    24,
+                    73.84375,
+                    342,
+                    628.296875
+                  ]
+                },
+                {
+                  "tag": "FOOTER",
+                  "id": "",
+                  "classes": "site-footer",
+                  "previous": [
+                    24,
+                    650.96875,
+                    342,
+                    56
+                  ],
+                  "current": [
+                    24,
+                    714.140625,
+                    342,
+                    56
+                  ]
+                }
+              ]
+            }
+          ],
+          "tasks": [],
+          "events": [],
+          "lcp": {
+            "ms": 56,
+            "tag": "P",
+            "id": "",
+            "classes": ""
+          }
+        },
+        "reconnectedCatalog": {
+          "readyMs": 46,
+          "fromServiceWorker": true,
+          "status": 200,
+          "ttfbMs": 6,
+          "dclMs": 41,
+          "loadMs": 46,
+          "fcpMs": 76,
+          "transferBytes": 23409,
+          "requests": 23,
+          "shifts": [],
+          "tasks": [],
+          "events": [],
+          "lcp": {
+            "ms": 76,
+            "tag": "P",
+            "id": "",
+            "classes": "authorial-lead"
+          }
+        }
+      }
+    ],
+    "/es/": [
+      {
+        "coldHome": {
+          "readyMs": 205,
+          "fromServiceWorker": false,
+          "status": 200,
+          "ttfbMs": 3,
+          "dclMs": 199,
+          "loadMs": 204,
+          "fcpMs": 212,
+          "transferBytes": 312040,
+          "requests": 20,
+          "shifts": [
+            {
+              "at": 214.29999995231628,
+              "value": 0.0007247516153425724,
+              "nodes": [
+                {
+                  "tag": "DIV",
+                  "id": "",
+                  "classes": "header-language",
+                  "previous": [
+                    274,
+                    10,
+                    44,
+                    44
+                  ],
+                  "current": [
+                    222,
+                    10,
+                    44,
+                    44
+                  ]
+                }
+              ]
+            }
+          ],
+          "tasks": [
+            {
+              "at": 68.20000004768372,
+              "ms": 114
+            }
+          ],
+          "events": [],
+          "lcp": {
+            "ms": 212,
+            "tag": "P",
+            "id": "",
+            "classes": "hero-copy hero-bridge"
+          }
+        },
+        "controlledHome": {
+          "readyMs": 133,
+          "fromServiceWorker": true,
+          "status": 200,
+          "ttfbMs": 12,
+          "dclMs": 121,
+          "loadMs": 124,
+          "fcpMs": 148,
+          "transferBytes": 43076,
+          "requests": 20,
+          "shifts": [
+            {
+              "at": 133.19999980926514,
+              "value": 0.0007247516153425724,
+              "nodes": [
+                {
+                  "tag": "DIV",
+                  "id": "",
+                  "classes": "header-language",
+                  "previous": [
+                    274,
+                    10,
+                    44,
+                    44
+                  ],
+                  "current": [
+                    222,
+                    10,
+                    44,
+                    44
+                  ]
+                }
+              ]
+            }
+          ],
+          "tasks": [],
+          "events": [],
+          "lcp": {
+            "ms": 148,
+            "tag": "P",
+            "id": "",
+            "classes": "hero-copy hero-bridge"
+          }
+        },
+        "firstCatalog": {
+          "readyMs": 117,
+          "fromServiceWorker": true,
+          "status": 200,
+          "ttfbMs": 18,
+          "dclMs": 84,
+          "loadMs": 100,
+          "fcpMs": 72,
+          "transferBytes": 24417,
+          "requests": 22,
+          "shifts": [
+            {
+              "at": 91.59999990463257,
+              "value": 0.0007247516153425724,
+              "nodes": [
+                {
+                  "tag": "DIV",
+                  "id": "",
+                  "classes": "header-language",
+                  "previous": [
+                    274,
+                    10,
+                    44,
+                    44
+                  ],
+                  "current": [
+                    222,
+                    10,
+                    44,
+                    44
+                  ]
+                }
+              ]
+            }
+          ],
+          "tasks": [],
+          "events": [],
+          "lcp": {
+            "ms": 72,
+            "tag": "P",
+            "id": "",
+            "classes": "authorial-lead"
+          }
+        },
+        "catalogInteraction": [],
+        "firstArticle": {
+          "readyMs": 149,
+          "fromServiceWorker": true,
+          "status": 200,
+          "ttfbMs": 32,
+          "dclMs": 120,
+          "loadMs": 123,
+          "fcpMs": 180,
+          "transferBytes": 44428,
+          "requests": 23,
+          "shifts": [],
+          "tasks": [],
+          "events": [],
+          "lcp": {
+            "ms": 180,
+            "tag": "IMG",
+            "id": "",
+            "classes": "authorial-cover"
+          }
+        },
+        "articleInteraction": [
+          {
+            "event": "pointerdown",
+            "ms": 24,
+            "input": 1.5,
+            "processing": 0.5,
+            "presentation": 22
+          },
+          {
+            "event": "pointerup",
+            "ms": 24,
+            "input": 2.200000047683716,
+            "processing": 0.09999990463256836,
+            "presentation": 21.700000047683716
+          },
+          {
+            "event": "click",
+            "ms": 24,
+            "input": 2.299999952316284,
+            "processing": 0.40000009536743164,
+            "presentation": 21.299999952316284
+          }
+        ],
+        "backToCatalog": {
+          "readyMs": 64,
+          "fromServiceWorker": true,
+          "status": 200,
+          "ttfbMs": 11,
+          "dclMs": 57,
+          "loadMs": 62,
+          "fcpMs": 100,
+          "transferBytes": 24417,
+          "requests": 24,
+          "shifts": [],
+          "tasks": [],
+          "events": [],
+          "lcp": {
+            "ms": 100,
+            "tag": "P",
+            "id": "",
+            "classes": "authorial-summary"
+          }
+        },
+        "warmCatalog": {
+          "readyMs": 96,
+          "fromServiceWorker": true,
+          "status": 200,
+          "ttfbMs": 16,
+          "dclMs": 83,
+          "loadMs": 87,
+          "fcpMs": 120,
+          "transferBytes": 24417,
+          "requests": 23,
+          "shifts": [],
+          "tasks": [],
+          "events": [],
+          "lcp": {
+            "ms": 120,
+            "tag": "P",
+            "id": "",
+            "classes": "authorial-lead"
+          }
+        },
+        "warmArticle": {
+          "readyMs": 111,
+          "fromServiceWorker": true,
+          "status": 200,
+          "ttfbMs": 21,
+          "dclMs": 98,
+          "loadMs": 103,
+          "fcpMs": 136,
+          "transferBytes": 44428,
+          "requests": 23,
+          "shifts": [
+            {
+              "at": 130.10000014305115,
+              "value": 0.0013589092787673232,
+              "nodes": [
+                {
+                  "tag": "BUTTON",
+                  "id": "",
+                  "classes": "",
+                  "previous": [
+                    23.59375,
+                    549.046875,
+                    44,
+                    44
+                  ],
+                  "current": [
+                    67.59375,
+                    549.046875,
+                    44,
+                    44
+                  ]
+                },
+                {
+                  "tag": "BUTTON",
+                  "id": "",
+                  "classes": "",
+                  "previous": [
+                    77.1875,
+                    549.046875,
+                    44,
+                    44
+                  ],
+                  "current": [
+                    121.1875,
+                    549.046875,
+                    44,
+                    44
+                  ]
+                },
+                {
+                  "tag": "BUTTON",
+                  "id": "",
+                  "classes": "",
+                  "previous": [
+                    130.78125,
+                    549.046875,
+                    44,
+                    44
+                  ],
+                  "current": [
+                    174.78125,
+                    549.046875,
+                    44,
+                    44
+                  ]
+                }
+              ]
+            }
+          ],
+          "tasks": [],
+          "events": [],
+          "lcp": {
+            "ms": 136,
+            "tag": "IMG",
+            "id": "",
+            "classes": "authorial-cover"
+          }
+        },
+        "offlineArticle": {
+          "readyMs": 160,
+          "fromServiceWorker": true,
+          "status": 200,
+          "ttfbMs": 40,
+          "dclMs": 94,
+          "loadMs": 102,
+          "fcpMs": 164,
+          "transferBytes": 0,
+          "requests": 23,
+          "shifts": [
+            {
+              "at": 137.19999980926514,
+              "value": 0.0013589092787673232,
+              "nodes": [
+                {
+                  "tag": "BUTTON",
+                  "id": "",
+                  "classes": "",
+                  "previous": [
+                    23.59375,
+                    549.046875,
+                    44,
+                    44
+                  ],
+                  "current": [
+                    67.59375,
+                    549.046875,
+                    44,
+                    44
+                  ]
+                },
+                {
+                  "tag": "BUTTON",
+                  "id": "",
+                  "classes": "",
+                  "previous": [
+                    77.1875,
+                    549.046875,
+                    44,
+                    44
+                  ],
+                  "current": [
+                    121.1875,
+                    549.046875,
+                    44,
+                    44
+                  ]
+                },
+                {
+                  "tag": "BUTTON",
+                  "id": "",
+                  "classes": "",
+                  "previous": [
+                    130.78125,
+                    549.046875,
+                    44,
+                    44
+                  ],
+                  "current": [
+                    174.78125,
+                    549.046875,
+                    44,
+                    44
+                  ]
+                }
+              ]
+            }
+          ],
+          "tasks": [],
+          "events": [],
+          "lcp": {
+            "ms": 164,
+            "tag": "IMG",
+            "id": "",
+            "classes": "authorial-cover"
+          }
+        },
+        "offlineLibrary": {
+          "readyMs": 47,
+          "fromServiceWorker": true,
+          "status": 200,
+          "ttfbMs": 5,
+          "dclMs": 39,
+          "loadMs": 44,
+          "fcpMs": 84,
+          "transferBytes": 0,
+          "requests": 17,
+          "shifts": [
+            {
+              "at": 83,
+              "value": 0.00550973143021962,
+              "nodes": [
+                {
+                  "tag": "UL",
+                  "id": "",
+                  "classes": "",
+                  "previous": [
+                    14,
+                    428.609375,
+                    362,
+                    233.25
+                  ],
+                  "current": [
+                    14,
+                    438.515625,
+                    362,
+                    233.25
+                  ]
+                },
+                {
+                  "tag": "SPAN",
+                  "id": "",
+                  "classes": "authorial-reading-filter",
+                  "previous": [
+                    14,
+                    372.609375,
+                    294.421875,
+                    44
+                  ],
+                  "current": [
+                    14,
+                    382.515625,
+                    294.421875,
+                    44
+                  ]
+                },
+                {
+                  "tag": "SECTION",
+                  "id": "",
+                  "classes": "",
+                  "previous": [
+                    13,
+                    807.25,
+                    363,
+                    36.75
+                  ],
+                  "current": [
+                    13,
+                    817.15625,
+                    363,
+                    26.84375
+                  ]
+                },
+                {
+                  "tag": "P",
+                  "id": "",
+                  "classes": "",
+                  "previous": [
+                    14,
+                    749.859375,
+                    362,
+                    26.390625
+                  ],
+                  "current": [
+                    14,
+                    759.765625,
+                    362,
+                    26.390625
+                  ]
+                },
+                {
+                  "tag": "BUTTON",
+                  "id": "",
+                  "classes": "",
+                  "previous": [
+                    23.59375,
+                    673.859375,
+                    243.328125,
+                    44
+                  ],
+                  "current": [
+                    23.59375,
+                    683.765625,
+                    243.328125,
+                    44
+                  ]
+                }
+              ]
+            }
+          ],
+          "tasks": [],
+          "events": [],
+          "lcp": {
+            "ms": 84,
+            "tag": "H3",
+            "id": "",
+            "classes": ""
+          }
+        },
+        "offlineFallback": {
+          "readyMs": 83,
+          "fromServiceWorker": true,
+          "status": 200,
+          "ttfbMs": 14,
+          "dclMs": 72,
+          "loadMs": 73,
+          "fcpMs": 104,
+          "transferBytes": 0,
+          "requests": 8,
+          "shifts": [
+            {
+              "at": 104.10000014305115,
+              "value": 0.05998247957046632,
+              "nodes": [
+                {
+                  "tag": "MAIN",
+                  "id": "",
+                  "classes": "",
+                  "previous": [
+                    24,
+                    111.4375,
+                    342,
+                    553.125
+                  ],
+                  "current": [
+                    24,
+                    45.859375,
+                    342,
+                    684.28125
+                  ]
+                },
+                {
+                  "tag": "FOOTER",
+                  "id": "",
+                  "classes": "site-footer",
+                  "previous": [
+                    24,
+                    676.5625,
+                    342,
+                    56
+                  ],
+                  "current": [
+                    24,
+                    742.140625,
+                    342,
+                    56
+                  ]
+                }
+              ]
+            }
+          ],
+          "tasks": [],
+          "events": [],
+          "lcp": {
+            "ms": 104,
+            "tag": "P",
+            "id": "",
+            "classes": ""
+          }
+        },
+        "reconnectedCatalog": {
+          "readyMs": 44,
+          "fromServiceWorker": true,
+          "status": 200,
+          "ttfbMs": 7,
+          "dclMs": 39,
+          "loadMs": 43,
+          "fcpMs": 68,
+          "transferBytes": 24417,
+          "requests": 23,
+          "shifts": [],
+          "tasks": [],
+          "events": [],
+          "lcp": {
+            "ms": 68,
+            "tag": "P",
+            "id": "",
+            "classes": "authorial-lead"
+          }
+        }
+      },
+      {
+        "coldHome": {
+          "readyMs": 238,
+          "fromServiceWorker": false,
+          "status": 200,
+          "ttfbMs": 3,
+          "dclMs": 233,
+          "loadMs": 237,
+          "fcpMs": 260,
+          "transferBytes": 312040,
+          "requests": 20,
+          "shifts": [
+            {
+              "at": 244.59999990463257,
+              "value": 0.0007247516153425724,
+              "nodes": [
+                {
+                  "tag": "DIV",
+                  "id": "",
+                  "classes": "header-language",
+                  "previous": [
+                    274,
+                    10,
+                    44,
+                    44
+                  ],
+                  "current": [
+                    222,
+                    10,
+                    44,
+                    44
+                  ]
+                }
+              ]
+            }
+          ],
+          "tasks": [
+            {
+              "at": 62.299999952316284,
+              "ms": 154
+            }
+          ],
+          "events": [],
+          "lcp": {
+            "ms": 260,
+            "tag": "P",
+            "id": "",
+            "classes": "hero-copy hero-bridge"
+          }
+        },
+        "controlledHome": {
+          "readyMs": 163,
+          "fromServiceWorker": true,
+          "status": 200,
+          "ttfbMs": 16,
+          "dclMs": 150,
+          "loadMs": 153,
+          "fcpMs": 172,
+          "transferBytes": 43076,
+          "requests": 20,
+          "shifts": [
+            {
+              "at": 158.40000009536743,
+              "value": 0.0007247516153425724,
+              "nodes": [
+                {
+                  "tag": "DIV",
+                  "id": "",
+                  "classes": "header-language",
+                  "previous": [
+                    274,
+                    10,
+                    44,
+                    44
+                  ],
+                  "current": [
+                    222,
+                    10,
+                    44,
+                    44
+                  ]
+                }
+              ]
+            }
+          ],
+          "tasks": [],
+          "events": [],
+          "lcp": {
+            "ms": 172,
+            "tag": "P",
+            "id": "",
+            "classes": "hero-copy hero-bridge"
+          }
+        },
+        "firstCatalog": {
+          "readyMs": 122,
+          "fromServiceWorker": true,
+          "status": 200,
+          "ttfbMs": 22,
+          "dclMs": 89,
+          "loadMs": 104,
+          "fcpMs": 88,
+          "transferBytes": 24417,
+          "requests": 22,
+          "shifts": [
+            {
+              "at": 95.40000009536743,
+              "value": 0.0007247516153425724,
+              "nodes": [
+                {
+                  "tag": "DIV",
+                  "id": "",
+                  "classes": "header-language",
+                  "previous": [
+                    274,
+                    10,
+                    44,
+                    44
+                  ],
+                  "current": [
+                    222,
+                    10,
+                    44,
+                    44
+                  ]
+                }
+              ]
+            }
+          ],
+          "tasks": [],
+          "events": [],
+          "lcp": {
+            "ms": 88,
+            "tag": "P",
+            "id": "",
+            "classes": "authorial-lead"
+          }
+        },
+        "catalogInteraction": [],
+        "firstArticle": {
+          "readyMs": 159,
+          "fromServiceWorker": true,
+          "status": 200,
+          "ttfbMs": 34,
+          "dclMs": 130,
+          "loadMs": 133,
+          "fcpMs": 188,
+          "transferBytes": 44428,
+          "requests": 23,
+          "shifts": [],
+          "tasks": [],
+          "events": [],
+          "lcp": {
+            "ms": 188,
+            "tag": "IMG",
+            "id": "",
+            "classes": "authorial-cover"
+          }
+        },
+        "articleInteraction": [
+          {
+            "event": "pointerdown",
+            "ms": 24,
+            "input": 2.5,
+            "processing": 0.7999999523162842,
+            "presentation": 20.700000047683716
+          },
+          {
+            "event": "pointerup",
+            "ms": 24,
+            "input": 3.9000000953674316,
+            "processing": 0.09999990463256836,
+            "presentation": 20
+          },
+          {
+            "event": "click",
+            "ms": 24,
+            "input": 4,
+            "processing": 0.7000000476837158,
+            "presentation": 19.299999952316284
+          }
+        ],
+        "backToCatalog": {
+          "readyMs": 60,
+          "fromServiceWorker": true,
+          "status": 200,
+          "ttfbMs": 9,
+          "dclMs": 51,
+          "loadMs": 55,
+          "fcpMs": 96,
+          "transferBytes": 24417,
+          "requests": 24,
+          "shifts": [],
+          "tasks": [],
+          "events": [],
+          "lcp": {
+            "ms": 96,
+            "tag": "P",
+            "id": "",
+            "classes": "authorial-summary"
+          }
+        },
+        "warmCatalog": {
+          "readyMs": 110,
+          "fromServiceWorker": true,
+          "status": 200,
+          "ttfbMs": 13,
+          "dclMs": 99,
+          "loadMs": 107,
+          "fcpMs": 136,
+          "transferBytes": 24417,
+          "requests": 23,
+          "shifts": [],
+          "tasks": [],
+          "events": [],
+          "lcp": {
+            "ms": 136,
+            "tag": "P",
+            "id": "",
+            "classes": "authorial-lead"
+          }
+        },
+        "warmArticle": {
+          "readyMs": 115,
+          "fromServiceWorker": true,
+          "status": 200,
+          "ttfbMs": 18,
+          "dclMs": 105,
+          "loadMs": 111,
+          "fcpMs": 188,
+          "transferBytes": 44428,
+          "requests": 23,
+          "shifts": [
+            {
+              "at": 159.90000009536743,
+              "value": 0.0013589092787673232,
+              "nodes": [
+                {
+                  "tag": "BUTTON",
+                  "id": "",
+                  "classes": "",
+                  "previous": [
+                    23.59375,
+                    549.046875,
+                    44,
+                    44
+                  ],
+                  "current": [
+                    67.59375,
+                    549.046875,
+                    44,
+                    44
+                  ]
+                },
+                {
+                  "tag": "BUTTON",
+                  "id": "",
+                  "classes": "",
+                  "previous": [
+                    77.1875,
+                    549.046875,
+                    44,
+                    44
+                  ],
+                  "current": [
+                    121.1875,
+                    549.046875,
+                    44,
+                    44
+                  ]
+                },
+                {
+                  "tag": "BUTTON",
+                  "id": "",
+                  "classes": "",
+                  "previous": [
+                    130.78125,
+                    549.046875,
+                    44,
+                    44
+                  ],
+                  "current": [
+                    174.78125,
+                    549.046875,
+                    44,
+                    44
+                  ]
+                }
+              ]
+            }
+          ],
+          "tasks": [],
+          "events": [],
+          "lcp": {
+            "ms": 188,
+            "tag": "IMG",
+            "id": "",
+            "classes": "authorial-cover"
+          }
+        },
+        "offlineArticle": {
+          "readyMs": 76,
+          "fromServiceWorker": true,
+          "status": 200,
+          "ttfbMs": 27,
+          "dclMs": 67,
+          "loadMs": 71,
+          "fcpMs": 104,
+          "transferBytes": 0,
+          "requests": 23,
+          "shifts": [
+            {
+              "at": 94.70000004768372,
+              "value": 0.0013589092787673232,
+              "nodes": [
+                {
+                  "tag": "BUTTON",
+                  "id": "",
+                  "classes": "",
+                  "previous": [
+                    23.59375,
+                    549.046875,
+                    44,
+                    44
+                  ],
+                  "current": [
+                    67.59375,
+                    549.046875,
+                    44,
+                    44
+                  ]
+                },
+                {
+                  "tag": "BUTTON",
+                  "id": "",
+                  "classes": "",
+                  "previous": [
+                    77.1875,
+                    549.046875,
+                    44,
+                    44
+                  ],
+                  "current": [
+                    121.1875,
+                    549.046875,
+                    44,
+                    44
+                  ]
+                },
+                {
+                  "tag": "BUTTON",
+                  "id": "",
+                  "classes": "",
+                  "previous": [
+                    130.78125,
+                    549.046875,
+                    44,
+                    44
+                  ],
+                  "current": [
+                    174.78125,
+                    549.046875,
+                    44,
+                    44
+                  ]
+                }
+              ]
+            }
+          ],
+          "tasks": [],
+          "events": [],
+          "lcp": {
+            "ms": 104,
+            "tag": "IMG",
+            "id": "",
+            "classes": "authorial-cover"
+          }
+        },
+        "offlineLibrary": {
+          "readyMs": 48,
+          "fromServiceWorker": true,
+          "status": 200,
+          "ttfbMs": 7,
+          "dclMs": 42,
+          "loadMs": 45,
+          "fcpMs": 84,
+          "transferBytes": 0,
+          "requests": 17,
+          "shifts": [
+            {
+              "at": 84.59999990463257,
+              "value": 0.00550973143021962,
+              "nodes": [
+                {
+                  "tag": "UL",
+                  "id": "",
+                  "classes": "",
+                  "previous": [
+                    14,
+                    428.609375,
+                    362,
+                    233.25
+                  ],
+                  "current": [
+                    14,
+                    438.515625,
+                    362,
+                    233.25
+                  ]
+                },
+                {
+                  "tag": "SPAN",
+                  "id": "",
+                  "classes": "authorial-reading-filter",
+                  "previous": [
+                    14,
+                    372.609375,
+                    294.421875,
+                    44
+                  ],
+                  "current": [
+                    14,
+                    382.515625,
+                    294.421875,
+                    44
+                  ]
+                },
+                {
+                  "tag": "SECTION",
+                  "id": "",
+                  "classes": "",
+                  "previous": [
+                    13,
+                    807.25,
+                    363,
+                    36.75
+                  ],
+                  "current": [
+                    13,
+                    817.15625,
+                    363,
+                    26.84375
+                  ]
+                },
+                {
+                  "tag": "P",
+                  "id": "",
+                  "classes": "",
+                  "previous": [
+                    14,
+                    749.859375,
+                    362,
+                    26.390625
+                  ],
+                  "current": [
+                    14,
+                    759.765625,
+                    362,
+                    26.390625
+                  ]
+                },
+                {
+                  "tag": "BUTTON",
+                  "id": "",
+                  "classes": "",
+                  "previous": [
+                    23.59375,
+                    673.859375,
+                    243.328125,
+                    44
+                  ],
+                  "current": [
+                    23.59375,
+                    683.765625,
+                    243.328125,
+                    44
+                  ]
+                }
+              ]
+            }
+          ],
+          "tasks": [],
+          "events": [],
+          "lcp": {
+            "ms": 84,
+            "tag": "H3",
+            "id": "",
+            "classes": ""
+          }
+        },
+        "offlineFallback": {
+          "readyMs": 37,
+          "fromServiceWorker": true,
+          "status": 200,
+          "ttfbMs": 6,
+          "dclMs": 31,
+          "loadMs": 34,
+          "fcpMs": 56,
+          "transferBytes": 0,
+          "requests": 8,
+          "shifts": [
+            {
+              "at": 60.299999952316284,
+              "value": 0.05998247957046632,
+              "nodes": [
+                {
+                  "tag": "MAIN",
+                  "id": "",
+                  "classes": "",
+                  "previous": [
+                    24,
+                    111.4375,
+                    342,
+                    553.125
+                  ],
+                  "current": [
+                    24,
+                    45.859375,
+                    342,
+                    684.28125
+                  ]
+                },
+                {
+                  "tag": "FOOTER",
+                  "id": "",
+                  "classes": "site-footer",
+                  "previous": [
+                    24,
+                    676.5625,
+                    342,
+                    56
+                  ],
+                  "current": [
+                    24,
+                    742.140625,
+                    342,
+                    56
+                  ]
+                }
+              ]
+            }
+          ],
+          "tasks": [],
+          "events": [],
+          "lcp": {
+            "ms": 56,
+            "tag": "P",
+            "id": "",
+            "classes": ""
+          }
+        },
+        "reconnectedCatalog": {
+          "readyMs": 41,
+          "fromServiceWorker": true,
+          "status": 200,
+          "ttfbMs": 7,
+          "dclMs": 36,
+          "loadMs": 40,
+          "fcpMs": 68,
+          "transferBytes": 24417,
+          "requests": 23,
+          "shifts": [],
+          "tasks": [],
+          "events": [],
+          "lcp": {
+            "ms": 68,
+            "tag": "P",
+            "id": "",
+            "classes": "authorial-lead"
+          }
+        }
+      },
+      {
+        "coldHome": {
+          "readyMs": 253,
+          "fromServiceWorker": false,
+          "status": 200,
+          "ttfbMs": 3,
+          "dclMs": 248,
+          "loadMs": 252,
+          "fcpMs": 272,
+          "transferBytes": 312040,
+          "requests": 20,
+          "shifts": [
+            {
+              "at": 259.59999990463257,
+              "value": 0.0007247516153425724,
+              "nodes": [
+                {
+                  "tag": "DIV",
+                  "id": "",
+                  "classes": "header-language",
+                  "previous": [
+                    274,
+                    10,
+                    44,
+                    44
+                  ],
+                  "current": [
+                    222,
+                    10,
+                    44,
+                    44
+                  ]
+                }
+              ]
+            }
+          ],
+          "tasks": [
+            {
+              "at": 74.70000004768372,
+              "ms": 155
+            }
+          ],
+          "events": [],
+          "lcp": {
+            "ms": 272,
+            "tag": "P",
+            "id": "",
+            "classes": "hero-copy hero-bridge"
+          }
+        },
+        "controlledHome": {
+          "readyMs": 104,
+          "fromServiceWorker": true,
+          "status": 200,
+          "ttfbMs": 5,
+          "dclMs": 99,
+          "loadMs": 106,
+          "fcpMs": 132,
+          "transferBytes": 43076,
+          "requests": 20,
+          "shifts": [
+            {
+              "at": 103.5,
+              "value": 0.0007247516153425724,
+              "nodes": [
+                {
+                  "tag": "DIV",
+                  "id": "",
+                  "classes": "header-language",
+                  "previous": [
+                    274,
+                    10,
+                    44,
+                    44
+                  ],
+                  "current": [
+                    222,
+                    10,
+                    44,
+                    44
+                  ]
+                }
+              ]
+            }
+          ],
+          "tasks": [],
+          "events": [],
+          "lcp": {
+            "ms": 132,
+            "tag": "P",
+            "id": "",
+            "classes": "hero-copy hero-bridge"
+          }
+        },
+        "firstCatalog": {
+          "readyMs": 114,
+          "fromServiceWorker": true,
+          "status": 200,
+          "ttfbMs": 23,
+          "dclMs": 83,
+          "loadMs": 104,
+          "fcpMs": 80,
+          "transferBytes": 24417,
+          "requests": 22,
+          "shifts": [
+            {
+              "at": 90.09999990463257,
+              "value": 0.08767239775640306,
+              "nodes": [
+                {
+                  "tag": "MAIN",
+                  "id": "main",
+                  "classes": "section authorial-index",
+                  "previous": [
+                    0,
+                    139,
+                    390,
+                    705
+                  ],
+                  "current": [
+                    0,
+                    65,
+                    390,
+                    779
+                  ]
+                },
+                {
+                  "tag": "DIV",
+                  "id": "",
+                  "classes": "container header-inner fit-header",
+                  "previous": [
+                    0,
+                    0,
+                    370,
+                    138
+                  ],
+                  "current": [
+                    0,
+                    0,
+                    390,
+                    64
+                  ]
+                }
+              ]
+            }
+          ],
+          "tasks": [],
+          "events": [],
+          "lcp": {
+            "ms": 80,
+            "tag": "P",
+            "id": "",
+            "classes": "authorial-lead"
+          }
+        },
+        "catalogInteraction": [],
+        "firstArticle": {
+          "readyMs": 157,
+          "fromServiceWorker": true,
+          "status": 200,
+          "ttfbMs": 34,
+          "dclMs": 127,
+          "loadMs": 132,
+          "fcpMs": 192,
+          "transferBytes": 44428,
+          "requests": 23,
+          "shifts": [],
+          "tasks": [],
+          "events": [],
+          "lcp": {
+            "ms": 192,
+            "tag": "IMG",
+            "id": "",
+            "classes": "authorial-cover"
+          }
+        },
+        "articleInteraction": [
+          {
+            "event": "pointerdown",
+            "ms": 32,
+            "input": 1.0999999046325684,
+            "processing": 0.7999999523162842,
+            "presentation": 30.100000143051147
+          },
+          {
+            "event": "pointerup",
+            "ms": 32,
+            "input": 2.3999998569488525,
+            "processing": 0,
+            "presentation": 29.600000143051147
+          },
+          {
+            "event": "click",
+            "ms": 32,
+            "input": 2.5,
+            "processing": 0.2999999523162842,
+            "presentation": 29.200000047683716
+          }
+        ],
+        "backToCatalog": {
+          "readyMs": 85,
+          "fromServiceWorker": true,
+          "status": 200,
+          "ttfbMs": 9,
+          "dclMs": 74,
+          "loadMs": 82,
+          "fcpMs": 128,
+          "transferBytes": 24417,
+          "requests": 24,
+          "shifts": [],
+          "tasks": [],
+          "events": [],
+          "lcp": {
+            "ms": 128,
+            "tag": "P",
+            "id": "",
+            "classes": "authorial-summary"
+          }
+        },
+        "warmCatalog": {
+          "readyMs": 49,
+          "fromServiceWorker": true,
+          "status": 200,
+          "ttfbMs": 7,
+          "dclMs": 44,
+          "loadMs": 50,
+          "fcpMs": 84,
+          "transferBytes": 24417,
+          "requests": 23,
+          "shifts": [],
+          "tasks": [],
+          "events": [],
+          "lcp": {
+            "ms": 84,
+            "tag": "P",
+            "id": "",
+            "classes": "authorial-lead"
+          }
+        },
+        "warmArticle": {
+          "readyMs": 64,
+          "fromServiceWorker": true,
+          "status": 200,
+          "ttfbMs": 10,
+          "dclMs": 56,
+          "loadMs": 62,
+          "fcpMs": 104,
+          "transferBytes": 44428,
+          "requests": 23,
+          "shifts": [
+            {
+              "at": 92.09999990463257,
+              "value": 0.0013589092787673232,
+              "nodes": [
+                {
+                  "tag": "BUTTON",
+                  "id": "",
+                  "classes": "",
+                  "previous": [
+                    23.59375,
+                    549.046875,
+                    44,
+                    44
+                  ],
+                  "current": [
+                    67.59375,
+                    549.046875,
+                    44,
+                    44
+                  ]
+                },
+                {
+                  "tag": "BUTTON",
+                  "id": "",
+                  "classes": "",
+                  "previous": [
+                    77.1875,
+                    549.046875,
+                    44,
+                    44
+                  ],
+                  "current": [
+                    121.1875,
+                    549.046875,
+                    44,
+                    44
+                  ]
+                },
+                {
+                  "tag": "BUTTON",
+                  "id": "",
+                  "classes": "",
+                  "previous": [
+                    130.78125,
+                    549.046875,
+                    44,
+                    44
+                  ],
+                  "current": [
+                    174.78125,
+                    549.046875,
+                    44,
+                    44
+                  ]
+                }
+              ]
+            }
+          ],
+          "tasks": [],
+          "events": [],
+          "lcp": {
+            "ms": 104,
+            "tag": "IMG",
+            "id": "",
+            "classes": "authorial-cover"
+          }
+        },
+        "offlineArticle": {
+          "readyMs": 74,
+          "fromServiceWorker": true,
+          "status": 200,
+          "ttfbMs": 27,
+          "dclMs": 65,
+          "loadMs": 68,
+          "fcpMs": 104,
+          "transferBytes": 0,
+          "requests": 23,
+          "shifts": [
+            {
+              "at": 92.20000004768372,
+              "value": 0.0013589092787673232,
+              "nodes": [
+                {
+                  "tag": "BUTTON",
+                  "id": "",
+                  "classes": "",
+                  "previous": [
+                    23.59375,
+                    549.046875,
+                    44,
+                    44
+                  ],
+                  "current": [
+                    67.59375,
+                    549.046875,
+                    44,
+                    44
+                  ]
+                },
+                {
+                  "tag": "BUTTON",
+                  "id": "",
+                  "classes": "",
+                  "previous": [
+                    77.1875,
+                    549.046875,
+                    44,
+                    44
+                  ],
+                  "current": [
+                    121.1875,
+                    549.046875,
+                    44,
+                    44
+                  ]
+                },
+                {
+                  "tag": "BUTTON",
+                  "id": "",
+                  "classes": "",
+                  "previous": [
+                    130.78125,
+                    549.046875,
+                    44,
+                    44
+                  ],
+                  "current": [
+                    174.78125,
+                    549.046875,
+                    44,
+                    44
+                  ]
+                }
+              ]
+            }
+          ],
+          "tasks": [],
+          "events": [],
+          "lcp": {
+            "ms": 104,
+            "tag": "IMG",
+            "id": "",
+            "classes": "authorial-cover"
+          }
+        },
+        "offlineLibrary": {
+          "readyMs": 41,
+          "fromServiceWorker": true,
+          "status": 200,
+          "ttfbMs": 6,
+          "dclMs": 35,
+          "loadMs": 39,
+          "fcpMs": 72,
+          "transferBytes": 0,
+          "requests": 17,
+          "shifts": [
+            {
+              "at": 69.79999995231628,
+              "value": 0.00550973143021962,
+              "nodes": [
+                {
+                  "tag": "UL",
+                  "id": "",
+                  "classes": "",
+                  "previous": [
+                    14,
+                    428.609375,
+                    362,
+                    233.25
+                  ],
+                  "current": [
+                    14,
+                    438.515625,
+                    362,
+                    233.25
+                  ]
+                },
+                {
+                  "tag": "SPAN",
+                  "id": "",
+                  "classes": "authorial-reading-filter",
+                  "previous": [
+                    14,
+                    372.609375,
+                    294.421875,
+                    44
+                  ],
+                  "current": [
+                    14,
+                    382.515625,
+                    294.421875,
+                    44
+                  ]
+                },
+                {
+                  "tag": "SECTION",
+                  "id": "",
+                  "classes": "",
+                  "previous": [
+                    13,
+                    807.25,
+                    363,
+                    36.75
+                  ],
+                  "current": [
+                    13,
+                    817.15625,
+                    363,
+                    26.84375
+                  ]
+                },
+                {
+                  "tag": "P",
+                  "id": "",
+                  "classes": "",
+                  "previous": [
+                    14,
+                    749.859375,
+                    362,
+                    26.390625
+                  ],
+                  "current": [
+                    14,
+                    759.765625,
+                    362,
+                    26.390625
+                  ]
+                },
+                {
+                  "tag": "BUTTON",
+                  "id": "",
+                  "classes": "",
+                  "previous": [
+                    23.59375,
+                    673.859375,
+                    243.328125,
+                    44
+                  ],
+                  "current": [
+                    23.59375,
+                    683.765625,
+                    243.328125,
+                    44
+                  ]
+                }
+              ]
+            }
+          ],
+          "tasks": [],
+          "events": [],
+          "lcp": {
+            "ms": 72,
+            "tag": "H3",
+            "id": "",
+            "classes": ""
+          }
+        },
+        "offlineFallback": {
+          "readyMs": 39,
+          "fromServiceWorker": true,
+          "status": 200,
+          "ttfbMs": 5,
+          "dclMs": 34,
+          "loadMs": 36,
+          "fcpMs": 60,
+          "transferBytes": 0,
+          "requests": 8,
+          "shifts": [
+            {
+              "at": 65.5,
+              "value": 0.05998247957046632,
+              "nodes": [
+                {
+                  "tag": "MAIN",
+                  "id": "",
+                  "classes": "",
+                  "previous": [
+                    24,
+                    111.4375,
+                    342,
+                    553.125
+                  ],
+                  "current": [
+                    24,
+                    45.859375,
+                    342,
+                    684.28125
+                  ]
+                },
+                {
+                  "tag": "FOOTER",
+                  "id": "",
+                  "classes": "site-footer",
+                  "previous": [
+                    24,
+                    676.5625,
+                    342,
+                    56
+                  ],
+                  "current": [
+                    24,
+                    742.140625,
+                    342,
+                    56
+                  ]
+                }
+              ]
+            }
+          ],
+          "tasks": [],
+          "events": [],
+          "lcp": {
+            "ms": 60,
+            "tag": "P",
+            "id": "",
+            "classes": ""
+          }
+        },
+        "reconnectedCatalog": {
+          "readyMs": 41,
+          "fromServiceWorker": true,
+          "status": 200,
+          "ttfbMs": 9,
+          "dclMs": 36,
+          "loadMs": 40,
+          "fcpMs": 76,
+          "transferBytes": 24417,
+          "requests": 23,
+          "shifts": [],
+          "tasks": [],
+          "events": [],
+          "lcp": {
+            "ms": 76,
+            "tag": "P",
+            "id": "",
+            "classes": "authorial-lead"
+          }
+        }
+      }
+    ]
+  }
+}
