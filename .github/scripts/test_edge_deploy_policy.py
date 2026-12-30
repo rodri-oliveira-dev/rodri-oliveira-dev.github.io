@@ -61,7 +61,11 @@ class EdgeDeployPolicyTests(unittest.TestCase):
         self.assertNotIn("pull_request_target:", workflow)
         self.assertEqual(workflow.count("secrets.CLOUDFLARE_API_TOKEN"), 1)
         self.assertLess(workflow.index("  publish:"), workflow.index("secrets.CLOUDFLARE_API_TOKEN"))
-        self.assertNotIn("    environment:", workflow.split("  authorize:")[0])
+        validation, publication = workflow.split("  authorize:")
+        for forbidden in ("    environment:", "secrets.", "id-token:", "az login", "terraform apply"):
+            self.assertNotIn(forbidden, validation)
+        self.assertIn("terraform -chdir=infra/terraform/cloudflare-edge init -backend=false", validation)
+        self.assertIn("needs: required", publication)
 
     def test_single_worker_and_no_extra_terraform_environment(self):
         import json

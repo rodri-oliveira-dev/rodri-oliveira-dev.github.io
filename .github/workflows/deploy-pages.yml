@@ -1,4 +1,7 @@
 name: Release and Deploy
+run-name: >-
+  ${{ github.event_name == 'workflow_dispatch' && !inputs.validation_only && 'Full release' || 'Full CI' }}
+  on ${{ github.ref_name }}
 
 on:
   pull_request:

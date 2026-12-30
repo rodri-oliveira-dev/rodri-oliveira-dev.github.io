@@ -194,6 +194,17 @@ def sitemap_structure(source):
     return ET.tostring(root)
 
 
+def verify_generated_boundaries(base, head):
+    for name, marker in HOME_MARKERS.items():
+        if strip_home(read_at(base, name), marker) != strip_home(read_at(head, name), marker):
+            raise ValueError("Non-generated homepage change")
+    if sitemap_structure(read_at(base, "sitemap.xml")) != sitemap_structure(read_at(head, "sitemap.xml")):
+        raise ValueError("Sitemap structure changed")
+    revision = load("pwa_revision.py")
+    if revision.worker_template(read_at(base, "sw.js")) != revision.worker_template(read_at(head, "sw.js")):
+        raise ValueError("Executable worker changed")
+
+
 def prove_scope(base, head):
     subprocess.run(["git", "merge-base", "--is-ancestor", base, head], check=True)
     old, new = tree(base), tree(head)
@@ -215,14 +226,7 @@ def prove_scope(base, head):
                 for row in (previous.get(url), current[name].get(url)):
                     if row and row["language"] in PAGES:
                         pages.update(PAGES[row["language"]])
-    for name, marker in HOME_MARKERS.items():
-        if strip_home(read_at(base, name), marker) != strip_home(read_at(head, name), marker):
-            raise ValueError("Non-generated homepage change")
-    if sitemap_structure(read_at(base, "sitemap.xml")) != sitemap_structure(read_at(head, "sitemap.xml")):
-        raise ValueError("Sitemap structure changed")
-    revision = load("pwa_revision.py")
-    if revision.worker_template(read_at(base, "sw.js")) != revision.worker_template(read_at(head, "sw.js")):
-        raise ValueError("Executable worker changed")
+    verify_generated_boundaries(base, head)
     urls = ["http://127.0.0.1:8080/" + p.removesuffix("index.html") for p in sorted(pages)]
     return {"input_hash": input_hash(new), "base_input_hash": input_hash(old),
             "changes": sorted(changes), "urls": urls}
