@@ -24,6 +24,12 @@ A [ADR 0013](adr/0013-sonarqube-cloud-no-ci.md) registra a migração para CI-ba
 - O check `Site validation` continua a exigir o sucesso dos testes de produto. A chamada reutilizável do Sonar pode mudar o nome exibido do check; validar antes de configurar qualquer regra de proteção ou release.
 - Publicação: não se altera o fluxo de deploy, tags ou releases. A futura integração com preflight de release deverá verificar o resultado do SHA publicado, sem repetir scans desnecessários.
 
+### Validação obrigatória por revisão (#584)
+
+`SonarQube required validation` exige a cobertura da execução, a árvore analisada correspondente à árvore exercitada, a aprovação do Quality Gate da tarefa do scanner e a confirmação na tentativa atual. Em PR, mantenha a branch atualizada contra `main`. Se apenas a consolidação tiver sido reexecutada e a evidência tiver sido produzida em outra tentativa, reexecute o workflow inteiro.
+
+Para forks ou Dependabot, revise a contribuição, recrie a revisão em branch interna sob autoria de um mantenedor e abra um PR para nova análise no SHA promovido. A automação editorial com token dedicado usa os checks normais de PR. O fallback com `GITHUB_TOKEN` requer despacho da automação editorial, número do PR interno criado pelo bot, HEAD exato e somente alterações geradas sobre a `main` atual. Falha da prova impede a análise com o token e bloqueia a promoção. Para recuperar, regenere a branch editorial sobre a `main` atual e repita a validação ou use o token dedicado já previsto para os eventos normais de PR. Confirme os dois caminhos em homologação antes da ativação administrativa.
+
 ### Sincronização de findings
 
 O [workflow separado](../.github/workflows/sonar-quality-issues.yml) executa somente por despacho manual em main, com SONAR_CI_ENABLED=true e SONAR_SYNC_ENABLED=true. Habilitar a segunda variable apenas após validar o scanner, confirmar análise atual da main e revisar os findings. Antes de cada execução, confirmar no painel que a análise da main corresponde ao HEAD atual; não executar durante processamento de uma análise. Não há execução agendada nesta primeira etapa.

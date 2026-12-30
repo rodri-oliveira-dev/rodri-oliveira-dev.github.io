@@ -136,12 +136,15 @@ class EditorialWorkflowTests(unittest.TestCase):
         self.assertIn("EXPECTED_SHA: ${{ inputs.expected_sha }}", site)
 
     def test_no_token_dispatches_every_gate_including_full_ci(self):
-        self.assertEqual(len(gates.WORKFLOWS), 8)
+        self.assertEqual(len(gates.WORKFLOWS), 10)
         self.assertIn("deploy-pages.yml", gates.WORKFLOWS)
         self.assertIn("adr-guard.yml", gates.WORKFLOWS)
         self.assertIn("terraform-validation.yml", gates.WORKFLOWS)
         self.assertIn("Lighthouse quality", gates.checks.REQUIRED_CHECKS)
         self.assertIn("Terraform fmt and validate", gates.checks.REQUIRED_CHECKS)
+        self.assertIn("SonarQube required validation", gates.checks.REQUIRED_CHECKS)
+        self.assertIn("pwa.yml", gates.WORKFLOWS)
+        self.assertIn("edge-worker.yml", gates.WORKFLOWS)
 
     def test_dedicated_and_default_tokens_follow_distinct_gate_paths(self):
         base = {"GH_REPO": "owner/repo", "PR_NUMBER": "31",
@@ -158,10 +161,13 @@ class EditorialWorkflowTests(unittest.TestCase):
             gates.checks, "wait_for_checks"
         ) as wait, patch.object(gates, "gh") as gh:
             gates.main()
-            self.assertEqual(sum(call.args[0:2] == ("workflow", "run") for call in gh.call_args_list), 8)
-            self.assertEqual(sum(call.args[0:2] == ("run", "watch") for call in gh.call_args_list), 8)
+            self.assertEqual(gh.call_count, 10)
+            self.assertTrue(all(call.args[:2] == ("workflow", "run") for call in gh.call_args_list))
             self.assertTrue(any("validation_only=true" in call.args for call in gh.call_args_list))
-            wait.assert_called_once()
+            self.assertTrue(any("editorial_pr=31" in call.args for call in gh.call_args_list))
+            self.assertTrue(any("target=validate" in call.args for call in gh.call_args_list))
+            wait.assert_called_once_with("owner/repo", "31", "test-token", SHA,
+                                         attempted=dict.fromkeys(gates.WORKFLOWS, 42))
 
     def test_shared_file_regeneration_restores_main_before_render(self):
         text = Path(rebase.__file__).read_text(encoding="utf-8")
@@ -226,11 +232,16 @@ class EditorialDecisionTests(unittest.TestCase):
 
     def test_failed_push_cannot_be_masked_by_dispatched_gate(self):
         push = {"id": 1, "event": "push", "status": "completed", "conclusion": "failure",
-                "head_sha": SHA}
+                "head_sha": SHA, "head_branch": "main", "path": ".github/workflows/site-validation.yml",
+                "repository": {"full_name": "owner/repo"}, "head_repository": {"full_name": "owner/repo"}}
         dispatched = {**push, "id": 2, "event": "workflow_dispatch", "conclusion": "success"}
-        with patch.object(publication, "runs", return_value=[push, dispatched]):
-            self.assertEqual(publication.chosen_validation("owner/repo", "site-validation.yml", SHA), push)
-        with patch.object(publication, "chosen_validation", return_value={**push, "html_url": "https://example.invalid"}):
+        snapshot = {"site-validation.yml": push}
+        with patch.object(publication, "api", return_value={"workflow_runs": [push, dispatched], "total_count": 2}) as api:
+            self.assertEqual(publication.validation_snapshot("owner/repo", SHA, snapshot), snapshot)
+            api.assert_called_once()
+        with patch.object(publication, "dispatch_missing_validations"), patch.object(
+            publication, "validation_snapshot", return_value={"site-validation.yml": {**push, "html_url": "https://example.invalid"}}
+        ):
             with self.assertRaisesRegex(RuntimeError, "quality gate failed"):
                 publication.await_validations("owner/repo", SHA)
 
@@ -247,10 +258,9 @@ class EditorialDecisionTests(unittest.TestCase):
 
     def test_active_lighthouse_can_complete_beyond_the_other_gates_deadline(self):
         success = {"status": "completed", "conclusion": "success"}
-        with patch.object(publication, "dispatch_missing_validations"), patch.object(
-            publication, "VALIDATION_WORKFLOWS", ("lighthouse.yml", "site-validation.yml")
-        ), patch.object(publication, "chosen_validation", side_effect=[
-            {"status": "in_progress"}, success, success, success
+        with patch.object(publication, "dispatch_missing_validations"), patch.object(publication, "validation_snapshot", side_effect=[
+            {"lighthouse.yml": {"status": "in_progress"}, "site-validation.yml": success},
+            {"lighthouse.yml": success, "site-validation.yml": success},
         ]), patch.object(publication.time, "monotonic", side_effect=[0, 65 * 60]), patch.object(
             publication.time, "sleep"
         ) as sleep, patch.object(publication.release, "check_runs") as check_runs:
@@ -268,8 +278,8 @@ class EditorialDecisionTests(unittest.TestCase):
         for lighthouse, site, minutes, result in cases:
             with self.subTest(lighthouse=lighthouse, site=site), patch.object(
                 publication, "dispatch_missing_validations"
-            ), patch.object(publication, "VALIDATION_WORKFLOWS", ("lighthouse.yml", "site-validation.yml")), patch.object(
-                publication, "chosen_validation", side_effect=[lighthouse, site]
+            ), patch.object(
+                publication, "validation_snapshot", return_value={"lighthouse.yml": lighthouse, "site-validation.yml": site}
             ), patch.object(publication.time, "monotonic", side_effect=[0, minutes * 60]), patch.object(
                 publication.release, "check_runs"
             ) as check_runs, patch.object(publication, "summary") as summary:
@@ -285,12 +295,13 @@ class EditorialDecisionTests(unittest.TestCase):
     def test_push_visibility_grace_avoids_duplicate_full_validation(self):
         visible = {"status": "in_progress", "conclusion": None}
         calls = {}
-        def chosen(repo, workflow, sha):
-            calls[workflow] = calls.get(workflow, 0) + 1
-            if workflow == "lighthouse.yml":
-                return None
-            return visible if calls[workflow] > 1 else None
-        with patch.object(publication, "chosen_validation", side_effect=chosen), patch.object(
+        def snapshot(repo, sha, workflows):
+            result = {}
+            for workflow in workflows:
+                calls[workflow] = calls.get(workflow, 0) + 1
+                result[workflow] = visible if calls[workflow] > 1 else None
+            return result
+        with patch.object(publication, "validation_snapshot", side_effect=snapshot), patch.object(
             publication, "dispatch_validation"
         ) as dispatch, patch.object(publication.time, "sleep"):
             publication.dispatch_missing_validations("owner/repo", SHA, BASE)
@@ -298,8 +309,8 @@ class EditorialDecisionTests(unittest.TestCase):
 
     def test_missing_push_after_grace_uses_explicit_editorial_fallback(self):
         visible = {"status": "in_progress", "conclusion": None}
-        with patch.object(publication, "chosen_validation", side_effect=lambda repo, workflow, sha:
-            None if workflow == "deploy-pages.yml" else visible
+        with patch.object(publication, "validation_snapshot", side_effect=lambda repo, sha, workflows:
+            {workflow: None if workflow == "deploy-pages.yml" else visible for workflow in workflows}
         ), patch.object(publication, "dispatch_validation") as dispatch, patch.object(publication.time, "sleep") as sleep:
             publication.dispatch_missing_validations("owner/repo", SHA, BASE)
             self.assertEqual(sleep.call_count, 6)
@@ -315,6 +326,8 @@ class EditorialDecisionTests(unittest.TestCase):
                     self.assertIn("validation_only=true", args)
                 elif workflow == "terraform-validation.yml":
                     self.assertIn("operation=validate", args)
+            publication.dispatch_validation("owner/repo", "edge-worker.yml", BASE, SHA)
+            self.assertIn("target=validate", run.call_args.args[0])
 
     def test_site_only_rejects_changed_or_published_sha_before_approval(self):
         with patch.dict(os.environ, {"EXPECTED_SHA": BASE, "BUMP": "patch"}), patch.object(
@@ -333,14 +346,16 @@ class EditorialDecisionTests(unittest.TestCase):
 
     def test_merge_pending_does_not_claim_publication(self):
         state = {"state": "OPEN", "mergedAt": None, "mergeCommit": None,
-                 "headRefName": "automation/sync-devto-articles", "baseRefName": "main"}
+                 "headRefName": "automation/sync-devto-articles", "headRefOid": SHA, "baseRefName": "main"}
         with tempfile.TemporaryDirectory() as temp:
-            env = {"PR_NUMBER": "31", "PR_BRANCH": state["headRefName"],
+            env = {"PR_NUMBER": "31", "PR_BRANCH": state["headRefName"], "EXPECTED_SHA": SHA,
                    "GITHUB_STEP_SUMMARY": str(Path(temp) / "summary")}
             with patch.dict(os.environ, env), patch.object(
                 merge, "pr_state", side_effect=[state, state, state]
-            ), patch.object(merge, "gh", side_effect=[subprocess.CalledProcessError(1, "gh"), ""]):
+            ), patch.object(merge, "gh", side_effect=[subprocess.CalledProcessError(1, "gh"), ""]) as gh:
                 merge.main()
+                for call in gh.call_args_list:
+                    self.assertEqual(call.args[call.args.index("--match-head-commit") + 1], SHA)
             self.assertIn("awaits auto-merge", Path(env["GITHUB_STEP_SUMMARY"]).read_text(encoding="utf-8"))
             with patch.dict(os.environ, env), patch.object(
                 merge, "pr_state", side_effect=[state, state]
@@ -348,6 +363,11 @@ class EditorialDecisionTests(unittest.TestCase):
                 with self.assertRaises(subprocess.CalledProcessError):
                     merge.main()
             self.assertIn("remains blocked", Path(env["GITHUB_STEP_SUMMARY"]).read_text(encoding="utf-8"))
+            with patch.dict(os.environ, env), patch.object(merge, "gh") as gh, patch.object(
+                merge, "pr_state", return_value=state | {"headRefOid": BASE}
+            ), self.assertRaisesRegex(RuntimeError, "changed after validation"):
+                merge.main()
+            gh.assert_not_called()
 
 
 if __name__ == "__main__":

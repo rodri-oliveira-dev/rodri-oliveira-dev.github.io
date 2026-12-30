@@ -73,18 +73,9 @@ class DeploymentTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, 'baseline changed'):
                 deploy.candidate(REPO, HEAD, 'auto', self.editorial, self.site, self.scope)
 
-    def test_nine_checks_are_required_not_optional(self):
-        self.site.publication.api.return_value = {'total_count': 1, 'check_runs': [{}]}
-        monitor = Mock()
-        monitor.evaluate_checks.return_value = ('pending', 'missing')
-        with patch.object(deploy, 'load', return_value=monitor):
-            with self.assertRaisesRegex(RuntimeError, 'nine editorial checks'):
-                deploy.check_gates(REPO, HEAD, self.site)
-            monitor.evaluate_checks.return_value = ('success', '')
-            deploy.check_gates(REPO, HEAD, self.site)
-            self.site.publication.api.return_value['total_count'] = 2
-            with self.assertRaisesRegex(RuntimeError, 'Incomplete check inventory'):
-                deploy.check_gates(REPO, HEAD, self.site)
+    def test_editorial_only_requires_the_common_release_validation(self):
+        deploy.check_gates(REPO, HEAD, self.site)
+        self.site.release.check_runs.assert_called_once_with(REPO, HEAD)
         self.site.release.check_runs.side_effect = RuntimeError('failed push')
         with self.assertRaisesRegex(RuntimeError, 'failed push'):
             deploy.check_gates(REPO, HEAD, self.site)

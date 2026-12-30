@@ -23,7 +23,9 @@ jobs:
   quality:
     name: Validate editorial Pull Request
     runs-on: ${{ vars.RUNNER_OS || 'ubuntu-26.04' }}
-    timeout-minutes: 45
+    timeout-minutes: 55
+    outputs:
+      sha: ${{ steps.gates.outputs.sha }}
     permissions:
       actions: write
       checks: read
@@ -34,6 +36,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Verify all candidate gates
+        id: gates
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
@@ -62,6 +65,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
           PR_NUMBER: ${{ inputs.number }}
           PR_BRANCH: ${{ inputs.branch }}
+          EXPECTED_SHA: ${{ needs.quality.outputs.sha }}
         run: python3 .github/scripts/editorial-merge.py
 
   reconcile:

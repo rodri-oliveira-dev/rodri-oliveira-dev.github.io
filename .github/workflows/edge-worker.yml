@@ -1,28 +1,13 @@
 name: Cloudflare Worker validation and publication
+run-name: >-
+  Cloudflare Edge ${{ github.event_name == 'workflow_dispatch' && inputs.target || 'validate' }}
+  on ${{ github.ref_name }}
 
 on:
   pull_request:
     branches: [main]
-    paths:
-      - 'edge/cloudflare-worker/**'
-      - '.github/scripts/edge-deploy-policy.py'
-      - '.github/scripts/test_edge_deploy_policy.py'
-      - '.github/security-edge-policy.json'
-      - '.github/scripts/print-security-edge-rules.cjs'
-      - '.github/scripts/test-security-edge-policy.cjs'
-      - '.github/workflows/edge-worker.yml'
-      - 'infra/terraform/cloudflare-edge/**'
   push:
     branches: [main]
-    paths:
-      - 'edge/cloudflare-worker/**'
-      - '.github/scripts/edge-deploy-policy.py'
-      - '.github/scripts/test_edge_deploy_policy.py'
-      - '.github/security-edge-policy.json'
-      - '.github/scripts/print-security-edge-rules.cjs'
-      - '.github/scripts/test-security-edge-policy.cjs'
-      - '.github/workflows/edge-worker.yml'
-      - 'infra/terraform/cloudflare-edge/**'
   workflow_dispatch:
     inputs:
       target:
@@ -48,14 +33,35 @@ concurrency:
   cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' || inputs.target == 'validate' }}
 
 jobs:
+  impact:
+    name: Select Cloudflare Edge validation scope
+    runs-on: ${{ vars.RUNNER_OS || 'ubuntu-26.04' }}
+    timeout-minutes: 5
+    outputs:
+      mode: ${{ steps.select.outputs.mode }}
+      sha: ${{ steps.select.outputs.sha }}
+      attempt: ${{ steps.select.outputs.attempt }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Prove the Cloudflare Edge comparison scope
+        id: select
+        run: python3 .github/scripts/required-impact.py select
+
   validate:
     name: Edge gateway integration and contract validation
+    needs: impact
+    if: needs.impact.outputs.mode == 'full'
     runs-on: ${{ vars.RUNNER_OS || 'ubuntu-26.04' }}
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           persist-credentials: false
+      - name: Verify tested revision
+        run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
@@ -95,9 +101,33 @@ jobs:
           terraform -chdir=infra/terraform/cloudflare-edge validate -no-color
           terraform -chdir=infra/terraform/cloudflare-edge test -no-color
 
+  required:
+    name: Cloudflare Edge Quality Gate
+    needs: [impact, validate]
+    if: always()
+    runs-on: ${{ vars.RUNNER_OS || 'ubuntu-26.04' }}
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - name: Require Cloudflare Edge contracts or verified no-op
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CHECK_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          SELECTOR_RESULT: ${{ needs.impact.result }}
+          VALIDATION_MODE: ${{ needs.impact.outputs.mode }}
+          PROOF_SHA: ${{ needs.impact.outputs.sha }}
+          PROOF_ATTEMPT: ${{ needs.impact.outputs.attempt }}
+          WORK_RESULT: ${{ needs.validate.result }}
+        run: python3 .github/scripts/required-impact.py edge
+
   authorize:
     name: Verify manual Worker publication policy
-    needs: validate
+    needs: required
     if: github.event_name == 'workflow_dispatch' && inputs.target == 'production'
     runs-on: ${{ vars.RUNNER_OS || 'ubuntu-26.04' }}
     timeout-minutes: 5

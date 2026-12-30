@@ -7,6 +7,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from test_quality_checks import REPO, SHA, jobs, run
 
 SCRIPT = Path(__file__).with_name("wait-newsletter-checks.py")
 SPEC = importlib.util.spec_from_file_location("wait_newsletter_checks", SCRIPT)
@@ -18,7 +19,7 @@ SPEC.loader.exec_module(monitor)
 def check(name, status="completed", conclusion="success", run_id=1, app="github-actions"):
     return {
         "id": run_id, "name": name, "status": status,
-        "conclusion": conclusion, "app": {"slug": app},
+        "conclusion": conclusion, "app": {"slug": app, "id": 15368 if app == "github-actions" else 123},
     }
 
 
@@ -37,7 +38,7 @@ class NewsletterQualityGateTests(unittest.TestCase):
         payload["check_runs"].pop()
         state, summary = monitor.evaluate_checks(payload)
         self.assertEqual(state, "pending")
-        self.assertIn("Generate PDF and build static site: missing", summary)
+        self.assertIn("Cloudflare Edge Quality Gate: missing", summary)
 
     def test_in_progress_lighthouse_is_pending(self):
         payload = all_successful()
@@ -91,8 +92,43 @@ class NewsletterQualityGateTests(unittest.TestCase):
 
     def test_non_github_action_cannot_impersonate_required_check(self):
         payload = all_successful()
-        payload["check_runs"][0]["app"]["slug"] = "other"
+        payload["check_runs"][0]["app"]["id"] = 123
         self.assertEqual(monitor.evaluate_checks(payload)[0], "pending")
+
+    def test_editorial_evidence_uses_only_selected_event_sha_and_attempt(self):
+        qc = monitor.quality_checks
+        branch = "automation/sync-newsletter-articles"
+        for event in ("pull_request", "workflow_dispatch"):
+            with self.subTest(event=event):
+                runs, job_lists, checks, explicit = [], {}, [], {}
+                for number, workflow in enumerate(qc.WORKFLOW_CHECKS, 1):
+                    item = run(workflow, identifier=number, event=event, branch=branch)
+                    runs.append(item)
+                    explicit[workflow] = number
+                    job_lists[number] = jobs(workflow, item, main=False)
+                    for job in job_lists[number]:
+                        if job["conclusion"] == "success":
+                            check_id = len(checks) + 1
+                            job["check_run_url"] = f"https://api.github.com/repos/{REPO}/check-runs/{check_id}"
+                            checks.append(check(job["name"], run_id=check_id) | {"head_sha": SHA})
+
+                def fetch(path):
+                    if path.startswith("actions/runs?"):
+                        return {"total_count": len(runs), "workflow_runs": runs}
+                    if path.startswith("commits/"):
+                        return {"total_count": len(checks), "check_runs": checks}
+                    confirmed = job_lists[int(path.split("/")[2])]
+                    return {"total_count": len(confirmed), "jobs": confirmed}
+
+                dispatches = explicit if event == "workflow_dispatch" else None
+                self.assertEqual(monitor.workflow_evidence(fetch, REPO, branch, SHA, dispatches)[0], "success")
+                last = checks[-1]
+                checks[-1] = last | {"id": 9000}
+                self.assertEqual(monitor.workflow_evidence(fetch, REPO, branch, SHA, dispatches)[0], "pending")
+                checks[-1] = last
+                runs[-1] = runs[-1] | {"conclusion": "failure"}
+                with self.assertRaisesRegex(RuntimeError, "Editorial validation failed"):
+                    monitor.workflow_evidence(fetch, REPO, branch, SHA, dispatches)
 
 
 if __name__ == "__main__":

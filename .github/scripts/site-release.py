@@ -6,13 +6,10 @@ import subprocess
 import sys
 from pathlib import Path
 
+import quality_checks
 from release_http import tag_commit
 
 SEMVER = re.compile(r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)")
-REQUIRED = ("site-validation.yml", "accessibility.yml", "actions-security.yml",
-            "seo-validation.yml", "adr-guard.yml", "terraform-validation.yml",
-            "deploy-pages.yml")
-OPTIONAL = ("pwa.yml", "lighthouse.yml")
 
 
 def command(*args):
@@ -68,29 +65,16 @@ def require_main(repo, sha):
 
 
 def check_runs(repo, sha):
-    for workflow in REQUIRED + OPTIONAL:
-        runs = json.loads(api(repo, f"actions/workflows/{workflow}/runs?branch=main&head_sha={sha}&per_page=100"))
-        matches = [run for run in runs["workflow_runs"]
-                   if run["head_sha"] == sha and run["event"] in ("push", "workflow_dispatch")]
-        if not matches:
-            if workflow in REQUIRED:
-                raise RuntimeError(f"Missing validation for {workflow} at {sha}; run it on main first")
-            continue
-        # A failed push must not be concealed by an explicitly dispatched run.
-        push_runs = [run for run in matches if run["event"] == "push"]
-        latest = max(push_runs or matches, key=lambda run: run["id"])
-        if latest["status"] != "completed" or latest["conclusion"] != "success":
-            raise RuntimeError(f"Validation not successful: {workflow} ({latest['html_url']})")
-        if workflow == "deploy-pages.yml" and latest["event"] == "workflow_dispatch":
-            jobs = json.loads(api(repo, f"actions/runs/{latest['id']}/jobs?filter=latest&per_page=100"))
-            if jobs["total_count"] > len(jobs["jobs"]):
-                raise RuntimeError("Incomplete release CI job evidence")
-            by_name = {job["name"]: job["conclusion"] for job in jobs["jobs"]}
-            if (by_name.get("Build and test notifications backend") != "success"
-                    or by_name.get("Generate PDF and build static site") != "success"
-                    or by_name.get("Verify complete release") != "skipped"):
-                raise RuntimeError("Dispatched full workflow was not validation-only CI")
-        print(f"Validated {workflow}: {latest['html_url']}")
+    def fetch(path):
+        return json.loads(api(repo, path))
+
+    runs = quality_checks.inventory(fetch, f"actions/runs?branch=main&head_sha={sha}", "workflow_runs")
+    for workflow in quality_checks.WORKFLOW_CHECKS:
+        selected = quality_checks.latest_main_validation(runs, workflow, repo, sha)
+        if selected is None:
+            raise RuntimeError(f"Missing validation for {workflow} at {sha}; run validation on main first")
+        quality_checks.require_run(fetch, workflow, selected, sha, main=True)
+        print(f"Validated {workflow}, run {selected['id']}, attempt {selected['run_attempt']}")
 
 
 def plan(repo, sha):
