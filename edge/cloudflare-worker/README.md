@@ -19,7 +19,9 @@ Os IDs de namespace no `wrangler.jsonc` são escolhas locais, não IDs emitidos 
 
 ## Validação local sem publicação
 
-Dependência exata `wrangler@4.172.1` no lockfile. Instalar com `npm ci --ignore-scripts` após revisão do pacote; os comandos abaixo compilam localmente e não chamam a API Cloudflare. Não usar `--temporary`, `wrangler login`, `deploy` sem `--dry-run`, `secret put` ou `terraform apply` nesta issue.
+O `overrides.ws` fixa temporariamente `ws@8.23.4`, pois o Miniflare ainda exige a versão vulnerável `8.23.1` ([workers-sdk #17928](https://github.com/cloudflare/workers-sdk/issues/17928)). Remover o override quando Wrangler/Miniflare adotarem uma versão corrigida, após regenerar o lockfile e validar `npm run audit:deps` e `npm run check`. O gate de segurança permanece inalterado.
+
+Dependência exata `wrangler@4.176.1` no lockfile. Instalar com `npm ci --ignore-scripts` após revisão do pacote; os comandos abaixo compilam localmente e não chamam a API Cloudflare. Não usar `--temporary`, `wrangler login`, `deploy` sem `--dry-run`, `secret put` ou `terraform apply` nesta issue.
 
 ```text
 cd edge/cloudflare-worker
