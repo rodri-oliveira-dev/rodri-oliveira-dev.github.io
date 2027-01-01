@@ -37,6 +37,7 @@ test("book tools match public chapters, study guide, JSON-LD and the selected ed
       assert.equal(matchesSchema(definition.execute(), definition.outputSchema), true);
       assert.equal(definition.execute().language, language);
       assert.equal(definition.execute({ extra: 1 }).error.code, "INVALID_INPUT");
+      assert.equal(definition.execute({ language }).error.code, "INVALID_INPUT");
       const signal = AbortSignal.abort();
       assert.throws(() => definition.execute({}, { signal }), { name: "AbortError" });
     }

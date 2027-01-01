@@ -353,6 +353,31 @@
   padding-block-end: var(--space-3);
 }
 
+.book-page .book-webmcp {
+  margin-block-start: var(--space-3);
+}
+
+.book-webmcp summary {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  padding-block: var(--space-2);
+  border-radius: var(--radius-small);
+}
+
+.book-webmcp-subtitle {
+  display: block;
+  color: var(--muted);
+  font-size: var(--type-secondary);
+  font-weight: normal;
+}
+
+.book-webmcp .book-area-content {
+  padding: 0 var(--space-2);
+}
+
+.book-webmcp .book-area-content p {
+  margin-block: var(--space-2) 0;
+}
+
 .book-release-notes {
   overflow-wrap: anywhere;
 }

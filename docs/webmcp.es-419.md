@@ -67,6 +67,8 @@ La herramienta prepara un borrador en el navegador con el resumen y los datos op
 
 Estas herramientas están disponibles en `/livros/engenharia-dotnet/`, `/en/books/engenharia-dotnet/` y `/es/libros/engenharia-dotnet/`. Los rótulos, la descripción y los errores siguen el idioma de la página. La obra, los títulos de capítulos y las rutas de estudio oficiales están en portugués de Brasil.
 
+Abre **Integración con WebMCP**, debajo de las opciones de descarga, para ver las cinco capacidades y el enlace a esta guía.
+
 | Herramienta | Entrada | Respuesta |
 | --- | --- | --- |
 | `getBookDetails` | Vacía | Identidad, autoría, idioma, licencias y URLs canónicas del libro |
@@ -79,9 +81,8 @@ Las herramientas usan el mismo catálogo validado que genera las páginas del li
 
 ### Idiomas, búsqueda y errores
 
-- Si se omite `language`, se utiliza el atributo `lang` de la página: `pt-BR`, `en` o `es-419`.
-- Se puede solicitar cualquiera de estos tres idiomas independientemente de la página abierta.
-- Un idioma explícito no admitido devuelve `UNSUPPORTED_LANGUAGE`. Los argumentos inválidos devuelven `INVALID_INPUT`.
+- Las herramientas generales y de servicios aceptan `language`. Si se omite, se utiliza el atributo `lang` de la página. Los valores `pt-BR`, `en` y `es-419` permiten elegir el idioma de la consulta. Cualquier otro idioma devuelve `UNSUPPORTED_LANGUAGE`.
+- Las cinco herramientas del libro siempre usan el idioma de la página. Un campo adicional `language` en una consulta del libro devuelve `INVALID_INPUT`. Los demás argumentos inválidos también devuelven `INVALID_INPUT`.
 - Si `projectId` no existe, la herramienta devuelve `PROJECT_NOT_FOUND` y la lista `availableIds`.
 - La búsqueda ignora diferencias entre mayúsculas, minúsculas y tildes; consulta nombres, descripciones y tecnologías de los tres idiomas.
 - `limit` admite 1 a 7 resultados (valor predeterminado: 7); `query`, hasta 120 caracteres; `technology`, hasta 80.

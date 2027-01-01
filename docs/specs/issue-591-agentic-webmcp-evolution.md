@@ -61,7 +61,7 @@ Os índices pesavam de 69 a 82 KB na revisão da issue e continuam fora do preca
 | Interface e acessibilidade | 24 verificações de layout e teclado nas três landings do livro. Chromium 158 em 320, 360, 390, 768, 1024 e 1440 px. Firefox 159 e WebKit 27.2 em 390 e 1440 px | Claro, escuro e alto contraste, com cabeçalho, título, landmark principal e dois links de download. As três páginas funcionaram sem WebMCP e sem JavaScript. WebKit usou a preparação HTTP de loopback da CI e confirmou igualdade de geometria com a baseline em 18 combinações. |
 | Regressão | 209 casos Node em WebMCP, serviços, PWA, política de borda e seletor Lighthouse, testes de i18n e cliente autoral, 12 suítes Python, `git diff --check` | Passaram os casos executados. Os resultados dos checks hospedados pertencem ao PR. |
 
-O escopo público cobre o livro, a descoberta por agentes e a busca de artigos. O texto e os links das landings mantêm a seleção de formato e a leitura de capítulos nos três idiomas. A skill oferece os links recíprocos com o `llms.txt`. Nenhuma relação editorial nova entre artigos e serviços foi necessária para essa consulta.
+O escopo público cobre o livro, a descoberta por agentes e a busca de artigos. O texto e os links das landings mantêm a seleção de formato e a leitura de capítulos nos três idiomas. O `llms.txt` aponta para a skill `discover-book`, que direciona o leitor às páginas canônicas do livro.
 
 Skills aplicadas na revisão: `portfolio-webmcp`, `portfolio-agent-readiness`, `portfolio-geo-visibility`, `portfolio-seo-content-strategy`, `portfolio-seo-sitemap`, `portfolio-seo-audit`, `portfolio-editorial-ux`, `portfolio-design-governance`, `portfolio-accessibility`, `portfolio-localization` e `portfolio-ci-automation`.
 
@@ -72,3 +72,19 @@ A primeira execução de CSpell identificou os slugs de área repetidos no JSON 
 - Verificar `GET`, `HEAD`, CORS e media types na origem publicada e repetir o teste do Origin Trial com flags padrão após publicação autorizada.
 - A instalação em dispositivos físicos permanece para homologação. A matriz local usa desktop e emulação de largura.
 - Dados de Search Console, citações por agentes e demanda de busca ficaram fora da avaliação. O aceite da ADR 0062 cabe ao mantenedor.
+
+## Complemento do PR #594 — Indicador na página do livro
+
+O indicador atende leitores que querem saber o que um agente compatível pode consultar. Ele fica imediatamente abaixo dos downloads em `/livros/engenharia-dotnet/`, `/en/books/engenharia-dotnet/` e `/es/libros/engenharia-dotnet/`. O gerador emite um `details` inicialmente fechado, com título, subtítulo experimental, ícone decorativo e cinco capacidades localizadas. A lista acompanha o shell do PWA e funciona offline e sem JavaScript. O link leva ao guia técnico publicado no idioma da página. O acesso direto ao guia depende da disponibilidade da documentação na navegação.
+
+O estilo reaproveita o disclosure do livro, o foco global e os tokens de cor, espaçamento e tipografia. As preferências do navegador e os modos claro, escuro e de alto contraste continuam a determinar a apresentação. [Modern Web Guidance sobre HTML, revisão 2026-11-04](https://developer.chrome.com/docs/modern-web-guidance/guides/html/html#5-disclosures-details-and-summary) · [Acessibilidade, revisão 2026-10-21](https://developer.chrome.com/docs/modern-web-guidance/guides/accessibility/accessibility/)
+
+| Evidência | Escopo e resultado |
+| --- | --- |
+| Layout e interação | 162 combinações com Chromium 158, Firefox 159 e WebKit 27.2, três idiomas, claro/escuro/alto contraste e larguras de 320, 360, 390, 768, 1024 e 1440 px. Foco visível, acionamento pelo teclado, alvo com pelo menos 44 CSS px e ausência de overflow horizontal. O WebKit usou o ajuste HTTP de loopback da fixture da CI. |
+| Sem JavaScript e offline | O disclosure abriu com Enter e fechou com Espaço nas três páginas em cada motor sem JavaScript. No Chromium, as três páginas ainda não visitadas abriram pelo Service Worker com o navegador offline, com o conteúdo do indicador disponível. O assembly confirmou o guia de cada idioma no artefato. |
+| Regressão | 119 testes Node de WebMCP, serviços, PWA e política de borda, além de i18n, serviços, livro, sincronização SEO, revisão PWA, assembly, Agent Readiness, CSpell e validação HTML. O Chrome 160 executou as ferramentas nas nove rotas do smoke test e restaurou 13 ferramentas no retorno do livro via bfcache. Dois testes de symlink do assembly foram pulados no Windows. |
+| SEO e segurança | Apenas as três páginas canônicas usam `book.css`. A CSP do HTML permaneceu igual e o shell foi regenerado. O sincronizador confirmou o `lastmod` UTC de `2027-01-01`, já presente nas três URLs pelas mudanças anteriores do mesmo dia. Canonical, alternates, JSON-LD, RSS e os contratos de descoberta seguiram válidos. |
+| Revisão CodeRabbit | Os guias em inglês e espanhol restringem `language` às ferramentas gerais e de serviços, com paridade em português. As cinco ferramentas do livro rejeitam esse campo com `INVALID_INPUT`, verificado em cada idioma. O SDD explicita o sentido do link entre `llms.txt` e `discover-book`. |
+
+A verificação local usou navegadores desktop e larguras emuladas. A instalação em dispositivos físicos e a homologação da origem publicada seguem conforme as pendências acima.

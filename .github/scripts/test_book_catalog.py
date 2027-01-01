@@ -198,6 +198,14 @@ class BookCatalogTests(unittest.TestCase):
                 areas = [attrs for tag, attrs in documents if tag == "details" and attrs.get("class") == "book-area"]
                 self.assertEqual(len(areas), len(snapshot["catalog"]["areas"]))
                 self.assertFalse(any("open" in attrs for tag, attrs in documents if tag == "details"))
+                self.assertRegex(page, r'</ul>\s*<details class="book-disclosure book-webmcp">\s*<summary')
+                disclosure = page.split('<details class="book-disclosure book-webmcp">', 1)[1].split("</details>", 1)[0]
+                self.assertEqual(disclosure.count("<li>"), 5)
+                self.assertIn('aria-labelledby="book-webmcp-title"', disclosure)
+                self.assertIn('aria-describedby="book-webmcp-subtitle"', disclosure)
+                self.assertIn('aria-hidden="true" focusable="false"', disclosure)
+                self.assertIn(f'href="/docs/webmcp.{language}.md"', disclosure)
+                self.assertTrue((render.ROOT / "docs" / f"webmcp.{language}.md").is_file())
                 self.assertEqual(page.count("book-badge-current"), 2)
                 self.assertEqual(page.count('data-book-connection'), 1)
                 self.assertIn('<noscript>', page)

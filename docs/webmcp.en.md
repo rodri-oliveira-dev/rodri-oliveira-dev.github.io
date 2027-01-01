@@ -67,6 +67,8 @@ The tool assembles a draft in the browser from the summary and any optional deta
 
 These tools are available at `/livros/engenharia-dotnet/`, `/en/books/engenharia-dotnet/`, and `/es/libros/engenharia-dotnet/`. Labels, descriptions, and errors follow the page locale. The work, chapter titles, and official study paths are in Brazilian Portuguese.
 
+Open **WebMCP integration** below the download cards for a summary of the five capabilities and a link to this guide.
+
 | Tool | Input | Response |
 | --- | --- | --- |
 | `getBookDetails` | Empty | Book identity, author, language, licenses, and canonical URLs |
@@ -79,9 +81,8 @@ The tools use the same verified snapshot as the book page generator. Readers can
 
 ### Locale and error contract
 
-- Omitting `language` uses the current HTML page's `lang` value: `pt-BR` on `/`, `en` on `/en/` and `es-419` on `/es/`.
-- Passing `language: "pt-BR"`, `language: "en"`, or `language: "es-419"` overrides the page locale for that call.
-- Passing an unsupported language explicitly returns `UNSUPPORTED_LANGUAGE` rather than silently falling back.
+- General and service tools accept `language`. Omitting it uses the page's `lang` value. An explicit `pt-BR`, `en`, or `es-419` overrides the page locale for that call. Any other locale returns `UNSUPPORTED_LANGUAGE`.
+- The five book tools always use the page locale. An extra `language` field in a book tool call returns `INVALID_INPUT`.
 - Invalid types, unexpected arguments and out-of-range inputs return `INVALID_INPUT`.
 - An unknown project ID returns `PROJECT_NOT_FOUND` and a list of `availableIds`.
 - Project search is case-insensitive, accent-insensitive and searches descriptions and technology tags in all three languages.

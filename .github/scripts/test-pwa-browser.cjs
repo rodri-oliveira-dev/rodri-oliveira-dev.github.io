@@ -13,6 +13,22 @@ const testRoot = process.env.PWA_TEST_ROOT || path.resolve(__dirname, "../..");
 const bookRoutes = ["/livros/engenharia-dotnet/", "/en/books/engenharia-dotnet/", "/es/libros/engenharia-dotnet/"];
 if (!browsers[name]) throw new Error("Set PWA_BROWSER to chromium, firefox, or webkit");
 
+async function checkBookWebMCPDisclosure(page) {
+  const disclosure = page.locator(".book-webmcp");
+  const summary = disclosure.locator("summary");
+  const link = disclosure.locator("a");
+  const language = await page.locator("html").getAttribute("lang");
+  assert.equal(await disclosure.getAttribute("open"), null);
+  assert.equal(await summary.isVisible(), true);
+  assert.equal(await link.isVisible(), false);
+  await summary.press("Enter");
+  assert.equal(await disclosure.locator("li:visible").count(), 5);
+  assert.equal(await link.isVisible(), true);
+  assert.equal(await link.getAttribute("href"), `/docs/webmcp.${language}.md`);
+  await summary.press("Enter");
+  assert.equal(await link.isVisible(), false);
+}
+
 // Playwright's emulated offline mode does not always block network fetches
 // initiated inside Firefox's Service Worker. Stop the actual local server as
 // well, so every engine exercises the same real network failure.
@@ -110,6 +126,7 @@ const restartServer = async () => {
         await fallback.locator("summary").click();
         assert.equal(await fallback.locator("input").isVisible(), true);
         assert.equal(await fallback.locator("input").inputValue(), "https://rodrioliveira.com/livros/engenharia-dotnet/feed.xml");
+        await checkBookWebMCPDisclosure(page);
       }
       const github = page.locator(".book-history-actions > a");
       const [popup] = await Promise.all([page.waitForEvent("popup"), github.click()]);
@@ -200,6 +217,7 @@ const restartServer = async () => {
           if (route.endsWith("/engenharia-dotnet/")) {
             assert.ok(await first.locator("main.book-page h1").isVisible());
             await first.locator("[data-book-connection]").waitFor({ state: "visible" });
+            await checkBookWebMCPDisclosure(first);
             assert.equal(await first.locator('a[href^="https://github.com/"][type="application/pdf"]').count(), bookDownloadCount);
             assert.equal(await first.locator('a[href^="https://github.com/"][type="application/epub+zip"]').count(), bookDownloadCount);
             assert.equal(await first.locator('.book-badge-current + time + .book-release-notes > a, #edition-changes > .book-release-notes > a').count(), bookDownloadCount);

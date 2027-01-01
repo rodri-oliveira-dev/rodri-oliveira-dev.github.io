@@ -23,6 +23,16 @@ COPY = {
         "language": "Português brasileiro", "cover": "Capa de Engenharia .NET",
         "download": "Baixar", "pdf": "Leitura e impressão", "epub": "Leitores digitais",
         "download_unavailable": "Os downloads da edição estão indisponíveis.",
+        "webmcp_title": "Integração WebMCP",
+        "webmcp_subtitle": "Compatibilidade experimental com agentes de IA.",
+        "webmcp_docs": "Documentação técnica do WebMCP",
+        "webmcp_capabilities": (
+            "Consultar autoria, idioma e licenças do livro.",
+            "Buscar capítulos publicados por título ou assunto.",
+            "Consultar percursos de estudo e seus capítulos.",
+            "Consultar a edição vigente e sua data de publicação.",
+            "Consultar links de download em PDF e EPUB.",
+        ),
         "edition_changes": "O que mudou nesta edição", "release_notes": "Ler as notas completas da edição",
         "notes_language": "",
         "chapters": "Capítulos e percursos de estudo",
@@ -56,6 +66,16 @@ COPY = {
         "language": "Brazilian Portuguese", "cover": "Cover of Engenharia .NET",
         "download": "Download", "pdf": "Reading and printing", "epub": "Ebook readers",
         "download_unavailable": "The edition downloads are unavailable.",
+        "webmcp_title": "WebMCP integration",
+        "webmcp_subtitle": "Experimental compatibility with AI agents.",
+        "webmcp_docs": "WebMCP technical documentation",
+        "webmcp_capabilities": (
+            "Look up the book's author, language, and licenses.",
+            "Find published chapters by title or topic.",
+            "Look up study paths and their chapters.",
+            "Look up the current edition and its publication date.",
+            "Find PDF and EPUB download links.",
+        ),
         "edition_changes": "What changed in this edition", "release_notes": "Read the full release notes",
         "notes_language": "Notes in Brazilian Portuguese.",
         "chapters": "Chapters and study paths",
@@ -89,6 +109,16 @@ COPY = {
         "language": "Portugués de Brasil", "cover": "Portada de Engenharia .NET",
         "download": "Descargar", "pdf": "Lectura e impresión", "epub": "Lectores digitales",
         "download_unavailable": "Las descargas de la edición no están disponibles.",
+        "webmcp_title": "Integración con WebMCP",
+        "webmcp_subtitle": "Compatibilidad experimental con agentes de IA.",
+        "webmcp_docs": "Documentación técnica de WebMCP",
+        "webmcp_capabilities": (
+            "Consultar la autoría, el idioma y las licencias del libro.",
+            "Buscar capítulos publicados por título o tema.",
+            "Consultar las rutas de estudio y sus capítulos.",
+            "Consultar la edición vigente y su fecha de publicación.",
+            "Consultar enlaces de descarga en PDF y EPUB.",
+        ),
         "edition_changes": "Qué cambió en esta edición", "release_notes": "Leer las notas completas de la edición",
         "notes_language": "Notas en portugués de Brasil.",
         "chapters": "Capítulos y rutas de estudio",
@@ -134,6 +164,7 @@ ICONS = {
     "epub": "M12 7v14M12 7C9 4 5 4 2 5v14c4-1 7-1 10 2 3-3 6-3 10-2V5c-3-1-7-1-10 2Z",
     "download": "M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4",
     "chapter": "M12 12h.01M20 12a8 8 0 1 1-16 0 8 8 0 1 1 16 0Z",
+    "agent": "M12 8V4H8M6 8h12a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2ZM2 14h2m16 0h2M9 13v2m6-2v2",
 }
 
 
@@ -190,6 +221,24 @@ def edition_links(edition, copy, language):
         f'<p class="book-edition">{edition_badge(copy)} {time_markup(published, language)}</p>\n'
         f'          <ul class="book-downloads">{"".join(formats)}</ul>'
     )
+
+
+def webmcp_disclosure(copy, language):
+    capabilities = "".join(f"<li>{escape(label)}</li>" for label in copy["webmcp_capabilities"])
+    documentation = book_link(f"/docs/webmcp.{language}.md", escape(copy["webmcp_docs"]), ' class="text-link"')
+    return f'''<details class="book-disclosure book-webmcp">
+            <summary aria-labelledby="book-webmcp-title" aria-describedby="book-webmcp-subtitle">
+              {icon("agent")}
+              <span>
+                <span id="book-webmcp-title">{escape(copy["webmcp_title"])}</span>
+                <span id="book-webmcp-subtitle" class="book-webmcp-subtitle">{escape(copy["webmcp_subtitle"])}</span>
+              </span>
+            </summary>
+            <div class="book-area-content">
+              <ul>{capabilities}</ul>
+              <p>{documentation}</p>
+            </div>
+          </details>'''
 
 
 def edition_notes(edition, copy):
@@ -488,6 +537,7 @@ def render(snapshot, language):
             <li class="book-badge"><abbr title="{copy['language']}">PT-BR</abbr></li>
           </ul>
           {edition_links(edition, copy, language)}
+          {webmcp_disclosure(copy, language)}
           <p class="pwa-connection book-connection" data-book-connection="{copy['connection']}" role="status" hidden></p>
           <noscript><p class="pwa-connection book-connection">{copy['connection']}</p></noscript>
         </div>

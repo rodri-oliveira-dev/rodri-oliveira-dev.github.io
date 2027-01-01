@@ -67,6 +67,8 @@ A ferramenta monta o rascunho no navegador com o resumo e os dados opcionais que
 
 As páginas `/livros/engenharia-dotnet/`, `/en/books/engenharia-dotnet/` e `/es/libros/engenharia-dotnet/` oferecem as ferramentas abaixo. A descrição, os rótulos e os erros usam o idioma da página. A obra, os títulos dos capítulos e os percursos oficiais estão em português brasileiro.
 
+Expanda **Integração WebMCP**, abaixo dos cards de download, para ver as cinco capacidades e o link para este guia.
+
 | Ferramenta | Entrada | Resposta |
 | --- | --- | --- |
 | `getBookDetails` | Vazia | Identidade, autoria, idioma da obra, licenças e URLs canônicas |
@@ -79,9 +81,8 @@ A projeção usa o snapshot validado que gera as páginas do livro. O leitor pod
 
 ### Contrato de idioma e erros
 
-- Nas ferramentas gerais e de serviços, `language` é opcional e assume o `lang` da página.
-- `language: "en"`, `language: "pt-BR"` e `language: "es-419"` podem ser usados independentemente do idioma da página.
-- Qualquer idioma explicitamente diferente retorna `UNSUPPORTED_LANGUAGE` (sem fallback silencioso).
+- Nas ferramentas gerais e de serviços, `language` é opcional e assume o `lang` da página. Passe `pt-BR`, `en` ou `es-419` para selecionar o idioma da chamada. Qualquer outro idioma retorna `UNSUPPORTED_LANGUAGE`.
+- As cinco ferramentas do livro sempre usam o idioma da página. Um campo adicional `language` na chamada de uma ferramenta do livro retorna `INVALID_INPUT`.
 - Parâmetros não permitidos, tipos incorretos e limites violados retornam `INVALID_INPUT`.
 - `getProjectDetails` retorna `PROJECT_NOT_FOUND` com `availableIds` quando o projeto não existe.
 - `searchProjects` é case-insensitive e ignora acentos; reconhece termos nos três idiomas, mesmo que a saída esteja em outro idioma.
