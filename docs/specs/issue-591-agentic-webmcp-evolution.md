@@ -34,3 +34,11 @@ O registrador carrega a ferramenta do livro somente quando a rota corresponde ao
 ## RF-03 — Agent Skill do livro
 
 `discover-book` usa as landings em PT-BR, EN e ES-419 e explicita que a obra permanece em PT-BR. O gerador aproveita os links da própria skill na seção existente de Engenharia .NET do `llms.txt`. O índice calcula o digest da skill, e ambos os manifestos anunciam o mesmo identificador e as mesmas três consultas representativas.
+
+## RF-04 — WebMCP nativo
+
+O site fornece os dicionários de registro pela API imperativa. O consumidor de teste lê os atributos do `Tool` nativo e preserva o objeto retornado para `executeTool()`. `source` identifica a janela, com fallback para `window` em builds anteriores. O teste registra presença de schema de saída e do método de prontidão.
+
+Em 2027-01-01, o Chrome for Testing Headless Shell 160.0.8195.19 com `WebMCP,WebMCPTesting` habilitados descobriu e executou ferramentas nativas nas três homepages, nas três páginas de serviços e nas três páginas do livro. Os conjuntos tinham 8, 13 e 13 nomes únicos, respectivamente. As nove rotas expuseram `Tool.source`, `outputSchema` e `waitForToolsUntil()`. A volta pelo histórico retornou 13 ferramentas no livro, com `pageshow.persisted` falso. O Chrome 159.0.8154.59 executou as mesmas verificações usando `window` e restaurou as 13 ferramentas no retorno por bfcache. As simulações cobrem cancelamento e registro sem duplicação. O Origin Trial sem flags na origem publicada permanece para homologação após uma publicação autorizada.
+
+Referências consultadas em 2027-01-01 UTC. [Guia WebMCP](https://developer.chrome.com/docs/modern-web-guidance/guides/webmcp/webmcp) · [Agentic JavaScript Tools, revisão de 2026-12-11](https://developer.chrome.com/docs/modern-web-guidance/guides/webmcp/agentic-javascript-tools) · [WebMCP API updates, revisão de 2026-12-14](https://developer.chrome.com/docs/ai/webmcp/updates)

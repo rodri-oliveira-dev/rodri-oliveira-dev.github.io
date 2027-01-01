@@ -148,8 +148,14 @@ Esta es una **prueba manual en navegador nativo**, no una verificación realizad
 ```javascript
 const ctx = document.modelContext;
 const available = await ctx.getTools();
-available.map((tool) => tool.name);
+available.map((tool) => ({
+  name: tool.name,
+  outputSchema: tool.outputSchema ?? null,
+  sameDocument: (tool.source ?? tool.window) === window,
+}));
 ```
+
+Chrome 160 devuelve instancias nativas de `Tool`. Lee los atributos de forma explícita, usa `source` con `window` como alternativa en versiones anteriores y pasa la instancia original a `executeTool()`. Los esquemas y las anotaciones que se omiten pueden aparecer como `null`. Para reproducir la prueba nativa automatizada, usa Playwright con `SITE_ORIGIN` apuntando a la vista previa local y `WEBMCP_CHROME` al ejecutable de Chrome. Ejecuta `node .github/scripts/test-webmcp-native.cjs` y registra la versión, las capacidades y si el retorno usó bfcache.
 
 Deben aparecer `getProfile`, `getSkills`, `searchProjects`, `getProjectDetails`, `getResume`, `getContactInfo`, `searchArticles`, `getArticleDetails`.
 

@@ -150,8 +150,14 @@ Este roteiro é **manual e dependente de um navegador com WebMCP nativo habilita
 ```javascript
 const ctx = document.modelContext;
 const available = await ctx.getTools();
-available.map((tool) => tool.name);
+available.map((tool) => ({
+  name: tool.name,
+  outputSchema: tool.outputSchema ?? null,
+  sameDocument: (tool.source ?? tool.window) === window,
+}));
 ```
+
+O Chrome 160 retorna instâncias nativas de `Tool`. Leia os atributos explicitamente, use `source` com fallback para `window` nas versões anteriores e passe a instância original a `executeTool()`. Schemas e anotações ausentes podem vir como `null`. Para reproduzir a homologação automatizada nativa, use Playwright com `SITE_ORIGIN` apontando para o preview local, `WEBMCP_CHROME` para o executável do Chrome e execute `node .github/scripts/test-webmcp-native.cjs`. Registre a versão, as capacidades e se o retorno ocorreu via bfcache.
 
 Os registros esperados incluem `getProfile`, `getSkills`, `searchProjects`, `getProjectDetails`, `getResume`, `getContactInfo`, `searchArticles`, `getArticleDetails`.
 

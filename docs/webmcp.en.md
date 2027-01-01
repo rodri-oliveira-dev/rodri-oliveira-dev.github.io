@@ -150,8 +150,14 @@ Each services page should expose **thirteen tools** (eight general plus five ser
 ```javascript
 const ctx = document.modelContext;
 const available = await ctx.getTools();
-available.map((tool) => tool.name);
+available.map((tool) => ({
+  name: tool.name,
+  outputSchema: tool.outputSchema ?? null,
+  sameDocument: (tool.source ?? tool.window) === window,
+}));
 ```
+
+Chrome 160 returns native `Tool` instances. Read attributes explicitly, use `source` with a fallback to `window` on older builds, and pass the original instance to `executeTool()`. Missing schemas and annotations may be `null`. To reproduce the native automated smoke test, use Playwright with `SITE_ORIGIN` pointing to the local preview, `WEBMCP_CHROME` pointing to the Chrome executable, and run `node .github/scripts/test-webmcp-native.cjs`. Record the version, available capabilities, and whether history navigation used bfcache.
 
 Expected tools include `getProfile`, `getSkills`, `searchProjects`, `getProjectDetails`, `getResume`, `getContactInfo`, `searchArticles`, `getArticleDetails`.
 
