@@ -1,0 +1,19 @@
+# Evoluir a descoberta agêntica estática
+
+## Status
+
+Proposed
+
+## Context
+
+A ADR 0021 adotou ARD v0.91 e duas representações estáticas. ARD 1.0 alinha a descoberta à gramática de AI Catalog. Os leitores já têm acesso a um catálogo do livro Engenharia .NET e a um índice autoral localizados.
+
+## Decision
+
+Priorizar `/.well-known/ai-catalog.json` nas referências de descoberta, mantendo o formato e as entradas equivalentes em `/.well-known/ard.json`. Continuar gerando ambas as representações a partir da mesma configuração. A versão e a revisão das referências estão na [SDD da issue #591](../specs/issue-591-agentic-webmcp-evolution.md).
+
+Manter dois formatos foi escolhido para preservar o contrato de consumidores legados. Publicar somente o catálogo deixaria esses consumidores sem o manifesto que consultam. Servir o mesmo envelope em ambos simplificaria a comparação dos arquivos, mas mudaria a forma histórica de `ard.json`.
+
+## Consequences
+
+Consumidores atuais descobrem o catálogo preferencial; consumidores legados continuam a resolver o caminho existente. Os testes conferem paridade de entradas e integridade com o índice de skills. O media type recomendado é `application/ai-catalog+json`. A entrega de cabeçalhos depende da hospedagem e deve ser verificada após publicação autorizada.

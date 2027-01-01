@@ -41,13 +41,15 @@ class AgentReadinessTests(unittest.TestCase):
             for path in re.findall(r"\]\((/[^)\s]*)\)", skill):
                 self.assertIn(f"]({origin}{path})", text)
         urls = re.findall(r"\]\((https://[^)\s]+)\)", text)
-        self.assertEqual(len(urls), 26 + len(published))
+        self.assertEqual(len(urls), 27 + len(published))
         for article in published:
             self.assertIn(f"]({origin}{article['url']})", text)
         self.assertTrue(all(url.startswith(origin + "/") for url in urls))
         self.assertIn(f"]({origin}/sitemap.xml)", text)
         self.assertIn(f"]({origin}/.well-known/agent-skills/index.json)", text)
         self.assertIn(f"]({origin}/.well-known/ard.json)", text)
+        self.assertLess(urls.index(f"{origin}/.well-known/ai-catalog.json"),
+                        urls.index(f"{origin}/.well-known/ard.json"))
         self.assertNotIn(self.domain["legacyOrigin"], text)
         self.assertNotIn("/.github/", text)
         self.assertNotIn("/.agents/", text)
@@ -117,7 +119,7 @@ class AgentReadinessTests(unittest.TestCase):
         self.assertIn(f"[artigos autorais (pt-BR)]({origin}/artigos/)", articles.splitlines()[0])
         self.assertIn(f"[Café com código on LinkedIn (pt-BR)]({origin}/#writing)", articles)
 
-    def test_ard_v091_manifest_matches_index(self):
+    def test_ard_legacy_envelope_matches_index(self):
         entries = self.ard["entries"]
         self.assertEqual(len(entries), 5)
         self.assertEqual(set(self.ard), {"entries"})
@@ -133,9 +135,13 @@ class AgentReadinessTests(unittest.TestCase):
             self.assertEqual(urlparse(entry["url"]).scheme, "https")
             self.assertGreaterEqual(len(entry["representativeQueries"]), 2)
             self.assertLessEqual(len(entry["representativeQueries"]), 5)
+            self.assertTrue(all(query.strip() for query in entry["representativeQueries"]))
             name = entry["identifier"].rsplit(":", 1)[1]
             self.assertEqual(entry["url"], self.domain["canonicalOrigin"] + by_name[name]["url"])
             self.assertEqual(entry["description"], by_name[name]["description"])
+            self.assertEqual(entry["representativeQueries"],
+                             next(skill["representative_queries"] for skill in self.config["skills"]
+                                  if skill["name"] == name))
 
     def test_ai_catalog_v1_is_compatible_projection_of_ard(self):
         self.assertEqual(set(self.catalog), {"specVersion", "host", "entries"})

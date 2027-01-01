@@ -141,7 +141,8 @@ def build_llms(config: dict, origin: str, articles: list[dict] | None = None) ->
         "",
         f"- [Sitemap]({origin}/sitemap.xml): Complete inventory of indexable pages, including localized case studies.",
         f"- [Agent Skills index]({origin}/.well-known/agent-skills/index.json): Public read-only discovery skills.",
-        f"- [Agentic Resource Discovery]({origin}/.well-known/ard.json): Public resource discovery manifest.",
+        f"- [AI Catalog]({origin}/.well-known/ai-catalog.json): Preferred public resource discovery manifest.",
+        f"- [Agentic Resource Discovery]({origin}/.well-known/ard.json): Compatible discovery manifest.",
         "",
     ])
     return "\n".join(lines).encode("utf-8")
@@ -206,8 +207,8 @@ def build_outputs() -> dict[Path, bytes]:
             }
         ),
     }
-    # AI Catalog 1.0 is a compatibility projection, not another source of truth.
-    # Its predecessor envelope has no ARD-specific JSON-LD context member.
+    # The preferred AI Catalog uses the base ARD context implicitly.
+    # Keep the historical explicit context and entries-only envelope at ard.json.
     outputs[GENERATED_PATHS[3]] = json_bytes(
         {
             "specVersion": "1.0",
