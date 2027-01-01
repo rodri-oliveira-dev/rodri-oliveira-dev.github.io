@@ -35,13 +35,13 @@ class AgentReadinessTests(unittest.TestCase):
         published = load_authorial_articles(ROOT)
         self.assertTrue(text.startswith(f"# {self.config['identity']['name']}\n\n> "))
         self.assertEqual(sum(line.startswith("## ") for line in text.splitlines()),
-                         len(self.config["skills"]) + 3 + bool(published))
+                         len(self.config["skills"]) + 2 + bool(published))
         for entry in self.index["skills"]:
             skill = (ROOT / entry["url"].lstrip("/")).read_text(encoding="utf-8")
             for path in re.findall(r"\]\((/[^)\s]*)\)", skill):
                 self.assertIn(f"]({origin}{path})", text)
         urls = re.findall(r"\]\((https://[^)\s]+)\)", text)
-        self.assertEqual(len(urls), 27 + len(published))
+        self.assertEqual(len(urls), 28 + len(published))
         for article in published:
             self.assertIn(f"]({origin}{article['url']})", text)
         self.assertTrue(all(url.startswith(origin + "/") for url in urls))
@@ -78,8 +78,9 @@ class AgentReadinessTests(unittest.TestCase):
             self.index["$schema"],
             "https://schemas.agentskills.io/discovery/0.2.0/schema.json",
         )
-        self.assertEqual(len(self.index["skills"]), 5)
         expected_names = [item["name"] for item in self.config["skills"]]
+        public_dir = ROOT / ".well-known/agent-skills"
+        self.assertEqual(set(expected_names), {skill.parent.name for skill in public_dir.glob("*/SKILL.md")})
         self.assertEqual([item["name"] for item in self.index["skills"]], expected_names)
         for entry in self.index["skills"]:
             self.assertEqual(entry["type"], "skill-md")
@@ -121,7 +122,7 @@ class AgentReadinessTests(unittest.TestCase):
 
     def test_ard_legacy_envelope_matches_index(self):
         entries = self.ard["entries"]
-        self.assertEqual(len(entries), 5)
+        self.assertEqual(len(entries), len(self.index["skills"]))
         self.assertEqual(set(self.ard), {"entries"})
         by_name = {entry["name"]: entry for entry in self.index["skills"]}
         identifiers = set()
@@ -157,8 +158,8 @@ class AgentReadinessTests(unittest.TestCase):
             for entry in self.ard["entries"]
         ]
         self.assertEqual(self.catalog["entries"], expected)
-        self.assertEqual(len(self.catalog["entries"]), 5)
-        self.assertEqual(len({entry["identifier"] for entry in expected}), 5)
+        self.assertEqual(len(self.catalog["entries"]), len(self.index["skills"]))
+        self.assertEqual(len({entry["identifier"] for entry in expected}), len(expected))
         for entry in self.catalog["entries"]:
             self.assertEqual(
                 set(entry),
@@ -174,6 +175,21 @@ class AgentReadinessTests(unittest.TestCase):
             self.assertGreaterEqual(len(entry["representativeQueries"]), 2)
             self.assertLessEqual(len(entry["representativeQueries"]), 5)
         self.assertNotIn(self.domain["legacyOrigin"], json.dumps(self.catalog))
+
+    def test_book_skill_links_canonical_pages_and_names_the_language_of_the_work(self):
+        origin = self.domain["canonicalOrigin"]
+        skill = next(item for item in self.index["skills"] if item["name"] == "discover-book")
+        text = (ROOT / skill["url"].lstrip("/")).read_text(encoding="utf-8")
+        llms = (ROOT / "llms.txt").read_text(encoding="utf-8")
+        self.assertIn("Brazilian Portuguese (pt-BR)", text)
+        self.assertIn(f"]({origin}{skill['url']})", llms)
+        for language, route in sync.BOOK_ROUTES.items():
+            self.assertRegex(text, rf"(?m)^- {language}: \[[^\]]+\]\({re.escape(route)}\)$")
+            page = (ROOT / route.lstrip("/") / "index.html").read_text(encoding="utf-8")
+            self.assertIn(f'<link rel="canonical" href="{origin}{route}">', page)
+            structured = re.search(r'<script type="application/ld\+json">(.*?)</script>', page)
+            nodes = json.loads(structured[1])["@graph"]
+            self.assertEqual(next(node for node in nodes if node["@type"] == "Book")["inLanguage"], "pt-BR")
 
     def test_poppy_v1_is_website_only(self):
         self.assertEqual(self.poppy["protocol_version"], "1.0")

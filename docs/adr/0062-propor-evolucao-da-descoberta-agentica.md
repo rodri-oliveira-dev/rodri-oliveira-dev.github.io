@@ -12,6 +12,8 @@ A ADR 0021 adotou ARD v0.91 e duas representações estáticas. ARD 1.0 alinha a
 
 Priorizar `/.well-known/ai-catalog.json` nas referências de descoberta, mantendo o formato e as entradas equivalentes em `/.well-known/ard.json`. Continuar gerando ambas as representações a partir da mesma configuração. A versão e a revisão das referências estão na [SDD da issue #591](../specs/issue-591-agentic-webmcp-evolution.md).
 
+Acrescentar a skill pública `discover-book` ao índice, aos dois manifestos e ao `llms.txt`. A skill referencia as três landings e identifica o idioma da obra. As ferramentas de navegador do livro consomem os dados do mesmo gerador das páginas e ficam disponíveis nas respectivas rotas.
+
 Manter dois formatos foi escolhido para preservar o contrato de consumidores legados. Publicar somente o catálogo deixaria esses consumidores sem o manifesto que consultam. Servir o mesmo envelope em ambos simplificaria a comparação dos arquivos, mas mudaria a forma histórica de `ard.json`.
 
 ## Consequences

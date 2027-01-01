@@ -35,6 +35,13 @@
       "description": "Discover Rodrigo de Oliveira's public resume in pt-BR, English, or es-419. Use for grounded questions about the professional history, skills, education, and contact details published in the resume.",
       "url": "/.well-known/agent-skills/discover-resume/SKILL.md",
       "digest": "sha256:4b81899eb77b5101b0aa6716d460b06e8b753f7e1b1312f2d9a3931c367da307"
+    },
+    {
+      "name": "discover-book",
+      "type": "skill-md",
+      "description": "Find the published Engenharia .NET book, its chapters, official study paths and current PDF or EPUB edition. Use the localized book page as evidence and identify Brazilian Portuguese as the language of the book.",
+      "url": "/.well-known/agent-skills/discover-book/SKILL.md",
+      "digest": "sha256:b60ac256bd564e666c15ee5d35c650da4f7978f641c4e42ad694740c6c66c421"
     }
   ]
 }

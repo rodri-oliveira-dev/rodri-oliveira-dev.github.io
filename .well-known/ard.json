@@ -79,6 +79,22 @@
       "capabilities": [
         "resume-discovery"
       ]
+    },
+    {
+      "@context": "https://agenticresourcediscovery.org/context/v1",
+      "identifier": "urn:air:rodrioliveira.com:skill:discover-book",
+      "displayName": "Discover book",
+      "type": "application/agent-skills+md",
+      "url": "https://rodrioliveira.com/.well-known/agent-skills/discover-book/SKILL.md",
+      "description": "Find the published Engenharia .NET book, its chapters, official study paths and current PDF or EPUB edition. Use the localized book page as evidence and identify Brazilian Portuguese as the language of the book.",
+      "representativeQueries": [
+        "Onde posso baixar Engenharia .NET e consultar os percursos de estudo?",
+        "Find the current Engenharia .NET edition and its chapter guide",
+        "¿Dónde puedo consultar los capítulos y descargar Engenharia .NET?"
+      ],
+      "capabilities": [
+        "book-discovery"
+      ]
     }
   ]
 }

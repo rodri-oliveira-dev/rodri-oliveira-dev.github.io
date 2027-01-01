@@ -60,8 +60,8 @@ def validate_config(config: dict) -> None:
         raise ValueError("Identity domain belongs in site-domain.json")
     load_domain_config()
     names = [skill["name"] for skill in config["skills"]]
-    if len(names) != 5 or len(set(names)) != len(names):
-        raise ValueError("Exactly five unique public skills are required")
+    if not names or len(set(names)) != len(names):
+        raise ValueError("Public skills must have unique names")
     if any(not NAME_PATTERN.fullmatch(name) for name in names):
         raise ValueError("Public skill names must follow the Agent Skills naming rules")
 
@@ -90,22 +90,23 @@ def build_llms(config: dict, origin: str, articles: list[dict] | None = None) ->
         f"- [Professional profile (en)]({origin}/en/#about)",
         f"- [Perfil profesional (es-419)]({origin}/es/#about)",
         "",
-        "## Engenharia .NET",
-        "",
-        "A free book in Brazilian Portuguese. The localized book pages list chapters, study paths and verified PDF and EPUB editions.",
-        "",
-        f"- [Livro (pt-BR)]({origin}{BOOK_ROUTES['pt-BR']})",
-        f"- [Book page (en)]({origin}{BOOK_ROUTES['en']})",
-        f"- [Página del libro (es-419)]({origin}{BOOK_ROUTES['es-419']})",
-        f"- [Technical case study (pt-BR)]({origin}/case-studies/engenharia-dotnet/)",
-        "",
     ])
-    for skill in config["skills"]:
+    for skill in sorted(config["skills"], key=lambda item: item["name"] != "discover-book"):
         text = (SKILLS_ROOT / skill["name"] / "SKILL.md").read_text(encoding="utf-8")
         links = re.findall(r"^- (pt-BR|en|es-419): \[([^\]]+)\]\((/[^)\s]*)\)$", text, re.MULTILINE)
         if [language for language, _, _ in links] != ["pt-BR", "en", "es-419"]:
             raise ValueError(f"Invalid localized public links: {skill['name']}")
-        lines.extend([f"## {skill['display_name']}", ""])
+        if skill["name"] == "discover-book":
+            if {language: path for language, _, path in links} != BOOK_ROUTES:
+                raise ValueError("The book skill must reference the canonical book pages")
+            lines.extend([
+                "## Engenharia .NET",
+                "",
+                "A free book in Brazilian Portuguese. The localized book pages list chapters, study paths and verified PDF and EPUB editions.",
+                "",
+            ])
+        else:
+            lines.extend([f"## {skill['display_name']}", ""])
         for language, label, path in links:
             parsed = urlparse(path)
             page = ROOT / parsed.path.lstrip("/") / "index.html"
@@ -114,6 +115,11 @@ def build_llms(config: dict, origin: str, articles: list[dict] | None = None) ->
             if parsed.fragment and f'id="{parsed.fragment}"' not in page.read_text(encoding="utf-8"):
                 raise ValueError(f"Missing public page fragment: {path}")
             lines.append(f"- [{label} ({language})]({origin}{path})")
+        if skill["name"] == "discover-book":
+            lines.extend([
+                f"- [Technical case study (pt-BR)]({origin}/case-studies/engenharia-dotnet/)",
+                f"- [Book discovery skill]({origin}/.well-known/agent-skills/discover-book/SKILL.md)",
+            ])
         lines.append("")
         if skill["name"] == "discover-articles":
             lines.extend([

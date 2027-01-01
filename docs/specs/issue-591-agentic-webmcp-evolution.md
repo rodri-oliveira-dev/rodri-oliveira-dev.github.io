@@ -30,3 +30,7 @@ O catálogo é o primeiro link de descoberta no `llms.txt`. O caminho legado con
 O coletor lê os percursos publicados no guia oficial fixado pelo mesmo commit do catálogo e confere cada referência contra o caminho e ID do capítulo publicado. O snapshot continua aceitando catálogos anteriores sem `studyPaths`. A prova inicial encontrou cinco percursos. O gerador das três páginas emite os dados para consumo local, com IDs e ordem do catálogo, título oficial, tema, links, metadados da edição selecionada e arquivos verificados na coleta editorial. O snapshot atual oferece títulos e temas dos capítulos. As descrições ficam restritas àquelas presentes na fonte, como a descrição localizada do livro.
 
 O registrador carrega a ferramenta do livro somente quando a rota corresponde ao documento gerado. A descoberta usa o mesmo ciclo de vida WebMCP do site. A revisão do shell inclui o módulo, para leitura offline, além das páginas e do snapshot que já integram a distribuição estática. As três URLs indexáveis do livro receberam novo `lastmod`.
+
+## RF-03 — Agent Skill do livro
+
+`discover-book` usa as landings em PT-BR, EN e ES-419 e explicita que a obra permanece em PT-BR. O gerador aproveita os links da própria skill na seção existente de Engenharia .NET do `llms.txt`. O índice calcula o digest da skill, e ambos os manifestos anunciam o mesmo identificador e as mesmas três consultas representativas.
