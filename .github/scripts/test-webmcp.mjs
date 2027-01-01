@@ -6,7 +6,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { PROJECTS, PROFILES, SKILLS, SITE_URL, projectSummary } from "../../assets/js/webmcp-data.mjs";
 import { DEFAULT_LANGUAGE, MESSAGES, SUPPORTED_LANGUAGES, pageLanguage, resolveLanguage } from "../../assets/js/webmcp-i18n.mjs";
-import { createPortfolioTools, matchesSchema } from "../../assets/js/webmcp-tools.mjs";
+import { createBrowserPortfolioTools, createPortfolioTools, matchesSchema } from "../../assets/js/webmcp-tools.mjs";
 import { ARTICLES } from "../../assets/js/webmcp-articles-data.mjs";
 import publicContent from "../../assets/js/webmcp-public-content.mjs";
 import { createWebMCPRegistry } from "../../assets/js/webmcp.js";
@@ -132,6 +132,84 @@ test("authorial search respects language, tags, canonical URLs and publication s
   assert.equal(search.execute({ query: "segredo" }).total, 0);
   expectError(search.execute({ language: "fr" }), "UNSUPPORTED_LANGUAGE", "pt-BR");
   expectError(search.execute({ limit: 21 }), "INVALID_INPUT", "pt-BR");
+});
+
+test("browser article search finds body text in the matching published locale", async () => {
+  const samples = [
+    ["pt-BR", "discussao", "domain-events-architectural-perspective-pt"],
+    ["en", "aggregates", "domain-events-architectural-perspective-en"],
+    ["es-419", "desacoplamiento", "domain-events-architectural-perspective-es"],
+  ];
+  const browserSearch = createBrowserPortfolioTools("pt-BR").find((tool) => tool.name === "searchArticles");
+  for (const [language, query, id] of samples) {
+    const metadata = call(language, "searchArticles", { query, tag: "domain-events" });
+    assert.ok(!metadata.articles.some((article) => article.id === id));
+    const result = await browserSearch.execute({ language, query: `${query} outbox`, tag: "domain-events", limit: 20 });
+    assert.equal(result.language, language);
+    assert.ok(result.articles.some((article) => article.id === id));
+    assert.ok(matchesSchema(result, browserSearch.outputSchema));
+    const empty = await browserSearch.execute({ language, query: "inexistente591", tag: "domain-events" });
+    assert.deepEqual(empty, { language, total: 0, articles: [] });
+  }
+});
+
+test("body matches follow legacy metadata matches and omit draft and scheduled fixture records", async () => {
+  const entry = (id, title, status = "published") => ({
+    id, title, language: "pt-BR", description: "Resumo da publicação",
+    tags: ["ddd"], url: `/artigos/${id}/`, status,
+  });
+  const entries = [entry("body", "Capítulo"), entry("direct", "Revisão"),
+    entry("draft", "Revisão", "draft"), entry("future", "Revisão", "scheduled")];
+  const records = Object.fromEntries(entries.map(({ url }) =>
+    [url, ["test", [["", "Exemplo", "Técnica de revisão"]]]]));
+  const search = createPortfolioTools("pt-BR", entries, null, async () => records)
+    .find((tool) => tool.name === "searchArticles");
+  const result = await search.execute({ query: "REVISAO", tag: "ddd", limit: 1 });
+  assert.equal(result.total, 2);
+  assert.deepEqual(result.articles.map(({ id }) => id), ["direct"]);
+  assert.deepEqual((await search.execute({ query: "tecnica" })).articles.map(({ id }) => id), ["body", "direct"]);
+});
+
+test("an unavailable article index degrades to metadata and is loaded only per requested language", () => {
+  const runner = `
+    import { registerHooks } from "node:module";
+    import assert from "node:assert/strict";
+    const { ARTICLES } = await import("./assets/js/webmcp-articles-data.mjs");
+    const spanish = ARTICLES.find((article) => article.language === "es-419");
+    const imports = [];
+    registerHooks({ resolve(specifier, context, next) {
+      if (specifier === "./authorial-search-es-419.mjs") {
+        const wrong = 'export const version = 1, language = "es-419", revision = "old";'
+          + "export const records = " + JSON.stringify({ [spanish.url]: ["test", [["", "", "staletextprobe"]]] });
+        return { url: "data:text/javascript," + encodeURIComponent(wrong), shortCircuit: true };
+      }
+      if (specifier.startsWith("./authorial-search-")) {
+        imports.push(specifier);
+        throw Error("Index unavailable while offline");
+      }
+      return next(specifier, context);
+    } });
+    const { createBrowserPortfolioTools } = await import("./assets/js/webmcp-tools.mjs");
+    const search = createBrowserPortfolioTools("pt-BR").find((tool) => tool.name === "searchArticles");
+    assert.ok(search.execute({ tag: "domain-events" }).total > 0);
+    assert.equal(search.execute({ query: "Events", limit: 99 }).error.code, "INVALID_INPUT");
+    assert.deepEqual(imports, []);
+    const result = await search.execute({ language: "en", query: "Events", tag: "domain-events" });
+    assert.ok(result.articles.some(({ id }) => id === "domain-events-architectural-perspective-en"));
+    assert.equal((await search.execute({ language: "en", query: "aggregates", tag: "domain-events" })).total, 0);
+    assert.deepEqual(imports, ["./authorial-search-en.mjs", "./authorial-search-en.mjs#retry"]);
+    assert.equal((await search.execute({ language: "es-419", query: "staletextprobe" })).total, 0);
+  `;
+  execFileSync(process.execPath, ["--input-type=module", "--eval", runner], { cwd: ROOT, encoding: "utf8" });
+});
+
+test("article search can be cancelled while its optional index is pending", async () => {
+  const search = createPortfolioTools("en", ARTICLES, null, () => new Promise(() => {}))
+    .find((tool) => tool.name === "searchArticles");
+  const controller = new AbortController();
+  const pending = search.execute({ query: "aggregates" }, { signal: controller.signal });
+  controller.abort();
+  await assert.rejects(pending, { name: "AbortError" });
 });
 
 /** Assert that a failed tool call returns a localized, serializable error. */

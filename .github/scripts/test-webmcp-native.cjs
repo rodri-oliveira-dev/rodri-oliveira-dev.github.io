@@ -15,6 +15,7 @@ const pages = [
   ["/en/books/engenharia-dotnet/", 13, "getBookDetails", {}, "en"],
   ["/es/libros/engenharia-dotnet/", 13, "getBookDetails", {}, "es-419"],
 ];
+const bodyTerms = { "pt-BR": "discussao", en: "aggregates", "es-419": "desacoplamiento" };
 
 async function inspect(page, count, name, input) {
   return page.evaluate(async ({ count, name, input }) => {
@@ -44,6 +45,7 @@ async function inspect(page, count, name, input) {
       readiness: typeof context.waitForToolsUntil === "function",
       language: output.language,
       bookLanguage: output.book?.bookLanguage,
+      articleIds: output.articles?.map(({ id }) => id),
       error: output.error?.code,
     };
   }, { count, name, input });
@@ -86,6 +88,12 @@ async function main() {
       assert.equal(seen.language, language, route);
       assert.equal(seen.error, undefined, route);
       if (name === "getBookDetails") assert.equal(seen.bookLanguage, "pt-BR", route);
+      if (name === "getProfile") {
+        const textSearch = await inspect(page, count, "searchArticles", {
+          query: bodyTerms[language], tag: "domain-events",
+        });
+        assert.ok(textSearch.articleIds.includes(`domain-events-architectural-perspective-${language.slice(0, 2)}`), route);
+      }
       if (version.startsWith("160.")) {
         assert.equal(seen.interfaceName, "Tool", route);
         assert.equal(seen.sourceProperty, true, route);

@@ -72,9 +72,9 @@ const PARAMETER_COPY = {
     "Palabra clave opcional en el nombre, la descripción o las tecnologías del proyecto.",
   ],
   articleQuery: [
-    "Termos opcionais no título, na descrição ou nas tags do artigo.",
-    "Optional terms in the title, description, or tags.",
-    "Términos opcionales en el título, la descripción o las etiquetas.",
+    "Termos no título, na descrição, nas tags ou no texto indexado, quando disponível.",
+    "Terms in the title, description, tags, or indexed article text when available.",
+    "Términos en el título, la descripción, las etiquetas o el texto indexado, cuando esté disponible.",
   ],
   articleTag: [
     "ID ou rótulo localizado da tag para filtrar artigos.",

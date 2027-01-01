@@ -155,8 +155,8 @@ export function createWebMCPRegistry(doc = globalThis.document, view = globalThi
 async function registerPageTools(registry) {
   const generalDefinitions = import("./webmcp-tools.mjs");
   const general = generalDefinitions
-    .then(({ createPortfolioTools }) =>
-      Promise.allSettled(createPortfolioTools(registry.language).map(registry.registerTool)))
+    .then(({ createBrowserPortfolioTools }) =>
+      Promise.allSettled(createBrowserPortfolioTools(registry.language).map(registry.registerTool)))
     .catch((reason) => [{ status: "rejected", reason }]);
   if (registry.bookData) {
     const book = import("./webmcp-book.mjs")

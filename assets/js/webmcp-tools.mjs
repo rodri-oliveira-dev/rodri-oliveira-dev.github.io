@@ -1,6 +1,6 @@
 import { PROJECTS, PROFILES, SITE_URL, SKILLS, projectSummary } from "./webmcp-data.mjs";
 import { MESSAGES, SUPPORTED_LANGUAGES, pageLanguage, resolveLanguage } from "./webmcp-i18n.mjs";
-import { ARTICLES } from "./webmcp-articles-data.mjs";
+import { ARTICLES, ARTICLE_SEARCH_REVISIONS } from "./webmcp-articles-data.mjs";
 
 // Discovery and legacy responses can proceed while the optional excerpts load.
 let publicContent = null;
@@ -163,8 +163,76 @@ function articleSummary({ id, title, description, tags, url }) {
   return { id, title, description, tags: [...tags], url: SITE_URL + url };
 }
 
+const articleSearchImports = {
+  "pt-BR": (retry) => retry ? import("./authorial-search-pt-br.mjs#retry") : import("./authorial-search-pt-br.mjs"),
+  en: (retry) => retry ? import("./authorial-search-en.mjs#retry") : import("./authorial-search-en.mjs"),
+  "es-419": (retry) => retry ? import("./authorial-search-es-419.mjs#retry") : import("./authorial-search-es-419.mjs"),
+};
+const articleSearchAttempts = new Map();
+
+function loadArticleSearchIndex(language) {
+  const revision = ARTICLE_SEARCH_REVISIONS[language];
+  if (!revision) return Promise.resolve(null);
+  const previous = articleSearchAttempts.get(language);
+  if (previous && (!previous.failed || previous.retry || globalThis.navigator?.onLine === false)) {
+    return previous.result;
+  }
+
+  const attempt = { failed: false, retry: Boolean(previous) };
+  attempt.result = articleSearchImports[language](attempt.retry).then((index) => {
+    if (index.version !== 1 || index.language !== language || index.revision !== revision) return null;
+    return index.records;
+  }, () => {
+    attempt.failed = true;
+    return null;
+  });
+  articleSearchAttempts.set(language, attempt);
+  return attempt.result;
+}
+
+function articleSearch(articles, input, language, terms, records) {
+  const tag = normalized(input.tag);
+  const metadataMatches = [];
+  const contentMatches = [];
+  for (const article of articles) {
+    if (article.status !== "published" || article.language !== language) continue;
+    const tags = [...article.tags, ...(article.tagLabels ?? [])].map(normalized);
+    if (tag && !tags.includes(tag)) continue;
+    const metadata = [normalized(article.title), normalized(article.description), ...tags];
+    const matchesMetadata = (term) => metadata.some((field) => field.includes(term));
+    const unmatched = terms.filter((term) => !matchesMetadata(term));
+    if (!unmatched.length) {
+      metadataMatches.push(article);
+      continue;
+    }
+    const passages = records?.[article.url]?.[1];
+    if (!Array.isArray(passages)) continue;
+    const body = passages.flatMap((passage) => Array.isArray(passage) &&
+      typeof passage[1] === "string" && typeof passage[2] === "string"
+      ? [normalized(passage[1]), normalized(passage[2])] : []);
+    if (unmatched.every((term) => body.some((field) => field.includes(term)))) contentMatches.push(article);
+  }
+  const matches = [...metadataMatches, ...contentMatches];
+  return { language, total: matches.length, articles: matches.slice(0, input.limit ?? 20).map(articleSummary) };
+}
+
+function searchIndexWithSignal(pending, signal) {
+  if (!signal) return pending;
+  signal.throwIfAborted();
+  let cancel;
+  const aborted = new Promise((_, reject) => {
+    cancel = () => reject(signal.reason);
+    signal.addEventListener("abort", cancel, { once: true });
+  });
+  return Promise.race([pending, aborted]).finally(() => signal.removeEventListener("abort", cancel));
+}
+
+export function createBrowserPortfolioTools(language) {
+  return createPortfolioTools(language, ARTICLES, undefined, loadArticleSearchIndex);
+}
+
 /** Build tool definitions in the page locale. Calls can select a response locale. */
-export function createPortfolioTools(pageLocale = "pt-BR", articles = ARTICLES, content) {
+export function createPortfolioTools(pageLocale = "pt-BR", articles = ARTICLES, content, loadSearchIndex) {
   const page = pageLanguage(pageLocale);
   const text = MESSAGES[page];
   const getContent = () => content === undefined ? publicContent : content;
@@ -194,6 +262,9 @@ export function createPortfolioTools(pageLocale = "pt-BR", articles = ARTICLES, 
         const signal = options?.signal;
         signal?.throwIfAborted();
         let language = page;
+        const internalError = () =>
+          failure(language, "INTERNAL_ERROR", MESSAGES[language].internalError);
+        const validateOutput = (result) => matchesSchema(result, outputSchema) ? result : internalError();
         try {
           if (!input || typeof input !== "object" || Array.isArray(input) ||
               Object.keys(input).some((key) => !Object.hasOwn(inputSchema.properties, key))) {
@@ -205,12 +276,16 @@ export function createPortfolioTools(pageLocale = "pt-BR", articles = ARTICLES, 
           // Direct JavaScript calls can explicitly pass undefined for optional fields.
           const args = Object.fromEntries(Object.entries(input).filter(([, value]) => value !== undefined));
           if (!matchesSchema(args, inputSchema)) return invalidInput(language);
-          const result = run(args, language);
-          if (matchesSchema(result, outputSchema)) return result;
+          const result = run(args, language, signal);
+          if (result instanceof Promise) return result.then(validateOutput, () => {
+            signal?.throwIfAborted();
+            return internalError();
+          });
+          return validateOutput(result);
         } catch {
           if (signal?.aborted) signal.throwIfAborted();
         }
-        return failure(language ?? page, "INTERNAL_ERROR", MESSAGES[language ?? page].internalError ?? "The lookup could not be completed.");
+        return internalError();
       },
     };
   }
@@ -283,17 +358,13 @@ export function createPortfolioTools(pageLocale = "pt-BR", articles = ARTICLES, 
       query: { type: "string", maxLength: 120, description: text.parameters.articleQuery },
       tag: { type: "string", maxLength: 80, description: text.parameters.articleTag },
       limit: { type: "integer", minimum: 1, maximum: 20, description: text.parameters.articleLimit },
-    }, [], (input, language) => {
+    }, [], (input, language, signal) => {
       const terms = normalized(input.query).split(/\s+/u).filter(Boolean);
-      const tag = normalized(input.tag);
-      const matches = articles.filter((article) => {
-        if (article.status !== "published" || article.language !== language) return false;
-        const tags = [...article.tags, ...(article.tagLabels ?? [])].map(normalized);
-        const searchable = [normalized(article.title), normalized(article.description), ...tags];
-        return (!tag || tags.includes(tag)) &&
-          terms.every((term) => searchable.some((field) => field.includes(term)));
+      if (!terms.length || !loadSearchIndex) return articleSearch(articles, input, language, terms);
+      return searchIndexWithSignal(loadSearchIndex(language), signal).then((records) => {
+        signal?.throwIfAborted();
+        return articleSearch(articles, input, language, terms, records);
       });
-      return { language, total: matches.length, articles: matches.slice(0, input.limit ?? 20).map(articleSummary) };
     }),
   ];
   // A legacy catalog remains usable for search while its published dates are unavailable.
