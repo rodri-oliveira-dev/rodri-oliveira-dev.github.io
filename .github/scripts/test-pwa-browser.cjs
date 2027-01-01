@@ -11,7 +11,21 @@ const name = process.env.PWA_BROWSER;
 const origin = process.env.PWA_TEST_ORIGIN || "http://127.0.0.1:8765";
 const testRoot = process.env.PWA_TEST_ROOT || path.resolve(__dirname, "../..");
 const bookRoutes = ["/livros/engenharia-dotnet/", "/en/books/engenharia-dotnet/", "/es/libros/engenharia-dotnet/"];
+const bookDownloadsPath = path.join(testRoot, "assets/data/engenharia-dotnet-downloads.v1.json");
+const bookDownloads = fs.existsSync(bookDownloadsPath) ? JSON.parse(fs.readFileSync(bookDownloadsPath, "utf8")) : null;
 if (!browsers[name]) throw new Error("Set PWA_BROWSER to chromium, firefox, or webkit");
+
+async function checkBookDownloads(page) {
+  const metric = page.locator(".book-download-total");
+  if (!bookDownloads) {
+    assert.equal(await metric.count(), 0);
+    return;
+  }
+  const language = await page.locator("html").getAttribute("lang");
+  const number = new Intl.NumberFormat(language).format(bookDownloads.total);
+  assert.equal(await metric.isVisible(), true);
+  assert.equal(await metric.locator("strong").textContent(), number);
+}
 
 async function checkBookWebMCPDisclosure(page) {
   const disclosure = page.locator(".book-webmcp");
@@ -95,6 +109,7 @@ const restartServer = async () => {
       const page = await noScript.newPage();
       for (const route of bookRoutes) {
         await page.goto(origin + route, { waitUntil: "load" });
+        await checkBookDownloads(page);
         assert.equal(await page.locator("#downloads noscript .book-connection").isVisible(), true);
         assert.equal(await page.locator("#author, .book-author").count(), 0);
         assert.equal(await page.locator("#license a").count(), 2);
@@ -216,6 +231,7 @@ const restartServer = async () => {
             route.startsWith("/en/") ? "en" : route.startsWith("/es/") ? "es-419" : "pt-BR");
           if (route.endsWith("/engenharia-dotnet/")) {
             assert.ok(await first.locator("main.book-page h1").isVisible());
+            await checkBookDownloads(first);
             await first.locator("[data-book-connection]").waitFor({ state: "visible" });
             await checkBookWebMCPDisclosure(first);
             assert.equal(await first.locator('a[href^="https://github.com/"][type="application/pdf"]').count(), bookDownloadCount);

@@ -221,6 +221,21 @@ class BookCatalogTests(unittest.TestCase):
         self.assertEqual((snapshot["pdf"], snapshot["epub"], snapshot["total"]), (2400, 68, 2468))
         self.assertEqual(list(snapshot["editions"]), sorted(row["tag"] for row in catalog["editions"]))
 
+    def test_download_total_is_localized_between_edition_and_cards_without_editorial_changes(self):
+        metric = downloads.collect(None, self.approved, BookSource().releases, "2026-12-31T12:00:00Z")
+        for lang, number in (("pt-BR", "1.234"), ("en", "1,234"), ("es-419", "1,234")):
+            with self.subTest(lang=lang):
+                page = render.render(self.approved, lang, metric)
+                row = render.download_total(metric, render.COPY[lang], lang)
+                self.assertIn(f"<strong>{number}</strong> {render.COPY[lang]['downloads_total']}", row)
+                self.assertLess(page.index('class="book-edition"'), page.index(row))
+                self.assertLess(page.index(row), page.index('class="book-downloads"'))
+                self.assertLess(page.index('class="book-downloads"'), page.index('class="book-disclosure book-webmcp"'))
+                self.assertEqual(page.replace(row, ""), render.render(self.approved, lang))
+                for count, label in ((0, "downloads_total"), (1, "one_download")):
+                    self.assertIn(f"<strong>{count}</strong> {render.COPY[lang][label]}",
+                                  render.render(self.approved, lang, {"total": count}))
+
     def test_public_study_paths_follow_the_verified_catalog(self):
         source = BookSource(("C01", "C02"))
         result, _ = sync.reconcile(self.approved, source)

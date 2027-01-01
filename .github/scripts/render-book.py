@@ -11,6 +11,7 @@ from book_catalog import (
     COVER, EVENT_LABELS, HOMES, HREFLANG, ROADMAP_PATH, ROOT, ROUTES, RSS_ROUTE, SITE_ORIGIN, SOCIAL_IMAGE, UPSTREAM,
     asset_url, blob_url, book_entity, load_snapshot, release_url,
 )
+from book_downloads import load_snapshot as load_downloads
 from book_release_notes import render_notes
 from webmcp_origin_trial import REGISTER_SCRIPT, meta_line
 
@@ -23,6 +24,8 @@ COPY = {
         "language": "Português brasileiro", "cover": "Capa de Engenharia .NET",
         "download": "Baixar", "pdf": "Leitura e impressão", "epub": "Leitores digitais",
         "download_unavailable": "Os downloads da edição estão indisponíveis.",
+        "downloads_total": "downloads no total, em todas as edições",
+        "one_download": "download no total, em todas as edições",
         "webmcp_title": "Integração WebMCP",
         "webmcp_subtitle": "Compatibilidade experimental com agentes de IA.",
         "webmcp_docs": "Documentação técnica do WebMCP",
@@ -66,6 +69,8 @@ COPY = {
         "language": "Brazilian Portuguese", "cover": "Cover of Engenharia .NET",
         "download": "Download", "pdf": "Reading and printing", "epub": "Ebook readers",
         "download_unavailable": "The edition downloads are unavailable.",
+        "downloads_total": "total downloads across all editions",
+        "one_download": "total download across all editions",
         "webmcp_title": "WebMCP integration",
         "webmcp_subtitle": "Experimental compatibility with AI agents.",
         "webmcp_docs": "WebMCP technical documentation",
@@ -109,6 +114,8 @@ COPY = {
         "language": "Portugués de Brasil", "cover": "Portada de Engenharia .NET",
         "download": "Descargar", "pdf": "Lectura e impresión", "epub": "Lectores digitales",
         "download_unavailable": "Las descargas de la edición no están disponibles.",
+        "downloads_total": "descargas en total, de todas las ediciones",
+        "one_download": "descarga en total, de todas las ediciones",
         "webmcp_title": "Integración con WebMCP",
         "webmcp_subtitle": "Compatibilidad experimental con agentes de IA.",
         "webmcp_docs": "Documentación técnica de WebMCP",
@@ -199,9 +206,22 @@ def time_markup(day, language):
     return f'<time datetime="{day}">{calendar_label(day, language)}</time>'
 
 
-def edition_links(edition, copy, language):
+def download_total(downloads, copy, language):
+    if downloads is None:
+        return ""
+    total = downloads["total"]
+    number = f"{total:,}"
+    if language == "pt-BR":
+        number = number.replace(",", ".")
+    label = copy["one_download"] if total == 1 else copy["downloads_total"]
+    return (f'\n          <p class="book-download-total">{icon("download")}'
+            f'<span><strong>{number}</strong> {label}</span></p>')
+
+
+def edition_links(edition, copy, language, downloads=None):
+    total = download_total(downloads, copy, language)
     if edition is None:
-        return f'<p>{copy["download_unavailable"]}</p>'
+        return f'<p>{copy["download_unavailable"]}</p>{total}'
     tag = edition["tag"]
     published = edition["publishedAt"][:10]
     formats = []
@@ -218,7 +238,7 @@ def edition_links(edition, copy, language):
             f'<p>{copy[ext]}</p>{link}</li>'
         )
     return (
-        f'<p class="book-edition">{edition_badge(copy)} {time_markup(published, language)}</p>\n'
+        f'<p class="book-edition">{edition_badge(copy)} {time_markup(published, language)}</p>{total}\n'
         f'          <ul class="book-downloads">{"".join(formats)}</ul>'
     )
 
@@ -438,7 +458,7 @@ def webmcp_data(snapshot, language, edition):
     }, ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c")
 
 
-def render(snapshot, language):
+def render(snapshot, language, downloads=None):
     copy = COPY[language]
     title = escape(snapshot["title"], quote=True)
     route = ROUTES[language]
@@ -536,7 +556,7 @@ def render(snapshot, language):
             <li class="book-badge">{areas}</li>
             <li class="book-badge"><abbr title="{copy['language']}">PT-BR</abbr></li>
           </ul>
-          {edition_links(edition, copy, language)}
+          {edition_links(edition, copy, language, downloads)}
           {webmcp_disclosure(copy, language)}
           <p class="pwa-connection book-connection" data-book-connection="{copy['connection']}" role="status" hidden></p>
           <noscript><p class="pwa-connection book-connection">{copy['connection']}</p></noscript>
@@ -602,7 +622,8 @@ def main():
     parser.add_argument("--root", type=type(ROOT), default=ROOT)
     args = parser.parse_args()
     snapshot = load_snapshot(args.root)
-    pages = {args.root / route.strip("/") / "index.html": render(snapshot, language).encode("utf-8")
+    downloads = load_downloads(args.root)
+    pages = {args.root / route.strip("/") / "index.html": render(snapshot, language, downloads).encode("utf-8")
              for language, route in ROUTES.items()}
     for path, content in pages.items():
         if path.is_file() and path.read_bytes() == content:
