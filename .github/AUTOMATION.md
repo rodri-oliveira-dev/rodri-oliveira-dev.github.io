@@ -79,7 +79,7 @@ Para manutenção, edite as três traduções no mesmo PR e execute `python3 .gi
 | Web Push - Manual Test | [`web-push-manual-test.yml`](workflows/web-push-manual-test.yml) | Manual, somente `main`, Environment protegido | Diagnosticar um único dispositivo designado sem release, deploy ou Terraform |
 | Optimize Open Graph image | [`optimize-og-image.yml`](workflows/optimize-og-image.yml) | Push específico em `main` e manual | Gerar e validar o WebP e propor a atualização via Pull Request |
 
-Os feeds estáticos usam o ano UTC da geração. Na virada do ano, rode `python3 .github/scripts/generate-authorial-feeds.py` e `python3 .github/scripts/generate-newsletter-feed.py` no próximo PR de conteúdo ou manutenção e inclua os quatro XMLs. A importação e a sincronização de newsletter já regeneram seu feed. A validação SEO confere os quatro arquivos versionados, e a publicação segue o fluxo normal de Pages. A virada altera apenas o copyright dos canais.
+Os feeds estáticos usam `COPYRIGHT_YEAR`, metadado versionado em [`scripts/rss_feed.py`](scripts/rss_feed.py), independente do relógio de execução. A virada do ano não invalida uma revisão existente. Para atualizar o ano editorial, altere essa constante em um PR de manutenção ou conteúdo, rode `python3 .github/scripts/generate-authorial-feeds.py` e `python3 .github/scripts/generate-newsletter-feed.py` e inclua os quatro XMLs. Essa atualização altera apenas o copyright dos canais. A validação SEO continua conferindo os arquivos versionados byte a byte; a publicação segue o fluxo normal de Pages.
 
 ## Currículo HTML e PDF
 

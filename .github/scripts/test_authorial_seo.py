@@ -9,7 +9,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from editorial_content import ContentError, load_articles
-from rss_feed import CHANNEL_IMAGE, DC, MEDIA
+from rss_feed import CHANNEL_IMAGE, COPYRIGHT_YEAR, DC, MEDIA
 from test_render_authorial_articles import renderer, source
 
 
@@ -316,23 +316,37 @@ class AuthorialSeoTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "GUIDs must be present and unique"):
             newsletter.build_feed(self.root, [articles[0], articles[0]])
 
-    def test_utc_year_rollover_changes_only_the_copyright_of_all_public_feeds(self):
+    def test_utc_year_rollover_keeps_all_public_feeds_deterministic(self):
         authorial = load_articles(renderer.ROOT)
         editions = newsletter.load_articles(renderer.ROOT)
-        builds = []
+
+        def build_all():
+            return [
+                *(feeds.build_feed(renderer.ROOT, language, authorial) for language in renderer.LANG_ORDER),
+                newsletter.build_feed(renderer.ROOT, editions),
+            ]
+
         with patch("rss_feed.datetime", wraps=datetime) as clock:
+            builds = []
             for instant in (datetime(2026, 12, 31, 23, 59, 59, tzinfo=timezone.utc),
-                            datetime(2027, 1, 1, tzinfo=timezone.utc)):
+                            datetime(2027, 1, 1, tzinfo=timezone.utc),
+                            datetime(2028, 1, 1, tzinfo=timezone.utc)):
                 clock.now.return_value = instant
-                builds.append([
-                    *(feeds.build_feed(renderer.ROOT, language, authorial) for language in renderer.LANG_ORDER),
-                    newsletter.build_feed(renderer.ROOT, editions),
-                ])
-            clock.now.assert_called_with(timezone.utc)
-        for before, after in zip(*builds, strict=True):
+                builds.append(build_all())
+            clock.now.assert_not_called()
+        self.assertEqual(builds[0], builds[1])
+        self.assertEqual(builds[1], builds[2])
+
+        with patch("rss_feed.COPYRIGHT_YEAR", COPYRIGHT_YEAR + 1):
+            updated = build_all()
+        for before, after in zip(builds[0], updated, strict=True):
             with self.subTest(feed=ET.fromstring(after).findtext("channel/link")):
-                self.assertIn(b" 2026 Rodrigo", before)
-                self.assertEqual(before.replace(b" 2026 Rodrigo", b" 2027 Rodrigo", 1), after)
+                self.assertIn(f" {COPYRIGHT_YEAR} Rodrigo".encode(), before)
+                self.assertEqual(
+                    before.replace(f" {COPYRIGHT_YEAR} Rodrigo".encode(),
+                                   f" {COPYRIGHT_YEAR + 1} Rodrigo".encode(), 1),
+                    after,
+                )
 
     def test_article_index_links_to_its_own_feed_and_offline_library(self):
         self.generate()
