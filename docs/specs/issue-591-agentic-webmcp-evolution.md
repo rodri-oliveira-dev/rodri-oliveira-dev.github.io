@@ -88,3 +88,9 @@ O estilo reaproveita o disclosure do livro, o foco global e os tokens de cor, es
 | Revisão CodeRabbit | Os guias em inglês e espanhol restringem `language` às ferramentas gerais e de serviços, com paridade em português. As cinco ferramentas do livro rejeitam esse campo com `INVALID_INPUT`, verificado em cada idioma. O SDD explicita o sentido do link entre `llms.txt` e `discover-book`. |
 
 A verificação local usou navegadores desktop e larguras emuladas. A instalação em dispositivos físicos e a homologação da origem publicada seguem conforme as pendências acima.
+
+### Recuperação da busca autoral
+
+A nova revisão do CodeRabbit identificou que duas falhas ao importar o índice deixavam a busca restrita a metadados até a página ser recarregada. Agora uma consulta textual pode tentar novamente quando o navegador estiver online e tiverem decorrido cinco segundos desde a última falha. Cada idioma compartilha uma importação em andamento, e o fragmento da nova tentativa mantém a mesma URL HTTP do índice. A busca por metadados continua disponível durante a indisponibilidade.
+
+O teste de regressão cobre duas falhas, o intervalo mínimo, a condição offline, consultas concorrentes e a recuperação pelo corpo do artigo. O Chrome 160 confirmou a recuperação na mesma página após duas falhas simuladas na rede local. Os 67 testes de WebMCP, serviços e seleção Lighthouse e os 81 testes de PWA e política de borda passaram. A revisão do shell foi regenerada. O sitemap já registra a data UTC da alteração nas 51 páginas que carregam WebMCP.

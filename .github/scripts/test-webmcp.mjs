@@ -173,13 +173,17 @@ test("body matches follow legacy metadata matches and omit draft and scheduled f
   assert.deepEqual((await search.execute({ query: "tecnica" })).articles.map(({ id }) => id), ["body", "direct"]);
 });
 
-test("an unavailable article index degrades to metadata and is loaded only per requested language", () => {
+test("an unavailable article index falls back to metadata and recovers after multiple failures", () => {
   const runner = `
     import { registerHooks } from "node:module";
     import assert from "node:assert/strict";
     const { ARTICLES } = await import("./assets/js/webmcp-articles-data.mjs");
     const spanish = ARTICLES.find((article) => article.language === "es-419");
     const imports = [];
+    let now = 0;
+    let online = true;
+    Object.defineProperty(globalThis.performance, "now", { value: () => now });
+    Object.defineProperty(globalThis.navigator, "onLine", { get: () => online });
     registerHooks({ resolve(specifier, context, next) {
       if (specifier === "./authorial-search-es-419.mjs") {
         const wrong = 'export const version = 1, language = "es-419", revision = "old";'
@@ -188,7 +192,7 @@ test("an unavailable article index degrades to metadata and is loaded only per r
       }
       if (specifier.startsWith("./authorial-search-")) {
         imports.push(specifier);
-        throw Error("Index unavailable while offline");
+        if (imports.length <= 2) throw Error("Index unavailable");
       }
       return next(specifier, context);
     } });
@@ -199,8 +203,23 @@ test("an unavailable article index degrades to metadata and is loaded only per r
     assert.deepEqual(imports, []);
     const result = await search.execute({ language: "en", query: "Events", tag: "domain-events" });
     assert.ok(result.articles.some(({ id }) => id === "domain-events-architectural-perspective-en"));
-    assert.equal((await search.execute({ language: "en", query: "aggregates", tag: "domain-events" })).total, 0);
-    assert.deepEqual(imports, ["./authorial-search-en.mjs", "./authorial-search-en.mjs#retry"]);
+    const textQuery = { language: "en", query: "aggregates", tag: "domain-events" };
+    assert.equal((await search.execute(textQuery)).total, 0);
+    assert.deepEqual(imports, ["./authorial-search-en.mjs"]);
+    online = false;
+    now += 5000;
+    assert.equal((await search.execute(textQuery)).total, 0);
+    assert.equal(imports.length, 1);
+    online = true;
+    assert.equal((await search.execute(textQuery)).total, 0);
+    assert.deepEqual(imports, ["./authorial-search-en.mjs", "./authorial-search-en.mjs#retry-1"]);
+    now += 5000;
+    const [fresh, concurrent] = await Promise.all([search.execute(textQuery), search.execute(textQuery)]);
+    assert.ok(fresh.articles.some(({ id }) => id === "domain-events-architectural-perspective-en"));
+    assert.deepEqual(concurrent, fresh);
+    assert.deepEqual(imports, [
+      "./authorial-search-en.mjs", "./authorial-search-en.mjs#retry-1", "./authorial-search-en.mjs#retry-2",
+    ]);
     assert.equal((await search.execute({ language: "es-419", query: "staletextprobe" })).total, 0);
   `;
   execFileSync(process.execPath, ["--input-type=module", "--eval", runner], { cwd: ROOT, encoding: "utf8" });

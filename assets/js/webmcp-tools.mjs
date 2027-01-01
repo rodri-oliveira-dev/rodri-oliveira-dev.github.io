@@ -164,28 +164,32 @@ function articleSummary({ id, title, description, tags, url }) {
 }
 
 const articleSearchImports = {
-  "pt-BR": (retry) => retry ? import("./authorial-search-pt-br.mjs#retry") : import("./authorial-search-pt-br.mjs"),
-  en: (retry) => retry ? import("./authorial-search-en.mjs#retry") : import("./authorial-search-en.mjs"),
-  "es-419": (retry) => retry ? import("./authorial-search-es-419.mjs#retry") : import("./authorial-search-es-419.mjs"),
+  "pt-BR": (retry) => retry ? import("./authorial-search-pt-br.mjs#retry-" + retry) : import("./authorial-search-pt-br.mjs"),
+  en: (retry) => retry ? import("./authorial-search-en.mjs#retry-" + retry) : import("./authorial-search-en.mjs"),
+  "es-419": (retry) => retry ? import("./authorial-search-es-419.mjs#retry-" + retry) : import("./authorial-search-es-419.mjs"),
 };
 const articleSearchAttempts = new Map();
+const ARTICLE_SEARCH_RETRY_DELAY_MS = 5000;
 
 function loadArticleSearchIndex(language) {
   const revision = ARTICLE_SEARCH_REVISIONS[language];
   if (!revision) return Promise.resolve(null);
   const previous = articleSearchAttempts.get(language);
-  if (previous && (!previous.failed || previous.retry || globalThis.navigator?.onLine === false)) {
+  if (previous && (previous.failedAt === undefined || globalThis.navigator?.onLine === false ||
+      performance.now() - previous.failedAt < ARTICLE_SEARCH_RETRY_DELAY_MS)) {
     return previous.result;
   }
 
-  const attempt = { failed: false, retry: Boolean(previous) };
-  attempt.result = articleSearchImports[language](attempt.retry).then((index) => {
-    if (index.version !== 1 || index.language !== language || index.revision !== revision) return null;
-    return index.records;
-  }, () => {
-    attempt.failed = true;
+  // A distinct fragment retries the module without changing its HTTP cache key.
+  const attempt = { retry: previous ? previous.retry + 1 : 0 };
+  const fallback = () => {
+    attempt.failedAt = performance.now();
     return null;
-  });
+  };
+  attempt.result = articleSearchImports[language](attempt.retry).then((index) => {
+    if (index.version !== 1 || index.language !== language || index.revision !== revision) return fallback();
+    return index.records;
+  }, fallback);
   articleSearchAttempts.set(language, attempt);
   return attempt.result;
 }
