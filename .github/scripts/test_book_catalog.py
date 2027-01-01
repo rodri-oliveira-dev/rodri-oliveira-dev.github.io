@@ -11,7 +11,8 @@ from unittest.mock import Mock, patch
 from urllib.parse import urlsplit
 import xml.etree.ElementTree as ET
 
-from book_catalog import BOOK_ID, LEGACY_SNAPSHOT, blob_url, asset_url, load_snapshot, release_url, validate_snapshot
+import book_downloads as downloads
+from book_catalog import BOOK_ID, LEGACY_SNAPSHOT, ROADMAP_PATH, blob_url, asset_url, load_snapshot, release_url, validate_snapshot
 from book_release_notes import MAX_NOTES_BYTES, extract_notes, render_notes
 
 
@@ -51,7 +52,9 @@ def release(sha, day):
              f"{BOOK_ID}.epub.sigstore.json", "SHA256SUMS"]
     return dict(tag_name=tag, published_at=f"{day}T12:30:00Z", draft=False, prerelease=False,
                 assets=[dict(name=name, browser_download_url=asset_url(tag, name), size=420,
-                             digest="sha256:" + "a" * 64, state="uploaded") for name in names])
+                             digest="sha256:" + "a" * 64, state="uploaded",
+                             id=int(sha[0], 16) * 10 + index, download_count=count)
+                        for index, (name, count) in enumerate(zip(names, (1200, 34, 750, 840, 950), strict=True))])
 
 
 class BookSource:
@@ -81,6 +84,9 @@ class BookSource:
         if path == AREA_INDEX:
             return "\n".join(f"- **{cid} · Fundamental · Publicado:**\n  [Fundamentos {cid}]({Path(chapter_file(cid)).name})"
                              for cid in self.ids)
+        if path == ROADMAP_PATH:
+            links = " ".join(f"[{cid}]({chapter_file(cid).removeprefix('docs/')})" for cid in self.ids)
+            return f"## Sequência de leitura\n\n### 1. Fundamentos\n\n{links}\n\n## Acompanhamento\n"
         cid = Path(path).name[:3].upper()
         day = "2026-12-26" if self.revised and commit == AFTER else "2026-11-26"
         return f"# {cid} — Fundamentos {cid}\n\n> **Última revisão:** {day}\n"
@@ -102,7 +108,7 @@ class BookCatalogTests(unittest.TestCase):
         fixture["licenses"]["code"] = blob_url(BEFORE, "LICENSE-CODE")
         fixture["catalog"] = dict(sourceCommit=BEFORE, indexPath=INDEX, areas=[
             dict(id=AREA, title="Linguagem e runtime", path=AREA_INDEX, chapterIds=["C01"]),
-        ])
+        ], studyPaths=[dict(id="roadmap-1", title="Fundamentos", chapterIds=["C01"])])
         fixture["chapters"] = [dict(id="C01", areaId=AREA, title="Fundamentos C01", path=chapter_file("C01"),
                                     revisionCommit=BEFORE, status="published", publishedOn=None, revisedOn=None, withdrawnOn=None)]
         edition, _ = sync.edition_from_release(BookSource(), release(OLD_EDITION, "2026-11-26"), BEFORE)
@@ -120,6 +126,159 @@ class BookCatalogTests(unittest.TestCase):
             self.assertIn("No editorial changes", sync.prepare(self.approved, source, output))
             self.assertEqual(source.verified, [self.approved["referenceEditionTag"]])
             self.assertFalse(output.exists())
+
+    def test_download_counters_share_one_inventory_and_skip_book_downloads_for_metrics_only(self):
+        source = BookSource()
+        source.tags = Mock(wraps=source.tags)
+        first = "2026-12-30T12:00:00Z"
+        next_day = "2026-12-31T12:00:00Z"
+        with tempfile.TemporaryDirectory() as directory:
+            editorial = Path(directory) / "editorial.json"
+            metric = Path(directory) / downloads.SNAPSHOT
+            sync.prepare(self.approved, source, editorial, downloads_output=metric, observed_at=first)
+            approved = downloads.load_snapshot(Path(directory))
+            self.assertEqual((approved["pdf"], approved["epub"], approved["total"]), (1200, 34, 1234))
+            self.assertFalse(editorial.exists())
+            self.assertEqual(source.verified, [])
+            source.tags.assert_called_once()
+            metric.unlink()
+            sync.prepare(self.approved, source, editorial, downloads_output=metric, observed_at=next_day,
+                         previous_downloads=approved)
+            self.assertFalse(metric.exists())
+            source.releases[0]["assets"][0]["download_count"] = True
+            with patch("builtins.print") as diagnostic:
+                sync.prepare(self.approved, source, editorial, downloads_output=metric, observed_at=next_day,
+                             previous_downloads=approved)
+                diagnostic.assert_called_once()
+            self.assertFalse(metric.exists())
+            source.tags.side_effect = ValueError("Book source returned HTTP 429")
+            with self.assertRaisesRegex(ValueError, "HTTP 429"):
+                sync.prepare(self.approved, source, editorial, downloads_output=metric, observed_at=next_day,
+                             previous_downloads=approved)
+            self.assertFalse(metric.exists())
+            self.assertFalse(editorial.exists())
+            source.tags.side_effect = None
+            source.releases[0]["assets"][0]["download_count"] = 1201
+            source.releases[0]["body"] = release_body(NOTES)
+            sync.prepare(self.approved, source, editorial, downloads_output=metric, observed_at=next_day,
+                         previous_downloads=approved)
+            self.assertTrue(editorial.exists())
+            self.assertEqual(downloads.load_snapshot(Path(directory))["total"], 1235)
+            self.assertEqual(source.verified, [self.approved["referenceEditionTag"]])
+
+    def test_download_inventory_rejects_incomplete_data_and_confirms_reductions(self):
+        source = BookSource()
+        first = "2026-12-30T12:00:00Z"
+        next_day = "2026-12-31T12:00:00Z"
+        edition = source.releases[0]
+        ignored = [{**edition, "draft": True}, {**edition, "prerelease": True}, {**edition, "tag_name": "v1"}]
+        previous = downloads.collect(None, self.approved, [edition, *ignored], first)
+        for invalid in ([], [edition, edition], [{**edition, "assets": edition["assets"][1:]}]):
+            with self.subTest(invalid=invalid[:1]), self.assertRaises(ValueError):
+                downloads.collect(previous, self.approved, invalid, next_day)
+        pdf, epub = edition["assets"][:2]
+        pdf["download_count"] = -1
+        with self.assertRaises(ValueError):
+            downloads.collect(previous, self.approved, [edition], next_day)
+        pdf["download_count"] = 0
+        with self.assertRaisesRegex(ValueError, "same asset"):
+            downloads.collect(previous, self.approved, [edition], next_day)
+        pdf["id"] = epub["id"]
+        epub["id"] = 90
+        with self.assertRaisesRegex(ValueError, "changed position"):
+            downloads.collect(previous, self.approved, [edition], next_day)
+        epub["id"] = pdf["id"]
+        with self.assertRaisesRegex(ValueError, "duplicate"):
+            downloads.collect(previous, self.approved, [edition], next_day)
+        pdf["id"] = 99
+        replacement = downloads.collect(previous, self.approved, [edition], next_day)
+        self.assertEqual((replacement["pdf"], replacement["total"]), (0, 34))
+        changed = deepcopy(self.approved)
+        changed["editions"][0]["status"] = "withdrawn"
+        self.assertEqual(downloads.collect(previous, changed, [], next_day)["total"], 0)
+        self.assertIsNone(downloads.collect(None, changed, [], next_day))
+        with self.assertRaises(ValueError):
+            downloads.validate({**replacement, "total": 35})
+
+    def test_equal_count_replacement_preserves_the_new_id_for_the_next_observation(self):
+        source = BookSource()
+        first = "2026-12-29T12:00:00Z"
+        next_day = "2026-12-30T12:00:00Z"
+        previous = downloads.collect(None, self.approved, source.releases, first)
+        pdf = source.releases[0]["assets"][0]
+        pdf["id"] = 100
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            editorial = root / "editorial.json"
+            metric = root / downloads.SNAPSHOT
+            sync.prepare(self.approved, source, editorial, downloads_output=metric, observed_at=next_day,
+                         previous_downloads=previous)
+            self.assertFalse(editorial.exists())
+            replacement = downloads.load_snapshot(root)
+            self.assertEqual(replacement["total"], previous["total"])
+            self.assertEqual(replacement["editions"][source.releases[0]["tag_name"]]["pdf"]["id"], 100)
+            self.assertEqual(replacement["observedAt"], next_day)
+            for lang in render.ROUTES:
+                self.assertEqual(render.render(self.approved, lang, replacement),
+                                 render.render(self.approved, lang, previous))
+            metric.unlink()
+            pdf["download_count"] -= 1
+            with self.assertRaisesRegex(ValueError, "same asset"):
+                downloads.collect(replacement, self.approved, source.releases, "2026-12-31T12:00:00Z")
+            with patch("builtins.print") as diagnostic:
+                sync.prepare(self.approved, source, editorial, downloads_output=metric,
+                             previous_downloads=replacement, observed_at="2026-12-31T12:00:00Z")
+            diagnostic.assert_called_once()
+            self.assertFalse(metric.exists())
+
+    def test_release_list_paginates_filters_and_rejects_repeated_pages(self):
+        source = sync.GitHubSource()
+        official = release(OLD_EDITION, "2026-11-26")
+        draft = {**release(NEW_EDITION, "2026-12-26"), "draft": True}
+        full = [{**draft, "tag_name": f"build-{index}"} for index in range(99)] + [draft]
+        source.json = Mock(side_effect=[full, [official]])
+        self.assertEqual(list(source.tags()), [official])
+        self.assertEqual([item.args[0] for item in source.json.call_args_list],
+                         ["/releases?per_page=100&page=1", "/releases?per_page=100&page=2"])
+        source.json.side_effect = [full, full]
+        with self.assertRaisesRegex(ValueError, "repeated"):
+            list(source.tags())
+
+    def test_download_totals_include_previous_official_editions(self):
+        source = BookSource()
+        source.releases.append(release(NEW_EDITION, "2026-12-26"))
+        catalog, _ = sync.reconcile(self.approved, source)
+        source.releases[0]["assets"].append({"name": "examples.zip", "id": 100, "download_count": 4000})
+        snapshot = downloads.collect(None, catalog, reversed(source.releases), "2026-12-31T12:00:00Z")
+        self.assertEqual((snapshot["pdf"], snapshot["epub"], snapshot["total"]), (2400, 68, 2468))
+        self.assertEqual(list(snapshot["editions"]), sorted(row["tag"] for row in catalog["editions"]))
+
+    def test_download_total_is_localized_between_edition_and_cards_without_editorial_changes(self):
+        metric = downloads.collect(None, self.approved, BookSource().releases, "2026-12-31T12:00:00Z")
+        for lang, number in (("pt-BR", "1.234"), ("en", "1,234"), ("es-419", "1,234")):
+            with self.subTest(lang=lang):
+                page = render.render(self.approved, lang, metric)
+                row = render.download_total(metric, render.COPY[lang], lang)
+                self.assertIn(f"<strong>{number}</strong> {render.COPY[lang]['downloads_total']}", row)
+                self.assertLess(page.index('class="book-edition"'), page.index(row))
+                self.assertLess(page.index(row), page.index('class="book-downloads"'))
+                self.assertLess(page.index('class="book-downloads"'), page.index('class="book-disclosure book-webmcp"'))
+                self.assertEqual(page.replace(row, ""), render.render(self.approved, lang))
+                for count, label in ((0, "downloads_total"), (1, "one_download")):
+                    self.assertIn(f"<strong>{count}</strong> {render.COPY[lang][label]}",
+                                  render.render(self.approved, lang, {"total": count}))
+
+    def test_public_study_paths_follow_the_verified_catalog(self):
+        source = BookSource(("C01", "C02"))
+        result, _ = sync.reconcile(self.approved, source)
+        self.assertEqual(result["catalog"]["studyPaths"][0]["chapterIds"], ["C01", "C02"])
+        before = deepcopy(self.approved)
+        original = source.markdown
+        source.markdown = lambda commit, path: (original(commit, path).replace("c02-fundamentos", "c02-draft")
+                                                if path == ROADMAP_PATH else original(commit, path))
+        with self.assertRaisesRegex(ValueError, "disagrees"):
+            sync.reconcile(self.approved, source)
+        self.assertEqual(self.approved, before)
 
     def test_new_chapter_neither_changes_edition_nor_fabricates_dates(self):
         source = BookSource(("C01", "C02"))
@@ -183,6 +342,14 @@ class BookCatalogTests(unittest.TestCase):
                 areas = [attrs for tag, attrs in documents if tag == "details" and attrs.get("class") == "book-area"]
                 self.assertEqual(len(areas), len(snapshot["catalog"]["areas"]))
                 self.assertFalse(any("open" in attrs for tag, attrs in documents if tag == "details"))
+                self.assertRegex(page, r'</ul>\s*<details class="book-disclosure book-webmcp">\s*<summary')
+                disclosure = page.split('<details class="book-disclosure book-webmcp">', 1)[1].split("</details>", 1)[0]
+                self.assertEqual(disclosure.count("<li>"), 5)
+                self.assertIn('aria-labelledby="book-webmcp-title"', disclosure)
+                self.assertIn('aria-describedby="book-webmcp-subtitle"', disclosure)
+                self.assertIn('aria-hidden="true" focusable="false"', disclosure)
+                self.assertIn(f'href="/docs/webmcp.{language}.md"', disclosure)
+                self.assertTrue((render.ROOT / "docs" / f"webmcp.{language}.md").is_file())
                 self.assertEqual(page.count("book-badge-current"), 2)
                 self.assertEqual(page.count('data-book-connection'), 1)
                 self.assertIn('<noscript>', page)
@@ -549,6 +716,7 @@ class BookProposalTests(unittest.TestCase):
         patch.object(proposal, "changed_paths", return_value={proposal.SNAPSHOT}).start()
         patch.object(proposal, "worker_template", return_value="worker").start()
         patch.object(proposal, "run_script").start()
+        self.compare_candidates = proposal.equivalent_candidate
         patch.object(proposal, "equivalent_candidate", side_effect=lambda _: self.matches).start()
 
     def command(self, *args):
@@ -632,3 +800,36 @@ class BookProposalTests(unittest.TestCase):
                          normalize(sitemap("2026-12-28", "2026-01-01")))
         self.assertNotEqual(normalize(sitemap("2026-12-27", "2026-01-02")),
                             normalize(sitemap("2026-12-28", "2026-01-01")))
+
+    def test_metrics_only_candidate_scope_preserves_editorial_and_notification_inputs(self):
+        paths = proposal.PAGES | {proposal.DOWNLOADS, proposal.SITEMAP, Path("sw.js")}
+        proposal.check_scope(paths)
+        for added in (proposal.FEED, Path(".github/workflows/deploy-site.yml"), Path("index.html")):
+            with self.subTest(added=added), self.assertRaises(ValueError):
+                proposal.check_scope(paths | {added})
+        policy = json.loads((sync.ROOT / ".github/editorial-release-policy.json").read_text(encoding="utf-8"))
+        self.assertNotIn(proposal.BRANCH, policy["branches"])
+        self.assertNotIn(proposal.DOWNLOADS.as_posix(), policy["paths"])
+
+    def test_retains_open_metrics_candidate_when_only_observation_changes(self):
+        path = proposal.DOWNLOADS.as_posix()
+        asset = {"pdf": {"id": 1, "count": 60}, "epub": {"id": 2, "count": 40}}
+        metric = {"schemaVersion": 1, "observedAt": "2026-12-30T12:00:00Z",
+                  "editions": {"livro-" + OLD_EDITION: asset}, "pdf": 60, "epub": 40, "total": 100}
+        revised = {**metric, "observedAt": "2026-12-31T12:00:00Z"}
+        different = deepcopy(revised)
+        different.update(pdf=61, total=101)
+        different["editions"]["livro-" + OLD_EDITION]["pdf"]["count"] = 61
+
+        def read(*args):
+            return {
+                ("rev-parse", "--verify", "--quiet", f":{path}"): BEFORE,
+                ("rev-parse", "--verify", "--quiet", f"{AFTER}:{path}"): AFTER,
+                ("cat-file", "blob", BEFORE): json.dumps(metric),
+                ("cat-file", "blob", AFTER): json.dumps(snapshot),
+            }.get(args, "")
+
+        for snapshot, expected in ((revised, True), (different, False)):
+            with (patch.object(proposal, "git", side_effect=read),
+                  patch.object(proposal, "changed_paths", side_effect=[set(), {proposal.DOWNLOADS}])):
+                self.assertEqual(self.compare_candidates(AFTER), expected)

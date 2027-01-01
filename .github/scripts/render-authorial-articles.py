@@ -915,9 +915,11 @@ def render(root: Path, check: bool = False) -> None:
                        | {"sha256": page_hash, "revision": revision, "assets": assets})
     records.sort(key=lambda item: (item["language"], item["url"]))
     revisions = {item["url"]: item["revision"] for item in records}
+    search_revisions = {}
     for language in LANG_ORDER:
         selected = published_in_language(articles, language)
         revision, module = search_module(language, selected, reading, sections)
+        search_revisions[language] = revision if selected else ""
         expected[root / f"assets/js/authorial-search-{SEARCH_ASSETS[language]}.mjs"] = module
         expected[output_path(root, ROUTES[language])] = generated(
             index_page(language, articles, reading, revisions, revision))
@@ -958,7 +960,9 @@ def render(root: Path, check: bool = False) -> None:
     webmcp_data = json.dumps(public_tools, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
     expected[root / "assets/js/webmcp-articles-data.mjs"] = (
         "// Generated from published authorial Markdown. Do not edit.\n"
-        "export const ARTICLES = Object.freeze(" + webmcp_data.replace("</", "<\\/") + ");\n")
+        "export const ARTICLES = Object.freeze(" + webmcp_data.replace("</", "<\\/") + ");\n"
+        "export const ARTICLE_SEARCH_REVISIONS = Object.freeze(" +
+        json.dumps(search_revisions, separators=(",", ":")) + ");\n")
     for language in LANG_ORDER:
         base = output_path(root, ROUTES[language]).parent
         if base.exists():

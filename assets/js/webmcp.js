@@ -21,6 +21,14 @@ export function isServicesPage(doc = globalThis.document, view = globalThis.wind
   );
 }
 
+function bookDataAtRoute(doc, view) {
+  const data = doc.getElementById?.("webmcp-book-data");
+  const canonicalPath = data?.dataset?.route;
+  const pathname = doc.location?.pathname ?? view.location?.pathname;
+  return canonicalPath && (pathname === canonicalPath || pathname === canonicalPath + "index.html" ||
+    pathname === canonicalPath.slice(0, -1)) ? data : null;
+}
+
 /**
  * Create an optional browser-local WebMCP registry for a supported page.
  * A pagehide aborts its registered tools; restoring the document from the
@@ -135,20 +143,31 @@ export function createWebMCPRegistry(doc = globalThis.document, view = globalThi
   view.addEventListener("pagehide", onPageHide);
   view.addEventListener("pageshow", onPageShow);
 
-  return Object.freeze({ language, servicesPage: isServicesPage(doc, view), registerTool, waitForToolsUntil, dispose });
+  return Object.freeze({
+    language, servicesPage: isServicesPage(doc, view), bookData: bookDataAtRoute(doc, view),
+    registerTool, waitForToolsUntil, dispose,
+  });
 }
 
 /**
- * General tools remain available everywhere. Only the localized services
- * pages register the additional service and contact draft tools. An unavailable services
- * module cannot prevent registration of the general portfolio tools.
+ * Route-specific modules register independently of the general portfolio tools.
  */
 async function registerPageTools(registry) {
   const generalDefinitions = import("./webmcp-tools.mjs");
   const general = generalDefinitions
-    .then(({ createPortfolioTools }) =>
-      Promise.allSettled(createPortfolioTools(registry.language).map(registry.registerTool)))
+    .then(({ createBrowserPortfolioTools }) =>
+      Promise.allSettled(createBrowserPortfolioTools(registry.language).map(registry.registerTool)))
     .catch((reason) => [{ status: "rejected", reason }]);
+  if (registry.bookData) {
+    const book = import("./webmcp-book.mjs")
+      .then(({ createBookTools }) => {
+        const definitions = createBookTools(registry.language, JSON.parse(registry.bookData.textContent));
+        return Promise.allSettled(definitions.map(registry.registerTool));
+      })
+      .catch((reason) => [{ status: "rejected", reason }]);
+    const [generalResults, bookResults] = await Promise.all([general, book]);
+    return [...generalResults, ...bookResults];
+  }
   if (!registry.servicesPage) return general;
 
   const services = generalDefinitions

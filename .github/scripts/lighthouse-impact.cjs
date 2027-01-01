@@ -108,6 +108,23 @@ function sitemapImpact(before, after, changed, inventory) {
 
 const ARTICLE_MODULE_PREFIX = "// Generated from published authorial Markdown. Do not edit.\n"
   + "export const ARTICLES = Object.freeze(";
+const SEARCH_REVISION_PREFIX = "export const ARTICLE_SEARCH_REVISIONS = Object.freeze(";
+
+function checkSearchRevisions(tail, list, read) {
+  if (!tail.startsWith(SEARCH_REVISION_PREFIX) || !tail.endsWith(");")) throw Error("invalid search revisions");
+  const revisions = JSON.parse(tail.slice(SEARCH_REVISION_PREFIX.length, -2));
+  if (!revisions || Object.keys(revisions).length !== Object.keys(ARTICLE_ROOTS).length) {
+    throw Error("invalid search revision locales");
+  }
+  for (const [language, root] of Object.entries(ARTICLE_ROOTS)) {
+    const html = read(`${root}/index.html`);
+    const revision = html?.match(/\bdata-search-revision="([a-f0-9]{64}|)"/)?.[1];
+    const expected = list.some((row) => row.language === language) ? revision : "";
+    if (!Object.hasOwn(revisions, language) || expected === undefined || revisions[language] !== expected) {
+      throw Error("authorial search revision differs from the public catalog");
+    }
+  }
+}
 
 function articleHtmlLabel(value) {
   const entities = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#x27;" };
@@ -136,9 +153,11 @@ function authorialImpact(readBase, readHead, inventory, changed) {
     }
     const list = JSON.parse(catalog);
     if (!Array.isArray(list)) throw Error("invalid authorial catalog");
-    // Older snapshots contain the offline catalog verbatim. For enriched snapshots,
-    // check the two extra fields against the generated, localized article page.
-    const data = source.slice(ARTICLE_MODULE_PREFIX.length, -2);
+    // Historical snapshots have one export. New snapshots also pin the search index.
+    const [body, tail, ...extra] = source.slice(ARTICLE_MODULE_PREFIX.length).split("\n");
+    if (!body.endsWith(");") || extra.length) throw Error("invalid authorial module");
+    if (tail !== undefined) checkSearchRevisions(tail, list, read);
+    const data = body.slice(0, -2);
     const legacy = data === catalog.replaceAll("</", "<\\/");
     const enriched = legacy ? list : JSON.parse(data);
     if (!Array.isArray(enriched) || enriched.length !== list.length) {

@@ -54,6 +54,16 @@
         "Read Rodrigo de Oliveira's public resume",
         "Consulta el currículum público de Rodrigo de Oliveira"
       ]
+    },
+    {
+      "name": "discover-book",
+      "display_name": "Discover book",
+      "capabilities": ["book-discovery"],
+      "representative_queries": [
+        "Onde posso baixar Engenharia .NET e consultar os percursos de estudo?",
+        "Find the current Engenharia .NET edition and its chapter guide",
+        "¿Dónde puedo consultar los capítulos y descargar Engenharia .NET?"
+      ]
     }
   ]
 }

@@ -4,7 +4,7 @@ As skills próprias do portfólio e as skills de terceiros versionadas ficam em 
 
 ## Descoberta no Codex e no GitHub Copilot
 
-Codex e GitHub Copilot descobrem skills de projeto em `.agents/skills/` e podem selecioná-las automaticamente conforme a tarefa. Cada skill tem um diretório com `SKILL.md` e frontmatter YAML com `name` e `description`. As cinco skills públicas em `.well-known/agent-skills/` continuam voltadas à descoberta do site publicado. Referências oficiais consultadas em 26/12/2026. [Codex](https://learn.chatgpt.com/docs/build-skills#where-codex-loads-local-skills), [GitHub Copilot](https://docs.github.com/en/copilot/how-tos/copilot-on-github/customize-copilot/customize-cloud-agent/add-skills#how-copilot-uses-agent-skills).
+Codex e GitHub Copilot descobrem skills de projeto em `.agents/skills/` e podem selecioná-las automaticamente conforme a tarefa. Cada skill tem um diretório com `SKILL.md` e frontmatter YAML com `name` e `description`. As skills públicas em `.well-known/agent-skills/` são voltadas à descoberta do site publicado. Referências oficiais consultadas em 26/12/2026. [Codex](https://learn.chatgpt.com/docs/build-skills#where-codex-loads-local-skills), [GitHub Copilot](https://docs.github.com/en/copilot/how-tos/copilot-on-github/customize-copilot/customize-cloud-agent/add-skills#how-copilot-uses-agent-skills).
 
 Skills são orientação complementar, não autoridade operacional. `AGENTS.md`, ADRs, o escopo de cada issue e as aprovações humanas têm precedência. Exemplos de provisionamento, deploy, credenciais ou RBAC no upstream não autorizam sua execução.
 

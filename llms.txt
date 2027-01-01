@@ -20,6 +20,7 @@ A free book in Brazilian Portuguese. The localized book pages list chapters, stu
 - [Book page (en)](https://rodrioliveira.com/en/books/engenharia-dotnet/)
 - [Página del libro (es-419)](https://rodrioliveira.com/es/libros/engenharia-dotnet/)
 - [Technical case study (pt-BR)](https://rodrioliveira.com/case-studies/engenharia-dotnet/)
+- [Book discovery skill](https://rodrioliveira.com/.well-known/agent-skills/discover-book/SKILL.md)
 
 ## Discover portfolio
 
@@ -77,4 +78,5 @@ On these services pages, compatible browsers expose `generateContactDraft` via W
 
 - [Sitemap](https://rodrioliveira.com/sitemap.xml): Complete inventory of indexable pages, including localized case studies.
 - [Agent Skills index](https://rodrioliveira.com/.well-known/agent-skills/index.json): Public read-only discovery skills.
-- [Agentic Resource Discovery](https://rodrioliveira.com/.well-known/ard.json): Public resource discovery manifest.
+- [AI Catalog](https://rodrioliveira.com/.well-known/ai-catalog.json): Preferred public resource discovery manifest.
+- [Agentic Resource Discovery](https://rodrioliveira.com/.well-known/ard.json): Compatible discovery manifest.

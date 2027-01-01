@@ -428,6 +428,19 @@ test("trilingual article publication selects changed pages and unchanged WebMCP 
     assert.equal(choose().mode, "full");
   }
   writeModule(enriched);
+  const revisions = Object.fromEntries(Object.keys(roots).map((language) => [language, "a".repeat(64)]));
+  for (const root of Object.values(roots)) {
+    current.set(`${root}/index.html`, `<main data-search-revision="${"a".repeat(64)}">Article catalog</main>`);
+  }
+  const addRevisions = (values) => current.set(leaves[1], current.get(leaves[1])
+    + "export const ARTICLE_SEARCH_REVISIONS = Object.freeze(" + JSON.stringify(values) + ");\n");
+  addRevisions(revisions);
+  assert.equal(choose().mode, "incremental");
+  writeModule(enriched);
+  addRevisions({ ...revisions, en: "b".repeat(64) });
+  assert.equal(choose().mode, "full");
+  writeModule(enriched);
+  addRevisions(revisions);
   current.set(leaves[1], current.get(leaves[1]) + "runExtraCode();");
   assert.equal(choose().mode, "full");
 });

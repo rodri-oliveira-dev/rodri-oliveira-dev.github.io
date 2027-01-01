@@ -8,10 +8,12 @@ from urllib.parse import urlsplit
 
 from analytics_html import meta_csp
 from book_catalog import (
-    COVER, EVENT_LABELS, HOMES, HREFLANG, ROOT, ROUTES, RSS_ROUTE, SITE_ORIGIN, SOCIAL_IMAGE, UPSTREAM,
+    COVER, EVENT_LABELS, HOMES, HREFLANG, ROADMAP_PATH, ROOT, ROUTES, RSS_ROUTE, SITE_ORIGIN, SOCIAL_IMAGE, UPSTREAM,
     asset_url, blob_url, book_entity, load_snapshot, release_url,
 )
+from book_downloads import load_snapshot as load_downloads
 from book_release_notes import render_notes
+from webmcp_origin_trial import REGISTER_SCRIPT, meta_line
 
 
 COPY = {
@@ -22,6 +24,18 @@ COPY = {
         "language": "Português brasileiro", "cover": "Capa de Engenharia .NET",
         "download": "Baixar", "pdf": "Leitura e impressão", "epub": "Leitores digitais",
         "download_unavailable": "Os downloads da edição estão indisponíveis.",
+        "downloads_total": "downloads no total, em todas as edições",
+        "one_download": "download no total, em todas as edições",
+        "webmcp_title": "Integração WebMCP",
+        "webmcp_subtitle": "Compatibilidade experimental com agentes de IA.",
+        "webmcp_docs": "Documentação técnica do WebMCP",
+        "webmcp_capabilities": (
+            "Consultar autoria, idioma e licenças do livro.",
+            "Buscar capítulos publicados por título ou assunto.",
+            "Consultar percursos de estudo e seus capítulos.",
+            "Consultar a edição vigente e sua data de publicação.",
+            "Consultar links de download em PDF e EPUB.",
+        ),
         "edition_changes": "O que mudou nesta edição", "release_notes": "Ler as notas completas da edição",
         "notes_language": "",
         "chapters": "Capítulos e percursos de estudo",
@@ -55,6 +69,18 @@ COPY = {
         "language": "Brazilian Portuguese", "cover": "Cover of Engenharia .NET",
         "download": "Download", "pdf": "Reading and printing", "epub": "Ebook readers",
         "download_unavailable": "The edition downloads are unavailable.",
+        "downloads_total": "total downloads across all editions",
+        "one_download": "total download across all editions",
+        "webmcp_title": "WebMCP integration",
+        "webmcp_subtitle": "Experimental compatibility with AI agents.",
+        "webmcp_docs": "WebMCP technical documentation",
+        "webmcp_capabilities": (
+            "Look up the book's author, language, and licenses.",
+            "Find published chapters by title or topic.",
+            "Look up study paths and their chapters.",
+            "Look up the current edition and its publication date.",
+            "Find PDF and EPUB download links.",
+        ),
         "edition_changes": "What changed in this edition", "release_notes": "Read the full release notes",
         "notes_language": "Notes in Brazilian Portuguese.",
         "chapters": "Chapters and study paths",
@@ -88,6 +114,18 @@ COPY = {
         "language": "Portugués de Brasil", "cover": "Portada de Engenharia .NET",
         "download": "Descargar", "pdf": "Lectura e impresión", "epub": "Lectores digitales",
         "download_unavailable": "Las descargas de la edición no están disponibles.",
+        "downloads_total": "descargas en total, de todas las ediciones",
+        "one_download": "descarga en total, de todas las ediciones",
+        "webmcp_title": "Integración con WebMCP",
+        "webmcp_subtitle": "Compatibilidad experimental con agentes de IA.",
+        "webmcp_docs": "Documentación técnica de WebMCP",
+        "webmcp_capabilities": (
+            "Consultar la autoría, el idioma y las licencias del libro.",
+            "Buscar capítulos publicados por título o tema.",
+            "Consultar las rutas de estudio y sus capítulos.",
+            "Consultar la edición vigente y su fecha de publicación.",
+            "Consultar enlaces de descarga en PDF y EPUB.",
+        ),
         "edition_changes": "Qué cambió en esta edición", "release_notes": "Leer las notas completas de la edición",
         "notes_language": "Notas en portugués de Brasil.",
         "chapters": "Capítulos y rutas de estudio",
@@ -133,6 +171,7 @@ ICONS = {
     "epub": "M12 7v14M12 7C9 4 5 4 2 5v14c4-1 7-1 10 2 3-3 6-3 10-2V5c-3-1-7-1-10 2Z",
     "download": "M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4",
     "chapter": "M12 12h.01M20 12a8 8 0 1 1-16 0 8 8 0 1 1 16 0Z",
+    "agent": "M12 8V4H8M6 8h12a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2ZM2 14h2m16 0h2M9 13v2m6-2v2",
 }
 
 
@@ -167,9 +206,22 @@ def time_markup(day, language):
     return f'<time datetime="{day}">{calendar_label(day, language)}</time>'
 
 
-def edition_links(edition, copy, language):
+def download_total(downloads, copy, language):
+    if downloads is None:
+        return ""
+    total = downloads["total"]
+    number = f"{total:,}"
+    if language == "pt-BR":
+        number = number.replace(",", ".")
+    label = copy["one_download"] if total == 1 else copy["downloads_total"]
+    return (f'\n          <p class="book-download-total">{icon("download")}'
+            f'<span><strong>{number}</strong> {label}</span></p>')
+
+
+def edition_links(edition, copy, language, downloads=None):
+    total = download_total(downloads, copy, language)
     if edition is None:
-        return f'<p>{copy["download_unavailable"]}</p>'
+        return f'<p>{copy["download_unavailable"]}</p>{total}'
     tag = edition["tag"]
     published = edition["publishedAt"][:10]
     formats = []
@@ -186,9 +238,27 @@ def edition_links(edition, copy, language):
             f'<p>{copy[ext]}</p>{link}</li>'
         )
     return (
-        f'<p class="book-edition">{edition_badge(copy)} {time_markup(published, language)}</p>\n'
+        f'<p class="book-edition">{edition_badge(copy)} {time_markup(published, language)}</p>{total}\n'
         f'          <ul class="book-downloads">{"".join(formats)}</ul>'
     )
+
+
+def webmcp_disclosure(copy, language):
+    capabilities = "".join(f"<li>{escape(label)}</li>" for label in copy["webmcp_capabilities"])
+    documentation = book_link(f"/docs/webmcp.{language}.md", escape(copy["webmcp_docs"]), ' class="text-link"')
+    return f'''<details class="book-disclosure book-webmcp">
+            <summary aria-labelledby="book-webmcp-title" aria-describedby="book-webmcp-subtitle">
+              {icon("agent")}
+              <span>
+                <span id="book-webmcp-title">{escape(copy["webmcp_title"])}</span>
+                <span id="book-webmcp-subtitle" class="book-webmcp-subtitle">{escape(copy["webmcp_subtitle"])}</span>
+              </span>
+            </summary>
+            <div class="book-area-content">
+              <ul>{capabilities}</ul>
+              <p>{documentation}</p>
+            </div>
+          </details>'''
 
 
 def edition_notes(edition, copy):
@@ -208,6 +278,11 @@ def edition_notes(edition, copy):
     return f'{language}<div class="book-release-notes" lang="pt-BR">{notes}</div>'
 
 
+def area_title(area, language):
+    titles = AREA_LABELS.get(area["id"])
+    return titles[0 if language == "en" else 1] if titles and language != "pt-BR" else area["title"]
+
+
 def catalog_sections(snapshot, language):
     catalog = snapshot["catalog"]
     copy = COPY[language]
@@ -215,7 +290,7 @@ def catalog_sections(snapshot, language):
     sections = []
     for area in catalog["areas"]:
         titles = AREA_LABELS.get(area["id"])
-        title = (titles[0 if language == "en" else 1] if titles and language != "pt-BR" else area["title"])
+        title = area_title(area, language)
         label_lang = ' lang="pt-BR"' if not titles and language != "pt-BR" else ""
         area_url = blob_url(catalog["sourceCommit"], area["path"])
         items = []
@@ -350,7 +425,40 @@ def structured_data(language, description, edition):
                       ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c")
 
 
-def render(snapshot, language):
+def webmcp_data(snapshot, language, edition):
+    catalog = snapshot["catalog"]
+    source = catalog["sourceCommit"]
+    canonical_urls = {lang: SITE_ORIGIN + path for lang, path in ROUTES.items()}
+    chapters = {item["id"]: item for item in snapshot["chapters"] if item["status"] == "published"}
+    description = COPY[language]["description"]
+    details = {"id": snapshot["bookId"], "title": snapshot["title"], "description": description,
+               "author": snapshot["author"], "bookLanguage": snapshot["bookLanguage"],
+               "licenses": snapshot["licenses"], "canonicalUrls": canonical_urls,
+               "pageUrl": canonical_urls[language]}
+    chapter_list = [
+        {"id": cid, "title": chapters[cid]["title"],
+         "areaTitle": area_title(area, language), "url": blob_url(source, chapters[cid]["path"])}
+        for area in catalog["areas"] for cid in area["chapterIds"]
+    ]
+    release = None if edition is None else {
+        "id": edition["tag"], "publishedAt": edition["publishedAt"], "url": release_url(edition["tag"]),
+    }
+    downloads = [] if edition is None else [
+        {"format": fmt, "url": asset_url(edition["tag"], asset["name"]),
+         "sizeBytes": asset["sizeBytes"], "sha256": asset["sha256"]}
+        for fmt, asset in edition["assets"].items()
+    ]
+    return json.dumps({
+        "book": details,
+        "chapters": chapter_list,
+        "studyPaths": catalog.get("studyPaths", []),
+        "guideUrl": blob_url(source, ROADMAP_PATH),
+        "release": release,
+        "downloads": downloads,
+    }, ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c")
+
+
+def render(snapshot, language, downloads=None):
     copy = COPY[language]
     title = escape(snapshot["title"], quote=True)
     route = ROUTES[language]
@@ -375,7 +483,7 @@ def render(snapshot, language):
     chapters = copy["one_chapter"] if chapter_count == 1 else copy["area_count"].format(count=chapter_count)
     areas = copy["one_area"] if area_count == 1 else copy["area_total"].format(count=area_count)
     index = book_link(blob_url(source, snapshot["catalog"]["indexPath"]), copy["index"])
-    roadmap = book_link(blob_url(source, "docs/roadmap-de-estudos.md"), copy["roadmap"])
+    roadmap = book_link(blob_url(source, ROADMAP_PATH), copy["roadmap"])
     releases = book_link(f"{UPSTREAM}/releases", copy["releases"], ' class="button secondary"')
     code_license = book_link(snapshot["licenses"]["code"], "MIT")
     title_parts = title.split(": ", 1)
@@ -388,7 +496,7 @@ def render(snapshot, language):
 <html lang="{language}">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+{meta_line()}  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   {meta_csp()}
   <meta name="referrer" content="strict-origin-when-cross-origin">
   <title>{title} | Rodrigo de Oliveira</title>
@@ -448,7 +556,8 @@ def render(snapshot, language):
             <li class="book-badge">{areas}</li>
             <li class="book-badge"><abbr title="{copy['language']}">PT-BR</abbr></li>
           </ul>
-          {edition_links(edition, copy, language)}
+          {edition_links(edition, copy, language, downloads)}
+          {webmcp_disclosure(copy, language)}
           <p class="pwa-connection book-connection" data-book-connection="{copy['connection']}" role="status" hidden></p>
           <noscript><p class="pwa-connection book-connection">{copy['connection']}</p></noscript>
         </div>
@@ -500,6 +609,8 @@ def render(snapshot, language):
     <a class="text-link" href="{home}">{copy['back']}</a><a class="text-link" href="{home}#projects">{copy['projects']}</a></div></footer>
   <script src="/assets/js/site.js" defer></script>
   <script src="/assets/js/pwa-register.js" defer></script>
+  <script type="application/json" id="webmcp-book-data" data-route="{route}">{webmcp_data(snapshot, language, edition)}</script>
+  {REGISTER_SCRIPT}
 </body>
 </html>
 '''
@@ -511,7 +622,8 @@ def main():
     parser.add_argument("--root", type=type(ROOT), default=ROOT)
     args = parser.parse_args()
     snapshot = load_snapshot(args.root)
-    pages = {args.root / route.strip("/") / "index.html": render(snapshot, language).encode("utf-8")
+    downloads = load_downloads(args.root)
+    pages = {args.root / route.strip("/") / "index.html": render(snapshot, language, downloads).encode("utf-8")
              for language, route in ROUTES.items()}
     for path, content in pages.items():
         if path.is_file() and path.read_bytes() == content:

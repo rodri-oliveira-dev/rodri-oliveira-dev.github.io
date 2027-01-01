@@ -4,11 +4,11 @@
 
 ## Objetivo y alcance
 
-El sitio ofrece ocho herramientas generales **de solo lectura** y cinco herramientas adicionales para servicios mediante la [API imperativa de WebMCP](https://developer.chrome.com/docs/ai/webmcp/imperative-api). Se registran dentro de una pestaña de un navegador compatible mediante `document.modelContext.registerTool`. No son endpoints REST ni un servidor MCP remoto. La apariencia del sitio no cambia.
+El sitio ofrece ocho herramientas generales de solo lectura, cinco adicionales en las páginas de servicios y cinco en las del libro Engenharia .NET. Se registran en una pestaña compatible mediante `document.modelContext.registerTool`. [API imperativa de WebMCP](https://developer.chrome.com/docs/ai/webmcp/imperative-api)
 
-- Idiomas: `pt-BR`, `en` y `es-419`. Las descripciones de las herramientas siguen el idioma de la página, pero cada llamada puede solicitar otro idioma.
-- Páginas: inicio, siete estudios de caso y currículum en portugués, inglés y español; servicios, índices y artículos originales en los tres idiomas.
-- Datos: información profesional pública, siete proyectos destacados y cuatro servicios de consultoría; sin credenciales, análisis de usuarios, peticiones externas ni operaciones de escritura.
+- Las descripciones siguen el idioma de la página en `pt-BR`, `en` o `es-419`. Las herramientas generales y de servicios permiten solicitar otro idioma mediante `language`.
+- La integración cubre inicio, estudios de caso, currículums, servicios, libro y artículos originales en los tres idiomas.
+- Los datos públicos se distribuyen con el sitio, incluido el catálogo del libro y el índice de artículos originales.
 - Compatibilidad: si la API no existe o el contexto no es seguro, el sitio continúa funcionando normalmente sin registrar herramientas.
 - Currículum: existen documentos HTML y PDF propios en `pt-BR`, `en` y `es-419`; `getResume` devuelve la versión correspondiente a `language`.
 
@@ -32,7 +32,7 @@ El sitio ofrece ocho herramientas generales **de solo lectura** y cinco herramie
 | [`.github/workflows/site-validation.yml`](../.github/workflows/site-validation.yml) | Ejecutar pruebas WebMCP en pull requests y cambios a `main` |
 | [`.github/workflows/deploy-pages.yml`](../.github/workflows/deploy-pages.yml) | Verificar los módulos y la documentación en el sitio estático generado |
 
-Las páginas cargan `/assets/js/webmcp.js` como módulo ECMAScript nativo. Solo las tres rutas de servicios importan bajo demanda `webmcp-services.mjs`, ofreciendo hasta trece herramientas; las demás conservan las ocho generales. No se requiere backend, empaquetador ni dependencias adicionales. La política de seguridad CSP sigue vigente.
+Las páginas compatibles cargan `/assets/js/webmcp.js`. Las rutas de servicios y del libro cargan su propio módulo bajo demanda y registran trece herramientas por ruta. Las demás páginas compatibles ofrecen las ocho herramientas generales. La integración usa módulos ECMAScript nativos bajo la CSP del sitio.
 
 ## Herramientas disponibles
 
@@ -63,11 +63,26 @@ Los nombres de herramientas y propiedades JSON se conservan en inglés por estab
 
 La herramienta prepara un borrador en el navegador con el resumen y los datos opcionales que la persona decida compartir. Los datos quedan en la llamada y en su resultado. La página no los registra, almacena ni transmite, no abre aplicaciones y no modifica el estado externo. Revisa el borrador antes de enviarlo manualmente.
 
+### Herramientas del libro
+
+Estas herramientas están disponibles en `/livros/engenharia-dotnet/`, `/en/books/engenharia-dotnet/` y `/es/libros/engenharia-dotnet/`. Los rótulos, la descripción y los errores siguen el idioma de la página. La obra, los títulos de capítulos y las rutas de estudio oficiales están en portugués de Brasil.
+
+Abre **Integración con WebMCP**, debajo de las opciones de descarga, para ver las cinco capacidades y el enlace a esta guía.
+
+| Herramienta | Entrada | Respuesta |
+| --- | --- | --- |
+| `getBookDetails` | Vacía | Identidad, autoría, idioma, licencias y URLs canónicas del libro |
+| `searchBookChapters` | `query?`, `limit?` | Capítulos publicados con ID, título, tema y URL. El límite predeterminado es 10 y el máximo es 20. `total` cuenta todas las coincidencias |
+| `getBookStudyPaths` | Vacía | Guía oficial y rutas con los IDs de capítulos en el orden publicado |
+| `getLatestBookRelease` | Vacía | ID, fecha y URL de la edición vigente. `edition` es `null` si no está disponible |
+| `getBookDownloadLinks` | Vacía | Enlaces verificados de PDF y EPUB, tamaño y SHA-256 de la edición vigente. La lista queda vacía si la edición no está disponible |
+
+Las herramientas usan el mismo catálogo validado que genera las páginas del libro. El lector puede abrir los enlaces devueltos.
+
 ### Idiomas, búsqueda y errores
 
-- Si se omite `language`, se utiliza el atributo `lang` de la página: `pt-BR`, `en` o `es-419`.
-- Se puede solicitar cualquiera de estos tres idiomas independientemente de la página abierta.
-- Un idioma explícito no admitido devuelve `UNSUPPORTED_LANGUAGE`. Los argumentos inválidos devuelven `INVALID_INPUT`.
+- Las herramientas generales y de servicios aceptan `language`. Si se omite, se utiliza el atributo `lang` de la página. Los valores `pt-BR`, `en` y `es-419` permiten elegir el idioma de la consulta. Cualquier otro idioma devuelve `UNSUPPORTED_LANGUAGE`.
+- Las cinco herramientas del libro siempre usan el idioma de la página. Un campo adicional `language` en una consulta del libro devuelve `INVALID_INPUT`. Los demás argumentos inválidos también devuelven `INVALID_INPUT`.
 - Si `projectId` no existe, la herramienta devuelve `PROJECT_NOT_FOUND` y la lista `availableIds`.
 - La búsqueda ignora diferencias entre mayúsculas, minúsculas y tildes; consulta nombres, descripciones y tecnologías de los tres idiomas.
 - `limit` admite 1 a 7 resultados (valor predeterminado: 7); `query`, hasta 120 caracteres; `technology`, hasta 80.
@@ -88,7 +103,7 @@ Ejemplo:
 ### Contratos y registro
 
 - Las herramientas generales muestran títulos localizados, `inputSchema` y `outputSchema` con éxito y errores. Un fallo interno devuelve `INTERNAL_ERROR` con un mensaje localizado.
-- `searchArticles` combina todos los términos en títulos, descripciones y etiquetas sin distinguir mayúsculas ni acentos. El filtro `tag` acepta el ID estable o el nombre localizado. `query` admite hasta 120 caracteres, `tag` hasta 80 y `limit` va de 1 a 20, con 20 por defecto. `total` cuenta las coincidencias antes del límite. Las etiquetas devueltas conservan sus IDs.
+- `searchArticles` combina términos en títulos, descripciones, etiquetas y texto indexado sin distinguir mayúsculas ni acentos. Una consulta de texto carga el índice del idioma solicitado. Las coincidencias por metadatos aparecen primero y siguen disponibles si no se puede cargar el índice. Si la carga falla, otra consulta puede volver a intentarlo cuando el navegador esté conectado y hayan pasado al menos cinco segundos. El filtro `tag` acepta el ID estable o el nombre localizado. `query` admite hasta 120 caracteres, `tag` hasta 80 y `limit` va de 1 a 20, con 20 por defecto. `total` cuenta las coincidencias antes del límite. Las etiquetas devueltas conservan sus IDs.
 - `getArticleDetails` recibe el `articleId` devuelto por la búsqueda. La edición determina el idioma si se omite `language`. Un ID desconocido, de borrador o incompatible con el idioma solicitado devuelve `ARTICLE_NOT_FOUND`. `publishedAt` usa `YYYY-MM-DD`. `summary` reutiliza la descripción editorial publicada en el índice.
 - `getProjectDetails` añade `context`, `challenges`, `architecturalDecisions` y `results` al objeto `project`. Las fechas del currículum en `period.start` y `period.end` conservan la precisión publicada en año o mes. `period.end: null` indica un puesto o vínculo laboral vigente.
 
@@ -148,8 +163,14 @@ Esta es una **prueba manual en navegador nativo**, no una verificación realizad
 ```javascript
 const ctx = document.modelContext;
 const available = await ctx.getTools();
-available.map((tool) => tool.name);
+available.map((tool) => ({
+  name: tool.name,
+  outputSchema: tool.outputSchema ?? null,
+  sameDocument: (tool.source ?? tool.window) === window,
+}));
 ```
+
+Chrome 160 devuelve instancias nativas de `Tool`. Lee los atributos de forma explícita, usa `source` con `window` como alternativa en versiones anteriores y pasa la instancia original a `executeTool()`. Los esquemas y las anotaciones que se omiten pueden aparecer como `null`. Para reproducir la prueba nativa automatizada, usa Playwright con `SITE_ORIGIN` apuntando a la vista previa local y `WEBMCP_CHROME` al ejecutable de Chrome. Ejecuta `node .github/scripts/test-webmcp-native.cjs` y registra la versión, las capacidades y si el retorno usó bfcache.
 
 Deben aparecer `getProfile`, `getSkills`, `searchProjects`, `getProjectDetails`, `getResume`, `getContactInfo`, `searchArticles`, `getArticleDetails`.
 

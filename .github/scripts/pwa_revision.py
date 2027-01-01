@@ -23,6 +23,7 @@ ARTICLE_CATALOGS = {"/artigos/", "/en/articles/", "/es/articulos/"}
 RSS_PAGES = {route + "rss/" for route in ARTICLE_CATALOGS}
 ARTICLE_MANIFEST = "/assets/data/authorial-articles.json"
 OPTIONAL_SEARCH = {f"/assets/js/authorial-search-{lang}.mjs" for lang in ("pt-br", "en", "es-419")}
+OPTIONAL_SEARCH_IMPORTERS = {"/assets/js/authorial.js", "/assets/js/webmcp-tools.mjs"}
 
 
 def shell_paths(source: str) -> list[str]:
@@ -175,7 +176,7 @@ def verify_dependencies(root: Path, paths: list[str], groups: dict, fallbacks: l
             required.update(dependency for module in modules
                             if (dependency := local_dependency(path, module)) is not None)
             lazy_modules = re.findall(r'\bimport\(\s*["\']([^"\']+)["\']\s*\)', source)
-            optional = OPTIONAL_SEARCH if path == "/assets/js/authorial.js" else set()
+            optional = OPTIONAL_SEARCH if path in OPTIONAL_SEARCH_IMPORTERS else set()
             if optional:
                 # A single reconnect retry uses another module identity at the same HTTP URL.
                 lazy_modules = [module.removesuffix("#retry")
