@@ -84,10 +84,13 @@ export function createBookTools(language, data) {
       limit: { ...limit, description: labels.limit },
     }, { bookLanguage, total: count, chapters: array(chapter) }, ({ query, limit: maximum = 10 }) => {
       const terms = normalized(query).split(/\s+/u).filter(Boolean);
-      const chapters = data.chapters.filter(({ id, title, areaId, areaTitle }) => {
-        const text = normalized([id, title, areaId, areaTitle].join(" "));
-        return terms.every((term) => text.includes(term));
-      });
+      const chapters = data.chapters
+        // The validated catalog stores chapters under docs/<areaId>/<chapter>.md.
+        .map((chapter) => ({ ...chapter, areaId: chapter.url.split("/").at(-2) }))
+        .filter(({ id, title, areaId, areaTitle }) => {
+          const text = normalized([id, title, areaId, areaTitle].join(" "));
+          return terms.every((term) => text.includes(term));
+        });
       return { bookLanguage: data.book.bookLanguage, total: chapters.length, chapters: chapters.slice(0, maximum) };
     }),
     define("getBookStudyPaths", {}, { bookLanguage, guideUrl: uri, paths: array(path) },

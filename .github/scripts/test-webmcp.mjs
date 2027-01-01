@@ -58,7 +58,9 @@ test("book tools match public chapters, study guide, JSON-LD and the selected ed
     assert.ok(html.includes(paths.execute().guideUrl));
     for (const chapter of payload.chapters) {
       assert.ok(html.includes(`href="${chapter.url}"`));
-      assert.equal(search.execute({ query: chapter.id }).chapters[0].title, chapter.title);
+      const result = search.execute({ query: chapter.id }).chapters[0];
+      assert.equal(result.title, chapter.title);
+      assert.equal(result.areaId, snapshot.chapters.find(({ id }) => id === chapter.id).areaId);
     }
     assert.equal(edition.execute().edition.id, book.workExample.bookEdition);
     assert.equal(edition.execute().edition.publishedAt.slice(0, 10), book.workExample.datePublished);

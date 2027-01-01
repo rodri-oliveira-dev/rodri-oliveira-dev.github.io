@@ -367,7 +367,7 @@ def webmcp_data(snapshot, language, edition):
                "licenses": snapshot["licenses"], "canonicalUrls": canonical_urls,
                "pageUrl": canonical_urls[language]}
     chapter_list = [
-        {"id": cid, "title": chapters[cid]["title"], "areaId": area["id"],
+        {"id": cid, "title": chapters[cid]["title"],
          "areaTitle": area_title(area, language), "url": blob_url(source, chapters[cid]["path"])}
         for area in catalog["areas"] for cid in area["chapterIds"]
     ]
