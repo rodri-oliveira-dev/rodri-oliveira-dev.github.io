@@ -48,3 +48,25 @@ Referências consultadas em 2027-01-01 UTC. [Guia WebMCP](https://developer.chro
 O registrador oferece busca no título, descrição, tags e texto do índice autoral existente. Consultas com texto carregam o módulo de busca do idioma solicitado e aceitam apenas a revisão emitida pelo gerador junto ao catálogo WebMCP. Os resultados por metadados mantêm a precedência e a ordem anterior. Complementos por texto seguem na ordem do catálogo. O limite e o formato da resposta permanecem compatíveis. Uma consulta sem texto ou com índice ausente resolve pelo catálogo de metadados.
 
 Os índices pesavam de 69 a 82 KB na revisão da issue e continuam fora do precache. O PWA pode usar o cache de execução quando o índice já está disponível. O estado `published` permanece a fronteira editorial, inclusive para a evolução de agendamento da #530. A busca filtra o catálogo publicado antes de consultar trechos. O seletor de impacto do Lighthouse confere a revisão do índice contra o catálogo HTML e preserva a cobertura proporcional.
+
+## RF-06 — Matriz de evidências
+
+| Superfície | Evidência local | Resultado e cobertura |
+| --- | --- | --- |
+| Descoberta | Schema `ArdManifest` fixado, verificação determinística, 16 testes de Agent Readiness e assembly real do Pages | Ambos os catálogos, URLs e consultas equivalentes, digest da skill, Poppy e inclusão de `discover-book`. O assembly local confirmou a exclusão de skills internas. Dois testes unitários de symlinks foram pulados no Windows. |
+| Livro e serviços | 33 testes Python do livro, suítes WebMCP e de serviços, gerador e RSS em modo `--check` | Páginas, URLs canônicas, JSON-LD, capítulos, cinco percursos, edição, links PDF/EPUB e erros localizados. As descrições disponíveis e os títulos originais seguem o catálogo validado. |
+| WebMCP em navegador | Chrome 160.0.8195.19 e Chrome 159.0.8154.59 em preview local, com flags | Nove rotas em cada versão, execução nativa, 8/13/13 ferramentas e busca por termos exclusivos do corpo nos três idiomas. O ensaio do RF-04 observou bfcache real no Chrome 159. A repetição depois do RF-05 retornou pelo histórico sem bfcache. |
+| PWA e CSP | 11 testes da revisão, suítes do Service Worker e contratos locais de CSP, assembly com verificação do shell | Chrome 160 offline consultou texto em inglês pelo índice já visitado, voltou a metadados para o índice espanhol ainda ausente e executou a ferramenta do livro em espanhol. A fixture usou loopback e a revisão do candidato. |
+| Catálogo e SEO | Suítes editoriais, testes do seletor Lighthouse, teste de descoberta autoral em nove larguras, 38 testes SEO e geradores em modo `--check` | Markdown, catálogo, HTML, RSS, `llms.txt`, metadados, alternates e sitemap coerentes. O sitemap manteve as 53 URLs e atualizou as 51 páginas com WebMCP para `2027-01-01` UTC. As duas URLs restantes preservaram as datas anteriores. |
+| Interface e acessibilidade | 24 verificações de layout e teclado nas três landings do livro. Chromium 158 em 320, 360, 390, 768, 1024 e 1440 px. Firefox 159 e WebKit 27.2 em 390 e 1440 px | Claro, escuro e alto contraste, com cabeçalho, título, landmark principal e dois links de download. As três páginas funcionaram sem WebMCP e sem JavaScript. WebKit usou a preparação HTTP de loopback da CI e confirmou igualdade de geometria com a baseline em 18 combinações. |
+| Regressão | 209 casos Node em WebMCP, serviços, PWA, política de borda e seletor Lighthouse, testes de i18n e cliente autoral, 12 suítes Python, `git diff --check` | Passaram os casos executados. Os resultados dos checks hospedados pertencem ao PR. |
+
+O escopo público cobre o livro, a descoberta por agentes e a busca de artigos. O texto e os links das landings mantêm a seleção de formato e a leitura de capítulos nos três idiomas. A skill oferece os links recíprocos com o `llms.txt`. Nenhuma relação editorial nova entre artigos e serviços foi necessária para essa consulta.
+
+Skills aplicadas na revisão: `portfolio-webmcp`, `portfolio-agent-readiness`, `portfolio-geo-visibility`, `portfolio-seo-content-strategy`, `portfolio-seo-sitemap`, `portfolio-seo-audit`, `portfolio-editorial-ux`, `portfolio-design-governance`, `portfolio-accessibility`, `portfolio-localization` e `portfolio-ci-automation`.
+
+### Pendências de publicação
+
+- Verificar `GET`, `HEAD`, CORS e media types na origem publicada e repetir o teste do Origin Trial com flags padrão após publicação autorizada.
+- A restauração nativa com `pageshow.persisted` no Chrome 160 e a instalação em dispositivos físicos permanecem sem evidência. A matriz local usa desktop e emulação de largura.
+- Dados de Search Console, citações por agentes e demanda de busca ficaram fora da avaliação. O aceite da ADR 0062 cabe ao mantenedor.

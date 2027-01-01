@@ -4,6 +4,8 @@
 
 Accepted
 
+A evolução para ARD 1.0 e a inclusão da skill do livro estão propostas na [ADR 0062](0062-propor-evolucao-da-descoberta-agentica.md).
+
 ## Context
 
 O portfólio já oferece HTML trilíngue, SEO, sitemap, PWA e ferramentas WebMCP experimentais somente de leitura, mas agentes externos não possuem contratos padronizados para descobrir esse conteúdo. A solução precisa preservar a hospedagem no GitHub Pages, evitar exposição das skills operacionais do repositório e manter custo recorrente adicional zero.

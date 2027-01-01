@@ -14,8 +14,12 @@ Priorizar `/.well-known/ai-catalog.json` nas referências de descoberta, mantend
 
 Acrescentar a skill pública `discover-book` ao índice, aos dois manifestos e ao `llms.txt`. A skill referencia as três landings e identifica o idioma da obra. As ferramentas de navegador do livro consomem os dados do mesmo gerador das páginas e ficam disponíveis nas respectivas rotas.
 
+Estender a busca WebMCP de artigos com o índice autoral já distribuído, sob demanda por idioma. O catálogo publicado continua a validar as URLs e as edições. A revisão do índice é vinculada à do catálogo WebMCP, com busca por metadados quando a revisão esperada estiver indisponível.
+
 Manter dois formatos foi escolhido para preservar o contrato de consumidores legados. Publicar somente o catálogo deixaria esses consumidores sem o manifesto que consultam. Servir o mesmo envelope em ambos simplificaria a comparação dos arquivos, mas mudaria a forma histórica de `ard.json`.
 
 ## Consequences
 
 Consumidores atuais descobrem o catálogo preferencial; consumidores legados continuam a resolver o caminho existente. Os testes conferem paridade de entradas e integridade com o índice de skills. O media type recomendado é `application/ai-catalog+json`. A entrega de cabeçalhos depende da hospedagem e deve ser verificada após publicação autorizada.
+
+Um índice editorial estático por idioma atende a busca textual sem incluir o corpus no shell. A consulta assíncrona de WebMCP aproveita o cache de execução do PWA e respeita o cancelamento.

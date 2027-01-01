@@ -4,11 +4,11 @@
 
 ## Purpose and scope
 
-The site exposes eight general **read-only** tools plus five additional service-specific tools through the experimental [WebMCP Imperative API](https://developer.chrome.com/docs/ai/webmcp/imperative-api). Tools are registered inside a compatible browser tab using `document.modelContext.registerTool`. This is not a REST endpoint or a remote MCP server; the visual site remains unchanged.
+The site offers eight general read-only tools, five more on service pages, and five on the Engenharia .NET book pages. Tools register in a compatible browser tab using `document.modelContext.registerTool`. [WebMCP Imperative API](https://developer.chrome.com/docs/ai/webmcp/imperative-api)
 
-- Supported languages: `pt-BR`, `en`, and `es-419`. Tool descriptions follow the page locale, while individual calls may request any of the three response languages.
-- Pages: Portuguese, English and Spanish homepages, seven case studies and a localized resume per language, service pages, and original article indexes and reading pages.
-- Data: published professional information, seven featured projects and four consulting services; no external requests, credentials, analytics, or state changes.
+- Tool descriptions follow the page locale in `pt-BR`, `en`, or `es-419`. General and service tools accept a different response language through `language`.
+- Coverage includes homepages, case studies, resumes, services, the book, and original articles in all three locales.
+- Public data ships with the site, including the book catalog and the original article index.
 - Compatibility: if the WebMCP API is missing, or the page lacks a secure context, no tools are registered and the regular site still works.
 - Resume: dedicated HTML and PDF documents are published in `pt-BR`, `en`, and `es-419`; `getResume` returns the document matching `language`.
 
@@ -32,7 +32,7 @@ The site exposes eight general **read-only** tools plus five additional service-
 | [`.github/workflows/site-validation.yml`](../.github/workflows/site-validation.yml) | Runs tests in PR and `main` CI |
 | [`.github/workflows/deploy-pages.yml`](../.github/workflows/deploy-pages.yml) | Checks WebMCP modules are included in the GitHub Pages artifact |
 
-Each covered HTML page loads only `/assets/js/webmcp.js`. On the three services routes, the entry point lazy-loads `webmcp-services.mjs` and registers up to thirteen tools; other pages retain only the eight general tools. The integration uses native ES Modules and requires no bundler or npm package. The published CSP remains in effect.
+Each covered page loads `/assets/js/webmcp.js`. The service and book routes lazy-load their own module and register thirteen tools per route. Other covered pages expose the eight general tools. The integration uses native ES modules under the site's CSP.
 
 ## Public tools
 
@@ -63,6 +63,20 @@ Tool names and JSON property names are stable in English. Descriptions and human
 
 The tool assembles a draft in the browser from the summary and any optional details the visitor chooses to provide. The page keeps those details within the call and its result. It does not log, store, or transmit them, launch an app, or change external state. Review the draft before sending it manually.
 
+### Book tools
+
+These tools are available at `/livros/engenharia-dotnet/`, `/en/books/engenharia-dotnet/`, and `/es/libros/engenharia-dotnet/`. Labels, descriptions, and errors follow the page locale. The work, chapter titles, and official study paths are in Brazilian Portuguese.
+
+| Tool | Input | Response |
+| --- | --- | --- |
+| `getBookDetails` | Empty | Book identity, author, language, licenses, and canonical URLs |
+| `searchBookChapters` | `query?`, `limit?` | Published chapters with ID, title, topic, and URL. Default limit 10, maximum 20. `total` counts all matches |
+| `getBookStudyPaths` | Empty | Official guide and study paths with chapter IDs in published order |
+| `getLatestBookRelease` | Empty | ID, date, and URL of the current edition. `edition` is `null` when unavailable |
+| `getBookDownloadLinks` | Empty | Verified PDF and EPUB links, file size, and SHA-256 for the current edition. The list is empty when unavailable |
+
+The tools use the same verified snapshot as the book page generator. Readers can open the links returned by the tools.
+
 ### Locale and error contract
 
 - Omitting `language` uses the current HTML page's `lang` value: `pt-BR` on `/`, `en` on `/en/` and `es-419` on `/es/`.
@@ -90,7 +104,7 @@ Sample tool request:
 ### Contracts and readiness
 
 - General tools advertise localized titles, `inputSchema` and `outputSchema` covering success and errors. An internal failure returns `INTERNAL_ERROR` with a localized message.
-- `searchArticles` matches all terms across titles, descriptions and tags regardless of case or accents. The `tag` filter accepts a stable ID or the localized label. `query` allows up to 120 characters, `tag` up to 80, and `limit` is 1–20 with a default of 20. `total` counts matches before the limit. Returned tags retain their stable IDs.
+- `searchArticles` matches terms across titles, descriptions, tags, and indexed article text regardless of case or accents. A text query loads the index for the requested language. Metadata matches come first and remain available when the index is missing. The `tag` filter accepts a stable ID or localized label. `query` allows up to 120 characters, `tag` up to 80, and `limit` runs from 1 to 20 with a default of 20. `total` counts matches before the limit. Returned tags retain their stable IDs.
 - `getArticleDetails` takes the `articleId` returned by search. The edition determines the language when `language` is omitted. An unknown ID, a draft or an explicit language mismatch returns `ARTICLE_NOT_FOUND`. `publishedAt` uses `YYYY-MM-DD`. `summary` reuses the published editorial description from the index.
 - `getProjectDetails` adds `context`, `challenges`, `architecturalDecisions` and `results` to the `project` object. Resume dates in `period.start` and `period.end` retain the published year or month precision. `period.end: null` marks an ongoing role or employment.
 
@@ -108,7 +122,7 @@ node --test .github/scripts/test-webmcp-services.mjs
 node .github/scripts/test-site-i18n.cjs
 ```
 
-The first suite verifies the eight general tools. The services suite checks five versioned tool definitions, all three locales, output schemas and errors, route-specific registration, browser lifecycle/bfcache simulation, and HTML/content parity across the three service pages. Both are dependency-free and run in the `Site validation` workflow with Node.js 24.
+The first suite verifies the general and book tools. The services suite checks five versioned tool definitions, all three locales, output schemas and errors, route-specific registration, browser lifecycle, and HTML parity. Both run with Node.js 24 in `Site validation`.
 
 The GitHub Pages build verifies the general and services WebMCP modules are present in the `_site` static artifact. **Mocked tests do not prove real-browser compatibility.** Use the manual smoke test below in addition to CI.
 
