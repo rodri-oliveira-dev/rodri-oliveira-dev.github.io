@@ -93,11 +93,11 @@ def collect(previous, catalog, releases, observed_at):
         require(previous_positions.get(asset_id, position) == position, "book download asset ID changed position")
     if not editions and previous is None:
         return None
-    numbers = totals(editions)
-    if previous and all(previous[key] == numbers[key] for key in COUNTERS):
+    if previous and editions == previous_editions:
         return previous
     valid_timestamp(observed_at)
     if previous:
         require(observed_at > previous["observedAt"], "book downloads observation did not advance")
+    numbers = totals(editions)
     return validate({"schemaVersion": 1, "observedAt": observed_at, **numbers,
                      "editions": dict(sorted(editions.items()))})

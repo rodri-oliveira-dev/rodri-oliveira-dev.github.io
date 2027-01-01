@@ -200,6 +200,37 @@ class BookCatalogTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             downloads.validate({**replacement, "total": 35})
 
+    def test_equal_count_replacement_preserves_the_new_id_for_the_next_observation(self):
+        source = BookSource()
+        first = "2026-12-29T12:00:00Z"
+        next_day = "2026-12-30T12:00:00Z"
+        previous = downloads.collect(None, self.approved, source.releases, first)
+        pdf = source.releases[0]["assets"][0]
+        pdf["id"] = 100
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            editorial = root / "editorial.json"
+            metric = root / downloads.SNAPSHOT
+            sync.prepare(self.approved, source, editorial, downloads_output=metric, observed_at=next_day,
+                         previous_downloads=previous)
+            self.assertFalse(editorial.exists())
+            replacement = downloads.load_snapshot(root)
+            self.assertEqual(replacement["total"], previous["total"])
+            self.assertEqual(replacement["editions"][source.releases[0]["tag_name"]]["pdf"]["id"], 100)
+            self.assertEqual(replacement["observedAt"], next_day)
+            for lang in render.ROUTES:
+                self.assertEqual(render.render(self.approved, lang, replacement),
+                                 render.render(self.approved, lang, previous))
+            metric.unlink()
+            pdf["download_count"] -= 1
+            with self.assertRaisesRegex(ValueError, "same asset"):
+                downloads.collect(replacement, self.approved, source.releases, "2026-12-31T12:00:00Z")
+            with patch("builtins.print") as diagnostic:
+                sync.prepare(self.approved, source, editorial, downloads_output=metric,
+                             previous_downloads=replacement, observed_at="2026-12-31T12:00:00Z")
+            diagnostic.assert_called_once()
+            self.assertFalse(metric.exists())
+
     def test_release_list_paginates_filters_and_rejects_repeated_pages(self):
         source = sync.GitHubSource()
         official = release(OLD_EDITION, "2026-11-26")
