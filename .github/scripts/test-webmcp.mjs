@@ -10,13 +10,113 @@ import { createPortfolioTools, matchesSchema } from "../../assets/js/webmcp-tool
 import { ARTICLES } from "../../assets/js/webmcp-articles-data.mjs";
 import publicContent from "../../assets/js/webmcp-public-content.mjs";
 import { createWebMCPRegistry } from "../../assets/js/webmcp.js";
+import { createBookTools } from "../../assets/js/webmcp-book.mjs";
 
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 const read = (relative) => readFileSync(path.join(ROOT, relative), "utf8");
 const NAMES = ["getProfile", "getSkills", "searchProjects", "getProjectDetails", "getResume", "getContactInfo", "searchArticles", "getArticleDetails"];
 const PAGE = { "pt-BR": "index.html", en: "en/index.html", "es-419": "es/index.html" };
+const BOOK_ROUTES = { "pt-BR": "/livros/engenharia-dotnet/", en: "/en/books/engenharia-dotnet/",
+  "es-419": "/es/libros/engenharia-dotnet/" };
+const BOOK_NAMES = ["getBookDetails", "searchBookChapters", "getBookStudyPaths", "getLatestBookRelease", "getBookDownloadLinks"];
 const tools = (language) => createPortfolioTools(language, ARTICLES, publicContent);
 const call = (language, name, input = {}) => tools(language).find((tool) => tool.name === name).execute(input);
+
+test("book tools match public chapters, study guide, JSON-LD and the selected edition in every locale", () => {
+  const snapshot = JSON.parse(read("assets/data/engenharia-dotnet.v2.json"));
+  const titles = new Set();
+  for (const [language, route] of Object.entries(BOOK_ROUTES)) {
+    const html = read(route.slice(1) + "index.html");
+    const payload = JSON.parse(html.match(/id="webmcp-book-data"[^>]*>([^<]+)<\/script>/u)[1]);
+    const lod = JSON.parse(html.match(/type="application\/ld\+json">([^<]+)<\/script>/u)[1]);
+    const book = lod["@graph"].find((node) => node["@type"] === "Book");
+    const definitions = createBookTools(language, payload);
+    assert.deepEqual(definitions.map((tool) => tool.name), BOOK_NAMES);
+    for (const definition of definitions) {
+      assert.equal(definition.annotations.readOnlyHint, true);
+      assert.equal(matchesSchema(definition.execute(), definition.outputSchema), true);
+      assert.equal(definition.execute().language, language);
+      assert.equal(definition.execute({ extra: 1 }).error.code, "INVALID_INPUT");
+      const signal = AbortSignal.abort();
+      assert.throws(() => definition.execute({}, { signal }), { name: "AbortError" });
+    }
+    const [details, search, paths, edition, download] = definitions;
+    titles.add(details.title);
+    assert.equal(details.execute().book.title, book.name);
+    assert.equal(details.execute().book.author.id, book.author["@id"]);
+    assert.equal(details.execute().book.bookLanguage, book.inLanguage);
+    assert.equal(details.execute().book.licenses.editorial, book.license);
+    assert.equal(details.execute().book.pageUrl, SITE_URL + route);
+    assert.deepEqual(details.execute().book.canonicalUrls,
+      Object.fromEntries(Object.entries(BOOK_ROUTES).map(([lang, url]) => [lang, SITE_URL + url])));
+    assert.equal(search.execute({ limit: 1 }).chapters.length, 1);
+    assert.equal(search.execute().total, snapshot.chapters.filter((chapter) => chapter.status === "published").length);
+    assert.equal(search.execute({ query: "dominio c11" }).chapters[0].id, "C11");
+    assert.equal(search.execute({ query: "inexistente591" }).total, 0);
+    assert.equal(search.execute({ limit: 21 }).error.message, MESSAGES[language].invalidInput);
+    assert.deepEqual(paths.execute().paths, snapshot.catalog.studyPaths);
+    assert.ok(html.includes(paths.execute().guideUrl));
+    for (const chapter of payload.chapters) {
+      assert.ok(html.includes(`href="${chapter.url}"`));
+      assert.equal(search.execute({ query: chapter.id }).chapters[0].title, chapter.title);
+    }
+    assert.equal(edition.execute().edition.id, book.workExample.bookEdition);
+    assert.equal(edition.execute().edition.publishedAt.slice(0, 10), book.workExample.datePublished);
+    assert.deepEqual(download.execute().links.map(({ url }) => url), book.workExample.encoding.map(({ contentUrl }) => contentUrl));
+    assert.ok(download.execute().links.every(({ url }) => html.includes(`href="${url}"`)));
+    download.execute().links.pop();
+    assert.equal(download.execute().links.length, 2);
+    const [, , , unavailable, noLinks] = createBookTools(language, { ...payload, release: null, downloads: [] });
+    assert.equal(unavailable.execute().edition, null);
+    assert.deepEqual(noLinks.execute().links, []);
+    assert.equal(matchesSchema(noLinks.execute(), noLinks.outputSchema), true);
+  }
+  assert.equal(titles.size, 3);
+});
+
+test("book registration is route-scoped, isolated, and restored once with a fresh signal", () => {
+  const runner = `
+    import { readFileSync } from "node:fs";
+    import assert from "node:assert/strict";
+    const route = "/en/books/engenharia-dotnet/";
+    const html = readFileSync("." + route + "index.html", "utf8");
+    const body = html.split('data-route="' + route + '">')[1].split("</script>")[0];
+    const handlers = new Map();
+    globalThis.window = { isSecureContext: true, addEventListener(name, fn) { handlers.set(name, fn); } };
+    const registered = [];
+    let ready;
+    globalThis.document = {
+      documentElement: { lang: "en" }, location: { pathname: process.argv[1] },
+      getElementById: () => ({ dataset: { route }, textContent: body }),
+      modelContext: {
+        registerTool(tool, { signal }) {
+          if (tool.name === "searchBookChapters") throw Error("refused");
+          registered.push([tool.name, signal]);
+        },
+        waitForToolsUntil(value) { ready = value; },
+      },
+    };
+    const entry = await import("./assets/js/webmcp.js");
+    await ready;
+    const outcomes = await entry.webMCPRegistrations;
+    const before = registered.map(([name]) => name).sort();
+    const oldSignal = registered[0][1];
+    handlers.get("pagehide")();
+    handlers.get("pageshow")({ persisted: true });
+    handlers.get("pageshow")({ persisted: true });
+    await ready;
+    assert.equal(oldSignal.aborted, true);
+    assert.ok(registered.slice(before.length).every(([, signal]) => signal !== oldSignal && !signal.aborted));
+    assert.deepEqual(registered.slice(before.length).map(([name]) => name).sort(), before);
+    console.log(JSON.stringify({ before, failures: outcomes.filter(({ status }) => status === "rejected").length }));
+  `;
+  const run = (path) => JSON.parse(execFileSync(process.execPath,
+    ["--input-type=module", "--eval", runner, path], { cwd: ROOT, encoding: "utf8" }));
+  assert.deepEqual(run(BOOK_ROUTES.en), {
+    before: [...NAMES, ...BOOK_NAMES.filter((name) => name !== "searchBookChapters")].sort(), failures: 1,
+  });
+  assert.deepEqual(run("/en/"), { before: [...NAMES].sort(), failures: 0 });
+});
 
 test("authorial search respects language, tags, canonical URLs and publication state", () => {
   const fixture = [

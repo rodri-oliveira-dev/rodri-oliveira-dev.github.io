@@ -11,7 +11,7 @@ from unittest.mock import Mock, patch
 from urllib.parse import urlsplit
 import xml.etree.ElementTree as ET
 
-from book_catalog import BOOK_ID, LEGACY_SNAPSHOT, blob_url, asset_url, load_snapshot, release_url, validate_snapshot
+from book_catalog import BOOK_ID, LEGACY_SNAPSHOT, ROADMAP_PATH, blob_url, asset_url, load_snapshot, release_url, validate_snapshot
 from book_release_notes import MAX_NOTES_BYTES, extract_notes, render_notes
 
 
@@ -81,6 +81,9 @@ class BookSource:
         if path == AREA_INDEX:
             return "\n".join(f"- **{cid} · Fundamental · Publicado:**\n  [Fundamentos {cid}]({Path(chapter_file(cid)).name})"
                              for cid in self.ids)
+        if path == ROADMAP_PATH:
+            links = " ".join(f"[{cid}]({chapter_file(cid).removeprefix('docs/')})" for cid in self.ids)
+            return f"## Sequência de leitura\n\n### 1. Fundamentos\n\n{links}\n\n## Acompanhamento\n"
         cid = Path(path).name[:3].upper()
         day = "2026-12-26" if self.revised and commit == AFTER else "2026-11-26"
         return f"# {cid} — Fundamentos {cid}\n\n> **Última revisão:** {day}\n"
@@ -102,7 +105,7 @@ class BookCatalogTests(unittest.TestCase):
         fixture["licenses"]["code"] = blob_url(BEFORE, "LICENSE-CODE")
         fixture["catalog"] = dict(sourceCommit=BEFORE, indexPath=INDEX, areas=[
             dict(id=AREA, title="Linguagem e runtime", path=AREA_INDEX, chapterIds=["C01"]),
-        ])
+        ], studyPaths=[dict(id="roadmap-1", title="Fundamentos", chapterIds=["C01"])])
         fixture["chapters"] = [dict(id="C01", areaId=AREA, title="Fundamentos C01", path=chapter_file("C01"),
                                     revisionCommit=BEFORE, status="published", publishedOn=None, revisedOn=None, withdrawnOn=None)]
         edition, _ = sync.edition_from_release(BookSource(), release(OLD_EDITION, "2026-11-26"), BEFORE)
@@ -120,6 +123,18 @@ class BookCatalogTests(unittest.TestCase):
             self.assertIn("No editorial changes", sync.prepare(self.approved, source, output))
             self.assertEqual(source.verified, [self.approved["referenceEditionTag"]])
             self.assertFalse(output.exists())
+
+    def test_public_study_paths_follow_the_verified_catalog(self):
+        source = BookSource(("C01", "C02"))
+        result, _ = sync.reconcile(self.approved, source)
+        self.assertEqual(result["catalog"]["studyPaths"][0]["chapterIds"], ["C01", "C02"])
+        before = deepcopy(self.approved)
+        original = source.markdown
+        source.markdown = lambda commit, path: (original(commit, path).replace("c02-fundamentos", "c02-draft")
+                                                if path == ROADMAP_PATH else original(commit, path))
+        with self.assertRaisesRegex(ValueError, "disagrees"):
+            sync.reconcile(self.approved, source)
+        self.assertEqual(self.approved, before)
 
     def test_new_chapter_neither_changes_edition_nor_fabricates_dates(self):
         source = BookSource(("C01", "C02"))

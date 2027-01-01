@@ -24,6 +24,7 @@ ROUTES = {
 HOMES = {"pt-BR": "/", "en": "/en/", "es-419": "/es/"}
 HREFLANG = {"pt-BR": "pt-BR", "en": "en", "es-419": "es"}
 RSS_ROUTE = ROUTES["pt-BR"] + "feed.xml"
+ROADMAP_PATH = "docs/roadmap-de-estudos.md"
 BOOK_ID = "engenharia-dotnet"
 TITLE = "Engenharia .NET: Da linguagem à arquitetura de software"
 AUTHOR = {"name": "Rodrigo de Oliveira", "id": SITE_ORIGIN + "/#person"}
@@ -139,7 +140,7 @@ def validate_snapshot(snapshot):
     require((snapshot["bookId"], snapshot["title"], snapshot["bookLanguage"], snapshot["author"]) ==
             (BOOK_ID, TITLE, "pt-BR", AUTHOR), "book identity")
     catalog = snapshot["catalog"]
-    fields(catalog, "sourceCommit indexPath areas")
+    fields(catalog, "sourceCommit indexPath areas" + (" studyPaths" if "studyPaths" in catalog else ""))
     require(matches(catalog["sourceCommit"], SHA) and catalog["indexPath"] == "docs/indice.md", "catalog provenance")
     require(snapshot["licenses"] == {"editorial": EDITORIAL_LICENSE,
                                      "code": blob_url(catalog["sourceCommit"], "LICENSE-CODE")}, "licensing URLs")
@@ -179,6 +180,18 @@ def validate_snapshot(snapshot):
         seen_chapters[cid] = chapter
     require(active == area_chapters, "chapter and area indexes disagree")
     require(list(seen_chapters) == sorted(seen_chapters), "chapter order")
+    study_paths = catalog.get("studyPaths", [])
+    require(isinstance(study_paths, list) and len(study_paths) <= 40, "study paths")
+    path_ids = set()
+    for path in study_paths:
+        fields(path, "id title chapterIds")
+        require(matches(path["id"], r"roadmap-[1-9][0-9]?") and path["id"] not in path_ids
+                and safe_title(path["title"]), "study path identity")
+        path_ids.add(path["id"])
+        ids = path["chapterIds"]
+        require(isinstance(ids, list) and ids and len(ids) <= len(active)
+                and all(matches(cid, ID) and cid in active for cid in ids)
+                and len(ids) == len(set(ids)), "study path chapter references")
 
     require(isinstance(snapshot["editions"], list) and len(snapshot["editions"]) <= 100, "editions")
     editions = {}

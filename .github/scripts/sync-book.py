@@ -15,7 +15,7 @@ from urllib.parse import urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from book_catalog import (
-    BOOK_ID, DIGEST, ID, MAX_ASSET_BYTES, REPOSITORY, ROOT, SHA, SLUG, asset_url, blob_url,
+    BOOK_ID, DIGEST, ID, MAX_ASSET_BYTES, REPOSITORY, ROADMAP_PATH, ROOT, SHA, SLUG, asset_url, blob_url,
     event_id, load_snapshot, matches, serialized, sort_events, unique_object, upgrade_snapshot, valid_day, validate_snapshot,
 )
 from book_release_notes import extract_notes, render_notes
@@ -31,6 +31,8 @@ MAX_MARKDOWN = 512 * 1024
 CENTRAL_AREA = re.compile(rf"^\d+\. \[([^\]]+)\]\(({SLUG})/indice\.md\)")
 CENTRAL_CHAPTER = re.compile(rf"^- \[({ID}) — ([^\]]+)\]\(({SLUG}/c[0-9]+-{SLUG}\.md)\)$")
 AREA_CHAPTER = re.compile(rf"^- \*\*({ID}) · [^*\n]+:\*\*\s*\[([^\]]+)\]\((c[0-9]+-{SLUG}\.md)\)", re.M)
+ROADMAP_HEADING = re.compile(r"^### ([1-9][0-9]?)\. (.+)$", re.M)
+ROADMAP_CHAPTER = re.compile(rf"\[({ID})\]\(([^\s)]+)\)")
 METADATA_DAY = {
     "publication": re.compile(r"^> \*\*Data de publicação:\*\* (\S+)\s*$", re.M),
     "revision": re.compile(r"^> \*\*Última revisão:\*\* (\S+)\s*$", re.M),
@@ -158,7 +160,7 @@ class GitHubSource:
 
 def catalog_entries(source, head, tree):
     central_path = "docs/indice.md"
-    required = {central_path, "docs/roadmap-de-estudos.md", "LICENSE-CODE"}
+    required = {central_path, ROADMAP_PATH, "LICENSE-CODE"}
     if not required <= tree.keys():
         raise ValueError("Missing required book source path")
     central = source.markdown(head, central_path)
@@ -192,6 +194,29 @@ def catalog_entries(source, head, tree):
     if set(expected) != set(chapters):
         raise ValueError("Incomplete book area coverage")
     return areas, chapters
+
+
+def study_paths(markdown, chapters):
+    _, section, sequence = markdown.partition("## Sequência de leitura\n")
+    if not section:
+        raise ValueError("Missing reading sequence in the book roadmap")
+    sequence = sequence.split("\n## ", 1)[0]
+    headings = list(ROADMAP_HEADING.finditer(sequence))
+    if not headings:
+        raise ValueError("Missing numbered study paths in the book roadmap")
+    paths = []
+    for index, heading in enumerate(headings):
+        number, title = heading.groups()
+        end = headings[index + 1].start() if index + 1 < len(headings) else len(sequence)
+        chapter_ids = {}
+        for cid, relative in ROADMAP_CHAPTER.findall(sequence[heading.end():end]):
+            if chapters.get(cid, {}).get("path") != f"docs/{relative}":
+                raise ValueError("Study path chapter disagrees with the public catalog")
+            chapter_ids[cid] = None
+        if not chapter_ids:
+            raise ValueError("A published study path has no chapter references")
+        paths.append({"id": f"roadmap-{number}", "title": title, "chapterIds": list(chapter_ids)})
+    return paths
 
 
 def evidence_day(markdown, kind):
@@ -285,8 +310,11 @@ def reconcile_chapters(snapshot, source, head, tree, events, withdrawals):
                 events.append(event("chapter-revised", cid, head, path))
         chapters.append({**current, "revisionCommit": head, "status": "published", "publishedOn": published,
                          "revisedOn": revised, "withdrawnOn": None})
-    if areas != snapshot["catalog"]["areas"] or chapters != snapshot["chapters"]:
-        snapshot["catalog"] = {"sourceCommit": head, "indexPath": "docs/indice.md", "areas": areas}
+    paths = study_paths(source.markdown(head, ROADMAP_PATH), upstream)
+    if (areas != snapshot["catalog"]["areas"] or chapters != snapshot["chapters"]
+            or paths != snapshot["catalog"].get("studyPaths")):
+        snapshot["catalog"] = {"sourceCommit": head, "indexPath": "docs/indice.md", "areas": areas,
+                               "studyPaths": paths}
         snapshot["licenses"]["code"] = blob_url(head, "LICENSE-CODE")
     snapshot["chapters"] = chapters
 

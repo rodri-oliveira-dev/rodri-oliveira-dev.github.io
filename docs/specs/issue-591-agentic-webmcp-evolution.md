@@ -24,3 +24,9 @@ O catálogo é o primeiro link de descoberta no `llms.txt`. O caminho legado con
 - [ARD 1.0, schema JSON Draft 2020-12, revisão fixada](https://github.com/ards-project/ard-spec/blob/9335e2d8f62d0da8e3f9dadadaee815c2b51b4e3/spec/schemas/ard-entry.schema.json)
 - [Gramática CDDL do AI Catalog fixada pela mesma revisão ARD](https://github.com/ards-project/ard-spec/blob/9335e2d8f62d0da8e3f9dadadaee815c2b51b4e3/spec/schemas/ai-catalog.cddl)
 - [Revisão original do AI Catalog referenciada pelo ARD](https://github.com/Agent-Card/ai-catalog/blob/579333fa30f843e7573deab9e2b2aa6b1b28f2a2/specification/ai-catalog.md#cddl-schema)
+
+## RF-02 — Projeção do livro
+
+O coletor lê os percursos publicados no guia oficial fixado pelo mesmo commit do catálogo e confere cada referência contra o caminho e ID do capítulo publicado. O snapshot continua aceitando catálogos anteriores sem `studyPaths`. A prova inicial encontrou cinco percursos. O gerador das três páginas emite os dados para consumo local, com IDs e ordem do catálogo, título oficial, tema, links, metadados da edição selecionada e arquivos verificados na coleta editorial. O snapshot atual oferece títulos e temas dos capítulos. As descrições ficam restritas àquelas presentes na fonte, como a descrição localizada do livro.
+
+O registrador carrega a ferramenta do livro somente quando a rota corresponde ao documento gerado. A descoberta usa o mesmo ciclo de vida WebMCP do site. A revisão do shell inclui o módulo, para leitura offline, além das páginas e do snapshot que já integram a distribuição estática. As três URLs indexáveis do livro receberam novo `lastmod`.

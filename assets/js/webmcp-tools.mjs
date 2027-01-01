@@ -145,9 +145,11 @@ const READ_ONLY = Object.freeze({
   openWorldHint: false,
 });
 
-function normalized(value = "") {
+export function normalized(value = "") {
   return value.normalize("NFD").replace(/\p{M}/gu, "").trim().toLowerCase();
 }
+
+export { array, object, output, READ_ONLY, string, uri };
 
 function failure(language, code, message) {
   return { language, error: { code, message } };

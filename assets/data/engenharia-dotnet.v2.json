@@ -107,6 +107,64 @@
           "C35"
         ]
       }
+    ],
+    "studyPaths": [
+      {
+        "id": "roadmap-1",
+        "title": "Fundamentos de C# e autonomia no desenvolvimento",
+        "chapterIds": [
+          "C01",
+          "C02",
+          "C03",
+          "C04",
+          "C05"
+        ]
+      },
+      {
+        "id": "roadmap-2",
+        "title": "Qualidade, testes e responsabilidade profissional",
+        "chapterIds": [
+          "C30",
+          "C23",
+          "C24",
+          "C33",
+          "C28"
+        ]
+      },
+      {
+        "id": "roadmap-3",
+        "title": "Desenho de aplicações e modelagem do domínio",
+        "chapterIds": [
+          "C13",
+          "C30",
+          "C11",
+          "C12",
+          "C14"
+        ]
+      },
+      {
+        "id": "roadmap-4",
+        "title": "Arquitetura e evolução de sistemas",
+        "chapterIds": [
+          "C19",
+          "C27",
+          "C29",
+          "C15",
+          "C16",
+          "C18",
+          "C34"
+        ]
+      },
+      {
+        "id": "roadmap-5",
+        "title": "Decisões complexas e influência técnica",
+        "chapterIds": [
+          "C17",
+          "C18",
+          "C19",
+          "C30"
+        ]
+      }
     ]
   },
   "chapters": [

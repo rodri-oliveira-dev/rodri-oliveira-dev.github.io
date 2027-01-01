@@ -8,10 +8,11 @@ from urllib.parse import urlsplit
 
 from analytics_html import meta_csp
 from book_catalog import (
-    COVER, EVENT_LABELS, HOMES, HREFLANG, ROOT, ROUTES, RSS_ROUTE, SITE_ORIGIN, SOCIAL_IMAGE, UPSTREAM,
+    COVER, EVENT_LABELS, HOMES, HREFLANG, ROADMAP_PATH, ROOT, ROUTES, RSS_ROUTE, SITE_ORIGIN, SOCIAL_IMAGE, UPSTREAM,
     asset_url, blob_url, book_entity, load_snapshot, release_url,
 )
 from book_release_notes import render_notes
+from webmcp_origin_trial import REGISTER_SCRIPT, meta_line
 
 
 COPY = {
@@ -208,6 +209,11 @@ def edition_notes(edition, copy):
     return f'{language}<div class="book-release-notes" lang="pt-BR">{notes}</div>'
 
 
+def area_title(area, language):
+    titles = AREA_LABELS.get(area["id"])
+    return titles[0 if language == "en" else 1] if titles and language != "pt-BR" else area["title"]
+
+
 def catalog_sections(snapshot, language):
     catalog = snapshot["catalog"]
     copy = COPY[language]
@@ -215,7 +221,7 @@ def catalog_sections(snapshot, language):
     sections = []
     for area in catalog["areas"]:
         titles = AREA_LABELS.get(area["id"])
-        title = (titles[0 if language == "en" else 1] if titles and language != "pt-BR" else area["title"])
+        title = area_title(area, language)
         label_lang = ' lang="pt-BR"' if not titles and language != "pt-BR" else ""
         area_url = blob_url(catalog["sourceCommit"], area["path"])
         items = []
@@ -350,6 +356,39 @@ def structured_data(language, description, edition):
                       ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c")
 
 
+def webmcp_data(snapshot, language, edition):
+    catalog = snapshot["catalog"]
+    source = catalog["sourceCommit"]
+    canonical_urls = {lang: SITE_ORIGIN + path for lang, path in ROUTES.items()}
+    chapters = {item["id"]: item for item in snapshot["chapters"] if item["status"] == "published"}
+    description = COPY[language]["description"]
+    details = {"id": snapshot["bookId"], "title": snapshot["title"], "description": description,
+               "author": snapshot["author"], "bookLanguage": snapshot["bookLanguage"],
+               "licenses": snapshot["licenses"], "canonicalUrls": canonical_urls,
+               "pageUrl": canonical_urls[language]}
+    chapter_list = [
+        {"id": cid, "title": chapters[cid]["title"], "areaId": area["id"],
+         "areaTitle": area_title(area, language), "url": blob_url(source, chapters[cid]["path"])}
+        for area in catalog["areas"] for cid in area["chapterIds"]
+    ]
+    release = None if edition is None else {
+        "id": edition["tag"], "publishedAt": edition["publishedAt"], "url": release_url(edition["tag"]),
+    }
+    downloads = [] if edition is None else [
+        {"format": fmt, "url": asset_url(edition["tag"], asset["name"]),
+         "sizeBytes": asset["sizeBytes"], "sha256": asset["sha256"]}
+        for fmt, asset in edition["assets"].items()
+    ]
+    return json.dumps({
+        "book": details,
+        "chapters": chapter_list,
+        "studyPaths": catalog.get("studyPaths", []),
+        "guideUrl": blob_url(source, ROADMAP_PATH),
+        "release": release,
+        "downloads": downloads,
+    }, ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c")
+
+
 def render(snapshot, language):
     copy = COPY[language]
     title = escape(snapshot["title"], quote=True)
@@ -375,7 +414,7 @@ def render(snapshot, language):
     chapters = copy["one_chapter"] if chapter_count == 1 else copy["area_count"].format(count=chapter_count)
     areas = copy["one_area"] if area_count == 1 else copy["area_total"].format(count=area_count)
     index = book_link(blob_url(source, snapshot["catalog"]["indexPath"]), copy["index"])
-    roadmap = book_link(blob_url(source, "docs/roadmap-de-estudos.md"), copy["roadmap"])
+    roadmap = book_link(blob_url(source, ROADMAP_PATH), copy["roadmap"])
     releases = book_link(f"{UPSTREAM}/releases", copy["releases"], ' class="button secondary"')
     code_license = book_link(snapshot["licenses"]["code"], "MIT")
     title_parts = title.split(": ", 1)
@@ -388,7 +427,7 @@ def render(snapshot, language):
 <html lang="{language}">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+{meta_line()}  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   {meta_csp()}
   <meta name="referrer" content="strict-origin-when-cross-origin">
   <title>{title} | Rodrigo de Oliveira</title>
@@ -500,6 +539,8 @@ def render(snapshot, language):
     <a class="text-link" href="{home}">{copy['back']}</a><a class="text-link" href="{home}#projects">{copy['projects']}</a></div></footer>
   <script src="/assets/js/site.js" defer></script>
   <script src="/assets/js/pwa-register.js" defer></script>
+  <script type="application/json" id="webmcp-book-data" data-route="{route}">{webmcp_data(snapshot, language, edition)}</script>
+  {REGISTER_SCRIPT}
 </body>
 </html>
 '''
