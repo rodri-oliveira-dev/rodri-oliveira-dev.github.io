@@ -16,6 +16,9 @@ DC = "http://purl.org/dc/elements/1.1/"
 MEDIA = "http://search.yahoo.com/mrss/"
 FEED_TYPE = "application/rss+xml"
 CHANNEL_IMAGE = "/assets/brand/apple-touch-icon-ipad-76x76.png"
+# Year is versioned metadata; updating it is an explicit editorial change.
+# Never derive it from the build clock: the same revision must generate identical RSS.
+COPYRIGHT_YEAR = 2027
 RIGHTS_RESERVED = {
     "pt-BR": "Todos os direitos reservados.",
     "en": "All rights reserved.",
@@ -32,8 +35,7 @@ def rss_date(value: str) -> str:
 
 
 def copyright_notice(language: str) -> str:
-    year = datetime.now(timezone.utc).year
-    return f"Copyright © {year} Rodrigo de Oliveira. {RIGHTS_RESERVED[language]}"
+    return f"Copyright © {COPYRIGHT_YEAR} Rodrigo de Oliveira. {RIGHTS_RESERVED[language]}"
 
 
 def jpeg_dimensions(data: bytes) -> tuple[int, int]:
