@@ -11,6 +11,7 @@ from unittest.mock import Mock, patch
 from urllib.parse import urlsplit
 import xml.etree.ElementTree as ET
 
+import book_downloads as downloads
 from book_catalog import BOOK_ID, LEGACY_SNAPSHOT, ROADMAP_PATH, blob_url, asset_url, load_snapshot, release_url, validate_snapshot
 from book_release_notes import MAX_NOTES_BYTES, extract_notes, render_notes
 
@@ -51,7 +52,9 @@ def release(sha, day):
              f"{BOOK_ID}.epub.sigstore.json", "SHA256SUMS"]
     return dict(tag_name=tag, published_at=f"{day}T12:30:00Z", draft=False, prerelease=False,
                 assets=[dict(name=name, browser_download_url=asset_url(tag, name), size=420,
-                             digest="sha256:" + "a" * 64, state="uploaded") for name in names])
+                             digest="sha256:" + "a" * 64, state="uploaded",
+                             id=int(sha[0], 16) * 10 + index, download_count=count)
+                        for index, (name, count) in enumerate(zip(names, (1200, 34, 750, 840, 950), strict=True))])
 
 
 class BookSource:
@@ -123,6 +126,100 @@ class BookCatalogTests(unittest.TestCase):
             self.assertIn("No editorial changes", sync.prepare(self.approved, source, output))
             self.assertEqual(source.verified, [self.approved["referenceEditionTag"]])
             self.assertFalse(output.exists())
+
+    def test_download_counters_share_one_inventory_and_skip_book_downloads_for_metrics_only(self):
+        source = BookSource()
+        source.tags = Mock(wraps=source.tags)
+        first = "2026-12-30T12:00:00Z"
+        next_day = "2026-12-31T12:00:00Z"
+        with tempfile.TemporaryDirectory() as directory:
+            editorial = Path(directory) / "editorial.json"
+            metric = Path(directory) / downloads.SNAPSHOT
+            sync.prepare(self.approved, source, editorial, downloads_output=metric, observed_at=first)
+            approved = downloads.load_snapshot(Path(directory))
+            self.assertEqual((approved["pdf"], approved["epub"], approved["total"]), (1200, 34, 1234))
+            self.assertFalse(editorial.exists())
+            self.assertEqual(source.verified, [])
+            source.tags.assert_called_once()
+            metric.unlink()
+            sync.prepare(self.approved, source, editorial, downloads_output=metric, observed_at=next_day,
+                         previous_downloads=approved)
+            self.assertFalse(metric.exists())
+            source.releases[0]["assets"][0]["download_count"] = True
+            with patch("builtins.print") as diagnostic:
+                sync.prepare(self.approved, source, editorial, downloads_output=metric, observed_at=next_day,
+                             previous_downloads=approved)
+                diagnostic.assert_called_once()
+            self.assertFalse(metric.exists())
+            source.tags.side_effect = ValueError("Book source returned HTTP 429")
+            with self.assertRaisesRegex(ValueError, "HTTP 429"):
+                sync.prepare(self.approved, source, editorial, downloads_output=metric, observed_at=next_day,
+                             previous_downloads=approved)
+            self.assertFalse(metric.exists())
+            self.assertFalse(editorial.exists())
+            source.tags.side_effect = None
+            source.releases[0]["assets"][0]["download_count"] = 1201
+            source.releases[0]["body"] = release_body(NOTES)
+            sync.prepare(self.approved, source, editorial, downloads_output=metric, observed_at=next_day,
+                         previous_downloads=approved)
+            self.assertTrue(editorial.exists())
+            self.assertEqual(downloads.load_snapshot(Path(directory))["total"], 1235)
+            self.assertEqual(source.verified, [self.approved["referenceEditionTag"]])
+
+    def test_download_inventory_rejects_incomplete_data_and_confirms_reductions(self):
+        source = BookSource()
+        first = "2026-12-30T12:00:00Z"
+        next_day = "2026-12-31T12:00:00Z"
+        edition = source.releases[0]
+        ignored = [{**edition, "draft": True}, {**edition, "prerelease": True}, {**edition, "tag_name": "v1"}]
+        previous = downloads.collect(None, self.approved, [edition, *ignored], first)
+        for invalid in ([], [edition, edition], [{**edition, "assets": edition["assets"][1:]}]):
+            with self.subTest(invalid=invalid[:1]), self.assertRaises(ValueError):
+                downloads.collect(previous, self.approved, invalid, next_day)
+        pdf, epub = edition["assets"][:2]
+        pdf["download_count"] = -1
+        with self.assertRaises(ValueError):
+            downloads.collect(previous, self.approved, [edition], next_day)
+        pdf["download_count"] = 0
+        with self.assertRaisesRegex(ValueError, "same asset"):
+            downloads.collect(previous, self.approved, [edition], next_day)
+        pdf["id"] = epub["id"]
+        epub["id"] = 90
+        with self.assertRaisesRegex(ValueError, "changed position"):
+            downloads.collect(previous, self.approved, [edition], next_day)
+        epub["id"] = pdf["id"]
+        with self.assertRaisesRegex(ValueError, "duplicate"):
+            downloads.collect(previous, self.approved, [edition], next_day)
+        pdf["id"] = 99
+        replacement = downloads.collect(previous, self.approved, [edition], next_day)
+        self.assertEqual((replacement["pdf"], replacement["total"]), (0, 34))
+        changed = deepcopy(self.approved)
+        changed["editions"][0]["status"] = "withdrawn"
+        self.assertEqual(downloads.collect(previous, changed, [], next_day)["total"], 0)
+        self.assertIsNone(downloads.collect(None, changed, [], next_day))
+        with self.assertRaises(ValueError):
+            downloads.validate({**replacement, "total": 35})
+
+    def test_release_list_paginates_filters_and_rejects_repeated_pages(self):
+        source = sync.GitHubSource()
+        official = release(OLD_EDITION, "2026-11-26")
+        draft = {**release(NEW_EDITION, "2026-12-26"), "draft": True}
+        full = [{**draft, "tag_name": f"build-{index}"} for index in range(99)] + [draft]
+        source.json = Mock(side_effect=[full, [official]])
+        self.assertEqual(list(source.tags()), [official])
+        self.assertEqual([item.args[0] for item in source.json.call_args_list],
+                         ["/releases?per_page=100&page=1", "/releases?per_page=100&page=2"])
+        source.json.side_effect = [full, full]
+        with self.assertRaisesRegex(ValueError, "repeated"):
+            list(source.tags())
+
+    def test_download_totals_include_previous_official_editions(self):
+        source = BookSource()
+        source.releases.append(release(NEW_EDITION, "2026-12-26"))
+        catalog, _ = sync.reconcile(self.approved, source)
+        snapshot = downloads.collect(None, catalog, reversed(source.releases), "2026-12-31T12:00:00Z")
+        self.assertEqual((snapshot["pdf"], snapshot["epub"], snapshot["total"]), (2400, 68, 2468))
+        self.assertEqual(list(snapshot["editions"]), sorted(row["tag"] for row in catalog["editions"]))
 
     def test_public_study_paths_follow_the_verified_catalog(self):
         source = BookSource(("C01", "C02"))

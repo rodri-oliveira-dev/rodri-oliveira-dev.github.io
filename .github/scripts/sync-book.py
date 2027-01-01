@@ -9,6 +9,7 @@ import subprocess
 import tempfile
 import time
 from copy import deepcopy
+from datetime import datetime, timezone
 from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
@@ -18,6 +19,7 @@ from book_catalog import (
     BOOK_ID, DIGEST, ID, MAX_ASSET_BYTES, REPOSITORY, ROADMAP_PATH, ROOT, SHA, SLUG, asset_url, blob_url,
     event_id, load_snapshot, matches, serialized, sort_events, unique_object, upgrade_snapshot, valid_day, validate_snapshot,
 )
+import book_downloads
 from book_release_notes import extract_notes, render_notes
 
 
@@ -110,14 +112,21 @@ class GitHubSource:
         return older == newer or self.json(f"/compare/{older}...{newer}")["status"] == "ahead"
 
     def tags(self):
-        for page in range(1, 5):
-            releases = self.json(f"/releases?per_page=30&page={page}")
-            if not isinstance(releases, list):
+        page_size = 100
+        seen = set()
+        for page in range(1, 101):
+            releases = self.json(f"/releases?per_page={page_size}&page={page}")
+            if not isinstance(releases, list) or len(releases) > page_size:
                 raise ValueError("Invalid book release list")
             for release in releases:
-                if release["tag_name"].startswith("livro-") and not any(release.get(flag) is True for flag in EMBARGOED):
+                if (not isinstance(release, dict) or not isinstance(release.get("tag_name"), str)
+                        or any(type(release.get(flag)) is not bool for flag in EMBARGOED)
+                        or release["tag_name"] in seen):
+                    raise ValueError("Invalid or repeated release in the book inventory")
+                seen.add(release["tag_name"])
+                if release["tag_name"].startswith("livro-") and not any(release[flag] for flag in EMBARGOED):
                     yield release
-            if len(releases) < 30:
+            if len(releases) < page_size:
                 return
         raise ValueError("Book release inventory exceeds its page limit")
 
@@ -319,12 +328,12 @@ def reconcile_chapters(snapshot, source, head, tree, events, withdrawals):
     snapshot["chapters"] = chapters
 
 
-def reconcile_editions(snapshot, source, head, events, withdrawals):
+def reconcile_editions(snapshot, source, head, events, withdrawals, releases):
     before = {edition["tag"]: edition for edition in snapshot["editions"]}
     found = {}
     inventories = {}
     verified = set()
-    for release in source.tags():
+    for release in releases:
         edition, official = edition_from_release(source, release, head)
         tag = edition["tag"]
         old = before.get(tag)
@@ -358,49 +367,77 @@ def reconcile_editions(snapshot, source, head, events, withdrawals):
         reference = candidate["tag"]
     elif reference in missing:
         reference = None
-    if reference in found and reference not in verified:
-        source.verify(found[reference], inventories[reference])
     snapshot["editions"] = ordered
     snapshot["referenceEditionTag"] = reference
+    if reference in found and reference not in verified:
+        return found[reference], inventories[reference]
+    return None
 
 
-def reconcile(previous, source, chapter_withdrawals=frozenset(), edition_withdrawals=frozenset()):
-    snapshot = deepcopy(upgrade_snapshot(previous))
+def reconcile(previous, source, chapter_withdrawals=frozenset(), edition_withdrawals=frozenset(), *,
+              releases=None, reverify_unchanged_reference=True):
+    baseline = upgrade_snapshot(previous)
+    snapshot = deepcopy(baseline)
     head = source.head()
     if not matches(head, SHA) or not source.ancestor(snapshot["catalog"]["sourceCommit"], head):
         raise ValueError("Book main history changed relative to the approved snapshot")
     events = list(snapshot["events"])
     reconcile_chapters(snapshot, source, head, source.tree(head), events, chapter_withdrawals)
-    reconcile_editions(snapshot, source, head, events, edition_withdrawals)
+    reference = reconcile_editions(snapshot, source, head, events, edition_withdrawals,
+                                   source.tags() if releases is None else releases)
     snapshot["events"] = sort_events({item["eventId"]: item for item in events}.values())
+    # Downloading the book to attest it changes the very counters being observed.
+    if reference and (reverify_unchanged_reference or snapshot != baseline):
+        source.verify(*reference)
     return validate_snapshot(snapshot), head
 
 
-def prepare(previous, source, output, chapter_withdrawals=frozenset(), edition_withdrawals=frozenset()):
-    if output.exists():
-        raise ValueError("Candidate output already exists. Use an empty candidate directory")
-    snapshot, head = reconcile(previous, source, chapter_withdrawals, edition_withdrawals)
-    if snapshot == upgrade_snapshot(previous):
-        return f"No editorial changes at {head}"
+def write_candidate(output, snapshot):
     output.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=output.parent) as directory:
         candidate = Path(directory) / output.name
         candidate.write_bytes(serialized(snapshot))
         os.replace(candidate, output)
-    return f"Candidate prepared from {head}"
+
+
+def prepare(previous, source, output, chapter_withdrawals=frozenset(), edition_withdrawals=frozenset(), *,
+            downloads_output=None, previous_downloads=None, observed_at=None):
+    if output.exists() or (downloads_output and (downloads_output == output or downloads_output.exists())):
+        raise ValueError("Candidate output already exists or conflicts. Use an empty candidate directory")
+    releases = list(source.tags()) if downloads_output else None
+    snapshot, head = reconcile(previous, source, chapter_withdrawals, edition_withdrawals, releases=releases,
+                               reverify_unchanged_reference=downloads_output is None)
+    editorial_changed = snapshot != upgrade_snapshot(previous)
+    if editorial_changed:
+        write_candidate(output, snapshot)
+    if downloads_output:
+        try:
+            observed_at = observed_at or datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+            downloads = book_downloads.collect(previous_downloads, snapshot, releases, observed_at)
+        except (ValueError, KeyError, TypeError):
+            print("Book downloads observation rejected. The approved download snapshot was preserved.")
+        else:
+            if downloads != previous_downloads:
+                write_candidate(downloads_output, downloads)
+                return f"Candidate prepared from {head}"
+    return f"Candidate prepared from {head}" if editorial_changed else f"No editorial changes at {head}"
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--downloads-output", type=Path)
     parser.add_argument("--withdraw-chapter", action="append", default=[])
     parser.add_argument("--withdraw-edition", action="append", default=[])
     args = parser.parse_args()
     output = args.output.resolve()
-    if output.is_relative_to(ROOT):
+    downloads_output = args.downloads_output.resolve() if args.downloads_output else None
+    if output.is_relative_to(ROOT) or (downloads_output and downloads_output.is_relative_to(ROOT)):
         parser.error("Candidate output must be outside the checkout")
     try:
-        print(prepare(load_snapshot(), GitHubSource(), output, set(args.withdraw_chapter), set(args.withdraw_edition)))
+        print(prepare(load_snapshot(), GitHubSource(), output, set(args.withdraw_chapter), set(args.withdraw_edition),
+                      downloads_output=downloads_output,
+                      previous_downloads=book_downloads.load_snapshot() if downloads_output else None))
     except (OSError, ValueError, KeyError, TypeError, subprocess.TimeoutExpired) as error:
         message = str(error) if type(error) is ValueError else "unexpected source or verification failure"
         raise SystemExit(f"Book synchronization stopped. The approved snapshot was preserved. {message}") from None
