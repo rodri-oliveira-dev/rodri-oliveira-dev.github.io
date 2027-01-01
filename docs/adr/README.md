@@ -66,6 +66,7 @@ Este diretório registra escolhas que alteram responsabilidades, infraestrutura 
 | [0060](0060-propor-snapshot-editorial-engenharia-dotnet.md) | Integrar Engenharia .NET por snapshot editorial verificado | Proposed |
 | [0061](0061-propor-web-push-para-edicoes-do-livro.md) | Notificar edições oficiais de Engenharia .NET com consentimento próprio | Proposed |
 | [0062](0062-propor-evolucao-da-descoberta-agentica.md) | Evoluir a descoberta agêntica estática | Proposed |
+| [0063](0063-propor-contagem-publica-de-downloads-do-livro.md) | Propor contagem pública de downloads do livro | Proposed |
 
 A [reconciliação de dezembro de 2026](../specs/reconciliacao-adr-2026-12.md) relaciona as decisões a implementação, evidências e encaminhamentos de aceite.
 

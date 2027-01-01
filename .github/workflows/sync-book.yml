@@ -54,15 +54,16 @@ jobs:
             args+=(--withdraw-chapter "$WITHDRAW_CHAPTER")
           fi
           snapshot="$candidate/assets/data/engenharia-dotnet.v2.json"
-          python3 .github/scripts/sync-book.py --output "$snapshot" "${args[@]}"
-          if [[ -f "$snapshot" ]]; then
+          downloads="$candidate/assets/data/engenharia-dotnet-downloads.v1.json"
+          python3 .github/scripts/sync-book.py --output "$snapshot" --downloads-output "$downloads" "${args[@]}"
+          if [[ -f "$snapshot" || -f "$downloads" ]]; then
             python3 .github/scripts/book-sync-pr.py prepare "$candidate"
             python3 -m unittest discover -s .github/scripts -p 'test_book_catalog.py'
             python3 -m unittest discover -s .github/scripts -p 'test_sync_seo.py'
             echo "available=true" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Upload the verified snapshot
+      - name: Upload the verified snapshots
         if: steps.candidate.outputs.available == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -86,7 +87,7 @@ jobs:
           ref: ${{ github.sha }}
           persist-credentials: false
 
-      - name: Retrieve verified snapshot from this run
+      - name: Retrieve verified snapshots from this run
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: book-catalog-candidate

@@ -17,3 +17,11 @@ As três páginas usam o mesmo snapshot para gerar uma linha de texto cujo ícon
 As páginas entregam o total no HTML inicial. Sem snapshot, a linha fica ausente. O app shell já armazena as três páginas e a revisão do cache reflete seu novo conteúdo. A página pode mostrar a contagem armazenada offline. A abertura dos arquivos hospedados no GitHub continua exigindo conexão. [Chrome Modern Web Guidance, HTML, 2026-11-04](https://developer.chrome.com/docs/modern-web-guidance/guides/html/html) · [Acessibilidade, 2026-10-21](https://developer.chrome.com/docs/modern-web-guidance/guides/accessibility/accessibility/)
 
 O sincronizador SEO manteve `lastmod` em 2027-01-01 nas três URLs, pois elas já tinham sido atualizadas nessa data UTC. As datas editoriais e o RSS do livro permanecem iguais.
+
+## RF-03 — Coleta diária e publicação protegida
+
+Às 08h23 UTC, `sync-book.yml` prepara no diretório temporário um candidato editorial, um candidato de downloads ou ambos. A etapa de escrita usa a mesma revisão de base, o mesmo token e o mesmo PR de automação em `editorial/sync-book`. Sem candidato, o job de escrita fica de fora. Uma proposta existente com o mesmo conteúdo e a mesma base é mantida quando só o instante da observação ou o dia técnico do sitemap varia.
+
+Um diff só de métricas pode alterar o JSON, o HTML das três páginas, os `lastmod` pertinentes e a revisão gerada do cache. O feed e o catálogo editorial ficam fora desse diff. A política de publicação editorial automática continua restrita às origens já aprovadas.
+
+A cadência diária pública depende de decisão do mantenedor. O Site Only atual exige aprovação em `release-dev`, um diff acumulado elegível desde a Full e submissão ao IndexNow. O job diário prepara o PR de coleta. A publicação poderá incorporar o contador em um lote autorizado, com revisão vigente e etapas correspondentes. Uma publicação diária dedicada ou uma mudança de IndexNow exige análise e homologação de governança próprias. [ADR 0063](../adr/0063-propor-contagem-publica-de-downloads-do-livro.md)

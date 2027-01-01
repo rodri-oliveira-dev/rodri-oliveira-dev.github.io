@@ -684,6 +684,7 @@ class BookProposalTests(unittest.TestCase):
         patch.object(proposal, "changed_paths", return_value={proposal.SNAPSHOT}).start()
         patch.object(proposal, "worker_template", return_value="worker").start()
         patch.object(proposal, "run_script").start()
+        self.compare_candidates = proposal.equivalent_candidate
         patch.object(proposal, "equivalent_candidate", side_effect=lambda _: self.matches).start()
 
     def command(self, *args):
@@ -767,3 +768,36 @@ class BookProposalTests(unittest.TestCase):
                          normalize(sitemap("2026-12-28", "2026-01-01")))
         self.assertNotEqual(normalize(sitemap("2026-12-27", "2026-01-02")),
                             normalize(sitemap("2026-12-28", "2026-01-01")))
+
+    def test_metrics_only_candidate_scope_preserves_editorial_and_notification_inputs(self):
+        paths = proposal.PAGES | {proposal.DOWNLOADS, proposal.SITEMAP, Path("sw.js")}
+        proposal.check_scope(paths)
+        for added in (proposal.FEED, Path(".github/workflows/deploy-site.yml"), Path("index.html")):
+            with self.subTest(added=added), self.assertRaises(ValueError):
+                proposal.check_scope(paths | {added})
+        policy = json.loads((sync.ROOT / ".github/editorial-release-policy.json").read_text(encoding="utf-8"))
+        self.assertNotIn(proposal.BRANCH, policy["branches"])
+        self.assertNotIn(proposal.DOWNLOADS.as_posix(), policy["paths"])
+
+    def test_retains_open_metrics_candidate_when_only_observation_changes(self):
+        path = proposal.DOWNLOADS.as_posix()
+        asset = {"pdf": {"id": 1, "count": 60}, "epub": {"id": 2, "count": 40}}
+        metric = {"schemaVersion": 1, "observedAt": "2026-12-30T12:00:00Z",
+                  "editions": {"livro-" + OLD_EDITION: asset}, "pdf": 60, "epub": 40, "total": 100}
+        revised = {**metric, "observedAt": "2026-12-31T12:00:00Z"}
+        different = deepcopy(revised)
+        different.update(pdf=61, total=101)
+        different["editions"]["livro-" + OLD_EDITION]["pdf"]["count"] = 61
+
+        def read(*args):
+            return {
+                ("rev-parse", "--verify", "--quiet", f":{path}"): BEFORE,
+                ("rev-parse", "--verify", "--quiet", f"{AFTER}:{path}"): AFTER,
+                ("cat-file", "blob", BEFORE): json.dumps(metric),
+                ("cat-file", "blob", AFTER): json.dumps(snapshot),
+            }.get(args, "")
+
+        for snapshot, expected in ((revised, True), (different, False)):
+            with (patch.object(proposal, "git", side_effect=read),
+                  patch.object(proposal, "changed_paths", side_effect=[set(), {proposal.DOWNLOADS}])):
+                self.assertEqual(self.compare_candidates(AFTER), expected)

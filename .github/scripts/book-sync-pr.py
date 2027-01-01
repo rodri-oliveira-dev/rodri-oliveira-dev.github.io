@@ -9,7 +9,8 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 
-from book_catalog import ROUTES, RSS_ROUTE, SHA, SITE_ORIGIN, SNAPSHOT, load_snapshot
+from book_catalog import ROUTES, RSS_ROUTE, SHA, SITE_ORIGIN, SNAPSHOT, load_snapshot, unique_object
+from book_downloads import SNAPSHOT as DOWNLOADS, load_snapshot as load_downloads, validate as validate_downloads
 from pwa_revision import worker_template
 
 
@@ -17,7 +18,9 @@ BRANCH = "editorial/sync-book"
 REF = f"refs/heads/{BRANCH}"
 TITLE = "content: sync Engenharia .NET book"
 PAGES = {Path(route.strip("/")) / "index.html" for route in ROUTES.values()}
-FILES = PAGES | {SNAPSHOT, Path(RSS_ROUTE.lstrip("/")), Path("sitemap.xml"), Path("sw.js")}
+FEED = Path(RSS_ROUTE.lstrip("/"))
+SITEMAP = Path("sitemap.xml")
+FILES = PAGES | {SNAPSHOT, DOWNLOADS, FEED, SITEMAP, Path("sw.js")}
 
 
 def command(*args):
@@ -33,19 +36,31 @@ def run_script(name, *args):
 
 
 def changed_paths(*args):
-    return {Path(name) for name in git("diff", "--name-only", "-z", *args).split("\0") if name}
+    changed = git("diff", "--name-only", "-z", *args).split("\0")
+    if not args:
+        changed.extend(git("ls-files", "--others", "--exclude-standard", "-z").split("\0"))
+    return {Path(name) for name in changed if name}
 
 
 def check_scope(paths):
-    if SNAPSHOT not in paths or paths - FILES:
+    if not paths & {SNAPSHOT, DOWNLOADS} or paths - FILES:
         raise ValueError("The candidate changes files outside the book synchronization contract")
+    if SNAPSHOT not in paths and FEED in paths:
+        raise ValueError("A download counter candidate cannot change the book RSS feed")
 
 
 def prepare(candidate):
     if git("status", "--porcelain"):
         raise ValueError("Book synchronization needs a clean checkout")
-    load_snapshot(candidate)
-    SNAPSHOT.write_bytes((candidate / SNAPSHOT).read_bytes())
+    snapshots = {path for path in (SNAPSHOT, DOWNLOADS) if (candidate / path).is_file()}
+    if not snapshots:
+        raise ValueError("The book candidate has no snapshot")
+    if SNAPSHOT in snapshots:
+        load_snapshot(candidate)
+    if DOWNLOADS in snapshots:
+        load_downloads(candidate)
+    for path in snapshots:
+        path.write_bytes((candidate / path).read_bytes())
     run_script("render-book")
     run_script("generate-book-feed")
     run_script("sync-seo")
@@ -75,11 +90,27 @@ def sitemap_without_book_days(sitemap):
 
 
 def equivalent_candidate(remote):
-    if changed_paths("--cached", remote, "--", *sorted(str(path.as_posix()) for path in FILES
-                                                        if path.name != "sitemap.xml")):
+    if changed_paths("--cached", remote, "--", *sorted(path.as_posix() for path in FILES - {SITEMAP, DOWNLOADS})):
         return False
+    if changed_paths("--cached", remote, "--", DOWNLOADS.as_posix()):
+        relative = DOWNLOADS.as_posix()
+        candidate = download_observation(f":{relative}")
+        previous = download_observation(f"{remote}:{relative}")
+        if candidate != previous:
+            return False
     return sitemap_without_book_days(git("show", ":sitemap.xml")) == sitemap_without_book_days(
         git("show", f"{remote}:sitemap.xml"))
+
+
+def download_observation(ref):
+    try:
+        blob = git("rev-parse", "--verify", "--quiet", ref)
+    except subprocess.CalledProcessError:
+        return None
+    raw = git("cat-file", "blob", blob)
+    snapshot = validate_downloads(json.loads(raw, object_pairs_hook=unique_object))
+    del snapshot["observedAt"]
+    return snapshot
 
 
 def pull_request(repo):
@@ -101,10 +132,11 @@ def closed_candidate(repo, remote):
 def publish(repo, base, run_url):
     if not SHA.fullmatch(base) or git("rev-parse", "HEAD") != base:
         raise ValueError("Book candidate checkout differs from the collection revision")
-    check_scope(changed_paths())
+    paths = changed_paths()
+    check_scope(paths)
     if worker_template(git("show", f"{base}:sw.js")) != worker_template(Path("sw.js").read_text(encoding="utf-8").strip()):
         raise ValueError("Book synchronization changed Service Worker logic")
-    git("add", "--", *sorted(path.as_posix() for path in FILES))
+    git("add", "--", *sorted(path.as_posix() for path in paths))
     git("diff", "--cached", "--check")
     if remote_ref("refs/heads/main") != base:
         raise ValueError("main advanced after collection; prepare a new candidate")
@@ -149,11 +181,17 @@ def publish(repo, base, run_url):
 
     if remote_ref("refs/heads/main") != base:
         raise ValueError("main advanced before PR publication; prepare a new candidate")
-    body = f"""Atualiza o snapshot editorial de Engenharia .NET e seus derivados. refs #549 e #552.
+    subject = "Atualiza o snapshot editorial de Engenharia .NET e seus derivados. refs #549 e #552."
+    if DOWNLOADS in paths:
+        metric = "Atualiza a contagem pública de downloads oficiais de Engenharia .NET. refs #593."
+        subject = f"{subject}\n\n{metric}" if SNAPSHOT in paths else metric
+    review = ("Revise a edição vigente, os eventos editoriais e os derivados"
+              if SNAPSHOT in paths else "Revise a contagem e os derivados das três páginas")
+    body = f"""{subject}
 
 - Base aprovada da coleta: `{base}`.
 - [Coleta, validações e origem dos dados]({run_url}).
-- Revise a edição vigente, os eventos editoriais e os derivados antes de aprovar os checks do PR.
+- {review} antes de aprovar os checks do PR.
 - A publicação segue o fluxo de release aprovado do portfólio.
 
 {marker}
