@@ -217,6 +217,7 @@ class BookCatalogTests(unittest.TestCase):
         source = BookSource()
         source.releases.append(release(NEW_EDITION, "2026-12-26"))
         catalog, _ = sync.reconcile(self.approved, source)
+        source.releases[0]["assets"].append({"name": "examples.zip", "id": 100, "download_count": 4000})
         snapshot = downloads.collect(None, catalog, reversed(source.releases), "2026-12-31T12:00:00Z")
         self.assertEqual((snapshot["pdf"], snapshot["epub"], snapshot["total"]), (2400, 68, 2468))
         self.assertEqual(list(snapshot["editions"]), sorted(row["tag"] for row in catalog["editions"]))
