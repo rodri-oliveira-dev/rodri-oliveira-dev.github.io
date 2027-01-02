@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
-  "observedAt": "2027-01-01T13:20:48Z",
-  "pdf": 878,
-  "epub": 615,
-  "total": 1493,
+  "observedAt": "2027-01-02T08:26:14Z",
+  "pdf": 904,
+  "epub": 624,
+  "total": 1528,
   "editions": {
     "livro-091c81bc3a62ab274b8b60828bd247be9ef9f5f2": {
       "pdf": {
@@ -18,11 +18,11 @@
     "livro-69ff363332d885eb25328442ceb490ce1d0f7a7a": {
       "pdf": {
         "id": 957771270,
-        "count": 336
+        "count": 362
       },
       "epub": {
         "id": 957771278,
-        "count": 104
+        "count": 113
       }
     }
   }
